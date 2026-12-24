@@ -131,6 +131,28 @@ test.describe('now', () => {
     await noScroll(page);
     await shot(page, 'now-summary');
   });
+  test('what the maintenance planned stands in the shift, opens there, and what is not done goes on to the next shift', async ({ page }) => {
+    const st = await open(page, '/shift/now', { as: 'manager', planned: true, tickets: true });
+    const task = now(page).locator('[data-task="m2"]');
+    await expect(task).toContainText('סיור חניון');
+    await expect(task.locator('time')).toHaveText('');
+    if (!phone()) await expect(now(page).locator('[data-task="m1"]')).toContainText('שי כרמל, 08:35');
+    await noScroll(page);
+    await shot(page, 'now-planned');
+    await now(page).locator('[data-end]').click();
+    const sheet = now(page).locator('shift-end-sheet');
+    await expect(sheet).toContainText('סיור חניון');
+    await expect(sheet).not.toContainText('סיור בוקר');
+    await noScroll(page);
+    await sheet.locator('[data-shift-submit]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ items: ['תאורת הכניסה כבויה', 'סיור חניון'] });
+    await task.locator('[data-start]').click();
+    await expect(page).toHaveURL(/#\/tickets\/maintenance.*task=m2/);
+  });
+  test('without the maintenance there is no card', async ({ page }) => {
+    await open(page, '/shift/now');
+    await expect(now(page).locator('[data-planned]')).toHaveCount(0);
+  });
   test('without a team the page is the summary of today, and so it is on a server without the area', async ({ page }) => {
     await open(page, '/shift/now', { teams: 0 });
     await expect(page.locator('sw-app live-shift')).toBeVisible();
@@ -273,13 +295,25 @@ test.describe('team', () => {
     expect(st.calls.filter((c) => c.path.endsWith('/pattern')).at(-1)?.body).toMatchObject({ revision: 5, pattern: { parts: [{ need: 3 }, { need: 2 }, { need: 2 }] } });
   });
   test('what a team receives, and who is called because of it', async ({ page }) => {
-    await open(page, '/shift/team?team=t-security&part=about', { marked: true });
+    const st = await open(page, '/shift/team?team=t-security&part=about', { marked: true });
     await expect(team(page).locator('[data-close-team]')).toBeVisible();
     await noScroll(page);
     await shot(page, 'team-about');
     await page.goto(url('/shift/team?team=t-security&part=alerts', 'classic', 'light'));
     await expect(team(page).locator('[data-marked] a')).toHaveAttribute('href', '#/system/notifications?mark=door.emergency.started');
     await expect(team(page).locator('[data-impact="unseen"]')).toContainText('עידו רז');
+    const take = team(page).locator('[data-take]');
+    await expect(take).toHaveValue('');
+    await take.fill('90');
+    await take.blur();
+    await expect(take).toHaveValue('60');
+    await team(page).locator('[data-save]').click();
+    await expect(team(page).locator('.toast')).toContainText('נשמר');
+    expect(st.calls.at(-1)).toMatchObject({ method: 'PUT', path: 'teams/t-security', body: { take_minutes: 60, revision: 4 } });
+    await take.fill('');
+    await take.blur();
+    await team(page).locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toEqual({ take_minutes: null, revision: 5 });
     await noScroll(page);
     await shot(page, 'team-alerts');
   });

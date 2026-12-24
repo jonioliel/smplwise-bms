@@ -20,6 +20,7 @@ import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess } from '../shift/area-store';
 import { clockIn, dm, failText, shortNames, todayIn } from '../shift/area-text';
 import { handoverCss, handoverView } from '../shift/handover-view';
+import { plannedRow } from '../shift/planned-row';
 import { refreshShift } from '../shift/store';
 import '../shift/end-shift-sheet';
 import '../shift/event-dialog';
@@ -27,6 +28,7 @@ import '../shift/history-sheet';
 import '../shift/shift-alert';
 
 const POLL_MS = 30_000;
+const MAINTENANCE_HREF = '#/tickets/maintenance';
 const ICONS: Readonly<Record<string, IconName>> = { tickets: 'ticket', alarms: 'bell', incidents: 'warning', doors: 'door', devices: 'offline', temperature: 'thermometer', elevators: 'elevator', generator: 'bolt' };
 type Mate = SlotPerson & { team: string; until: string };
 
@@ -57,6 +59,7 @@ export class ShiftNowScreen extends ControlScreen {
 
   static styles = [handoverCss, areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) auto / 22rem minmax(0, 1fr); }
+    :host([data-layout='wide']) .body[data-planned] { grid-template-columns: 20rem minmax(0, 1fr) 20rem; }
     :host([data-layout='mid']) .body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 19rem; gap: var(--sw-s-3); }
     :host([data-layout='phone']) .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
     h2 { align-items: center; min-block-size: 2rem; }
@@ -200,6 +203,18 @@ export class ShiftNowScreen extends ControlScreen {
     return html`<section class="card grow" data-events><h2>${tr('אירועים')}<small>${d.events.open ? tr('{n} פתוחים', { n: d.events.open }) : ''}</small></h2>
       ${d.events.items.length ? this.fitList('events', d.events.items, (e) => this.eventRow(d, e)) : html`<p class="note">${tr('עוד לא נרשם אירוע במשמרת הזו.')}</p>`}</section>`;
   }
+  /** What the maintenance planned for this shift; no card without the module or without the right to it. */
+  private planned(d: ShiftNow) {
+    return d.planned?.available ? d.planned : null;
+  }
+  private plannedCard(d: ShiftNow) {
+    const p = this.planned(d);
+    if (!p) return nothing;
+    const today = todayIn(d.zone, Date.parse(d.at));
+    return html`<section class="card grow" data-planned><h2>${tr('מתוכנן למשמרת')}<small></small>${p.can_add && this.layout !== 'phone' ? html`<sw-button size="sm" variant="ghost" icon="plus" data-add-task @click=${() => { window.location.hash = MAINTENANCE_HREF; }}>${tr('משימה')}</sw-button>` : nothing}</h2>
+      ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
+      ${p.more ? html`<p class="note"><a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a></p>` : nothing}</section>`;
+  }
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;
     if (!h || !this.cur) return nothing;
@@ -229,12 +244,14 @@ export class ShiftNowScreen extends ControlScreen {
     const shorten = shortNames(mates.map((x) => x.name));
     const team = d.teams.find((t) => t.team.id === m?.team_id)?.team.name ?? '';
     const box = this.alertBox(d);
-    const todo = d.events.items.filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me));
+    const today = todayIn(d.zone, Date.parse(d.at));
+    const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && t.can_do).map((t) => () => plannedRow(t, d.zone, today)),
+      ...d.events.items.filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me)).map((e) => () => this.eventRow(d, e, true))];
     return html`<div class="col">${box}
       <section class="card mine" data-mine><span class="tx"><strong class="cut">${!m ? tr('אין לך משמרת עכשיו') : m.role === 'backup' ? tr('גיבוי של {t}', { t: team }) : `${m.part_name}, ${m.start}–${m.end}`}</strong><small class="cut">${m ? [this.left(m.remaining_min), m.next_people.length ? tr('הבאים: {n}', { n: m.next_people.join(', ') }) : ''].filter(Boolean).join('. ') : tr('המשמרות הבאות נמצאות בלוח')}</small></span></section>
       ${mates.length ? html`<section class="card" data-with><h2>${m ? tr('איתי במשמרת') : tr('במשמרת עכשיו')}<small>${mates.length}</small></h2><div class="mate"><span class="faces">${mates.slice(0, 4).map((x) => html`<sw-avatar name=${x.name} size="36" decorative></sw-avatar>`)}</span><span class="tx"><small class="cut">${mates.map((x) => shorten(x.name)).join(', ')}</small></span><sw-button iconOnly icon="phone" label=${tr('חיוג לאחד מהמשמרת')} aria-expanded=${String(this.calling)} data-call @click=${() => { this.calling = !this.calling; }}></sw-button></div>
         ${this.calling ? html`<div class="pick" role="group" aria-label=${tr('חיוג לאחד מהמשמרת')}>${mates.slice(0, 6).map((x) => html`<button type="button" @click=${() => void this.call(x)}><sw-icon name="phone" size="16"></sw-icon><span class="cut" dir="auto">${x.name}</span></button>`)}</div>` : nothing}</section>` : nothing}
-      ${box !== nothing || this.calling ? nothing : html`<section class="card grow" data-todo><h2>${tr('מה עליי')}</h2>${todo.length ? this.fitList('todo', todo, (e) => this.eventRow(d, e, true)) : html`<p class="note">${tr('אין אירוע פתוח שמחכה לך.')}</p>`}</section>`}</div>`;
+      ${box !== nothing || this.calling ? nothing : html`<section class="card grow" data-todo><h2>${tr('מה עליי')}</h2>${todo.length ? this.fitList('todo', todo, (draw) => draw()) : html`<p class="note">${tr('אין כרגע משהו שמחכה לך.')}</p>`}</section>`}</div>`;
   }
 
   render() {
@@ -246,9 +263,9 @@ export class ShiftNowScreen extends ControlScreen {
         : html`<div class="body"><div class="sk" role="status" aria-busy="true" aria-label=${tr('עכשיו')}></div>${phone ? nothing : html`<div class="sk"></div>`}</div>`}</sw-page>${toast}`;
     }
     const asked = SHIFT_NOW_VIEWS.find((v) => v.id === (this.view || this.params.get('view')))?.id ?? 'mine';
-    const parts = this.layout === 'wide' ? html`<div class="col">${this.onShift(d)}${this.handCard()}</div><div class="col">${this.alertBox(d)}${this.eventsCard(d)}</div>${this.strip()}`
+    const parts = this.layout === 'wide' ? html`<div class="col">${this.onShift(d)}${this.handCard()}</div><div class="col">${this.alertBox(d)}${this.eventsCard(d)}</div>${this.planned(d) ? html`<div class="col">${this.plannedCard(d)}</div>` : nothing}${this.strip()}`
       : phone ? (asked === 'events' ? html`<div class="col">${this.eventsCard(d)}</div>` : asked === 'summary' ? html`<div class="col">${this.handCard()}${this.strip()}${this.cur || this.summary ? nothing : html`<p class="note">${tr('אין הרשאה לסיכום המשמרת.')}</p>`}</div>` : this.mine(d))
-        : html`<div class="col">${this.alertBox(d)}${this.eventsCard(d)}</div><div class="col">${this.onShift(d)}${this.handCard()}</div>${this.strip()}`;
+        : html`<div class="col">${this.alertBox(d)}${this.eventsCard(d)}</div><div class="col">${this.onShift(d)}${this.planned(d) ? this.plannedCard(d) : this.handCard()}</div>${this.strip()}`;
     const m = d.mine;
     const site = this.cur?.access === 'site';
     return html`<sw-page heading=${tr('עכשיו')} subheading=${m && !phone ? `${m.part_name}, ${m.start}–${m.end} · ${this.left(m.remaining_min)}` : ''} data-shift-now>
@@ -256,9 +273,9 @@ export class ShiftNowScreen extends ControlScreen {
       ${site ? html`<sw-button slot="actions" icon="check" data-end @click=${() => void this.endShift()}>${sh('endShift')}</sw-button>` : nothing}
       ${d.events.can_record ? html`<sw-button slot="primary" variant="primary" icon="plus" data-new-event @click=${() => { this.event = null; this.writing = true; }}>${tr('אירוע חדש')}</sw-button>` : nothing}
       ${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
-      <div class="body">${parts}</div></sw-page>
+      <div class="body" ?data-planned=${!!this.planned(d)}>${parts}</div></sw-page>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>
-      ${site ? html`<shift-end-sheet .open=${!!this.end} .current=${this.cur} .area=${this.end} @close=${() => { this.end = null; }} @moved=${() => void this.endShift()} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>
+      ${site ? html`<shift-end-sheet .open=${!!this.end} .current=${this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => t.title)} @close=${() => { this.end = null; }} @moved=${() => void this.endShift()} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>
         <shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
   }
 }

@@ -19,7 +19,7 @@ const LONG: Record<string, string> = { 'u-david': 'אלכסנדרה וישניי
 const REACH: Record<string, Reach> = { 'u-tamar': 'app', 'u-ido': 'none', 'u-noa': 'app' };
 const PARTS: PartHours[] = [{ key: 'morning', name: 'בוקר', start: '07:00', end: '15:00', need: 3 }, { key: 'evening', name: 'ערב', start: '15:00', end: '23:00', need: 2 }, { key: 'night', name: 'לילה', start: '23:00', end: '07:00', need: 1 }];
 const DAY: PartHours[] = [{ key: 'day', name: 'יממה', start: '08:00', end: '08:00', need: 1 }];
-interface Team { id: string; name: string; kinds: AlertKind[]; parts: PartHours[]; order: (string | null)[]; every: number; backup: string | null; manager: string; revision: number }
+interface Team { id: string; name: string; kinds: AlertKind[]; parts: PartHours[]; order: (string | null)[]; every: number; backup: string | null; manager: string; revision: number; take?: number | null }
 const TEAMS: Team[] = [
   { id: 't-security', name: 'אבטחה', kinds: ['break_in', 'doors', 'cameras', 'smoke_gas'], parts: PARTS, order: ['u-david', 'u-shay', 'u-rotem', 'u-omer', 'u-noa', 'u-yael', 'u-oren', 'u-tamar', 'u-ido'], every: 2, backup: 'u-lior', manager: 'u-lior', revision: 4 },
   { id: 't-care', name: 'אחזקה', kinds: ['leaks', 'elevators', 'generator'], parts: DAY, order: ['u-noam', 'u-gil', 'u-ron'], every: 1, backup: null, manager: 'u-lior', revision: 1 },
@@ -36,6 +36,8 @@ export interface AreaOpts {
   worst?: boolean;
   /** one alert already goes on waking everybody */
   marked?: boolean;
+  /** the maintenance module is on: what it planned for the shift */
+  planned?: boolean;
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 export interface AreaMock { calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
@@ -108,6 +110,10 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     });
     const mine = list.find((t) => t.slot?.people.some((p) => p.me));
     return { zone: ZONE, at: NOW, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
+      planned: o.planned ? { available: true, can_add: manage, more: 0, items: [
+        { id: 'm1', kind: 'round', title: 'סיור בוקר', place_name: null, due_day: null, points: 4, state: 'done', by_name: name('u-shay'), at: '2026-12-29T06:35:00Z', can_do: false, link: '#/tickets/maintenance?task=m1' },
+        { id: 'm2', kind: 'round', title: 'סיור חניון', place_name: 'חניון', due_day: today, points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: '#/tickets/maintenance?task=m2' },
+      ] } : { available: false, can_add: false, more: 0, items: [] },
       mine: mine?.slot ? { team_id: mine.team.id, role: 'shift', part_name: mine.slot.part_name, start: mine.slot.start, end: mine.slot.end, from: mine.slot.from, to: mine.slot.to, remaining_min: 55, next_people: (mine.next?.people ?? []).map((p) => p.name) } : null };
   };
   const candidates = (skip: readonly string[]): Candidate[] => [['u-lior', 'free', null], ['u-yael', 'free', 24], ['u-oren', 'free', 16], ['u-noa', 'no_rest', 8], ['u-tamar', 'busy', 0], ['u-rotem', 'absent', null], ['u-omer', 'free', 13.5], ['u-ido', 'free', 12]]
@@ -119,7 +125,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       reach, shifts_14_days: 8, next: slot ? { team_id: slot.team_id, day: slot.day, part: slot.part, part_name: slot.part_name, start: slot.start, end: slot.end, from: slot.from, to: slot.to, now: slot.state === 'now' } : null,
       absence: id === 'u-rotem' ? { id: 'a1', from_day: '2026-12-31', to_day: '2027-01-01', reason: manage ? 'vacation' : null } : null, manage, can_call: true };
   });
-  const teamDoc = (t: Team): ShiftTeam => ({ id: t.id, name: t.name, place: { type: 'installation', id: '*', name: null }, kinds: t.kinds, manager: person(t.manager), backup: t.backup ? person(t.backup) : null, take_minutes: null, take_minutes_effective: 5, revision: t.revision, manage, administer: as === 'admin',
+  const teamDoc = (t: Team): ShiftTeam => ({ id: t.id, name: t.name, place: { type: 'installation', id: '*', name: null }, kinds: t.kinds, manager: person(t.manager), backup: t.backup ? person(t.backup) : null, take_minutes: t.take ?? null, take_minutes_effective: t.take ?? 5, revision: t.revision, manage, administer: as === 'admin',
     pattern: { from_day: '2026-12-27', days: [0, 1, 2, 3, 4, 5, 6], rotate_days: t.every as 1 | 2 | 7, parts: t.parts, order: t.order.map((x) => (x ? person(x) : null)) }, next_pattern: null, members: t.order.filter((x): x is string => !!x).map(person) });
   const fill = (skip: string): SlotToFill[] => [['2026-12-31', 'morning', 'בוקר'], ['2027-01-01', 'evening', 'ערב']].map(([day, part, part_name]) => ({ team_id: 't-security', team_name: 'אבטחה', day: day as string, part: part as string, part_name: part_name as string, start: '07:00', version: 'v0', suggested_user_id: 'u-yael', options: candidates([skip]) }));
 
@@ -211,6 +217,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         if (body.revision !== t.revision) return err(route, 409, 'shift_team_changed');
         t.revision += 1;
         if (typeof body.name === 'string') t.name = body.name;
+        if ('take_minutes' in body) t.take = body.take_minutes as number | null;
         if (body.kinds) t.kinds = body.kinds as AlertKind[];
         if (body.user_ids) t.order = [...t.order, ...(body.user_ids as string[])];
         if (body.pattern) { const pat = body.pattern as PatternIn; t.parts = pat.parts; t.order = pat.order; t.every = pat.rotate_days; }

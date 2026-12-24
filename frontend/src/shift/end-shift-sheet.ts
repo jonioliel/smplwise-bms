@@ -35,6 +35,8 @@ export class ShiftEndSheet extends LitElement {
   /** SHIFT-SCREENS-2820: with teams, the shift's open events stand in the list: one that is marked is closed with the handover, the others
    * go on to the next shift by themselves (the server keeps them with the handover; they are not written into its items). */
   @property({ attribute: false }) area: ShiftEnd | null = null;
+  /** What was planned for the shift and is not done: proposed as open items when the sheet opens; each can be taken off. */
+  @property({ attribute: false }) tasks: readonly string[] = [];
   @state() private start: StartChoice = 12;
   @state() private notes = '';
   @state() private carried: string[] = [];
@@ -101,7 +103,10 @@ export class ShiftEndSheet extends LitElement {
       this.carried = [...this.current.draft.items];
       this.done = new Set([...this.done].filter((d) => this.carried.includes(d) || d.startsWith(EVENT)));
       this.start = defaultStart(this.current);
-      if (first) this.error = '';
+      if (first) {
+        this.error = '';
+        this.added = [...new Set(this.tasks.map((t) => cleanItem(t).slice(0, ITEM_MAX)))].filter((t) => t && !this.carried.includes(t));
+      }
     }
     if (changed.has('open') && !this.open) {
       this.drawnFrom = undefined;

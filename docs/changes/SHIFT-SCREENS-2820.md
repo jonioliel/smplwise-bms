@@ -7,7 +7,8 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 
 - **Now** (`#/shift/now`): who is on shift and until when, the backup, what comes next, the events of this shift, the summary, the alert that
   waits. A phone splits it into three parts. Without a team, and on a server without the area, the page is the summary as before 2.82; the
-  full summary stays at `?view=full`.
+  full summary stays at `?view=full`. "Planned for this shift" (`shift/planned-row.ts`) shows the maintenance's rounds and tasks of `planned`; what
+  is not done is proposed as an open item at the end of the shift.
 - **Board** (`#/shift/board`): one week on a desktop and a tablet, one day on a phone; missing workers and swaps. One slot opens a dialog:
   assign, replace, change the number needed, once or from here on, or ask for a swap.
 - **Team** (`#/shift/team`): the people, how alerts reach them, days off, leaving, WhatsApp; the page of a team (hours, team, alerts); the
@@ -27,8 +28,7 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 
 ## Not here
 
-- The "planned for this shift" card of the mockup: the contract has no field for it.
-- A take time of one team: the server keeps it, the screens offer the installation's only.
+- The hour of a planned task: the maintenance keeps a day only, so the place of the hour stays empty.
 - Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
 
 ## Tests

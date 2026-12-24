@@ -99,6 +99,7 @@ export class ShiftTeamForm extends LitElement {
     .check[data-bad] { color: var(--sw-danger-text); }
     .check[data-warn] { color: var(--sw-warning-text); }
     .check span { color: var(--sw-text); }
+    .take { max-inline-size: 20rem; }
     .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--sw-s-4); }
     .who section { display: grid; gap: var(--sw-s-2); align-content: start; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
     .who h3 { margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
@@ -278,6 +279,18 @@ export class ShiftTeamForm extends LitElement {
       ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}</div>`;
   }
 
+  /** The team's own time until an alert goes on to the backup; empty = the time of the whole site. */
+  private takeField() {
+    const set = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      const n = Math.round(Number(el.value));
+      const take = !el.value.trim() || !Number.isFinite(n) ? null : Math.min(60, Math.max(1, n));
+      el.value = take === null ? '' : String(take);
+      if (take !== this.draft.take) this.set({ take });
+    };
+    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${tr('ריק: לפי ההגדרה של כל האתר')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
+  }
+
   /** The alerts of these kinds that go on waking everybody, and the way to each of them for whoever may change that. */
   private marked(i: AlertImpact) {
     const edits = can('system.configure');
@@ -296,7 +309,7 @@ export class ShiftTeamForm extends LitElement {
       ${people.length ? html`<ul>${people.slice(0, show).map((p) => html`<li><sw-avatar name=${p.name} size="28" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span><small class="cut" title=${kindNames(p.kinds)}>${kindNames(p.kinds)}</small></span></li>`)}</ul>${people.length > show ? html`<p class="note">${tr('ועוד {n}', { n: people.length - show })}</p>` : nothing}` : html`<p class="note">${none}</p>`}</section>`;
     if (!this.draft.kinds.length) return html`<div class="part" data-part="alerts"><p class="note">${tr('הצוות לא מקבל התראות, ולכן שום דבר לא משתנה למי שמקבל אותן היום.')}</p></div>`;
     if (this.unknown) return html`<div class="part" data-part="alerts"><p class="note">${tr('השרת הזה עוד לא מעביר התראות למי שבמשמרת. ההתראות מגיעות כמו היום.')}</p></div>`;
-    return html`<div class="part" data-part="alerts" aria-busy=${String(!i)}>${i ? html`
+    return html`<div class="part" data-part="alerts" aria-busy=${String(!i)}>${this.takeField()}${i ? html`
       <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
       <div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
         ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>

@@ -29,7 +29,12 @@ export interface ShiftEvent {
 }
 export interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
 export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null; backup: Person | null }
-export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] } }
+/** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done; the maintenance keeps a day and no hour. */
+export interface PlannedTask {
+  id: string; kind: 'round' | 'preventive'; title: string; place_name: string | null; due_day: string | null; points: number; state: 'planned' | 'started' | 'done';
+  by_name: string | null; at: string | null; can_do: boolean; link: string;
+}
+export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] }; planned?: { available: boolean; can_add: boolean; more: number; items: PlannedTask[] } }
 
 export interface PartHours { key: string; name: string; start: string; end: string; need: number }
 export interface MissingSlot extends SlotRef { team_name: string; part_name: string; start: string; have: number; need: number }
