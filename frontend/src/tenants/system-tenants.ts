@@ -59,7 +59,7 @@ export class SystemTenants extends LitElement {
     .bar > * { flex: 1 1 14rem; min-inline-size: 0; }
     .card { background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); padding: var(--sw-s-2) var(--sw-s-5);
       box-shadow: var(--sw-shadow-1); max-inline-size: 52rem; }
-    .count { padding-block: 0; margin-block-end: var(--sw-s-3); }
+    .count { box-sizing: border-box; padding-block: 0; }
     .srow { display: flex; align-items: center; gap: var(--sw-s-3); padding-block: var(--sw-s-2); border-block-start: thin solid var(--sw-border); min-inline-size: 0; }
     .srow:first-child { border-block-start: 0; }
     .tx { flex: 1; min-inline-size: 0; }
