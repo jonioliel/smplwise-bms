@@ -32,7 +32,6 @@ KNOWN: dict[str, tuple[int, int, str]] = {   # kind: (electricity, water, why)
     "swapped": (4, 5, LEVEL),
     "digit_hour": (1, 0, LEVEL),
     "x0.001_hour": (7, 8, LEVEL),
-    "replaced": (2, 0, "a replacement without a start reading: the old meter's number is taken for the new one's first"),
     "two in a row": (11, 7, "one of the two is a kind of this list, or a number x1000 on a register that has only just begun"),
 }
 

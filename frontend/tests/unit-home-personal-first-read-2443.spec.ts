@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { ApiError, describeError } from '../src/api/client';
 import { loadPersonal } from '../src/api/home';
 import { firstRead, noChoices, readOwnChoices } from '../src/shell/home-personal-read';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-UI-POLISH-2443 (docs/changes/CR-FE-PROMISES-2442.md, lead question 2 a): "החשבון שלי › המסך שלי" shows the reason when its
 // first read fails. Two parts, both run here without a browser page:
@@ -133,3 +134,5 @@ test.describe('the section "המסך שלי" (sw-home-personal.ts)', () => {
     expect(source).toMatch(/\.err \{[^}]*color: var\(--sw-danger\);/);
   });
 });
+
+leavesNoGlobals();

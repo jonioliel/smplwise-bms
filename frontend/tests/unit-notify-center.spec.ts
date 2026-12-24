@@ -6,7 +6,7 @@ import { dataOf, parsePush, planClick } from '../src/pwa/push-v2';
 import { DEFAULT_SETTINGS, SOURCE_CATALOG, defaultPolicies, type Notification } from '../src/api/notifications';
 import { MOCK_AREAS, MOCK_NOW, MOCK_TZ, mockAt, mockId, resetNotifyMock } from '../src/api/notifications-mock';
 import {
-  applyLiveEvent, MAIL_TEST_DETAIL, MAX_MAIL_RECIPIENTS, badgeLabel, badgeOf, categoryIcon, detailDelivery, enabledCount, escalationLines, failedCount, failurePanel, filterCounts, iconOf, isValidLinkBase, lockPreview, parseNotificationLink, logRows, mailFormError, mailResultText, matrixGroups, openLabel, placeText, policyWithChannel,
+  applyLiveEvent, MAIL_TEST_DETAIL, mailGetsLines, MAX_MAIL_RECIPIENTS, badgeLabel, badgeOf, categoryIcon, detailDelivery, enabledCount, escalationLines, failedCount, failurePanel, filterCounts, iconOf, isValidLinkBase, lockPreview, parseNotificationLink, logRows, mailFormError, mailResultText, matrixGroups, openLabel, placeText, policyWithChannel,
   menuArrow, policyWithRule, policyWithSeverity, replaceRow, rowTag, sourceOptions, stepAfterMin, subtitleText, toggleDay, togglePass, visibleRows, whereText,
 } from '../src/components/notify-logic';
 
@@ -238,6 +238,18 @@ test.describe('outgoing mail (the S4 backend wire)', () => {
       expect(mailResultText({ ok: false, detail: k })).toBe(`${MAIL_TEST_DETAIL[k]} (${k})`);
     }
     expect(mailResultText({ ok: true, detail: 'ok' })).toBe('נשלח מייל בדיקה');
+    // MAIL-BY-PERSON-2800: what each address of the form gets
+    const all = 'מקבלות את כל ההתראות של ההתקנה';
+    const own = (address: string, active: boolean, ...names: string[]) => ({ address, names, active });
+    const lines = (recipients: string, byPerson: boolean, ...people: ReturnType<typeof own>[]) => mailGetsLines({ recipients, byPerson }, people).map((x) => x.replace(/[\u2066-\u2069]/g, ''));
+    const dana = own('dana@example.net', true, 'דנה');
+    expect(lines('a@example.net, b@example.net', true)).toEqual([all]);
+    expect(lines('Dana@example.net', true, dana)).toEqual(['dana@example.net: רק התראות שפתוחות למשתמש דנה']);
+    expect(lines('dana@example.net, desk@example.net', true, dana)).toEqual(['dana@example.net: רק התראות שפתוחות למשתמש דנה', 'שאר הכתובות: כל ההתראות של ההתקנה']);
+    expect(lines('dana@example.net, desk@example.net', false, dana)).toEqual([all]);
+    expect(lines('desk@example.net', true, dana)).toEqual([all]); // the address was taken out of the form
+    expect(lines('dana@example.net', true, own('dana@example.net', true, 'דנה', 'אורי'))).toEqual(['dana@example.net: רק התראות שפתוחות לכל המשתמשים האלה: דנה, אורי']);
+    expect(lines('dana@example.net', true, own('dana@example.net', false, 'דנה'))).toEqual(['dana@example.net: לא תקבל התראות. הגישה ל־Arx חסומה: דנה']);
     expect(mailResultText({ ok: true, detail: 'ok', delivered: 3, total: 3 })).toBe('נשלח מייל בדיקה');
     expect(mailResultText({ ok: true, detail: 'ok', delivered: 2, total: 3 })).toBe('נשלח ל־2 מתוך 3 נמענים');
     expect(mailResultText({ ok: false, detail: 'weird' })).toBe('הבדיקה נכשלה (weird)');

@@ -5,6 +5,7 @@ import { tr as trCalendars } from '../src/i18n/msg/calendars';
 import { tr as trElectricity } from '../src/i18n/msg/electricity';
 import type { Translator } from '../src/i18n/msg';
 import { hasHebrew, trCalls, trModule } from './helpers/i18n-source-scan';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-CAL-ELEC-2441 (MASTER_PLAN rows CR-I18N-CALENDARS / CR-I18N-ELECTRICITY, code review 08:F11): completeness of the two
 // source-text catalogues. Every text the area passes to `tr()` has its English in the area's table, the table holds nothing
@@ -123,3 +124,5 @@ test('the two tables carry no duplicate key in their source (a later line would 
     expect(seen.size).toBeGreaterThan(300);
   }
 });
+
+leavesNoGlobals();

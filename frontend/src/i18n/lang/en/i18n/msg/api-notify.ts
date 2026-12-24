@@ -104,6 +104,8 @@ export const en = {
   'ערוץ כבוי למקור': 'Channel off for the source',
   'הוגבל בקצב': 'Rate limited',
   'אין מכשיר רשום': 'No registered device',
+  'אין כתובת מתאימה': 'No suitable address',
+  'לא פתוחה לכתובת הזאת': 'Not open to this address',
   'מושתק': 'Muted',
   'הערוץ לא מוגדר': 'The channel is not set up',
   'שירות הדחיפה לא ענה (timeout)': 'The push service did not answer (timeout)',

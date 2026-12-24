@@ -197,7 +197,7 @@ def test_the_mark_opens_only_the_days_and_the_place_the_person_shared_with_the_c
     for bill in (old, new):
         assert ask_all(w, CHILD, bill["id"]) == nothing_there(w, CHILD)
     w.mark(PARTNER, PARTNER)
-    own = w.bill(PARTNER, NOV)
+    own = w.bill(PARTNER, NOV, over=[new["id"]])
     assert w.ids(PARTNER) == [own["id"], old["id"]], "his own bills, as the customer he is now"
     w.after_leaving(0)
     assert w.ids(PARTNER) == [own["id"]] and w.get(PARTNER)["since"] == "2026-11-01"

@@ -71,7 +71,7 @@ from ..services import local_identity as li
 from ..services import local_identity_store as store
 from ..services import local_passwords as lp
 from ..services import local_reset as lr
-from ..services import presence, revocation, support_windows
+from ..services import notify_mail_people, presence, revocation, support_windows
 from ..services import second_factor as sf
 from ..services.local_identity_end import end_access as _end_access
 from ..services.rbac_admin import keep_an_admin
@@ -765,6 +765,8 @@ def patch_local_user(user_id: str, body: LocalUserPatch, request: Request, princ
     if "email" in fields:
         store.set_email(conn, user_id, _validate_email(fields["email"]))
         changed["email"] = True
+        if notify_mail_people.leaves(conn, row["email"]):  # MAIL-BY-PERSON-2800: not an address of the outgoing mail either
+            changed["mail_recipient"] = "removed"
     if "notes" in fields:
         store.set_notes(conn, user_id, _clean_text(fields["notes"], "notes"))
         changed["notes"] = True

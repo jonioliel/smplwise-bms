@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-FE3-2571 (deep review 2.57 FRONTEND-CORE, third pass FE3-NN). Node only: a stubbed fetch, the real modules. Every module under
 // test is imported INSIDE its test, so a run against the code before the fix fails test by test (a missing export or the old behaviour)
@@ -202,3 +203,5 @@ test('FE3-13: un-hiding the WisKey area in the settings brings its tabs back wit
   expect(N.HIDDEN_HREFS.has('#/devices/notices')).toBe(true); // nothing else is touched
   expect(N.WISKEY_HIDDEN).toBe(false);
 });
+
+leavesNoGlobals();

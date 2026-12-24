@@ -1,8 +1,8 @@
-# METER-REPLACE-START-2800 — A meter is replaced only with a start reading that a person read
+# METER-REPLACE-START-2800 — A meter is replaced only with the start reading of the new one
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P1 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P1 | **Status:** REVIEW
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -23,10 +23,12 @@
 ```
 
 ## Acceptance
-- **R-METER-REPLACE-START-2800-1 / AT-METER-REPLACE-START-2800-1:** The server asks for the start reading in both replacements, electricity and water, and in their previews; On the screen the field is empty, and beside it stands what the meter shows now, when that is no longer the old meter; A start reading that is far from what the meter shows is said for every meter, electricity and water; The case of a replaced meter in the check against invented meters has no failure left
+- **R-METER-REPLACE-START-2800-1 / AT-METER-REPLACE-START-2800-1:** A replacement without a start reading is refused, in electricity and in water; A start reading far from what the new meter shows needs an explicit confirmation; The number of the old meter is never offered as the start reading of the new one
 
 ## Deliverables
 - smplwise_vms/backend/smplwise/services/energy_calibration.py
+- smplwise_vms/backend/smplwise/routers/energy_meters.py
+- smplwise_vms/backend/smplwise/routers/water.py
 - frontend/src/electricity/meter-card.ts
 - frontend/src/water/meter-card.ts
 - docs/changes/METER-REPLACE-START-2800.md

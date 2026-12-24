@@ -354,6 +354,17 @@ export const elecCss = css`
     resize: vertical;
     min-block-size: 70px;
   }
+  /* a line with a key of its own, and the next one: the key is beside its text, on a phone under it */
+  .row:has(> [data-take-off], > [data-put-back]) {
+    flex-wrap: nowrap;
+  }
+  .row:has(> [data-take-off], > [data-put-back]) > .grow {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .row:has(> [data-take-off], > [data-put-back]) + .row {
+    margin-block-start: 0.5em;
+  }
   input:focus,
   select:focus,
   textarea:focus {
@@ -1247,6 +1258,11 @@ export const elecCss = css`
     :host([data-skin='bubble']) {
       --elec-touch: 44px;
     }
+    /* the reason of issuing anyway: one line, because the dialog needs its height for what it says */
+    textarea[data-issue-reason] {
+      block-size: var(--elec-touch);
+      min-block-size: var(--elec-touch);
+    }
 
     .page {
       padding-inline: var(--sw-page-pad);
@@ -1278,6 +1294,12 @@ export const elecCss = css`
     }
   }
   @media (max-width: 767px) {
+    .row:has(> [data-take-off], > [data-put-back]) {
+      flex-wrap: wrap;
+    }
+    .row:has(> [data-take-off], > [data-put-back]) > .grow {
+      flex: 0 1 auto;
+    }
     .page {
       padding: 12px 14px 20px;
       gap: 12px;

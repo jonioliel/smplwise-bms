@@ -58,7 +58,7 @@ def test_the_readings_of_a_replacement_are_what_the_two_meters_show(w, forty):  
     body = {"revision": 1, "at": z(t1), "old_final_reading_kwh": 1000.2, "new_start_reading_kwh": 125}
     pv = send(w, mid, "replace/preview", body)
     assert (pv["final"]["added_kwh"], pv["final"]["last_reading_kwh"], pv["needs_confirm"]) == (8.0, 40000.0, False)
-    assert pv["start"] == {"ratio": 40.0, "reading_kwh": 5000.0, "shown_kwh": 5000.0, "added_kwh": 0.0}
+    assert pv["start"] == {"ratio": 40.0, "reading_kwh": 5000.0, "shown_kwh": 5000.0, "added_kwh": 0.0, "old_meter_shown": False}
     m = send(w, mid, "replace", body)
     assert [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]] == [(None, 40008.0), (5000.0, None)]
     for i in range(11, 60):
@@ -115,12 +115,24 @@ def test_without_a_ratio_every_answer_is_the_one_of_2_77_but_one(w):  # noqa: F8
     """One number of the record is not repeated, and the record keeps it (METERS-RATIO-2790): the consumption around the replacement. The old meter has a
     calibration of 1.02 and was replaced five minutes into a quarter hour. 2.77 divided that quarter hour by time, so a part of what the old meter counted
     was read without its calibration. By hand, from the numbers on the two meters: 1,002.317 to 1,010.555 on the old one is 8.238 kWh, 125.25 to 126.25 on
-    the new one is 1.000, together 9.238."""
+    the new one is 1.000, together 9.238.
+
+    METER-REPLACE-START-2800 added two things, and nothing else may differ: a preview says what the source shows, here still a number of the old meter,
+    and a meter says the number of a new one, here none."""
     record = json.loads(GOLDEN.read_text(encoding="utf-8"))
     [used] = next(answer for _method, path, _status, answer in (x for x in record if len(x) == 4) if path == "consumption")["items"]
     assert (used["wh"], used["kwh"]) == (9194, 9.194)
     used.update(wh=9238, kwh=9.238)
-    assert story(w["c"], w["db"], w["settings"]) == record
+    told, starts, offered = story(w["c"], w["db"], w["settings"]), [], []
+    for step in told:
+        if step[1] == "preview" and step[2] == 200:
+            starts.append(step[3].pop("start"))
+        for m in [step[3], *step[3].get("items", [])] if len(step) == 4 else []:
+            if "new_meter_kwh" in m:
+                offered.append(m.pop("new_meter_kwh"))
+    assert starts == [{"reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
+    assert offered and set(offered) == {None}
+    assert told == record
 
 
 # ---------------------------------------------------------------- the meter goes on counting

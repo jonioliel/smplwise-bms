@@ -69,6 +69,11 @@ class Line:
         s = self.spans[i]
         return self.spans[i - 1] if closing and i and ts == s.start and self.spans[i - 1].epoch_id == s.epoch_id else s
 
+    @property
+    def counted(self) -> float:
+        """What the open counter multiplies the face of the meter by."""
+        return float(self.spans[-1].counted)
+
     def counted_max_kw(self, max_kw: float) -> float:
         """The power limit of the meter on the scale of its open counter."""
         last = self.spans[-1]
