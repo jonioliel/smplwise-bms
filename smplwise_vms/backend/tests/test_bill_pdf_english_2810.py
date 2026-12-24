@@ -7,6 +7,7 @@ Everything here is invented."""
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import html
 import inspect
@@ -194,6 +195,30 @@ def test_a_note_is_in_english_by_what_was_sealed_beside_it_or_by_the_catalogue()
     assert bw.note({"code": n["code"], "text_he": n["text_he"]}) == english, "a bill from before the form was sealed"
     assert bw.note({"text_he": "המשרד כתב משהו"}) == "המשרד כתב משהו" and bw.note({}) == ""
     assert bw.note({**n, "text_he": "טקסט אחר"}) == "טקסט אחר", "the form does not say what the bill says: the bill's own words"
+
+
+@pytest.mark.parametrize("key, params, text, english", [
+    ("opening_unknown", {"name": "לוח א"}, "קריאת הפתיחה של המונה לוח א לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+     "The opening reading of meter לוח א was not captured. An administrator can enter it manually; until then the bill includes only measured usage."),
+    ("reading_difference", {"name": "לוח א", "usage": "13.85", "delta": "13.90"},
+     "הצריכה של המונה לוח א (13.85 קוט״ש) שונה מהפרש הקריאות (13.90 קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+     "The usage of meter לוח א (13.85 kWh) differs from the difference of its readings (13.90 kWh) because of a calibration or a manual reading. "
+     "The bill follows the measured usage."),
+    ("not_reporting", {"name": "לוח א", "since": {"k": "note.bill.since", "p": {"at": "29.09.2026 07:10"}}},
+     "המונה לוח א לא מדווח מאז 29.09.2026 07:10. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+     "Meter לוח א has not reported since 29.09.2026 07:10. The usage after that will be billed in the next bill."),
+])
+def test_the_english_file_of_a_bill_that_was_issued_before_the_words_changed(key, params, text, english):
+    """BILL-ONE-WORD-2810 changed the Hebrew of three notes; issued bills keep the old one, with its form beside it or (older) without."""
+    bare = lambda t: re.sub(r"[\s\u2066-\u2069]", "", t)  # noqa: E731 - a number and a name stand in elements of their own
+    for form in ({"text_i18n": {"k": f"note.bill.{key}", "p": params}}, {}):
+        n = {"code": "x", "text_he": text, **form}
+        assert bw.note(n) == english
+        doc = copy.deepcopy(P.papers()["base"][0])
+        doc["notes"] = [n]
+        assert bare(text) in bare(words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc), False)))
+        drawn = bare(words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc, lang="en"), False)))
+        assert bare(text) not in drawn and bare(english) in drawn
 
 
 def test_the_special_days_of_a_period():

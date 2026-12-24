@@ -675,7 +675,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
   if (!other) return { ...NOTHING_TOLD };
   const [m] = b.snapshot.meters;
   const meter = { id: m.meter_id, name: ctl === 'midnightWorst' ? 'לוח ראשי קומת קרקע, מזגנים ותאורה של השטחים המשותפים' : m.name };
-  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true };
+  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true, subtracted: false };
   const here = counted.has(b.id);
   const readings: BeforeIssue['readings'] = b.state === 'draft' && here ? [{ meter, ...jump }] : [];
   const removed: BeforeIssue['removed'] = b.state !== 'draft' || here ? []
