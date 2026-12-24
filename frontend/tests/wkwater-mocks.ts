@@ -34,6 +34,8 @@ export interface WaterMockOptions {
   places?: Record<string, MeterPlace>;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
+  sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
   shown?: { id: string; litres: number };
   /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on (`infra/water/places`); a PATCH of a meter with a place moves it there.
@@ -346,7 +348,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
       const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
-      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
+      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {

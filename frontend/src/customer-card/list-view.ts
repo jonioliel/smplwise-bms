@@ -8,7 +8,8 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { customerCss } from './styles';
-import { money } from './words';
+import type { Sides } from './model';
+import { money, sidesText } from './words';
 
 type Show = 'all' | 'free' | 'debt';
 
@@ -27,6 +28,8 @@ export interface ListRow {
   /** null: the reader may not see what is owed. */
   owes: number | null;
   late: boolean;
+  /** What is to refund or to add of paid bills that were corrected; nothing for most customers. */
+  sides?: Sides;
   href: string;
 }
 
@@ -76,6 +79,7 @@ export class CustomerListView extends CustomerScreen {
     .cust .kv .mail:not(:first-child) { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
     .cust .kv .chip { padding-block: 0; min-block-size: 0; line-height: inherit; }
     .cust .owes { flex: none; align-self: flex-start; margin-inline-start: auto; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-variant-numeric: tabular-nums; }
+    .cust .sides { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .cust .owes.late { color: var(--sw-danger-text); }
     :host([data-layout='phone']) .cust { padding: var(--sw-s-2) var(--sw-s-3); }
     :host([data-layout='phone']) .cust .owes { align-self: center; }
@@ -113,7 +117,7 @@ export class CustomerListView extends CustomerScreen {
       <div class="row">${c.company ? html`<span class="face first" aria-hidden="true"><sw-icon name="building" size="18"></sw-icon></span>` : html`<sw-avatar class="first" decorative name=${c.name} size="36"></sw-avatar>`}
         <div class="who"><a class="rowlink h3" dir="auto" title=${c.name} href=${c.href}>${c.name}</a>
           <div class="mut">${phone ? c.where || tr('לא משויך ליחידה') : c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</div></div>
-        ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}</div>
+        ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}${c.sides?.refund || c.sides?.add ? html`<div class="sides" data-difference>${sidesText(c.sides).map((x) => html`<span>${x}</span>`)}</div>` : nothing}</div>
       ${phone ? html`<div class="more"><span>${c.number ? tr('לקוח {n}', { n: c.number }) : tr('בלי מספר')}</span><span>${tr('קבוצות מונים')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<span><bdi>${c.phone}</bdi></span>` : nothing}${c.email ? html`<span><bdi>${c.email}</bdi></span>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>
         <dt>${tr('קבוצות מונים')}</dt><dd>${c.accounts ?? 0}</dd>
         ${c.phone || c.email ? html`<dt>${c.phone ? tr('טלפון') : tr('דוא״ל')}</dt><dd class="ways">${c.phone ? html`<bdi class="tel">${c.phone}</bdi>` : nothing}${c.email ? html`<span class="mail"><bdi>${c.email}</bdi></span>` : nothing}</dd>` : nothing}</dl>`}</div>`;

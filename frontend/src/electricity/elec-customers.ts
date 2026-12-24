@@ -20,6 +20,7 @@ import { cardHref, matchHref } from '../customer-card/routes';
 import { customersOverview } from '../api/customers';
 import type { CustomerRow } from '../api/generated/wire-customer-parts';
 import type { ListPlace, ListRow } from '../customer-card/list-view';
+import { sidesOf } from '../customer-card/model';
 import { notesHidden, placesText } from '../customer-card/place-words';
 import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
@@ -205,7 +206,7 @@ export class ElecCustomersPage extends ElecBase {
     return (this.overview ?? []).map((r) => {
       const c = r.energy_customer_id ? mine.get(r.energy_customer_id) : undefined;
       return { key: r.energy_customer_id ?? r.id ?? '', company: r.kind === 'company', name: r.name, number: c?.customer_number ?? '', phone: c?.phone ?? '', email: c?.email ?? '', accounts: c ? c.account_count : null,
-        where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, href: cardHref(r.id ?? '', r.energy_customer_id) };
+        where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, sides: r.bills ? sidesOf(r.bills) : {}, href: cardHref(r.id ?? '', r.energy_customer_id) };
     });
   }
   /** After a turnover from the form of a new customer: the card of whoever came in. */

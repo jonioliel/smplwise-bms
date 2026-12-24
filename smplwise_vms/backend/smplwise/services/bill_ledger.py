@@ -317,14 +317,35 @@ def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
     return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
 
 
-def left_after_payment(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
-    """{bill id: what is left to pay} of those among these bills that wait and correct a bill that was marked as paid: the difference when it is to
-    add, else nothing (BILL-PAID-DIFFERENCE-2820). They have no day to pay by, so they are never late. A bill that was sealed to be paid as any
-    bill (`paid_correction_to_pay`) is not here: it is counted whole, as every bill that is not here. Every sum of debts reads this."""
+@dataclass(frozen=True)
+class Correction:
+    """A bill that waits and corrects one that was marked as paid. `difference`: below 0 is to refund, above 0 is to add. `as_usual`: it was sealed
+    to be paid as any bill (`paid_correction_to_pay`), so it is counted as one."""
+    paid: Decimal
+    difference: Decimal
+    as_usual: bool
+
+
+def corrections(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Correction]:
+    """{bill id: ...} of those among these bills that wait and correct a bill that was marked as paid."""
     waiting = {b["id"]: Decimal(b["total"] or "0") for b in bills if b["replaces_bill_id"] and b["state"] in ("issued", "sent")}
     marked = marked_paid(kind, conn, list(waiting)) if waiting else {}
-    return {bid: max(waiting[bid] - Decimal(m["total"] or "0"), Decimal("0.00")) for bid, m in marked.items()
-            if not conn.execute(f"SELECT json_extract(snapshot_json, '$.paid_before.to_pay') FROM {kind.table} WHERE id = ?", (bid,)).fetchone()[0]}
+    as_usual = f"SELECT json_extract(snapshot_json, '$.paid_before.to_pay') FROM {kind.table} WHERE id = ?"
+    return {bid: Correction(paid, waiting[bid] - paid, bool(conn.execute(as_usual, (bid,)).fetchone()[0]))
+            for bid, paid in ((bid, Decimal(m["total"] or "0")) for bid, m in marked.items())}
+
+
+def after_payment(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
+    """{bill id: the difference} of the corrections that are no ordinary bill to pay: what is left of them is the difference when it is to add, else
+    nothing, and they have no day to pay by, so they are never late (BILL-PAID-DIFFERENCE-2820). Every sum of debts reads this."""
+    return {bid: c.difference for bid, c in corrections(kind, conn, bills).items() if not c.as_usual}
+
+
+def both_sides(differences: Iterable[Decimal]) -> dict[str, str]:
+    """What is to refund and what is to add, each by itself and never one against the other; a side with nothing in it is not said (BILL-CORRECTED-LIST-2820)."""
+    all_ = list(differences)
+    sides = {"to_refund": -sum((d for d in all_ if d < 0), Decimal("0.00")), "to_add": sum((d for d in all_ if d > 0), Decimal("0.00"))}
+    return {k: str(v) for k, v in sides.items() if v}
 
 
 def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:

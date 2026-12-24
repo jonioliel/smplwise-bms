@@ -12,7 +12,7 @@ import { waterBilling, type Customer } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { fmtIls } from '../../water/billing-format';
+import { balanceParts, fmtIls } from '../../water/billing-format';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -37,6 +37,9 @@ const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the customers as the shared sw-table - the name is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens the card too), the number / phone / e-mail as LTR isolates, the counts and the
  * balance at the reading end. Row hook `data-customer-row`. */
+/** What is to refund or to add of a paid bill that was corrected, under the balance (BILL-CORRECTED-LIST-2820). */
+const beside = (c: Customer) => balanceParts(c).map((p) => html`<div class="t2" data-difference>${p}</div>`);
+
 const customerColumns = (): TableColumn<Customer>[] => [
   { key: 'no', label: wt('colCustNo'), render: (c) => html`<span class="num">${c.customer_number}</span>` },
   { key: 'name', label: wt('colName'), render: (c) => html`<a class="t1" href=${`#${BASE}/${c.id}`} @click=${(e: Event) => e.stopPropagation()}>${c.name}</a>` },
@@ -44,7 +47,7 @@ const customerColumns = (): TableColumn<Customer>[] => [
   { key: 'phone', label: wt('colPhone'), render: (c) => html`<span class="num">${c.phone ?? ''}</span>` },
   { key: 'email', label: wt('colEmail'), render: (c) => html`<span class="num">${c.email ?? ''}</span>` },
   { key: 'accounts', label: wt('colAccounts'), kind: 'num', render: (c) => String(c.account_count) },
-  { key: 'balance', label: wt('colBalance'), kind: 'num', render: (c) => (c.open_balance !== undefined ? fmtIls(c.open_balance) : '') },
+  { key: 'balance', label: wt('colBalance'), kind: 'num', render: (c) => (c.open_balance !== undefined ? html`${fmtIls(c.open_balance)}${beside(c)}` : '') },
 ];
 
 @customElement('water-customers-page')
@@ -288,7 +291,7 @@ export class WaterCustomersPage extends LitElement {
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-customer-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
           <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html`${c.address ? ' · ' : nothing}<span class="num">${c.phone}</span>` : nothing}</div></div>
-          <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
+          <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div>${beside(c)}</div></a>`)}</div>`;
     return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.keeps && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }
 }

@@ -26,6 +26,7 @@ export const customerCss = css`
   .kpis { grid-template-columns: repeat(var(--n), minmax(min-content, 1fr)); }
   .kpi > div { flex: 1; }
   .kpi span.l { inline-size: 0; min-inline-size: 100%; }
+  .kpi span.more { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text); font-variant-numeric: tabular-nums; }
   :host([data-layout='mid']) .kpi b { font-size: var(--sw-fs-xl); }
   .kpi b small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
   .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); }

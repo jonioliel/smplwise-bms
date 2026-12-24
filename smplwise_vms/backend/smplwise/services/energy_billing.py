@@ -1690,7 +1690,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
-        if bl.left_after_payment(KIND, conn, [row]):
+        if bl.after_payment(KIND, conn, [row]):
             out["after_payment"] = True
     return out
 

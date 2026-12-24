@@ -183,6 +183,16 @@ export function astOf(terms: Term[]): Record<string, unknown> | null {
   return ast;
 }
 
+/** What the paid sum became once bills that were paid were corrected, and the way there, each side by itself (BILL-CORRECTED-LIST-2820); nothing while no such bill waits. */
+export function correctedParts(c: { paid: string; to_refund?: string; to_add?: string } | undefined): string[] {
+  if (!c) return [];
+  return [wt('tAfterFix', { sum: fmtIls(c.paid) }), ...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c.to_add ? [wt('toAdd', { sum: fmtIls(c.to_add) })] : [])];
+}
+
+/** Beside the balance of a customer; what is to add is a part of the balance. */
+export const balanceParts = (c: { to_refund?: string; to_add?: string }): string[] =>
+  [...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c.to_add ? [wt('toAddOf', { sum: fmtIls(c.to_add) })] : [])];
+
 /** Bills that are due and unpaid on `today` (YYYY-MM-DD): issued or sent with a due date before today. A bill that corrects a paid one
  * has no day to pay by (BILL-PAID-DIFFERENCE-2820). */
 export function isLate(b: { state: BillState; due_date: string | null; after_payment?: boolean }, today: string): boolean {

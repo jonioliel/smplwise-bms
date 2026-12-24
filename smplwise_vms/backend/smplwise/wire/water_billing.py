@@ -94,6 +94,8 @@ class WaterCustomer(WireModel):
     energy_account_count: int
     account_count: int
     open_balance: str = None
+    to_refund: str = None  # of bills that correct a paid one; each side only when there is something to say (BILL-CORRECTED-LIST-2820)
+    to_add: str = None  # a part of open_balance
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
     customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
@@ -245,9 +247,18 @@ class WaterBillList(WireModel):
 
 # ---------------------------------------------------------------- bills
 
+class WaterBillsCorrected(WireModel):
+    """`paid`: the paid sum once the bills that correct a paid one take its place; `to_refund`, `to_add`: the way between the two, each side by itself."""
+    paid: str
+    to_refund: str = None
+    to_add: str = None
+
+
 class WaterBillSums(WireModel):
+    """`paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits."""
     open: str
     paid: str
+    corrected: WaterBillsCorrected = None
 
 
 class WaterBillsPage(WireModel):
