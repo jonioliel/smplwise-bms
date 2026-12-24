@@ -32,9 +32,11 @@ copies go by their age.
 
 | What | Where | Result |
 |---|---|---|
-| `test_pre_upgrade_copy_keep_2810.py` | PC and test server | NOT_RUN yet: it waits in both queues |
-| `test_pre_upgrade_copy_2800.py`, `test_backup.py`, ruff | test server | NOT_RUN yet: the same job |
-| Eight failed starts and one good one on data made by the code of 2.79.0, and 2.79.0 again on it | test server | NOT_RUN yet: the same job |
+| `test_pre_upgrade_copy_keep_2810.py` | PC | 7 passed |
+| the same with `test_pre_upgrade_copy_2800.py` and `test_backup.py`; ruff of the two changed files | test server, on `5058f6fd49` | 40 passed; clean |
+| eight failed starts of this code on data made by the code of 2.79.0 | test server | the copy from before the upgrade (schema 265) is there after each of them, beside four of the later ones |
+| then a start that succeeds; and 2.79.0 again on the data of the failed starts, with its daily cleaning | test server | the same copy is there |
+| that copy restored on a clean 2.79.0 | test server | NOT_RUN: the script had no folder to put the copy in; it is corrected and waits in line |
 
 ## Lines for the release notes of 2.81
 
