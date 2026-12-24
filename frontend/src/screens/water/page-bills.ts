@@ -15,7 +15,7 @@ import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState,
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { BILL_STATE, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
+import { BILL_STATE, billHead, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
 import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
@@ -272,6 +272,7 @@ export class WaterBillsPage extends LitElement {
   private paper(b: Bill) {
     const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string } };
     const parts = linesByComponent(s.lines ?? []);
+    const head = billHead(b, s.doc);
     const row = (l: BillLine, label: string) => html`<tr data-line=${l.component}><td>${label}${(s.lines ?? []).filter((x) => x.component === l.component).length > 1 ? html` <span class="mut num">${range(l)}</span>` : nothing}</td>
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
     const vats = [...new Set((s.lines ?? []).map((l) => l.vat_rate_percent))];
@@ -279,7 +280,7 @@ export class WaterBillsPage extends LitElement {
     const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes ?? [];
     return html`<div class="paper" data-bill-paper>
       <div class="row" style="align-items:flex-start"><div><b class="h3">${s.business?.name ?? ''}</b>${s.business?.registration_no ? html`<div class="mut num">${s.business.registration_no}</div>` : nothing}${s.business?.address ? html`<div class="mut">${s.business.address}</div>` : nothing}</div>
-        <span class="sp"></span><div style="text-align:end"><b>${s.doc?.title_he ?? wt('billDraft')}</b>${s.doc?.subtitle_he ? html`<div class="mut">${s.doc.subtitle_he}</div>` : nothing}<div class="num">${b.number ?? wt('tBillDrafts')}</div></div></div>
+        <span class="sp"></span><div style="text-align:end"><b>${head.title}</b>${head.note ? html`<div class="mut">${head.note}</div>` : nothing}<div><span class="num">${head.number}</span>${head.number && head.state ? ' · ' : ''}${head.state}</div></div></div>
       <dl class="kv">
         <dt>${wt('colCustomer')}</dt><dd>${s.customer?.name ?? ''} · <span class="num">${s.customer?.customer_number ?? ''}</span>${s.customer?.address ? ` · ${s.customer.address}` : ''}</dd>
         <dt>${wt('colAccount')}</dt><dd>${s.account?.name ?? b.account_name}</dd>
