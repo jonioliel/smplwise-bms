@@ -7,7 +7,7 @@ import { intakeApi, type IntakeDraft, type IntakeReport } from '../api/tickets-i
 import { tr } from '../i18n/msg/stickers';
 import { fmtInstant } from '../maintenance/model';
 import { kindIcon } from '../maintenance/stickers-model';
-import { byDanger, stickerProblem } from './sticker-words';
+import { byDanger, otherProblem, stickerProblem } from './sticker-words';
 
 /**
  * REPORT-STICKER-2820 (approved mockup, picture 6): the head of a draft that came from a sticker, in the approval queue - what and where as
@@ -34,6 +34,7 @@ export class TicketsStickerReport extends LitElement {
     .rep .meta { display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .rep[data-danger] { border-color: var(--sw-danger-text); background: var(--sw-danger-soft); }
     .danger { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-danger-text); }
+    .what { margin: 4px 0 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .words { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .pic { inline-size: 7.5rem; block-size: 5.5rem; padding: 0; border: 1px solid var(--sw-border); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); color: var(--sw-text-3); display: grid; place-items: center; overflow: hidden; font: inherit; font-size: var(--sw-fs-xs); }
     button.pic { cursor: zoom-in; }
@@ -90,10 +91,12 @@ export class TicketsStickerReport extends LitElement {
   }
 
   private one(r: IntakeReport) {
+    const other = otherProblem(r, this.draft.sticker?.problem ?? '');
     const pic = !r.has_photo ? nothing : this.photo?.id === r.id
       ? html`<button type="button" class="pic" aria-label=${tr('הגדלת התמונה')} data-sticker-photo @click=${() => { this.large = true; }}><img src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></button>`
       : html`<div class="pic" role="status">${this.failed === r.id ? tr('התמונה לא נטענה') : html`<sw-icon name="image" size="24"></sw-icon>`}</div>`;
     return html`<div class="rep" ?data-danger=${!!r.danger} data-sticker-one=${r.id}><div><div class="meta">${r.danger ? html`<strong class="danger"><sw-icon name="warning" size="14"></sw-icon>${tr('ייתכן שיש סכנה')}</strong>` : nothing}<span>${fmtInstant(r.at)}</span>${r.phone_masked ? html`<span>${tr('טלפון')} <bdi dir="ltr">${r.phone_masked}</bdi></span>` : nothing}</div>
+      ${other ? html`<p class="what" data-sticker-other>${other}</p>` : nothing}
       ${r.details ? html`<p class="words" dir="auto">${r.details}</p>` : nothing}</div>${pic}</div>`;
   }
 

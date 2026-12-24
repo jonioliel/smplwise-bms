@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { PublicSticker, StickerList, Tag } from '../src/api/maintenance';
 import { blockedBy, printable, rowsOf, sheetHtml, sheetsOf, SIZES, STICKER_CSS, stickersOn, topOf, type Row } from '../src/maintenance/stickers-model';
 import { STICKER_PROBLEMS } from '../src/i18n/msg/stickers';
-import { byDanger, emergencyOk, stickerProblem } from '../src/tickets/sticker-words';
+import { byDanger, emergencyOk, otherProblem, stickerProblem } from '../src/tickets/sticker-words';
 import { PROBLEM_KEYS } from '../src/public-ticket/report/report-model';
 import { REPORT_TEXT, type ReportKey } from '../src/public-ticket/report/report-text';
 
@@ -61,6 +61,13 @@ test('the queue words every problem the page can send, in the page\'s own Hebrew
 test('a report that speaks of danger is read first; an older server says nothing and the order stays', () => {
   expect(byDanger([{ id: 1 }, { id: 2, danger: true }, { id: 3, danger: false }, { id: 4, danger: true }] as { id: number; danger?: boolean }[]).map((r) => r.id)).toEqual([2, 4, 1, 3]);
   expect(byDanger([{ id: 1 }, { id: 2 }] as { id: number; danger?: boolean }[]).map((r) => r.id)).toEqual([1, 2]);
+});
+
+test('a report of another problem in the draft says so, also when it has no words of its own', () => {
+  expect(otherProblem({ problem: 'between' }, 'noise')).toBe('נעצרת בין קומות');
+  expect(otherProblem({ problem: 'noise' }, 'noise')).toBe('');
+  expect(otherProblem({}, 'noise')).toBe('');
+  expect(otherProblem({ problem: 'newer_key' }, 'noise')).toBe('משהו אחר'); // a key of a newer server is never silent
 });
 
 test('the emergency number: empty, or something a phone can dial', () => {

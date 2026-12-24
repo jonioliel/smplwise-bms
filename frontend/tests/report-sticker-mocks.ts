@@ -98,7 +98,7 @@ export async function installIntake(page: Page): Promise<void> {
     { ...draft, id: 'i3', urgency: 'low', first_line: 'אפשר לקבל עוד שלט לחניון?', requester: { name: 'גיא נבו', org: '', phone_masked: '052•••8810' }, channel: 'whatsapp', sticker: undefined, report_count: undefined }];
   const full = { text: draft.first_line, edited: {}, duplicates: { drafts: [], ticket_numbers: [] }, suggestion: { department_id: 'dept-maintenance', category: { value: 'cat-elec', confidence: 'high', evidence: [], candidates: [] }, location: none,
     urgency: { value: 'high', confidence: 'medium', evidence: [] }, place: { text: 'מעלית 2, בניין א׳, קומה 3', confidence: 'high', evidence: [] }, title: 'מעלית 2: נעצרת בין קומות', flags: [] } };
-  const reports = [{ id: 'r1', at: '2026-12-22T11:40:00Z', details: 'נעצרה פעמיים היום, בפעם השנייה דקה שלמה.', lang: 'he', phone_masked: '•••• 0041', has_photo: true, danger: false }, { id: 'r2', at: '2026-12-22T11:52:00Z', details: 'Stopped with me inside <b>twice</b>', lang: 'en', phone_masked: null, has_photo: false, danger: true }];
+  const reports = [{ id: 'r1', at: '2026-12-22T11:40:00Z', details: 'נעצרה פעמיים היום, בפעם השנייה דקה שלמה.', lang: 'he', phone_masked: '•••• 0041', has_photo: true, danger: false, problem: 'between' }, { id: 'r2', at: '2026-12-22T11:52:00Z', details: 'Stopped with me inside <b>twice</b>', lang: 'en', phone_masked: null, has_photo: false, danger: true, problem: 'noise' }];
   await page.route('**/api/v1/tickets/intake/**', async (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/intake\//, '');
     if (p === 'summary') return json(r, { open: 3, can: true, enabled: true });

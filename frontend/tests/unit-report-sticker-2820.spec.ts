@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cardOf, dialable, EMPTY, edited, fitLongSide, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
+import { cardOf, dialable, EMPTY, edited, fitLongSide, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, received, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
 import { REPORT_TEXT, rt, type ReportKey } from '../src/public-ticket/report/report-text';
 import { LANGS } from '../src/public-ticket/langs';
 
@@ -35,11 +35,21 @@ test('a dead code is one screen whatever the page was doing; a limit is never "n
 });
 
 test('a repeat after an unknown outcome is the SAME report; a changed one is a new report', () => {
-  const sent = { ...EMPTY, problem: 'door', crid: 'id-1' };
+  const sent = { ...EMPTY, problem: 'door' as const, crid: 'id-1' };
   expect(edited(sent, {}).crid).toBe('id-1');
   expect(edited(sent, { details: '' }).crid).toBe('id-1'); // nothing changed
   expect(edited(sent, { details: 'x' })).toMatchObject({ details: 'x', crid: null });
   expect(edited(sent, { problem: 'noise' }).crid).toBeNull();
+});
+
+test('once the server has the report nothing of it stays on the phone: not the number, the words or the photo', () => {
+  const sent = { ...EMPTY, problem: 'door' as const, details: 'x', phone: ' 0501234567 ', photo: new Blob(['x']), crid: 'id-1' };
+  expect(received(sent)).toEqual({ draft: EMPTY, promised: true });
+  expect(received({ ...sent, phone: ' ' }).promised).toBe(false);
+  // only the answer that confirmed it forgets; a refusal keeps the draft for another try
+  const page = code('report/report-page.ts');
+  expect(page.match(/received\(/g)).toHaveLength(1);
+  expect(page.indexOf('received(d)')).toBeGreaterThan(page.indexOf('if (a.status !== 200)'));
 });
 
 test('"already reported" is asked once: never for "something else", never again after "a different fault"', () => {

@@ -18,7 +18,8 @@ export type RejectReason = 'not_a_request' | 'duplicate' | 'spam' | 'abusive' | 
 export interface IntakeSummary { open: number; can: boolean; enabled: boolean; list?: boolean }
 export interface IntakeSticker { name: string; place: string; kind: string; problem: string }
 /** One report of a sticker's draft that carries more than the problem itself. */
-export interface IntakeReport { id: string; at: string; details: string; lang: string; phone_masked: string | null; has_photo: boolean; /** the words speak of danger: a trapped person, fire, smoke, gas */ danger?: boolean }
+export interface IntakeReport { id: string; at: string; details: string; lang: string; phone_masked: string | null; has_photo: boolean; /** the words speak of danger: a trapped person, fire, smoke, gas */ danger?: boolean;
+  /** this report's own problem: a serious one may have joined the draft of another when there was no room */ problem?: string }
 export interface IntakeDraftRow {
   id: string; state: 'open' | 'approved' | 'merged' | 'rejected' | 'expired'; revision: number; received_at: string; last_message_at: string;
   message_count: number; urgency: IntakeUrgency; flags: string[]; first_line: string; ticket_id: string | null; reject_reason: RejectReason | null;

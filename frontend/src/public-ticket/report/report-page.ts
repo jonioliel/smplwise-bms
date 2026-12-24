@@ -15,7 +15,7 @@ import { preferredLang, RTL, type Lang } from '../langs';
 import { centerScreen, langPicker, themeToggle } from '../page-frame';
 import { newRequestId } from '../request-id';
 import { applyMode, resolveMode, saveServerMode, storedChoice, storedServerMode, type ThemeMode } from '../theme';
-import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
+import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
 import { rt, type ReportKey } from './report-text';
 
 type View = 'loading' | 'unreached' | 'form' | 'known' | 'sent' | 'many' | 'off';
@@ -84,6 +84,7 @@ class ReportPage {
   private firstAt = '';
   private minutes = 1;
   private photoSaved = true;
+  private promised = false;
   private shown: View | null = null;
   /** answers of a sticker that was left for another one are dropped */
   private turn = 0;
@@ -192,6 +193,7 @@ class ReportPage {
     }
     this.busy = false;
     this.photoSaved = (a.data as { photo_saved?: unknown } | null)?.photo_saved !== false;
+    Object.assign(this, received(d));
     this.go('sent');
   }
 
@@ -331,8 +333,8 @@ class ReportPage {
     }
     if (this.view === 'known') return this.known();
     if (this.view === 'sent') {
-      return this.message('done', true, 'sentTitle', [[this.t('sentBody'), this.draft.phone.trim() ? this.t('sentPhone') : ''].filter(Boolean).join(' '), this.photoSaved ? null : this.t('noPhoto')],
-        this.button('sentAgain', false, () => { this.draft = EMPTY; this.go('form'); }));
+      return this.message('done', true, 'sentTitle', [[this.t('sentBody'), this.promised ? this.t('sentPhone') : ''].filter(Boolean).join(' '), this.photoSaved ? null : this.t('noPhoto')],
+        this.button('sentAgain', false, () => this.go('form')));
     }
     if (this.view === 'form' && this.card) return this.form(this.card);
     return centerScreen('page', this.top(), [h('div', { class: 'spinner', attrs: { role: 'status', 'aria-label': this.t('loading') } })]);

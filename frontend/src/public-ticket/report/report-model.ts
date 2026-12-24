@@ -76,6 +76,12 @@ export function edited(d: Draft, patch: Partial<Omit<Draft, 'crid'>>): Draft {
   return changed ? { ...d, ...patch, crid: null } : d;
 }
 
+/** The server has the report: nothing of it stays on the phone - not the number, the words or the photo - only whether a message was promised.
+ * A report that failed keeps everything (it never comes here), so the person can press again. */
+export function received(d: Draft): { draft: Draft; promised: boolean } {
+  return { draft: EMPTY, promised: d.phone.trim() !== '' };
+}
+
 /** `insisted`: the problems this person already said are "a different fault" than the reported one. */
 export function needsCheck(problem: Problem, insisted: ReadonlySet<string>): boolean {
   return problem !== 'other' && !insisted.has(problem);

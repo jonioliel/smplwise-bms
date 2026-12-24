@@ -149,9 +149,11 @@ test('no network: a clear word, the words are kept, and it goes by itself as the
   await open(page);
   await problem(page, 'other').click();
   await page.locator('#r-details').fill('רעש חזק');
+  await page.locator('#r-phone').fill('0501234567');
   await send(page).click();
   await page.locator('[data-note="offline"]').waitFor();
   await expect(page.locator('#r-details')).toHaveValue('רעש חזק');
+  await expect(page.locator('#r-phone')).toHaveValue('0501234567'); // a failed report keeps the number for another try
   await save(page, info, 'report-offline');
   site.report = [{ status: 200, body: { state: 'received' } }];
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -159,6 +161,9 @@ test('no network: a clear word, the words are kept, and it goes by itself as the
   const sent = site.calls.filter((c) => c.route === 'sticker/report');
   expect(sent).toHaveLength(2);
   expect(sent[0].fields.client_request_id).toBe(sent[1].fields.client_request_id);
+  await expect(page.locator('.msg')).toContainText('נעדכן בהודעה');
+  await page.locator('[data-k="sentAgain"]').click();
+  await expect(page.locator('#r-phone')).toHaveValue('');
 });
 
 test('the page itself without a network offers another try', async ({ page }, info) => {
@@ -382,12 +387,14 @@ for (const lang of ['he', 'en']) {
     await page.locator('[data-intake-row="i1"]').click();
     // the report that speaks of danger is first, although it came second
     await expect(page.locator('[data-sticker-one="r2"][data-danger]')).toContainText('<b>twice</b>'); // words, never markup
+    await expect(page.locator('[data-sticker-other]')).toHaveText(lang === 'en' ? 'Noise or shaking' : 'רעש או רעידות'); // its own problem, not the draft's
     await save(page, info, `queue-danger-${lang}`);
     await page.locator('[data-intake-reject]').click();
     await expect(page.locator('[data-intake-block]')).toHaveCount(0); // a number typed at a wall is never blocked
     await page.locator('tickets-sticker-report sw-pager').getByRole('button').last().click();
     await page.locator('[data-sticker-photo] img').waitFor();
     await expect(page.locator('[data-sticker-one="r1"]')).toContainText('•••• 0041');
+    await expect(page.locator('[data-sticker-other]')).toHaveCount(0);
     await page.locator('[data-intake-reject]').click();
     await save(page, info, `queue-${lang}`);
     await page.locator('[data-intake-back]').click();
