@@ -828,7 +828,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await shot(page, `settings-user-${vp(info)}-light`);
   });
 
-  test('RESTORE-KEEPS-REMOVED-2810: an address of a backup waits until it is approved or taken off, and the form is saved', async ({ page }, info) => {
+  test('RESTORE-KEEPS-REMOVED-2810: an address of a backup waits until it is approved or taken off, and the form is saved', async ({ page }) => {
     await openSettings(page, { mailWaiting: ['desk@example.net', 'a.very.long.name.of.a.mailbox.at.the.office@mail.building-management.example.net'] });
     await tab(page, 'mail');
     const m = sec(page, 'mail');
@@ -839,7 +839,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await expect(rows.first()).toContainText('עד אז לא נשלחות אליה התראות');
     await rows.first().scrollIntoViewIfNeeded();
     expect(await m.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    await shot(page, `settings-mail-waiting-${vp(info)}-light`);
+    await shot(page, `settings-mail-waiting-${page.viewportSize()?.width}-light`);
 
     await rows.first().getByRole('button', { name: /^אישור הכתובת .*desk@example\.net/ }).click();
     await expect(m.locator('[data-mail-recipients]')).toHaveValue('owner@example.net, it@example.net, desk@example.net');
