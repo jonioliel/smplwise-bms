@@ -14,7 +14,7 @@ import { zonedDayKey, zonedParts } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
 import { askedOf, type MeterLink } from './model';
 import { meterUseHref } from './routes';
-import { day, whole } from './words';
+import { day, figureOf } from './words';
 
 const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; days: number }[] = [
   { value: 'hours', label: tr('24 שעות'), step: '1h', days: 1 },
