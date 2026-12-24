@@ -21978,8 +21978,8 @@
   },
   {
     "id": "R-A11Y-EXTREME-2800-1",
-    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
-    "statement": "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch",
+    "title": "The card of a customer, the turnover and the meter pages with the data of real installations",
+    "statement": "Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is",
     "task_ids": [
       "A11Y-EXTREME-2800"
     ],
@@ -22026,8 +22026,8 @@
   },
   {
     "id": "R-TENANT-COUNT-2800-1",
-    "title": "A resident of several units is counted once in every sum of the building tree",
-    "statement": "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
+    "statement": "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units",
     "task_ids": [
       "TENANT-COUNT-2800"
     ],
