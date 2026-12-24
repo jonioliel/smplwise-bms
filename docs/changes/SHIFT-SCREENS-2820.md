@@ -28,7 +28,7 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 
 ## Not here
 
-- The hour of a planned task: the maintenance keeps a day only, so the place of the hour stays empty.
+- The hour and the team of a planned task came with SHIFT-MAINTENANCE-2820; a task without an hour leaves its place empty.
 - Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
 
 ## Tests
