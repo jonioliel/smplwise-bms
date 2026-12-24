@@ -646,7 +646,7 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 /** BILL-JUMP-REMOVE-2800: the jump of the demo control `readings` that was taken off, and the bill before that */
 let off: { amount: string; kwh: string; total: string } | null = null;
-const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false };
+const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] };
 /** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
 function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
   const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
@@ -655,8 +655,38 @@ function withJump(b: StoredBill, amount: string | null): { amount: string; total
   if (!(x > 0 && x <= Math.min(412.5, Number(was.kwh)))) throw err(422, 'jump_amount', 'אפשר להוריד יותר מאפס ועד 412.50, גודל הקפיצה.', { fields: ['amount'] });
   return { amount: dec(Number(was.kwh) - x), total: dec((Number(was.total) * (Number(was.kwh) - x)) / Number(was.kwh)) };
 }
+/** BILL-JUMP-MIDNIGHT-2810, demo controls `midnight*`: a jump over the last midnight of August was taken off both bills of a1, and a correction of the first one counts it
+ * again (`counted`). The second one takes over what the first one decided. */
+const counted = new Set<string>();
+const standing = (a: string, from: string): StoredBill | undefined => bills.find((b) => b.account_id === a && b.period.from === from && ['issued', 'sent', 'paid'].includes(b.state));
+const inPair = (b: StoredBill): boolean => b.account_id === 'a1' && (b.period.from === '2026-08-01' || b.period.from === '2026-09-01');
+const named = (b: StoredBill) => ({ id: b.id, number: b.number ?? '', period: b.period });
+const draftOf = (b: StoredBill): string | null => bills.find((x) => x.replaces_bill_id === b.id && x.state === 'draft')?.id ?? null;
+function midnightOf(id: string, ctl: string): BeforeIssue {
+  const b = getBillRaw(id);
+  const other = inPair(b) ? standing('a1', b.period.from === '2026-08-01' ? '2026-09-01' : '2026-08-01') : undefined;
+  if (!other) return { ...NOTHING_TOLD };
+  const [m] = b.snapshot.meters;
+  const meter = { id: m.meter_id, name: ctl === 'midnightWorst' ? 'לוח ראשי קומת קרקע, מזגנים ותאורה של השטחים המשותפים' : m.name };
+  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true };
+  const here = counted.has(b.id);
+  const readings: BeforeIssue['readings'] = b.state === 'draft' && here ? [{ meter, ...jump }] : [];
+  const removed: BeforeIssue['removed'] = b.state !== 'draft' || here ? []
+    : [{ meter, at: jump.at, day: jump.day, amount: '200.00', jump: jump.amount, bill: other.number, decided: { ...named(other), correction_id: draftOf(other) } }];
+  const told = { ...NOTHING_TOLD, readings, removed, revision: readings.length ? 'demo-midnight' : null, reason_required: readings.length > 0 };
+  if (here === counted.has(other.id)) return told;
+  const needs = here ? ('other' as const) : ('this' as const); // the correction is the later one
+  const wrong = here ? other : b;
+  const amounts = (taken: boolean) => (taken ? '0.00' : '400.00');
+  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
+    jumps: [{ meter, day: jump.day, here: amounts(here), there: amounts(counted.has(other.id)) }] };
+  if (ctl === 'midnightHidden') return { ...told, also: [{ ...one, bill: null, correction_id: null, change: null, total: null, new_total: null, jumps: one.jumps.map((j) => ({ ...j, there: null })) }] };
+  if (ctl === 'midnightWorst') return { ...told, also: [{ ...one, change: '-12345678.90', total: '1234567.89', new_total: '12345678.90', jumps: [{ ...one.jumps[0], here: '1234567.89', there: '12345678.90' }] }, one, one] };
+  return { ...told, also: [one] };
+}
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
+  if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
   if (!ctl || id !== 'b101' || ctl === 'previous' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
@@ -672,7 +702,7 @@ function toldOf(id: string): BeforeIssue {
   const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
     ? [...(off ? [] : [step({ take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
     : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
-  const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null }] : [];
+  const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null, decided: null }] : [];
   return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
@@ -1210,6 +1240,7 @@ export const mockBackend: ElecBackend = {
     if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחיוב הזה.', { bill_id: exists.id });
     const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, customer: b.snapshot.customer.id, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
     n.snapshot.history = b.snapshot.history;
+    if (inPair(b) && (b.period.from === '2026-08-01' || counted.has(standing('a1', '2026-08-01')?.id ?? ''))) counted.add(n.id);
     bills = [n, ...bills.filter((x) => x !== n)];
     return full(n);
   },

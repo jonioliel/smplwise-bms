@@ -996,8 +996,15 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
 
 @router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
-    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), get_provider(conn, settings_of(request))).api()
+    """What the issue dialog says: days of this draft that another issued bill already charges, unusual readings of its meters, and an issued bill with
+    another decision about the same jump. An issued bill says only the last one."""
+    provider = get_provider(conn, settings_of(request))
+
+    def correction(row: sqlite3.Row, off: list[bill_removed.Removal]) -> eb.Computed:
+        p = per.Period(eb._date(row["period_start"]), eb._date(row["period_end"]))
+        return eb.compute(conn, provider, bl.owned(eb.get_account_any(conn, row["account_id"]), row), p, replaces=row, removals=off)
+
+    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), provider, correction, rights.itself(conn, principal, BILLS)).api()
 
 
 def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:

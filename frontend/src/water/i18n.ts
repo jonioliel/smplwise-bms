@@ -353,6 +353,7 @@ const he = {
   aVoid: 'ביטול חיוב',
   aDelete: 'מחיקת טיוטה',
   dIssueTitle: 'הנפקת חיוב',
+  dIssued: 'החיוב הונפק',
   dIssueBody: 'החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.',
   dIssueAnyway: 'הנפקה בכל זאת',
   dIssueBack: 'חזרה',

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { eventText } from '../src/api/electricity-billing';
-import { BOTH, billedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -149,7 +149,7 @@ test('the history of a bill: the reason of an approval, and a draft that waits o
 });
 
 test('BILL-JUMP-REMOVE-2800: a jump that was taken off, here or by the bill before', () => {
-  const gone = { meter: { id: 'm1', name: 'לוח ראשי' }, at: '2026-09-10T09:00:00Z', day: '2026-09-10', amount: '400.00', jump: '400.90', bill: null };
+  const gone = { meter: { id: 'm1', name: 'לוח ראשי' }, at: '2026-09-10T09:00:00Z', day: '2026-09-10', amount: '400.00', jump: '400.90', bill: null, decided: null };
   expect(removedText([gone], 'energy').rows).toEqual(['הורדו 400.00 קוט״ש: קפיצה של 400.90 במונה לוח ראשי ב־10 בספטמבר.']);
   expect(removedText([{ ...gone, amount: '0.200', bill: '2026-08-0007' }], 'water').rows).toEqual(['בחשבון 2026-08-0007 הורדה קפיצה של המונה לוח ראשי ב־10 בספטמבר. מהחשבון הזה יורד החלק שלו, 0.200 מ״ק.']);
   expect(removedText(Array.from({ length: 5 }, () => gone), 'energy').more).toBe('ועוד 2');
@@ -168,4 +168,26 @@ test('the history: who took a jump off is beside the line, how much and why are 
   expect(eventText({ ...at, action: 'jump_restored', details })).toBe('הקפיצה של המונה לוח ראשי הוחזרה לחשבון, 400.00 קוט״ש, דנה. הסיבה: תקלה');
   expect(eventText({ ...at, action: 'jump_removed', details: { ...details, rescaled: true } })).toBe('תוקן היחס או הכיול של המונה לוח ראשי, ולכן גם מה שהורד בגלל הקפיצה: עכשיו 400.00 קוט״ש');
   expect(eventText({ ...at, action: 'jump_removed', details: { ...details, reason: undefined, from_bill: '2026-09-0007' } })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה, כמו בחשבון 2026-09-0007');
+});
+
+test('BILL-JUMP-MIDNIGHT-2810: another bill with the same jump: what differs, which one is to be corrected, and by how much', () => {
+  const jump = { meter: { id: 'm1', name: 'לוח ראשי' }, day: '2026-10-01', here: '0.00', there: '400.00' };
+  const also: BeforeIssue['also'][number] = {
+    bill: { id: 'x2', number: '2026-10-0007', period: { from: '2026-10-01', to: '2026-10-31' } }, needs: 'other', correction_id: null, change: '200.00', total: '624.23', new_total: '765.83', jumps: [jump],
+  };
+  const say = (o: Partial<typeof also>, issued = true, medium: 'energy' | 'water' = 'energy') => alsoText([{ ...also, ...o }], medium, issued).rows[0];
+  expect(say({}, false)).toMatch(/^הקפיצה של המונה לוח ראשי ב־1 באוקטובר נספרה כאן, ובחשבון 2026-10-0007 היא הורדה\. אם זה נשאר כך, צריך לתקן גם אותו\. יתווספו לו 200\.00 קוט״ש, והסכום יהיה .*765\.83.* במקום .*624\.23.*\. אחרי ההנפקה אפשר לפתוח מכאן את התיקון שלו\.$/);
+  expect(say({ change: '-200.00', jumps: [{ ...jump, here: '400.00', there: '0.00' }] })).toMatch(/הורדה כאן, ובחשבון 2026-10-0007 היא נספרה\. צריך לתקן גם אותו\. ירדו ממנו 200\.00 קוט״ש, והסכום יהיה .*765\.83.* במקום .*624\.23/);
+  expect(say({ jumps: [{ ...jump, here: '300.00' }] })).toContain('הורדו כאן 300.00 קוט״ש, ובחשבון 2026-10-0007 400.00.');
+  expect(say({ needs: 'this' })).toContain('ההחלטה שם מאוחרת יותר, ולכן צריך לתקן את החשבון הזה.');
+  expect(say({ change: null, new_total: null })).toMatch(/צריך לתקן גם אותו\. כמה הוא ישתנה ייראה בתיקון\.$/);
+  expect(say({ jumps: [jump, jump, jump] })).toContain('3 קפיצות של מונים נספרו אחרת כאן ובחשבון 2026-10-0007.');
+  expect(say({ change: '1.000' }, true, 'water')).toContain('יתווספו לו 1.000 מ״ק');
+  expect([alsoKey(also), alsoKey({ ...also, needs: 'this' }), alsoKey({ ...also, correction_id: 'd1' })]).toEqual(['תיקון חשבון 2026-10-0007', 'תיקון החשבון הזה', 'לטיוטת התיקון']);
+  // whoever may not correct bills: there is another one, and who can
+  const shut = { bill: null, change: null, total: null, new_total: null, jumps: [{ ...jump, there: null }] };
+  expect(say(shut)).toBe('הקפיצה של המונה לוח ראשי ב־1 באוקטובר נמצאת גם בחשבון אחר, ושם הוחלט אחרת. צריך לתקן גם אותו. מי שמנהל את חשבונות החשמל יכול לתקן.');
+  expect(say(shut, false, 'water')).toMatch(/אם זה נשאר כך, צריך לתקן גם אותו\. מי שמנהל את חשבונות המים יכול לתקן\.$/);
+  const three = alsoText([also, also, also], 'energy', true);
+  expect([three.rows.length, three.more]).toEqual([2, 'ועוד 1']);
 });

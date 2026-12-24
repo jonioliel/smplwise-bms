@@ -16,7 +16,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from './before-issue';
+import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
@@ -29,7 +29,7 @@ import type { TableColumn } from '../components/sw-table';
 
 type Tou = NonNullable<BillSnapshot['tou']>;
 
-type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'paid' | 'delete' | 'opening';
+type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'paid' | 'delete' | 'opening' | 'also';
 const HOW: Record<SentHow, string> = { email: tr('דוא״ל'), hand: tr('מסירה ידנית'), other: tr('אחר') };
 
 @customElement('elec-bill-page')
@@ -55,6 +55,8 @@ export class ElecBillPage extends ElecBase {
   @state() private daily = false;
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
+  /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
+  @state() private also: BeforeIssue['also'] = [];
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'energy', {
     preview: (c) => elec().previewJump(this.bill as Bill, c),
@@ -83,15 +85,28 @@ export class ElecBillPage extends ElecBase {
     this.pdfFail = null;
     try {
       const [b, e] = await Promise.all([elec().getBill(id), elec().billEvents(id).catch(() => [] as BillEvent[])]);
+      const also = await this.readAlso(b);
       if (my !== this.loadSeq) return;
       this.bill = b;
       this.events = e;
+      this.also = also;
       this.st = 'ready';
     } catch (e) {
       if (my !== this.loadSeq) return;
       this.error = elecErrorText(e);
       this.st = elecErrorCode(e) === 'forbidden' ? 'forbidden' : 'error';
     }
+  }
+  private async readAlso(b: Bill): Promise<BeforeIssue['also']> {
+    return b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? ((await elec().beforeIssue(b.id).catch(() => null))?.also ?? []) : [];
+  }
+  /** The correction of this bill or of another one: the draft that is there, or a new one. */
+  private openCorrection(c: Correction) {
+    void this.act(async () => {
+      const id = c.draft ?? (await elec().correctBill(c.id)).id;
+      go(route.bill(id));
+      this.billId = id;
+    });
   }
   private async refreshEvents() {
     this.events = await elec().billEvents(this.billId).catch(() => this.events);
@@ -122,7 +137,7 @@ export class ElecBillPage extends ElecBase {
       await this.refreshEvents();
       after?.(r);
     } catch (e) {
-      const found = beforeIssueOf(e); // something came up since the dialog opened: it is shown, and the person decides
+      const found = beforeIssueOf(e, this.told); // something came up since the dialog opened: it is shown, and the person decides
       if (found) this.told = found;
       else this.error = elecErrorText(e);
     } finally {
@@ -141,7 +156,12 @@ export class ElecBillPage extends ElecBase {
   private issue(e: MouseEvent) {
     if (e.detail > 1) return;
     const b = this.bill as Bill;
-    void this.act(() => elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined), () => {
+    void this.act(async () => {
+      const done = await elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
+      this.also = await this.readAlso(done);
+      return done;
+    }, () => {
+      if (this.also.length) this.open('also'); // what is left to do is said where the bill was issued
       // the first PDF is rendered when the bill is issued: a failure is shown at once, the bill stays issued
       // (CR-FE-PROMISES-2442: pdf() never rejects - a failed render is the PDF note of this page, `pdfFail`)
       void this.pdf('check');
@@ -217,6 +237,7 @@ export class ElecBillPage extends ElecBase {
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
+      ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
@@ -343,6 +364,10 @@ export class ElecBillPage extends ElecBase {
     return l ? elec().logoUrl(l.sha256) : '';
   }
 
+  private alsoOf(b: Bill) {
+    return alsoNotice(this.also, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+  }
+
   // ---------------------------------------------------------------- dialogs
   private dialogs(b: Bill) {
     const err = this.error ? alertBox('err', this.error) : nothing;
@@ -353,8 +378,12 @@ export class ElecBillPage extends ElecBase {
     return html`
       <elec-dialog heading=${tr('הנפקת חיוב')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
+      </elec-dialog>
+      <elec-dialog heading=${tr('החיוב הונפק')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => this.close()}>
+        ${this.alsoOf(b)}${err}
+        ${cancel(tr('סגירה'))}
       </elec-dialog>
       ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חיוב {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
