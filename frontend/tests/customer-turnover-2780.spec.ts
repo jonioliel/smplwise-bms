@@ -167,7 +167,7 @@ test.describe('the action', () => {
     await expect(page.locator('[data-gap]')).toContainText('יומיים ריקים');
     await page.locator('[data-field=phone]').fill('050-555-0186');
     await look(page);
-    const ask = { holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: ['p9'] } };
+    const ask = { holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: ['p9'], resident: {} } };
     expect(lastBody(m, 'preview')).toEqual(ask);
     await expect(page.locator('[data-over] .gap')).toHaveAttribute('data-days', '2');
     await expect(page.locator('[data-final=a-e412]')).toContainText('206.30');
@@ -199,7 +199,7 @@ test.describe('the action', () => {
     await page.locator('[data-field=ends]').fill('2026-12-15');
     await expect(page.locator('[data-field=starts]'), 'a day that was typed does not follow').toHaveValue('2026-12-18');
     await look(page);
-    expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: [] } });
+    expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: [], resident: {} } });
     await page.locator('[data-back]').click();
     await page.locator('[data-shut]').click();
     await expect(page.locator('customer-turnover-dialog sw-dialog[data-phase]')).toHaveCount(0);
@@ -249,7 +249,7 @@ test.describe('the action', () => {
     await expect(page.locator('.choice[data-customer]')).toHaveCount(1);
     await page.locator('[data-customer=c9]').click();
     await look(page);
-    expect(lastBody<{ next: unknown }>(m, 'preview').next).toEqual({ customer_id: 'c9', contacts: [] });
+    expect(lastBody<{ next: unknown }>(m, 'preview').next).toEqual({ customer_id: 'c9', contacts: [], resident: {} });
     expect(calls(m, 'customers'), 'the search never leaves the screen').toHaveLength(1);
   });
 
@@ -285,7 +285,7 @@ test.describe('the action', () => {
     await expect.poll(() => lastBody<{ next: { not_same?: string[] } }>(m, 'preview').next.not_same).toEqual(['c5']);
     await expect(page.locator('[data-same-question]')).toBeVisible();
     await page.locator('customer-same-dialog button[data-same]').click();
-    await expect.poll(() => lastBody<{ next: unknown }>(m, 'preview').next).toEqual({ customer_id: 'c5', contacts: ['p9'] });
+    await expect.poll(() => lastBody<{ next: unknown }>(m, 'preview').next).toEqual({ customer_id: 'c5', contacts: ['p9'], resident: {} });
     await expect(approve(page)).toBeEnabled();
   });
 
@@ -302,7 +302,7 @@ test.describe('the action', () => {
     await page.locator('button[data-enter]').click();
     await page.locator('[data-field=name]').fill('עומר דגן');
     await look(page);
-    expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', starts_on: TODAY, next: { name: 'עומר דגן', kind: 'person', contacts: [] } });
+    expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', starts_on: TODAY, next: { name: 'עומר דגן', kind: 'person', contacts: [], resident: {} } });
   });
 });
 
@@ -360,6 +360,101 @@ test.describe('while the server is asked to write, nothing in the window can be 
     expect(await pressable(page)).toEqual([]);
     answer();
     await expect(page.locator('[data-undone]')).toBeVisible();
+  });
+});
+
+test.describe('TURNOVER-HOUR-AND-CARD-2800 the resident card of who enters', () => {
+  const next = (m: TurnoverMock) => lastBody<{ next: { resident?: unknown } }>(m, 'preview').next.resident;
+  const enter = async (page: Page, phone = '050-555-0186', name = 'גל לדוגמה') => {
+    await page.locator('[data-field=ends]').fill('2026-12-15');
+    await page.locator('[data-field=starts]').fill('2026-12-18');
+    await page.locator('[data-field=name]').fill(name);
+    await page.locator('[data-field=phone]').fill(phone);
+    await look(page);
+  };
+  const box = (page: Page) => page.locator('[data-card]').getByRole('checkbox');
+
+  test('it is proposed and said, with the day the phone opens; one press says no, another says yes', async ({ page }) => {
+    const m = await open(page);
+    await enter(page);
+    const row = page.locator('[data-card]');
+    await expect(row).toHaveAttribute('data-card', 'make');
+    await expect(row).toContainText('גל לדוגמה');
+    await expect(row.locator('.said')).toHaveText('אפשר להתחבר לאפליקציה עם הטלפון הזה מ־18.12.2026');
+    await expect(box(page)).toBeChecked();
+    await expect(page.locator('.foot .sum')).toContainText('כרטיס דייר');
+    await expect(page.locator('[data-accept]'), 'nothing has to be confirmed').toHaveCount(0);
+    await box(page).click();
+    await expect.poll(() => next(m)).toEqual({ make: false });
+    await expect(row).toHaveAttribute('data-card', 'none');
+    await expect(page.locator('.foot .sum')).not.toContainText('כרטיס דייר');
+    await expect(approve(page)).toBeEnabled();
+    await box(page).click();
+    await expect.poll(() => next(m)).toEqual({});
+    await expect(row).toHaveAttribute('data-card', 'make');
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toBeVisible();
+    expect(lastBody<{ next: { resident: unknown } }>(m, 'save').next.resident).toEqual({});
+  });
+
+  test('without a telephone it says that there is no app', async ({ page }) => {
+    await open(page);
+    await enter(page, '');
+    await expect(page.locator('[data-card] .said')).toHaveText('בלי טלפון, ולכן בלי אפליקציה');
+  });
+
+  test('a card that is there already: the same person, back again, or no card', async ({ page }) => {
+    const m = await open(page);
+    await enter(page, '050-555-0199');
+    const row = page.locator('[data-missing=same-p7]');
+    await expect(row).toContainText('רוני שדה');
+    await expect(row, 'and where they live').toContainText('דירה 305');
+    await expect(page.locator('[data-card]')).toHaveCount(0);
+    await expect(approve(page)).toBeDisabled();
+    await row.locator('[data-same-card]').click();
+    await expect.poll(() => next(m)).toEqual({ card_id: 'p7' });
+    await expect(page.locator('[data-person=p7]')).toContainText('היחידה נוספת לכרטיס ב־18.12.2026');
+    await expect(row).toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
+    await page.locator('[data-unlink=p7]').click();
+    await expect.poll(() => next(m)).toEqual({});
+    await row.locator('[data-no-card]').click();
+    await expect.poll(() => next(m)).toEqual({ make: false });
+    await expect(row).toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
+  });
+
+  test('a card that was recognised is forgotten when somebody else enters', async ({ page }) => {
+    const m = await open(page);
+    await enter(page, '050-555-0199');
+    await page.locator('[data-same-card]').click();
+    await expect.poll(() => next(m)).toEqual({ card_id: 'p7' });
+    await page.locator('[data-back]').click();
+    await page.locator('[data-field=phone]').fill('050-555-0186');
+    await look(page);
+    expect(next(m)).toEqual({});
+  });
+
+  test('a business gets a card only for the contact person that was typed', async ({ page }) => {
+    const m = await open(page);
+    await page.locator('customer-turnover-dialog').getByRole('button', { name: 'עסק', exact: true }).click();
+    await expect(page.locator('[data-field=contact]')).toBeVisible();
+    await enter(page, '050-555-0186', 'חנות לדוגמה');
+    await expect(page.locator('[data-card]')).toHaveCount(0);
+    expect(next(m)).toEqual({});
+    await page.locator('[data-back]').click();
+    await page.locator('[data-field=contact]').fill('טל לדוגמה');
+    await look(page);
+    expect(next(m)).toEqual({ name: 'טל לדוגמה' });
+    await expect(page.locator('[data-card=make]')).toContainText('טל לדוגמה');
+  });
+
+  test('a resident who was chosen is the person himself: no second card', async ({ page }) => {
+    await open(page);
+    await fill(page);
+    await look(page);
+    await expect(page.locator('[data-person=p9]')).toBeVisible();
+    await expect(page.locator('[data-card]')).toHaveCount(0);
   });
 });
 

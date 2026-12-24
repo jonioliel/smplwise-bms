@@ -352,7 +352,7 @@ def meter(w, mid: str, name: str, unit: str | None = None, floor: str | None = N
 
 def test_the_forms_offer_the_meters_of_the_buildings_whose_accounts_are_hers(two):
     """An account is opened in a form for whoever may open it in the list of the accounts: by the building of its meters."""
-    w = two
+    w = two  # noqa: F811
     meter(w, "m5b", "מונה נוסף 5", "a5", "floor2")
     meter(w, "mb3", "מונה שלישי ב", "b1", "floor_b1")
     person(w, "maya", ("site", "site"))
@@ -373,7 +373,7 @@ def test_the_forms_offer_the_meters_of_the_buildings_whose_accounts_are_hers(two
 
 def test_an_account_nobody_placed_is_closed_with_any_building_of_its_customer(two):
     """It stands in one of his buildings, and nobody knows in which: a block of one of them is a block of it."""
-    w = two
+    w = two  # noqa: F811
     loose = w.account(w.both, "[מונה בלי מקום] * 0.5", "חשמל לא ידוע")
     bill = w.issue(w.draft(loose["id"], AUGUST))
     for name, blocked, sees in (("noa", (), 200), ("lea", ("building_b",), 404), ("gil", ("building", "building_b"), 404)):
@@ -385,7 +385,7 @@ def test_an_account_nobody_placed_is_closed_with_any_building_of_its_customer(tw
 
 
 def test_the_list_of_turnovers_names_an_account_to_whoever_reads_it(two):
-    w = two
+    w = two  # noqa: F811
     w.save(user="rona")
     nxt = w.next_card()
     aid = w.accounts(nxt)[0]["id"]
@@ -398,7 +398,7 @@ def test_the_list_of_turnovers_names_an_account_to_whoever_reads_it(two):
 
 
 def test_who_enters_is_matched_by_whoever_keeps_all_of_him_and_the_preview_says_so(two):
-    w = two
+    w = two  # noqa: F811
     w.ask("POST", f"{URL}/{w.both['id']}/separate", {"revision": w.ask("GET", f"{URL}/{w.both['id']}")["revision"], "name": BOTH})
     body = w.body(next={"name": BOTH, "energy_customer_id": w.both["billing"]["id"], "contacts": []})
     path = f"/customers/{w.old['id']}/turnovers/preview"
@@ -407,7 +407,7 @@ def test_who_enters_is_matched_by_whoever_keeps_all_of_him_and_the_preview_says_
 
 
 def test_the_answer_not_the_same_is_about_somebody_she_sees(two):
-    w = two
+    w = two  # noqa: F811
     for c, name in ((w.bina, BINA), (w.both, BOTH)):
         w.ask("POST", f"{URL}/{c['id']}/separate", {"revision": w.ask("GET", f"{URL}/{c['id']}")["revision"], "name": name})
     said = [w.bina["billing"]["id"], w.both["billing"]["id"]]

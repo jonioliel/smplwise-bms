@@ -23,6 +23,7 @@ from typing import Any
 from ..audit import audit
 from ..config import Settings
 from ..db import Database
+from . import account_span
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
@@ -184,7 +185,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
             return {"skipped": "no_schema"}
         vals = es.values(conn)
         tz = site_zone(conn)
-        keeps = _draft_keeps(conn, tz)
+        keeps = _draft_keeps(conn, tz) + account_span.split_days(conn, "energy", tz)
         manual = st.undo_keeps(conn, "energy_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01)
     raw_before = t - int(vals["energy.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["energy.interval_retention_months"]) * es.DAYS_PER_MONTH * 86400)

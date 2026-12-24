@@ -39,9 +39,9 @@ What you already typed in the form goes on with you.
 
 ### Step 1: who, when and who enters
 
-1. **"Last day"** of the leaving customer. This day is part of their bill. The latest day you can choose is yesterday, because a reading of
-   the end of the day is needed.
-2. **"First day of the next customer"**. Usually the day after.
+1. **"Last day"** of the leaving customer. This day is part of their bill. Without an hour, the latest day you can choose is yesterday, because
+   a reading of the end of the day is needed.
+2. **"First day of the next customer"**. Usually the day after. Did it happen in the middle of a day? See "A turnover inside a day" below.
 3. **"Who enters":** "New customer", "Existing customer", or "Unit stays empty".
 4. Residents of the unit who belong to no customer are listed under "Already registered in the place". Press whoever enters with the next
    customer.
@@ -90,7 +90,8 @@ issued and not cancelled, the turnover cannot be undone.**
 
 | What it says | What to do |
 |---|---|
-| The last day is not over yet | Choose an earlier day, or come back tomorrow |
+| The last day is not over yet | Write the hour of the turnover too, or choose an earlier day |
+| The measurements of that day are kept by the day only | Record the turnover without an hour, by midnight. This happens only when it is recorded more than two years later |
 | A bill that covers days after the leaving was issued | "Open it", cancel it on the bills screen, come back and press "Check again". Or choose another day |
 | A draft, or the draft of a correction, covers days after the last day | "Open draft", delete it, come back and press "Check again". The days until the last day go into the final bill. Or choose another day |
 | That bill is already paid | The place can pass only from the day after the bill. The payment for the extra days is settled between the customers, outside the system |
@@ -107,6 +108,8 @@ To avoid the case of a paid bill, record the turnover before the bill of the las
 | What is missing | What to do |
 |---|---|
 | A reading of the end of the last day, or of the first day | "Manual reading" |
+| What was typed from the meter is far from the measurement | "Correct what was typed", or write a "Reason for the difference" |
+| A resident card with the same phone is already in the building | Confirm that it is the same person, and the unit is added to that card. No second card is opened |
 | The meter did not report until the end of the day | Go on, and the final bill ends at the last report. Or wait for the meter to report |
 | A resident who belongs to no customer | "Link to the leaving customer" or "Link to the next customer". Without it their phone stays connected to the unit |
 | Whoever enters already has an account on the same meter | That account goes on, and no second one is opened. Check that it is the right one |
@@ -131,6 +134,40 @@ what to do:
 - The customer was chosen by mistake and no bill was issued yet: delete the account and open a new one for the right customer.
 
 Every other field is edited as before. While the customer card is off, this check does not run.
+
+## A turnover inside a day (2.80)
+
+Beside each date there is a field for the hour: **"Until (optional)"** and **"From (optional)"**. Without an hour everything goes by whole days, as before.
+
+- Write one hour, and the other one is filled in. The day is split: until that hour it is the leaving customer's, and from then on the next one's.
+  The two parts together are exactly the consumption of the day.
+- The hour is written on both bills: on the screen, on paper and in the file.
+- A turnover of today can be recorded too, after its hour has passed, and also one of a few days ago.
+- Was there time between the two? Write a different hour for each. The consumption of the time between them is on nobody's bill.
+- On the night when the clock moves back, one hour comes twice. The screen asks which one is meant, "The first" or "The second".
+- The measurements are kept by quarters of an hour. A turnover inside a quarter, for example at 14:05, divides the consumption of that quarter
+  by the time. The bill says that this is an estimate, and of which quarter. At an hour such as 14:00 or 14:15 nothing is estimated.
+- Was the meter replaced on the same day too? The bill of each customer shows the reading of the meter that was theirs. When the meter and the
+  customer changed inside the same quarter of an hour, its consumption is divided by the time, so one of them may pay for a few minutes of
+  the other meter. The two bills together are exactly what was measured.
+
+**A reading from the meter:** in the preview, "Meter reading" opens "What the meters say". It is optional. The bill follows the measurement, and
+the number you type is checked against it. A difference of more than one percent of the consumption of that day, or of more than 5 kWh (0.5 m³
+of water), whichever is larger, needs a reason. The reason is kept with the turnover, and is shown on the card of whoever left.
+
+**Example:** the turnover was on the 12th at 14:00. The final bill is "until the 12th at 14:00", and the first bill of the next customer
+starts there.
+
+## A resident card for whoever enters (2.80)
+
+When a person enters, the preview offers to open a resident card for them, and the box is ticked. You can clear it. For a business a card is
+opened only when you write the name of a contact person.
+
+- **The card takes effect on the day of the entry.** Before that nobody can sign in to the app with it. The date is written beside the box.
+- No message is sent and no joining code is made, and the card is not marked as one that receives bills. Each of these is done separately.
+- Is there already a card with the same phone in the building? The screen offers to connect it, and no second card is opened. The unit is
+  added to it, and the previous one stays.
+- Undoing the turnover deletes the card only when nobody touched it since.
 
 ## The unit stays empty
 
@@ -169,7 +206,7 @@ On a phone the row is inside "Units". A unit that passed on several times shows 
 
 **What does not come back** (the screen also says so before you approve):
 
-- Phones that were signed out of the app. The resident signs in again.
+- A resident who was removed, and their phones that were signed out. Open a new card for them in the unit, and they sign in again.
 - A resident's card that moved to their other unit.
 - A customer number that was already given.
 

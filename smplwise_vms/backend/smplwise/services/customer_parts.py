@@ -207,15 +207,15 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
         raise not_found(svc.msg("not_found"))
     stays = [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} WHERE h.unit_id = ? OR h.floor_id = ? ORDER BY h.ends_on DESC, h.rowid", (unit_id, u["floor_id"])).fetchall()]
     add_names(conn, stays)
-    now = [h for h in stays if svc._holding_view(h, today)["running"]]
-    before = next((h for h in stays if h["ends_on"] and h["ends_on"] < today), None)
+    now = [h for h in stays if svc.running(h, today)]
+    before = next((h for h in stays if h["ends_on"] and h["ends_on"] <= today and h not in now), None)
     c = reach.customer(now[0]["customer_id"]) if now else None
     eid = c["energy_customer_id"] if c else None
     bills = _bills(reach, c, today) if c else None
     meters = [m for m in _meters(reach, eid, svc.holdings(conn, c["id"]), today) if m["ends_on"] is None or m["ends_on"] >= today] if c else []
     sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
     here = [(x, [h for h in now if h["customer_id"] == x["id"]]) for x in ([c, *sharing] if c else [])]
-    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": len(sharing),
+    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(conn, now[0], today) if now else None, "others": len(sharing),
             "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
@@ -228,7 +228,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     conn, today = reach.conn, svc._today(reach.conn)
     debts, places = owed(reach, today), {}
     for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
-        v = svc._holding_view(h, today)
+        v = svc._holding_view(reach.conn, h, today)
         if v["running"] and (reach.edits_at(h["building_id"]) or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     with reach.every_customer():

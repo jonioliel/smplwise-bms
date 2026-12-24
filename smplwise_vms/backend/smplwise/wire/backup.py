@@ -171,6 +171,7 @@ class BackupDrillSchedule(ExactModel):
 class BackupBackupManifestEnergy(ExactModel):
     daily: Num
     history: bool
+    split_days: Num = None  # TURNOVER-HOUR-AND-CARD-2800: the days that are split between two customers, with their quarter hours; absent = none
 
 
 class BackupBackupManifestSensitiveKdf(ExactModel):
@@ -230,6 +231,7 @@ class BackupRestoreBackupDoorAutomations(ExactModel):
 class BackupRestoreBackupEnergy(ExactModel):
     daily: Num
     history: dict[str, Any]
+    split_quarters: Num = None  # the quarter hours of those days that came with the daily totals; absent = the archive had none
 
 
 class BackupRestoreBackupUpdateApplyEnabled(ExactModel):

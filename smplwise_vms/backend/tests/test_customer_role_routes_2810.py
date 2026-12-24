@@ -14,7 +14,7 @@ from customer_role_world import API, FAMILIES, NOTHING, routes
 from fastapi.testclient import TestClient
 from test_customer_role_2800 import OPENS
 from test_customer_role_building_2800 import BINA, BOTH, OF_B, OREN, hidden, person, two  # noqa: F401 (the world: building A, building B, a customer of both)
-from test_customer_turnover_2780 import NEW, OLD, URL, w, water  # noqa: F401
+from test_customer_turnover_2780 import NEW, OLD, URL, codes, w, water  # noqa: F401
 from test_page_routes_2770 import app_routes
 
 THING = "what the path names is of her building, or is nowhere"
@@ -237,16 +237,37 @@ UTILITIES = {"electricity": (("tenants.view", "tenants.manage", "energy.view", "
              "both": (("tenants.view", "tenants.manage", "energy.view", "energy.manage", "water.view", "water.manage"), ("energy.bills", "water.bills"))}
 
 
-@pytest.mark.parametrize("left", [False, True])
+LEFT = {"is_here": (None, {"starts_on": "2026-09-15"}), "left_on_a_day": ({"ends_on": "2026-09-14"}, {"starts_on": "2026-09-15"}),
+        "left_at_an_hour_of_today": ({"ends_on": "2026-09-17", "ends_time": "09:00"}, {"starts_on": "2026-09-17", "starts_time": "10:00"})}  # it is noon of the 17th
+
+
+@pytest.mark.parametrize("left", sorted(LEFT))
 @pytest.mark.parametrize("who", sorted(UTILITIES))
 def test_the_button_asks_of_every_utility_that_passes_on_also_after_the_customer_left(two, water, who, left):  # noqa: F811
     """Dana has an account of water too. After she left, the accounts that were closed on her last day are the ones the next customer goes on with."""
     w = two  # noqa: F811
     user = own(w, "ori", (*UTILITIES[who], EVERYWHERE))
-    if left:
-        w.save(accept=True, plan=w.preview(starts_on=None, ends_on="2026-09-14", next=None)["plan"], starts_on=None, ends_on="2026-09-14", next=None)
+    end, start = LEFT[left]
+    if end:
+        w.save(accept=True, starts_on=None, next=None, **end)
     card = w.ask("GET", f"{URL}/{w.old['id']}", user=user)
     [h] = card["holdings"]
     got = w.c.post(f"{URL}/{w.old['id']}/turnovers/preview", headers=as_user(user),
-                   json={"holding_id": h["id"], "starts_on": "2026-09-15", "next": {"name": NEW, "kind": "person", "phone": "050-000-0177"}})
+                   json={"holding_id": h["id"], **start, "next": {"name": NEW, "kind": "person", "phone": "050-000-0177"}})
     assert (got.status_code, card["may"]["turns"]) == ((200, [h["id"]]) if who == "both" else (403, [])), got.text[:300]
+
+
+def test_a_place_he_left_at_an_hour_of_today_holds_no_account_back(two, water):  # noqa: F811
+    """While he holds another place somebody chooses which of the accounts pass on. From the hour he left it nobody has to, and the button asks
+    of all of them, as the turnover does."""
+    w = two  # noqa: F811
+    user = own(w, "ori", (*UTILITIES["electricity"], EVERYWHERE))
+    other = next(h for h in w.ask("POST", f"{URL}/{w.old['id']}/holdings", {"unit_id": w.ids["a9"], "starts_on": "2026-09-01", "together": True}, expect=None)["holdings"]
+                 if h["unit_id"] == w.ids["a9"])
+    here = w.old["holdings"][0]["id"]
+    ask = {"starts_on": "2026-09-17", "starts_time": "11:00"}
+    turns = lambda: set(w.ask("GET", f"{URL}/{w.old['id']}", user=user)["may"]["turns"])  # noqa: E731
+    assert "choose_accounts" in codes(w.preview(**ask)["blockers"]) and turns() == {here, other["id"]}
+    w.save(holding_id=other["id"], accept=True, starts_on=None, next=None, accounts=[], ends_on="2026-09-17", ends_time="09:00")
+    assert "choose_accounts" not in codes(w.preview(**ask)["blockers"]) and here not in turns()
+    assert w.c.post(f"{URL}/{w.old['id']}/turnovers/preview", json=w.body(**ask), headers=as_user(user)).status_code == 403

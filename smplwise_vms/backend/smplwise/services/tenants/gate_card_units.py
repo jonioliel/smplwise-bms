@@ -7,6 +7,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from .gate_devices import today
 from .gate_unit_names import names, unit_names
 
 _LINK_SQL = ("SELECT l.card_id, l.unit_id, l.lives_from, l.created_at, u.label, u.kind, u.type_key, u.floor_id, f.building_id FROM tenant_card_units l "
@@ -32,14 +33,15 @@ def extra_units(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, list
 
 def units_of_cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Every unit of these cards (each card row with `id`, `unit_id`, `unit_label`, `building_id`): the home unit first, then its extra
-    units - [{card, unit_id, label, name, building_id, extra, lives_from, added_at}] (`lives_from` and `added_at` of an extra unit only; None
+    units, without one whose first day has not come (RESIDENT-FIRST-DAY-2800) - [{card, unit_id, label, name, building_id, extra, lives_from, added_at}] (`lives_from` and `added_at` of an extra unit only; None
     for a home unit, whose dates are the card's own)."""
     extras = extra_units(conn, [c["id"] for c in cards])
+    day = today(conn) if any(u["lives_from"] for of in extras.values() for u in of) else ""
     homes = unit_names(conn, [c["unit_id"] for c in cards])
     out: list[dict[str, Any]] = []
     for c in cards:
         out.append({"card": c, "unit_id": c["unit_id"], "label": c["unit_label"], "name": homes.get(c["unit_id"]), "building_id": c["building_id"], "extra": False, "lives_from": None,
                     "added_at": None})
         out.extend({"card": c, "unit_id": u["unit_id"], "label": u["label"], "name": u["name"], "building_id": u["building_id"], "extra": True,
-                    "lives_from": u["lives_from"], "added_at": u["added_at"]} for u in extras.get(c["id"], []))
+                    "lives_from": u["lives_from"], "added_at": u["added_at"]} for u in extras.get(c["id"], []) if (u["lives_from"] or "") <= day)
     return out

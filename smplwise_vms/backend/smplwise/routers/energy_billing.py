@@ -502,8 +502,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
     provider = get_provider(conn, settings_of(request))
     today = _today(acc["timezone"])
     p = per.period_containing(eb.cycle_of(acc), max(today, eb.cycle_of(acc).first_start))
-    last = account_span.of(conn, "energy", aid).last
-    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+    if account_span.of(conn, "energy", aid).over(eb.now_utc(), acc["timezone"]):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
                            **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal, aid))}

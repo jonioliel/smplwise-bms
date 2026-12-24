@@ -231,8 +231,9 @@ export interface BillSnapshot {
     expected_due_date: string | null;
     payment_terms: { mode: string; days: number | null; day_of_month: number | null };
   };
-  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone) */
-  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string };
+  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone). from_time / to_time (HH:MM): only of a bill that
+   *  begins or ends inside a day (TURNOVER-HOUR-AND-CARD-2800) */
+  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string; from_time?: string; to_time?: string };
   business: { name: string; registration_no: string; address: string; phone: string; email: string; accent_color: string; footer_note: string; logo: { sha256: string; mime: string } | null };
   customer: { id: string; customer_number: string; name: string; address: string; phone: string; email: string; tax_id: string };
   account: { id: string; name: string; tariff: { id: string; name: string; kind?: TariffKind }; formula: { text: string; sentence_he: string } };

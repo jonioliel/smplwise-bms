@@ -8,7 +8,7 @@ import '../components/sw-icon';
 import type { Turnover, TurnoverOpened } from '../api/generated/wire-customer-turnover';
 import { addDays } from '../format/day-key';
 import { tr } from '../i18n/msg/customer-turnover';
-import { day, span } from './turnover-words';
+import { at, day, span } from './turnover-words';
 import { own, placeText } from './words';
 
 /** What the reader may go on with from a row; the server decides about the undo itself. */
@@ -25,7 +25,7 @@ export function turnedRow(t: Turnover, can: TurnCan, step: (s: TurnStep) => void
   const empty = t.side === 'leaving' && !t.starts_on;
   const why = [...new Set(t.undo.why.map((w) => w.text))].join(' ');
   return html`<div class="well turned" role="listitem" data-turned=${t.id}><sw-icon name="history" size="18"></sw-icon>
-    <div class="tx"><b>${tr('החלפה מיום {date}', { date: day(t.starts_on ?? addDays(t.ends_on, 1)) })}</b>
+    <div class="tx"><b>${tr('החלפה מיום {date}', { date: t.starts_on ? at(t.starts_on, t.starts_time) : t.ends_time ? at(t.ends_on, t.ends_time) : day(addDays(t.ends_on, 1)) })}</b>
       <small>${[t.place ? placeText(t.place) : '', empty ? tr('עוד לא נבחר מי נכנס.') : '', t.undo.possible ? '' : why].filter(Boolean).join(' · ')}</small>
       ${late.map((o) => html`<small>${tr('אין עדיין חשבון לימים {span}: {name}.', { span: o.by_hand ? span(o.by_hand) : '', name: own(o.name) })}</small>`)}</div>
     <div class="keys">
