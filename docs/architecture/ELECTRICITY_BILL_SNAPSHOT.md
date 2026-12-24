@@ -288,6 +288,8 @@ words it was issued with.
 - It is said and nothing more: `totals` are the ones of this bill, no other bill changes and no payment is made.
 - The key is absent on every other bill, and on every bill that was issued before this version. A renderer prints it as before then.
 - Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
+- With `to_pay` the note `paid_before` says that only the difference is settled. Since 2.82 it has `text_in` too, the sentence in the four languages of the residents' page, which shows the
+  sealed words and not the ones of today. A bill of 2.81 has only `text_he` and `text_i18n`.
 - `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued. The bill is then an ordinary one to pay: the
   sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
   the form above.

@@ -1342,7 +1342,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
     asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
     if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, bill_note("paid_before", bl.settles(before["paid_before"]["difference"])))
+        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},

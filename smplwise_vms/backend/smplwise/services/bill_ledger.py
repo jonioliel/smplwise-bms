@@ -361,6 +361,12 @@ def settles_in(difference: str) -> dict[str, str]:
     return {"he": said.render("he"), "en": said.render("en"), **{k: v.format(sum=f"{abs(Decimal(difference)):,.2f}") for k, v in more.items()}}
 
 
+def settles_sealed(note: str | None, difference: str) -> dict[str, str]:
+    """What the residents' page says: the words that were sealed. A bill of 2.81 has only the Hebrew, and its other languages are the ones of today."""
+    was = json.loads(note) if note else {}
+    return {**settles_in(difference), **({"he": was["text_he"]} if was.get("text_he") else {}), **(was.get("text_in") or {})}
+
+
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the
