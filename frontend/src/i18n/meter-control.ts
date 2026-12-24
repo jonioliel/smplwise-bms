@@ -65,6 +65,7 @@ const he = {
   ph_limit: 'מגבלה',
   ph_never: 'לא ספר',
   at_silent: 'לא מדווח',
+  at_unit: 'הקריאות ביחידת {u}, לא נספרות',
   at_voltage: 'מתח {slot}: {v} V',
   at_spread: 'זרם לא מאוזן בין הפאזות: {v}%',
   at_pf: 'מקדם הספק {v}',

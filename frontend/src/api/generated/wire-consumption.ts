@@ -191,7 +191,7 @@ export interface CustomerBilling {
 
 /**
  * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
- * turnover wrote it); null: no end.
+ * turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage.
  */
 export interface CustomerContact {
   card_id: string;
@@ -201,6 +201,7 @@ export interface CustomerContact {
   left: boolean;
   sees_bills: boolean | null;
   bills_until: string | null;
+  read_only?: boolean;
 }
 
 /**
@@ -373,6 +374,7 @@ export interface EnergyAutoRuns {
 
 export interface EnergyAutoSettings {
   delay_hours: number;
+  hold_climb: boolean;
 }
 
 export interface EnergyAutoState {
@@ -414,7 +416,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
@@ -500,7 +502,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
 }
 
@@ -531,9 +533,11 @@ export interface EnergyBillingGap {
 
 /**
  * The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account, the payment link or the
- * free words in `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+ * free words in `how_to_pay`, and of the fixed note `business.footer_note` (BILL-NOTE-OK-2810), is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
  * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
- * `pay_on_paper`: how to pay is printed on the bills that are issued from now on. `pdf_engine` on GET only (null while a test renderer is registered).
+ * `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
+ * `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+ * `pdf_engine` on GET only (null while a test renderer is registered).
  */
 export interface EnergyBillingSettings {
   revision: number;
@@ -546,6 +550,7 @@ export interface EnergyBillingSettings {
   how_to_pay: EnergyHowToPay;
   pay_confirm: "ask" | "ask_and_tell" | "log";
   pay_on_paper: boolean;
+  paid_correction_to_pay: boolean;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -848,8 +853,8 @@ export interface EnergyHistoryPoint {
 }
 
 /**
- * How a customer pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, and, unless `pay_on_paper` is
- * off, sealed into a bill on the day it is issued and printed on it (`snapshot.how_to_pay`, the seven texts).
+ * How a customer pays a bill (RESIDENT-BILLS-2790): sealed into a bill on the day it is issued and printed on it, unless `pay_on_paper` is off
+ * (`snapshot.how_to_pay`, the seven texts). The residents' app shows, beside a bill that is to pay, what was printed on it, or these when nothing was.
  * An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any.
  */
 export interface EnergyHowToPay {
@@ -1030,7 +1035,7 @@ export interface EnergyNumbering {
  */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
+  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
   at: string;
   day: string;
   last_day: string;
@@ -1242,7 +1247,7 @@ export interface EnergyRemovedJump {
 
 /**
  * FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
- * the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ * the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible).
  */
 export interface EnergyReplaceFinal {
   effect: "allocation" | "record";
@@ -1253,6 +1258,10 @@ export interface EnergyReplaceFinal {
   added_kwh: number | null;
   typical_daily_kwh: number | null;
   expected_kwh: number | null;
+  /** How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know. */
+  not_counted_kwh: number | null;
+  /** Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one. */
+  possible_kwh: number | null;
 }
 
 /** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
@@ -1279,7 +1288,7 @@ export interface EnergyReplaceStart {
 }
 
 export interface EnergyReplaceWarning {
-  code: "outlier" | "reset_seen" | "start_jump";
+  code: "final_not_counted" | "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
@@ -1695,7 +1704,8 @@ export interface MeasurementList {
 
 /**
  * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
- * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
+ * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands. `other_unit`
+ * (silent, standing) = the readings come in this unit and cannot be counted.
  */
 export interface MeterAlert {
   id: string;
@@ -1709,6 +1719,7 @@ export interface MeterAlert {
   started_at: string;
   ended_at: string | null;
   end_reason: "back_to_normal" | "not_measured" | "paused" | "removed" | "silent" | null;
+  other_unit?: string | null;
 }
 
 /** The alerts, the newest first. `next_before` = the `before` of the next page, null on the last one. `counts`: the standing alerts. */
@@ -1858,6 +1869,274 @@ export interface UnitName {
   ru: string;
 }
 
+/**
+ * The formula as an account takes it (`formula: {"ast": ...}` of `POST / PATCH /energy/accounts`). It is copied there: a later change of the
+ * virtual meter changes no account. `refused`: why an account cannot take it: a meter in it was removed, or it has more meters than an
+ * account can have.
+ */
+export interface VirtualAccountFormula {
+  ast: Record<string, unknown>;
+  sentence_he: string;
+  meter_ids: string[];
+  refused: "meter_removed" | "too_many_meters" | null;
+}
+
+/** A meter that is named in the chart. `whole` = nothing at all is known of it in this time; it is not repeated in the gaps. */
+export interface VirtualChartMeter {
+  meter_id: string;
+  name: string | null;
+  side: "add" | "subtract";
+  whole: boolean;
+}
+
+/** What a virtual meter would show, before it is saved. */
+export interface VirtualCheck {
+  now: VirtualNow;
+  today: VirtualSum;
+  yesterday: VirtualSum;
+  month: VirtualSum;
+  plain: boolean;
+  overlaps: VirtualOverlap[];
+}
+
+export interface VirtualExtreme {
+  t: number;
+  v: number;
+}
+
+/** A time in which the same meters were missing: `who` = their places in `meters`. The line goes on with the others. */
+export interface VirtualGap {
+  start: number;
+  end: number;
+  who: number[];
+}
+
+/**
+ * The line of one virtual meter, by its formula of today. `key` `power` = the mean load of each step (kW), `energy` = what was used in each step
+ * (kWh). `t[i]` (epoch seconds, the start of the step) goes with `v[i]`; null = nothing is known of any meter that is added. `step_seconds` 86400
+ * = local days, also on the two days of the year that are longer or shorter. `mean` only for the load, `total` only for the energy. `kept_from`:
+ * nothing older is stored. A step that began and in which not everybody was read yet is not there.
+ */
+export interface VirtualHistory {
+  virtual_meter_id: string;
+  key: "energy" | "power";
+  unit: "kW" | "kWh";
+  start: number;
+  end: number;
+  step_seconds: number;
+  kept_from: number | null;
+  t: number[];
+  v: (number | null)[];
+  min: VirtualExtreme | null;
+  max: VirtualExtreme | null;
+  mean: number | null;
+  total: number | null;
+  of: number;
+  meters: VirtualChartMeter[];
+  gaps: VirtualGap[];
+  reason: "no_history" | "not_measured" | null;
+}
+
+/**
+ * The mean load (kW) of each quarter hour, the oldest first; null = nothing is known of any meter that is added. `missing[i]` = how many of its
+ * meters were not read in it.
+ */
+export interface VirtualLine {
+  virtual_meter_id: string;
+  of: number;
+  values: (number | null)[];
+  missing: number[];
+}
+
+/**
+ * As `PowerLines`, for the virtual meters: `values[i]` belongs to `start + i * step_seconds`. The quarter hour that runs now is null until every
+ * meter that was read in the one before it was read in it too.
+ */
+export interface VirtualLines {
+  start: number;
+  step_seconds: number;
+  unit: "kW";
+  reason: "no_history" | "none" | null;
+  items: VirtualLine[];
+  building_filter?: BuildingFilter | null;
+}
+
+/** One virtual meter. `created_by_name` and `formula_changed_by_name` null = the person is not known any more. */
+export interface VirtualMeter {
+  now: VirtualNow;
+  today: VirtualSum;
+  yesterday: VirtualSum;
+  month: VirtualSum;
+  id: string;
+  name: string;
+  place: VirtualPlace | null;
+  add: string[];
+  subtract: string[];
+  plain: boolean;
+  new_meters: VirtualNewMeter[];
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  formula_changed_at: string | null;
+  buildings?: string[] | null;
+  can_manage: boolean;
+  terms: VirtualTerm[];
+  overlaps: VirtualOverlap[];
+  formula: VirtualAccountFormula;
+  source: VirtualSource | null;
+  created_by_name: string | null;
+  formula_changed_by_name: string | null;
+}
+
+/**
+ * A virtual meter in a list. `add`, `subtract` = the meters by their id. `plain` false = a meter in it is multiplied by a number (a formula
+ * taken from an account, "30% of the lift"): `terms` of the one meter says by what. `new_meters`: see `VirtualNewMeter`, only for who may
+ * change it.
+ */
+export interface VirtualMeterItem {
+  now: VirtualNow;
+  today: VirtualSum;
+  yesterday: VirtualSum;
+  month: VirtualSum;
+  id: string;
+  name: string;
+  place: VirtualPlace | null;
+  add: string[];
+  subtract: string[];
+  plain: boolean;
+  new_meters: VirtualNewMeter[];
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  formula_changed_at: string | null;
+  buildings?: string[] | null;
+}
+
+/** The virtual meters by name. `can_manage`: this person may make, change and delete them. `most` = how many an installation can have. */
+export interface VirtualMeterList {
+  items: VirtualMeterItem[];
+  can_manage: boolean;
+  most: number;
+  building_filter?: BuildingFilter | null;
+}
+
+/**
+ * A meter that is not counted. `since`: the last report, or when it was taken out; for `connected_later` when it was connected; null = not
+ * known. `part`: what it did measure in this time is in the value. `name` null = the meter is not there any more.
+ */
+export interface VirtualMissing {
+  meter_id: string;
+  name: string | null;
+  side: "add" | "subtract";
+  reason: "connected_later" | "late" | "never_read" | "no_reading" | "not_measured" | "not_reporting" | "paused" | "removed";
+  since: string | null;
+  part: boolean;
+}
+
+/**
+ * A meter that fits what this virtual meter was made from and is not in it: it was connected, or placed, since. The screen asks whether to
+ * add it; `PATCH` with the new formula adds it, `PATCH` with `leave_out` says no and the question is not asked again.
+ */
+export interface VirtualNewMeter {
+  meter_id: string;
+  name: string;
+  side: "add" | "subtract";
+}
+
+/** The load now. `read_at` = the oldest reading that is in it. */
+export interface VirtualNow {
+  value: number | null;
+  counted: number;
+  of: number;
+  missing: VirtualMissing[];
+  actual: "higher" | "lower" | "unknown" | null;
+  read_at: string | null;
+}
+
+/**
+ * A sum this building offers by itself. `label` = the word for a unit type in the plural, in every language of the product ("shops", or the name the
+ * administrator gave the type); `name` = the name of the floor, or of the main meter. `shared` = what can be added to a floor, each by name and not
+ * ticked; empty in the other offers. No meter in an offer is counted twice. `made_as` = the
+ * virtual meter that was made from it already. `ref` names the offer and is sent back as it is.
+ */
+export interface VirtualOffer {
+  kind: "floor" | "main_minus_units" | "unit_type";
+  ref: string;
+  label: Record<string, string> | null;
+  name: string | null;
+  place: VirtualPlace | null;
+  add: string[];
+  subtract: string[];
+  shared: VirtualShared[];
+  made_as: string | null;
+}
+
+export interface VirtualOffers {
+  items: VirtualOffer[];
+}
+
+/**
+ * A meter that is counted twice: `above_id`, which is on the same side, feeds it, so what it measures is inside it already. `sure` false = nobody
+ * placed the meter in the tree, and it stands behind a main meter of its building.
+ */
+export interface VirtualOverlap {
+  meter_id: string;
+  name: string;
+  side: "add" | "subtract";
+  above_id: string;
+  above_name: string;
+  sure: boolean;
+}
+
+/** Where it is shown: a floor, or a whole building (`floor_id` null). */
+export interface VirtualPlace {
+  building_id: string;
+  building_name: string;
+  floor_id: string | null;
+  floor_name: string | null;
+}
+
+/** A meter of a floor that is not of a unit: a lift, the stairs. It is not in the offer, and can be ticked beside it. */
+export interface VirtualShared {
+  meter_id: string;
+  name: string;
+}
+
+/** The offer it was made from, as `VirtualOffer` names it. */
+export interface VirtualSource {
+  kind: "floor" | "main_minus_units" | "unit_type";
+  ref: string;
+}
+
+/**
+ * One number: `value` is of what is known, and `counted` of the `of` meters are whole in it; the others are in `missing`, each by name. `value`
+ * null = nothing is known of any meter that is added. It can be below zero. `actual` = where the true number is when somebody is missing:
+ * a meter that is added makes it `higher`, one that is subtracted `lower`, both `unknown`; null when all are counted and when there is no value.
+ */
+export interface VirtualSum {
+  value: number | null;
+  counted: number;
+  of: number;
+  missing: VirtualMissing[];
+  actual: "higher" | "lower" | "unknown" | null;
+}
+
+/**
+ * One meter inside it, with what it measures itself (not multiplied, not negated). `factor` = a decimal text, "1" unless the formula multiplies it.
+ * `state` `removed` = it was taken out of use, or is not there any more. `now_reason`: why `now_kw` is null.
+ */
+export interface VirtualTerm {
+  meter_id: string;
+  name: string | null;
+  side: "add" | "subtract";
+  factor: string;
+  state: "not_reporting" | "paused" | "removed" | "reporting";
+  now_kw: number | null;
+  now_reason: "connected_later" | "late" | "never_read" | "no_reading" | "not_measured" | "not_reporting" | "paused" | "removed" | null;
+  today_kwh: number | null;
+  month_kwh: number | null;
+}
+
 export interface WaterAccount {
   id: string;
   name: string;
@@ -1962,7 +2241,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
@@ -2028,7 +2307,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
 }
 
@@ -2347,7 +2626,7 @@ export interface WaterRecipients {
 
 /**
  * FIX-UTIL3-2571 (CU3-03): what the typed final reading does (litres). effect `allocation` adds `added_l` over [from, to]; `record`
- * keeps the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ * keeps the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible).
  */
 export interface WaterReplaceFinal {
   effect: "allocation" | "record";
@@ -2358,6 +2637,10 @@ export interface WaterReplaceFinal {
   added_l: number | null;
   typical_daily_l: number | null;
   expected_l: number | null;
+  /** How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know. */
+  not_counted_l: number | null;
+  /** Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one. */
+  possible_l: number | null;
 }
 
 /** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
@@ -2383,7 +2666,7 @@ export interface WaterReplaceStart {
 }
 
 export interface WaterReplaceWarning {
-  code: "outlier" | "reset_seen" | "start_jump";
+  code: "final_not_counted" | "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
@@ -2589,6 +2872,14 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/control/lines": PowerLines;
   "GET /api/v1/energy/control/history": MeterHistory;
   "GET /api/v1/energy/control/alerts": MeterAlertList;
+  "GET /api/v1/energy/virtual-meters": VirtualMeterList;
+  "POST /api/v1/energy/virtual-meters": VirtualMeter;
+  "GET /api/v1/energy/virtual-meters/offers": VirtualOffers;
+  "POST /api/v1/energy/virtual-meters/check": VirtualCheck;
+  "GET /api/v1/energy/virtual-meters/lines": VirtualLines;
+  "GET /api/v1/energy/virtual-meters/{virtual_id}": VirtualMeter;
+  "PATCH /api/v1/energy/virtual-meters/{virtual_id}": VirtualMeter;
+  "GET /api/v1/energy/virtual-meters/{virtual_id}/history": VirtualHistory;
   "GET /api/v1/energy/connect": FoundMeters;
   "GET /api/v1/energy/connect/places": ConnectPlaces;
   "POST /api/v1/energy/connect/check": ConnectChecks;

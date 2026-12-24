@@ -113,7 +113,7 @@ export function alertText(a: MeterAlert): string {
     case 'gap': return mt('at_gap', { v: fixed(a.value ?? 0, 1) });
     case 'limit': return mt('at_limit', { v: grouped(a.value ?? 0), l: grouped(a.limit ?? 0) });
     case 'never': return mt('at_never');
-    default: return mt('at_silent');
+    default: return a.otherUnit ? mt('at_unit', { u: a.otherUnit }) : mt('at_silent');
   }
 }
 

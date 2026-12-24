@@ -208,6 +208,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "cameras.more": ("{text}, ועוד {n} מצלמות שאינן פתוחות לך", "{text}, and {n} more cameras that are not open to you"),
     # METER-CONTROL-SERVER-2780 (services/meter_alerts.py): the detail of a meter's alert
     "meters.silent": ("אין קריאה כבר {minutes} דק׳", "no reading for {minutes} min"),
+    "meters.silent_unit": ("הקריאות מגיעות ביחידה {unit} ולא נספרות, כבר {minutes} דק׳", "the readings come in {unit} and are not counted, for {minutes} min"),
     "meters.voltage": ("{value} וולט, מחוץ לגבול של {limit}", "{value} V, outside the limit of {limit}"),
     "meters.voltage_phase": ("{value} וולט בפאזה {slot}, מחוץ לגבול של {limit}", "{value} V on phase {slot}, outside the limit of {limit}"),
     "meters.spread": ("הפרש של {value}% בין הפאזות, מעל {limit}%", "{value}% between the phases, above {limit}%"),

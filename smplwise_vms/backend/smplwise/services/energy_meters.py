@@ -323,7 +323,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         status = fields["status"]
         if status == "active":
             row_m = _mirror(conn, row["source_ref"])
-            if row_m is not None and (row_m["unit"] or "").strip().lower() != row["unit"].lower():
+            if row_m is not None and unit_of(row_m["unit"]) is None:  # another unit of energy is converted (METER-UNIT-FLIP-2810)
                 raise ApiError(422, "meter_unit_rejected", "יחידת המדידה של המונה השתנתה. אי אפשר להפעיל אותו מחדש; החליפו מונה.", details={"code": "unit_changed"})
         sets.append("status = ?"); args.append(status)
         sets.append("status_reason = ?"); args.append("manual" if status == "paused" else None)
@@ -407,8 +407,9 @@ def set_before(conn: sqlite3.Connection, epoch_id: str, quarter_wh: int, day_wh:
                  (quarter_wh, day_wh, int(estimated), epoch_id))
 
 
-def pause_for_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
-    conn.execute("UPDATE energy_meters SET status = 'paused', status_reason = 'unit_changed', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'",
+def resume_after_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
+    """METER-UNIT-FLIP-2810: up to 2.80 one reading in another unit paused the meter. It goes on, and the next reading closes the gap."""
+    conn.execute("UPDATE energy_meters SET status = 'active', status_reason = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'paused' AND status_reason = 'unit_changed'",
                  (now_iso(), meter_id))
 
 

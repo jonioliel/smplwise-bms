@@ -51369,7 +51369,7 @@
     "test_ids": [
       "AT-METER-UNIT-FLIP-2810-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -51379,6 +51379,13 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_unit.py",
+      "smplwise_vms/backend/smplwise/services/energy_sampler.py",
+      "smplwise_vms/backend/smplwise/services/energy_store.py",
+      "smplwise_vms/backend/smplwise/services/water_sampler.py",
+      "smplwise_vms/backend/smplwise/services/meter_alerts.py",
+      "smplwise_vms/backend/smplwise/services/meter_measurements.py",
+      "frontend/src/meter-control/meter-page.ts",
       "docs/changes/METER-UNIT-FLIP-2810.md"
     ],
     "evidence": [
