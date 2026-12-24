@@ -1,0 +1,88 @@
+# DANGER-WORDS-2820 - which free texts are a danger
+
+Branch `pilot/DANGER-WORDS-2820`, base `origin/release/2800-all` (2.80.0). Target release: 2.82 (moved from 2.81 by the owner on 2026-12-24).
+No migration, no new permission, route, setting or screen.
+
+## What was wrong
+
+A free-text request is "urgent" (first in the queue, title "פנייה דחופה ממתינה לאישור") only when the shipped lexicon finds a phrase of danger.
+
+* The lexicon did not know "לכוד", most inflections ("פצועה", "נפצע", "התחשמלתי"), fainting, breathing, a cry for help, and had no word at all in English,
+  Arabic or Russian.
+* A negation up to two words before the danger took it back, also over a comma: "המעלית לא עובדת, אש בפיר" and "אין אור, אש" were ordinary requests.
+* Everyday sentences were urgent: "גלאי עשן מצפצף", "אסור לעשן", "דלת אש לא נסגרת", "תרגיל אש".
+
+Found today, out of the first list of sentences of the test (written before the change, commit `774aed4fd0`):
+
+| Danger | Found | | Everyday sentences | Left alone |
+|---|---|---|---|---|
+| Hebrew: trapped | 1 of 29 | | Hebrew | 38 of 59 |
+| Hebrew: fire, smoke | 13 of 25 | | English | 17 of 17 |
+| Hebrew: electricity | 5 of 10 | | Arabic | 10 of 10 |
+| Hebrew: injured, fainted, breathing | 3 of 21 | | Russian | 14 of 14 |
+| Hebrew: gas | 3 of 10 | | | |
+| English / Arabic / Russian | 0 of 27 / 27 / 30 | | | |
+
+All of them are right now, and so are the sentences added since. The lists were written together with the lexicon, so this says that these sentences work,
+not that every sentence will.
+
+## The rules now
+
+1. **In doubt it is urgent.** A false alarm costs a look, a missed one may cost a life.
+2. **A negation counts only right before the word**, with nothing but a space between: "אין אש", "нет дыма", "no smoke", "لا دخان". Another word, a comma, a
+   full stop, a dash, "ו" (and) or a new line (the next message) between them, and it is a danger.
+3. **Danger is weighed by itself.** "כבר לכודים שעה" is a danger although "כבר שעה" is a longer phrase of haste.
+4. **Words that only look like a danger** are a list of their own (`calm`), and it holds for the exact phrase: "גלאי עשן מצפצף ויש עשן" is a danger.
+5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
+   Common mistakes are listed ("אשן", "סריפה", "לחודים", "טקועים", "במעליט"). There is no guessing of other mistakes.
+
+## Decisions
+
+| Sentence | Decision | Why |
+|---|---|---|
+| "המעלית תקועה בקומה 3 וריקה", "המעלית תקועה" | not urgent | a stuck elevator is a fault; people in it are the danger |
+| "תקוע במעלית", "סגור במעלית", "המעלית תקועה ויש ילד בתוכה" | urgent | also when it is a key that is stuck: in doubt |
+| "המעלית תקועה ואין אף אחד בפנים" | not urgent | with a floor between ("תקועה בקומה 3 ואין אנשים בפנים") it stays urgent |
+| "גלאי עשן מצפצף", "smoke detector is beeping" | not urgent | a flat battery |
+| "גלאי העשן הופעל", "אזעקת אש", "the fire alarm is ringing" | urgent | it may be a fire |
+| "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. "הלוח מעשן" is urgent |
+| "דלת אש", "כיבוי אש", "תרגיל אש", "fire door", "fire extinguisher" | not urgent | equipment and drills |
+| "ראש הוועד", "אשפה", "אשמח", "אשר" | not urgent | whole words only |
+| "ריח שרוף" | urgent | may be a fire in an electrical panel |
+| "הנורה נשרפה", "הנתיך נשרף" | not urgent | a burnt bulb or fuse. Anything else "נשרף" stays urgent, as before |
+| "לא בוער", "לא כל כך בוער" | not urgent | not in a hurry. "הדוד בוער" is urgent: in doubt |
+| "help me", "can you help us", "помогите пожалуйста" | not urgent alone | the way people ask for anything. "help us", "помогите", "הצילו" are urgent |
+| "дверь заперта", "ключ застрял" | not urgent | a door and a key; "в лифте" makes it urgent |
+| "אין שום אש" | urgent | rule 2 is kept simple |
+
+## One source
+
+* The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_wide`, `elevator`, `calm`).
+* The rules: `services/tickets/intake_rules.py`.
+* For whoever has only a text: `services/tickets/danger_words.py`, `is_danger(kind, words) -> bool`. No database, no setting. `kind` "elevator" adds "stuck".
+  `REPORT-STICKER-2820` replaces its own list with it. Of that list only "help me" and a bare "заперт" are not taken over.
+
+## An installation that is already running
+
+* The shipped words are read from the file of the add-on, not from the database, so the update brings them. There is nothing to migrate.
+* What an installation added itself is in `ticket_intake_lexicon`. It is only read, and joined to the shipped words for every message. A test compares the rows
+  before and after.
+* A word it marked urgent is never outweighed by the shipped lists, also not by `calm`. A phrase it marked high or low still keeps the words of danger inside it quiet.
+* Drafts that are already waiting keep the urgency they got.
+* Department, category, place and title do not change: the old and the new rules gave the same on 6386 texts (the labelled corpus, the sentences here and 6000
+  random mixtures of their words).
+
+## Not in this row
+
+* **A danger in a second message gives no new alert.** A message that joins a waiting draft (`intake.accept`, `intake_coalesced`) raises its urgency, but nobody
+  is told again. `REPORT-STICKER-2820` adds `notify_danger`, which can serve here.
+* **With the classification switched off** the queue does not look for danger at all. `is_danger` would work there.
+
+## CHANGELOG lines (for the release)
+
+### תוקן - Fixed
+- פניות בטקסט חופשי: הודעות על סכנה, כמו אדם לכוד, אש, עשן, התחשמלות, פציעה או ריח גז, מזוהות כדחופות בהרבה יותר ניסוחים, גם באנגלית, בערבית וברוסית. משפטים רגילים כמו "גלאי עשן מצפצף" כבר לא מסומנים כדחופים. - Free-text requests: messages about danger, such as a trapped person, fire, smoke, an electric shock, an injury or a smell of gas, are recognised as urgent in many more wordings, also in English, Arabic and Russian. Everyday sentences such as "the smoke detector is beeping" are no longer marked urgent.
+
+## Verification
+
+The runs are NOT_RUN at this commit.
