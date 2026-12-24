@@ -33,8 +33,8 @@ def _restore(db, settings, path, mode="replace", scope="project", **more) -> dic
 def _lists(world) -> tuple[list[str], list[str]]:
     """Who gets the mail, and who waits for an approval."""
     said = world.c.get(f"{API}/notify/email").json()
-    assert world.c.get(f"{API}/notify/settings").json()["email"]["waiting"] == said["waiting"]
-    return said["recipients"], said["waiting"]
+    assert world.c.get(f"{API}/notify/settings").json()["email"].get("waiting") == said.get("waiting")
+    return said["recipients"], said.get("waiting") or []
 
 
 def _mailed(world, key: str) -> list[str]:
@@ -60,9 +60,10 @@ def test_the_address_of_an_erased_person_does_not_come_back(mail, settings, scop
     _save(mail, ADMIN, OPS3, by_person=by_person)
     path = _archive(mail.db, settings)
     _erase(mail, "ops3")
-    assert _restore(mail.db, settings, path, scope=scope)["mail_recipients"] == {"left": 1, "waiting": 0}
+    said = _restore(mail.db, settings, path, scope=scope)
     assert _lists(mail) == ([ADMIN], []) and _told(mail) == []
     assert _mailed(mail, "after") == [ADMIN]
+    assert said["mail_recipients"] == {"left": 1, "waiting": 0}
 
 
 @SCOPES
@@ -72,8 +73,9 @@ def test_the_address_a_person_does_not_have_any_more_does_not_come_back(mail, se
     with mail.db.connection() as conn:
         conn.execute("UPDATE users SET email = 'lee@example.test' WHERE id = 'dev-ops3'")
         assert notify_mail_people.leaves(conn, OPS3)
-    assert _restore(mail.db, settings, path, scope=scope)["mail_recipients"] == {"left": 1, "waiting": 0}
+    said = _restore(mail.db, settings, path, scope=scope)
     assert _lists(mail) == ([ADMIN, OPS2], [])
+    assert said["mail_recipients"] == {"left": 1, "waiting": 0}
 
 
 def test_with_the_last_address_the_administrators_are_told(mail, settings):  # noqa: F811
@@ -101,9 +103,9 @@ def test_an_address_nobody_can_know_about_waits_for_an_administrator(mail, setti
     _save(mail, ADMIN, NOBODY)
     path = _archive(mail.db, settings)
     _was_somebodys(mail)
-    assert _restore(mail.db, settings, path)["mail_recipients"] == {"left": 0, "waiting": 1}
-    assert _lists(mail) == ([ADMIN], [NOBODY])
+    said = _restore(mail.db, settings, path)
     assert _mailed(mail, "before") == [ADMIN]
+    assert _lists(mail) == ([ADMIN], [NOBODY]) and said["mail_recipients"] == {"left": 0, "waiting": 1}
     [row] = _told(mail)
     assert "אישור" in row["body"] and row["link"] == notify_mail_people.LINK and "desk" not in json.dumps(row, ensure_ascii=False)
 
@@ -165,8 +167,9 @@ def test_the_addresses_of_today_and_of_the_people_of_today_are_restored(mail, se
     _save(mail, ADMIN, NOBODY, OPS2)
     path = _archive(mail.db, settings)
     _save(mail, NOBODY.upper())
-    assert _restore(mail.db, settings, path, scope=scope)["mail_recipients"] == {"left": 0, "waiting": 0}
+    said = _restore(mail.db, settings, path, scope=scope)
     assert _lists(mail) == ([ADMIN, NOBODY, OPS2], []) and _told(mail) == []
+    assert said["mail_recipients"] == {"left": 0, "waiting": 0}
 
 
 def test_on_an_installation_that_does_not_know_the_people_they_come_with_their_addresses(mail, settings):  # noqa: F811
@@ -186,8 +189,8 @@ def test_a_merge_leaves_the_list_of_today(mail, settings):  # noqa: F811
     path = _archive(mail.db, settings)
     _erase(mail, "ops3")
     _save(mail, ADMIN)
-    assert _restore(mail.db, settings, path, mode="merge")["mail_recipients"] == {"left": 0, "waiting": 0}
-    assert _lists(mail) == ([ADMIN], [])
+    said = _restore(mail.db, settings, path, mode="merge")
+    assert _lists(mail) == ([ADMIN], []) and said["mail_recipients"] == {"left": 0, "waiting": 0}
 
 
 def test_the_drill_tells_nobody(mail, settings):  # noqa: F811
@@ -233,8 +236,9 @@ def test_a_decision_that_was_taken_back_does_not_come_back_with_a_merge(given_up
     path = _archive(b.db, settings)
     assert b.c.delete(f"{b.base}/accounts/{b.aid}/days-without-bill", params=SEPTEMBER).status_code == 200
     for _ in range(2):
-        assert _restore(b.db, settings, path, mode="merge")["customers_left_out"] == {"given_up": 1}
+        said = _restore(b.db, settings, path, mode="merge")
         assert _decided(b) == [] and b.gaps() == [{**SEPTEMBER, "cancelled": True}]
+        assert said["customers_left_out"] == {"given_up": 1}
 
 
 def test_a_decision_that_stands_is_not_touched_and_a_full_restore_brings_it_back(given_up, settings):
@@ -252,5 +256,5 @@ def test_an_account_that_is_not_here_comes_in_with_its_decisions(given_up):
     data = {"settings": [{"key": k, "value": "[]"} for k in keys]}
     with b.db.connection() as conn:
         conn.execute("DELETE FROM settings WHERE key = ?", (keys[1],))
-        assert customer_restore.leave_out(conn, data) == {"given_up": 1}
-    assert [r["key"] for r in data["settings"]] == keys[:1]
+        left = customer_restore.leave_out(conn, data)
+    assert [r["key"] for r in data["settings"]] == keys[:1] and left == {"given_up": 1}
