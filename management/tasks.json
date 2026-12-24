@@ -50872,7 +50872,7 @@
     "test_ids": [
       "AT-CUSTOMER-RESTORE-CONTACT-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50882,11 +50882,12 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "smplwise_vms/backend/smplwise/services/customer_restore.py",
-      "docs/changes/CUSTOMER-RESTORE-CONTACT-2800.md"
+      "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
+      "smplwise_vms/backend/tests/test_customer_restore_removed_2800.py"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head a843bc1e7)"
     ],
     "owner": null,
     "commit": null,
@@ -50913,7 +50914,7 @@
     "test_ids": [
       "AT-BILLS-PAGE-ACCESS-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50923,10 +50924,12 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/changes/BILLS-PAGE-ACCESS-2800.md"
+      "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
+      "smplwise_vms/backend/tests/test_customer_page_access_2800.py"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head 569038654)"
     ],
     "owner": null,
     "commit": null,
@@ -52390,6 +52393,48 @@
     "evidence": [
       "docs/changes/ROLLBACK-ORDER-2800.md",
       "2026-12-24: Boarded the 2.80 train at 037781bdf (branch head 8b224663d)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-RESTORE-ACCESS-2800",
+    "title": "What an erased person leaves behind at a customer, also after a backup is merged",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-RESTORE-CONTACT-2800",
+      "BILLS-PAGE-ACCESS-2800",
+      "TURNOVER-HOUR-AND-CARD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A resident who is erased also leaves the customers he was in before; a customer that somebody else is in takes the name of who stays; a merge of a backup brings neither back; who may still be asked about a customer is decided in one place, also after a turnover at an hour"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-RESTORE-ACCESS-2800-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-RESTORE-ACCESS-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "pilot/CUSTOMER-RESTORE-ACCESS-2800"
+    ],
+    "evidence": [
+      "2026-12-24: moved to 2.81 by the release lead. Its first two rules, CUSTOMER-RESTORE-CONTACT-2800 and BILLS-PAGE-ACCESS-2800, are in 2.80 with CUSTOMER-ROLE-2800; the rest was taken out of the train in 29696372c, and boards after the release on 2.80.0"
     ],
     "owner": null,
     "commit": null,

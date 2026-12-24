@@ -9,7 +9,8 @@ table says which ones were read. Rows 7 and 8, and what stands against them, wer
 ## 0. In the train
 
 Worktree `C:\cloude\wt-train-2800`, branch `pilot/TRAIN-2800`, on 2.79.0 as released (`v2.79.0`, `274dab673`). Plain merges only. A row boards when it is green on the test server, and read by somebody else when it touches
-money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate is on 2026-12-26; what is not green by then goes to 2.81.
+money or permissions. The list closes on 2026-12-24 at 20:00 and the full gate starts that evening (the release lead moved both forward by a day);
+what is not green by then goes to 2.81.
 
 | # | Row | Branch head | Commit in the train |
 |---|---|---|---|
@@ -55,10 +56,14 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876`, `a723eb3f0` | `e89f0a136`, `baca1322e`, `d979c425d`, `c77c16399` |
 | 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55`, `4686636b6` | `410e93cf9`, `2d7f74cbf` |
 | 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
+| 42 | CUSTOMER-RESTORE-CONTACT-2800 | `a843bc1e7` | `cc123adf0` |
+| 43 | BILLS-PAGE-ACCESS-2800 | `569038654` | `cc123adf0` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
 `f311fef91` (`ba046cf9b`): a unit spec leaves the globals of its worker as it found them, and fails when it does not. `test_bill_hours_2800` writes a replacement without a start reading as 2.79 did, because the server asks for that reading now (`340cb8ecb`).
+
+Rows 42 and 43 came in with the branch of row 11, which holds their commits; their tests are of their own. The rest of their document, `CUSTOMER-RESTORE-ACCESS-2800.md`, is for 2.81 (section 4).
 
 Rows 33 and 39 met in three tests of the water bills (`19f1808cc`): row 39 took 3 m3 of false water off a bill, and since row 33 a step above fifty times the limit (here 2.5 m3) is not counted at all, so
 there was nothing to take off. The tests use 1 m3 now, with the sums by hand. Only tests and the demo changed.
@@ -210,7 +215,7 @@ After them, each on a head that holds what it stands on:
 | 8b, CUSTOMER-ROLE-2800 (`9c6764a91`) | the second | one place in `routers/energy_billing.py` and one in `routers/water_billing.py`; the import lines of `services/customer_turnover.py` | both lines, in this order: `rights.on_draft(..)`, then `acc = bl.owned(..)`. **The check of the right must not be lost here:** the tests of the role run after this merge |
 | BILL-PAPER-WATER-2800 (`4324adde3`), CUSTOMER-ROLE-2800 | the second | `bill_pdf` in `routers/water_billing.py` | the body of the water row, with `Depends(_issuing)` of the role and not `_bills`: the file of a bill is for whoever may issue it. Conflicts also in `page_routes.json`, `routers/energy_billing.py`, `services/customer_restore.py`, `services/customer_turnover.py` and `frontend/src/api/backup.ts` |
 | BILL-DRAFT-CLEANUP-2800, CUSTOMER-ROLE-2800 (`bc190bedf`) | the second | the import lines of `services/customer_turnover.py` | `bill_gaps`, and `customer_rights` in place of `require` if nothing uses `require` any more |
-| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; its review is open; it boards in 2.80 or its last part leaves, see section 4) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
+| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; for 2.81, see section 4) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
 
 Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
 
@@ -248,7 +253,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
 * **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
 * **VIRTUAL-METER-2810** is not in 2.80: it was approved for 2.81 only. Its row in the registry was VIRTUAL-METER-2800 and has the new name now.
-* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810, RESIDENT-BILLS-TURNOVER-HOUR-2810 (the hour of a turnover on the bill in the residents' app)
+* **For 2.81**, registered as BACKLOG: CUSTOMER-RESTORE-ACCESS-2800, METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810
   and CUSTOMER-ROLE-MIXED-RIGHTS-2810 (the button of a turnover for whoever holds a mix of permissions).
 
 ## 4. What git does not say
@@ -256,8 +261,9 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **What the branches brought from other rows.** Before a merge the commits of the branch are listed by the row their subject names (`brings.py`, beside `board_2800.py`), and what has no approval of its own is marked. The four
   groups were read this way on 24 December. One thing was found: the branch of CUSTOMER-ROLE-2800 holds the first four commits of CUSTOMER-RESTORE-ACCESS-2800. `a843bc1e7` (CUSTOMER-RESTORE-CONTACT-2800) and `569038654`
   (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) had no
-  approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. The whole row boards in 2.80 when its reviewer approves it by 25 December, 10:00; else it goes to 2.81.
-  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c` in the train, and then the merge; the files of the row
+  approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. **The row is for 2.81** (the release lead,
+  24 December): on the merged tree two ways to take "receives bills" off after a restore meet, and they have to become one. The commit `29696372c` stays in 2.80.
+  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c`, and then the merge; the files of the row
   are compared with the head that was approved. Then `customer_left_over.somebody_has` runs beside TURNOVER-HOUR-AND-CARD-2800: who lives in a place is asked by the hour (`customers.NOT_OVER` with `today_now`), and git does not mark it.
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
@@ -330,7 +336,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 - [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
 - [ ] Every row has merged the train on its own branch, and ran there
-- [ ] The migrations have no gap
+- [x] The migrations have no gap: 0266, 0267 and 0268 follow 0265 and stand in `GUARDED_MIGRATIONS`; `energy.db` stays at E001 and the measurements at M001
 - [ ] The generated files are made again
 - [ ] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default
 - [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide, and ROLLBACK-ORDER-2800 the pages 60 and 83
