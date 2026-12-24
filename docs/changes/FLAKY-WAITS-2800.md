@@ -35,12 +35,13 @@ It failed 3 times of 6 and then 2 of 30 on the loaded server, at three different
   does not (`can_contact` in `customer_doors.py`). When that answer came right after the unit was chosen, the form asked in another order than it
   does with the server. The demo server now answers as the server does.
 
-Which of the three each failure was is read from its line and message; the full logs were already deleted.
+Which of the three each failure was is read from its line and message; the full logs were already deleted. The copies of section 4 fail with the same
+messages. The window of a phone opens without changing its size, so the first cause does not touch it.
 
 ## 4. The proof
 
 Copies of the two old specs, with a pause of 6 s at the place where a loaded machine pauses, fail. Copies of the new ones with the same pause pass. For
-"no, another customer" (not run yet, see section 5) there are three copies of each version: a save that arrives 1.5 s late, a window that opens in 1.5 s with a pause between the
+"no, another customer" there are three copies of each version: a save that arrives 1.5 s late, a window that opens in 1.5 s with a pause between the
 readings, and the answer about the typing right after the unit is chosen. No copy is in the branch.
 
 ## 5. Runs
@@ -61,8 +62,9 @@ On the server, `customer-review-2790` over the built app of 5533425ad0:
 | What | Result |
 |---|---|
 | "No, another customer", 30 repeats (two languages, three sizes, five times), load about 18 at the end | 30 passed |
-| The copies of the old and of the new version of section 4 | NOT_RUN yet: in the queue of the server |
-| The rest of the file and the four specs with the same demo server (`customer-card-on-2780`, `customer-card-care-2780`, `customers-2790`, `customer-fixups-2790`) | NOT_RUN yet: in the queue of the server |
+| The three copies of the old version (two languages, three sizes), load 27 | 14 failed, 4 passed, with the three messages above: the question not found in all 6, the margin in the 4 of the desktop and the tablet, "customer contact" in 4 of 6 |
+| The three copies of the new version, at the same time | 18 passed |
+| The rest of the file and the four specs with the same demo server (`customer-card-on-2780`, `customer-card-care-2780`, `customers-2790`, `customer-fixups-2790`), three sizes, load 30 | 201 passed, 9 skipped |
 | `tsc -p tsconfig.tests.json`, `eslint` over the two files | NOT_RUN yet: in the queue of the PC |
 
 ## 6. What was read and left
