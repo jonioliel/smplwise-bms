@@ -286,8 +286,7 @@ def test_a_turnover_that_was_taken_back_leaves_nothing(w):
 
 
 def test_a_resident_card_that_was_removed_changes_nobodys_hours(w):
-    """נועם, who entered at 14:00, was removed from the residents. דנה still has her 110, and whoever is registered with his number later has only
-    his own days: the hours between are nobody's."""
+    """נועם, who entered at 14:00, was removed from the residents. דנה still has her 110 and not one hour of his, and his phone opens nothing."""
     residents(w, NOAM)
     uses(w, (local(12, 5, 14), 10_000))
     turn(w, DANA, NOAM, when("2026-12-05", "14:00"))
