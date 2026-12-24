@@ -275,7 +275,6 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
-    ("routers.energy_billing._part.<locals>.gate", "energy.view"): "one of the three permissions that open the lists of accounts and customers; the pages of the bills and of the customers open them by theirs",
     ("routers.energy_billing._formed_of", "energy.view"): "the names of all the meters, beside the check of a formula; without it the meters of the caller's own buildings",
     ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
@@ -305,6 +304,7 @@ LEFT_OUT = {
     ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",
     **{(f"#/infra/{medium}/customers", p): "the inquiries on a customer's card" for medium in ("electricity", "water") for p in ("tenants.inbox", "tenants.inbox.committee")},
     ("#/system/security/nvr", "events.read"): "the recorder's last events beside its cameras",
+    **{(f"#/infra/electricity/{tab}", "energy.view"): "the lists of accounts and customers, which the permission of this page opens as well" for tab in ("bills", "customers")},
 }
 
 # Decided by the choice itself (decision 4), never by the routes of a page.

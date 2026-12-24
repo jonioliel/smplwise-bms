@@ -214,6 +214,17 @@ def _stays_on(o: Mapping[str, Any], today: dt.date) -> bool:
     return o["ends_on"] is None or _day(o["ends_on"]) >= today
 
 
+def _rested(conn: sqlite3.Connection, h: Mapping[str, Any]) -> set[str]:
+    """The accounts that were paused already when this stay was closed: whoever enters later does not go on with them."""
+    return {a["id"] for r in _records(conn) if r["holding"] == h["id"] for a in r["accounts"] if a["was"] == "paused"}
+
+
+def _passes(conn: sqlite3.Connection, medium: str, row: Mapping[str, Any], left: dt.date | None, rested: set[str]) -> bool:
+    """Whether an account of who leaves passes on: an open one, and for who left before (`left`: his last day) one that was closed on that day."""
+    closed = account_span.of(conn, medium, row["id"]).last
+    return closed is None or (left is not None and closed == left and row["id"] not in rested)
+
+
 def turns(reach: Reach, c: Mapping[str, Any], held: Iterable[Mapping[str, Any]]) -> list[str]:
     """CUSTOMER-ROLE-MIXED-RIGHTS-2810: the stays of `held` that this caller may turn over, for whoever draws a button. The plan asks the same of its
     own answer: both sides in the building of the place, and the medium of each account that passes on when nobody chose other ones. What stands
@@ -225,10 +236,12 @@ def turns(reach: Reach, c: Mapping[str, Any], held: Iterable[Mapping[str, Any]])
     media, today = {"energy": eb.KIND, **({"water": wb.KIND} if reach.water_on else {})}, _day(customers._today(conn))
     rows = [(name, row) for name, kind in media.items() for row in conn.execute(
         f"SELECT * FROM {kind.accounts_table} WHERE customer_id = ? AND deleted_at IS NULL", (c["energy_customer_id"],)).fetchall()] if c["energy_customer_id"] else []
-    mine = [(name, row) for name, row in rows if _hers(reach, name, row) and account_span.of(conn, name, row["id"]).last is None]
+    mine = [(name, row) for name, row in rows if _hers(reach, name, row)]
     every, out = customers.holdings(conn, c["id"]), []
     for h in allowed:
-        passes = mine if not any(o["id"] != h["id"] and _stays_on(o, today) for o in every) else []
+        left = None if _stays_on(h, today) else _day(h["ends_on"])
+        rested = _rested(conn, h) if left else set()
+        passes = [] if any(o["id"] != h["id"] and _stays_on(o, today) for o in every) else [(name, row) for name, row in mine if _passes(conn, name, row, left, rested)]
         if (_may(reach, h["building_id"], {name for name, _ in passes}) and all(_closes(reach, name, row) for name, row in passes)
                 and _split(reach, rows, h, lambda: {(name, meter) for name, row in passes for meter in account_span.counts(row)}) is None):  # noqa: B023 (called at once)
             out.append(h["id"])
@@ -358,14 +371,13 @@ def _choose(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], held: list
     it could be activated later and bill the days of the next customer. Who left earlier has his accounts closed on his last day: those are
     the ones the next customer continues, but for the ones that were paused already then."""
     conn, accounts = reach.conn, []
-    rested = {a["id"] for r in _records(conn) if r["holding"] == h["id"] for a in r["accounts"] if a["was"] == "paused"} if ended else set()
+    left, rested = (last, _rested(conn, h)) if ended else (None, set())
     for m in media.values() if c["energy_customer_id"] else ():
         for row in m.accounts(conn, c["energy_customer_id"]):
             if not _hers(reach, m.name, row):
                 continue
-            closed = account_span.of(conn, m.name, row["id"]).last
-            if closed is None or (ended and closed == last and row["id"] not in rested):
-                accounts.append(_Account(m, row, paused=closed is None and row["status"] == "paused"))
+            if _passes(conn, m.name, row, left, rested):
+                accounts.append(_Account(m, row, paused=row["status"] == "paused" and account_span.of(conn, m.name, row["id"]).last is None))
     if asked is None:
         elsewhere = [o for o in held if o["id"] != h["id"] and _stays_on(o, today)]
         if accounts and elsewhere:
@@ -458,6 +470,8 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
     else:
         billing, about = nxt["energy_customer_id"], dict(nxt)
         name = customers.billing_customer(reach, billing)["name"] if billing else nxt["name"]
+        if billing and not reach.span.all_of(None, billing, *reach.EDITS):  # as customers._link_billing, which matches him to a new customer when it is saved
+            require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
         who = {"id": None, "name": name}
         same = [] if billing else customers.same_as(reach, nxt, nxt["not_same"])
         if same:
@@ -934,7 +948,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
                    "state": row["state"] if row else None}
             finals.append({**out, "total": row["total"]} if row and reach.holds(f"{a['m']}.bills") and reach.span.account(a["m"], a["id"], f"{a['m']}.bills") else out)
         mine = a["new"] or (a["into"] or {}).get("id")
-        if side == "entering" and mine and mine not in [o["account_id"] for o in opened]:
+        if side == "entering" and mine and mine not in [o["account_id"] for o in opened] and reach.span.account(a["m"], mine, *(f"{a['m']}.{p}" for p in ("view", "manage", "bills"))):
             row = m.get_account_any(conn, mine)
             opened.append({"medium": a["m"], "account_id": mine, "name": row["name"], "first_period_start": row["first_period_start"],
                            "existing": a["new"] is None, "by_hand": _by_hand(conn, m.KIND, row)})

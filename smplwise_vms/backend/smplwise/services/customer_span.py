@@ -153,8 +153,8 @@ class Span:
             for a in self.conn.execute(f"SELECT id, customer_id, formula_json FROM {medium}_accounts").fetchall():
                 homes: set[str | None] = {stand.get(m) for m in fx.meter_ids(json.loads(a["formula_json"]))} or {None}
                 his = self._of_customer().get(self._linked()[0].get(a["customer_id"], ""), frozenset())
-                if None in homes and len(his) == 1:
-                    homes = homes - {None} | his
+                if None in homes:  # somewhere in one of his buildings: a block of any of them counts
+                    homes = homes - {None} | his if len(his) == 1 else homes | his
                 out[a["id"]] = (a["customer_id"], frozenset(homes))
             return out
         return self._once(("homes", medium), read)

@@ -230,3 +230,23 @@ def test_the_button_of_a_turnover_is_shown_to_whoever_the_server_lets_and_to_nob
     expected = {"one_building": 1, "both_buildings": 4, "administrator": 4, "with_the_old_permissions": 2, "viewer": 0, "tenants_manager": 0, "bills_alone": 0, "customers_alone": 0,
                 "bills_without_residents": 0}
     assert who not in expected or len(lets) == expected[who], (who, seen, lets)
+
+
+UTILITIES = {"electricity": (("tenants.view", "tenants.manage", "energy.view", "energy.manage"), ("energy.bills",)),
+             "electricity_and_reads_water": (("tenants.view", "tenants.manage", "energy.view", "energy.manage", "water.view"), ("energy.bills",)),
+             "both": (("tenants.view", "tenants.manage", "energy.view", "energy.manage", "water.view", "water.manage"), ("energy.bills", "water.bills"))}
+
+
+@pytest.mark.parametrize("left", [False, True])
+@pytest.mark.parametrize("who", sorted(UTILITIES))
+def test_the_button_asks_of_every_utility_that_passes_on_also_after_the_customer_left(two, water, who, left):  # noqa: F811
+    """Dana has an account of water too. After she left, the accounts that were closed on her last day are the ones the next customer goes on with."""
+    w = two  # noqa: F811
+    user = own(w, "ori", (*UTILITIES[who], EVERYWHERE))
+    if left:
+        w.save(accept=True, plan=w.preview(starts_on=None, ends_on="2026-09-14", next=None)["plan"], starts_on=None, ends_on="2026-09-14", next=None)
+    card = w.ask("GET", f"{URL}/{w.old['id']}", user=user)
+    [h] = card["holdings"]
+    got = w.c.post(f"{URL}/{w.old['id']}/turnovers/preview", headers=as_user(user),
+                   json={"holding_id": h["id"], "starts_on": "2026-09-15", "next": {"name": NEW, "kind": "person", "phone": "050-000-0177"}})
+    assert (got.status_code, card["may"]["turns"]) == ((200, [h["id"]]) if who == "both" else (403, [])), got.text[:300]

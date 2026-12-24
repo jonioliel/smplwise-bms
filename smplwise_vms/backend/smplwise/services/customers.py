@@ -689,7 +689,7 @@ def _create(reach: Reach, body: Mapping[str, Any], places: list[dict[str, Any]],
     if eid:
         _link_billing(reach, cid, eid)
     for other in not_same:
-        if conn.execute("SELECT 1 FROM energy_customers WHERE id = ?", (other,)).fetchone():
+        if reach.reads_billing(other) and conn.execute("SELECT 1 FROM energy_customers WHERE id = ?", (other,)).fetchone():
             for h in places:
                 if h.get("unit_id"):
                     _answer_no(conn, other, h["unit_id"], reach.principal.user_id)

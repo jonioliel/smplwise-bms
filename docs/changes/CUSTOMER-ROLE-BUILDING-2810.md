@@ -19,10 +19,13 @@ permission is given. Section 1.4 there (the whole installation only) is replaced
 | Customer | every building he has or had a stay or an account in |
 
 - An account over a meter that was not placed belongs where its customer is, when all his stays and contacts are in one building. Otherwise, like
-  an unplaced meter and a customer who was never placed, it belongs to whoever holds the permission for the whole installation.
+  an unplaced meter and a customer who was never placed, it belongs to whoever holds the permission for the whole installation, and is not
+  blocked in a building of that customer.
 - A customer who was not placed yet is shown to whoever created him as well, so that the work can be finished.
 - A meter that moves takes its account and its bills along: from that day they belong to the new building.
 - A block in a building wins over a permission for the whole installation, and a block on `energy.*` / `water.*` / `tenants.manage` over the role.
+- The forms of a new customer and of a new resident offer a meter, and open an account over it, by the building of the meter: the same rule as the
+  list of the accounts, whatever else the caller may do with the residents of that building.
 - A site is its buildings, also one that is added later. A floor or anything smaller is refused with 422 `scope_not_allowed_for_role`, for an
   allow and for a block.
 
@@ -164,7 +167,8 @@ the tariffs, the logo and whether the water module is on. None of them names a c
 
 - Give every meter a unit or a floor before the role is given for a building: an unplaced meter is offered to nobody but whoever keeps the whole
   installation, and so is an account over it when its customer is not in one building alone.
-- Next numbers are given in order over the whole installation, so somebody who opens customers can tell that others were opened in between.
+- Next numbers are given in order over the whole installation, of customers and of bills, so somebody who opens customers or issues bills can tell
+  that others were opened or issued in between.
 - A mix where an account is read by `energy.view` and may not be changed gets 403 or 404 on a write. Nothing is written in either case.
 
 ## 5. For whoever adds a route

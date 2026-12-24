@@ -339,5 +339,82 @@ def test_the_water_of_her_building(two, water):  # noqa: F811
     assert {c["name"] for c in w.ask("GET", f"{WATER}/customers", user="tamir")["items"]} == {BINA, BOTH}
 
 
+# ================================================================ after the independent review: one rule wherever it is asked
+
+def meter(w, mid: str, name: str, unit: str | None = None, floor: str | None = None) -> str:  # noqa: F811
+    """One more meter of electricity, that no account counts."""
+    w.meter(mid, name, 700)
+    with w.db.connection() as conn:
+        conn.execute("INSERT INTO energy_meters(id, source_ref, display_name, unit, unit_factor, floor_id, unit_id, created_at, updated_at) "
+                     "VALUES (?, ?, ?, 'kWh', 1000, ?, ?, '2026-01-01', '2026-01-01')", (mid, f"sensor.{mid}", name, w.ids.get(floor), w.ids.get(unit)))
+    return mid
+
+
+def test_the_forms_offer_the_meters_of_the_buildings_whose_accounts_are_hers(two):
+    """An account is opened in a form for whoever may open it in the list of the accounts: by the building of its meters."""
+    w = two
+    meter(w, "m5b", "מונה נוסף 5", "a5", "floor2")
+    meter(w, "mb3", "מונה שלישי ב", "b1", "floor_b1")
+    person(w, "maya", ("site", "site"))
+    role = w.ask("POST", f"{API}/access/roles", {"name": "residents of a building", "permissions": ["tenants.view", "tenants.manage"], "sensitive": []}, expect=201)["id"]
+    w.ask("POST", f"{API}/access/bindings", {"subject_kind": "user", "subject_id": "dev-rona", "role_id": role, "scope_type": "building", "scope_id": w.ids["building_b"], "effect": "allow"},
+          expect=201)
+    for user, unit, mid, offered in (("rona", "a5", "m5b", True), ("rona", "b1", "mb3", False), ("maya", "a5", "m5b", True), ("maya", "b1", "mb3", True)):
+        place = {"unit_ids": [w.ids[unit]], "starts_on": "2026-09-15"}
+        for body in ({"door": "electricity", "name": NEW, "customer": {"place": place}}, {"door": "residents", "name": NEW, "unit_id": w.ids[unit], "lives_from": "2026-09-15", "customer": {}}):
+            got = reply(w, user, "POST", "/customers/preview", body)
+            assert got[0] == 200 and (mid in got[1]) is offered, (user, unit, body["door"], got)
+    before = w.dump()
+    account = {"accounts": [{"medium": "electricity", "meter_ids": ["mb3"]}]}
+    card = {"unit_id": w.ids["b1"], "name": NEW, "role": "tenant", "phone": "050-000-0199", "customer": account}
+    assert reply(w, "rona", "POST", "/tenants/cards", card)[0] == 409 and w.dump() == before
+    assert reply(w, "maya", "POST", "/tenants/cards", card)[0] == 201
+
+
+def test_an_account_nobody_placed_is_closed_with_any_building_of_its_customer(two):
+    """It stands in one of his buildings, and nobody knows in which: a block of one of them is a block of it."""
+    w = two
+    loose = w.account(w.both, "[מונה בלי מקום] * 0.5", "חשמל לא ידוע")
+    bill = w.issue(w.draft(loose["id"], AUGUST))
+    for name, blocked, sees in (("noa", (), 200), ("lea", ("building_b",), 404), ("gil", ("building", "building_b"), 404)):
+        person(w, name, ("installation", ""))
+        person(w, name, *(("building", b) for b in blocked), effect="deny")
+        assert reply(w, name, "GET", f"/energy/accounts/{loose['id']}")[0] == sees, name
+        assert reply(w, name, "GET", f"/energy/bills/{bill['id']}")[0] == sees, name
+        assert reply(w, name, "GET", f"/energy/accounts/{w.accs['oren']['id']}")[0] == 200, "a customer nobody placed is of whoever holds the installation"
+
+
+def test_the_list_of_turnovers_names_an_account_to_whoever_reads_it(two):
+    w = two
+    w.save(user="rona")
+    nxt = w.next_card()
+    aid = w.accounts(nxt)[0]["id"]
+    path = f"/customers/{nxt['id']}/turnovers"
+    assert aid in reply(w, "rona", "GET", path)[1]
+    w.ask("PATCH", f"{API}/energy/accounts/{aid}", {"base_revision": w.ask("GET", f"{API}/energy/accounts/{aid}")["revision"], "formula": {"text": "[מונה 5] + [מונה ב1] * 0.5"}})
+    status, text = reply(w, "rona", "GET", path)
+    assert status == 200 and aid not in text and reply(w, "rona", "GET", f"/energy/accounts/{aid}")[0] == 404
+    assert aid in w.c.get(f"{API}{path}").text
+
+
+def test_who_enters_is_matched_by_whoever_keeps_all_of_him_and_the_preview_says_so(two):
+    w = two
+    w.ask("POST", f"{URL}/{w.both['id']}/separate", {"revision": w.ask("GET", f"{URL}/{w.both['id']}")["revision"], "name": BOTH})
+    body = w.body(next={"name": BOTH, "energy_customer_id": w.both["billing"]["id"], "contacts": []})
+    path = f"/customers/{w.old['id']}/turnovers/preview"
+    assert reply(w, "rona", "POST", path, body)[0] == 403
+    assert w.c.post(API + path, json=body).status_code == 200
+
+
+def test_the_answer_not_the_same_is_about_somebody_she_sees(two):
+    w = two
+    for c, name in ((w.bina, BINA), (w.both, BOTH)):
+        w.ask("POST", f"{URL}/{c['id']}/separate", {"revision": w.ask("GET", f"{URL}/{c['id']}")["revision"], "name": name})
+    said = [w.bina["billing"]["id"], w.both["billing"]["id"]]
+    status, text = reply(w, "rona", "POST", "/customers", {"name": NEW, "not_same": said, "holdings": [{"unit_id": w.ids["a9"], "starts_on": "2026-10-01", "together": True}]})
+    assert status == 201, text
+    assert [r["energy_customer_id"] for r in w.g.rows("SELECT energy_customer_id FROM customer_not_same WHERE unit_id = ?", w.ids["a9"])] == [said[1]]
+
+
 def test_the_names_are_used():
     assert NEW and codes and ask

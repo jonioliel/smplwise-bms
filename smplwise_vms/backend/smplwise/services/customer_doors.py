@@ -30,6 +30,7 @@ from . import energy_periods as per
 from . import water_billing as wb
 from . import water_billing_store as water_store
 from . import water_settings
+from .customer_span import READS
 from .tenants import card_units
 from .tenants import store as resident_cards
 from .tenants.gate_unit_names import add_names
@@ -365,7 +366,7 @@ def _over_already(first_day: str | None, today: str) -> dict[str, str] | None:
 
 
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """For each medium this caller may open accounts of: the one account over the meters of the place."""
+    """For each medium this caller may open accounts of there: the one account over the meters of the place."""
     stand, found, since = placed_meters(reach.conn) if places else [], {}, {}
     for h in places:
         for m in stand:
@@ -373,9 +374,12 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
                 found[m.id], since[m.id] = m, h["starts_on"]
     out = []
     for medium in (ELECTRICITY, WATER):
-        meters = [m for m in found.values() if m.medium == medium]
-        if not meters or not reach.opens[medium]:
+        module = "energy" if medium == ELECTRICITY else "water"
+        mine = reach.span.meters(module, OPENS[medium]) if reach.opens[medium] else frozenset()  # `opens` is anywhere at all; a meter stands in one building
+        meters = [m for m in found.values() if m.medium == medium and (mine is None or m.id in mine)]
+        if not meters:
             continue
+        reads = [p for p in READS[module] if reach.holds(p)]
         read = _last_readings(reach.conn, settings, medium, [m.id for m in meters])
         by_unit = any(m.unit_id is not None and m.status != "paused" for m in meters)
         alone = sum(m.unit_id is None for m in meters) == 1 and not by_unit
@@ -384,7 +388,7 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
             value, at = read.get(m.id, (None, None))
             row = {"id": m.id, "name": m.name, "unit_id": m.unit_id, "value": value, "read_at": at}
             counted = _accounts_counting(reach.conn, medium, m.id, since[m.id])
-            named = [a for a in counted if reach.span.account("energy" if medium == ELECTRICITY else "water", a["id"], *reach.READS)]
+            named = [a for a in counted if reach.span.account(module, a["id"], *reads)]
             why = "charged" if counted else "paused" if m.status == "paused" else "shared" if m.unit_id is None and not alone else None
             if why:
                 left_out.append({**row, "why": why, "account": named[0] if named else None})
