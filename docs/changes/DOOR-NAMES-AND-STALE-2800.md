@@ -11,7 +11,7 @@ Written on `pilot/TRAIN-2790` (`ecf2f8d9b`), with `pilot/TRAIN-2800` (`1e7831abe
    5 to 60 seconds, and the doors open again with it. The server opens a door also while an announcement plays and the copy of the
    stations waits to be read again.
 2. **A call offers only the doors its station can open**, on the home screen as in the call banner (`offeredDoors` in
-   `components/incoming-call-logic.ts`). The sentence of the call says only what is offered. A question that is already open stays in its
+   `components/incoming-call-logic.ts`). The sentence of the call says only what is offered. On the home screen a question that is already open stays in its
    place; its "yes" waits while the door cannot be opened.
 3. **The doors of a guest invitation are told apart.** A door without a name is "lock N" and its station, the number first; two
    doors of one name get their number, or their station when they are at two stations (`guestDoorLabel` in
