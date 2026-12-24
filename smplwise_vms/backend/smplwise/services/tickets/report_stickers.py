@@ -483,10 +483,12 @@ def view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool) -> dic
     out: dict[str, Any] = {"sticker": {"name": s["name"] if s else "", "place": s["place"] if s else "", "kind": s["kind"] if s else "other",
                                        "problem": r["problem_key"]}, "report_count": r["report_count"]}
     if detail:
-        rows = [x for x in reports_of(conn, r["id"]) if x["details"] or x["last4"] or x["photo_path"] or x["problem_key"] != r["problem_key"]]
+        every = reports_of(conn, r["id"])
+        rows = [x for x in every if x["details"] or x["last4"] or x["photo_path"] or x["problem_key"] != r["problem_key"]]
         out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "problem": x["problem_key"],
                            "danger": bool(x["danger"]),
                            "phone_masked": "•••• " + x["last4"] if x["last4"] else None, "has_photo": bool(x["photo_path"])} for x in rows]
+        out["danger_more"] = sum(x["danger"] for x in every) - sum(x["danger"] for x in rows)  # reports of danger past DANGER_TEXTS: only their number is left
     return out
 
 

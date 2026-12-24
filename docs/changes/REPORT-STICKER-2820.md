@@ -95,8 +95,10 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 
 - An attempt is paid when its body starts, so a trickled or broken upload is not free.
 - **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve is used up as
-  well, it joins the open draft of the same problem, or else any open draft of the sticker, instead of being refused. The limits by attempts, phone and network stay: they are
-  judged before the text is read, and the refusal screen offers the emergency number.
+  well, it joins the open draft of the same problem, or else any open draft of the sticker. A danger is
+  **still refused** (429) after 120 joined reports of one sticker in a day; when the caps of the installation and its reserve are full and this
+  sticker has no open draft; and by the limits of attempts, phone and network, which are judged before the text is read. The refusal screen
+  offers the emergency number.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
   browser share it, which is why it counts per sticker. The network, sticker and installation limits do not depend on it.
@@ -122,7 +124,8 @@ The key is sticker + problem. `other` never matches by itself.
 A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
 are always checked, always kept and always alert the team**: the shared list in the page's four languages (`DANGER-WORDS-2820.md`), also when
 the classifier is off, and the installation's own urgent words. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
-a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings. Its words
+a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings,
+and the draft says how many (`danger_more`). Its words
 come first in the internal note of the request. In doubt it is a danger: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
 draft's urgency. After an approval the further reports' words become one internal note of the request.

@@ -695,6 +695,20 @@ def test_the_kept_words_of_danger_have_their_own_cap(s4, monkeypatch):
     fill(s4, code, rs.REPORTS_WITH_TEXT + 5, details="יש אדם לכוד")
     d = one(s4, drafts(s4)[0]["id"]).json()
     assert len(d["reports"]) == rs.REPORTS_WITH_TEXT + 2 and d["report_count"] == rs.REPORTS_WITH_TEXT + 5
+    assert d["danger_more"] == 3, "the handler is told that words are missing"
+
+
+def test_a_danger_rings_again_after_the_team_read_the_first_one(s4):
+    _item, code, _c = world(s4)
+    fill(s4, code, 1)
+    fill(s4, code, 1, details="יש אדם לכוד")
+    n = len(alerts(s4))
+    for x in rows(s4, "SELECT id FROM notifications WHERE dedupe_key LIKE '%ticket-intake-danger:%'"):
+        assert s4.c.post(f"{API}/notifications/{x['id']}/ack").status_code == 200
+    with s4.db.connection() as conn:
+        conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+    fill(s4, code, 1, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 1 and alerts(s4)[-1]["state"] == "open"
 
 
 def test_the_joins_of_a_day_leave_room_for_danger(s4, monkeypatch):
