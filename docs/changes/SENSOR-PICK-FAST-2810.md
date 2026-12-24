@@ -75,7 +75,10 @@ After the correction, on the development PC, at `f7d3f1e3d6`: `test_account_name
 `test_meter_name_order_2800.py` 28. `test_resident_bills_office_2790.py`: one failed, the new one of this row. Its account added three meters up in one step, which no formula does. The helper writes it as
 a sum of two sides now (`96d8e79d01`), and the test passes; the rest of that file passed in the same run before the correction, and the helper writes the same for two meters.
 
-The wide run, ruff and the backend lint: NOT_RUN, on the test server after the 2.80 gate.
+The wide run at `df71847350`, on the test server, 24.12: the row with the names, the customers and the resident bills 725 passed; the water and energy bills with the tests that scan the source
+2144 passed, 11 skipped, 3 expected failures and one failed: `test_db_gate.py::test_writers_queued_longer_than_a_second_keep_their_order`, the order of five threads. This row does not touch that
+code; alone it passed three times of three, beside a load of 23. ruff of the product code: clean. The strict backend lint (`scripts/gate/lint_backend.py`): 0 findings.
+A wider run of the same head: 2798 passed, 3 skipped, one failed: `test_turnover_card_2800.py` counts seven sentences and the base has eight. 2.80 has it right since `615657ab42`.
 
 Merging with 2.80 (`962b3f9180`): one place stops, the imports of `water_billing.py`. Both lines stay: `from .energy_provider import Back, backs, coverage_of, odd_events` and
 `from .natural_name import by_name`.
