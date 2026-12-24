@@ -58,16 +58,20 @@ them or without. The limit: whoever writes the floors above the ground as "קו�
 ## Tests
 
 `tests/test_sensor_pick_fast_2810.py`, `tests/test_account_name_order_2810.py`, new cases in `tests/test_meter_name_order_2800.py` and one in
-`tests/test_resident_bills_office_2790.py`. 
+`tests/test_resident_bills_office_2790.py`.
 
-On 2026-12-24, at `e041cac1c0`, on the development PC, one run that was cut by its limit of ten minutes. It is **not green**, and the row does not board a train until it is:
+`tests/test_customers_speed_2790.py` compares every answer with a copy of the code of before (`tests/customers_before_2790.py`). The copy of the two lists of customers
+has the new order now, with its rule beside it; everything else in them is compared as before. The order also does not tell capital letters apart, so "ofek" is before
+"Ofek Ltd.".
 
-- passed: `test_sensor_pick_fast_2810.py` (4), `test_meter_name_order_2800.py` (28), `test_unmapped_2610.py` (10);
-- `test_account_name_order_2810.py`: 2 passed, 3 failed (the accounts of electricity, the accounts of water, two customers of one name);
-- `test_customers_speed_2790.py`: 6 passed, 4 failed (the customers, the form, the water meters and the water of a period, each compared with the code of 2.78), 4 not reached;
-- NOT_RUN: `test_router_sql_ratchet_2620.py`, `test_sql_boundary_report.py`, `test_resident_bills_office_2790.py`, the wide run, ruff and the backend lint.
+2026-12-24, the first run, at `e041cac1c0`, on the development PC, cut by its limit of ten minutes: 50 passed and 7 failed. The reasons:
 
-The run was cut before it wrote why the seven failed, so the reason is not known yet. It was not checked whether the four also fail on the base.
+- 4 in `test_customers_speed_2790.py` (the lists of customers, and the same with a module switched off, two buildings each): only the new order against the old copy.
+  The train of 2.80 without this row passes that file (21 of 21);
+- 3 in `test_account_name_order_2810.py`: the test itself. Its accounts had an empty formula, which no account has, and it saved a second customer of one name without
+  the answer that he is somebody else.
+
+After the correction: NOT_RUN yet, in the queue. The wide run, ruff and the backend lint: NOT_RUN, in the queue of the test server.
 
 ## Rows for the register
 

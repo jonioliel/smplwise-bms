@@ -2,6 +2,8 @@
 meters do (METER-NAME-ORDER-2800): "Shop 2" before "Shop 10". What is found and what is in another order stay as they were. Invented names only."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from tenants_gate_world import set_switch
 from test_customer_parts_2780 import NOW, account, put
@@ -35,6 +37,8 @@ def shops(g):  # noqa: F811
         for n in MIXED:
             account(g, e["id"], n, utility)
             put(g, f"{utility}_account_meters", account_id=n, meter_id=f"{utility}-m")
+        with g.db.connection() as conn:
+            conn.execute(f"UPDATE {utility}_accounts SET formula_json = ?", (json.dumps({"m": f"{utility}-m"}),))
     return e["id"]
 
 
@@ -74,5 +78,7 @@ def test_the_customers_by_name_are_in_counting_order_and_the_numbered_list_by_nu
 
 
 def test_two_customers_of_one_name_keep_one_order(g):  # noqa: F811
-    made = sorted(create(g, "חנות 7")["id"] for _ in range(4))
-    assert [c["id"] for c in ask(g, "GET")["items"]] == made
+    made: list[str] = []
+    for _ in range(4):
+        made.append(create(g, "חנות 7", not_same=made)["id"])
+    assert [c["id"] for c in ask(g, "GET")["items"]] == sorted(made)
