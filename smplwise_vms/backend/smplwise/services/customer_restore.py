@@ -440,15 +440,11 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
               details={"marked": sorted(p for p in marked if own and silent(p)), "ended": sorted(p for p in marked if p[1] in others),
                        "until": sorted([*p, day] for p, day in until.items()), "numbers": numbers,
                        **({"customers": sorted(before.customers), "cards": sorted(before.cards)} if own else {})})
+    from .tenants.gate_bills_store import say_ended
+
     for pair in ended:
         say_ended(conn, pair, "restore")
     return len(lost)
-
-
-def say_ended(conn: sqlite3.Connection, pair: tuple[str, str], why: str) -> None:
-    """A mark that ended without the office saying it, in the words `_people_said` reads."""
-    audit(conn, actor=None, action="customers.contact.set", decision="allowed", resource_type="customer", resource_id=pair[0],
-          details={"card": pair[1], "sees_bills": False, "why": why})
 
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
