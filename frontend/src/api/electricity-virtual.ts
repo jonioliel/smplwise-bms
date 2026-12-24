@@ -11,7 +11,7 @@ import type * as Wire from './generated/wire-consumption';
 
 export type VirtualItem = Wire.VirtualMeterItem;
 export type VirtualOne = Wire.VirtualMeter;
-export type VirtualList = Wire.VirtualMeterList;
+type VirtualList = Wire.VirtualMeterList;
 export type VirtualCheck = Wire.VirtualCheck;
 export type VirtualOffer = Wire.VirtualOffer;
 export type VirtualLines = Wire.VirtualLines;

@@ -29,7 +29,7 @@ export const lackSpans = (lacks: readonly Lack[]): { from: number; to: number; l
   lacks.map((l) => ({ from: l.from, to: l.to, label: l.who.length === 1 ? vt('without', { name: nameOf(l.who[0] ?? null) }) : vt('withoutN', { n: l.who.length }) }));
 
 /** Which way the truth lies: `actual` is the server's. */
-export const wayText = (s: Pick<VirtualSum, 'actual'>): string => (s.actual ? vt(s.actual) : '');
+const wayText = (s: Pick<VirtualSum, 'actual'>): string => (s.actual ? vt(s.actual) : '');
 /** Everything about a number that lacks somebody: how many, who, since when, and which way. */
 export function lackText(s: VirtualSum, max = 3): string {
   if (!isPart(s)) return countedText(s);
