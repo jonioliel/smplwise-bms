@@ -50,3 +50,34 @@ On the PC, `evidence-tenants-residents-2690`, the tests "LOW-SCREEN-CUTS-2810", 
 | be30f982fa, all of them, with the card of every line and English | NOT_RUN yet: in the queue of the PC |
 | The neighbours in three sizes | NOT_RUN yet: in the queue of the server |
 | `tsc -p tsconfig.tests.json`, `eslint` | passed on the state before the last change of the test; on be30f982fa NOT_RUN yet |
+
+## 5. What is left
+
+* On a phone 390 wide the "+" key of the bar above the list falls to a second row and takes about 52 px. Moving it would change the arrangement, so it was not
+  touched.
+* The pages of the card's lines (step 4) are new to this card. They use the pager of the lists, and the lead sees them in the pictures.
+
+## 6. Registry lines
+
+`management/tasks.json`:
+
+```json
+{"id": "LOW-SCREEN-CUTS-2810", "title": "The card of a resident fits a low window, and the figures above it stay in one row", "epic": "TENANTS",
+ "phase": "V2", "dependencies": [], "chapters": [], "screens": [], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["At 1280x720, 1024x700 and 390x700 no line of the card is cut, with an ordinary card and with a card of every line, in Hebrew and English", "The figures stand in one row without a cut word at every width that shows them", "Nothing scrolls, and a high window looks as before"],
+ "requirement_ids": ["R-LOW-SCREEN-CUTS-2810-1"], "test_ids": ["AT-LOW-SCREEN-CUTS-2810-1"], "status": "IN_PROGRESS", "blocker": null,
+ "priority": "P2", "deliverables": ["frontend/src/tenants/residents-card.ts", "frontend/src/tenants/residents-styles.ts", "frontend/src/customer-card/unit-strip.ts", "frontend/tests/evidence-tenants-residents-2690.spec.ts", "docs/changes/LOW-SCREEN-CUTS-2810.md"],
+ "evidence": ["docs/changes/LOW-SCREEN-CUTS-2810.md"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-LOW-SCREEN-CUTS-2810-1", "requirement_ids": ["R-LOW-SCREEN-CUTS-2810-1"], "task_ids": ["LOW-SCREEN-CUTS-2810"],
+ "title": "The residents screen in three low windows: every line of the card is reached, and the figures stand in one row", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd frontend && npx playwright test tests/evidence-tenants-residents-2690.spec.ts -g LOW-SCREEN-CUTS-2810"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24; the runs of the branch are in section 4 of the change document.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
