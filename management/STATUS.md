@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-24T09:06:07.429771+00:00
+Generated: 2026-12-24T15:16:58.917226+00:00
 
 Tasks: 1245 | Requirements: 1361 | Tests: 1378 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 38
 - BLOCKED: 27
-- DONE: 561
+- DONE: 562
 - IN_PROGRESS: 3
-- REVIEW: 616
+- REVIEW: 615
 
 ## Release scope counts
 - BETA: 20
@@ -1273,7 +1273,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
 | [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | REVIEW | A false jump of a meter is taken off a draft bill, with an amount and a reason | BILL-JUMP-HOLD-2800 |
 | [RESIDENT-BILLS-PHONE-OK-2800](tasks/RESIDENT-BILLS-PHONE-OK-2800.md) | V2 | REVIEW | The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server) | RESIDENT-BILLS-2790 |
-| [RELEASE-2800-TRAIN](tasks/RELEASE-2800-TRAIN.md) | V2 | REVIEW | Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued | — |
+| [RELEASE-2800-TRAIN](tasks/RELEASE-2800-TRAIN.md) | V2 | DONE | Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued | — |
 | [METER-UNIT-FLIP-2810](tasks/METER-UNIT-FLIP-2810.md) | V2 | BACKLOG | One reading of a meter in another unit does not stop the meter without a word | METERS-RATIO-2790 |
 | [CUSTOMER-CARD-RESIDENT-VIEW-2810](tasks/CUSTOMER-CARD-RESIDENT-VIEW-2810.md) | V2 | BACKLOG | The card of a customer shows what the resident sees | RESIDENT-BILLS-2790 |
 | [METERS-RATIO-REST-2810](tasks/METERS-RATIO-REST-2810.md) | V2 | BACKLOG | What is left of the correction of a transformer ratio | METERS-RATIO-2790 |

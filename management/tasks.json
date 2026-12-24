@@ -49849,10 +49849,11 @@
     ],
     "evidence": [
       "docs/changes/RESIDENT-BILLS-2790.md",
-      "2026-12-23: Boarded the 2.80 train at 50acdb325 (branch head 2db1da498)"
+      "2026-12-23: Boarded the 2.80 train at 50acdb325 (branch head 2db1da498)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -49897,10 +49898,11 @@
     ],
     "evidence": [
       "docs/changes/RESIDENT-BILLS-UI-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 41d422a25 (branch head 0b071dc97)"
+      "2026-12-23: Boarded the 2.80 train at 41d422a25 (branch head 0b071dc97)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -49942,10 +49944,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-SAME-DAYS-WARN-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 77c1c878a (branch head 5febe2223)"
+      "2026-12-24: Boarded the 2.80 train at 77c1c878a (branch head 5febe2223)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -49986,10 +49989,11 @@
     ],
     "evidence": [
       "docs/changes/METERS-RATIO-2790.md",
-      "2026-12-23: Boarded the 2.80 train at 6ae8fb398 (branch head 2b901cd75)"
+      "2026-12-23: Boarded the 2.80 train at 6ae8fb398 (branch head 2b901cd75)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50076,10 +50080,11 @@
     ],
     "evidence": [
       "docs/changes/DOOR-NAMES-AND-STALE-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 610648990 (branch head b4bf21db4)"
+      "2026-12-24: Boarded the 2.80 train at 610648990 (branch head b4bf21db4)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50160,10 +50165,11 @@
     ],
     "evidence": [
       "docs/changes/SMALL-FINDINGS-2800.md",
-      "2026-12-23: Boarded the 2.80 train at f3be04413 (branch head 8ebd2beec)"
+      "2026-12-23: Boarded the 2.80 train at f3be04413 (branch head 8ebd2beec)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50205,10 +50211,11 @@
     ],
     "evidence": [
       "docs/changes/NAV-SHIFT-FONT-2800.md",
-      "2026-12-23: Boarded the 2.80 train at fb2a280a0 (branch head d83177c2e)"
+      "2026-12-23: Boarded the 2.80 train at fb2a280a0 (branch head d83177c2e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50249,10 +50256,11 @@
     ],
     "evidence": [
       "docs/changes/A11Y-EXTREME-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 070f868d6 (branch head 9c9ef65f1)"
+      "2026-12-24: Boarded the 2.80 train at 070f868d6 (branch head 9c9ef65f1)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50292,10 +50300,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-PAPER-WATER-2800.md",
-      "2026-12-23: Boarded the 2.80 train at d7b0883c3 (branch head 4324adde3)"
+      "2026-12-23: Boarded the 2.80 train at d7b0883c3 (branch head 4324adde3)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50378,10 +50387,11 @@
     ],
     "evidence": [
       "docs/changes/TENANT-COUNT-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 6f5304588 (branch head 62c4cb5a2)"
+      "2026-12-24: Boarded the 2.80 train at 6f5304588 (branch head 62c4cb5a2)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50419,10 +50429,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-DRAFT-CLEANUP-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 2e6801250 (branch head f29619916)"
+      "2026-12-23: Boarded the 2.80 train at 2e6801250 (branch head f29619916)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50504,10 +50515,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-ROLE-2800.md",
-      "2026-12-23: Boarded the 2.80 train at cc123adf0 (branch head f96c4047f)"
+      "2026-12-23: Boarded the 2.80 train at cc123adf0 (branch head f96c4047f)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50591,10 +50603,11 @@
     ],
     "evidence": [
       "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 2cd738793 (branch head 9ed5818ee)"
+      "2026-12-23: Boarded the 2.80 train at 2cd738793 (branch head 9ed5818ee)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50635,10 +50648,11 @@
     ],
     "evidence": [
       "docs/changes/MAIL-BY-PERSON-2800.md",
-      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50722,10 +50736,11 @@
     ],
     "evidence": [
       "2026-12-23: The settings and the resident's page boarded the 2.80 train with RESIDENT-BILLS-UI-2800 (41d422a25)",
-      "2026-12-24: The printed bill and its file boarded with BILL-PAPER-HOW-TO-PAY-2800 (7c3904881)"
+      "2026-12-24: The printed bill and its file boarded with BILL-PAPER-HOW-TO-PAY-2800 (7c3904881)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50808,10 +50823,11 @@
     ],
     "evidence": [
       "docs/changes/METER-LEVEL-MEMORY-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 5bd2f32f6 (branch head f7c471a14)"
+      "2026-12-24: Boarded the 2.80 train at 5bd2f32f6 (branch head f7c471a14)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50850,10 +50866,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-CORRECT-CUSTOMER-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 2e6801250 (branch head f29619916)"
+      "2026-12-23: Boarded the 2.80 train at 2e6801250 (branch head f29619916)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50892,10 +50909,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
-      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head a843bc1e7)"
+      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head a843bc1e7)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -50934,10 +50952,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md",
-      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head 569038654)"
+      "2026-12-24: Boarded the 2.80 train at cc123adf0 (branch head 569038654)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51064,10 +51083,11 @@
     ],
     "evidence": [
       "docs/changes/METER-REPLACE-START-2800.md",
-      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51105,10 +51125,11 @@
     ],
     "evidence": [
       "docs/changes/PRE-UPGRADE-COPY-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 21d7f2dc8 (branch head d8c82bf63)"
+      "2026-12-23: Boarded the 2.80 train at 21d7f2dc8 (branch head d8c82bf63)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51151,10 +51172,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-JUMP-HOLD-2800.md",
-      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51236,10 +51258,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-JUMP-REMOVE-2800.md",
-      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51279,10 +51302,11 @@
     ],
     "evidence": [
       "docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 50acdb325 (branch head 2db1da498)"
+      "2026-12-23: Boarded the 2.80 train at 50acdb325 (branch head 2db1da498)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51304,7 +51328,7 @@
     "test_ids": [
       "AT-RELEASE-2800-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -51317,10 +51341,11 @@
       "release/2800-all, docs/changes/RELEASE-2800-TRAIN.md, the 2.80.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-23: Registered when the train was opened; assembled under docs/changes/RELEASE-2800-TRAIN.md"
+      "2026-12-23: Registered when the train was opened; assembled under docs/changes/RELEASE-2800-TRAIN.md",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51481,10 +51506,11 @@
     ],
     "evidence": [
       "docs/changes/EMPTY-DAYS-SUM-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 9ead078fe (branch head 43cc297cb)"
+      "2026-12-24: Boarded the 2.80 train at 9ead078fe (branch head 43cc297cb)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51524,10 +51550,11 @@
     ],
     "evidence": [
       "docs/changes/ANNOUNCE-CARD-SAVE-2800.md",
-      "2026-12-23: Boarded the 2.80 train at 32e06659c (branch head bb0137e78)"
+      "2026-12-23: Boarded the 2.80 train at 32e06659c (branch head bb0137e78)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51568,10 +51595,11 @@
     ],
     "evidence": [
       "docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md",
-      "2026-12-24: Boarded the 2.80 train at a81188b86 (branch head e3768a19a)"
+      "2026-12-24: Boarded the 2.80 train at a81188b86 (branch head e3768a19a)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51655,10 +51683,11 @@
     ],
     "evidence": [
       "docs/changes/PAY-DETAILS-CONFIRM-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head c0447610f)"
+      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head c0447610f)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51703,10 +51732,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-PAPER-HOW-TO-PAY-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head 3a300aed3)"
+      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head 3a300aed3)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51744,10 +51774,11 @@
     ],
     "evidence": [
       "docs/changes/METER-NAME-ORDER-2800.md",
-      "2026-12-24: Boarded the 2.80 train at cbcb6d4c9 (branch head 41d72877c)"
+      "2026-12-24: Boarded the 2.80 train at cbcb6d4c9 (branch head 41d72877c)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51790,10 +51821,11 @@
     ],
     "evidence": [
       "docs/changes/METER-TREE-ONLY-MAIN-2800.md",
-      "2026-12-24: Boarded the 2.80 train at e23a2a350 (branch head 865753286)"
+      "2026-12-24: Boarded the 2.80 train at e23a2a350 (branch head 865753286)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51832,10 +51864,11 @@
     ],
     "evidence": [
       "docs/changes/METERS-CONNECT-MIXED-2800.md",
-      "2026-12-24: Boarded the 2.80 train at e8b173042 (branch head 9a26cd4e2)"
+      "2026-12-24: Boarded the 2.80 train at e8b173042 (branch head 9a26cd4e2)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51877,10 +51910,11 @@
       "docs/changes/RESIDENT-BILLS-PHONE-OK-2800-SCREEN.md"
     ],
     "evidence": [
-      "2026-12-24: Boarded the 2.80 train at 826191ae1 (branch head 81a528f92)"
+      "2026-12-24: Boarded the 2.80 train at 826191ae1 (branch head 81a528f92)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -51960,10 +51994,11 @@
     ],
     "evidence": [
       "docs/changes/UNIT-WINDOW-LEAK-2800.md",
-      "2026-12-24: Boarded the 2.80 train at e36e49d7c (branch head 5ecc2389f)"
+      "2026-12-24: Boarded the 2.80 train at e36e49d7c (branch head 5ecc2389f)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52003,10 +52038,11 @@
     ],
     "evidence": [
       "docs/changes/FLAKY-WAITS-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 51adc1bbd (branch head 4690c1a07)"
+      "2026-12-24: Boarded the 2.80 train at 51adc1bbd (branch head 4690c1a07)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52049,10 +52085,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 1aa8703c0 (branch head c36e1d456)"
+      "2026-12-24: Boarded the 2.80 train at 1aa8703c0 (branch head c36e1d456)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52090,10 +52127,11 @@
     ],
     "evidence": [
       "docs/changes/METER-LIMIT-FIELD-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 4460ec9ca (branch head da16a57ab)"
+      "2026-12-24: Boarded the 2.80 train at 4460ec9ca (branch head da16a57ab)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52132,10 +52170,11 @@
     ],
     "evidence": [
       "docs/changes/METER-SETTINGS-OLDEST-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 753883943 (branch head 15d19b59e)"
+      "2026-12-24: Boarded the 2.80 train at 753883943 (branch head 15d19b59e)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52177,10 +52216,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-WHOLE-STORY-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 2a37e48df (branch head dfbd00cb8)"
+      "2026-12-24: Boarded the 2.80 train at 2a37e48df (branch head dfbd00cb8)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52221,10 +52261,11 @@
     ],
     "evidence": [
       "docs/changes/METER-SUM-SETTINGS-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 47fea780a (branch head 0a154ead4)"
+      "2026-12-24: Boarded the 2.80 train at 47fea780a (branch head 0a154ead4)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52264,10 +52305,11 @@
     ],
     "evidence": [
       "docs/changes/WATER-BILL-WORDS-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 35632c151 (branch head c0e59d808)"
+      "2026-12-24: Boarded the 2.80 train at 35632c151 (branch head c0e59d808)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52311,10 +52353,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-REVIEW-FIXES-2800.md",
-      "2026-12-24: Boarded the 2.80 train at e89f0a136 (branch head 533cf5eb9)"
+      "2026-12-24: Boarded the 2.80 train at e89f0a136 (branch head 533cf5eb9)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52359,10 +52402,11 @@
     ],
     "evidence": [
       "docs/changes/BILL-WORDS-CLEAR-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 410e93cf9 (branch head c5e5f4a55)"
+      "2026-12-24: Boarded the 2.80 train at 410e93cf9 (branch head c5e5f4a55)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
@@ -52403,10 +52447,11 @@
     ],
     "evidence": [
       "docs/changes/ROLLBACK-ORDER-2800.md",
-      "2026-12-24: Boarded the 2.80 train at 037781bdf (branch head 8b224663d)"
+      "2026-12-24: Boarded the 2.80 train at 037781bdf (branch head 8b224663d)",
+      "2026-12-24: Released in 2.80.0 (tag v2.80.0). The full gate at 962b3f918 had 11 failures in 6 places, all fixed in 01bb0be9e; the targeted run after it passed at 3970af4e3 (docs/changes/RELEASE-2800-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3970af4e3",
     "actual_cost_usd": null
   },
   {
