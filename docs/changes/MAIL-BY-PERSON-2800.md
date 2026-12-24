@@ -11,7 +11,7 @@ belongs to a person gets only the notifications that are open to that person, an
 - **Whose an address is:** the e-mail written on the user in Settings, Users. Upper and lower case are the same.
 - **Open to a person** is what they have in their own notification centre: they are active, the notification was meant for them, and they may see its subject. They read it
   there without the cameras that are closed to them, and so does the mail.
-- **An address that is nobody's** gets all the notifications of the installation, as before.
+- **An address that is nobody's** gets all the notifications of the installation, as before. The settings say so beside the address.
 - **An address of several people** gets what is open to all of them.
 - **An address of a person who is blocked** gets nothing. The settings say so beside the address.
 - **An address that is a person's no more** leaves the list of addresses: when the person has another one or none, and when their details are deleted. With the setting off it
@@ -24,9 +24,10 @@ belongs to a person gets only the notifications that are open to that person, an
 
 ## 2. Nothing disappears silently
 
-- **After the upgrade** the administrators get one notification in the notification centre: how many addresses get less from now on, and where they are seen and it is changed. It
-  names no address, because it is kept long after the details of a person were deleted (BILL-REVIEW-FIXES-2800). It opens the outgoing mail settings. An installation where nothing changes gets none: no addresses, addresses that are nobody's, or an administrator who is among the
-  recipients of everything that is mailed. It is told once.
+- **After the upgrade** the administrators get one notification in the notification centre: how many addresses get less from now on, how many are nobody's and go on
+  getting everything, and where they are seen and it is changed. Each number is said only when it is not zero. It names no address, because it is kept long after the details of a
+  person were deleted (BILL-REVIEW-FIXES-2800). It opens the outgoing mail settings. An installation without such addresses gets none: no addresses at all, or only of
+  administrators who are among the recipients of everything that is mailed. It is told once.
 - **A critical notification that no address may get** is not mailed to a person who may not see it. The delivery log has one more row for it, "not sent, no suitable
   address", also when it was closed while the mail waited. System health shows an orange line with how many there were in the last week, and a key to the
   addresses. It is not in the top banner. The line goes when one of the addresses would get such a notification, and after a week. A personal notification is not

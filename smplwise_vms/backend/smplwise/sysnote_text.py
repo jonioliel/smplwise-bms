@@ -141,6 +141,13 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    # services/notify_mail_people.py (notify.mail_people): how many addresses, never which. With the end of the sentence at most 180 characters
+    "mail.less": ("כתובת של משתמש מקבלת מעכשיו רק מה שפתוח לו. מספר הכתובות שיקבלו פחות: {less}.",
+                  "The address of a user now gets only what is open to that user. Addresses that get less: {less}."),
+    "mail.nobodys": ("מספר הכתובות שלא שייכות לאף משתמש, וממשיכות לקבל את כל ההתראות: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                     "Addresses of no user, which still get every notification: {nobodys}. Check that they are still right."),
+    "mail.both": ("כתובת של משתמש מקבלת רק מה שפתוח לו. יקבלו פחות: {less}. לא שייכות לאף משתמש, וממשיכות לקבל הכול: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                  "A user's address now gets only what is open to the user. Getting less: {less}. Of no user, still getting everything: {nobodys}. Check them."),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)

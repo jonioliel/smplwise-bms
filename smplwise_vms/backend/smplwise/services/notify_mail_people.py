@@ -124,14 +124,19 @@ def getting_less(conn: sqlite3.Connection, addresses: Iterable[str]) -> list[str
 
 
 def tell_after_upgrade(conn: sqlite3.Connection, addresses: Iterable[str]) -> int:
-    """Once in an installation: the administrators are told how many addresses get less from now on, and where they are seen and it is changed. The
-    notification is kept long after the details of a person were deleted, so it has no address. How many they are."""
+    """Once in an installation: the administrators are told how many addresses get less from now on, how many are nobody's and get everything, and
+    where they are seen and it is changed. The notification is kept long after the details of a person were deleted, so it has no address. How many
+    addresses it was about."""
+    from ..sysnote import note
     from . import notify
 
     if get_setting(conn, TOLD):
         return 0
+    addresses = list(addresses)
     less = len(getting_less(conn, addresses))
-    if less:
-        notify.emit(conn, notify.Signal(SOURCE, "system", "email", params={"count": less}, link=LINK))
+    nobodys = len({a.strip().lower() for a in addresses}) - len(of(conn, addresses))
+    if less or nobodys:
+        said = note("mail.both" if less and nobodys else "mail.less" if less else "mail.nobodys", less=less, nobodys=nobodys)
+        notify.emit(conn, notify.Signal(SOURCE, "system", "email", params={"name": said}, link=LINK))
     set_setting(conn, TOLD, "1")
-    return less
+    return less + nobodys

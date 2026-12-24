@@ -179,7 +179,7 @@ def ensure_notify_policies(app: FastAPI, settings: Settings, applied: list[int] 
 
 def tell_mail_people(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     """MAIL-BY-PERSON-2800: the first start of this version tells the administrators, once, how many addresses of the outgoing mail get less from
-    now on (services/notify_mail_people.tell_after_upgrade); nothing is said where nothing changes. Read only at every later start."""
+    now on, and how many are nobody's (services/notify_mail_people.tell_after_upgrade); without any, nothing. Read only at every later start."""
     try:
         from .db import get_setting
         from .services import notify_email, notify_mail_people
@@ -190,9 +190,9 @@ def tell_mail_people(app: FastAPI, settings: Settings, applied: list[int] | None
         with app.state.db.connection(label="notify.mail_people.tell") as conn:
             told = notify_mail_people.tell_after_upgrade(conn, notify_email.addresses_by_person(conn))
         if told:
-            log.info("outgoing mail: the administrators were told about %s address(es) that get fewer notifications", told)
+            log.info("outgoing mail: the administrators were told about %s address(es)", told)
     except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
-        log.exception("could not tell which mail addresses get fewer notifications")
+        log.exception("could not tell the administrators about the mail addresses")
 
 
 def settle_bulk_device_actions(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:

@@ -16,8 +16,10 @@ No migration, no new route and no new field of the API; permissions are unchange
    sentence goes on: "and less what was taken off it because of a false jump". On the screen, in the PDF, in its plain layout, and in the English of the catalogue. Every other bill has the
    sentence it had.
 5. **The note about what was taken off is never cut.** A bill has at most 40 notes. The last of the others make place for it, and when there are more than 40 of these, all of them are said.
-6. **The notice after the upgrade names no address.** The administrators are told once that some addresses of the outgoing mail get less (MAIL-BY-PERSON-2800). It says how many they
-   are and where they are seen and changed. An address of a person would have stayed in it after the details of that person were deleted.
+6. **The notice after the upgrade names no address.** The administrators are told once about the addresses of the outgoing mail (MAIL-BY-PERSON-2800): how many are of
+   users and get less from now on, and how many are of no user and go on getting everything, so that somebody looks whether those are still right. Each number is said only when it
+   is not zero, and with both zero there is no notice. Which they are is in the settings, beside each address: also "belongs to no user". An address of a person would have stayed in
+   the notice after the details of that person were deleted.
 
 ## 2. How
 
