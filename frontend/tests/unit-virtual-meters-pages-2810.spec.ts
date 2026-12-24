@@ -90,6 +90,7 @@ test.describe('the meters page', () => {
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     expect(await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first())).toBe(all);
+    await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
     const heads = page.locator('sw-table tr.group');
     expect(await heads.allTextContents()).toEqual(['מונים וירטואליים, 5', 'מונים, 107']);
     const first = page.locator('sw-table tbody').first();
@@ -108,6 +109,7 @@ test.describe('the meters page', () => {
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
     const tiles = await flat(page.locator('[data-tiles]'));
     await go(page, 'meters?area=_virtual');
+    await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
     expect(await page.locator('sw-table tr.group').allTextContents()).toEqual(['מונים וירטואליים, 5']);
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     // the search finds one by its name and all of them by the word
@@ -429,8 +431,8 @@ test.describe('meter control', () => {
     expect(await flat(page.locator('[data-mc-band]'))).toBe(band);
     const o = page.locator('mc-overview');
     const table = o.locator('sw-table');
-    expect(await flat(table.locator('tr.group').first())).toMatch(/^מונים וירטואליים ?5 מונים/);
     await expect(table.locator('[data-virtual-mark]')).toHaveCount(5);
+    expect(await flat(table.locator('tr.group').first())).toMatch(/^מונים וירטואליים ?5 מונים/);
     await expect(table.locator('tr', { hasText: 'כל החנויות' }).locator('svg')).toBeVisible();
     await expect(table.locator('tr', { hasText: 'כל החנויות' }).locator('[data-counted]')).toHaveAttribute('data-counted', '7/8');
     await expect(o.locator('.foot')).toContainText('107');
