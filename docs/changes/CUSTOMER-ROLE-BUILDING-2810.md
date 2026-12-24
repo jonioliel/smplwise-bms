@@ -177,6 +177,9 @@ the tariffs, the logo, whether the water module is on, and how to pay: one text 
   installation, and so is an account over it when its customer is not in one building alone.
 - Next numbers are given in order over the whole installation, of customers and of bills, so somebody who opens customers or issues bills can tell
   that others were opened or issued in between.
+- The forms that give a role (an Arx user, a user of the home system, a permission of a person or a group) offer the installation, a site and a building for a role
+  over the customers (`frontend/src/api/role-scope.ts`, as `GIVEN_FOR` of the server). When another role is picked, the scope stays if the role can be
+  given for it, and otherwise the form waits for a choice.
 - A mix where an account is read by `energy.view` and may not be changed gets 403 or 404 on a write. Nothing is written in either case.
 
 ## 5. For whoever adds a route
@@ -242,14 +245,14 @@ this row added (`customers.Reach`, the details of a card without bills) asks `vi
 
 ### With the other customers' rows of 2.81
 
-A trial merge on `962b3f9180` is on `pilot/CUSTOMERS-MERGE-2810`, in this order: `CUSTOMER-RESTORE-ACCESS-2800`, `RESTORE-KEEPS-REMOVED-2810`, this row,
-`CUSTOMER-CARD-ONE-REQUEST-2810`. The conflicts are resolved there. One rule is added there and is needed by whoever merges by hand: the two routes
-`GET /customers/{customer_id}/resident-view` and `.../{card_id}` are **id, whole**: only whoever reads every bill of the customer reads them.
+`pilot/CUSTOMERS-MERGE2-2810`, on `3970af4e3d`, has `CUSTOMER-RESTORE-ACCESS-2800`, `RESTORE-KEEPS-REMOVED-2810` and this row, in this order, with the conflicts
+resolved. `CUSTOMER-CARD-ONE-REQUEST-2810` is not in it: its one request is the route of a screen that is not approved, so it waits for 2.82. The older
+`pilot/CUSTOMERS-MERGE-2810` has both and is not for the train.
 
 2.80 also opened six routes to the role after this row was cut: `before-issue`, `jumps` and `jumps/preview` of a bill, electricity and water. They stand
-behind the same gate, and the trial merge `pilot/CUSTOMERS-MERGE-2810` adds them to `HOW`. What is said before an issue may speak of a bill of another
+behind the same gate, and that branch adds them to `HOW`. What is said before an issue may speak of a bill of another
 building; there the meter and the days are told, and not the customer, the account or the number (`before_issue.Found.named`, `as_read` for the history of the
-bill). Take `services/before_issue.py`, both billing routers, `before-issue-text.ts` and the tests from that branch (`bec6d660cd`).
+bill). Take `services/before_issue.py`, both billing routers, `before-issue-text.ts` and the tests from that branch (`6e3d1f2073`, and the water in `7b92a05cb2`).
 
 ## 8. For the register
 

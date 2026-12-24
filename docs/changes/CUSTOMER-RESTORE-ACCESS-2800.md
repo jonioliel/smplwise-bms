@@ -17,14 +17,22 @@ every backup, with or without customers of its own:
 
 - it ends where the card says another person than just before the restore (the name or the number, however they are written);
 - it ends where the office took it since the backup was made. The log says so, and where the log is not kept that long, the rows of just before do;
-- a last day that the mark was given since (a turnover) holds;
+- a last day that the mark was given since (a turnover) holds, and is not counted as a mark that ended. The turnover and its undo write it in the log;
 - the same person keeps it.
+
+The rows of before are what the office decided only when they were made here. The first restore writes one line in the log (`customers.contacts.replaced`,
+ids only) with what the log did not say and its rows did. After it only the log counts, and a card that was written since the restore. So an older
+backup and then a newer one, also on a new machine, end with the marks of the newer one, without what the office took.
 
 A mark that a new number ended, or a restore, is in the log like one the office took (`customers.contact.set` with `why`), so a second restore, or
 another backup, does not bring it back. In a merge, whoever comes in to a customer who is written with another name today comes in without the mark.
 The answer and the sentence on the backup screen count who lost it (`marks`), and so does the log (`bill_marks_ended` in `tenants.restore.after`).
 
 Known limit: a full restore brings back the state of the backup, so a turnover that was made since has to be made again.
+
+Known limit: a card that was given to another person, who was then marked, loses the mark when a backup from before that is restored, and a newer one does not
+bring it back: the office marks him again. The backup screen says how many, and the log names the customer and the card of each (`customers.contact.set`, `why`:
+`restore`).
 
 ## 2. BILLS-PAGE-ACCESS-2800: the pages of the bills, also in the customer's card
 
