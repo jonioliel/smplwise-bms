@@ -11,7 +11,6 @@ import datetime as dt
 import sqlite3
 from typing import Any
 
-from ...rbac import INSTALLATION
 from ..shifts import clock
 from . import access, model
 
@@ -48,12 +47,15 @@ def next_due(conn: sqlite3.Connection, row: Any, due: dt.date | None, done_on: d
     return model.advance(anchor or due or done_on, row["interval_unit"], row["interval_count"], due, passed(conn, done_on, row["due_time"]))
 
 
+VIEW, MANAGE = "shift.view", "shift.manage"
+
+
 class Duty:
     """Who is responsible for the tasks of a team. The board is loaded once, and only when a task needs it."""
 
-    def __init__(self, conn: sqlite3.Connection, board: Any = None):
-        self.conn, self._board = conn, board
-        self._names: dict[str, str | None] = {}
+    def __init__(self, conn: sqlite3.Connection, board: Any = None, principal: Any = None, rights: Any = None):
+        self.conn, self._board, self.principal, self._rights = conn, board, principal, rights
+        self._heads: dict[str, dict[str, Any]] = {}
 
     @property
     def board(self) -> Any:
@@ -64,19 +66,37 @@ class Duty:
         return self._board
 
     @property
+    def rights(self) -> Any:
+        if self._rights is None:
+            from ..shifts.rights import Rights
+
+            self._rights = Rights(self.conn, self.principal, self.board)
+        return self._rights
+
+    @property
     def teams(self) -> dict[str, dict[str, Any]]:
         return self.board.teams if self.board.settings["enabled"] else {}
 
     def head(self, team_id: str) -> dict[str, Any]:
-        if team_id not in self._names:
-            r = self.conn.execute("SELECT name FROM shift_teams WHERE id = ?", (team_id,)).fetchone()
-            self._names[team_id] = r["name"] if r else None
-        return {"id": team_id, "name": self._names[team_id]}
+        """The team as this reader may know it. `name` null: a team of a place that is closed to the reader (`known`), or no team here at all."""
+        if team_id not in self._heads:
+            r = self.conn.execute("SELECT * FROM shift_teams WHERE id = ?", (team_id,)).fetchone()
+            self._heads[team_id] = {"id": team_id, "name": r["name"] if r and self.names(r) else None, "known": r is not None}
+        return self._heads[team_id]
+
+    def reads(self, team: Any) -> bool:
+        """The rule of the shift area for a team and the people in it (shifts/rights.py), also for a team that was closed since."""
+        r = self.rights
+        return r.reads(self.board.teams[team["id"]]) if team["id"] in self.board.teams else r.holds(VIEW, r.place(team)) or r.holds(MANAGE, r.place(team))
+
+    def names(self, team: Any) -> bool:
+        """May the reader know the team itself? Also whoever manages the maintenance of its place, who gives it tasks."""
+        return self.rights.holds(access.MANAGE, self.rights.place(team)) or self.reads(team)
 
     def on(self, row: Any) -> list[str] | None:
         """The people of the shift that has to do the task: the one that runs, or the one that will run at its hour. None = too early to say."""
         team = self.teams.get(row["owner_team_id"])
-        if team is None:
+        if team is None or not covers(team, row):  # the team, or the task, moved to another building: nobody will do it
             return []
         if not row["active"] or not row["due_date"]:
             return None
@@ -93,13 +113,13 @@ class Duty:
     def out(self, row: Any) -> dict[str, Any]:
         if not row["owner_team_id"]:
             return {"owner_team": None, "on_shift": [], "unassigned": False}
-        people = self.on(row)
-        return {"owner_team": self.head(row["owner_team_id"]), "on_shift": [self.board.person(u, "")["name"] for u in people or []], "unassigned": people == []}
+        people, head = self.on(row), self.head(row["owner_team_id"])
+        return {"owner_team": head, "on_shift": [self.board.person(u, "")["name"] for u in people] if people and self.reads(self.teams[head["id"]]) else [], "unassigned": people == []}
 
     def told(self, row: Any) -> list[str]:
         """Who hears a reminder of the task: the shift, or the team's manager when nobody is on it."""
         team = self.teams.get(row["owner_team_id"]) if row["owner_team_id"] else None
-        return (self.board.on_now(team["id"]) or [team["manager_user_id"]]) if team else []
+        return ((self.board.on_now(team["id"]) if covers(team, row) else []) or [team["manager_user_id"]]) if team else []
 
 
 def covers(team: dict[str, Any], row: Any) -> bool:
@@ -109,12 +129,7 @@ def covers(team: dict[str, Any], row: Any) -> bool:
 
 def offered(viewer: access.Viewer) -> dict[str, dict[str, Any]]:
     """The teams this person may give a task to: those of a place whose maintenance they manage, and those they read in the shift area."""
-    from ..shifts.rights import Rights
-
-    duty = Duty(viewer.conn)
-    rights = Rights(viewer.conn, viewer.principal, duty.board)
-    return {k: t for k, t in duty.teams.items()
-            if viewer.holds(access.MANAGE, INSTALLATION if t["scope_type"] == "installation" else ("building", t["scope_id"])) or rights.reads(t)}
+    return {k: t for k, t in viewer.duty.teams.items() if viewer.duty.names(t)}
 
 
 def options(viewer: access.Viewer) -> list[dict[str, Any]]:
@@ -139,7 +154,7 @@ def normalise(viewer: access.Viewer, kind: str, body: dict[str, Any], out: dict[
         return
     if out["owner_team_id"] and (out["owner_team_id"] != cur.get("owner_team_id") or out["building_id"] != cur.get("building_id")):
         kept = out["owner_team_id"] == cur.get("owner_team_id")
-        found = (Duty(viewer.conn).teams if kept else offered(viewer)).get(out["owner_team_id"])
+        found = (viewer.duty.teams if kept else offered(viewer)).get(out["owner_team_id"])
         if found is None and not kept:
             raise model.Invalid("owner_team_id", "unknown")
         if found is not None and not covers(found, out):

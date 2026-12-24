@@ -96,7 +96,7 @@ class Viewer:
         if self._duty is None:
             from .duty import Duty
 
-            self._duty = Duty(self.conn)
+            self._duty = Duty(self.conn, principal=self.principal)
         return self._duty
 
     def holds(self, permission: str, target: tuple[str, str]) -> bool:

@@ -146,8 +146,10 @@ class ShiftNowEvents(ExactModel):
 
 
 class ShiftPlannedTeam(ExactModel):
+    """`name` null: a team the reader may not know (`known`), or one that does not exist here."""
     id: str
     name: str | None
+    known: bool
 
 
 class ShiftPlanned(ExactModel):
@@ -172,39 +174,6 @@ class ShiftPlanned(ExactModel):
     can_do: bool
     by_shift: bool
     link: str | None
-
-
-class ShiftTaskPoint(ExactModel):
-    key: str
-    label: str
-    kind: Literal["check", "number", "text"]
-    required: bool
-    min: float | None
-    max: float | None
-
-
-class ShiftTaskAnswer(ExactModel):
-    ok: bool | None
-    value: float | str | None
-    note: str
-    at: str | None
-
-
-class ShiftTaskRun(ExactModel):
-    """A round of the team while a person of the shift does it: its points and what was marked."""
-    id: str
-    task_id: str
-    title: str
-    status: Literal["open", "done", "cancelled"]
-    started_by_name: str
-    started_at: str
-    revision: int
-    checklist: list[ShiftTaskPoint]
-    answers: dict[str, ShiftTaskAnswer]
-
-
-class ShiftTaskDone(ExactModel):
-    ok: bool
 
 
 class ShiftNowPlanned(ExactModel):

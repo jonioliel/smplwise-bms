@@ -466,10 +466,12 @@ export function bodyOf(d: Draft, prev?: TaskDetail | null): TaskBody {
   return out;
 }
 
+export const teamName = (t: NonNullable<Task['owner_team']>): string => t.name || mt(t.known ? 'teamHidden' : 'teamGone');
+
 /** Who is responsible for a team's task, now or at its hour: "אבטחה: שי כרמל"; '' for a task of a person or of nobody. */
 export function teamText(t: Pick<Task, 'owner_team' | 'on_shift' | 'unassigned'>): string {
   if (!t.owner_team) return '';
-  const name = t.owner_team.name || mt('teamGone');
+  const name = teamName(t.owner_team);
   if (t.unassigned) return mt('teamNobody', { t: name });
   return t.on_shift?.length ? mt('teamOn', { t: name, n: t.on_shift.join(', ') }) : mt('teamWhoever', { t: name });
 }

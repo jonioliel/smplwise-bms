@@ -1,7 +1,7 @@
 """SHIFT-MAINTENANCE-2820: a person of the running shift carries out a task of the own team without a right to the maintenance (owner, 2026-12-24).
 
 The grant is computed here for one task and one call and is never stored. All of it must hold at that moment, inside the transaction of the write:
-the shift area and the maintenance are on, the user is active and is in the team's running slot, the team is open and does this place, and the task is one
+the shift area and the maintenance are on, the user is active and is in the team's running slot, the team is open and does this place, the maintenance was not denied to the user on purpose, and the task is one
 that the page of the shift offers now (planned.Reader.falls). So it ends with the shift, with a replacement and with a disabled user, also in the middle of
 a round; the next shift goes on with the same round. The backup and the manager get nothing here by being that.
 
@@ -15,7 +15,7 @@ from typing import Any
 
 from ...audit import audit
 from ...errors import ApiError
-from ..maintenance import access, duty, service
+from ..maintenance import access, service
 from . import planned
 from .rights import not_found
 
@@ -45,7 +45,7 @@ def grant(ctx: Any, task_id: str, action: str, rid: str | None) -> tuple[ByShift
     if row is None:
         raise not_found()
     team = ctx.board.teams.get(row["owner_team_id"]) if row["owner_team_id"] else None
-    if team is not None and access.module_on(ctx.conn) and duty.covers(team, row) and planned.Reader(ctx.conn, ctx.principal, ctx.board, ctx.rights).offers(row):
+    if team is not None and access.module_on(ctx.conn) and planned.Reader(ctx.conn, ctx.principal, ctx.board, ctx.rights).offers(row):
         return ByShift(ctx.conn, ctx.principal, row["id"], team["id"]), row
     audit(ctx.conn, actor=ctx.principal, action=action, decision="denied", resource_type="maint_task", resource_id=row["id"], reason="not_on_shift", request_id=rid)
     raise not_found()

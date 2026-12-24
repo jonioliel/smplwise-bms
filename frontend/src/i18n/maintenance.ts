@@ -258,6 +258,7 @@ const he = {
   teamOn: '{t}: {n}',
   teamNobody: '{t}: אין אף אחד במשמרת',
   teamGone: 'צוות שכבר לא קיים',
+  teamHidden: 'צוות של מקום אחר',
   fValidUntil: 'בתוקף עד',
   fFirstDate: 'מועד ראשון',
   fInterval: 'מרווח',

@@ -34,7 +34,7 @@ export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null;
  * `by_shift`: the reader does it here, through /shift/tasks, because of being on that shift now. */
 export interface PlannedTask {
   id: string; kind: 'round' | 'preventive'; title: string; place_name: string | null; due_day: string | null; points: number; state: 'planned' | 'started' | 'done';
-  by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null } | null; unassigned: boolean; steps: string[]; by_shift: boolean;
+  by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null; known: boolean } | null; unassigned: boolean; steps: string[]; by_shift: boolean;
 }
 export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] }; planned?: { available: boolean; can_add: boolean; more: number; items: PlannedTask[] } }
 

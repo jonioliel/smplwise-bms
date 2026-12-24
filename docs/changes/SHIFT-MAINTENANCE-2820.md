@@ -25,8 +25,11 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 
 - Who is responsible is computed from the board when it is read and is never stored: the people of the shift that runs now, or of the one that will run at
   the task's hour. A person whose shift ended is not responsible, and neither is one whose user is disabled.
-- `unassigned` = nobody: an empty shift, no shift, a closed team, a team that is unknown here, or the shift area is off. The task stays where it
+- `unassigned` = nobody: an empty shift, no shift, a closed team, a team that is unknown here, a team or a task that moved to another building since, or the
+  shift area is off. The task stays where it
   was and is marked. More than 7 days ahead, or a later day without an hour, nothing is said: the board may still change.
+- Names follow the shift area. Who may not read the team there gets `on_shift` empty and the team's `name` null with `known` true ("a team of another
+  place"); `unassigned` is for everybody who sees the task. Whoever manages the maintenance of the team's place knows its name, because that person gives it tasks.
 - A person and a team exclude each other; the last choice wins, both in one request is 422 `one_owner`.
 - A team of a building does the tasks of that building only (422 `not_in_place`). `GET /maintenance/options` offers the teams of places whose
   maintenance the caller manages, and the teams the caller reads in the shift area; another team is `unknown`.
@@ -48,7 +51,9 @@ widens rights, so the limits are part of the decision:
    date, no request to the tickets.
 5. **When it ends:** the server judges it on every call, inside the transaction of the write. The end of the shift, a replacement, a disabled user, a
    closed team or a task that moved close it at once, also in the middle of a round. The marks that were saved stay, and the next shift goes on with the same round.
-6. **The log:** every action is written with `by_shift_of_team`, also every saving of marks and going on with a round; every refusal for a task that exists is
+6. **A denial is stronger:** the shift stands in only for a right that nobody gave. A person the maintenance was denied to on purpose (a binding with the effect
+   `deny`, or a role whose maintenance page is closed) gets neither the task nor the button, and a demo that closes a permission closes it here too.
+7. **The log:** every action is written with `by_shift_of_team`, also every saving of marks and going on with a round; every refusal for a task that exists is
    written as denied (`not_on_shift`).
 
 `services/shifts/tasks.py` gives the right (`grant`, `ByShift`), and `planned.Reader.offers` is the one rule for the list and for the actions. `/maintenance/*` stays
@@ -60,9 +65,9 @@ records). The page of the shift and the history show that person; who marked whi
 
 ## The wire
 
-`GET /maintenance/tasks` and `/{id}`: `due_time`, `owner_team_id`, `owner_team {id, name}`, `on_shift` (names), `unassigned`. `POST` and `PATCH` take
+`GET /maintenance/tasks` and `/{id}`: `due_time`, `owner_team_id`, `owner_team {id, name, known}`, `on_shift` (names), `unassigned`. `POST` and `PATCH` take
 `due_time` and `owner_team_id`. `GET /maintenance/options`: `teams [{id, name, building_id}]`.
-`GET /shift/now`, an item of `planned`: `time`, `overdue`, `team {id, name}`, `unassigned`, `steps` (for whoever is there by the shift), `by_shift` (the
+`GET /shift/now`, an item of `planned`: `time`, `overdue`, `team {id, name, known}`, `unassigned`, `steps` (for whoever is there by the shift), `by_shift` (the
 reader does it through the routes below), `link` may be null. Order: late first, then by the hour, then what has no hour. At most 50; what is done gives way first.
 
 | Route | Body | Answer |

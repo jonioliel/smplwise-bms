@@ -48,6 +48,7 @@ test('who is responsible: the shift, nobody, a team that is gone, or it is too e
   expect(teamText(task({ owner_team: GUARDS, on_shift: [], unassigned: true }))).toBe('אבטחה: אין אף אחד במשמרת');
   expect(teamText(task({ owner_team: GUARDS, on_shift: [] }))).toBe('אבטחה, מי שבמשמרת');
   expect(teamText(task({ owner_team: { id: 'x', name: null }, on_shift: [], unassigned: true }))).toContain('צוות שכבר לא קיים');
+  expect(teamText(task({ owner_team: { id: 'x', name: null, known: true }, on_shift: [] }))).toBe('צוות של מקום אחר, מי שבמשמרת');
 });
 
 test('a team of a building fits its building and the floors of it', () => {

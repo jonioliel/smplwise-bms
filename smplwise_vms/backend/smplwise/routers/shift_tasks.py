@@ -14,7 +14,7 @@ from ..auth import current_principal, get_conn
 from ..rbac import Principal
 from ..services.maintenance import model
 from ..services.shifts import tasks
-from ..wire import shift_roster as W
+from ..wire import shift_tasks as W
 from ..wire import wire
 from ._common import rid as _rid
 from .shift_roster import Ctx

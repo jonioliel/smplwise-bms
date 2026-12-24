@@ -173,7 +173,7 @@ export interface ShiftNowEvents {
   items: ShiftEvent[];
 }
 
-/** `available` false: the maintenance module is off, or the reader has no right to it: no card. */
+/** `available` false: the maintenance module is off, or the reader has no right to it and no task of a team: no card. */
 export interface ShiftNowPlanned {
   available: boolean;
   can_add: boolean;
@@ -290,19 +290,37 @@ export interface ShiftPlanCount {
   reach: "app" | "app_whatsapp" | "none" | "whatsapp";
 }
 
-/** A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits (the module has a date and no hour). */
+/**
+ * A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
+ * it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
+ * person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
+ * on that shift now.
+ */
 export interface ShiftPlanned {
   id: string;
   kind: "preventive" | "round";
   title: string;
   place_name: string | null;
   due_day: string | null;
+  time: string | null;
+  overdue: boolean;
+  team: ShiftPlannedTeam | null;
+  unassigned: boolean;
   points: number;
+  steps: string[];
   state: "done" | "planned" | "started";
   by_name: string | null;
   at: string | null;
   can_do: boolean;
-  link: string;
+  by_shift: boolean;
+  link: string | null;
+}
+
+/** `name` null: a team the reader may not know (`known`), or one that does not exist here. */
+export interface ShiftPlannedTeam {
+  id: string;
+  name: string | null;
+  known: boolean;
 }
 
 export interface ShiftRest {

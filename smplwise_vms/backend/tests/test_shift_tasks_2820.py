@@ -11,6 +11,7 @@ import pytest
 from conftest import bind
 from shift_world_2820 import UTC, World
 
+from smplwise.rbac import permission_revision
 from smplwise.services.maintenance import access
 
 NOON = dt.datetime(2026, 12, 29, 12, 5, tzinfo=UTC)  # 14:05, the morning shift ends at 15:00
@@ -273,10 +274,31 @@ def test_the_maintenance_itself_stays_closed(w):
 
 
 def test_a_right_to_perform_still_finishes_only_the_own_round(w):
-    """The rule of the maintenance did not move: a second holder of perform who is not on the shift cannot write another person's round there."""
+    """The rule of the maintenance did not move: a second holder of perform cannot write, finish or cancel a round that somebody else walks."""
+    team = w.team(order=("shay", "noa", "yael", "omer"))
+    t, on = new(w, owner_team_id=team["id"]), on_now(w)
+    bind(w.c, w.settings, "dana", "operator", "installation", "*")
+    begin(w, new(w)["id"], "dana", 404)  # a right to the maintenance is no shift
+    mine = w.ok("POST", f"/maintenance/tasks/{new(w)['id']}/runs", "dana", 201)
+    assert mine["can"]["write"] and w.call("PUT", f"/maintenance/runs/{mine['id']}/answers", "dana", json={"answers": YES}).status_code == 200  # dana does hold perform
+    run = begin(w, t["id"], on)
+    before = state(w)
+    assert w.ok("GET", f"/maintenance/runs/{run['id']}", "dana")["can"]["write"] is False
+    for method, path, body in (("PUT", "answers", {"answers": YES}), ("POST", "finish", {}), ("POST", "cancel", None)):
+        r = w.call(method, f"/maintenance/runs/{run['id']}/{path}", "dana", **({"json": body} if body is not None else {}))
+        assert r.status_code == 403, (path, r.text)
+    assert state(w) == before
+
+
+@pytest.mark.parametrize("role", ["operator", "site_admin"])
+def test_a_person_the_maintenance_was_denied_to_does_not_get_it_from_the_shift(w, role):
+    """Owner's limit: a denial on purpose is stronger than the shift. The person sees no task and no button."""
     team = w.team()
     t, on = new(w, owner_team_id=team["id"]), on_now(w)
     run = begin(w, t["id"], on)
-    r = w.ok("GET", f"/maintenance/runs/{run['id']}")
-    assert r["can"]["write"] is True  # the administrator manages it
-    assert r["started_by_name"] == on and r["finished_by_name"] is None
+    with w.db.connection() as conn:
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
+                     "VALUES ('deny', 'user', ?, ?, 'installation', '*', 'deny', ?, 'test', '2026-12-01T00:00:00Z')", (w.ids[on], role, permission_revision(conn)))
+    i = item(w, on, t["id"])
+    assert i is None
+    refused(w, on, t["id"], run)
