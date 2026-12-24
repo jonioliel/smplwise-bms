@@ -1,8 +1,8 @@
-# BILL-SAME-DAYS-WARN-2800 — Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye
+# BILL-SAME-DAYS-WARN-2800 — Before a bill is issued: days that were billed already on the same meter, and readings that were not ordinary
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P1 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P1 | **Status:** REVIEW
 
 **Owner role:** backend | **Hardware:** False
 
@@ -23,10 +23,13 @@
 ```
 
 ## Acceptance
-- **R-BILL-SAME-DAYS-WARN-2800-1 / AT-BILL-SAME-DAYS-WARN-2800-1:** When the parts of a meter that the accounts take on a day add up to more than the whole, the person who issues is told which bill and which days, and decides; A meter that is shared by parts up to the whole is not asked about; The automatic run leaves such a bill as a draft with the reason and sends a notice, in electricity and in water; An issued bill does not change
+- **R-BILL-SAME-DAYS-WARN-2800-1 / AT-BILL-SAME-DAYS-WARN-2800-1:** A meter that is divided between accounts up to a whole is not said; over a whole the other bills and the days are named; A jump, counted or not, a restart and a reading that is still held are said with the day and the amount; Days whose readings were deleted are said and stop nothing; The automatic generation leaves such a bill as a draft, and the notice and the list say why; Issuing anyway is kept with who and when; Two people who issue together: the second one is told
 
 ## Deliverables
-- smplwise_vms/backend/smplwise/services/bill_ledger.py
+- smplwise_vms/backend/smplwise/services/before_issue.py
+- smplwise_vms/backend/smplwise/services/bill_same_days.py
+- smplwise_vms/backend/smplwise/services/bill_readings.py
+- frontend/src/electricity/before-issue.ts
 - docs/changes/BILL-SAME-DAYS-WARN-2800.md
 
 ## Guardrails

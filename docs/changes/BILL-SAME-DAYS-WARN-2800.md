@@ -1,6 +1,6 @@
 # BILL-SAME-DAYS-WARN-2800 - what is said before a bill is issued
 
-Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790, merged with `pilot/TRAIN-2800` at `38fd56f7c`. No migration.
+Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790, merged with `pilot/TRAIN-2800` at `073f0764b`. No migration.
 BILL-JUMP-HOLD-2800 changes which steps of a meter are asked about (1.2) and adds a reason; where the two differ, that document holds.
 Rules: `services/before_issue.py`, `services/bill_same_days.py`, `services/bill_readings.py`. Screens: `frontend/src/electricity/before-issue*.ts`.
 

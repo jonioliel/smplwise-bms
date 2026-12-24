@@ -77,6 +77,14 @@ water 39, customers and turnovers 208, wire and words 123; the types of the app 
 and the dialog in three sizes (138 skipped by their size); two found that the dialog scrolled with other bills and a jump together, and the two files of the dialog pass after the
 change (72). 40 unit tests, lint.
 
+**The four rows on one head** (`pilot/BILL-JUMP-ALL-2800` with the train at `d30c961aa`: this row, BILL-JUMP-HOLD-2800, MAIL-BY-PERSON-2800 and METER-REPLACE-START-2800), on the test server.
+On `e15275afe` all pass: the removal, the hold and the note 69, the bills, the hour, the ratio and the days that were billed already 215, the mail and the payment details 209, the recorded statements
+100 (8 skipped), the scans of the texts, the wire and the source, lint of 202 files, the types of the app and of the tests, 46 unit tests (4 skipped), 298 screen tests in three sizes (173 skipped by their
+size), and the residents' page from its own build 52 (4 skipped). On `380d99553`, with the same server code of these rows before the last merge, all pass but the recorded statements, which were recorded again
+after it: customers 280, residents 242, the correction of a ratio 204, energy 140, water 67, the mail 190, the accounts of people 238, texts 87, rights 65, routes 65, the rules of data 68, the measuring of
+false readings 649, and the rest of the ledger. A quarter of the unit tests at a time: 1886, 1905, 1913 and 1894 pass, each on the head of its hour; the one that failed in the first quarter (`unit-arx-resilience-2540`, not of these
+rows) passes alone. Six screen tests ran out of time beside a load of 44 on 16 processors, and pass on `e15275afe`.
+
 **Neighbours.** This row boards after BILL-SAME-DAYS-WARN-2800 and BILL-JUMP-HOLD-2800, and changes their answers on purpose:
 
 - `before-issue` and the 409 of an issue have `removed`, and a line has `take_off` and `partly`. The exact expectations of `test_bill_same_days_2800.py` (four tests),

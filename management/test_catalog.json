@@ -34165,15 +34165,14 @@
     "task_ids": [
       "BILL-SAME-DAYS-WARN-2800"
     ],
-    "title": "A person is told before issuing, in electricity and in water, by hand and by the automatic run",
+    "title": "What is said before a bill is issued, electricity and water: the shares of a meter, one day of overlap, a void bill, two people together, unusual readings, deleted readings, the automatic generation",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
       "python -m pytest smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py",
-      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-bill-same-days-2800.spec.ts",
-      "cd frontend && npx playwright test tests/bill-same-days-2800.spec.ts"
+      "npx playwright test tests/bill-same-days-2800.spec.ts tests/unit-bill-same-days-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34241,13 +34240,13 @@
     "task_ids": [
       "DOOR-NAMES-AND-STALE-2800"
     ],
-    "title": "The words of a door on every screen and in the server's texts, and the doors of a guest invitation",
+    "title": "A door opens over a live connection only, by the app's own connection; one word for a numbered door; doors told apart; long names; the focus",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_guest_doors_2800.py",
+      "cd smplwise_vms/backend && python -m pytest tests/test_door_live_session_2800.py tests/test_guest_doors_2800.py tests/test_intercom.py tests/test_feed_session_pin_2450.py -q",
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-door-names-2800.spec.ts",
       "cd frontend && npx playwright test tests/evidence-door-names-2800.spec.ts"
     ],
@@ -34564,13 +34563,14 @@
     "task_ids": [
       "MAIL-BY-PERSON-2800"
     ],
-    "title": "What each address receives, by person and for the whole installation",
+    "title": "What the mail address of a user gets: open and closed notifications, a blocked user, a shared address, a mail that waited, the setting, the notification after the upgrade, and a critical notification that nobody may get",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/MAIL-BY-PERSON-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_notify_mail_people_2800.py smplwise_vms/backend/tests/test_notify_email.py smplwise_vms/backend/tests/test_notify_recipient_lang_2520.py",
+      "npx playwright test tests/evidence-notifications.spec.ts tests/unit-notify-center.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34807,13 +34807,14 @@
     "task_ids": [
       "METER-REPLACE-START-2800"
     ],
-    "title": "A meter is replaced without a start reading, with a wrong one and with the right one, on the server and on the screen, electricity and water",
+    "title": "The start reading of a replaced meter: required, compared with what the source shows, the old meter's number, and the number that is offered",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-REPLACE-START-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_replace_start_2800.py smplwise_vms/backend/tests/test_meters_ratio_2780.py smplwise_vms/backend/tests/test_util3_replace_2571.py smplwise_vms/backend/tests/test_meter_oracle_2790.py",
+      "npx playwright test tests/unit-fix-util3-2571-ui.spec.ts tests/meter-replace-start-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34855,13 +34856,14 @@
     "task_ids": [
       "BILL-JUMP-HOLD-2800"
     ],
-    "title": "An automatic bill with a counted jump, with one that was not counted and without a jump, electricity and water; the approval",
+    "title": "Which jump of a meter stops a bill, and every way of issuing it: by hand, automatically, as a correction and in a turnover, electricity and water",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/BILL-JUMP-HOLD-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_pace_2800.py smplwise_vms/backend/tests/test_bill_jump_hold_2800.py smplwise_vms/backend/tests/test_turnover_jump_hold_2800.py",
+      "npx playwright test tests/bill-same-days-2800.spec.ts tests/unit-bill-same-days-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34903,13 +34905,14 @@
     "task_ids": [
       "BILL-JUMP-REMOVE-2800"
     ],
-    "title": "A jump is taken off a draft with a reason and without one, and on an issued bill, electricity and water",
+    "title": "Taking a false jump off a draft and putting it back: the limits, the paper, the log, a shared meter, hours, two periods, a correction, electricity and water",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/BILL-JUMP-REMOVE-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_bill_jump_remove_2800.py smplwise_vms/backend/tests/test_meter_pace_2800.py smplwise_vms/backend/tests/test_bill_jump_hold_2800.py smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py",
+      "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/bill-same-days-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -35282,6 +35285,30 @@
     "expected": "All tests pass",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-JUMP-MIDNIGHT-2810-1",
+    "requirement_ids": [
+      "R-BILL-JUMP-MIDNIGHT-2810-1"
+    ],
+    "task_ids": [
+      "BILL-JUMP-MIDNIGHT-2810"
+    ],
+    "title": "A jump over the midnight between two issued bills: a correction of the first one names the second, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-JUMP-MIDNIGHT-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24.",
     "commit": null,
     "environment": null,
     "evidence": [],
