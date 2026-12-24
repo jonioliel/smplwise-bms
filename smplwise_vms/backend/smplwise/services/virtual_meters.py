@@ -15,6 +15,7 @@ from typing import Any
 
 from ..audit import audit
 from ..db import new_id, now_iso
+from ..error_text import tpl
 from ..errors import ApiError
 from ..rbac import Evaluator, Principal
 from . import building_filter
@@ -359,7 +360,7 @@ def _audited(factors: Factors) -> dict[str, Any]:
 def create(site: Site, *, name: str, place: Mapping[str, Any] | None, wanted: Wanted, source: tuple[str, str] | None, request_id: str | None) -> str:
     conn = site.conn
     if conn.execute("SELECT COUNT(*) FROM energy_virtual_meters").fetchone()[0] >= MOST:
-        raise _refuse("virtual_too_many", f"הגעתם למספר המונים הווירטואליים המרבי ({MOST}). מחקו אחד כדי להוסיף.",
+        raise _refuse("virtual_too_many", tpl("הגעתם למספר המונים הווירטואליים המרבי ({most}). מחקו אחד כדי להוסיף.", most=MOST),
                       f"You have reached the most virtual meters there can be ({MOST}). Delete one to add another.", status=409)
     name, (building, floor), formula = _name(site, name), _place(site, place), compiled(site, wanted)
     left: list[str] = []
