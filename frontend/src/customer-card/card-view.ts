@@ -110,7 +110,7 @@ export class CustomerCardView extends CustomerScreen {
     const { toPay, late } = owedOf(c);
     const house = unpaid(c.bills).some((b) => b.utility === 'house');
     const open = c.inquiries.filter((i) => i.open).length;
-    const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l">${label}</span></div></div>`;
+    const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l" title=${label}>${label}</span></div></div>`;
     const money1 = late ? (house ? tr('חשמל ומים לתשלום, חלק באיחור') : tr('לתשלום, חלק באיחור')) : house ? tr('חשמל ומים לתשלום') : tr('לתשלום');
     const all = [
       this.has(c, 'bills') && (!c.without || c.owed) && !c.billsLost ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1) : nothing,

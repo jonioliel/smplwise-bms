@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -220,8 +221,27 @@ def structure(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
             "revision": token}
 
 
+def people(places: Iterable[tuple[str, str]]) -> tuple[dict[str, int], int]:
+    """({floor id: how many people}, how many together) of (floor id, card id) pairs, one for every unit somebody holds. A person counts once
+    on a floor and once in the building, however many units are his; on two floors he is on both (TENANT-COUNT-2800). Every total of
+    people over more than one unit comes from here - the units' own counts are not added up."""
+    floors: dict[str, set[str]] = {}
+    for floor_id, card_id in places:
+        floors.setdefault(floor_id, set()).add(card_id)
+    return {f: len(ids) for f, ids in floors.items()}, len(set().union(*floors.values()))
+
+
+def held(conn: sqlite3.Connection, building_id: str) -> list[tuple[str, str]]:
+    """What `people` counts: the floor and the card of every live unit a live card holds, as its home or as an extra unit."""
+    live = "WHERE f.building_id = :b AND f.deleted_at IS NULL AND u.deleted_at IS NULL AND c.removed_at IS NULL"
+    return [(r[0], r[1]) for r in conn.execute(
+        f"SELECT u.floor_id, c.id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id {live} "
+        "UNION SELECT u.floor_id, c.id FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id "
+        f"JOIN floors f ON f.id = u.floor_id {live}", {"b": building_id})]
+
+
 def counts(conn: sqlite3.Connection) -> dict[str, dict[str, int]]:
-    """{building id: {floors, units, cards}} over live rows."""
+    """{building id: {floors, units, cards}} over live rows (a card is counted at its home unit, so once)."""
     out: dict[str, dict[str, int]] = {}
     for r in conn.execute("SELECT building_id, COUNT(*) FROM floors WHERE deleted_at IS NULL GROUP BY building_id"):
         out.setdefault(r[0], {"floors": 0, "units": 0, "cards": 0})["floors"] = r[1]

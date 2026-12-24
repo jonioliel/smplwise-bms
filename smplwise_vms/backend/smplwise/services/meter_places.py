@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from ..errors import ApiError
 from ..rbac import Principal
+from .natural_name import by_name
 
 Medium = Literal["electricity", "water"]
 TABLES: tuple[tuple[Medium, str], ...] = (("electricity", "energy_meters"), ("water", "water_meters"))
@@ -94,8 +95,8 @@ def placed_meters(conn: sqlite3.Connection, *, unit_id: str | None = None, floor
     for medium, table in TABLES:
         if medium == "water" and not water_settings.enabled(conn):
             continue
-        for r in conn.execute(f"""SELECT id, display_name, status, floor_id, unit_id FROM {table}
-                                  WHERE status <> 'retired' AND (floor_id IS NOT NULL OR unit_id IS NOT NULL) ORDER BY display_name, id""").fetchall():
+        for r in by_name(conn.execute(f"""SELECT id, display_name, status, floor_id, unit_id FROM {table}
+                                          WHERE status <> 'retired' AND (floor_id IS NOT NULL OR unit_id IS NOT NULL)""").fetchall()):
             at = places.of(r["floor_id"], r["unit_id"])
             if at is None:
                 continue

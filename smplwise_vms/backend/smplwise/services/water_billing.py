@@ -68,7 +68,6 @@ HISTORY_PERIODS = 12
 AUTO_MAX_PER_ACCOUNT = 24
 AUTO_RETRY = dt.timedelta(hours=6)
 ML_PER_M3 = Decimal(1_000_000)
-EXACT_S = 900
 MAX_NOTES = 40
 COMPONENT_HE = {"water": "צריכת מים", "sewage": "דמי ביוב"}
 
@@ -147,18 +146,12 @@ class WaterReadings:
 
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = int(at.timestamp())
-        before, after = self.store.reading_around(meter_id, t)
-        value: int | None = None
-        exact = (before is not None and t - before[0] <= EXACT_S) or (after is not None and after[0] - t <= EXACT_S)
-        if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
-        elif before is not None and t - before[0] <= EXACT_S:
-            value = before[1]
-        elif after is not None and before is None and after[0] - t <= EXACT_S:
-            value = after[1]
-        life = next((e["id"] for e in reversed(wm.epochs(self.conn, meter_id)) if _began(e).timestamp() <= t), None)
+        lives = wm.epochs(self.conn, meter_id)
+        value, exact, before, after = ec.reading_between(*self.store.reading_around(meter_id, t), t, [int(_began(e).timestamp()) for e in lives[1:]])
+        life = next((e for e in reversed(lives) if _began(e).timestamp() <= t), None)
         return BoundaryReading(meter_id, at, _dt(before[0]) if before else None, before[1] if before else None,
-                               _dt(after[0]) if after else None, after[1] if after else None, value, bool(exact), life)
+                               _dt(after[0]) if after else None, after[1] if after else None, value, exact, life["id"] if life else None,
+                               _began(life) if life else None)
 
     def manual_readings(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[tuple[dt.datetime, int, str]]:
         rows = self.conn.execute("""SELECT read_at, value_ml, effect FROM water_meter_manual_readings WHERE meter_id = ? AND voided_at IS NULL
@@ -713,7 +706,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     notes: list[dict[str, Any]] = eb.hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
@@ -802,7 +795,7 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
         raise eb.formula_error(e) from None
     carried = _carried_from(conn, acc["id"], p, a)
     values: dict[str, Decimal] = {}
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names):
         w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid))
         values[mid] = w.wh
         stale = _is_stale(conn, provider, mid)

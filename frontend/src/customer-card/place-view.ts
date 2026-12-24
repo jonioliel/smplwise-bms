@@ -50,7 +50,9 @@ export class CustomerPlaceView extends CustomerScreen {
 
   /** The residents screen's own tree of the building; its pages hold what the panel holds, so every unit of a floor can be reached. */
   private treeInput(): Omit<TreeInput, 'page'> {
-    return { buildingId: 'b', buildingName: BUILDING, structure: { floors: [...floorsOf(this.data)] }, reach: reachOf(this.data), openFloor: this.openFloor(), selectedUnit: this.unit,
+    const floors = floorsOf(this.data);
+    return { buildingId: 'b', buildingName: BUILDING, structure: { floors: [...floors] }, reach: reachOf(this.data),
+      people: { floors: new Map(floors.map((f) => [f.id, peopleIn(f.units, this.data)])), building: peopleIn(floors.flatMap((f) => f.units), this.data) }, openFloor: this.openFloor(), selectedUnit: this.unit,
       perPage: this.treeFit < 0 ? 12 : this.treeFit, unitName: (u) => { const t = unitById(u.id); return t ? unitName(t) : u.label; }, floorName: (f) => f.name };
   }
 
@@ -60,10 +62,7 @@ export class CustomerPlaceView extends CustomerScreen {
 
   private rows() {
     const input = this.treeInput();
-    const t = treeRows({ ...input, page: this.treePage || treePageOf(input) });
-    const floors = floorsOf(this.data);
-    const people = (id: string) => peopleIn(floors.filter((f) => id === 'b:b' || `f:${f.id}` === id).flatMap((f) => f.units), this.data);
-    return { ...t, rows: t.rows.map((r) => (r.kind === 'area' ? r : { ...r, count: people(r.id) })) };
+    return treeRows({ ...input, page: this.treePage || treePageOf(input) });
   }
 
   protected updated() {

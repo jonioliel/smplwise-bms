@@ -1,8 +1,8 @@
-# A11Y-EXTREME-2800 — The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen
+# A11Y-EXTREME-2800 — The card of a customer, the turnover and the meter pages with the data of real installations
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** frontend | **Hardware:** False
 
@@ -23,10 +23,12 @@
 ```
 
 ## Acceptance
-- **R-A11Y-EXTREME-2800-1 / AT-A11Y-EXTREME-2800-1:** No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch
+- **R-A11Y-EXTREME-2800-1 / AT-A11Y-EXTREME-2800-1:** Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is
 
 ## Deliverables
-- docs/design/evidence/A11Y-EXTREME-2800/
+- frontend/src/customer-card/*
+- frontend/src/meter-control/*
+- frontend/src/electricity/connect-wizard.ts
 - docs/changes/A11Y-EXTREME-2800.md
 
 ## Guardrails
