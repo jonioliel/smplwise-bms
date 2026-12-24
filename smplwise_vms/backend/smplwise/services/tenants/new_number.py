@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Sequence
+from functools import cached_property
 from typing import Any
 
 from ...rbac import INSTALLATION, Principal, authorize
@@ -23,14 +24,24 @@ def _bills(conn: sqlite3.Connection, card: dict[str, Any], kinds: Sequence[rb.Ki
 
 
 class Told:
-    """The bills of the days before a new number on some cards, read once. `cards`: the live ones of them that have a number."""
+    """The bills of the days before a new number on some cards, read once, and only when they are asked about: most cards have no new number.
+    `cards`: the live ones of them that have a number."""
 
-    def __init__(self, conn: sqlite3.Connection, card_ids: Sequence[str], kinds: Sequence[rb.Kind], known: gate_bills.Known | None = None,
-                 issued: Sequence[rb.Bill] | None = None) -> None:
-        """`known`, `issued`: what was read already of these cards and of all their customers."""
-        self._cards = gate_devices.live_cards(conn, card_ids)
-        self._known = known or gate_bills.Known(conn, list(self._cards.values()), every=True)
-        self._issued = rb.issued(conn, kinds, self._known.customers) if issued is None else issued
+    def __init__(self, conn: sqlite3.Connection, card_ids: Sequence[str], kinds: Sequence[rb.Kind], known: gate_bills.Known | None = None) -> None:
+        """`known`: what was read already of these cards and of all their customers."""
+        self._conn, self._ids, self._kinds, self._given = conn, card_ids, kinds, known
+
+    @cached_property
+    def _cards(self) -> dict[str, dict[str, Any]]:
+        return gate_devices.live_cards(self._conn, self._ids)
+
+    @cached_property
+    def _known(self) -> gate_bills.Known:
+        return self._given or gate_bills.Known(self._conn, list(self._cards.values()), every=True)
+
+    @cached_property
+    def _issued(self) -> Sequence[rb.Bill]:
+        return rb.issued(self._conn, self._kinds, self._known.customers)
 
     def bills(self, card_id: str) -> dict[str, Any]:
         card = self._cards.get(card_id)
