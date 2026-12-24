@@ -57,7 +57,8 @@ first bill (`bill_removed._put_back`).
 
 ## 5. Where this meets TURNOVER-HOUR-REST-2810
 
-Compared at `a09fd0454a`, by a trial merge; nothing was merged. Both rows add something to the same answer and the same window, and neither changes what the other one says. In a merge keep both:
+The merge of the two is ready: `pilot/TURNOVER-HOUR-REST-2810-WITH-MIDNIGHT` at `3acbbf272e` (this row at `c31d7cc426`, and section 5 of `TURNOVER-HOUR-REST-2810.md` goes file by file). After
+`c31d7cc426` this row only gave `bill_removed._sealed` its name back, and added a test and documents. Both rows add something to the same answer and the same window, and neither changes what the other one says. In a merge keep both:
 
 | Place | This row | TURNOVER-HOUR-REST-2810 |
 |---|---|---|
