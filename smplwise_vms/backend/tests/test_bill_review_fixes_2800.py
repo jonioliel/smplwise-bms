@@ -93,7 +93,7 @@ def test_a_false_jump_is_taken_off_a_correction_of_a_deleted_account(w):  # noqa
 def test_the_months_of_a_bill_of_two_months_come_to_the_bill(w):  # noqa: F811
     _meter(w, jump=(T0, T1, 400_900), end=utc(2026, 10, 31, 22), total=1_050_000)
     w.clock.at = utc(2026, 11, 2, 9)
-    a = _account(w, period_months=2)
+    a = _account(w)
     months = ("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31")
     d = _off(w, _draft(w, a["id"], {"from": "2026-09-01", "to": "2026-10-31"}))
     before = _counted(w, a["id"], *months)
@@ -206,7 +206,7 @@ def test_the_empty_days_of_a_turnover_are_without_it(turned):  # noqa: F811
     empty = lambda: turned.preview(ends_on="2026-08-31")["accounts"][0]["empty"]  # noqa: E731
     assert empty()["quantity"] == "536.00"
     fix = turned.ask("POST", f"{API}/bills/{turned.august['id']}/correct", {"client_request_id": rid()}, expect=201)
-    turned.issue(_off(turned, fix, "400.00"))
+    turned.issue(_off(turned, fix, "400.00", meter="m5"))
     assert (empty()["quantity"], empty()["period"]["days"]) == ("336.00", 14)
 
 
