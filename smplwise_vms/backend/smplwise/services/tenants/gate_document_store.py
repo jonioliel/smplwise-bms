@@ -22,7 +22,7 @@ from . import activity, audience, gate_card_units, gate_number_watch
 from . import settings_doc as sd
 
 FOLDER = "tenants/documents"
-LIST_MAX = 200
+LIST_MAX = 200  # for a building, of the documents the resident sees
 _FILE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 _CURRENT = ("SELECT d.*, v.what_changed, v.published_at, v.file_id, f.pages, f.state AS file_state, b.name AS building_name "
@@ -86,13 +86,17 @@ def visible(conn: sqlite3.Connection, cards: list[dict[str, Any]], hidden: Mappi
         if not enabled(conn, building, doc):
             continue
         one = " AND d.id = ?" if document_id is not None else ""
-        rows = conn.execute(f"{_CURRENT} AND d.building_id = ? AND d.state = 'published'{one} ORDER BY v.published_at DESC, d.rowid DESC LIMIT {LIST_MAX}",
+        rows = conn.execute(f"{_CURRENT} AND d.building_id = ? AND d.state = 'published'{one} ORDER BY v.published_at DESC, d.rowid DESC",
                             (building, *([document_id] if document_id is not None else []))).fetchall()
+        reached: dict[str, dict[str, str]] = {}  # an audience is asked once: most documents of a building have the same one
+        n = 0
         for r in rows:
-            rule = rule_of(r["audience_json"])
-            found = audience.resolve(conn, building, rule, only=sorted({c for c, _u in places})) if rule else []
-            mine = {c["id"]: c["unit_id"] for c in found if (c["id"], c["unit_id"]) in places}
-            if mine:
+            if r["audience_json"] not in reached:
+                rule = rule_of(r["audience_json"])
+                reached[r["audience_json"]] = {c["id"]: c["unit_id"] for c in audience.resolve(conn, building, rule, only=places)} if rule else {}
+            mine = reached[r["audience_json"]]
+            if mine and n < LIST_MAX:
+                n += 1
                 d = {**dict(r), "places": mine}
                 d["done"] = _done(conn, d, hidden)
                 out.append(d)

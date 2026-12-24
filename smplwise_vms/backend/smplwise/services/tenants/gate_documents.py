@@ -71,6 +71,8 @@ def r_page(request: Request, document_id: str, version: str, page: str) -> Respo
     n, p = store.number(version), store.number(page)
     if n != int(d["version"]) or p is None or p > int(d["pages"]):
         raise gate_app.GateAnswer(404, "not_found")
+    if d["file_state"] == "failed":
+        raise gate_app.GateAnswer(409, "document_unreadable")
     path = store.page_file(fam.data_dir, d["file_id"], p) if d["file_state"] == "ready" else None
     if path is None:
         raise gate_app.GateAnswer(409, "document_preparing")

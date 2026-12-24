@@ -38,11 +38,13 @@ No new permission: a document is judged like a message to the same building.
 |---|---|
 | may send messages to the building (`tenants.messages.send` there; the committee only while `committee.messages` is on) | everything below, on that building |
 | `tenants.receipts` on the building | read the list, a document and its counts |
-| a committee member who does not manage the building | publish; change, hide, delete and remind only for documents the committee published (else 403 `tenants_document_not_yours`; `may_change: false` in the answers) |
+| a committee member who does not manage the building | see: published documents for the whole building (`all` without floors, units and roles) or for the committee, their current version only, and everything the committee published; any other document is the 404, and is not in the list, its `total` or its `kinds`. Publish; change, hide, delete and remind only for documents the committee published (else 403 `tenants_document_not_yours`; `may_change: false` in the answers); never delete a single version |
 | anybody else, and any other building | 404 |
 
 Who has read follows `messages.receipts`, exactly as in messages. `receipts` in the answers: `names` (people by name), `counts`, `small` (an
 audience under three people, numbers hidden: `opened`, `read` and `done` are null), `none` (null too). The names need `names`; a reminder needs `names` or `counts`.
+After the audience of a document was edited, a reader of `counts` gets `small` until a version asks everybody again: two counts around a change of one
+apartment would tell whether it read. A reader of names is not affected.
 
 ## Settings (`tenants.settings`)
 
@@ -59,10 +61,10 @@ audience under three people, numbers hidden: `opened`, `read` and `done` are nul
 ## Tables (migration 0275)
 
 * `tenant_documents`: `id, building_id, title, kind (rules | minutes | guide), audience_json, ask_read, state (published | hidden | deleted), version`
-  (the current number), `read_from` (the earliest version whose confirmation still counts), `reminders, reminded_at` (since `read_from`),
+  (the current number), `audience_changed`, `read_from` (the earliest version whose confirmation still counts), `reminders, reminded_at` (since `read_from`),
   `send_key` (one-time), `author_id, author_kind (management | committee), created_at, updated_at, deleted_at, deleted_by, revision`.
-* `tenant_document_versions`: `id, document_id, n, file_id, what_changed, ask_again, send_key, published_by, published_at`; unique `(document_id, n)`.
-* `tenant_document_files`: `id, building_id, name` (shown only, never a path), `kind (pdf | image), path, bytes, sha256, pages, state (ready | waiting | failed),
+* `tenant_document_versions`: `id, document_id, n, file_id, what_changed, ask_again, send_key, published_by, published_at, deleted_at, deleted_by`; unique `(document_id, n)`.
+* `tenant_document_files`: `id, building_id, name` (shown only, never a path), `kind (pdf | image), path, bytes, sha256, pages, pages_bytes, tries, state (ready | waiting | failed),
   uploaded_by, created_at`. No version refers to it yet = pending: its uploader only, 24 hours.
 * `tenant_document_reads`: `document_id, version, card_id, unit_id, building_id, opened_at, read_at`; unique `(document_id, version, card_id)`.
 * Files: `<data>/tenants/documents/<file id>/source.pdf|.jpg` and `p-001.jpg`...
@@ -70,7 +72,9 @@ audience under three people, numbers hidden: `opened`, `read` and `done` are nul
 Backup: the tables and the original files travel; the page pictures do not. After a restore a file is `waiting` until the server has checked the
 original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. A pending file travels too and still expires
 a day after its upload.
-An erased resident's rows of `tenant_document_reads` are deleted; the resident's own copy of data has a section `documents`.
+Pages that fail for a passing reason (out of time or memory) are tried in five rounds; a file that cannot be shown
+is `failed`, and asking for it gives 409 `document_unreadable`.
+The rows of `tenant_document_reads` of a resident go when his card is purged or erased; the resident's own copy of data has a section `documents`.
 
 ## The management
 
@@ -95,7 +99,8 @@ building the caller may publish in is chosen, else the first it may read. `floor
 
 The type is what the content says, never the name or the header. Refusals: 413 `too_large`, 415 `unsupported_format`, 422 `pdf_invalid`,
 `pdf_refused` (active content, attachments or encryption), `too_many_pages` (`details.max`), `image_invalid`, `render_failed`;
-409 `document_storage_full`; 503 `renderer_unavailable`; 429 `busy` when another file is being read.
+`pages_too_large` (the pictures of all pages over 120 MiB);
+409 `document_storage_full` (originals and pages over 5 GiB together, or under 1 GiB free on the disk); 503 `renderer_unavailable`; 429 `busy` when another file is being read.
 A person has at most 10 pending files: an eleventh takes the place of the oldest.
 
 ### `POST /tenants/documents/preview`
@@ -138,7 +143,7 @@ today's audience are counted, so `done` never passes `people`.
 
 ### `GET /tenants/documents/{id}`
 
-`{"document": {...as above}, "versions": [{"n": 3, "published_at": "...", "what_changed": "Guest parking added", "ask_again": true, "pages": 12, "file_name": "house-rules.pdf", "bytes": 240112, "state": "ready"}], "may_remind": true, "reminders_left": 2}`
+`{"document": {...as above}, "versions": [{"n": 3, "published_at": "...", "what_changed": "Guest parking added", "ask_again": true, "pages": 12, "file_name": "house-rules.pdf", "bytes": 240112, "state": "ready", "deleted_at": null, "purge_at": null}], "may_remind": true, "reminders_left": 2}`
 
 ### `GET /tenants/documents/{id}/missing?offset=&limit=`
 
@@ -156,6 +161,11 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 | `POST /tenants/documents/{id}/hide`, `/show` | `{revision}` | takes it from the residents, brings it back; confirmations stay |
 | `DELETE /tenants/documents/{id}?revision=` | - | deleted; can be brought back for `documents.deleted_days` |
 | `POST /tenants/documents/{id}/restore` | `{revision}` | brings a deleted one back, **hidden** |
+| `DELETE /tenants/documents/{id}/versions/{n}?revision=&confirm={n}` | - | deletes one **earlier** version (the management alone). The screen asks twice, and `confirm` repeats the number: missing or different is 422. The current version: 409 `tenants_document_current_version` |
+| `POST /tenants/documents/{id}/versions/{n}/restore` | `{revision}` | brings that version back |
+
+A deleted version stays in `versions` with `deleted_at` and `purge_at`, its pages and file give 404, and after `documents.deleted_days` it is gone with
+its file. Its number is not used again, and confirmations given to it still count.
 
 All, the DELETE too, answer 200 with the body of `GET /tenants/documents/{id}`. The state of a file is in `versions[].state` only. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
 `tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
@@ -163,10 +173,10 @@ only the first reminder may use it, as in messages.
 
 ### Files
 
-* `GET /tenants/documents/{id}/versions/{n}/pages/{p}` - `image/jpeg`, for "open" in the screen. 409 `document_preparing` after a restore.
+* `GET /tenants/documents/{id}/versions/{n}/pages/{p}` - `image/jpeg`, for "open" in the screen. 409 `document_preparing` after a restore, 409 `document_unreadable` when the file cannot be shown.
 * `GET /tenants/documents/{id}/versions/{n}/file` - the original, always as a download (`attachment`, `nosniff`, `Content-Security-Policy: sandbox`, `no-store`).
 
-Any version, for whoever may read the document in the management.
+Any version the caller sees in `versions` that is not deleted.
 
 ## The residents' app (gate)
 
@@ -190,7 +200,7 @@ The feature word in `/api/me` is `documents`. Session as in messages. No query s
 
 ### `GET /api/documents/{id}/versions/{n}/pages/{p}`
 
-`image/jpeg`, the longer side at most 1800 px, `p` from 1. Only the current version. 409 `document_preparing` after a restore: try again later. Ask for one page at a time.
+`image/jpeg`, the longer side at most 1800 px, `p` from 1. Only the current version. 409 `document_preparing` after a restore: try again later; 409 `document_unreadable`: the file cannot be shown, do not ask again. Ask for one page at a time.
 
 ### `POST /api/documents/{id}/read`
 
@@ -205,5 +215,5 @@ phone, and a confirmation given now replaces it (the rule of messages).
 
 * Resident activity (ids only, never a title): `document.opened` (first time for a version), `document.read` - `{"doc", "version"}`.
 * Audit: `tenants.document.published`, `.version_published`, `.changed` (field names), `.reminded`, `.hidden`, `.shown`, `.deleted`, `.restored`,
-  `.purged`, `.file_uploaded`, `.file_refused` (the code), `.downloaded` - ids, counts and closed words, never the title or the file name.
+  `.purged`, `.version_deleted`, `.version_restored`, `.version_purged`, `.file_uploaded`, `.file_refused` (the code), `.downloaded` - ids, counts and closed words, never the title or the file name.
 * The message of a publication and of a reminder is an ordinary message of the messages module, in its list, its log and its limits.

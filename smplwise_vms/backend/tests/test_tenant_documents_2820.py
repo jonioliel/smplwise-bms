@@ -52,6 +52,9 @@ def picture(fmt: str = "PNG", size: tuple[int, int] = (300, 200)) -> bytes:
 @pytest.fixture()
 def g(settings, monkeypatch):
     """Dana (tenant, A-5), Eli (tenant, A-9) and Noam (owner without a phone, A-5) in building A; Bina in building B."""
+    from smplwise.services.tenants import document_files as df
+
+    monkeypatch.setattr(df, "free_bytes", lambda _folder: df.FREE_MIN, raising=False)  # the test machine's own disk is not judged
     world = build_gate(settings, monkeypatch)
     world.card("a5", "נועם לוי", None, role="owner")
     return world
@@ -601,7 +604,7 @@ def test_a_file_that_came_back_with_active_content_is_never_shown(g):
         conn.execute("UPDATE tenant_document_files SET state = 'waiting'")
     df.prepare_waiting(g.db, g.settings.data_dir)
     assert g.rows("SELECT state FROM tenant_document_files") == [{"state": "failed"}]
-    assert g.c.get(f"{DOCS}/{doc['document']['id']}/versions/1/file").status_code == 409
+    assert g.c.get(f"{DOCS}/{doc['document']['id']}/versions/1/file").json()["code"] == "document_unreadable"
 
 
 def test_an_erased_resident_leaves_no_confirmation_and_the_copy_has_them(g):
@@ -619,3 +622,223 @@ def test_an_erased_resident_leaves_no_confirmation_and_the_copy_has_them(g):
         privacy.erase_card(conn, g.settings.data_dir, card, activity.SYSTEM)
     assert g.rows("SELECT * FROM tenant_document_reads") == []
     assert len(g.rows("SELECT * FROM tenant_documents")) == 1
+
+
+# ---------------------------------------------------------------- the security review of 24.12.2026
+
+def test_changing_the_audience_does_not_tell_who_read_to_whoever_sees_counts_only(g):
+    """Taking one apartment out of the audience and looking at the count again would tell whether that apartment read."""
+    dana = phone(g, PHONE_A)
+    g.put_settings({"messages.receipts": "counts_all"})
+    g.card("a9", "גיל כץ", None)
+    doc = publish(g, audience={"rule": "all", "units": [g.ids["a5"], g.ids["a9"]]})
+    confirm(g, dana, doc, 1)
+    assert (one(g, doc)["document"]["receipts"], one(g, doc)["document"]["read"]) == ("counts", 1)
+    r = g.c.patch(f"{DOCS}/{doc['document']['id']}", json={"revision": doc["document"]["revision"], "audience": {"rule": "all"}})
+    d = r.json()["document"]
+    assert (d["people"] >= 3, d["receipts"], d["opened"], d["read"], d["done"], r.json()["may_remind"]) == (True, "small", None, None, None, False)
+    assert g.c.get(f"{DOCS}/{d['id']}/missing").json()["total"] is None
+    p = g.c.post(f"{DOCS}/{d['id']}/remind/preview")
+    assert (p.status_code, p.json()["code"]) == (409, "tenants_receipts_small")
+    assert new_version(g, r.json(), again=False)["document"]["receipts"] == "small"
+    again = new_version(g, one(g, doc), again=True)["document"]
+    assert (again["receipts"], again["read"]) == ("counts", 0), "everybody is asked again: nothing of before is counted"
+    g.put_settings({"messages.receipts": "names_management"})
+    assert one(g, doc)["document"]["receipts"] == "names"
+
+
+def test_the_page_pictures_count_in_the_room_and_a_full_disk_stops_an_upload(g, monkeypatch):
+    from smplwise.services.tenants import document_files as df
+
+    f = upload(g, pdf(2))
+    folder = g.settings.data_dir / "tenants" / "documents" / f["id"]
+    drawn = sum(p.stat().st_size for p in folder.glob("p-*.jpg"))
+    assert g.rows("SELECT pages_bytes FROM tenant_document_files")[0]["pages_bytes"] == drawn > 0
+    monkeypatch.setattr(df, "STORAGE_MAX", f["bytes"] + drawn)
+    assert upload(g, expect=409)["code"] == "document_storage_full"
+    monkeypatch.undo()
+
+
+def test_a_disk_without_room_and_pages_that_are_too_heavy_are_refused(g, monkeypatch):
+    from smplwise.services.tenants import document_files as df
+
+    with monkeypatch.context() as m:
+        m.setattr(df, "PAGES_BYTES_MAX", 1000)
+        assert upload(g, expect=422)["code"] == "pages_too_large"
+    with monkeypatch.context() as m:
+        m.setattr(df, "free_bytes", lambda _folder: df.FREE_MIN - 1)
+        assert upload(g, expect=409)["code"] == "document_storage_full"
+    root = g.settings.data_dir / "tenants" / "documents"
+    assert g.rows("SELECT id FROM tenant_document_files") == [] and (not root.exists() or list(root.iterdir()) == [])
+
+
+def _wait_all(g):
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_document_files SET state = 'waiting'")
+
+
+def test_a_passing_failure_after_a_restore_is_tried_again_and_a_lasting_one_says_so(g, monkeypatch):
+    from smplwise.services.docread import pdftext
+    from smplwise.services.tenants import document_files as df
+
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    did = doc["document"]["id"]
+    _wait_all(g)
+    with monkeypatch.context() as m:
+        m.setattr(pdftext, "run_limited", lambda *a, **k: pdftext.ChildResult("timeout"))
+        assert df.prepare_waiting(g.db, g.settings.data_dir) == 0
+    assert g.rows("SELECT state FROM tenant_document_files") == [{"state": "waiting"}]
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 1
+    _wait_all(g)
+    with monkeypatch.context() as m:
+        m.setattr(pdftext, "run_limited", lambda *a, **k: pdftext.ChildResult("timeout"))
+        for _ in range(df.TRIES_MAX):
+            df.prepare_waiting(g.db, g.settings.data_dir)
+    assert g.rows("SELECT state FROM tenant_document_files") == [{"state": "failed"}]
+    for r in (g.c.get(f"{DOCS}/{did}/versions/1/file"), g.c.get(f"{DOCS}/{did}/versions/1/pages/1"), g.get(dana, f"/api/documents/{did}/versions/1/pages/1")):
+        assert (r.status_code, r.json()["code"]) == (409, "document_unreadable")
+
+
+def test_one_file_that_breaks_the_preparation_does_not_hold_the_others(g, monkeypatch):
+    from smplwise.services.tenants import document_files as df
+
+    first, second = publish(g, title="א"), publish(g, title="ב")
+    _wait_all(g)
+    real, bad = df._make, g.rows("SELECT file_id FROM tenant_document_versions WHERE document_id = ?", first["document"]["id"])[0]["file_id"]
+
+    def make(folder, *a, **k):
+        if folder.name == bad:
+            raise ValueError("unexpected")
+        return real(folder, *a, **k)
+
+    monkeypatch.setattr(df, "_make", make)
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 1
+    assert one(g, second)["versions"][0]["state"] == "ready" and one(g, first)["versions"][0]["state"] == "waiting"
+
+
+def test_what_a_former_resident_read_goes_with_the_purge(g):
+    from smplwise.services.tenants import activity, privacy
+
+    dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
+    doc = publish(g)
+    confirm(g, dana, doc, 1)
+    confirm(g, eli, doc, 1)
+    with g.db.connection() as conn:
+        privacy.remove_card_anyway(conn, g.cards[DANA]["id"], activity.SYSTEM)
+        assert len(conn.execute("SELECT 1 FROM tenant_document_reads").fetchall()) == 2
+        assert privacy.purge_card(conn, g.cards[DANA]["id"], why="left") == 1
+    assert g.rows("SELECT card_id FROM tenant_document_reads") == [{"card_id": g.cards[ELI]["id"]}]
+
+
+def test_an_extra_unit_of_later_does_not_hide_the_document_of_an_extra_unit_of_today(g):
+    dana = phone(g, PHONE_A)
+    floor = g.rows("SELECT floor_id FROM tenant_units WHERE id = ?", g.ids["a5"])[0]["floor_id"]
+    with g.db.connection() as conn:
+        for n, (uid, first) in enumerate((("u-later-000000001", "2099-01-01"), ("u-today-000000001", None))):
+            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, sort_order, created_at, updated_at) VALUES (?, ?, ?, 'apartment', ?, "
+                         "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')", (uid, floor, f"9{n}", 90 + n))
+            conn.execute("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')",
+                         (f"l-{uid}", g.cards[DANA]["id"], uid, first))
+    publish(g, audience={"rule": "all", "units": ["u-later-000000001", "u-today-000000001"]})
+    assert len(mine(g, dana)) == 1
+    publish(g, title="רק לדירה שעוד לא", audience={"rule": "all", "units": ["u-later-000000001"]})
+    assert len(mine(g, dana)) == 1
+
+
+def test_a_long_list_of_others_documents_does_not_push_out_the_residents_own(g, monkeypatch):
+    from smplwise.services.tenants import gate_document_store as store
+
+    dana = phone(g, PHONE_A)
+    publish(g, title="לדירה 5", audience={"rule": "all", "units": [g.ids["a5"]]})
+    publish(g, title="לדירה 9", audience={"rule": "all", "units": [g.ids["a9"]]})
+    publish(g, title="עוד לדירה 9", audience={"rule": "all", "units": [g.ids["a9"]]})
+    monkeypatch.setattr(store, "LIST_MAX", 1)
+    assert [d["title"] for d in mine(g, dana)] == ["לדירה 5"]
+
+
+# ---------------------------------------------------------------- what the committee sees, and deleting one version
+
+def test_the_committee_sees_only_what_is_for_the_whole_building_or_for_the_committee(g):
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    house = publish(g, title="לכולם")
+    team = publish(g, title="לוועד", audience={"rule": "committee"})
+    flat = publish(g, title="לדירה אחת", audience={"rule": "all", "units": [g.ids["a9"]]})
+    owners = publish(g, title="לבעלים", audience={"rule": "owners"})
+    hidden = act(g, publish(g, title="מוסתר"), "hide")
+    own = publish(g, title="של הוועד", audience={"rule": "all", "units": [g.ids["a5"]]}, headers=h)
+    r = g.c.get(DOCS, headers=h).json()
+    assert {d["title"] for d in r["documents"]} == {"לכולם", "לוועד", "של הוועד"} and r["total"] == 3 and r["kinds"]["rules"] == 3
+    for doc in (house, team, own):
+        one(g, doc, headers=h)
+    for doc in (flat, owners, hidden):
+        did = doc["document"]["id"]
+        for path in ("", "/missing", "/versions/1/pages/1", "/versions/1/file"):
+            r = g.c.get(f"{DOCS}/{did}{path}", headers=h)
+            assert (r.status_code, r.json()["code"]) == (404, "not_found"), path
+        act(g, doc, "hide", 404, headers=h)
+    house = new_version(g, house, again=False)
+    seen = one(g, house, headers=h)
+    assert [v["n"] for v in seen["versions"]] == [2]
+    assert g.c.get(f"{DOCS}/{house['document']['id']}/versions/1/file", headers=h).status_code == 404
+    assert g.c.get(f"{DOCS}/{house['document']['id']}/versions/2/file", headers=h).status_code == 200
+    own = new_version(g, own, again=False, headers=h)
+    assert [v["n"] for v in one(g, own, headers=h)["versions"]] == [2, 1], "their own earlier versions are theirs"
+    g.c.delete(f"{DOCS}/{house['document']['id']}", params={"revision": house["document"]["revision"]})
+    assert g.c.get(DOCS, params={"state": "deleted"}, headers=h).json()["documents"] == []
+    assert len(g.c.get(DOCS).json()["documents"]) == 5, "the management sees everything"
+
+
+def test_the_management_deletes_one_earlier_version_and_may_bring_it_back(g):
+    from smplwise.services.tenants import document_files as df
+
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    did = doc["document"]["id"]
+    confirm(g, dana, doc, 1)
+    doc = new_version(g, doc, again=False)
+    url = f"{DOCS}/{did}/versions"
+
+    def ask(n, confirm=None, headers=None):
+        q = {"revision": doc["document"]["revision"], **({"confirm": confirm} if confirm is not None else {})}
+        return g.c.delete(f"{url}/{n}", params=q, headers=headers or {})
+
+    assert ask(1).status_code == 422 and ask(1, confirm=2).status_code == 422, "the number is said twice"
+    r = ask(2, confirm=2)
+    assert (r.status_code, r.json()["code"]) == (409, "tenants_document_current_version"), "what the residents see now is replaced, not deleted"
+    assert ask(7, confirm=7).status_code == 404
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    assert ask(1, confirm=1, headers=h).status_code in (403, 404)
+    r = ask(1, confirm=1)
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    v = doc["versions"][1]
+    assert v["n"] == 1 and v["deleted_at"] and v["purge_at"] and doc["versions"][0]["deleted_at"] is None
+    assert g.c.get(f"{url}/1/file").status_code == 404 and g.c.get(f"{url}/1/pages/1").status_code == 404
+    assert mine(g, dana)[0]["state"] == "read", "the confirmation is of the document, not of the file"
+    rev = {"revision": doc["document"]["revision"]}
+    assert g.c.post(f"{url}/2/restore", json=rev).status_code == 404
+    r = g.c.post(f"{url}/1/restore", json=rev)
+    assert r.status_code == 200 and r.json()["versions"][1]["deleted_at"] is None, r.text
+    assert g.c.get(f"{url}/1/file").status_code == 200
+    doc = r.json()
+    ask(1, confirm=1)
+    now = dt.datetime.now(dt.timezone.utc)
+    with g.db.connection() as conn:
+        df.clean(conn, g.settings.data_dir, now + dt.timedelta(days=29))
+    assert len(g.rows("SELECT id FROM tenant_document_files")) == 2
+    with g.db.connection() as conn:
+        df.clean(conn, g.settings.data_dir, now + dt.timedelta(days=31))
+    assert len(g.rows("SELECT id FROM tenant_document_files")) == 1
+    assert len(list((g.settings.data_dir / "tenants" / "documents").iterdir())) == 1
+    assert [v["n"] for v in one(g, doc)["versions"]] == [2] and mine(g, dana)[0]["state"] == "read"
+    words = [r["action"] for r in g.rows("SELECT action FROM audit_log WHERE action LIKE 'tenants.document.version%'")]
+    assert words.count("tenants.document.version_deleted") == 2 and "tenants.document.version_restored" in words and "tenants.document.version_purged" in words
+    assert new_version(g, one(g, doc), again=False)["document"]["version"] == 3, "a number is never given twice"
+
+
+def test_the_committee_deletes_no_version_not_even_its_own(g):
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    own = new_version(g, publish(g, headers=h), again=False, headers=h)
+    r = g.c.delete(f"{DOCS}/{own['document']['id']}/versions/1", params={"revision": own["document"]["revision"], "confirm": 1}, headers=h)
+    assert (r.status_code, r.json()["code"]) == (403, "tenants_document_not_yours")

@@ -944,6 +944,7 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     _forget_number(conn, c["phone_key"])
     conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))  # with the note of "I paid" (ANSWERS-B Q14)
     conn.execute("DELETE FROM tenant_join_codes WHERE card_id = ?", (card_id,))  # RELEASE-2690-TRAIN: row ANSWERS-A's join codes
+    conn.execute("DELETE FROM tenant_document_reads WHERE card_id = ?", (card_id,))  # TENANT-DOCUMENTS-2820: what he opened and confirmed
     card_units.delete_for_card(conn, card_id)  # TENANTS-MULTI-UNIT: the links to its extra units go with the person
     retention.forget_card_values(conn, card_id)
     withdraw_requests(conn, card_id, why="card_purged", keep=keep_request, kinds=("copy",) if why == "left" else pd.KINDS)
@@ -980,7 +981,7 @@ def erase_card(conn: sqlite3.Connection, data_dir: Path, card_id: str, actor: ac
         out["inquiries"] += 1
     out["deliveries"] = int(conn.execute("DELETE FROM tenant_message_recipients WHERE card_id = ?", (card_id,)).rowcount or 0)
     out["link_sends"] = int(conn.execute("DELETE FROM tenant_link_sends WHERE card_id = ?", (card_id,)).rowcount or 0)
-    conn.execute("DELETE FROM tenant_document_reads WHERE card_id = ?", (card_id,))  # TENANT-DOCUMENTS-2820
+    conn.execute("DELETE FROM tenant_document_reads WHERE card_id = ?", (card_id,))  # TENANT-DOCUMENTS-2820: also of a card purged earlier
     remove_card_anyway(conn, card_id, actor)
     purge_card(conn, card_id, why="erased", keep_request=request_id)
     _forget_watch(conn, card_id, unless_open=False)  # also on a card purged earlier (an erasure of what is left)
