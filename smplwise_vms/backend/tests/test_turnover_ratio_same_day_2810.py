@@ -101,12 +101,12 @@ def test_a_reading_that_was_typed_at_the_turnover_of_a_silent_meter(env, face, b
     sealed = issue(w, last_bill(w, w.old))
     assert sealed["kwh"] == billed
     assert correct(w)["preview"]["starts_at"] == _z(at)
+    assert w.bill(w.new, DAY, SEP30)["meters"][0]["start"]["face_kwh"] == f"{face:.3f}"  # before the old readings are removed: the amounts stay, the readings do not
     came = Decimal(20) * (Decimal("369.95") - Decimal(str(face)))  # 0.2 and 369.75 hours on the new meter by the end of the month
     for now in (local(2026, 10, 2), YEARS_LATER):
         if now is YEARS_LATER:
             energy_sampler.retention(w.db, w.settings, ts(now))
         assert w.month(w.new, DAY, SEP30, now)["kwh"] == f"{came:.2f}"
-    assert w.bill(w.new, DAY, SEP30)["meters"][0]["start"]["face_kwh"] == f"{face:.3f}"
     assert ok(w.c.get(f"{E}/bills/{sealed['id']}")) == sealed
 
 
