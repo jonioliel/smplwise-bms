@@ -223,7 +223,7 @@ def records(viewer: Viewer, task_id: str, limit: int = 50) -> dict[str, Any]:
 
 
 def record_out(r: Any) -> dict[str, Any]:
-    return {"id": r["id"], "task_id": r["task_id"], "kind": r["kind"], "status": r["status"], "started_by_name": r["started_by_name"],
+    return {"id": r["id"], "task_id": r["task_id"], "kind": r["kind"], "status": r["status"], "started_by_name": r["started_by_name"], "finished_by_name": r["finished_by_name"],
             "started_at": r["started_at"], "finished_at": r["finished_at"], "performed_on": r["performed_on"], "due_before": r["due_before"],
             "due_after": r["due_after"], "valid_until": r["valid_until"], "note": r["note"], "result": r["result"],
             "checklist": json.loads(r["checklist_json"] or "[]"), "answers": json.loads(r["answers_json"] or "{}"),
@@ -531,7 +531,7 @@ def complete(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | None
                   model.iso(valid_until), note))
     _advance_task(conn, row, due_after, now)
     audit(conn, actor=viewer.principal, action="maintenance.task.complete", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,
-          details={"record_id": rec_id, "performed_on": done_on.isoformat(), "due_before": model.iso(due_before), "due_after": model.iso(due_after)})
+          details={"record_id": rec_id, "performed_on": done_on.isoformat(), "due_before": model.iso(due_before), "due_after": model.iso(due_after), **viewer.mark})
     return {"record": record_out(conn.execute("SELECT * FROM maint_records WHERE id = ?", (rec_id,)).fetchone()), "task": get_task(viewer, task_id)}
 
 
@@ -559,7 +559,7 @@ def _run(viewer: Viewer, run_id: str) -> tuple[sqlite3.Row, sqlite3.Row]:
 
 def _run_writer(viewer: Viewer, run: Any, task: Any, action: str) -> None:
     """The person who started the run (still holding maintenance.perform there), or a manager of the task."""
-    if run["started_by"] == viewer.uid and viewer.holds_on(PERFORM, task):
+    if viewer.writes(run, task):
         return
     viewer.require_on(MANAGE, task, action=action)
 
@@ -584,7 +584,7 @@ def start_run(viewer: Viewer, task_id: str, rid: str | None) -> dict[str, Any]:
                     VALUES (?, ?, 'run', 'open', ?, ?, ?, ?, ?)""",
                  (run_id, task_id, viewer.uid, _user_name(conn, viewer.uid), now, task["due_date"], task["checklist_json"]))
     audit(conn, actor=viewer.principal, action="maintenance.run.start", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,
-          details={"run_id": run_id})
+          details={"run_id": run_id, **viewer.mark})
     return run_out(viewer, run_id)
 
 
@@ -592,7 +592,7 @@ def run_out(viewer: Viewer, run_id: str) -> dict[str, Any]:
     run, task = _run(viewer, run_id)
     out = record_out(run)
     out["task"] = {"id": task["id"], "title": task["title"], "entity_id": task["entity_id"], "department_id": task["department_id"]}
-    out["can"] = {"write": run["status"] == "open" and (run["started_by"] == viewer.uid and viewer.holds_on(PERFORM, task) or viewer.holds_on(MANAGE, task)),
+    out["can"] = {"write": run["status"] == "open" and (viewer.writes(run, task) or viewer.holds_on(MANAGE, task)),
                   "open_request": tickets_can_create(viewer)}
     out["request_departments"] = _request_departments(viewer) if out["can"]["open_request"] and run["status"] == "open" else []
     return out
@@ -633,6 +633,9 @@ def save_answers(viewer: Viewer, run_id: str, body: dict[str, Any], rid: str | N
     except model.Invalid as exc:
         raise invalid(exc) from None
     conn.execute("UPDATE maint_records SET answers_json = ?, revision = revision + 1 WHERE id = ?", (json.dumps(answers, ensure_ascii=False), run_id))
+    if viewer.mark:
+        audit(conn, actor=viewer.principal, action="maintenance.run.answer", decision="allowed", resource_type="maint_task", resource_id=task["id"], request_id=rid,
+              details={"run_id": run_id, "items": sorted(raw), **viewer.mark})
     return run_out(viewer, run_id)
 
 
@@ -656,11 +659,12 @@ def finish_run(viewer: Viewer, run_id: str, body: dict[str, Any], rid: str | Non
     due_before = _date(task["due_date"])
     due_after = duty.next_due(conn, task, due_before, today)
     result = model.result_of(answers)
-    conn.execute("""UPDATE maint_records SET status = 'done', finished_at = ?, performed_on = ?, due_after = ?, note = ?, result = ?, revision = revision + 1
-                    WHERE id = ?""", (now, today.isoformat(), model.iso(due_after), note, result, run_id))
+    conn.execute("""UPDATE maint_records SET status = 'done', finished_at = ?, performed_on = ?, due_after = ?, note = ?, result = ?, finished_by = ?,
+                    finished_by_name = ?, revision = revision + 1 WHERE id = ?""",
+                 (now, today.isoformat(), model.iso(due_after), note, result, viewer.uid, _user_name(conn, viewer.uid), run_id))
     _advance_task(conn, task, due_after, now)
     audit(conn, actor=viewer.principal, action="maintenance.run.finish", decision="allowed", resource_type="maint_task", resource_id=task["id"], request_id=rid,
-          details={"run_id": run_id, "result": result, "due_after": model.iso(due_after)})
+          details={"run_id": run_id, "result": result, "due_after": model.iso(due_after), **viewer.mark})
     return run_out(viewer, run_id)
 
 

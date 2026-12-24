@@ -84,6 +84,7 @@ class Viewer:
         self._cache: dict[tuple[str, tuple[str, str]], bool] = {}
         self._anywhere: frozenset[str] | None = None
         self._duty: Any = None
+        self.mark: dict[str, Any] = {}  # SHIFT-MAINTENANCE-2820: what the audit log adds when the right came from a shift (services/shifts/tasks.py)
 
     @property
     def uid(self) -> str:
@@ -114,6 +115,10 @@ class Viewer:
     def holds_on(self, permission: str, row: Any) -> bool:
         return self.holds_where(permission, target_of(row))
 
+    def writes(self, run: Any, task: Any) -> bool:
+        """The person who started the run, still holding maintenance.perform there."""
+        return run["started_by"] == self.uid and self.holds_on(PERFORM, task)
+
     @property
     def anywhere(self) -> frozenset[str]:
         if self._anywhere is None:
@@ -134,9 +139,9 @@ class Viewer:
 
     def require_on(self, permission: str, row: Any, *, action: str | None = None) -> None:
         """`permission` on the task's target - an audited 403 (the caller already proved it may SEE the task)."""
-        target = target_of(row)
-        if self.holds_where(permission, target):
+        if self.holds_on(permission, row):
             return
+        target = target_of(row)
         from ...audit import audit
 
         audit(self.conn, actor=self.principal, action=action or permission, decision="denied", resource_type=target[0], resource_id=target[1], reason="no_binding",
@@ -150,7 +155,7 @@ def visible(viewer: Viewer, row: Any) -> bool:
         return False
     if not module_on(viewer.conn):
         return False
-    return viewer.holds_where(VIEW, target_of(row))
+    return viewer.holds_on(VIEW, row)
 
 
 DEFAULT_LEAD_KEY = "maintenance.lead_days."

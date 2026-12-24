@@ -9,7 +9,7 @@ import type {
 export const NOW = '2026-12-29T12:05:00Z';
 const ZONE = 'Asia/Jerusalem';
 /** SHIFT-MAINTENANCE-2820: a task as it was before it could have an hour or a team. */
-export const NO_HOUR = { time: null, overdue: false, team: null, unassigned: false, steps: [] as string[] };
+export const NO_HOUR = { time: null, overdue: false, team: null, unassigned: false, steps: [] as string[], by_shift: false };
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const err = (route: Route, status: number, code: string) => json(route, { code, user_message: code, retryable: false, correlation_id: 'mock', details: {} }, status);
 
@@ -40,6 +40,8 @@ export interface AreaOpts {
   marked?: boolean;
   /** the maintenance module is on: what it planned for the shift */
   planned?: boolean | PlannedTask[];
+  /** the shift ended for the reader after this many saved answers */
+  endsAfter?: number;
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 export interface AreaMock { calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
@@ -151,6 +153,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   await page.route('**/api/v1/reports/shift**', (r) => json(r, { v: 1, lang: 'he', quiet: false, truncated: false, text: 'סיכום', window: { from: '2026-12-29T05:00:00Z', to: NOW, minutes: 425, ends_now: true, zone: ZONE, start_label: '29.12 07:00', end_label: '29.12 14:05', duration_text: '7 שעות' },
     sections: [section('alarms', 'אזעקות', { raised: 3, active: 1, safety: 0, safety_active: 0 }, 3), section('doors', 'דלתות', { emergency: 0, relock_unconfirmed: 0, window_not_started: 0, left_open: 2, rings: 4 }, 2), section('devices', 'התקנים', { dropped: 1, unavailable_now: 1 }, 1), section('elevators', 'מעליות', { affected: 0, down_minutes: 0, fire_service: 0, down_now: 0 }, 0)] }));
 
+  const answers: Record<string, unknown> = {};
   await page.route('**/api/v1/shift/**', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -179,6 +182,17 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       const id = u.searchParams.get('team_id');
       const list = people().filter((x) => !id || x.teams.includes(id));
       return json(route, { total: list.length, whatsapp_connected: list.filter((x) => x.whatsapp === 'connected').length, teams: teams.map((t) => ({ id: t.id, name: t.name })), people: list });
+    }
+    const work = /^(tasks|runs)\/([^/]+)\/(run|done|answers|finish)$/.exec(p);
+    if (work && Array.isArray(o.planned)) {
+      const t = o.planned.find((x) => x.id === work[2]?.replace(/^run-/, ''));
+      const saved = st.calls.filter((c) => c.path.endsWith('/answers')).length;
+      if (!t?.by_shift || (o.endsAfter !== undefined && saved > o.endsAfter)) return err(route, 404, 'not_found');
+      if (work[3] === 'answers') Object.assign(answers, Object.fromEntries(Object.entries(body.answers as Record<string, { ok?: boolean; value?: number; note?: string }>).map(([k, a]) => [k, { ok: a.ok ?? true, value: a.value ?? null, note: a.note ?? '', at: NOW }])));
+      if (work[3] === 'done' || work[3] === 'finish') Object.assign(t, { state: 'done', can_do: false, by_shift: false, at: NOW, by_name: name('u-shay') });
+      if (work[3] === 'done') return json(route, { ok: true });
+      return json(route, { id: `run-${t.id}`, task_id: t.id, title: t.title, status: work[3] === 'finish' ? 'done' : 'open', started_by_name: name('u-shay'), started_at: NOW, revision: saved,
+        checklist: t.steps.map((label, i) => ({ key: `k${i}`, label, kind: i === 1 ? 'number' : 'check', required: true, min: i === 1 ? 2 : null, max: i === 1 ? 6 : null })), answers });
     }
     const one = /^people\/([^/]+)(?:\/(\w+))?$/.exec(p);
     if (one) {

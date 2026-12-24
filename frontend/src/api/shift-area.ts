@@ -30,10 +30,11 @@ export interface ShiftEvent {
 export interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
 export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null; backup: Person | null }
 /** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done. `time`: the hour it is planned for, null = by the day.
- * `team`: whoever of it is on shift is responsible, `unassigned`: nobody is. `link` null: seen as a person of the team, with the checklist in `steps`, and not through the maintenance. */
+ * `team`: whoever of it is on shift is responsible, `unassigned`: nobody is. `link` null: seen as a person of the team, with the checklist in `steps`, and not through the maintenance.
+ * `by_shift`: the reader does it here, through /shift/tasks, because of being on that shift now. */
 export interface PlannedTask {
   id: string; kind: 'round' | 'preventive'; title: string; place_name: string | null; due_day: string | null; points: number; state: 'planned' | 'started' | 'done';
-  by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null } | null; unassigned: boolean; steps: string[];
+  by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null } | null; unassigned: boolean; steps: string[]; by_shift: boolean;
 }
 export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] }; planned?: { available: boolean; can_add: boolean; more: number; items: PlannedTask[] } }
 
@@ -153,4 +154,17 @@ export const shiftArea = {
 };
 
 /** The end of a shift: the body of the handover, and the events that are closed with it. */
+/** SHIFT-MAINTENANCE-2820: a round of the team while a person of the shift does it. */
+export interface ShiftTaskRun {
+  id: string; task_id: string; title: string; status: 'open' | 'done' | 'cancelled'; started_by_name: string; started_at: string; revision: number;
+  checklist: { key: string; label: string; kind: 'check' | 'number' | 'text'; required: boolean; min: number | null; max: number | null }[];
+  answers: Record<string, { ok: boolean | null; value: number | string | null; note: string; at: string | null }>;
+}
+export const shiftTasks = {
+  /** start the round, or go on with the one that is open */
+  run: (task: string) => post<ShiftTaskRun>(`shift/tasks/${encodeURIComponent(task)}/run`, {}),
+  done: (task: string) => post<{ ok: boolean }>(`shift/tasks/${encodeURIComponent(task)}/done`, {}),
+  answers: (run: string, revision: number, answers: Record<string, unknown>) => put<ShiftTaskRun>(`shift/runs/${encodeURIComponent(run)}/answers`, { answers, revision }),
+  finish: (run: string, note?: string) => post<ShiftTaskRun>(`shift/runs/${encodeURIComponent(run)}/finish`, note ? { note } : {}),
+};
 export const endShift = (body: { start: string; notes: string; items: string[]; closed: string[]; previous_id: string | null; closed_events: { id: string; revision: number }[] }) => post<ShiftHandoverDetail>('shift/end', body);

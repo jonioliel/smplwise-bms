@@ -281,7 +281,7 @@ def test_a_person_of_the_shift_without_the_maintenance_sees_only_this(w):
     assert p["available"] and not p["can_add"] and p["more"] == 0
     assert p["items"] == [{"id": mine["id"], "kind": "round", "title": "סיור חניון", "place_name": None, "due_day": "2026-12-29", "time": "14:30", "overdue": False,
                            "team": {"id": guards["id"], "name": "אבטחה"}, "unassigned": False, "points": 2, "steps": ["שער", "תאורה"], "state": "planned", "by_name": None,
-                           "at": None, "can_do": False, "link": None}]
+                           "at": None, "can_do": True, "by_shift": True, "link": None}]
     assert not {theirs["id"], personal["id"], plain["id"]} & set(ids(w, worker))
     # the maintenance itself stays closed
     for method, path in (("GET", "/maintenance/tasks"), ("GET", f"/maintenance/tasks/{mine['id']}"), ("GET", f"/maintenance/tasks/{mine['id']}/records"),

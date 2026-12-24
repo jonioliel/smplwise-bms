@@ -34,28 +34,46 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 - A reminder goes to the shift that runs, or to the team's manager when nobody is on it, and as before to the holders of `maintenance.manage`. The notification
   rules still ask for `maintenance.view`: a person of the shift without it gets no push and sees the task on the page of the shift.
 
-## Decision: what a person of the shift sees without a right to the maintenance
+## Decision: what a person of the shift sees and does without a right to the maintenance
 
-Being on shift grants reading, and only this:
+The owner decided on 2026-12-24 that a person of the shift without the maintenance's rights sees the tasks of the own team **and does them**. This
+widens rights, so the limits are part of the decision:
 
-1. only tasks given to a team whose running shift the person is on now, as an active user. Not the backup, not a member at home;
-2. only what is needed to do the work: the name, the kind, the place, the day and hour, the labels of the checklist, and whether it is late or began and by whom.
-   Never the notes, the supplier, files, history, the reminder or other tasks;
-3. only until the shift ends. The server judges it on every request, and `/maintenance/*` stays closed.
+1. **Who:** an active user who is in the team's running slot at that moment. Not the backup, not the manager, not a member at home.
+2. **What:** a round or a preventive task that is given to that team, that the team may do (a team of a building only there), and that the page of the shift
+   offers now: planned until the shift ends, late, or begun. Another task by its number is the same 404 as one that does not exist.
+3. **What goes out:** the name, the kind, the place, the day and hour, the points of the checklist with their marks, whether it is late or began and by whom.
+   Never the notes, the supplier, files, history, tickets or other tasks.
+4. **What can be done:** begin a round or go on with the open one, mark points, finish; mark a preventive task as done, now. No cancelling, no editing, no other
+   date, no request to the tickets.
+5. **When it ends:** the server judges it on every call, inside the transaction of the write. The end of the shift, a replacement, a disabled user, a
+   closed team or a task that moved close it at once, also in the middle of a round. The marks that were saved stay, and the next shift goes on with the same round.
+6. **The log:** every action is written with `by_shift_of_team`, also every saving of marks and going on with a round; every refusal for a task that exists is
+   written as denied (`not_on_shift`).
 
-The team's manager sees the tasks of the team in the same way at any time, also those that found nobody. A late task of the team stays on the
-list until it is done; late work of no team is in the maintenance, as before.
+`services/shifts/tasks.py` gives the right (`grant`, `ByShift`), and `planned.Reader.offers` is the one rule for the list and for the actions. `/maintenance/*` stays
+closed to these people. The team's manager sees the tasks of the team at any time, also those that found nobody, and does them only with the
+maintenance's own right or while on the shift. A late task of the team stays on the list until it is done; late work of no team is in the maintenance, as before.
 
-**Carrying a task out still needs the maintenance's own right** (`maintenance.perform`): `can_do` is false and `link` is null for whoever sees a task by
-the shift alone. Whether being on shift should also allow doing the task is a widening of rights and is the owner's decision; it is open.
-`_doer` in `services/shifts/planned.py` is the one place that says who may.
+Because two people may do one round, migration `0274_maintenance_finished_by.sql` adds who finished it (`finished_by`, `finished_by_name`, NULL for older
+records). The page of the shift and the history show that person; who marked which point is in the log.
 
 ## The wire
 
 `GET /maintenance/tasks` and `/{id}`: `due_time`, `owner_team_id`, `owner_team {id, name}`, `on_shift` (names), `unassigned`. `POST` and `PATCH` take
 `due_time` and `owner_team_id`. `GET /maintenance/options`: `teams [{id, name, building_id}]`.
-`GET /shift/now`, an item of `planned`: `time`, `overdue`, `team {id, name}`, `unassigned`, `steps` (filled only for a reader by the shift), `link` may be
-null. Order: late first, then by the hour, then what has no hour. At most 50; what is done gives way first.
+`GET /shift/now`, an item of `planned`: `time`, `overdue`, `team {id, name}`, `unassigned`, `steps` (for whoever is there by the shift), `by_shift` (the
+reader does it through the routes below), `link` may be null. Order: late first, then by the hour, then what has no hour. At most 50; what is done gives way first.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /shift/tasks/{id}/run` | none | the round, a new one or the open one |
+| `PUT /shift/runs/{id}/answers` | `answers`, `revision` | the round; 409 `revision_conflict` when somebody else marked |
+| `POST /shift/runs/{id}/finish` | `note` (optional) | the round; 409 `run_incomplete` |
+| `POST /shift/tasks/{id}/done` | none | `{"ok": true}`, a preventive task |
+
+A round: `id`, `task_id`, `title`, `status`, `started_by_name`, `started_at`, `revision`, `checklist`, `answers`. Every refusal is 404 `not_found`.
+`GET /maintenance/...` records also carry `finished_by_name`.
 
 ## Archive
 
@@ -68,5 +86,5 @@ Older code ignores the columns: a task with an hour is again due for its whole d
 
 ## Tests
 
-`tests/test_shift_maintenance_2820.py`, `tests/test_shift_planned_2820.py` (server), `tests/unit-shift-maintenance-2820.spec.ts` and
+`tests/test_shift_maintenance_2820.py`, `tests/test_shift_tasks_2820.py` (doing a task, and the attacks), `tests/test_shift_planned_2820.py` (server), `tests/unit-shift-maintenance-2820.spec.ts` and
 `tests/evidence-shift-maintenance-2820.spec.ts` (screens).
