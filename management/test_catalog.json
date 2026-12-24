@@ -35536,5 +35536,31 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BILL-WORDS-CLEAR-2800-1",
+    "requirement_ids": [
+      "R-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "title": "The words of the bills: what a change of the payment details does, one name for each detail, the page a turnover sends to, and the numbers on the PDF",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-pay-words-2800.spec.ts tests/unit-resident-bills-2800.spec.ts",
+      "python -m pytest smplwise_vms/backend/tests/test_bill_words_clear_2800.py smplwise_vms/backend/tests/test_bill_paper_how_to_pay_2800.py smplwise_vms/backend/tests/test_pay_details_confirm_2800.py",
+      "npx playwright test tests/pay-details-confirm-2800.spec.ts tests/bill-paper-how-to-pay-2800.spec.ts tests/bill-gaps-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

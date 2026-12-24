@@ -22759,5 +22759,21 @@
     "test_ids": [
       "AT-BILL-REVIEW-FIXES-2800-1"
     ]
+  },
+  {
+    "id": "R-BILL-WORDS-CLEAR-2800-1",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "statement": "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right",
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ]
   }
 ]

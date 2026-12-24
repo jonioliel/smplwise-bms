@@ -52302,5 +52302,53 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-WORDS-CLEAR-2800",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "PAY-DETAILS-CONFIRM-2800",
+      "BILL-PAPER-HOW-TO-PAY-2800",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right"
+    ],
+    "requirement_ids": [
+      "R-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/pay-change-words.ts",
+      "frontend/src/electricity/how-to-pay.ts",
+      "frontend/src/resident/bills.ts",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_model.py",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_html.py",
+      "docs/changes/BILL-WORDS-CLEAR-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-WORDS-CLEAR-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 410e93cf9 (branch head c5e5f4a55)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

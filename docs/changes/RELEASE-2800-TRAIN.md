@@ -32,7 +32,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c` | `6f5304588`, `cda5dc9a4` |
-| 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
+| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
@@ -53,6 +53,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
 | 38 | WATER-BILL-WORDS-2800 | `c0e59d808` | `35632c151` |
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9` | `e89f0a136` |
+| 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
@@ -68,6 +69,8 @@ that have times of row 33. The guide in one page is made again.
 
 Row 39 comes from the review of the money of the whole version. Its bills and its notice about the mail were read by two others. In `services/energy_billing.py` the notes of rows 33 and 39 stand beside each other
 (`subtracted_note`, `kept_notes`).
+
+Row 40 is words only. The sentence about the days without a bill has other words now, so the list of the reviewed counts does not name the old ones any more (`contracts/count_bare_reviewed.json`).
 
 Checks on the merged tree, on the test server:
 
