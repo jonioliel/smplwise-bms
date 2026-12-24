@@ -127,6 +127,7 @@ not reach it).
 | `test_resident_bills_office_2790.py`, `test_turnover_card_2800.py` | `537db797b` | 67 passed |
 | `test_customer_resident_view_2810.py`, in the run before that | `537db797b` | 88 passed, 1 failed: the test did not name `starts_on` |
 | Ratchets and rules of the routes: SQL in routers, wire models, route coverage, read connections, singletons, documented settings | `fa48a1cde` | 809 passed, then stopped by the time limit of the run, near its end: the rest is NOT_RUN |
+| `test_singletons_registered.py`, `test_docs_settings_2550.py` | `17fa69453` | **open**: the first test (every module-level singleton is registered) failed; the run was then stopped, so its message was not kept and the rest is NOT_RUN. This branch adds no table or object that changes at run time; whether it falls on the train too was not checked. The same file is in the line of the test server |
 | `test_customer_role_2800.py`, `test_page_routes_2770.py` | `537db797b` | 238 passed, then stopped by the time limit of the run: the rest is NOT_RUN |
 | Generated types (`gen_wire_types.py --check`) | `537db797b` | passed |
 | The gate's attack tests, the sweep of page access | `17fa69453` | NOT_RUN: in the line of the test server on 24.12 |
