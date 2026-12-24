@@ -288,10 +288,11 @@ class Clock(Field):
             self.at = right
 
     def minutes(self, n: int, watch: bool = False) -> None:
+        """`watch`: a look every minute, as the server does; without it two of five, to be quick."""
         for _ in range(n):
             if self.at.minute % READ == 0:
                 self.put(1, energy=f"{self.true():.1f}")
-            if self.at.minute % READ < 2:
+            if watch or self.at.minute % READ < 2:
                 energy_sampler.tick(self.db, self.settings, self.clock().timestamp())
             self.at += dt.timedelta(minutes=1)
 
@@ -308,7 +309,7 @@ def test_the_bills_of_the_days_have_what_was_measured_in_them(field, same):
     field.same = same
     field.off = ahead(600, 2 * DAY, 90)
     account = field.account()
-    field.minutes(691)
+    field.minutes(691, watch=True)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert (m["state"], m["today_kwh"]) == ("reporting", 138.0), "11:30: 138 readings of 1 kWh"
     told = rows(field.w, "SELECT decision, reason FROM audit_log WHERE action = 'energy.clock.corrected'")

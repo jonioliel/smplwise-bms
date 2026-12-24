@@ -70,11 +70,12 @@ Merging with METER-UNIT-FLIP-2810 (both rows are from the same time) stops in th
 
 `tests/test_meter_clock_jump_2810.py`. What ran (24.12, on the PC, one process):
 
-- The store, electricity, without the random clocks: 26 pass.
-- The server: 3 pass (a restart, a day that was billed, a meter that was replaced meanwhile). The bills of three days fell: the gateway in the test had a clock of its own that was right, so its
-  readings were "not read lately" for the server and nothing was kept at a wrong time. The energy was right (138.0 kWh at 11:30), and only the expected line of the audit log was not there. Both cases are
-  tests now: one clock for both, and a gateway with its own. The corrected file: NOT_RUN yet.
-- Water, the random clocks, the same file on 2.80 (red), and the neighbours: NOT_RUN, they wait in the queue of the test server.
+- The store, without the random clocks: 26 pass in electricity and 26 in water.
+- The server: 3 pass (a restart, a day that was billed, a meter that was replaced meanwhile).
+- The bills of the three days fell twice, each time by what the test expected. First its gateway had a right clock of its own, so nothing was kept at a wrong time and there was nothing
+  to move. Then it looked at two minutes of every five, and the correction in the audit log was 3 minutes short. In both the energy at 11:30 was right (138.0 kWh). Now one clock for both and a gateway
+  with its own are two cases, and the look is every minute, as on a server. The corrected test: NOT_RUN.
+- The random clocks, an issued bill, the cleaning job, water on the server, the same file on 2.80 (red), and the neighbours: NOT_RUN, they are in the queue of the test server.
 
 ## 7. Release notes
 
