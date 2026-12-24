@@ -151,6 +151,7 @@ export const en = {
   'אם הכרטיס מסומן ״מקבל חשבונות״, הסימון יוסר, עד שמי שאחראי על החשבונות יסמן שוב.': 'If this card is marked "Receives bills", the mark is taken off until whoever is in charge of the bills marks the person again.',
   'הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.': 'The "Receives bills" mark is taken off until whoever is in charge of the bills marks the person again.',
   'המספר שונה': 'Number changed',
+  'המספר שונה ב־{d}': 'Number changed on {d}',
   'אושר שזה אותו דייר': 'Confirmed as the same resident',
   'השגחה על בקשות פרטיות עד {d}': 'Privacy requests watched until {d}',
   'מנהל אחר מאשר': 'Another manager confirms',
