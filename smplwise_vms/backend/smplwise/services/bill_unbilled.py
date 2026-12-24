@@ -70,9 +70,12 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
     since = at_of(sealed["start"]["at"] if sealed["start"]["kind"] == "carried" else period["start_utc"])
     try:
         used = (between(provider, meter_id, stopped, end).wh or 0) if stopped < end else 0
-        short = _short(kind, provider, sealed, since, stopped, off) if cut != stopped else Decimal(0)
     except ValueError:  # its quarter hours were deleted already
         return []
+    try:
+        short = _short(kind, provider, sealed, since, stopped, off) if cut != stopped else Decimal(0)
+    except ValueError:  # those of the day the last bill began: what came after it is still known
+        short = Decimal(0)
     whole, places = UNITS[kind.quantity]
     amount = ((bill_removed.without(off, meter_id, used, stopped, end) + short) / whole).quantize(places)
     ref = {"id": last["id"], "number": last["number"]} if named is None or last["account_id"] in named else {"id": "other", "number": ""}
@@ -90,4 +93,5 @@ def _short(kind: BillKind, provider: Any, sealed: Mapping[str, Any], since: dt.d
         false = sum((r.inside(quarter(stopped), stopped) for r in off if r.meter_id == sealed["meter_id"]), Decimal(0))
         now, part = now - false, part - false
     more = now - Decimal(sealed[f"consumption_{kind.quantity}"]) * whole
-    return more if (1 + len(gone)) * places * whole < more <= part else Decimal(0)  # each number of a bill is rounded
+    slack = (1 + len(gone)) * places * whole  # each number of a bill is rounded, down as well: `more` can be over the part by that
+    return min(more, part) if slack < more <= part + slack else Decimal(0)
