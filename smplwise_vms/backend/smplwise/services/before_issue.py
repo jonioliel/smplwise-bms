@@ -8,8 +8,8 @@ look and the click is seen too. `check` stands inside the issue itself (bill_led
 The automatic generation never decides alone: its bill stays a draft, and `waits_for` says why, as on every draft with an unusual reading.
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
 
-WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic water bill stays a draft when it is more than a tenth of the bill, unless the
-settings say otherwise (water_settings.HOLD_CLIMB); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
+WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
+otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
 from __future__ import annotations
 
 import datetime as dt

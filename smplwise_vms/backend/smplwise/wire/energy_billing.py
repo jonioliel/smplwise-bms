@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -480,6 +480,8 @@ class EnergyNumbering(WireModel):
 
 class EnergyAutoSettings(WireModel):
     delay_hours: int
+    hold_climb: bool
+    """ELEC-CLIMB-WARN-2810: an automatic electricity bill whose doubtful climbs are more than a tenth of it stays a draft (false: it is issued)."""
 
 
 class EnergyLogo(WireModel):

@@ -60,12 +60,13 @@ def period_label(start: dt.date, end_exclusive: dt.date) -> str:
 WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.",
             "meter_reading": " היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.",
             "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
-            "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.",
+            "meter_climb": " היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.",
             "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו."}
+WATER_WAITS_HE = {**WAITS_HE, "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה."}
 
 
-def _params(start: dt.date, end_exclusive: dt.date, waits: str | None) -> dict[str, str]:
-    return {"period": period_label(start, end_exclusive), **({"why": WAITS_HE[waits]} if waits else {})}
+def _params(start: dt.date, end_exclusive: dt.date, waits: str | None, said: Mapping[str, str] = WAITS_HE) -> dict[str, str]:
+    return {"period": period_label(start, end_exclusive), **({"why": said[waits]} if waits else {})}
 
 
 def draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date, waits: str | None = None) -> str | None:
@@ -90,7 +91,7 @@ def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, en
     caller's write transaction, to the holders of water.bills (subject kind `water_bills`). Period only. Never raises."""
     try:
         return notify.emit(conn, notify.Signal(
-            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits),
+            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits, WATER_WAITS_HE),
             origin={"kind": "water_bill_draft"}, link=f"#/infra/water/bills/{bill_id}"))
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("water draft notification failed", exc_info=True)

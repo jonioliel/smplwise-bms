@@ -123,7 +123,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "payment_terms": {"mode": "net_days", "days": 14, "day_of_month": 15},
     "business": {"name": "", "registration_no": "", "address": "", "phone": "", "email": "", "accent_color": "#2767ed", "footer_note": ""},
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
-    "auto": {"delay_hours": 6},
+    "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
@@ -164,6 +164,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
     out["how_to_pay"] = how_to_pay.stored(out["how_to_pay"])
     out["pay_on_paper"] = out["pay_on_paper"] is not False
+    out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     return out
 
 
@@ -202,6 +203,7 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
         if not 0 <= h <= 72:
             raise _err(422, "validation", "ההשהיה היא 0 עד 72 שעות.", fields=["auto.delay_hours"])
         cur["auto"]["delay_hours"] = h
+        cur["auto"]["hold_climb"] = patch["auto"].get("hold_climb", cur["auto"]["hold_climb"])
         changed.append("auto")
     if "how_to_pay" in patch:
         was, cur["how_to_pay"] = cur["how_to_pay"], how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
@@ -1795,6 +1797,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
+        hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
     ))
 
 
