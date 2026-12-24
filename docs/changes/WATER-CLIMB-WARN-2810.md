@@ -69,7 +69,16 @@ On the PC, 24.12:
 - The code of the automatic bill: `tests/test_water_climb_hold_2810.py` 8 passed. In the first run 5 of them failed, and the fault was in the tests: their climb was 19 days before the fall, and
   the rule asks for a week. Only the day of the climb was changed. In that run `test_water_climb_warn_2810.py` and `test_bill_jump_hold_2800.py` passed, all of them.
 
-NOT_RUN: the neighbouring bill and meter tests, ruff, `gen_wire_types.py --check`, types, eslint, unit, screens and pictures. They wait for the runner.
+On the runner, 24.12:
+
+- 169a58bb51: types, eslint and `gen_wire_types.py --check` clean; the screens of this row 30 passed, and three neighbouring screen files 105 passed; the neighbouring server tests passed.
+- The unit specs: 118 passed and 1 failed, an expectation of this row that said "2 times" where the screen rightly has the Hebrew dual. Corrected; the file then 21 passed.
+- The wide round (every bill, energy, water, meter, turnover, resident bill and wire test) was cut by its limit of 50 minutes and finished in a second part. In the first part (2117 tests) four recorded statement
+  traces of the ledger failed, because the draft now reads its two waiting events at once. Recorded again: that one statement is the only difference. On 2582f78dd4: that file 25 passed, the
+  rest of the wide round 1033 passed, ruff on the changed files clean.
+- Five more screen files that open the pages of the water, with their pixel baselines: 89 passed. No baseline changed.
+
+NOT_RUN: the first part of the wide round again after the statements were recorded, except that file.
 
 ## 6. For the owner
 
