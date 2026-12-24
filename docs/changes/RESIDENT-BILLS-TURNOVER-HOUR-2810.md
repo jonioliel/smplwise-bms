@@ -1,6 +1,6 @@
 # RESIDENT-BILLS-TURNOVER-HOUR-2810: the hour of a turnover in the residents' app
 
-Status: built, for 2.80 (on `pilot/TRAIN-2800` @ 2ef211bd2e). Server and the residents' page. No migration, no new setting, no new text.
+Status: built, for 2.80 (on `pilot/TRAIN-2800` @ fed30eae15). Server and the residents' page. No migration, no new setting, no new text.
 
 The rule: **consumption and bills in the residents' app go by the hour of the turnover.** With TURNOVER-HOUR-AND-CARD-2800 a home may pass from one customer to the
 next at an hour of a day, and the bills divide that day. The residents' app divides it at the same hour: whoever lived in a home until 14:00, or from
@@ -51,18 +51,31 @@ ended at an hour of the day and they come back at that hour or later, it is not 
 again, both nights of the clock, a turnover that was taken back, a resident who was removed, issued bills, two homes, water), `frontend/tests/unit-resident-bills-hour-2810.spec.ts`, and
 the pictures "the hour of a turnover" in `frontend/tests/evidence-resident-bills-2800.spec.ts`.
 
-| What | Where | Result |
+The tests of 2.79 (`test_resident_bills_2790.py`, `test_resident_bills_office_2790.py`) read an answer into its model and back. The model knows two keys more now, so the
+round trip leaves out what was not sent, as every modelled route does (`wire()`). The answers themselves are the same.
+
+All on the server, on two heads of this row: A is `ca008f6566` (on `pilot/TRAIN-2800` @ 9cb289fd87), B is `e3768a19a2` (on @ fed30eae15). The code of this row is the same in both.
+
+| What | Head | Result |
 |---|---|---|
-| the new server tests, 21 cases | PC | 21 passed, in two runs of 17 and 4 (one run is cut after ten minutes) |
-| the same tests on the base, before the code | server | 16 of 20 failed (the other four are what has to stay: bills of whole days, a turnover by whole days, issued bills, the chart) |
-| unit tests of the page, with those of RESIDENT-BILLS-2800 | PC | 46 passed |
-| build of the residents' page | PC | passed |
-| the page with an hour, he / en / ar / ru, three phone and tablet sizes and a wide screen, text of 200% | PC | 10 passed, 6 skipped (Arabic and Russian are drawn on the smallest size only) |
-| the generated wire types against the server | PC | passed |
-| types of the app and of the tests | PC | passed |
-| lint | PC | passed |
-| `test_resident_bills_hour_2800.py`, a neighbour | PC | 3 of 4 passed; the fourth compared the days of a split month without the hour, and now asks for the hour too. The corrected one: NOT_RUN, in the queue of the server |
-| the other neighbours: bills, office, new number, turnover, gate, wire | server | NOT_RUN: in the queue of the server behind 2.80 |
+| the new server tests, 28 cases | B | passed |
+| the 8 of them on an account that the turnover did not divide, on the train without this row (2ef211bd2e) | - | 6 failed, as they should; the other two hold there as well |
+| the residents' gate and its attack tests, the residents' key, core, link and board | B | passed, 1 skipped |
+| the turnovers: the turnover, its card, correction, hour, restore, seal, first days (10 files) | B | passed |
+| the customers (13 files) | A | passed |
+| payments, moves, privacy and residents (8 files) | A | passed |
+| the scans: wire types and routes, SQL in routers, audited refusals, page access, words, settings (18 files) | A | passed |
+| the bills beside it (12 files) | B | passed |
+| `test_resident_bills_2790.py`, `_hour_2800`, `_new_number_2800`, `_office_2790` | B | passed |
+| the generated wire types against the server | A | passed |
+| unit tests of the page, with those of RESIDENT-BILLS-2800 | A | 46 passed |
+| build of the residents' page | A | passed |
+| all the screens of the residents' bills, four languages and sizes | A | 62 passed, 10 skipped (languages that are drawn on one size only) |
+| types of the app and of the tests, lint of the files of this row | A | passed |
+
+On B the customers, the payments, the scans and the page: NOT_RUN again; the release gate runs them.
+
+Before the code, on the base of the pilot, 16 of the first 20 server tests failed; the other four are what has to stay as it was.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
