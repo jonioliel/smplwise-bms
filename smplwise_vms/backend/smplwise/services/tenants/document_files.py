@@ -208,8 +208,12 @@ def _iso(t: dt.datetime) -> str:
     return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def days_after(at: str, days: float) -> str:
+    return _iso(dt.datetime.fromisoformat(at.replace("Z", "+00:00")) + dt.timedelta(days=days))
+
+
 def expires_at(created_at: str) -> str:
-    return _iso(dt.datetime.fromisoformat(created_at.replace("Z", "+00:00")) + dt.timedelta(hours=PENDING_HOURS))
+    return days_after(created_at, PENDING_HOURS / 24)
 
 
 # ---------------------------------------------------------------- the clock (services/tenants/retention.py) and the restore
