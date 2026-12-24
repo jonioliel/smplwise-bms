@@ -406,7 +406,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
 
 def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
     """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent), and how to pay it while
-    there is something to pay: today's text, which is no part of the bill."""
+    there is something to pay: as it was printed on the bill (how_to_pay.on_bill)."""
     snap = _snapshot(conn, kind, row["id"])
     qty = kind.ledger.quantity
     lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"), "period": {"start": ln["from"], "end": ln["to"]},
@@ -416,7 +416,7 @@ def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict
     bill = view(conn, kind, row)
     to_pay = bill["state"] == "to_pay" and Decimal(bill["total"]) > 0
     return {"bill": bill, "lines": lines, "readings": readings, "amount": snap["totals"]["amount_ex_vat"], "vat": snap["totals"]["vat_amount"],
-            "how_to_pay": how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) if to_pay else None}
+            "how_to_pay": how_to_pay.on_bill(snap, eb.read_settings(conn)) if to_pay else None}
 
 
 def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, Any]:

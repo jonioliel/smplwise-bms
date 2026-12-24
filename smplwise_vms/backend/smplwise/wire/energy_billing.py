@@ -502,8 +502,8 @@ class EnergyPdfEngine(WireModel):
 
 
 class EnergyHowToPay(WireModel):
-    """How a customer pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, and, unless `pay_on_paper` is
-    off, sealed into a bill on the day it is issued and printed on it (`snapshot.how_to_pay`, the seven texts).
+    """How a customer pays a bill (RESIDENT-BILLS-2790): sealed into a bill on the day it is issued and printed on it, unless `pay_on_paper` is off
+    (`snapshot.how_to_pay`, the seven texts). The residents' app shows, beside a bill that is to pay, what was printed on it, or these when nothing was.
     An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any."""
     text: str
     payee: str

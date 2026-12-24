@@ -1,9 +1,12 @@
 """RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): how a resident pays his electricity and water bills, as the office wrote it - one
-section of the billing settings (services/energy_billing.py), for the whole installation. A resident is sent today's text, beside a bill that is
-to pay (services/resident_bills.detail).
+section of the billing settings (services/energy_billing.py), for the whole installation. A resident is sent it beside a bill that is to pay
+(services/resident_bills.detail).
 
 BILL-PAPER-HOW-TO-PAY-2800: unless the setting `pay_on_paper` is off, a bill carries it as it was on the day it was issued (`for_paper`): sealed into
 its snapshot as `how_to_pay` and printed. A bill that has none was issued before, without the setting, or with nothing to pay.
+
+RESIDENT-BANK-AS-PRINTED-2810: what a resident is sent is what was printed on that bill, also after the settings changed; of a bill that has none it
+is today's (`on_bill`).
 
 PAY-DETAILS-CONFIRM-2800: a change of where to pay (`WHERE`: the bank account, the payment link, and the free words, in which an account number
 can stand too) is saved only with a confirmation of exactly that change, unless the setting `pay_confirm` (`CONFIRMS`) says that it is only logged."""
@@ -99,6 +102,12 @@ def told(section: Mapping[str, Any]) -> dict[str, str] | None:
     if out["link"] and not https_link(out["link"]):
         out["link"] = ""
     return out if any(out.values()) else None
+
+
+def on_bill(snapshot: Mapping[str, Any], settings: Mapping[str, Any]) -> dict[str, str] | None:
+    """What a resident is told beside this bill: what was printed on it, whole (an empty field there is not filled from today's), or today's when
+    nothing was."""
+    return told(stored(snapshot.get("how_to_pay"))) or told(settings["how_to_pay"])
 
 
 def for_paper(settings: Mapping[str, Any], total: str, paid_before: bool) -> dict[str, dict[str, str]]:
