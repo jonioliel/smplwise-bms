@@ -182,15 +182,19 @@ def cards_token(conn: sqlite3.Connection, building_id: str) -> str:
 
 
 def editor_view(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
-    """{floors: [{id, name, level, units: [unit rows with `cards`]}], revision, units, cards} - the units in their place order."""
+    """{floors: [{id, name, level, cards, units: [unit rows with `cards`]}], revision, units, cards} - the units in their place order; the
+    `cards` of a floor and of the building count a person once (store.people)."""
+    from .store import held, people
+
     by_floor = units_by_floor(conn, building_id)
-    floors = [{"id": f["id"], "name": f["name"], "level": f["level"], "units": by_floor.get(f["id"], [])} for f in live_floors(conn, building_id)]
+    on_floor, total = people(held(conn, building_id))
+    floors = [{"id": f["id"], "name": f["name"], "level": f["level"], "cards": on_floor.get(f["id"], 0), "units": by_floor.get(f["id"], [])}
+              for f in live_floors(conn, building_id)]
     units = [u for f in floors for u in f["units"]]
     of_building, of_floor = unit_types.defaults(conn, building_id)
     for f in floors:
         f["default_type"] = of_floor.get(f["id"])
-    return {"floors": floors, "revision": revision_token(conn, building_id), "units": len(units), "cards": sum(u["cards"] for u in units),
-            "default_type": of_building}
+    return {"floors": floors, "revision": revision_token(conn, building_id), "units": len(units), "cards": total, "default_type": of_building}
 
 
 Placed = tuple[str, str | None]  # (a case-folded label, the type it stands under; None = nobody knows, the number is taken for every type)

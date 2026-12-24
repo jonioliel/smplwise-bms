@@ -12,6 +12,7 @@ import {
 } from '../src/api/notifications';
 import { MOCK_AREAS, MOCK_NOW, MOCK_TZ, mockAt, mockId, notifyMock, resetNotifyMock } from '../src/api/notifications-mock';
 import { ApiError } from '../src/api/client';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // CR-018 S0: the typed client's pure helpers, the MOCK adapter (the fixture in miniature: every v1 source, three users, scenario switches) and the error mapping
 // (docs/architecture/NOTIFICATIONS_API.md). No browser page. The client loads the mock only through a dynamic import (no import cycle), so the import
@@ -1053,7 +1054,7 @@ test.describe('notifications client: selection, HTTP adapter and error mapping',
     const calls: { url: string; method: string; body: unknown; ifMatch: string | null }[] = [];
     let reply: () => Response = () => new Response('[]', { status: 200 });
     const g = globalThis as unknown as { fetch: unknown; document?: unknown };
-    const saved = { fetch: g.fetch, document: g.document };
+    const back = keepGlobals('fetch', 'document');
     g.document = { baseURI: 'http://127.0.0.1:4641/' };
     g.fetch = async (url: string, init: RequestInit = {}) => {
       calls.push({ url: String(url).replace('http://127.0.0.1:4641/api/v1/', ''), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null, ifMatch: init.headers instanceof Headers ? init.headers.get('If-Match') : null });
@@ -1151,8 +1152,7 @@ test.describe('notifications client: selection, HTTP adapter and error mapping',
       reply = fail(409);
       expect(await code(httpNotify.testEmail())).toBe('channel_unavailable');
     } finally {
-      g.fetch = saved.fetch;
-      g.document = saved.document;
+      back();
     }
   });
 });
@@ -1171,3 +1171,5 @@ test('TKPOLISH: every recipient rule the server knows has a Hebrew and an Englis
   expect(recipientsText({ rule })).toBe('הגורם המטפל בבקשה');
   expect(recipientsText({ rule: 'rfq_managers' })).toBe('מנהלי בקשות הצעת מחיר');
 });
+
+leavesNoGlobals();

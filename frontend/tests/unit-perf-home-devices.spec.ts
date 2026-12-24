@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { api, get, inflightGetCount, post } from '../src/api/client';
 import { loadScreen, waitingScreenTags } from '../src/shell/lazy-screens';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // PERF-HOME-DEVICES-2342 (docs/changes/PERF-HOME-DEVICES-2342.md): the in-flight GET sharing of the API client and the static guard of the
 // shell's lazy screen chunks. No browser page.
@@ -119,3 +120,5 @@ test.describe('lazy screen chunks', () => {
     expect(lazy).not.toContain("'devices-building'");
   });
 });
+
+leavesNoGlobals();

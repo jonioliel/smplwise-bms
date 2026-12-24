@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-DATES-2442: one locale for dates, times, weekday / month names, numbers and currency, driven by the interface
 // language (src/i18n/locale.ts): Hebrew -> he-IL, English -> en-GB. Hebrew output is the output the hard-coded 'he-IL' calls gave
@@ -333,3 +334,5 @@ test('guard: no hard-coded he-IL in src/ outside the listed places; display code
   const viaDocLang = walk(SRC).filter((p) => /(toLocale\w*String|Intl\.\w+)\(\s*\[?document\.documentElement\.lang/.test(readFileSync(p, 'utf8'))).map(rel);
   expect(viaDocLang).toEqual([]);
 });
+
+leavesNoGlobals();

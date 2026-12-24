@@ -24,6 +24,7 @@ from . import energy_meters as em
 from . import energy_store as st
 from . import ha_scope
 from . import water_settings as ws
+from .natural_name import by_name, name_key
 from .timeutil import site_zone
 
 FILE_NAME = "water.db"
@@ -226,13 +227,13 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
         args.append(area_id)
     rows = conn.execute(
         f"""SELECT e.entity_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name
+                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
+                   CASE WHEN e.device_class = 'water' THEN 0 WHEN lower(COALESCE(e.unit, '')) IN ('l', 'm³', 'm3', 'gal', 'ft³') THEN 1 ELSE 2 END AS likely
             FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}
-            ORDER BY CASE WHEN e.device_class = 'water' THEN 0 WHEN lower(COALESCE(e.unit, '')) IN ('l', 'm³', 'm3', 'gal', 'ft³') THEN 1 ELSE 2 END, e.name, e.entity_id
-            LIMIT ?""",
-        (*args, max(limit * 4, limit)),
+            WHERE {' AND '.join(where)}""",
+        args,
     ).fetchall()
+    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
     live = _live_refs(conn)
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
@@ -276,7 +277,7 @@ def get(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row | None:
 
 def list_rows(conn: sqlite3.Connection, include_retired: bool = False) -> list[sqlite3.Row]:
     where = "" if include_retired else " WHERE m.status <> 'retired'"
-    return conn.execute(f"{AREA_SQL}{where} ORDER BY m.display_name, m.id").fetchall()
+    return by_name(conn.execute(f"{AREA_SQL}{where}").fetchall())
 
 
 def require_row(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row:

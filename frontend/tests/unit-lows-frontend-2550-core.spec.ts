@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { ApiError, ApiUnreachable, describeError } from '../src/api/client';
 import { decodeSegment } from '../src/router';
 import type { SocketEnv, SocketLike } from '../src/api/reconnecting-socket';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // LOWS-FRONTEND-2550: the low findings of the 2.52 deep review in the frontend core (FC-07 .. FC-11). Node only, no page:
 //   npx playwright test -c playwright.unit.config.ts tests/unit-lows-frontend-2550-core.spec.ts
@@ -256,3 +257,5 @@ test.describe('FC-09 the ha/ws frames', () => {
     }
   });
 });
+
+leavesNoGlobals();

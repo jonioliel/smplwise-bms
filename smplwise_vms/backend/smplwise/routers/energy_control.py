@@ -46,10 +46,15 @@ class TreeBody(_Body):
     items: list[FeedItem] = Field(min_length=1, max_length=MAX_METERS)
 
 
+def _tree(request: Request, conn: sqlite3.Connection, principal: Principal, editable: bool) -> dict[str, Any]:
+    # the energy file is opened only when a proposal rests on what was measured, and inside the call that may fail
+    return meter_tree.view(conn, principal, editable=editable, hours=lambda ids, start, end: _provider(request, conn).hours(ids, start, end), now=time.time())
+
+
 @router.get("/energy/meter-tree", **wire(W.MeterTree))
 def get_tree(request: Request, principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Which meter feeds which, with a proposal for the meters nobody placed yet (energy.view)."""
-    return meter_tree.view(conn, principal, editable=authorize(conn, principal, es.MANAGE, INSTALLATION).allowed)
+    return _tree(request, conn, principal, authorize(conn, principal, es.MANAGE, INSTALLATION).allowed)
 
 
 @router.put("/energy/meter-tree", **wire(W.MeterTree))
@@ -59,7 +64,7 @@ def put_tree(request: Request, principal: Principal = Depends(_manager), raw: by
     body: TreeBody = _parse(request, raw, TreeBody)
     require(conn, principal, es.MANAGE, INSTALLATION)
     meter_tree.save(conn, principal, body.revision, [(i.meter_id, i.parent_id) for i in body.items], _rid(request))
-    return meter_tree.view(conn, principal, editable=True)
+    return _tree(request, conn, principal, True)
 
 
 @router.get("/energy/control", **wire(W.MeterControl))

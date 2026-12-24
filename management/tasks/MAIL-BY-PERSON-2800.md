@@ -1,8 +1,8 @@
-# MAIL-BY-PERSON-2800 — A mail address receives only the notifications that are open to its person
+# MAIL-BY-PERSON-2800 — A mail address of an Arx user gets only the notifications that are open to that user
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** backend | **Hardware:** False
 
@@ -23,9 +23,12 @@
 ```
 
 ## Acceptance
-- **R-MAIL-BY-PERSON-2800-1 / AT-MAIL-BY-PERSON-2800-1:** An address that belongs to a person receives only what is open to that person, as on the telephone, in the browser and on WhatsApp; The settings choose between by person and all the notifications of the installation, and say beside each address which one it is; An address that belongs to nobody is said on the screen, with what it receives; The update says what changes for the addresses that exist
+- **R-MAIL-BY-PERSON-2800-1 / AT-MAIL-BY-PERSON-2800-1:** An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again; An address that belongs to nobody is mailed as before; The settings say what each address gets, and a switch turns the rule off; After the upgrade the administrators are told once which addresses get less, and only where something changes; A critical notification that no address may get is in the delivery log and an orange line in system health
 
 ## Deliverables
+- smplwise_vms/backend/smplwise/services/notify_mail_people.py
+- smplwise_vms/backend/smplwise/services/notify_email.py
+- frontend/src/screens/system-notifications.ts
 - docs/changes/MAIL-BY-PERSON-2800.md
 
 ## Guardrails

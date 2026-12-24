@@ -455,7 +455,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         base.append(E(s.price_note))
     # I18N-SYSNOTES-2631: the catalogue notes of bill_pdf_engine's plain layout (smplwise/sysnote_text.py `bill.pdf_*`); the bill is a
     # Hebrew document and prints their Hebrew, byte for byte as before
-    base.append(note("bill.pdf_readings"))
+    base.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
     line = " ".join(base)
     if s.previous_kwh is not None:
         line += " " + note("bill.pdf_previous", kwh=num(kwh(s.previous_kwh)))

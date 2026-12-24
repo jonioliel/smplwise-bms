@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as part from '../src/resident/committee-mode';
 import type { SectionCtx } from '../src/resident/registry';
 import { fakeDocument, type FakeEl } from './helpers/fake-document';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-COMMITTEE-PHOTOS-PHONE-2750, security review F1/F2: a committee photo's object URL lives only while its conversation is on the
 // screen. Leaving the conversation (back to the list, another conversation), the seat's not-found, a withdrawn approval, leaving the tab
@@ -249,3 +250,5 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee photo lives only 
     expect(app).toMatch(/if \(v !== 'app'\) this\.leave\(false\);/);
   });
 });
+
+leavesNoGlobals();

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { GEN_SETTINGS, GEN_TEXT_PACKS } from '../src/generator/gen-text';
 import { GLT_KEYS, GLT_TABLES } from '../src/i18n/generator-log';
 import { he } from '../src/i18n/he';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // GEN-UNITS-ARRU-2530 (acceptance of GEN-UNITS-FIELD-2490: "text changes exist in all 4 languages"): the unit words inside the generator
 // settings fields and the labels of those fields have Arabic and Russian words; Hebrew and English are unchanged. Node only, no browser
@@ -83,3 +84,5 @@ test('Hebrew and English pages are unchanged', () => {
     expect(GEN_SETTINGS.th.oil_min_bar).toBe('Minimum oil pressure');
   });
 });
+
+leavesNoGlobals();

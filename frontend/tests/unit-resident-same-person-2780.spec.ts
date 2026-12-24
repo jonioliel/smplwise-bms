@@ -10,6 +10,7 @@ import '../src/resident/sections';
 import { SavedState } from '../src/resident/store';
 import { WORDS } from '../src/resident/text';
 import { installMiniDom, type MiniDocument, type MiniElement } from './helpers/mini-dom';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // RESIDENT-SAME-PERSON-2780: two rules of the residents' page, for every request it makes.
 //  1. A request is sent only with a session of the device it was made for. A session renewed on the way names its device; another device
@@ -592,7 +593,7 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 2: a late answer reaches nobody el
   });
 
   test('payments: a payment link the previous person copied is not marked on the next one\'s page', async () => {
-    const nav = globalThis.navigator;
+    const back = keepGlobals('navigator');
     let copied = (): void => {};
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: () => new Promise<void>((r) => { copied = r; }) } } });
     try {
@@ -611,7 +612,7 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 2: a late answer reaches nobody el
       expect(draw('payments', b).querySelector('[data-action="copy-link"]')!.textContent).toBe(label);
       expect(a.drawn).toBe(before);
     } finally {
-      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: nav });
+      back();
     }
   });
 
@@ -951,3 +952,5 @@ test.describe('RESIDENT-SAME-PERSON-2780 the guard over every request of the pag
     }
   });
 });
+
+leavesNoGlobals();

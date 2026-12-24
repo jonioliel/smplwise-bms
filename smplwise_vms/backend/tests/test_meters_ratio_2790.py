@@ -25,6 +25,7 @@ from smplwise import db as dbmod
 from smplwise.db import Database
 from smplwise.main import create_app
 from smplwise.services import bill_pdf_html
+from smplwise.services.natural_name import name_key
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_billing_pdf as pdfseam
 from smplwise.services import energy_provider as ep
@@ -108,7 +109,9 @@ def test_every_bill_is_the_same_to_the_letter_and_a_meter_with_a_ratio_adds_its_
     for name in [n for n in want if n.split()[0] not in ("plain", "hours")]:
         for m in got[name]["snapshot"]["meters"]:
             faces[name, m["name"]] = [tuple(m[side].pop(k, None) for k in FACE) for side in ("start", "end")]
-        assert got[name]["snapshot"] == want[name]["snapshot"], name
+        # METER-NAME-ORDER-2800: a new bill lists its meters in counting order, "eighty" before "plain"; the record has them as the formula names them
+        kept = want[name]["snapshot"]
+        assert got[name]["snapshot"] == {**kept, "meters": sorted(kept["meters"], key=lambda m: name_key(m["name"]))}, name
         assert no_face(got[name]["html"]) == want[name]["html"], name
         assert got[name]["html"] != want[name]["html"], name
     # 1000 kWh of energy is 12.5 on the face of a meter with a ratio of 80; it counts 987.6 between two readings

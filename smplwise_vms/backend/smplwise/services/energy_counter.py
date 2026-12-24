@@ -34,6 +34,7 @@ that wait and the proven pace in its readings (`EnergyStore._remembered`).
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 # reading flags (energy.db readings.flags)
@@ -384,3 +385,30 @@ def bucket_split(t0: int, t1: int, wh: int, size: int = 900) -> list[tuple[int, 
             out.append((b, share, e - s))
         b += size
     return out
+
+
+NEAR_S = 900  # a reading this close to an instant is the reading of that instant
+Point = tuple[int, int]  # (ts, value) of an accepted reading
+
+
+def reading_between(before: Point | None, after: Point | None, t: int, lives: Iterable[int] = ()) -> tuple[int | None, bool, Point | None, Point | None]:
+    """What a meter showed at `t`, between the two readings around it: (value, whether it was read then, the two readings that say so).
+
+    `lives`: when each counter life but the first began. The meter that was taken out and the one that was put in are two counters, and no line is
+    drawn from the one to the other. Before the replacement the meter showed the last number that was read on it, however long ago; after it only
+    the readings of the new meter count."""
+    ended = False
+    if before is not None and after is not None:
+        ended = any(t < s <= after[0] for s in lives)
+        began = any(before[0] < s <= t for s in lives)
+        before, after = None if began else before, None if ended else after
+    near = before is not None and t - before[0] <= NEAR_S
+    exact = near or (after is not None and after[0] - t <= NEAR_S)
+    value: int | None = None
+    if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
+        value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
+    elif before is not None and (near or ended):
+        value = before[1]
+    elif after is not None and before is None and exact:
+        value = after[1]
+    return value, exact, before, after

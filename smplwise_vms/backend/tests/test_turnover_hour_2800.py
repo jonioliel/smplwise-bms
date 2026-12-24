@@ -285,6 +285,24 @@ def test_a_water_meter_that_was_replaced_at_the_same_minute(w, water, settings):
     assert a["meters"][0]["typed"]["closing"] == {"value": f"{(last + 1) / 1000:.3f}", "difference": "0.000", "limit": "0.500", "large": False}
 
 
+@pytest.mark.parametrize("began", [7_000, 9_000_000])
+def test_a_water_meter_that_is_replaced_soon_after_the_customer_leaves(w, water, settings, began):  # noqa: F811
+    """Noon of 17 September is the last reading. The customer leaves at 12:30, and at 12:50 the meter is replaced without its final reading: both sides
+    have the last number that was read on the old meter, and no number between the two meters. Whoever types it needs no reason."""
+    w.clock.at = utc(2026, 9, 17, 13)
+    with w.db.connection() as conn:  # the meter was entered by the real clock
+        conn.execute("UPDATE water_meter_epochs SET started_at = '2026-07-31T21:00:00Z' WHERE meter_id = ?", (w.water_meter,))
+    meter = w.ask("GET", f"{WATER}/meters/{w.water_meter}")
+    last = f"{(1_000 + (31 + 16) * 24 * 20 + 12 * 20) / 1000:.3f}"  # cubic metres; 20 litres an hour from the midnight of 1 August
+    w.ask("POST", f"{WATER}/meters/{w.water_meter}/replace", {"revision": meter["revision"], "at": "2026-09-17T09:50:00Z", "confirm": True, "new_start_reading_l": began})
+    wm.store_for(settings).apply([st.Sample(w.water_meter, int(utc(2026, 9, 17, 10).timestamp()), (began + 20) * 1000, 20000.0)], ZoneInfo("Asia/Jerusalem"))
+    said = {"typed": [{"medium": "water", "meter_id": w.water_meter, "side": "closing", "value": last}]}
+    [a] = [a for a in w.preview(starts_on="2026-09-17", starts_time="12:30", **said)["accounts"] if a["medium"] == "water"]
+    [m] = a["meters"]
+    assert [(m[side]["value"], m[side]["kind"]) for side in ("closing", "opening")] == [(last, "interpolated")] * 2
+    assert m["typed"]["closing"] == {"value": last, "difference": "0.000", "limit": "0.500", "large": False}
+
+
 def test_the_two_sides_of_empty_hours_are_typed_apart(w):  # noqa: F811
     days = {"ends_on": "2026-09-11", "ends_time": "14:00", "starts_on": "2026-09-13", "starts_time": "09:00"}
     both = {"typed": [{"medium": "energy", "meter_id": "m5", "side": s, "value": v} for s, v in (("closing", "1998"), ("opening", "2060"))]}

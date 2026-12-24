@@ -68,6 +68,12 @@ export interface TenantsResidentsCounts {
   former: number;
 }
 
+/** One floor of the picture: its current residents, each once however many of its units he holds (TENANT-COUNT-2800). */
+export interface TenantsResidentsFloor {
+  id: string;
+  cards: number;
+}
+
 /** The building's effective limits: X phone numbers per apartment (the core refuses the card over it) and Y devices per number. */
 export interface TenantsResidentsLimits {
   phones_per_unit: number;
@@ -82,12 +88,17 @@ export interface TenantsResidentsOverview {
   can_manage: boolean;
   committee: boolean;
   counts: TenantsResidentsCounts;
+  floors: TenantsResidentsFloor[];
   units: TenantsResidentsUnit[];
 }
 
-/** POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all. */
+/**
+ * POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all: `total` rows
+ * (a person has one for each of his units), `people` cards.
+ */
 export interface TenantsResidentsPage {
   total: number;
+  people: number;
   offset: number;
   limit: number;
   rows: TenantResidentRow[];

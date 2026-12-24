@@ -380,7 +380,7 @@ test.describe("the person's page", () => {
     await expect(d.locator('[data-person-portrait] .frame')).toHaveText('מא'); // the portrait's letters are the avatar's (first letters of the first and last name)
     await d.locator('[data-person-tab="access"]').click();
     await expect(d.locator('[data-person-station]')).toHaveCount(4);
-    await expect(d.locator('[data-person-station="gate"]')).toContainText('דלת 1'); // one door: the singular
+    await expect(d.locator('[data-person-station="gate"]')).toContainText('מנעול 1'); // one door: the singular
     await expect(d.locator('[data-person-station="mgmt"] [data-person-sync="error"]')).toBeVisible();
     // the administrator sees the failure as a word; the platform's code stays in the tooltip
     await expect(d.locator('[data-person-station="mgmt"] [data-person-sync-error]')).toHaveText('העמדה אינה זמינה');

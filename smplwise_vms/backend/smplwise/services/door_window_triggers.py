@@ -415,7 +415,7 @@ def fire_rule(db: Database, settings: Any, now: dt.datetime, *, rule_id: Any, so
         results: list[Decision] = []
         if not _actor_ok(conn, actor, rule_doors):
             for s, r in rule_doors:
-                door = known.get(dw.door_key(s, r)) or dw.Door(s, r, f"דלת {r}", "", dw.installation_zone(conn))
+                door = known.get(dw.door_key(s, r)) or dw.Door(s, r, f"מנעול {r}", "", dw.installation_zone(conn))
                 d = Decision(door.key, "refused", "authorising_actor_lost")
                 _log(conn, now, source=source, rule_id=rule_id, door=door, d=d, trigger_ref=trigger_ref, actor=actor)
                 audit(conn, actor=None, action="door.window.trigger", decision="denied", resource_type="door", resource_id=door.key, reason="authorising_actor_lost",

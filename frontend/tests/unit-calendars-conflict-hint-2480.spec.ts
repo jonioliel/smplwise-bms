@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { ApiError, type ApiErrorBody } from '../src/api/client';
 import { calErrorText, conflictLine, conflictName, conflictsOf, conflictWhen } from '../src/calendars/conflict-hint';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESPONSE-HINTS-2480 (owner N57): a refused booking says WHAT holds the slot and when. The server names each row of
 // `details.conflicts` (ADR-019: extra data under `details`): the title where the viewer may read it, null where it may not, no key
@@ -82,3 +83,5 @@ test('the booking screens show the named refusal (drawer, grid, resident, mainte
   expect(src('event-drawer.ts')).toContain("conflicts[0].title ?? tr('הזמנה אחרת')");
   expect(src('view-calendar.ts')).toContain('title: c.title ?? other?.title ?? null');
 });
+
+leavesNoGlobals();

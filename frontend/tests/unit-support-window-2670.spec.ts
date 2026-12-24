@@ -4,6 +4,7 @@ import { leftText, sup } from '../src/i18n/support-window';
 import { en } from '../src/i18n/lang/en/i18n/support-window';
 import { Countdown, supportLinkText } from '../src/api/support-window';
 import { welcomeToken, welcomeUser } from '../src/arx/local-auth';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // SUPPORT-WINDOW-2670: the pure parts of the support window's screens.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-support-window-2670.spec.ts
@@ -77,3 +78,5 @@ test('the remote channel reads the personal language only after the sign-in, and
   expect(start.indexOf('startSupport(')).toBeLessThan(start.indexOf('syncUiLang()'));
   expect(code(src('arx/arx-support.ts'))).not.toMatch(/me\/prefs|syncUiLang|getMyPrefs/);
 });
+
+leavesNoGlobals();

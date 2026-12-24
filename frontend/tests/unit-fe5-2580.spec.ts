@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError } from '../src/api/client';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // FE5-2580 (deep review 2.57 FRONTEND-CORE, fifth pass FE5-NN). Node only: the real modules, a stubbed fetch where a request is involved.
 // Every module under test is imported INSIDE its test, so a run against the code before the fix fails test by test (a missing export or the old
@@ -11,7 +12,7 @@ type Call = { url: string; method: string };
 
 async function withFetch<T>(reply: (n: number, c: Call) => { status: number; body?: unknown; headers?: Record<string, string>; text?: string }, run: (saved: string[]) => Promise<T>): Promise<T> {
   const g = globalThis as unknown as Record<string, unknown>;
-  const orig = { fetch: globalThis.fetch, document: g.document, window: g.window };
+  const back = keepGlobals('fetch', 'document', 'window');
   const saved: string[] = [];
   g.document = {
     baseURI: 'http://h/app/',
@@ -29,9 +30,7 @@ async function withFetch<T>(reply: (n: number, c: Call) => { status: number; bod
   try {
     return await run(saved);
   } finally {
-    globalThis.fetch = orig.fetch;
-    g.document = orig.document;
-    g.window = orig.window;
+    back();
   }
 }
 const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
@@ -157,3 +156,5 @@ test('FE5-07: the oldest bar sits at the start side - right in Hebrew (as before
   expect(chartBandX(0, bw, W, pad, true)).toBeCloseTo(pad);
   expect(chartBandX(n - 1, bw, W, pad, true)).toBeCloseTo(W - pad - bw);
 });
+
+leavesNoGlobals();
