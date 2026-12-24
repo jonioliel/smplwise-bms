@@ -124,10 +124,12 @@ test.describe('Tenant Relations - documents for residents', () => {
     await f.locator('[data-toggle="notify"] button').click(); // counts again, with a new token
     await expect(f.locator('[data-tells]')).toHaveCount(0);
     await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
+    await f.locator('input[data-title]').fill('תקנון הגינה והחצר'); // a new name without a message is counted too, or "publish" would stay off
+    await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
     await f.locator('[data-save]').click();
     await expect(s.locator('[data-toast]')).toContainText('המסמך פורסם');
     await expect(f).toHaveCount(0);
-    await expect(s.locator('[data-doc-detail] h2')).toHaveText('תקנון הגינה');
+    await expect(s.locator('[data-doc-detail] h2')).toHaveText('תקנון הגינה והחצר');
   });
 
   test('a new version says what changed and may ask everybody again', async ({ page }) => {

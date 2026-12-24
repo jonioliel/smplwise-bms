@@ -345,7 +345,7 @@ export class TenantsDocumentForm extends LitElement {
         <sw-field label=${tr('מה השתנה')} hint=${tr('הדיירים רואים את זה לפני המסמך')}><input data-what-changed maxlength=${l.what_changed} .value=${live(this.changed)} @input=${(e: Event) => { this.changed = (e.target as HTMLInputElement).value; }}></sw-field>
         <div>${this.doc?.ask_read ? this.toggle('again', tr('לבקש מכולם לקרוא שוב'), this.again, (v) => { this.again = v; }, this.again ? '' : tr('מי שכבר קרא לא יתבקש שוב')) : nothing}${this.notify()}</div>${this.sum()}</div>`
       : html`<div class="two"><div class="form">${this.mode === 'new' ? this.fileRow() : nothing}
-        <sw-field label=${tr('שם')}><input data-title maxlength=${l.title} .value=${live(this.d.title)} @input=${(e: Event) => this.set({ title: (e.target as HTMLInputElement).value }, this.d.notify)}></sw-field>
+        <sw-field label=${tr('שם')}><input data-title maxlength=${l.title} .value=${live(this.d.title)} @input=${(e: Event) => this.set({ title: (e.target as HTMLInputElement).value })}></sw-field>
         <sw-field label=${tr('סוג')}><sw-segmented block label=${tr('סוג')} value=${this.d.kind} data-kind .options=${this.compose.kinds.map((k) => ({ value: k, label: kindName(k) }))}
           @change=${(e: CustomEvent<SegmentedChange>) => this.set({ kind: e.detail.value as DocumentKind }, false)}></sw-segmented></sw-field>
         <div>${this.toggle('ask', tr('לבקש אישור "קראתי"'), this.d.ask, (ask) => this.set({ ask }, false))}${this.mode === 'new' ? this.notify() : html`<p class="note">${tr('על תיקון כזה לא נשלחת הודעה.')}</p>`}</div></div>${this.who()}</div>`;
