@@ -120,7 +120,13 @@ export const en = {
   'פרטים מהמדווחים': 'Details from the people who reported',
   'טלפון': 'Phone',
   'ייתכן שיש סכנה': 'There may be danger',
+  'ועוד דיווח סכנה אחד בלי טקסט': 'And one more report of danger without words',
+  'ועוד {n} דיווחי סכנה בלי טקסט': 'And {n} more reports of danger without words',
   // the settings
+  'למי נשלחת הודעת אישור על דיווח מהמדבקה': 'Who gets the approval message after a sticker report',
+  'עד 3 מספרים, בשעות השליחה': 'Up to 3 numbers, in the sending hours',
+  'לכל מי שהשאיר מספר, בכל שעה': 'Everyone who left a number, at any hour',
+  'המספר נכתב על ידי מי שדיווח ולא נבדק, ולכן ההודעה עלולה להגיע לאדם זר, וגם בלילה.': 'The person who reported typed the number and nobody checked it, so the message may reach a stranger, also at night.',
   'מדבקות לדיווח תקלה': 'Fault-report stickers',
   'טלפון לחיוג במקרה דחוף': 'Phone to call when it is urgent',
   'למשל 03-5550100': 'For example 03-5550100',

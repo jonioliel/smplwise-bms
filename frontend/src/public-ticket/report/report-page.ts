@@ -281,7 +281,7 @@ class ReportPage {
     return h('div', { class: 'page' }, this.top(),
       h('main', { class: 'col' },
         c.kind === 'elevator' ? this.urgent() : null, // before anything else on the page
-        h('section', { class: 'card thing' }, h('div', { class: 'mark' }, icon('', KIND_ICON[c.kind])), h('h1', { class: 'title', attrs: { dir: 'auto', tabindex: -1 } }, c.name),
+        h('section', { class: 'card thing' }, h('div', { class: 'mark' }, icon('', KIND_ICON[c.kind])), h('h1', { class: 'title', attrs: { tabindex: -1 } }, h('bdi', {}, c.name)),
           c.place ? h('div', { class: 'where' }, icon('pin'), h('span', { attrs: { dir: 'auto' } }, c.place)) : null),
         c.kind === 'elevator' ? null : this.urgent(),
         h('section', { class: 'card' }, h('h2', { attrs: { id: 'r-what' } }, this.t('what')),

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
-import { CODE, CODE_2, installIntake, installSticker, installStickers } from './report-sticker-mocks';
+import { CODE, CODE_2, installIntake, installIntakeSettings, installSticker, installStickers } from './report-sticker-mocks';
 
 // REPORT-STICKER-2820: the sticker screens in a browser, against the contract's answers. The public page is a source page, so the run needs the
 // dev server; the pictures are written only when asked:
@@ -261,6 +261,7 @@ test('dark', async ({ page }, info) => {
 
 const TAGS = '/tickets/maintenance/tags';
 const app = async (page: Page, lang: string, hash: string, scheme = 'light') => {
+  test.setTimeout(240_000); // the dev server compiles the whole application for the first page of each worker
   await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ prefs: lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: lang === 'en' ? ['ui.lang'] : [] }) }));
   await gotoApp(page, `/?design=a&skin=classic&scheme=${scheme}#${hash}`);
 };
@@ -388,6 +389,7 @@ for (const lang of ['he', 'en']) {
     // the report that speaks of danger is first, although it came second
     await expect(page.locator('[data-sticker-one="r2"][data-danger]')).toContainText('<b>twice</b>'); // words, never markup
     await expect(page.locator('[data-sticker-other]')).toHaveText(lang === 'en' ? 'Noise or shaking' : 'רעש או רעידות'); // its own problem, not the draft's
+    await expect(page.locator('[data-sticker-danger-more]')).toContainText('2');
     await save(page, info, `queue-danger-${lang}`);
     await page.locator('[data-intake-reject]').click();
     await expect(page.locator('[data-intake-block]')).toHaveCount(0); // a number typed at a wall is never blocked
@@ -404,3 +406,38 @@ for (const lang of ['he', 'en']) {
     await expect(page.locator('[data-intake-block]')).toHaveCount(1);
   });
 }
+
+// ---------------------------------------------------------------- the settings
+
+for (const lang of ['he', 'en']) {
+  test(`who gets the approval message, ${lang}: three numbers by default, the risk beside "everyone", a refused save goes back`, async ({ page }, info) => {
+    const site = await installIntakeSettings(page, { stickers: true });
+    await app(page, lang, '/system/tickets?tab=channel');
+    const box = page.locator('[data-intake="sticker_reply_to"]');
+    const all = box.locator('input[value="all"]');
+    await box.scrollIntoViewIfNeeded();
+    await expect(box.locator('input[value="first3"]')).toBeChecked();
+    await expect(all).toHaveAccessibleDescription(lang === 'en' ? /may reach a stranger, also at night/ : /עלולה להגיע לאדם זר, וגם בלילה/);
+    await save(page, info, `settings-${lang}`);
+    site.refuse = true;
+    await all.click();
+    await expect(box.locator('input[value="first3"]')).toBeChecked();
+    expect(site.saved).toEqual([]);
+    site.refuse = false;
+    await all.click();
+    await expect.poll(() => site.saved).toEqual([{ sticker_reply_to: 'all' }]);
+    await expect(all).toBeChecked();
+    expect(await wide(page)).toBeLessThanOrEqual(0);
+  });
+}
+
+test('the settings: closed while the stickers are off, absent on an older server', async ({ page }) => {
+  await installIntakeSettings(page, { stickers: false });
+  await app(page, 'he', '/system/tickets?tab=channel');
+  await expect(page.locator('[data-intake="sticker_reply_to"] input[value="all"]')).toBeDisabled();
+  await installIntakeSettings(page, { stickers: false, older: true });
+  await page.reload();
+  await page.locator('[data-card="intake-settings"]').waitFor();
+  await expect(page.locator('[data-intake="sticker_reply_to"]')).toHaveCount(0);
+  await expect(page.locator('[data-intake="stickers"]')).toHaveCount(0);
+});

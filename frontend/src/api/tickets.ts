@@ -412,7 +412,9 @@ export interface IntakeSettings { enabled: boolean; whatsapp: boolean; default_d
   unlisted_reply_per_day: number; coalesce_min: number; sender_per_day: number; sender_per_week: number; installation_per_hour: number; installation_per_day: number;
   open_max: number; draft_ttl_days: number; rejected_keep_days: number; block_days: number;
   /** REPORT-STICKER-2820: fault-report stickers (OFF by default) and the number a person in danger may call; an older server sends neither */
-  stickers?: boolean; sticker_emergency_phone?: string }
+  stickers?: boolean; sticker_emergency_phone?: string;
+  /** who hears "the request was approved" after a sticker's report: the first three numbers inside the send hours (default), or everybody at any hour */
+  sticker_reply_to?: 'first3' | 'all' }
 interface VisitsDocSettings { enabled: boolean; public_arrival: boolean; claim_counts: boolean; offer_access_request: boolean; notify_vendor_on_miss: boolean; grace_min: number; early_min: number }
 export interface SettingsPatch { ui?: Partial<UiSettings>;  intake?: Partial<IntakeSettings>; links?: Partial<LinkDurations>; send_hours?: SendHours; calendar?: WorkCalendarDoc; urgent_is_critical?: boolean; organization_name?: string; privacy?: { contact?: string; link?: string }; public?: Partial<PublicSettings>; device_long_press?: 'sheet' | 'menu'; directory?: { managers_full_phones?: boolean; review_pending_days?: number; review_idle_months?: number };
   rfq?: { award_notice?: 'confirm' | 'auto' | 'off'; postpone_late_hours?: number; schedule_arrival?: boolean; arrival_reminder_hours?: number; question_reminder_hours?: number; question_badge_all_viewers?: boolean; instalment_reminder_hours?: number; vendor_uploads?: Partial<RfqVendorUploadSettings> }; vendor_portal?: Partial<VendorPortalSettings>;

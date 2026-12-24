@@ -40,8 +40,9 @@ export class TicketsStickerReport extends LitElement {
     button.pic { cursor: zoom-in; }
     button.pic:focus-visible { outline: 2px solid var(--sw-focus); outline-offset: 2px; }
     .pic img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+    .more { margin: 0; color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); }
     .full { display: block; margin-inline: auto; max-inline-size: 100%; max-block-size: 70vh; object-fit: contain; }
-    @media (max-width: 560px) { .side { grid-row: 3; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; } }
+    @media (max-width: 560px) { .from { grid-template-columns: 44px minmax(0, 1fr); } .side { grid-row: 3; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; } }
   `;
 
   private get reports(): IntakeReport[] {
@@ -106,10 +107,12 @@ export class TicketsStickerReport extends LitElement {
     const n = this.draft.report_count ?? 1;
     const r = this.report;
     const all = this.reports.length;
+    const more = this.draft.danger_more ?? 0;
     return html`<div class="from" data-intake-sticker><span class="ic"><sw-icon name=${kindIcon(s.kind)} size="24"></sw-icon></span>
         <b dir="auto">${[s.name, stickerProblem(s.problem)].filter(Boolean).join(' · ')}</b><span class="pl" dir="auto">${s.place}</span>
         <span class="side"><span class="tag"><sw-icon name="qr" size="12"></sw-icon>${tr('ממדבקה')}</span>
           <span>${n > 1 ? tr('{n} דיווחים, האחרון {t}', { n, t: fmtInstant(this.draft.last_message_at) }) : fmtInstant(this.draft.received_at)}</span></span></div>
+      ${more > 0 ? html`<p class="more" data-sticker-danger-more>${more === 1 ? tr('ועוד דיווח סכנה אחד בלי טקסט') : tr('ועוד {n} דיווחי סכנה בלי טקסט', { n: more })}</p>` : nothing}
       ${r ? this.one(r) : nothing}
       ${all > 1 ? html`<sw-pager label=${tr('פרטים מהמדווחים')} .page=${Math.min(this.at, all)} .pages=${all} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = e.detail.page; }}></sw-pager>` : nothing}
       ${this.large && this.photo ? html`<sw-dialog open wide heading=${tr('תמונה מהדיווח')} @close=${(e: Event) => { e.stopPropagation(); this.large = false; }}><img class="full" src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></sw-dialog>` : nothing}`;

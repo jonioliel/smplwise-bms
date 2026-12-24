@@ -12,7 +12,7 @@ code, no permission. Everything was developed against invented data; nothing was
 | Print on A4 in real millimetres: 60x40, 90x60, 180x125; Hebrew, or Hebrew and English | same, through `access-control/events-print.ts` (`printHtml` takes a stylesheet) | the same page; on a phone in a dialog |
 | The public report page in Hebrew, English, Arabic and Russian | `public-ticket/boot.ts`, `public-ticket/report/*` | a scanned `#s.<code>` |
 | A sticker's report in the approval queue: what and where, how many reported, each one's words, last digits and photo | `tickets/sticker-report.ts`, `intake-queue.ts` | the draft came from a sticker |
-| The switch (OFF by default) and the desk's telephone number | `tickets/intake-settings.ts` | the server sends the two keys |
+| The switch (OFF by default), the desk's telephone number, and who gets the approval message (`sticker_reply_to`: `first3` by default, or `all` with its risk written beside it) | `tickets/intake-settings.ts` | the server sends the keys; each row by its own key |
 
 ## Rules the screens keep
 
@@ -26,6 +26,10 @@ code, no permission. Everything was developed against invented data; nothing was
 - The public page has no address outside its own origin, no link, no font file. `boot.ts` is the entry: a sticker's phone does not download the
   vendor's page, and the vendor's page does not download the sticker's.
 - A sticker that is off, or has no public address, cannot be marked for printing.
+- Once the server confirmed a report, nothing of it stays in the page's memory: not the number, the words or the photo. A report that failed keeps
+  everything, so the person can press again.
+- In the queue a report that speaks of danger comes first and is marked; one report is shown at a time, with a pager. A report whose own problem is
+  not the draft's says its problem, and reports of danger past the kept texts are counted (`danger_more`).
 - "Block the sender" is not offered on a sticker's report: a number typed at a wall proves nothing.
 
 ## Shared files changed

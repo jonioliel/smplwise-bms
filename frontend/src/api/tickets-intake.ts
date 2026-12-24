@@ -41,6 +41,8 @@ export interface IntakeDraft extends IntakeDraftRow {
   text: string; suggestion: IntakeSuggestion; edited: Partial<Record<IntakeEditKey, string | null>>;
   duplicates: { drafts: string[]; ticket_numbers: number[] };
   reports?: IntakeReport[];
+  /** reports of danger past the kept texts: only their number is left */
+  danger_more?: number;
 }
 export type IntakeEditKey = 'department_id' | 'category_id' | 'priority_key' | 'location_id' | 'place_other' | 'title' | 'description';
 export interface KnownNumber { id: string; display_name: string; org: string; phone_masked: string; lang: string; active: boolean; revision: number; created_at: string }
