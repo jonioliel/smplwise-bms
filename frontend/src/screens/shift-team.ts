@@ -92,7 +92,7 @@ export class ShiftTeamScreen extends ControlScreen {
   private get team(): string {
     return this.params.get('team') ?? '';
   }
-  private get asked(): View | '' {
+  private get onePart(): View | '' {
     return SHIFT_TEAM_VIEWS.find((v) => v.id === this.params.get('part'))?.id as View | undefined ?? '';
   }
   private goTo(team: string, part: View | '' = '') {
@@ -100,12 +100,12 @@ export class ShiftTeamScreen extends ControlScreen {
     window.location.hash = `#/shift/team${q ? `?${q}` : ''}`;
   }
   protected willUpdate() {
-    const key = `${this.team} ${this.asked ? 'form' : 'list'}`;
+    const key = `${this.team} ${this.onePart ? 'form' : 'list'}`;
     if (key === this.asked) return;
     this.asked = key;
     this.who = '';
     this.problem = '';
-    if (this.asked) void this.loadTeam();
+    if (this.onePart) void this.loadTeam();
     else void this.load();
   }
   private async load() {
@@ -291,7 +291,7 @@ export class ShiftTeamScreen extends ControlScreen {
   render() {
     const phone = this.layout === 'phone';
     const toast = this.toaster.text ? html`<div class="toast" role="status" aria-live="polite">${this.toaster.text}</div>` : nothing;
-    if (this.asked && this.team) return html`${this.formPage(this.asked, phone)}${toast}`;
+    if (this.onePart && this.team) return html`${this.formPage(this.onePart, phone)}${toast}`;
     const d = this.data;
     const access = shiftAccess();
     const setup = html`<shift-team-setup ?phone=${phone} .open=${this.setup} today=${this.today} @close=${() => { this.setup = false; }} @saved=${() => { this.setup = false; this.toaster.show(tr('הצוות נשמר.')); void this.load(); }}></shift-team-setup>`;
