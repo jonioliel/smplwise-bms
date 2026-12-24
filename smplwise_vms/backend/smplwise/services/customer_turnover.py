@@ -1057,6 +1057,21 @@ def beside(conn: sqlite3.Connection, medium: str, account_id: str) -> list[str]:
     return out
 
 
+def in_line(conn: sqlite3.Connection, medium: str, account_id: str) -> tuple[set[str], set[str]]:
+    """All the accounts that had the place before this one, and all that had it after it, one turnover after the other."""
+    steps = [(a["id"], after) for r in _records(conn) for a in r["accounts"] if a["m"] == medium and (after := a["new"] or (a["into"] or {}).get("id"))]
+
+    def walk(pairs: list[tuple[str, str]]) -> set[str]:
+        seen, todo = {account_id}, [account_id]
+        while todo:
+            here = todo.pop()
+            new = {b for a, b in pairs if a == here} - seen
+            seen |= new
+            todo += new
+        return seen - {account_id}
+    return walk([(b, a) for a, b in steps]), walk(steps)
+
+
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:
     set_setting(conn, KEY + record["id"], json.dumps(record))
 
