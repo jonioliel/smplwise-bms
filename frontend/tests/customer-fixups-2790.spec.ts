@@ -114,7 +114,7 @@ for (const lang of ['he', 'en'] as const) {
       const after = { ...cardWire(C2), billing: null, name: say('נועה ברקת', 'Noa Bareket'), revision: 2, may: { ...ALL, separate: false } };
       await page.route('**/api/v1/customers/c2/separate', (route) => {
         sent.push(route.request().postDataJSON());
-        return json(route, { customer: after, billing: { id: 'e-c2', customer_number: C2.number, name: C2.name } });
+        return json(route, { customer: after, billing: { id: 'e-c2', customer_number: C2.number, name: C2.name }, phone_on_card: true });
       });
       await gotoApp(page, at('/infra/electricity/customers/e-c2'));
       const card = page.locator('customer-card-view');
@@ -130,6 +130,7 @@ for (const lang of ['he', 'en'] as const) {
       await box.locator('input[name="apart-name"]').fill('נועה ברקת');
       await box.locator('[data-save]').click();
       await expect(box.locator('[data-apart-done]')).toContainText(C2.number);
+      await expect(box.locator('[data-phone-on-card]'), 'whoever does not see phones is told where it is').toBeVisible();
       await whole(page, box);
       await shot(page, 'apart-done', lang);
       expect(sent).toEqual([{ revision: 1, name: 'נועה ברקת' }]);

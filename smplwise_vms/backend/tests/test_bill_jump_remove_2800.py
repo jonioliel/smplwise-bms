@@ -320,21 +320,25 @@ def test_the_automatic_bill_after_it_says_what_it_waits_for(w):
 # ---------------------------------------------------------------- the real store
 
 def test_water_from_the_reading_to_the_bill(app):
-    """50 L an hour for ten days, and 3 m3 that were never there."""
-    c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
-    assert d["m3"] == "15.000"
+    """50 L an hour for ten days, and 1 m3 that was never there.
+
+    By hand: the meter measured 240 h x 50 L = 12.000 m3 and showed 1 m3 more from 8:00 on 5.10, so 13.000 m3 are counted. The step of that hour is
+    1.000 + 0.050 = 1.050 m3; what can be taken off is what is above its ordinary hour, 1.000, and 12.000 are left. 3 m3 until 2.79 (15.000 counted):
+    since METER-LEVEL-MEMORY-2800 a step above fifty times the limit is not counted, and that is 50 x (20 x 1.5 + 20) L = 2.5 m3."""
+    c, d = _water(app, 20.0, {local(10, 5, 8): 1_000_000})
+    assert d["m3"] == "13.000"
     [line] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"]
-    assert (line["amount"], line["take_off"]) == ("3.050", "3.000")
+    assert (line["amount"], line["take_off"]) == ("1.050", "1.000")
     body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": line["take_off"], "reason": FALSE}
     assert c.post(f"{WAPI}/bills/{d['id']}/jumps/preview", json=body).json()["amount"] == "12.000"
-    assert c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "amount": "3.051"}).json()["code"] == "jump_amount"
+    assert c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "amount": "1.051"}).json()["code"] == "jump_amount"
     after = c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body)
     assert after.status_code == 200, after.text
     after = after.json()
-    assert (after["m3"], after["waits_for"]) == ("12.000", None) and [n["text_he"] for n in after["snapshot"]["notes"] if n["code"] == "jump_removed" and "3.000" in n["text_he"]]
+    assert (after["m3"], after["waits_for"]) == ("12.000", None) and [n["text_he"] for n in after["snapshot"]["notes"] if n["code"] == "jump_removed" and "1.000" in n["text_he"]]
     [gone] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["removed"]
     back = c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "row_version": after["row_version"], "at": gone["at"], "amount": None}).json()
-    assert (back["m3"], back["waits_for"]) == ("15.000", "meter_reading")
+    assert (back["m3"], back["waits_for"]) == ("13.000", "meter_reading")
     after = c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "row_version": back["row_version"]}).json()
     sealed = _water_issue(c, after).json()
     assert sealed["m3"] == "12.000"
@@ -347,9 +351,14 @@ def test_water_from_the_reading_to_the_bill(app):
 @pytest.mark.parametrize("lost,late", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 5), (2, 5), (0, 30), (1, 30)])
 def test_what_is_taken_off_is_what_the_counter_counted_hour_by_hour(app, lost, late):
     """`lost`: quarters of an hour in which the false value stood still before it went on; `late`: hours without a reading before it.
-    1,000 kWh: more than a limit of 10 kW allows in all of these hours."""
+    The false energy is more than a limit of 10 kW allows in all of these hours, and below fifty times that: a larger jump is not counted at all
+    (METER-LEVEL-MEMORY-2800).
+
+    By hand: a quarter of an hour at 10 kW allows 10 x 0.25 x 1.5 + 0.05 = 3.8 kWh, and fifty times that is 190 kWh, so 1,000 kWh (all the cases until 2.79)
+    became 150. After 5 hours without a reading it is 50 x (10 x 5 x 1.5 + 0.05) = 3,752 kWh, and after 30 hours 22,502: there 1,000 kWh stay.
+    The meter measures 25 Wh in each quarter, so what is counted and not true is exactly the false energy: 150 or 1,000 kWh."""
     _c, settings = app
-    store, jump, extra = st.store_for(settings), local(10, 6, 12), 1_000_000
+    store, jump, extra = st.store_for(settings), local(10, 6, 12), 1_000_000 if late else 150_000
     for name, more in (("true", 0), ("false", extra)):
         for ts in range(local(10, 1), local(10, 12) + 1, 900):
             if jump - late * 3600 < ts < jump:

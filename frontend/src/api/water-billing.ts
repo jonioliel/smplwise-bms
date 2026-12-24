@@ -61,6 +61,8 @@ interface WaterBillSnapshot {
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
+  /** `from_time` / `to_time` as on an electricity bill: only of a day that a turnover cut */
+  period?: BillSnapshot['period'];
 }
 
 export type Bill =Omit<Wire.WaterBill, 'snapshot'> & { snapshot: WaterBillSnapshot };

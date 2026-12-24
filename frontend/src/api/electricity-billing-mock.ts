@@ -662,7 +662,7 @@ function toldOf(id: string): BeforeIssue {
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
   if (ctl === 'quiet') return { ...NOTHING_TOLD, unbilled_hours: [{ meter, from: '2026-09-30T05:00:00Z', to: '2026-09-30T11:00:00Z', amount: null, bill: null }] };
-  const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, ...o });
+  const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
   if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
   const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
@@ -1140,6 +1140,8 @@ export const mockBackend: ElecBackend = {
     const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
     off = c.amount === null ? null : { ...was, amount: c.amount };
     Object.assign(b, { kwh: after.amount, total: after.total });
+    const [first, ...others] = b.snapshot.meters;
+    b.snapshot = { ...b.snapshot, meters: [{ ...first, removed: off ? [{ at: '2026-09-10T06:00:00Z' }] : [] }, ...others] }; // a new one, as from the server
     log(b, eventText({ at: '', action: off ? 'jump_removed' : 'jump_restored', actor: { kind: 'user', display_name: 'דנה' }, details: { kwh: c.amount ?? '', meter: b.snapshot.meters[0].name, jump: '412.50', reason: c.reason } }));
     return full(b);
   },

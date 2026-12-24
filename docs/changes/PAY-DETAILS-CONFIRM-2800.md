@@ -21,7 +21,7 @@ confirmation of exactly that change. The server decides, for every client:
 The telephone is not part of it: it is saved as before, and logged as before.
 
 A restored backup carries the billing settings with it and has its own confirmation, so it is not asked about again. When it brings other details, or
-another answer of the setting below, the log says so in the same rows (`via: restore`), and the main administrator is told by the setting that was
+another answer of the setting below, the log says so in the same rows (`via: restore`), and the system administrators are told by the setting that was
 there before the restore. A merge keeps today's details. A detail that is no text in an archive that was changed by hand is read as empty.
 
 ## The setting
@@ -31,7 +31,7 @@ there before the restore. A merge keeps today's details. A detail that is no tex
 | value | on the screen | what a change takes |
 |---|---|---|
 | `ask` (default) | a window to confirm | the confirmation |
-| `ask_and_tell` | a window to confirm, and the main administrator is told | the confirmation, and a notice |
+| `ask_and_tell` | a window to confirm, and the system administrators are told | the confirmation, and a notice |
 | `log` | only the log | nothing; it is logged |
 
 * The setting that was saved before the request decides, whatever the request makes of it. A value nobody here wrote (an archive that was changed by
@@ -50,8 +50,8 @@ that cannot be sent does not stop the save; the log row says what became of it (
 ## The screen
 
 Settings, business details, "How to pay". A save that the server asks about opens a window: every changed detail with its value now and after the
-change (the free words with their lines), and the line that customers will pay by the new details from that moment. It opens on "cancel", so a key pressed by mistake changes nothing.
-Whoever goes back finds what he typed and the words "Not saved. The payment details stay as they were." The setting is three choices under the details.
+change (the free words with their lines), and where the new details appear and what stays as it was (the words: `BILL-WORDS-CLEAR-2800`). It opens on "cancel", so a key pressed by mistake changes nothing.
+Whoever goes back finds what he typed and the words "Nothing on this page was saved. The payment details stay as they were." The setting is three choices under the details.
 
 ## Files
 

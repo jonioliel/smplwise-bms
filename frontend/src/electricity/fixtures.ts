@@ -46,6 +46,7 @@ export function fixtureMeters(): Meter[] {
     accounts,
     accounts_count: accounts.length,
     revision: 1,
+    max_kw: 100,
   }));
 }
 

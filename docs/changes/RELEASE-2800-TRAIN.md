@@ -26,13 +26,13 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
-| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker) | `9ed5818ee`, `e851be9aa` | `2cd738793`, `ef197a2e0` |
+| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker), and the hour on the office screen of a water bill (`6cbd52eed`; the same) | `9ed5818ee`, `e851be9aa`, `6cbd52eed` | `2cd738793`, `ef197a2e0`, `da68410de` |
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
-| 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
-| 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
+| 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c` | `6f5304588`, `cda5dc9a4` |
+| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
@@ -45,10 +45,36 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 29 | MAIL-BY-PERSON-2800 | `d69befb3e` | `afcd711ef` |
 | 30 | UNIT-WINDOW-LEAK-2800 | `5ecc2389f` | `e36e49d7c` |
 | 31 | FLAKY-WAITS-2800 | `4690c1a07` | `51adc1bbd` |
+| 32 | CUSTOMER-PHONE-SCOPE-2800 | `c36e1d456` | `1aa8703c0` |
+| 33 | METER-LEVEL-MEMORY-2800 | `f7c471a14` | `5bd2f32f6` |
+| 34 | METER-LIMIT-FIELD-2800 | `da16a57ab` | `4460ec9ca` |
+| 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
+| 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
+| 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
+| 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `23880a8dc` | `35632c151`, `c00afed5c` |
+| 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876` | `e89f0a136`, `baca1322e`, `d979c425d` |
+| 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
+| 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
 `f311fef91` (`ba046cf9b`): a unit spec leaves the globals of its worker as it found them, and fails when it does not. `test_bill_hours_2800` writes a replacement without a start reading as 2.79 did, because the server asks for that reading now (`340cb8ecb`).
+
+Rows 33 and 39 met in three tests of the water bills (`19f1808cc`): row 39 took 3 m3 of false water off a bill, and since row 33 a step above fifty times the limit (here 2.5 m3) is not counted at all, so
+there was nothing to take off. The tests use 1 m3 now, with the sums by hand. Only tests and the demo changed.
+
+Rows 33 to 35 are three merges of their own, so each of them can be taken out alone. Row 33 brings migration 0268. In `settings-alerts.ts` both sides are kept: the kinds that have a time (`TIMED_KINDS`) of row 33 and the
+common row with its name for a screen reader of row 19. Two shapes of a test follow from the two together (`7b7305728`).
+
+Row 36 is tests and a document only: every bill row of 2.80 on the same meters, with the amounts worked out by hand. It was read by somebody else, who worked the amounts out again.
+
+Row 37 was read by somebody else, who found one thing and approved its correction (`66582f78a`). In `api/electricity-control.ts` and `electricity/control-mock.ts` both sides are kept: the two settings of row 37, and the messages of the alerts
+that have times of row 33. The guide in one page is made again.
+
+Row 39 comes from the review of the money of the whole version. Its bills and its notice about the mail were read by two others. In `services/energy_billing.py` the notes of rows 33 and 39 stand beside each other
+(`subtracted_note`, `kept_notes`).
+
+Row 40 is words only. The sentence about the days without a bill has other words now, so the list of the reviewed counts does not name the old ones any more (`contracts/count_bare_reviewed.json`).
 
 Checks on the merged tree, on the test server:
 
@@ -61,6 +87,9 @@ Checks on the merged tree, on the test server:
 | 5: rows 14 to 17 | `c0447610f`, `3a300aed3`, `43cc297cb`; the train at `d30c961aa` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Before the last correction, on a trial merge with three more rows: unit specs 7,601 passed and 2 fell (a key that was twice in the English table, and the count of the Hebrew that is kept on purpose); after it both files ran again, 21 passed. The specs of the tabs (37), the role, the files that every gate runs, the customers, the backup and the bills on the server: pass. The one bill that was not the same to the letter was corrected (the style of "how to pay" is on the page only when the bill has it) and its files ran again: pass. The screens on a desktop and a phone: 502 passed, none fell |
 | 6: rows 18 to 22, and the late corrections of rows 13 and 17 | a trial merge with two more rows (`7ff80201f`), the train at `26cd99dc7`, and row 22 with the last correction of row 21 on a copy of the server part (`387ee30b3`) | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Unit specs, on the trial merge: all four parts pass (7,613). The specs of the tabs (37), the files that every gate runs, the customers, the residents, the bills, the meters and the 63 server files that scan the code: pass. The screens of the turnover and the empty days: 170 passed. The tree of the meters and the connection of meters on the server: pass |
 | 7: row 23 | the train at `5abd46cbc` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. The new number of a resident, the card of the customer, its figures and its amounts on three sizes: 198 passed, none fell. The specs of the tabs (37): pass. The unit specs ran on a trial merge with the head of row 23 from before its last correction (`898383a79`): 7,617 passed, and one fell on a text of a row that was not in the train |
+| 8: row 24 | `f311fef91` | build, types, lint, wire types, ratchets, inventory: clean. Unit specs: 7,608 passed; three of `unit-read-back-2780` waited for the bundle inside the time of the first test, and it is made before the tests now (`71edcdb0d`). The doors, the calls, the entry log, the stations and the home screens on three sizes: 680 passed; two recorded pictures of the intercom said "Door 1" and were recorded again after a look at them (`0090f5e8e`). The server files of the doors, the calls and the signed path: pass. |
+| 9: rows 25 to 29 | `340cb8ecb` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. Unit specs: 7,632 passed, none fell. The specs of the tabs (37): pass. Bills, meters, customers, notifications, doors and the files that every gate runs, on the server: pass, but one: a store of row 22 was not in the list of what a test resets (`95c43e8f1`). Bills, meters, turnovers and mail on the screen: 367 passed. |
+| 10: rows 30 to 32 | `0090f5e8e` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. The customers and the intercom on three sizes: 92 passed. The server files of row 32: one fell, the test that counts the sentences of a turnover card; there are eight since row 32 (`615657ab4`). The recorded pictures: half of them ran, 301 passed; eight showed "Door N" where the screen says "Lock N" since row 24. The three files were recorded again and then ran against the new pictures: 43 passed; twelve pictures changed, only in that name. On a phone the longer word cuts the end of one line of the entry log ("Main gate, Lock 1, ca…"). The other half: 322 passed, none fell. |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -90,6 +119,9 @@ What fell in group 6, and why:
 * `customer-figures-2800`: eight tests on the development server, in the minutes in which the nightly run installed the shared `node_modules` again. It passed on `5abd46cbc` with group 7. No browser runs from the sources in the
   first five minutes of the nightly run.
 * `evidence-tenants-inbox-2690`, `evidence-door-automation` and `home-v3-p1` fell at a load of 40 and passed when they ran again.
+
+What fell in groups 8 to 10 and is not in the code of a row: `test_turnover_card_2800` ("a telephone of a hidden building") compared two statements that carry the second of the clock (`5804b42eb`), and
+`pixel-time-correct-2540` (phone, dark) waited 5 seconds for the home screen at a load of 30; it runs again with the pictures.
 
 `test_page_access_sweep_2770` (an open event socket closes within ten seconds) took 10.2 seconds once, on the trial merge `898383a79` beside eleven other jobs; the whole file passed on `5abd46cbc`.
 
@@ -281,6 +313,18 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * `energy.db` and the measurements have series of their own (`migrations_energy`, now E001; `migrations_measure`, now M001), with the same rule. METER-LEVEL-MEMORY-2800 may need E002; then
   `SCHEMA_VERSION` in `energy_store.py` rises with it, because the restore of a backup looks at it.
 
+## 5a. Going back to 2.79.0
+
+* **First way:** the add-on is restored from the backup that Home Assistant made before the upgrade. The version and the data come back together.
+* **Without such a backup, the data first and the version after it:** while 2.80 still runs, the `auto-pre-upgrade` copy whose note is `before upgrade 2.79.0 -> 2.80.0` is restored with "Replace"; when the restore has ended,
+  2.79.0 is installed. This whole order ran with a ratio that was corrected in 2.80 (ROLLBACK-ORDER-2800): twelve readings and three more after it, and every meter counted what was used.
+* **The other order is not safe after the ratio of a meter was corrected.** 2.79 multiplies the whole counter with the ratio of today. Within minutes it takes the difference as consumption, and a restore that comes later brings
+  the ratio back and leaves that consumption on the day. Only when 2.80 does not start at all is 2.79 installed first; the copy is then restored at once, and the day of a corrected meter is looked at before a bill is made.
+* **Without a corrected ratio** 2.79 runs on the data of 2.80, and its bills are the same. A turnover with an hour counts as the whole day for both customers in a draft that is worked out there.
+* Six starts of 2.80 that fail after the migrations push the copy of 2.79 out of the five that are kept (PRE-UPGRADE-COPY-KEEP-2810 closes this in 2.81). A manual backup is downloaded before the upgrade.
+* Said in the CHANGELOG, in `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md` (chapters 3 and 5), in the guide pages 60 and 83, in `smplwise_vms/DOCS.md`, and on the two screens that speak of it: the run of an update, and the page
+  of the backups.
+
 ## 6. To check at the cut of the train
 
 - [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
@@ -288,7 +332,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 - [ ] The migrations have no gap
 - [ ] The generated files are made again
 - [ ] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default
-- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide
+- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide, and ROLLBACK-ORDER-2800 the pages 60 and 83
 - [ ] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train, and no test in them was skipped
 
 ## 7. Lines for the release notes of 2.80

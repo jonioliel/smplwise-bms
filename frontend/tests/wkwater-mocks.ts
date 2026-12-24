@@ -14,6 +14,8 @@ export interface WaterMockOptions {
   modules?: Record<string, unknown>;
   /** CUSTOMER-ROLE-2800: more permissions the session reports, beside the ones of `rights` */
   holds?: string[];
+  /** WATER-BILL-WORDS-2800: the last bill of the first account is its draft */
+  lastDraft?: boolean;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
   data?: 'ready' | 'empty' | 'error' | 'slow';
   /** the viewer's water rights; default: all */
@@ -36,6 +38,8 @@ export interface WaterMockOptions {
   shown?: { id: string; litres: number };
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was sealed into every bill; absent = the bills were issued without it */
   pay?: Record<string, string>;
+  /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
+  hours?: { from_time?: string; to_time?: string };
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -181,7 +185,7 @@ function status(a: (typeof ACCOUNTS)[number]) {
   };
 }
 
-function bill(b: (typeof BILLS)[number], pay?: Record<string, string>) {
+function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: WaterMockOptions['hours']) {
   const s = billSummary(b);
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
   const c = CUSTOMERS.find((x) => x.id === a.cust)!;
@@ -194,10 +198,12 @@ function bill(b: (typeof BILLS)[number], pay?: Record<string, string>) {
   return {
     ...s, total: (Number(ex) + Number(vat)).toFixed(2),
     snapshot: {
-      schema: 'water-bill/1', business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001', address: 'רחוב הדוגמה 1, תל אביב', phone: '03-5550000', email: 'billing@tower.example' },
+      // the title as the server seals it into every water bill, whatever its state (services/water_billing.py)
+      schema: 'water-bill/1', doc: { title_he: 'חשבון צריכת מים ודרישת תשלום', subtitle_he: 'אינו חשבונית מס', is_tax_invoice: false }, business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001', address: 'רחוב הדוגמה 1, תל אביב', phone: '03-5550000', email: 'billing@tower.example' },
       customer: { customer_number: c.customer_number, name: c.name, address: c.address, phone: c.phone, email: c.email }, account: { name: a.name, tariff: { name: TARIFF.name }, formula: { sentence_he: a.sentence } },
       lines: [line('water', '9.4200', w), line('sewage', '4.1100', sw)], totals: { m3: b.m3, amount_ex_vat: ex, vat_amount: vat, total: (Number(ex) + Number(vat)).toFixed(2), by_component_ex_vat: { water: w, sewage: sw } },
       notes: [], bill: { replaces: null, expected_due_date: '2026-11-15' }, ...(pay ? { how_to_pay: pay } : {}),
+      period: { ...b.period, days: 30, ...hours },
     },
     sent: b.state === 'sent' || b.state === 'paid' ? { at: '2026-10-02', how: 'email', note: '' } : null,
     paid: b.state === 'paid' ? { at: '2026-10-12', reference: '88412' } : null,
@@ -294,7 +300,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       if (!c) return err(route, 404, 'not_found', 'לא נמצא');
       return json(route, { ...c, tax_id: '515550101', notes: '', accounts: ACCOUNTS.filter((a) => a.cust === c.id).map((a) => ({ id: a.id, name: a.name, status: 'active' })), bills: BILLS.filter((b) => ACCOUNTS.find((a) => a.id === b.acc)?.cust === c.id).map(billSummary) });
     }
-    if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map(account), summary: { active: ACCOUNTS.length, drafts: 1 } });
+    if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map((a) => account(opts.lastDraft && a.id === 'ac1' ? { ...a, last: 'b4' } : a)), summary: { active: ACCOUNTS.length, drafts: 1 } });
     const ac = /^accounts\/([^/]+)(?:\/(status|history|bills|days-without-bill))?$/.exec(w);
     if (ac) {
       const a = ACCOUNTS.find((x) => x.id === ac[1]);
@@ -329,7 +335,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, waiting({ ...bill(b, opts.pay), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
+      return json(route, waiting({ ...bill(b, opts.pay, opts.hours), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

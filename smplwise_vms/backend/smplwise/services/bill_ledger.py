@@ -513,16 +513,17 @@ def guard_cycle_change(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Ro
 PeriodKey = tuple[str, str]
 
 
-def period_bills(kind: BillKind, conn: sqlite3.Connection, aid: str, periods: list[per.Period]) -> tuple[dict[PeriodKey, sqlite3.Row], dict[PeriodKey, sqlite3.Row]]:
+def period_bills(kind: BillKind, conn: sqlite3.Connection, aid: str, periods: list[per.Period]) -> tuple[dict[PeriodKey, sqlite3.Row], dict[PeriodKey, sqlite3.Row], list[sqlite3.Row]]:
     """One statement for the bills of account `aid` whose period is exactly one of `periods` (the history used to look each period up
-    twice). Returns (sealed, shown), keyed by (period_start, period_end):
+    twice). Returns (sealed, shown, issued), the first two keyed by (period_start, period_end):
     - sealed: the highest revision among issued / sent / paid - what the per-period quantity lookup returned;
-    - shown: the highest revision that is not void - what the history row shows as the period's bill.
+    - shown: the highest revision that is not void - what the history row shows as the period's bill;
+    - issued: every issued bill inside the time of `periods`, also of other days than theirs (bill_removed.of_issued).
     The code never leaves two rows of one exact period with the same revision in these states (a second draft, an overlapping issue and a
     second open correction are refused); on such legacy data the earlier-written row wins."""
     keys = {(p.start.isoformat(), p.end.isoformat()) for p in periods}
     if not keys:
-        return {}, {}
+        return {}, {}, []
     lo, hi = min(k[0] for k in keys), max(k[1] for k in keys)
     rows = conn.execute(f"SELECT * FROM {kind.table} WHERE account_id = ? AND state != 'void' AND period_start >= ? AND period_end <= ? ORDER BY revision DESC, rowid",
                         (aid, lo, hi)).fetchall()
@@ -535,7 +536,7 @@ def period_bills(kind: BillKind, conn: sqlite3.Connection, aid: str, periods: li
         shown.setdefault(k, r)
         if r["state"] in kind.issued_states:
             sealed.setdefault(k, r)
-    return sealed, shown
+    return sealed, shown, [r for r in rows if r["state"] in kind.issued_states]
 
 
 # ====================================================================== automatic generation (owner round 2)

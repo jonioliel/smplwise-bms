@@ -60,7 +60,7 @@ A turnover may have an hour. Without one everything is as in 2.79, to the letter
   of an hour, that quarter is still split by the time, so one of the two can pay for some minutes of the other meter. A bill that ends at the very
   instant of a replacement ends with the last number of the old meter (`energy_consumption.closing_on`), typed or measured; one that is older than a quarter hour is marked as an estimate; this holds for every bill, of electricity and of water, also one that
   ends at midnight.
-* An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
+* An account that has an hour shows it on the bill, of electricity and of water: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
   a day that is split between two customers.
   The bill document is in Hebrew in every language, as its PDF is, so its one new text is counted with those (`docs/i18n/EN_RATCHET.json`, 1000 -> 1001).
 * Two customers can hold a place on one day only when their hours do not overlap.
@@ -128,7 +128,7 @@ The guide says so.
 
 ## Tests
 
-`tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
+`tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `frontend/tests/turnover-hour-water-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
 `tests/test_turnover_card_2800.py`, `tests/test_resident_first_day_2800.py`, `frontend/tests/customer-turnover-2780.spec.ts`,
 `unit-customer-turnover-2780.spec.ts`, `unit-resident-2690.spec.ts`, `evidence-resident-2690.spec.ts`. With another row of 2.80 in the tree:
 `tests/test_turnover_hour_beside_2800.py`, `tests/test_resident_bills_hour_2800.py`, `tests/test_meter_and_customer_same_day_2800.py`.

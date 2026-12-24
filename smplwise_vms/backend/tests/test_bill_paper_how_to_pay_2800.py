@@ -113,7 +113,10 @@ def test_the_paper_says_how_to_pay_right_after_the_sum(doc):
     assert "איך משלמים" in block
     for value in ("ניהול מבנים לדוגמה", "בנק לדוגמה", "012", "000123456", "https://pay.example.com/bills?site=7", "03-0000000", "אפשר גם במזומן במשרד.\nקומה 1, בימי חול."):
         assert value in block, value
-    assert '<span class="n">000123456</span>' in block, "a number is read from left to right"
+    said = dict(re.findall(r'<span class="it">([^:<]+): <b>(.*?)</b></span>', block))
+    assert list(said) == ["למי משלמים", "בנק", "סניף", "חשבון בנק", "קישור לתשלום", "טלפון לבירורים"], "the names of the settings and of the app"
+    for name, value in (("סניף", "012"), ("חשבון בנק", "000123456"), ("טלפון לבירורים", "03-0000000")):
+        assert said[name] == f'<span class="n">{value}</span>', "a number is read from left to right"
 
 
 def test_a_bill_without_it_is_drawn_as_before():

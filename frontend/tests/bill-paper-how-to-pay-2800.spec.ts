@@ -48,14 +48,14 @@ test('paper: a bill that is issued says how to pay right after the sum, and one 
   await noOverflow(page);
   await picture(page, 'settings', info.project.name);
   await page.locator('[data-save]').click();
-  await expect(page.locator('pay-change')).toContainText('בחשבונות שכבר הופקו נשארים הפרטים שהודפסו בהם.');
+  await expect(page.locator('pay-change')).toContainText('חשבון שכבר הופק נשאר כפי שהודפס, ולכן כדאי להודיע למי שעוד לא שילם.');
   await page.locator('[data-confirm-ok]').click();
   await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
 
   await go(page, `${EL}/bills/b101`, 'bill');
   await issue(page);
   const pay = page.locator(`[data-elec-paper] ${box}`);
-  expect(await words(pay)).toBe(`איך משלמים לזכות: ${PAY.payee} בנק: ${PAY.bank} סניף: 000 חשבון: 12-0000000 קישור לתשלום: ${PAY.link} לבירורים: 03-0000000 ${PAY.text}`);
+  expect(await words(pay)).toBe(`איך משלמים למי משלמים: ${PAY.payee} בנק: ${PAY.bank} סניף: 000 חשבון בנק: 12-0000000 קישור לתשלום: ${PAY.link} טלפון לבירורים: 03-0000000 ${PAY.text}`);
   expect(await pay.evaluate((el) => (el.previousElementSibling as HTMLElement).className), 'beside what is to pay').toBe('big');
   await expect(pay.locator('a'), 'on paper an address is text').toHaveCount(0);
   const left = await pay.evaluate((el) => {
