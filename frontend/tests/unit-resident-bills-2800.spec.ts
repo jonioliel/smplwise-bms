@@ -398,7 +398,7 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
       expect(w.asked.filter((p) => p.includes('/file')), lang).toEqual([`${DEC}/file${first}`, `${DEC}/file${second}`]);
       w.end();
     }
-    await open(STORY.items[0], { [`${DEC}/file`]: ok(PDF()), [`${DEC}/file/en`]: no(503, 'busy') });
+    await open(STORY.items[0], { [`${DEC}/file`]: ok(PDF()), [`${DEC}/file/en`]: no(409, 'file_failed') });
     expect(w.words()).toContain('הקובץ באנגלית');
     await w.press('[data-action="bill-file-other"]');
     expect(w.words()).toContain('הקובץ לא נפתח.');
@@ -723,7 +723,7 @@ test.describe('RESIDENT-BILLS-UI-2800 what the page loads', () => {
 
   test('the bills reach the gate by its own routes only, and never through the operator\'s', () => {
     const paths = [...(code('bills.ts') + code('section-bills.ts')).matchAll(/['`](bills[^'`]*)['`]/g)].map((m) => m[1]).filter((p) => /^bills(\/|$)/.test(p));
-    expect([...new Set(paths)].sort()).toEqual(['bills', 'bills/${b.kind}/${b.id}/file', 'bills/${b.kind}/${b.id}/report', 'bills/${view.kind}/${view.id}', 'bills/usage']);
+    expect([...new Set(paths)].sort()).toEqual(['bills', 'bills/${b.kind}/${b.id}/file', 'bills/${b.kind}/${b.id}/file/en', 'bills/${b.kind}/${b.id}/report', 'bills/${view.kind}/${view.id}', 'bills/usage']);
   });
 });
 

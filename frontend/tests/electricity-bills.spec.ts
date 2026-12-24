@@ -188,7 +188,7 @@ test.describe('bill page: every state', () => {
     await screen(page, 'bill');
     await expect(english).toHaveText('PDF באנגלית');
     const [saved] = await Promise.all([page.waitForEvent('download'), english.click()]);
-    expect(saved.suggestedFilename()).toBe(`${await page.locator('[data-bill-number]').innerText()}-en.pdf`);
+    expect(saved.suggestedFilename()).toBe(`${(await page.locator('[data-bill-number]').innerText()).replace('/', '_')}-en.pdf`);
     await expect(page.locator('[data-pdf-error]'), 'the file of the bill is still missing').toHaveAttribute('data-pdf-state', 'failed');
     await page.locator('[data-pdf-retry]').click();
     await expect(page.locator('[data-pdf-error]')).toHaveCount(0);
