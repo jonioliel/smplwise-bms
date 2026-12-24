@@ -97,6 +97,8 @@ register("customer_turnover", {
                     "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
     "final_waits": ("בחשבון הסופי של \"{name}\" יש קריאה חריגה של מונה. ההחלפה לא מחכה לזה. החשבון יישאר טיוטה עד שמי שמנהל את החשבונות יאשר אותו ויכתוב סיבה.",
                     "The final bill of \"{name}\" has an unusual reading of a meter. The turnover does not wait for it. The bill stays a draft until whoever manages the bills approves it with a reason."),
+    "final_failed": ("החשבון הסופי של \"{name}\" מחכה לאישור: בהפקה האוטומטית הייתה תקלה. ההחלפה לא מחכה לו.",
+                     "The final bill of \"{name}\" is waiting for approval: something went wrong in the automatic issue. The turnover does not wait for it."),
     "contact_moves": ("הכרטיס של {name} רשום היום אצל {leaving}, ויעבור אל {next}.", "The card of {name} is with {leaving} today and moves to {next}."),
     "bills_until": ("הכרטיס של {name} לא עובר עם {leaving}, ולכן החשבונות של {leaving} יישארו פתוחים לו רק עד {day}.",
                     "The card of {name} does not go with {leaving}, so the bills of {leaving} stay open to it only up to {day}."),
@@ -635,7 +637,10 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], when: Wh
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
         view["final"] = {"period": _billed(_period(waiting), json.loads(waiting["snapshot_json"])), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
-        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL, before_issue.CLIMB):
+        why = before_issue.waits_for(m.kind, conn, waiting)
+        if why == before_issue.AUTO_FAILED:
+            missing.append(_issue("final_failed", {**about, "bill_id": waiting["id"]}, name=row["name"]))
+        elif why in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL, before_issue.CLIMB):
             missing.append(_issue("final_waits", {**about, "bill_id": waiting["id"]}, name=row["name"]))
         return json.loads(waiting["snapshot_json"])
     if start >= end:
