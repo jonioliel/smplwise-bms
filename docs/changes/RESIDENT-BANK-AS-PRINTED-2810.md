@@ -29,13 +29,18 @@ so whoever has not paid yet should be told.
 
 ## Tests
 
-State: **partial**, 24.12.2026.
+State: **partial**, 24.12.2026, on the PC.
 
 | what | result |
 |---|---|
-| backend `test_resident_bank_as_printed_2810.py` | NOT_RUN, in the light queue of the PC |
-| backend `test_bill_whole_story_2800.py`, `test_resident_bills_office_2790.py`, `test_bill_paper_how_to_pay_2800.py` | NOT_RUN, in the same queue |
-| unit `unit-pay-words-2800.spec.ts`, types, eslint, words, build, pictures | NOT_RUN |
+| backend `test_resident_bank_as_printed_2810.py`, on `eeda27bf7` | 12 passed |
+| unit `unit-pay-words-2800`, `unit-how-to-pay-2800`, `unit-resident-bills-2800`, on `fb803d026` | 50 passed |
+| the settings screen, three sizes, on `b22ee78b4` | 21 passed |
+| the residents' page, the tests about how to pay, on `fb803d026` | 24 passed; the pictures of today, 8 passed |
+| the generated wire types | rewritten by `gen_wire_types.py` (two comments), committed |
+| types of the changed files, eslint, words, lazy tags, design ratchet, unused exports, backend lint, on `fb803d026` with the generated files | passed |
+| pictures, today and after: the question before a change, the resident's bill | taken and looked at |
+| `test_bill_whole_story_2800`, `test_resident_bills_office_2790`, `test_bill_paper_how_to_pay_2800`, the whole types run, the screen specs of the paper | NOT_RUN, they run on the test server after the gate of 2.80 |
 | the full gate | NOT_RUN |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
