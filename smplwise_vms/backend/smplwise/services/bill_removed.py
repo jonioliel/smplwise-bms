@@ -79,7 +79,7 @@ def _read(meter_id: str, d: Mapping[str, Any], bill: str | None = None) -> Remov
     return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts, tuple(d.get("scale") or ())), d.get("bill") or bill)
 
 
-def sealed_in(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
+def _sealed(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
     """Of an issued bill, each with the time up to which that bill has its meter."""
     if bill is None:
         return []
@@ -104,13 +104,13 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     from . import bill_ledger as bl
 
     prev = bl.prev_bill(kind, conn, account_id, start)
-    return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in sealed_in(prev) if r.jump.goes_on(end)] if prev is not None else []
+    return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
 def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None,
        provider: Any = None) -> list[Removal]:
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
-    own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in sealed_in(replaces) if r.bill is None])]
+    own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
     return own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)]
 
@@ -165,7 +165,7 @@ def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sq
     from . import bill_ledger as bl
 
     names = {m["meter_id"]: m.get("name") for m in json.loads(replaces["snapshot_json"]).get("meters") or ()}
-    for r, _end in sealed_in(replaces):
+    for r, _end in _sealed(replaces):
         if r.bill is None:
             bl.event(kind, conn, bill_id, REMOVED, actor, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "from_bill": replaces["number"]})
 

@@ -88,7 +88,7 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -
 def _side(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> _Side:
     if bill["state"] == "draft":
         return _Side(bill, bill_removed.of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None, provider))
-    return _Side(bill, [r.today(conn, provider) for r, _end in bill_removed.sealed_in(bill)])
+    return _Side(bill, [r.today(conn, provider) for r, _end in bill_removed._sealed(bill)])
 
 
 def _will_be(kind: BillKind, conn: sqlite3.Connection, side: _Side, instead: Iterable[tuple[list[Removal], list[Removal]]], provider: Any, compute: Compute) -> Any | None:

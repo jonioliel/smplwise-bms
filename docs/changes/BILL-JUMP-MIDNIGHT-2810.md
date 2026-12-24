@@ -55,7 +55,32 @@ first bill (`bill_removed._put_back`).
 - **English:** A jump of a meter over the midnight between two issued bills: whoever corrects one of them sees which other bill needs a correction and by how much it will change, and a key
   opens that correction. No bill changes by itself. Electricity and water.
 
-## 5. Tests
+## 5. Where this meets TURNOVER-HOUR-REST-2810
+
+Compared at `a09fd0454a`, by a trial merge; nothing was merged. Both rows add something to the same answer and the same window, and neither changes what the other one says. In a merge keep both:
+
+| Place | This row | TURNOVER-HOUR-REST-2810 |
+|---|---|---|
+| `before_issue.Found` and its `api()` | `also` | `hours`, sent as `unbilled_hours` |
+| The end of `before_issue.preview` | `bill_neighbours.decided(...)`, and `also` on what `look` returns | `bill_unbilled.read(...)` as the last argument of `look`: `return replace(look(kind, conn, bill, snapshot, readings, bill_unbilled.read(kind, conn, provider, bill, snapshot)), also=...)` |
+| `before_issue.preview`, its arguments | `compute` and `corrects`, from both routers | none |
+| `wire/energy_billing.py` | `EnergyJumpApart`, `EnergyAlsoCorrect`, `EnergyBeforeIssue.also` | `EnergyBillRef`, `EnergyUnbilledHours`, `EnergyBeforeIssue.unbilled_hours`. Then `scripts/gen_wire_types.py` again |
+| `before-issue-text.ts`, `before-issue.ts` | `alsoText`, `alsoKey`, `alsoNotice`, `removedKey` | `unbilledText`. In the window: what was taken off, the other bill, the hours, the small steps |
+| `NOTHING_TOLD`, `sameDays` of the demo, `wkwater-mocks.ts` and the two specs of 2.80 | `also: []`, `midnight*` | `unbilled_hours: []`, `quiet` |
+
+Three files meet for another reason, with the train of 2.80 and not with that row: `services/bill_removed.py` (`_put_back` here, `of_issued`, `standing` and `without` there, side by side: keep all) and
+`screens/water/page-bills.ts` (the period of the issue window is `billed(b)` there; the end of the line and the key are of this row), and in `services/customer_turnover.py` `beside` of this row stands
+beside what `CUSTOMER-ROLE-BUILDING-2810` changes.
+
+What one row does for the other, once both are in:
+
+- The numbers of `also` are of the whole correction. When the bill to be corrected is the last one of whoever left, and the meter was quiet at its end, its correction also adds the hours that
+  `unbilled_hours` tells of, and `change` has them. Both lines then name the same bill, and one correction does both.
+- The price of a correction is the one of `bill_ledger.prices_kept` there, because `also` computes with the same `compute`, so the total it says stays the total of the correction.
+- An issued bill answers only `also`. `unbilled_hours` is told before an issue.
+- To test in the merged tree: a quiet meter at a turnover inside a day, and a jump over the hour of the turnover, in one bill.
+
+## 6. Tests
 
 `test_bill_jump_midnight_2810.py` on a workstation, at `eb9b1cc41f`, stopped by the time limit after 12 cases: 9 passed and 3 failed. The three had one cause, two bills that were issued in the
 same second; corrected in `0192b4b332` and not run since.
@@ -63,7 +88,7 @@ same second; corrected in `0192b4b332` and not run since.
 NOT_RUN: that file on the code before and on the code as it is now, the neighbouring tests of the server with the recorded statements of the ledger, the types, the unit and the screen tests in three
 sizes, the full gate and a real installation. All but the last two wait in the queue of the test server.
 
-## 6. For the register
+## 7. For the register
 
 The two entries are in section 7 of `BILL-JUMP-REMOVE-2800.md`. What changes in them:
 
