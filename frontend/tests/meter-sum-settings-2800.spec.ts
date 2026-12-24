@@ -126,3 +126,54 @@ test('the numbers above the list stay of the whole building when that was chosen
   expect((await page.locator('mc-overview [data-mc-today]').innerText()).trim()).not.toBe(all);
   expect(wide(page) || (await noSideScroll(page))).toBe(true);
 });
+
+test('until somebody chooses, the pages say what they said in 2.79', async ({ page }) => {
+  test.slow();
+  const heads = page.locator('[data-tiles] .tile .k');
+  for (const data of ['', '&data=notree', '&data=nomain']) {
+    await open(page, `${EL}/meters${data === '&data=notree' ? '' : '?area=floor:f0'}`, data);
+    await expect(page.locator('[data-today]'), data).toHaveText(/^\d/, { timeout: 30_000 });
+    await expect(heads, data).toHaveText(['היום', 'מתחילת החודש', 'מדווחים', 'לא מדווחים']);
+    await expect(page.locator('[data-whole], [data-virtual]'), data).toHaveCount(0);
+    await expect(page.locator('[data-several-mains]')).toHaveCount(data === '&data=notree' ? 1 : 0);
+    if (data === '&data=notree') await expect(page.locator('[data-several-mains]')).toContainText('יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות.');
+    await open(page, `${EL}/control`, data);
+    const band = page.locator('mc-overview .band');
+    await expect(band.locator('[data-mc-today]'), data).toHaveText(/^\d/, { timeout: 60_000 });
+    await expect(band.locator('.load .num').first(), data).toHaveText(/^\d/);
+    await expect(band.locator('[data-virtual], [data-virtual-load]'), data).toHaveCount(0);
+  }
+});
+
+test('the words beside the number of the control page come with it: no frame has the one without the other', async ({ page }) => {
+  test.slow();
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    const find = (root: ParentNode, selector: string): HTMLElement | null => {
+      const here = root.querySelector<HTMLElement>(selector);
+      if (here) return here;
+      for (const e of root.querySelectorAll('*')) {
+        const inside = e.shadowRoot && find(e.shadowRoot, selector);
+        if (inside) return inside;
+      }
+      return null;
+    };
+    const look = (): void => {
+      const band = find(document, 'mc-overview')?.shadowRoot;
+      if (band && /\d/.test(find(band, '[data-mc-today]')?.textContent ?? '')) {
+        const words = find(band, '[data-below]');
+        const now = words?.getClientRects().length ? words.innerText.replace(/\s+/g, ' ').trim() : 'nothing';
+        if (seen.at(-1) !== now) seen.push(now);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await open(page, `${EL}/control`);
+  await expect(page.locator('mc-overview [data-below]')).toContainText(/ביחידות\s[\d,]+, הפרש\s[\d,]+/, { timeout: 60_000 });
+  await page.waitForTimeout(1500); // the day's line and the second look at the size of the page come after the number
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.filter((s) => !/ביחידות [\d,]+, הפרש [\d,]+/.test(s)), seen.join(' >> ')).toEqual([]);
+});
