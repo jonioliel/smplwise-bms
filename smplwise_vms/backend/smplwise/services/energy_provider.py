@@ -446,8 +446,10 @@ class EnergyProvider:
         reads = measurements.last_reads(self.conn)
         now = self.now()
         out: dict[str, MeterStatus] = {}
+        # METERS-DIAGRAM-ALL-2830: a page of many meters reads them at once, not each one by itself
+        rows = {r["id"]: r for r in self.conn.execute(meters.AREA_SQL).fetchall()} if len(meter_ids) > 4 else {m: meters.get(self.conn, m) for m in meter_ids}
         for mid in meter_ids:
-            row = meters.get(self.conn, mid)
+            row = rows.get(mid)
             stale = meters.silent_minutes(row, general)
             c = info.get(mid)
             seen = c.seen_ts if c else None

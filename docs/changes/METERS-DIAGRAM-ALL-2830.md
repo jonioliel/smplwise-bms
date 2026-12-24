@@ -9,7 +9,7 @@ Meter control > Line diagram has a switch: **whole tree** or **one board** (the 
 
 | Part | What |
 | --- | --- |
-| The tree | A meter that feeds others spans all it feeds. It says its load, the percent of the one above it, the meters under it, how many of them to check, and its difference. The line above it is as thick as its load, and so is the edge of a meter's tile |
+| The tree | A meter that feeds others spans all it feeds. It says its load, the percent of the one above it, the meters under it, how many of them to check, and its difference. The line above a board is as thick as its load |
 | A board that does not report | Marked, with since when. Its number is the sum of the meters under it, marked "computed", and it says how many of them are measured |
 | Not placed yet | The meters nobody placed, outside the tree. The button that places them only for `energy.manage` |
 | One board | From the switch, or from the button on every board; Back returns the focus to it. An old address with `board=` opens that board |
@@ -33,6 +33,9 @@ There is one source: `GET /energy/control`, the answer the page already has. The
 The server has one new field, `below`: `sum_kw`, `measured`, `count` of the meters under a meter. By the mockup's question 3 (answer a), a board that has no value now stands for the meters
 under it: in `below`, in the `gap` of the board above it and in the alert `gap`. So a silent floor board no longer makes the board above it look as if a floor were missing. `missing` counts a
 board only when not all the meters under it are known. A meter fed from a board in another building counts there, on every level (before: only right under it).
+
+The rows of the meters are read together now (`EnergyProvider.statuses`; before, one by one, three times on this page). What a meter still asks for itself is its own counter lives and its
+calibration, as on every page of the electricity area.
 
 A meter without the values of the moment (`late`) has no value for the server, so its board counts it as not measured. Its own tile still shows its last value, in grey.
 

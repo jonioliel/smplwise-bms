@@ -1,5 +1,6 @@
 /** METERS-DIAGRAM-ALL-2830: a meter at the bottom of the whole tree, and the words both forms of the tree say (whole.ts, whole-phone.ts). */
 import { html, css, nothing, type TemplateResult } from 'lit';
+import '../components/sw-icon';
 import { STATUS_LABEL } from '../electricity/meter-card';
 import { dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
@@ -64,6 +65,17 @@ export const leafCss = css`
     font: inherit;
     cursor: pointer;
   }
+  .lf .two,
+  .lf .many {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .lf .many {
+    gap: 0.1rem;
+    font-size: var(--sw-fs-xs);
+    color: var(--sw-text-2);
+  }
   .lf:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-focus);
     outline-offset: 0.08rem;
@@ -91,7 +103,7 @@ export function leaf(m: ControlMeter, look: Look, say: string, { unit = false, l
 /** A board that stands as one tile, because there is no room for another level of the tree: how much, how many are under it, and a press opens it. */
 export function boardTile(m: ControlMeter, n: number, look: Look, say: string, open: () => void, tab: boolean): TemplateResult {
   const { value } = through(m);
-  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b></button>`;
+  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b><span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span></span></button>`;
 }
 
 export const lookIn = (data: Control, m: ControlMeter): Look => lookOf(m, data.alerts.get(m.id) ?? []);
