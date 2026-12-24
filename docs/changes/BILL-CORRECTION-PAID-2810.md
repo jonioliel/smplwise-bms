@@ -4,7 +4,7 @@
 |---|---|
 | Branch | `pilot/BILL-CORRECTION-PAID-2810`, on the 2.80 train `36b7b0ebc` |
 | Decision | the owner, 24.12 (6a): the corrected bill writes what was paid and the difference. The lead, 24.12: the sum is the one of the bill that was marked as paid, and the words say exactly that |
-| State | written: server, file, office screens, residents' page. Tests: see the end |
+| State | partial: written (server, file, office screens, residents' page), not tested. See the end |
 | Database | no migration (0271 stays reserved) |
 | Data | every name and number in the tests and pictures is invented |
 
@@ -64,5 +64,9 @@ marks. With them, limit 1 can be closed too: the lists count what is left.
 
 ## Tests
 
-NOT_RUN so far: `tests/test_bill_correction_paid_2810.py`, `frontend/tests/unit-bill-correction-paid-2810.spec.ts`,
-`frontend/tests/bill-correction-paid-2810.spec.ts`, and the existing tests of the bills. This section is written when they ran.
+Ran, at `4d9e916e5`: the wire types and eslint are clean; the type check found a word of the residents' page with a name that was taken, corrected in
+`aa07b6fb9`. The type check did not run again on that commit.
+
+**NOT_RUN:** every test. `tests/test_bill_correction_paid_2810.py`, `frontend/tests/unit-bill-correction-paid-2810.spec.ts`,
+`frontend/tests/bill-correction-paid-2810.spec.ts`, the existing tests of the bills and of the residents' page (some of them were changed with the words
+and the two new fields), and the pictures of today and after.
