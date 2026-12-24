@@ -390,6 +390,8 @@ for (const lang of ['he', 'en'] as const) {
     await expect(page.locator(WATCH)).toContainText(lang === 'he' ? 'המספר שונה ב־12.11.2026' : 'Number changed on 12.11.2026');
     await expect(page.locator(OLD_WORD)).toBeVisible();
     await expect(page.locator(row), 'it is said once').toHaveCount(0);
+    await expect(page.locator(WATCH)).toContainText('30.12.2026');
+    expect(await page.locator(`${WATCH} .v`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'until when, to its end').toBe(true);
     expect(await cardWhole(page)).toBe(0);
     await picture(page, `changed-week-${lang}`);
   });
