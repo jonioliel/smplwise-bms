@@ -27,8 +27,8 @@ How it was measured is in `CUSTOMER-CARD-RESIDENT-VIEW-2810.md`. The time is of 
 The same rows, words, buttons and order. Two things behave differently:
 
 1. When the reading fails, the card says so once, with a button to try again, and not once on each contact's row.
-2. After a number was confirmed or the word was withdrawn, also when the word was refused because the card changed in the meantime, the whole card
-   is read again, not one row.
+2. After a number was confirmed or the word was withdrawn, also when the word was refused because the card changed in the meantime, the rows of
+   all his people are read again, in that one request.
 
 It is asked where a row was asked before, and nowhere else: when somebody of the customer receives bills, and by whoever manages residents, has
 their page and keeps bills (`asksNewNumbers`, one condition for the row and for the card). Everybody else asks nothing, as before; 403 and 404 are not
@@ -59,7 +59,7 @@ an error. The card is drawn first and does not wait for the answer.
 | Type check, build, eslint of the changed files | `2ba6dd504` | passed |
 | Red first: `bills-new-number-2800.spec.ts`, "does not ask" and "nothing is asked", on the build of `2ba6dd504` | tests of `1e3723a29` | NOT_RUN: in the line of the PC on 24.12 |
 | `bills-new-number-2800.spec.ts` and three specs of the card; type check, build, eslint, unused exports, size of the bundle, the lints that read the sources | this head | NOT_RUN: in the line of the PC on 24.12 |
-| The server | see `CUSTOMER-CARD-RESIDENT-VIEW-2810.md` | 89 passed on Linux, and what is listed there |
+| The server | see `CUSTOMER-CARD-RESIDENT-VIEW-2810.md` | on Linux 1,466 passed, 3 skipped, 1 failed that is of the train of 24.12 07:20 and was put right there |
 | The full gate | - | NOT_RUN |
 
 After `2ba6dd504` the card asks less: only where a row could stand.
