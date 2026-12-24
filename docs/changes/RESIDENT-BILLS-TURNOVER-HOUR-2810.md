@@ -1,10 +1,10 @@
 # RESIDENT-BILLS-TURNOVER-HOUR-2810: the hour of a turnover in the residents' app
 
-Status: built. Server and the residents' page. No migration, no new setting, no new text.
+Status: built, for 2.80 (on `pilot/TRAIN-2800` @ 2ef211bd2e). Server and the residents' page. No migration, no new setting, no new text.
 
-Since TURNOVER-HOUR-AND-CARD-2800 a home may pass from one customer to the next at an hour of a day. The bills divide that day; the residents' app
-still knew whole days. Now it goes by the same hours: whoever lived in a home until 14:00, or from 14:00, sees in their bills and in their consumption
-exactly their own hours of that day. Nothing of who was there before or after is counted, and nothing of their own is missing.
+The rule: **consumption and bills in the residents' app go by the hour of the turnover.** With TURNOVER-HOUR-AND-CARD-2800 a home may pass from one customer to the
+next at an hour of a day, and the bills divide that day. The residents' app divides it at the same hour: whoever lived in a home until 14:00, or from
+14:00, sees in their bills and in their consumption exactly their own hours of that day, and nothing of their own is missing.
 
 ## The rule
 
@@ -17,8 +17,7 @@ is decided on these: which bills are seen, which days are counted, which places 
 * **Consumption** is read between the instants of the stay, also when the account itself knows no hour. A bill that was sealed for exactly these days and
   hours counts in place of the readings.
 * **An account that a turnover closed** counts until its last hour. After it the same meter counts for whoever came next, and for this
-  customer only on another account. So somebody who comes back is counted once. (Until now the closed account went on counting on the days of the second
-  stay, beside the new one, also without an hour.)
+  customer only on another account. So somebody who comes back is counted once.
 * **A month with two stays in it** is not a whole month, so it is not compared with the month before (`complete` is false).
 * **Hours in which a home was empty** are nobody's.
 * **A stay that ended at an hour of today** is over (`until`). The page stays open until the end of that day, as it does without an hour.
@@ -41,8 +40,9 @@ ended at an hour of the day and they come back at that hour or later, it is not 
 ## Not changed, and worth knowing
 
 * **An account that the turnover did not divide.** The office may keep an account out of the turnover, or open one by hand that begins on the day of
-  a turnover. Such an account has no hour, so its bill is of the whole day, with hours of the other customer in it. The resident is not shown that bill (it is not only
-  theirs), the consumption is right, and the list of bills that nobody is shown does not name it. The office sees it as before.
+  a turnover. Such an account knows no hour, so its bill is of the whole day. A bill is shown only when all of it is inside the stay, so this one opens to neither of
+  the two, in the list, by its address, as a file or for "I paid", for electricity and for water; the consumption is by the hour all the same. When in doubt, a bill
+  is not shown. The office sees it as before; its list of bills that nobody is shown does not name it.
 * **The mark "receives bills" ends with the stay.** Whoever comes back is marked again by the office, and then sees both stays.
 
 ## Tests
@@ -54,7 +54,7 @@ the pictures "the hour of a turnover" in `frontend/tests/evidence-resident-bills
 | What | Where | Result |
 |---|---|---|
 | the new server tests, 21 cases | PC | 21 passed, in two runs of 17 and 4 (one run is cut after ten minutes) |
-| the same tests on the base, before the code | server | 16 of 20 failed (the other four are what has to stay: bills of whole days, a turnover by whole days, issued bills, the chart): the hour is not shown, 210.00 in place of 110.00, the last bill of the first resident is missing, `until` is empty, the hour of the water is not shown |
+| the same tests on the base, before the code | server | 16 of 20 failed (the other four are what has to stay: bills of whole days, a turnover by whole days, issued bills, the chart) |
 | unit tests of the page, with those of RESIDENT-BILLS-2800 | PC | 46 passed |
 | build of the residents' page | PC | passed |
 | the page with an hour, he / en / ar / ru, three phone and tablet sizes and a wide screen, text of 200% | PC | 10 passed, 6 skipped (Arabic and Russian are drawn on the smallest size only) |

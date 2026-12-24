@@ -881,8 +881,8 @@ session see, and on which days. It is answered from the database on every reques
   confirmation that was taken back (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
 * **The hours** (RESIDENT-BILLS-TURNOVER-HOUR-2810): a place that passed on inside a day is the customer's from, or until, the instant that is kept with his
   stay (`customer_holdings.starts_at` / `ends_at`). A bill is inside the stay by the hours it was sealed with, and consumption is read between the same
-  instants, whatever the account says: no hour of who was there before or after is in any answer. An account that a turnover closed counts nothing
-  after it, also when its customer comes back.
+  instants, whatever the account says: only the hours of the stay are in any answer. An account that a turnover closed counts nothing
+  after it, also when its customer comes back. A bill of the whole day, from an account that the turnover did not divide, opens to neither of the two.
 * **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
   one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
   here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.
