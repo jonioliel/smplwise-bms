@@ -22,6 +22,7 @@ export interface DocsMockOptions {
   kind?: 'residential' | 'commercial' | 'mixed';
   mayPublish?: boolean;
   off?: boolean;
+  author?: DocumentCompose['author'];
   buildings?: DocumentCompose['buildings'];
   lang?: 'en';
   askRead?: boolean;
@@ -34,7 +35,7 @@ export function row(id: string, over: Partial<TenantDocument> = {}, o: { missing
   const doc: TenantDocument = { id, building_id: 'b1', title: 'תקנון הבית המשותף', kind: 'rules', audience: { rule: 'all', floors: [], units: [], roles: [] }, floor_names: [], unit_labels: [], state: 'published', version: 1, pages: 12,
     published_at: '2026-12-20T09:00:00Z', ask_read: true, author: 'management', receipts: 'names', people: 52, opened: 46, read: 41, counted: 'read', done: 41, reminders: 0, reminded_at: null, deleted_at: null, purge_at: null, may_change: true, revision: 1, ...over };
   const versions = (o.versions ?? Array.from({ length: doc.version }, (_, i) => ({ n: doc.version - i, what_changed: doc.version - i > 1 ? 'עודכנו שעות המנוחה' : '' })))
-    .map((v, i) => ({ n: doc.version - i, published_at: `2026-12-${String(20 - i * 3).padStart(2, '0')}T09:00:00Z`, what_changed: '', ask_again: true, pages: doc.pages, file_name: 'rules.pdf', bytes: 1_250_000, state: 'ready' as const, ...v }));
+    .map((v, i) => ({ n: doc.version - i, published_at: `2026-12-${String(20 - i * 3).padStart(2, '0')}T09:00:00Z`, what_changed: '', ask_again: true, pages: doc.pages, file_name: 'rules.pdf', bytes: 1_250_000, state: 'ready' as const, deleted_at: null, purge_at: null, ...v }));
   return { doc, versions, missing: o.missing ?? (doc.done === null ? [] : people(Math.max(0, doc.people - doc.done))) };
 }
 
@@ -52,7 +53,7 @@ export const composeOf = (o: DocsMockOptions): DocumentCompose => ({
   rules: ['all', 'owners', 'tenants', 'committee', 'business', 'without_app'], kinds: ['rules', 'minutes', 'guide'],
   floors: Array.from({ length: 9 }, (_, f) => ({ id: `f${8 - f}`, name: String(8 - f), level: 8 - f, units: Array.from({ length: 4 }, (_u, i) => unit(`u${8 - f}${i}`, String((8 - f) * 4 + i + 1))) })),
   limits: { title: 80, what_changed: 160, max_bytes: 10 * 1048576, max_pages: 40, types: ['application/pdf', 'image/jpeg', 'image/png'] },
-  defaults: { ask_read: o.askRead ?? true, notify: true }, author: 'management', may_publish: o.mayPublish ?? true });
+  defaults: { ask_read: o.askRead ?? true, notify: true }, author: o.author ?? 'management', may_publish: o.mayPublish ?? true });
 
 const pagePicture = (n: number, v: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842"><rect width="595" height="842" fill="#fff"/><text x="540" y="90" font-size="26" text-anchor="end" font-family="sans-serif">תקנון, עמוד ${n}, גרסה ${v}</text>${Array.from({ length: 18 }, (_, i) => `<rect x="${60 + (i % 4) * 20}" y="${140 + i * 34}" width="${480 - (i % 4) * 20}" height="9" fill="#c9ced6"/>`).join('')}</svg>`;
 
@@ -111,6 +112,16 @@ export async function installDocuments(page: Page, o: DocsMockOptions = {}): Pro
       const [offset, limit] = [Number(u.searchParams.get('offset')), Number(u.searchParams.get('limit'))];
       return send(r, { people: x.missing.slice(offset, offset + limit), total: x.missing.length, offset, limit, receipts: x.doc.receipts });
     }
+    const rev = Number(body?.['revision'] ?? u.searchParams.get('revision'));
+    if (what === 'versions' && n && method !== 'GET') {
+      if (rev !== x.doc.revision) return no(r, 409, 'tenants_document_moved');
+      if (Number(n) === x.doc.version) return no(r, 409, 'tenants_document_current_version');
+      if (method === 'DELETE' && u.searchParams.get('confirm') !== n) return no(r, 422, 'validation');
+      const gone = method === 'DELETE' ? { deleted_at: NOW, purge_at: '2027-01-23T08:00:00Z' } : { deleted_at: null, purge_at: null };
+      x.versions = x.versions.map((v) => (v.n === Number(n) ? { ...v, ...gone } : v));
+      x.doc = { ...x.doc, revision: x.doc.revision + 1 };
+      return send(r, detail(x));
+    }
     if (what === 'versions' && n) return pg ? r.fulfill({ status: 200, contentType: 'image/svg+xml', body: pagePicture(Number(pg), Number(n)) })
       : r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment; filename="rules.pdf"' }, body: '%PDF-1.4' });
     if (!what && method === 'GET') return send(r, detail(x));
@@ -118,7 +129,6 @@ export async function installDocuments(page: Page, o: DocsMockOptions = {}): Pro
       live = `t${++token}`;
       return send(r, { missing: x.missing.length, in_app: 7, by_whatsapp: 2, not_reached: [{ reason: 'no_phone', n: 2 }], whatsapp: { count: 2, mapped: true, minutes: 1, share_pct: 50, urgent: false, late: false }, reminders_left: 3 - x.doc.reminders, token: live } satisfies DocumentRemindPreview);
     }
-    const rev = Number(body?.['revision'] ?? u.searchParams.get('revision'));
     if (rev !== x.doc.revision) return no(r, 409, 'tenants_document_moved');
     const set = (part: Partial<TenantDocument>) => { x.doc = { ...x.doc, ...part, revision: x.doc.revision + 1 }; };
     if (what === 'hide') set({ state: 'hidden' });
@@ -132,7 +142,7 @@ export async function installDocuments(page: Page, o: DocsMockOptions = {}): Pro
     } else if (what === 'versions') {
       if (body?.['token'] !== live) return no(r, 409, 'tenants_preview_changed', { preview: preview(true) });
       const v = x.doc.version + 1;
-      x.versions = [{ n: v, published_at: NOW, what_changed: String(body['what_changed']), ask_again: !!body['ask_again'], pages: 14, file_name: 'garden_rules-v3.pdf', bytes: 2_400_000, state: 'ready' }, ...x.versions];
+      x.versions = [{ n: v, published_at: NOW, what_changed: String(body['what_changed']), ask_again: !!body['ask_again'], pages: 14, file_name: 'garden_rules-v3.pdf', bytes: 2_400_000, state: 'ready', deleted_at: null, purge_at: null }, ...x.versions];
       if (body['ask_again']) x.missing = people(52);
       set({ version: v, pages: 14, ...(body['ask_again'] ? { done: 0, read: 0 } : {}) });
     }

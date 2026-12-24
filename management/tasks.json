@@ -52638,5 +52638,47 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "DOCUMENTS-OFFICE-2820",
+    "title": "Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Whoever may publish uploads a file, sees its conversion and a clear reason when it is refused, chooses who sees it and publishes after the server's count; the screen tells who read by the setting of the messages and reminds only the others; a new version says what changed and may ask to read again; a deletion can be undone; nothing scrolls"
+    ],
+    "requirement_ids": [
+      "R-DOCUMENTS-OFFICE-2820-1"
+    ],
+    "test_ids": [
+      "AT-DOCUMENTS-OFFICE-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/tenants/tenants-documents.ts",
+      "frontend/src/tenants/tenants-document-form.ts",
+      "frontend/src/tenants/tenants-document-viewer.ts",
+      "frontend/src/api/tenants-documents.ts",
+      "docs/changes/DOCUMENTS-OFFICE-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/DOCUMENTS-OFFICE-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

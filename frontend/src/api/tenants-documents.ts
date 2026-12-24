@@ -44,6 +44,10 @@ export const showDocument = (id: string, revision: number) => post<TenantDocumen
 export const deleteDocument = (id: string, revision: number) => api<TenantDocumentDetail>(path`tenants/documents/${id}` + query({ revision }), { method: 'DELETE' });
 export const restoreDocument = (id: string, revision: number) => post<TenantDocumentDetail>(path`tenants/documents/${id}/restore`, { revision });
 
+/** An earlier version alone; `confirm` repeats its number, after the screen has asked twice. */
+export const deleteVersion = (id: string, n: number, revision: number) => api<TenantDocumentDetail>(path`tenants/documents/${id}/versions/${n}` + query({ revision, confirm: n }), { method: 'DELETE' });
+export const restoreVersion = (id: string, n: number, revision: number) => post<TenantDocumentDetail>(path`tenants/documents/${id}/versions/${n}/restore`, { revision });
+
 export const documentPage = async (id: string, version: number, page: number): Promise<Blob> => (await apiBlob(path`tenants/documents/${id}/versions/${version}/pages/${page}`)).blob;
 /** The original file, through the browser's own download. */
 export async function downloadDocument(id: string, version: number, name: string): Promise<void> {
