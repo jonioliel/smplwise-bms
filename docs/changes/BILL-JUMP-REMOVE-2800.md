@@ -61,7 +61,7 @@ than the jump, as long as their shares are not above the whole meter. When two b
 - A meter that the formula subtracts: when its jump is larger than everything else, the draft is refused (`formula_negative`) as it was before, so there is no bill to take it
   off. The formula or the reading is corrected first.
 - A jump over the last midnight of a period, when both bills are issued: a correction of the first bill does not change the second. Whoever changes there what is taken off
-  has to correct the second one too, and nothing says so yet.
+  has to correct the second one too, and nothing says so yet: BILL-JUMP-MIDNIGHT-2810.
 - The readings behind a jump are kept for a while. After they were deleted nothing new can be taken off; what was taken off stays, because the bill has it.
 
 ## Release notes
@@ -109,5 +109,33 @@ change (72). 40 unit tests, lint.
  "preconditions": ["Build tied to a recorded commit"],
  "procedure": ["python -m pytest smplwise_vms/backend/tests/test_bill_jump_remove_2800.py smplwise_vms/backend/tests/test_meter_pace_2800.py smplwise_vms/backend/tests/test_bill_jump_hold_2800.py smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py", "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/bill-same-days-2800.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+## 7. The row that follows, for the register (2.81)
+
+A jump over the midnight between two bills is in both of them, and each takes off its own part. When both are issued and the first is corrected, whoever corrects it is told that
+the second needs a correction too. No bill changes by itself.
+
+`management/tasks.json`:
+
+```json
+{"id": "BILL-JUMP-MIDNIGHT-2810", "title": "A correction of a bill says that the next bill has the other part of the same jump", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["BILL-JUMP-REMOVE-2800"], "chapters": [], "screens": ["#/infra/electricity/bills", "#/infra/water/bills"],
+ "owner_role": "fullstack", "requires_hardware": false,
+ "acceptance": ["When a jump goes over the midnight between two issued bills, whoever corrects the first one and changes there what is taken off is told that the second one needs a correction too, with its number, in electricity and in water; No bill is changed by itself"],
+ "requirement_ids": ["R-BILL-JUMP-MIDNIGHT-2810-1"], "test_ids": ["AT-BILL-JUMP-MIDNIGHT-2810-1"], "status": "BACKLOG", "blocker": null,
+ "priority": "P2", "deliverables": ["docs/changes/BILL-JUMP-MIDNIGHT-2810.md"],
+ "evidence": ["2026-12-24: Registered as BACKLOG for 2.81, by the release lead, from the review of BILL-JUMP-REMOVE-2800"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-BILL-JUMP-MIDNIGHT-2810-1", "requirement_ids": ["R-BILL-JUMP-MIDNIGHT-2810-1"], "task_ids": ["BILL-JUMP-MIDNIGHT-2810"],
+ "title": "A jump over the midnight between two issued bills: a correction of the first one names the second, electricity and water", "kind": "unit/integration",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["The test files are named in docs/changes/BILL-JUMP-MIDNIGHT-2810.md when the row is built"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
