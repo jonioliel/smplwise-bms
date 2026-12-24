@@ -944,6 +944,21 @@ def _stop_bills(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]) 
     row = conn.execute("SELECT bills_until FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (record["from"], card_id)).fetchone()
     conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ?", (record["ends_on"], record["from"], card_id))
     record["stopped"].append({"card": card_id, "was": row["bills_until"]})
+    _say_until(conn, record["from"], card_id, record["ends_on"])
+
+
+def _go_on_with_bills(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:
+    """The undo of `_stop_bills`: only the day, and only when nobody marked him again since; the mark itself is not this action's."""
+    for s in record["stopped"]:
+        if conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ? AND bills_until = ?",
+                        (s["was"], record["from"], s["card"], record["ends_on"])).rowcount:
+            _say_until(conn, record["from"], s["card"], s["was"])
+
+
+def _say_until(conn: sqlite3.Connection, customer_id: str, card_id: str, day: str | None) -> None:
+    """In the log, so that the day holds through every restore (customer_restore._people_said)."""
+    audit(conn, actor=None, action="customers.contact.set", decision="allowed", resource_type="customer", resource_id=customer_id,
+          details={"card": card_id, "bills_until": day, "why": "turnover"})
 
 
 def _move_contact(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]) -> None:
@@ -1209,9 +1224,7 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
     for moved in record["moved"]:
         conn.execute("INSERT OR IGNORE INTO customer_contacts(customer_id, card_id, sees_bills, created_at) SELECT ?, id, 0, ? FROM tenant_cards WHERE id = ?",
                      (record["from"], moved["since"], moved["card"]))
-    for s in record["stopped"]:  # only the day, and only when nobody marked him again since; the mark itself is not this action's
-        conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ? AND bills_until = ?",
-                     (s["was"], record["from"], s["card"], record["ends_on"]))
+    _go_on_with_bills(conn, record)
     for link in record["links"]:
         card = store.get_card(conn, link["card"])
         if card is None:

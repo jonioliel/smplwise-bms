@@ -85,7 +85,7 @@ def test_a_last_day_that_was_written_since_the_backup_holds(home):  # noqa: F811
     with g.db.connection() as conn:
         conn.execute("UPDATE customer_contacts SET bills_until = '2026-08-31' WHERE card_id = ?", (g.ron,))
     for time in ("once", "twice"):
-        restore(g, path)
+        assert "marks" not in restore(g, path)["customers_left_out"], "nobody lost the mark"
         assert rows(g, "SELECT card_id, sees_bills, bills_until FROM customer_contacts WHERE card_id = ?", g.ron) == [(g.ron, 1, "2026-08-31")], time
     assert rows(g, "SELECT bills_until FROM customer_contacts WHERE card_id = ?", g.dana) == [(None,)]
 
@@ -103,6 +103,68 @@ def test_a_merge_does_not_let_a_resident_see_the_bills_of_a_customer_who_is_some
     ask(g, "PATCH", f"/{g.home}", {"revision": now["revision"], "name": "אורי כהן"})
     restore(g, newer, "merge")
     assert not who_sees(g).get(gil)
+
+
+def until(g, card: str) -> list:  # noqa: F811
+    return rows(g, "SELECT sees_bills, bills_until FROM customer_contacts WHERE card_id = ?", card)
+
+
+@pytest.mark.parametrize("log", ["a turnover of today", "a turnover of before"])
+def test_a_last_day_holds_through_a_backup_without_the_mark_and_a_newer_one(home, log):  # noqa: F811
+    """Gil's bills ended with a turnover. The older backup knows him without the mark, the newer one with it and without a last day. A turnover
+    of before this version said nothing of the day in the log."""
+    from smplwise.services import customer_turnover
+
+    g = home  # noqa: F811
+    gil = person(g, GIL, "050-000-0133")
+    ask(g, "POST", f"/{g.home}/contacts", {"card_id": gil})
+    older = archive(g)
+    sees(g, g.home, gil)
+    newer = archive(g)
+    with g.db.connection() as conn:
+        if log == "a turnover of today":
+            customer_turnover._stop_bills(conn, gil, {"from": g.home, "ends_on": "2026-08-31", "stopped": []})
+        else:
+            conn.execute("UPDATE customer_contacts SET bills_until = '2026-08-31' WHERE card_id = ?", (gil,))
+    for time in ("once", "twice"):
+        restore(g, older)
+        assert until(g, gil) == [(0, None)], time
+        restore(g, newer)
+        assert until(g, gil) == [(1, "2026-08-31")], time
+    sees(g, g.home, gil)
+    restore(g, newer)
+    assert until(g, gil) == [(1, None)], "the office gave them again, without a last day"
+
+
+@pytest.mark.parametrize("since", ["does not see", "taken off"])
+def test_a_mark_that_was_taken_stays_taken_through_two_backups_without_the_log(home, since):  # noqa: F811
+    """What only the rows of today say is not lost with the first of two restores."""
+    g = home  # noqa: F811
+    gil = person(g, GIL, "050-000-0133")
+    ask(g, "POST", f"/{g.home}/contacts", {"card_id": gil})
+    older = archive(g)
+    sees(g, g.home, gil)
+    newer = archive(g)
+    off(g, g.home, gil) if since == "taken off" else sees(g, g.home, gil, False)
+    forget_the_log(g)
+    restore(g, older)
+    assert "marks" in restore(g, newer)["customers_left_out"]
+    assert who_sees(g) == {g.dana: 1, g.ron: 1, gil: 0}
+
+
+def test_an_undone_turnover_leaves_no_last_day(home):  # noqa: F811
+    """What the log says last is that there is none."""
+    from smplwise.services import customer_turnover
+
+    g = home  # noqa: F811
+    path = archive(g)
+    with g.db.connection() as conn:
+        record = {"from": g.home, "ends_on": "2026-08-31", "stopped": []}
+        customer_turnover._stop_bills(conn, g.ron, record)
+        customer_turnover._go_on_with_bills(conn, record)
+    assert until(g, g.ron) == [(1, None)]
+    restore(g, path)
+    assert until(g, g.ron) == [(1, None)]
 
 
 # ================================================================ whoever is owed them keeps them
@@ -140,3 +202,39 @@ def test_an_installation_without_the_customers_gets_them_with_their_marks(home):
         conn.execute("DELETE FROM audit_log")
     assert "marks" not in restore(g, path)["customers_left_out"]
     assert who_sees(g) == {g.dana: 1, g.ron: 1}
+
+
+@pytest.mark.parametrize("by_now", [{}, {"name": GIL, "phone": "050-000-0132"}], ids=["marked since", "another person since"])
+def test_a_new_machine_that_gets_an_older_backup_and_then_the_newest_has_its_marks(home, by_now):  # noqa: F811
+    """The rows of the older backup say nothing of what the office decided: they were not made here."""
+    g = home  # noqa: F811
+    with g.db.connection() as conn:  # the cards are older than the restores
+        conn.execute("UPDATE tenant_cards SET updated_at = '2026-01-01T00:00:00Z'")
+    sees(g, g.home, g.ron, False)
+    older = archive(g)
+    if by_now:
+        change(g, g.ron, **by_now)
+    sees(g, g.home, g.ron)
+    newest = archive(g)
+    with g.db.connection() as conn:
+        conn.execute("DELETE FROM customers")
+        conn.execute("DELETE FROM audit_log")
+    restore(g, older)
+    assert who_sees(g) == {g.dana: 1, g.ron: 0}
+    assert "marks" not in restore(g, newest)["customers_left_out"]
+    assert who_sees(g) == {g.dana: 1, g.ron: 1}
+
+
+def test_what_the_office_does_after_a_restore_counts_again(home):  # noqa: F811
+    """On that new machine: a card that is somebody else since, and a mark that was taken."""
+    g = home  # noqa: F811
+    path = archive(g)
+    with g.db.connection() as conn:
+        conn.execute("DELETE FROM customers")
+        conn.execute("DELETE FROM audit_log")
+    restore(g, path)
+    change(g, g.ron, name=GIL, phone="050-000-0132")
+    sees(g, g.home, g.ron)
+    sees(g, g.home, g.dana, False)
+    assert restore(g, path)["customers_left_out"].get("marks") == 2
+    assert who_sees(g) == {g.dana: 0, g.ron: 0}
