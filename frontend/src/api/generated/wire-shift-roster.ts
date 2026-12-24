@@ -75,34 +75,6 @@ export interface ShiftDone {
   ok: boolean;
 }
 
-export interface ShiftEndEvent {
-  id: string;
-  title: string;
-  place_name: string | null;
-  at: string;
-  revision: number;
-  ticket_id: string | null;
-  from_earlier_shift: boolean;
-}
-
-export interface ShiftEndForm {
-  zone: string;
-  from: string;
-  source: "clamped" | "default" | "last_handover";
-  default_hours: number;
-  previous_id: string | null;
-  items: string[];
-  events: ShiftEndEvent[];
-  next_people: string[];
-}
-
-/** The handover everybody knows, with the events that stay open. */
-export interface ShiftEnded {
-  zone: string;
-  handover: ShiftHandover;
-  events: ShiftEndEvent[];
-}
-
 /** An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended. */
 export interface ShiftEvent {
   id: string;
@@ -131,10 +103,6 @@ export interface ShiftEventRules {
   close: ShiftWho;
 }
 
-export interface ShiftEvents {
-  items: ShiftEvent[];
-}
-
 /** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. */
 export interface ShiftFreed {
   id: string | null;
@@ -153,46 +121,6 @@ export interface ShiftFreedSlot {
   version: string;
   suggested_user_id: string | null;
   options: ShiftCandidate[];
-}
-
-/**
- * SHIFT-HANDOVER-2640: one handover for this reader - the window, the author, the notes, the open items handed on and the ones closed,
- * who read it; `can_read` = this reader may acknowledge it now; `summary_available` = the window's rows are still kept (the summary of
- * the window is the reader's own: GET /reports/shift).
- */
-export interface ShiftHandover {
-  id: string;
-  created_at: string;
-  window: ShiftHandoverWindow;
-  author: ShiftHandoverAuthor;
-  notes: string;
-  items: string[];
-  closed: string[];
-  previous_id: string | null;
-  reads: ShiftHandoverReadMark[];
-  state: "read" | "waiting";
-  read_by_me: boolean;
-  can_read: boolean;
-  summary_available: boolean;
-}
-
-export interface ShiftHandoverAuthor {
-  name: string;
-  me: boolean;
-}
-
-/** One reader who acknowledged the handover, and when (UTC). */
-export interface ShiftHandoverReadMark {
-  name: string;
-  at: string;
-  me: boolean;
-}
-
-/** The shift the handover covers, [from, to) in UTC, and its length in whole minutes. */
-export interface ShiftHandoverWindow {
-  from: string;
-  to: string;
-  minutes: number;
 }
 
 export interface ShiftMine {
@@ -578,11 +506,4 @@ export interface ShiftRosterRoutes {
   "POST /api/v1/shift/people/{user_id}/call": ShiftTel;
   "GET /api/v1/shift/settings": ShiftSettings;
   "PUT /api/v1/shift/settings": ShiftSettings;
-  "GET /api/v1/shift/events": ShiftEvents;
-  "POST /api/v1/shift/events": ShiftEvent;
-  "GET /api/v1/shift/events/{event_id}": ShiftEvent;
-  "PUT /api/v1/shift/events/{event_id}": ShiftEvent;
-  "POST /api/v1/shift/events/{event_id}/photo": ShiftEvent;
-  "GET /api/v1/shift/end": ShiftEndForm;
-  "POST /api/v1/shift/end": ShiftEnded;
 }

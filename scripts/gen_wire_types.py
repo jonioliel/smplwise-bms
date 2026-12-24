@@ -190,9 +190,10 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "ShiftEvents": ("wire-shift-events.ts", ("shift_events",)),  # SHIFT-ROSTER-2820: the events and the end of a shift
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
     "ShiftAlert": ("wire-shift-alert.ts", ("shift_alerts",)),  # SHIFT-ALERT-2820: an alert to the whole shift
-    "ShiftRoster": ("wire-shift-roster.ts", ("shift_roster", "shift_events")),  # SHIFT-ROSTER-2820: the shift area and its events
+    "ShiftRoster": ("wire-shift-roster.ts", ("shift_roster",)),  # SHIFT-ROSTER-2820: the shift area
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
     "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves

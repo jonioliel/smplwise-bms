@@ -122,14 +122,14 @@ def _place_name(conn: sqlite3.Connection, team: dict[str, Any]) -> str | None:
 
 def _team(ctx: Ctx, team: dict[str, Any]) -> dict[str, Any]:
     b, tid = ctx.board, team["id"]
-    now = b.version_on(tid, b.today)
+    current = b.version_on(tid, b.today)
     later = next((v for v in b.versions[tid] if v["from_day"] > b.today.isoformat()), None)
-    if now is None and later is not None:  # a team that has not begun
-        now, later = later, next((v for v in b.versions[tid] if v["from_day"] > later["from_day"]), None)
+    if current is None and later is not None:  # a team that has not begun
+        current, later = later, next((v for v in b.versions[tid] if v["from_day"] > later["from_day"]), None)
     return {"id": tid, "name": team["name"], "place": {"type": team["scope_type"], "id": team["scope_id"], "name": _place_name(ctx.conn, team)}, "kinds": team["kinds"],
             "manager": b.person(team["manager_user_id"], ctx.me), "backup": b.person(team["backup_user_id"], ctx.me), "take_minutes": team["take_minutes"],
             "take_minutes_effective": team["take_minutes"] or b.settings["alerts"]["take_minutes"], "revision": team["revision"], "manage": ctx.rights.manages(team),
-            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, now), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]]}
+            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, current), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]]}
 
 
 def _swap(ctx: Ctx, r: dict[str, Any]) -> dict[str, Any] | None:

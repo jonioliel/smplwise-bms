@@ -15,7 +15,7 @@ from ..rbac import Principal
 from ..services import notify
 from ..services.shifts import alerts as al
 from ..services.shifts.rights import not_found
-from ..wire import shift_alert as W
+from ..wire import shift_alerts as W
 from ..wire import wire
 from .shift_roster import Ctx, Kind, PlaceIn, UserId, _checked_place, _In, bad
 
