@@ -175,6 +175,7 @@ test('the setting: off by default, says its risk, and rules what is issued from 
   errs.expectNone();
 });
 
+const TOTAL = { he: 'סה״כ לתשלום', en: 'Total to pay' };
 const SAYS = {
   he: 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 283.20 ש״ח.',
   en: 'The previous bill was already paid, so only the difference is settled: refund ₪283.20.',
@@ -189,6 +190,8 @@ for (const lang of ['he', 'en'] as const) test(`the water bill to pay, ${lang}`,
   for (const has of [say.pay, say.was, say.refund, '743.40', '283.20']) await expect(paper).toContainText(has);
   await expect(paper.locator('[data-paper-settles]')).toHaveText(SAYS[lang]);
   await expect(paper.getByText(SAYS[lang])).toHaveCount(1);
+  // beside the sum: this page has it in the last row of the table
+  expect(await paper.locator('[data-paper-settles]').evaluate((el) => el.previousElementSibling?.querySelector('tr.tot')?.textContent)).toContain(TOTAL[lang]);
   await expect(paper).not.toContainText(say.total);
   await expect(paper.locator('dt').filter({ hasText: new RegExp(`^\\s*${say.due}\\s*$`) })).toHaveCount(1);
   await noOverflow(page);
