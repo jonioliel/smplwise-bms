@@ -127,6 +127,7 @@ const he = {
   groups: 'קבוצות',
   allOf: 'כל ה{what}',
   allOfPlain: 'כל {what}',
+  theWord: 'ה{word}',
   allOfAt: '{name}, {place}',
   minusUnits: '{name} פחות היחידות',
   sharedToo: 'להוסיף גם מהקומה:',

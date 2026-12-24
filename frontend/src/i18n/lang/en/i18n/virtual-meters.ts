@@ -118,6 +118,7 @@ export const en = {
   groups: 'Groups',
   allOf: 'All {what}',
   allOfPlain: 'All {what}',
+  theWord: '{word}',
   allOfAt: '{name}, {place}',
   minusUnits: '{name} less the units',
   sharedToo: 'Also on this floor:',

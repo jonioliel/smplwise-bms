@@ -60,8 +60,9 @@ export function allOf(what: string): string {
   const last = words.at(-1) ?? '';
   if (words.length === 1) return vt('allOf', { what });
   if (!/^[\u05d0-\u05ea]/.test(last)) return vt('allOfPlain', { what });
-  const pair = words.length === 2 && /(ים|ות)$/.test(last) && !words[0]?.endsWith('י');
-  return pair ? vt('allOf', { what: `${words[0]} ה${last}` }) : vt('allOfPlain', { what: [...words.slice(0, -1), `ה${last}`].join(' ') });
+  const pair = words.length === 2 && /(ים|ות)$/.test(last) && !/י$/.test(words[0] ?? '');
+  const the = vt('theWord', { word: last });
+  return pair ? vt('allOf', { what: `${words[0]} ${the}` }) : vt('allOfPlain', { what: [...words.slice(0, -1), the].join(' ') });
 }
 const MANY: readonly VirtualKey[] = ['many_shop', 'many_office', 'many_apartment', 'many_parking', 'many_storage', 'many_shared', 'many_board'];
 /** Many meters of one kind; a kind the building named itself is said by its own word, and units nobody gave a kind are units. */
