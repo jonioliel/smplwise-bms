@@ -33,7 +33,7 @@ test.describe('electricity: the days of a cancelled bill', () => {
     const b = await cancelled(page);
     await expect(gap(page)).toHaveCount(1);
     await expect(gap(page)).toHaveAttribute('data-billing-gap', b.from);
-    await expect(gap(page)).toContainText('כי החיוב שלהם בוטל');
+    await expect(gap(page)).toContainText('בלי חיוב. בוטל חיוב שכלל ימים מהם.');
     await page.locator('[data-gap-draft]').click();
     await screen(page, 'bill');
     await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
