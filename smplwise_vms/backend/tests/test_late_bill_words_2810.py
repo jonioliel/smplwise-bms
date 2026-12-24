@@ -2,8 +2,12 @@
 
 A meter showed the numbers of another one from hour 225, with a jump at 236, and was back at its own level at 243. The first bill has the hours 0 to 240 and the
 second 240 to 480. By hand, in hours of use: 242 - 225 + 20 = 37 were counted and 243 - 224 = 19 measured, so 18 are too much, all of them in the first bill.
-Somebody took them off its draft. The second bill has 239 whatever becomes of the first one: only what it says changes."""
+Somebody took them off its draft. The second bill has 239 whatever becomes of the first one: only what it says changes.
+
+What was taken off is also the limit of what can still be taken off, so there it is an amount: the last two tests."""
 from __future__ import annotations
+
+from decimal import Decimal
 
 import pytest
 from test_bill_removed_and_back_2800 import FIRST, JUMP, NEVER, SECOND, World, energy_app, paper, water_app, world  # noqa: F401 - fixtures
@@ -64,3 +68,48 @@ def test_a_neighbours_draft_says_nothing_of_a_bill_that_has_them(world):  # noqa
     other = world.draft(FIRST, world.account("neighbour"))
     world.ok(world.off(other, 18))
     assert world.asked(world.draft(SECOND)) == _lines(world, 18)
+
+
+SHORT, TWICE, MOST = {"from": "2026-10-11", "to": "2026-10-14"}, 2 * JUMP, 2 * JUMP - 2  # the hours 240 to 336
+
+
+def _take_off(world: World, bill: dict) -> list[str]:  # noqa: F811
+    return [r["take_off"] for r in world.said(bill)["readings"] if r["kind"] == "jump"]
+
+
+@pytest.mark.parametrize("issued", [False, True], ids=["a draft", "issued"])
+def test_a_jump_over_the_end_of_a_bill_can_be_taken_off_both(world, issued):  # noqa: F811
+    """False numbers from 225, nothing read at 240, and 40 hours too many between 239 and 241: 21 of the 42 on each side. The meter is back at 350: 349 - 225 + 40 = 164
+    were counted and 350 - 224 = 126 measured, so 38 are too much. One bill took off the 40, so 20 of its own. The other can take off the same 38, 19 of its own, and
+    not the 18 that would be left if these were two jumps. The first bill has 224 + 14 + 21 = 259 before that, and the second 21 + 95 = 116."""
+    world.false, world.jumps = [(225, 350, NEVER)], [240, 240]
+    world.until(239)
+    world.at = 240
+    world.until(349)
+    first, second = world.draft(), world.draft(SHORT)
+    assert (first[world.q], second[world.q]) == (world.text(259), world.text(116))
+    one, other, has = (second, first, 259) if issued else (first, second, 116)
+    world.ok(world.off(one, TWICE))
+    if issued:
+        world.issue(world.now(one))
+    world.until(504)
+    assert _take_off(world, other) == [world.text(MOST)]
+    assert world.ok(world.off(other, MOST))[world.q] == world.text(has - MOST / 2)
+    if not issued:
+        assert world.issue(world.now(other))[world.q] == world.text(97)
+        assert world.again(one)[world.q] == world.text(240), "and the draft takes off 38 too, once it is computed again"
+
+
+def test_two_jumps_share_what_was_too_much(world):  # noqa: F811
+    """The same 38, of a jump at 230 and one at 300. 20 are off the draft of the first bill, so no more than 18 of the other jump: both whole ones would be 40."""
+    world.false, world.jumps = [(225, 350, NEVER)], [230, 300]
+    world.until(349)
+    first, second = world.draft(), world.draft(SHORT)
+    world.ok(world.off(first, JUMP))
+    world.until(504)
+    assert _take_off(world, second) == [world.text(18)]
+    r = world.off(second, JUMP)
+    assert (r.status_code, r.json()["code"], r.json()["details"]["most"]) == (422, "jump_amount", world.text(18))
+    has = Decimal(second[world.q])
+    assert has - Decimal(world.ok(world.off(second, 18))[world.q]) == Decimal(world.text(18))
+    assert world.again(first)[world.q] == world.text(239), "nothing of the 20 comes back"

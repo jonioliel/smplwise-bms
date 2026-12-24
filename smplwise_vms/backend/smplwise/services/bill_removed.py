@@ -139,14 +139,14 @@ def settled(removals: list[Removal], provider: Any) -> list[Removal]:
     return out
 
 
-def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], Elsewhere]:
+def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., Elsewhere]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`).
+    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`). `steps`: without what was taken off these.
 
     LATE-BILL-WORDS-2810: a draft too, so that a later bill that is issued first does not say of what is off the draft already that it was counted too much. When
     it is put back there, or the draft is deleted, the jump waits for a person in that bill again. A draft that corrects a bill that stands has the same
     removals, and is not asked."""
-    def taken(meter_id: str, back: Any, since: dt.datetime) -> Elsewhere:
+    def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> Elsewhere:
         day = dt.timedelta(days=1)  # whatever the time zone is
         issued: dict[str, list[Decimal]] = {}
         drafts: dict[str, list[Decimal]] = {}
@@ -156,7 +156,7 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
                 if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
                     mine = bill["account_id"] == account_id
                     (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
-                        bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
+                        bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < since) and not set(steps) & set(d["steps"])]))
         own = account_id in issued
         return Elsewhere(issued[account_id] if own else max(issued.values(), key=sum, default=[]),
                          drafts.get(account_id, []) if own or account_id in drafts else max(drafts.values(), key=sum, default=[]))

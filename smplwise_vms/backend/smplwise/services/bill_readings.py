@@ -178,7 +178,7 @@ class _Line:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[[str, Any, dt.datetime], Elsewhere] = lambda _meter_id, _back, _since: Elsewhere()) -> Readings:
+         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
@@ -192,6 +192,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
+    apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     beyond = counted = Decimal(0)
 
@@ -215,6 +216,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         settled = {step for r in off for step in r["steps"]}
         stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its steps
         back = later[m["meter_id"]] = [(b, left(kind, b, off, elsewhere(m["meter_id"], b, since))) for b in returns(provider, m["meter_id"], since)]
+        apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         for s in [*steps(m["meter_id"], quarter(since), stop), *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
                 s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh)))
@@ -273,7 +275,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         odd.append(row)
         if line.kind == "jump" and line.parts:
             jump = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
-            most = jump.counted - sum(max(0, jump.of(b) - max(0, n)) for b, n in later[line.meter["id"]])
+            # `most` is of the whole jump. Another bill that took off its own part of this jump took off the same, and leaves no less of it here
+            most = jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
             if not (Decimal(most) / whole).quantize(places):
                 row["kind"] = "offset"
                 continue
