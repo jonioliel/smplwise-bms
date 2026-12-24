@@ -1,0 +1,438 @@
+"""Response models of routers/shift_roster.py and routers/shift_events.py (SHIFT-ROSTER-2820, docs/changes/SHIFT-AREA-2820.md)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from . import ExactModel, Num
+from .shift_handover import ShiftHandover
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset({"GET /shift/events/{event_id}/photo"})
+# JSON routes without a model yet (counted by scripts/wire_ratchet.py)
+UNMODELLED: frozenset[str] = frozenset()
+
+Reach = Literal["app_whatsapp", "app", "whatsapp", "none"]
+
+
+class ShiftAccess(ExactModel):
+    """What the shell shows. `show` is false for a person who neither holds a right nor is in a team. `enabled` false with `show` true: only the summary and the
+    handover that existed before the area."""
+    enabled: bool
+    show: bool
+    tabs: list[Literal["now", "board", "team"]]
+    can_create_team: bool
+    can_configure: bool
+    teams: int
+    on_shift: bool
+    open_alerts: int
+    waiting_swaps: int
+    whatsapp_waiting: bool
+
+
+class ShiftPerson(ExactModel):
+    user_id: str
+    name: str
+    me: bool
+    active: bool
+
+
+class ShiftSlotPerson(ShiftPerson):
+    """`via`: why the person is in the slot. `rest_hours`: real hours to the person's nearest other slot in any team; null when there is none within a week."""
+    via: Literal["rotation", "change", "swap", "absence"]
+    rest_hours: Num | None
+    rest_short: bool
+
+
+class ShiftSlotHead(ExactModel):
+    """`day` is the local date the slot starts on; `start` and `end` are local; `from` and `to` are UTC."""
+    team_id: str
+    day: str
+    part: str
+    part_name: str
+    start: str
+    end: str
+    from_: str = Field(alias="from")
+    to: str
+
+
+class ShiftNextSlot(ShiftSlotHead):
+    now: bool
+
+
+class ShiftSlot(ShiftSlotHead):
+    """`version` goes back with a change: 409 `shift_slot_changed` when the slot is another one meanwhile."""
+    state: Literal["past", "now", "future"]
+    need: int
+    need_changed: bool
+    have: int
+    missing: int
+    version: str
+    people: list[ShiftSlotPerson]
+
+
+class ShiftTeamHead(ExactModel):
+    id: str
+    name: str
+    kinds: list[str]
+    manage: bool
+
+
+class ShiftWarning(ExactModel):
+    """Never a refusal. The fields that do not apply are null."""
+    code: Literal["missing", "rest", "overlap", "not_reached", "no_backup"]
+    user_id: str | None
+    name: str | None
+    team_id: str | None
+    day: str | None
+    part: str | None
+    hours: Num | None
+    count: int | None
+
+
+class ShiftNowTeam(ExactModel):
+    team: ShiftTeamHead
+    slot: ShiftSlot | None
+    next: ShiftSlot | None
+    backup: ShiftPerson | None
+
+
+class ShiftMine(ExactModel):
+    team_id: str
+    role: Literal["shift", "backup"]
+    part_name: str
+    start: str
+    end: str
+    from_: str = Field(alias="from")
+    to: str
+    remaining_min: int
+    next_people: list[str]
+
+
+class ShiftPlace(ExactModel):
+    type: Literal["building", "floor"]
+    id: str
+    name: str | None
+
+
+class ShiftEvent(ExactModel):
+    """An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended."""
+    id: str
+    title: str
+    place: ShiftPlace | None
+    at: str
+    team_id: str
+    day: str | None
+    part: str | None
+    handler: ShiftPerson | None
+    state: Literal["open", "done"]
+    from_earlier_shift: bool
+    photo: bool
+    ticket_id: str | None
+    revision: int
+    created_by: ShiftPerson
+    created_at: str
+    closed_by: ShiftPerson | None
+    closed_at: str | None
+    can_edit: bool
+    can_close: bool
+
+
+class ShiftNowEvents(ExactModel):
+    open: int
+    can_record: bool
+    items: list[ShiftEvent]
+
+
+class ShiftNow(ExactModel):
+    zone: str
+    at: str
+    teams: list[ShiftNowTeam]
+    mine: ShiftMine | None
+    events: ShiftNowEvents
+
+
+class ShiftPart(ExactModel):
+    key: str
+    name: str
+    start: str
+    end: str
+    need: int
+
+
+class ShiftBoardTeam(ExactModel):
+    team: ShiftTeamHead
+    revision: int
+    parts: list[ShiftPart]
+    backup: ShiftPerson | None
+    slots: list[ShiftSlot]
+
+
+class ShiftMissing(ExactModel):
+    team_id: str
+    team_name: str
+    day: str
+    part: str
+    part_name: str
+    start: str
+    have: int
+    need: int
+
+
+class ShiftSwap(ExactModel):
+    """`note` is for the two people and the managers; null for others."""
+    id: str
+    team_id: str
+    team_name: str
+    day: str
+    part: str
+    part_name: str
+    start: str
+    from_user: ShiftPerson
+    to_user: ShiftPerson
+    state: Literal["waiting", "agreed", "declined", "cancelled", "expired"]
+    note: str | None
+    can_answer: bool
+    can_cancel: bool
+    created_at: str
+    answered_at: str | None
+
+
+class ShiftBoard(ExactModel):
+    zone: str
+    from_: str = Field(alias="from")
+    days: int
+    at: str
+    teams: list[ShiftBoardTeam]
+    missing: list[ShiftMissing]
+    swaps: list[ShiftSwap]
+
+
+class ShiftPlanCount(ExactModel):
+    user_id: str
+    name: str
+    shifts: int
+    reach: Reach
+
+
+class ShiftPlan(ExactModel):
+    slots: list[ShiftSlot]
+    counts: list[ShiftPlanCount]
+    total: int
+    full: int
+    min_rest_hours: Num | None
+    warnings: list[ShiftWarning]
+
+
+class ShiftTeamPlace(ExactModel):
+    type: Literal["installation", "building"]
+    id: str
+    name: str | None
+
+
+class ShiftPattern(ExactModel):
+    from_day: str
+    days: list[int]
+    rotate_days: int
+    parts: list[ShiftPart]
+    order: list[ShiftPerson | None]
+
+
+class ShiftTeam(ExactModel):
+    """`administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later."""
+    id: str
+    name: str
+    place: ShiftTeamPlace
+    kinds: list[str]
+    manager: ShiftPerson
+    backup: ShiftPerson | None
+    take_minutes: int | None
+    take_minutes_effective: int
+    revision: int
+    manage: bool
+    administer: bool
+    pattern: ShiftPattern | None
+    next_pattern: ShiftPattern | None
+    members: list[ShiftPerson]
+
+
+class ShiftTeams(ExactModel):
+    teams: list[ShiftTeam]
+
+
+class ShiftCandidate(ExactModel):
+    user_id: str
+    name: str
+    state: Literal["free", "no_rest", "busy", "absent"]
+    rest_hours: Num | None
+    backup: bool
+    reach: Reach
+
+
+class ShiftSlotDetail(ExactModel):
+    """`can_join` is empty for a reader who does not manage the team; `warnings` follow a change."""
+    slot: ShiftSlot
+    manage: bool
+    can_join: list[ShiftCandidate]
+    warnings: list[ShiftWarning] = []
+
+
+class ShiftAbsence(ExactModel):
+    """`reason` is for the managers and the person; null for others."""
+    id: str
+    from_day: str
+    to_day: str
+    reason: Literal["vacation", "sick", "reserve", "other"] | None
+
+
+class ShiftPersonRow(ShiftPerson):
+    teams: list[str]
+    roles: list[Literal["member", "backup", "manager"]]
+    app: bool
+    whatsapp: Literal["connected", "waiting", "none", "off"]
+    whatsapp_masked: str | None
+    reach: Reach
+    shifts_14_days: int
+    next: ShiftNextSlot | None
+    absence: ShiftAbsence | None
+    manage: bool
+    can_call: bool
+
+
+class ShiftPersonDetail(ShiftPersonRow):
+    next_shifts: list[ShiftNextSlot]
+    absences: list[ShiftAbsence]
+
+
+class ShiftTeamName(ExactModel):
+    id: str
+    name: str
+
+
+class ShiftPeople(ExactModel):
+    total: int
+    whatsapp_connected: int
+    teams: list[ShiftTeamName]
+    people: list[ShiftPersonRow]
+
+
+class ShiftTel(ExactModel):
+    tel: str
+
+
+class ShiftUser(ShiftPerson):
+    reach: Reach
+
+
+class ShiftUsers(ExactModel):
+    """`total` counts everybody the search fits; the list holds the first 50."""
+    total: int
+    users: list[ShiftUser]
+
+
+class ShiftPlaceRow(ExactModel):
+    """`team`: the reader may put a team there. The installation itself cannot be the place of an event."""
+    type: Literal["installation", "building", "floor"]
+    id: str
+    name: str | None
+    team: bool
+
+
+class ShiftPlaces(ExactModel):
+    places: list[ShiftPlaceRow]
+
+
+class ShiftFreedSlot(ExactModel):
+    team_id: str
+    team_name: str
+    day: str
+    part: str
+    part_name: str
+    start: str
+    version: str
+    suggested_user_id: str | None
+    options: list[ShiftCandidate]
+
+
+class ShiftFreed(ExactModel):
+    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview."""
+    id: str | None
+    saved: bool
+    slots: list[ShiftFreedSlot]
+    warnings: list[ShiftWarning]
+
+
+class ShiftDone(ExactModel):
+    ok: bool
+
+
+class ShiftEvents(ExactModel):
+    items: list[ShiftEvent]
+
+
+class ShiftEndEvent(ExactModel):
+    id: str
+    title: str
+    place_name: str | None
+    at: str
+    revision: int
+    ticket_id: str | None
+    from_earlier_shift: bool
+
+
+class ShiftEndForm(ExactModel):
+    zone: str
+    from_: str = Field(alias="from")
+    source: Literal["last_handover", "clamped", "default"]
+    default_hours: int
+    previous_id: str | None
+    items: list[str]
+    events: list[ShiftEndEvent]
+    next_people: list[str]
+
+
+class ShiftEnded(ExactModel):
+    """The handover everybody knows, with the events that stay open."""
+    zone: str
+    handover: ShiftHandover
+    events: list[ShiftEndEvent]
+
+
+class ShiftWho(ExactModel):
+    on_shift: bool
+    manager: bool
+    backup: bool
+    members: bool
+
+
+class ShiftEventRules(ExactModel):
+    record: ShiftWho
+    close: ShiftWho
+
+
+class ShiftRest(ExactModel):
+    warn: bool
+    hours: int
+
+
+class ShiftAlertRules(ExactModel):
+    take_minutes: int
+    severities: Literal["critical", "alert"]
+    others: Literal["inbox", "push"]
+
+
+class ShiftSettingsRanges(ExactModel):
+    rest_hours: list[int]
+    take_minutes: list[int]
+
+
+class ShiftSettings(ExactModel):
+    enabled: bool
+    events: ShiftEventRules
+    rest: ShiftRest
+    alerts: ShiftAlertRules
+    tell_changes: bool
+    revision: int
+    ranges: ShiftSettingsRanges
+    short_rest_next_14_days: int

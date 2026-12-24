@@ -103,3 +103,13 @@ def without(p: Pattern, day: dt.date, user_id: str) -> Pattern:
 def exchanged(p: Pattern, user_id: str, other: str | None) -> Pattern:
     """`other` (or an open place) stands where the person stood; when `other` already has a place it is left open."""
     return {**p, "order": [other if w == user_id else None if other is not None and w == other else w for w in p["order"]]}
+
+
+def joined(p: Pattern, day: dt.date, people: list[str]) -> Pattern:
+    """The version from `day` on with more people: in the open places first, then in new places. The others stand on that day as before."""
+    order, more = list(p["order"]), list(people)
+    for i, w in enumerate(order):
+        if w is None and more:
+            order[i] = more.pop(0)
+    q = {**p, "order": order}
+    return _seated({**q, "order": [*order]}, day, [dict(x) for x in p["parts"]], len(order) + len(more), {None: more} if more else {}, set())  # type: ignore[dict-item]

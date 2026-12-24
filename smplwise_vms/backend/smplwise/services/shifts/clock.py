@@ -30,3 +30,8 @@ def local_day(at: dt.datetime, tz: ZoneInfo) -> dt.date:
 def weekday(day: dt.date) -> int:
     """0 is Sunday."""
     return day.isoweekday() % 7
+
+
+def now_utc() -> dt.datetime:
+    """The clock of the shift area (tests replace it)."""
+    return dt.datetime.now(UTC)

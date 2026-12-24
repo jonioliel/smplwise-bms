@@ -474,7 +474,7 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_handover_events` | the open events that were handed over with a handover |
 
 Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
-Both migrations are additive. Going back to an older version needs nothing: it never reads these tables. The tables of people and numbers are part of the backup like the rest of the database.
+Both migrations are additive. Going back to an older version needs nothing: it never reads these tables. The project archive does not carry these tables, like the handovers.
 Closed events, swaps and past slots are kept as long as the handovers (`keep_days`, 365 days by default) and removed by the existing housekeeping.
 
 Audit rows hold ids, days and counts, never a phone number, the reason of an absence or the text of an event:
@@ -483,7 +483,7 @@ Audit rows hold ids, days and counts, never a phone number, the reason of an abs
 `shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`. The end of a shift keeps `shift.handover.create`.
 
 New notification sources, each to the person it concerns only, in the app and on WhatsApp when the administrator turned WhatsApp on for that source: `shift.assigned`, `shift.changed`,
-`shift.swap_asked`, `shift.swap_answered`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp).
+`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp).
 
 ## 12. For the screens
 
@@ -501,5 +501,13 @@ Corrections since the first commit:
   A sending that failed for the whole shift moves on at once. New route `POST /shift/alerts/impact`: the screen names who will stop being woken before a team is saved.
 - 2026-12-24, asked by the screens: the body of `POST /shift/swaps` with `note`; `start` in the impact answer; the pages have no `needs`; who sees the area through `reports.shift` alone.
 - 2026-12-24, found while building: in a rotation with several people in one part, the next person of `order` follows the one before, so the first day does not place the first three of the list
-  together. A single long duty runs down the list. Draw the board, never `order`, to show who works. A new pattern or an onward change from a day clears the one-slot changes and closes the waiting
-  swaps from that day on; an onward change stops where a later version that was already saved begins.
+  together. A single long duty runs down the list. Draw the board, never `order`, to show who works.
+- 2026-12-24, one-slot changes: a new pattern (`PUT .../pattern`) clears the one-slot changes and closes the waiting swaps from its first day on. An onward change, adding people and a person who leaves
+  keep every slot that somebody had already changed by hand as it is, and stop where a later version that was already saved begins. `PUT .../pattern` cannot start today when a shift of today has already begun (422
+  `pattern.from_day`): that shift would vanish from the history.
+- 2026-12-24, the backup of the project: the shift tables are not in the archive, like the handovers. Section 11 said otherwise.
+- 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
+- 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is
+  `{"places": [{"type", "id", "name", "team"}]}`; `team` is true where the reader may put a team; the installation is listed only then, and is not a place of an event. `POST .../members` takes
+  `{"revision", "user_ids", "in_order"}` and answers the team; the people get a place from tomorrow on. `GET /shift/events` and `GET /shift/alerts` are `{"items": [...]}`; `before` is the id of the last item.
+  `pass`, `done` and the photo answer the alert or the event itself. `DELETE` answers `{"ok": true}`. `POST /shift/end` answers `{"zone", "handover", "events"}`. `dry_run` answers 200, a saved absence 201.

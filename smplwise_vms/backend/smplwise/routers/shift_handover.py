@@ -281,6 +281,19 @@ class HandoverIn(BaseModel):
     previous_id: str | None = Field(None, max_length=64)
 
 
+def write(w: sqlite3.Connection, principal: Principal, body: HandoverIn, now: float, request_id: str | None, sections: dict[str, int] | None = None) -> sqlite3.Row:
+    """Write the handover and its audit row on the write connection (POST /shift-handovers, and POST /shift/end of SHIFT-ROSTER-2820)."""
+    try:
+        row = svc.create(w, principal, start=body.start, notes=body.notes, items=body.items, closed=body.closed, previous_id=body.previous_id, now_ts=now)
+    except svc.HandoverError as e:
+        raise _refusal(e) from None
+    items, closed = svc.texts(row["items_json"]), svc.texts(row["closed_json"])
+    audit(w, actor=principal, action="shift.handover.create", decision="allowed", resource_type="shift_handover", resource_id=row["id"],
+          request_id=request_id, details={"minutes": int(svc.epoch(row["window_to"]) - svc.epoch(row["window_from"])) // 60,
+                                          "notes_chars": len(row["notes"]), "items": len(items), "closed": len(closed), "sections": sections or {}})
+    return row
+
+
 @router.post("/shift-handovers", status_code=201, **wire(W.ShiftHandoverDetail))
 def create(request: Request, body: HandoverIn, principal: Principal = Depends(current_principal_ro),
            conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
@@ -293,15 +306,7 @@ def create(request: Request, body: HandoverIn, principal: Principal = Depends(cu
     lo, _source = svc.start_of(conn, body.start, now)
     sections = svc.audit_summary(conn, principal, lo, int(now)) if int(now) - lo >= svc.MIN_SHIFT_S else {}
     with request.app.state.db.write_aside(label="shift.handover.create") as w:
-        try:
-            row = svc.create(w, principal, start=body.start, notes=body.notes, items=body.items, closed=body.closed, previous_id=body.previous_id,
-                             now_ts=now)
-        except svc.HandoverError as e:
-            raise _refusal(e) from None
-        items, closed = svc.texts(row["items_json"]), svc.texts(row["closed_json"])
-        audit(w, actor=principal, action="shift.handover.create", decision="allowed", resource_type="shift_handover", resource_id=row["id"],
-              request_id=_rid(request), details={"minutes": int(svc.epoch(row["window_to"]) - svc.epoch(row["window_from"])) // 60,
-                                                 "notes_chars": len(row["notes"]), "items": len(items), "closed": len(closed), "sections": sections})
+        row = write(w, principal, body, now, _rid(request), sections)
         answer = _detail(w, row, principal)
     return answer
 

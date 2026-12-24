@@ -25,7 +25,7 @@ def _choice(settings):
 def test_the_catalogue_knows_both_addresses_as_one_page():
     cat = page_routes.catalogue()
     assert cat.canonical(OLD) == NEW and cat.canonical(NEW) == NEW and OLD not in cat.pages
-    assert cat.pages[NEW].area == "shift" and cat.pages[NEW].needs == ("reports.shift",)
+    assert cat.pages[NEW].area == "shift" and cat.pages[NEW].needs == ()
     assert page_routes.rule_for("/api/v1/shift-handovers/current").pages == (NEW,)
 
 
