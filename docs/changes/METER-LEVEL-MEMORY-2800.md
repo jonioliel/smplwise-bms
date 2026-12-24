@@ -151,6 +151,27 @@ are bits that an older version does not look at.
 - The screens: the field of the limit on the card of a meter, with a suggestion, is `METER-LIMIT-FIELD-2800`. The button from the alert to it, the mark of a reading that
   waits, and the same for water are not written yet.
 
+## What ran on the merged head
+
+On `f7c471a14`, which holds `pilot/BILL-JUMP-ALL-2800` at `e15275afe` and `pilot/TRAIN-2800` at `d30c961aa`, on the test server, no failure:
+
+| What | Files | Passed |
+|---|---|---|
+| Migration and upgrade, 0266, 0267 and 0268 in a row | `test_migrations*`, `test_schema*`, `test_migration_numbers*` with the bills of the residents, `test_backup*` | 58, 219, 40 |
+| The counter and this row | `test_meter_level_memory_2800`, `test_energy_counter`, `test_meter_oracle_2790`, `test_energy_store`, `test_water_meters_s1` and their neighbours | 270, 104 |
+| The four conditions of `METER-FALSE-READING-2790` | `test_meter_false_reading_2790` | 311 (2 skipped), 12, 15 |
+| The other files of the meters | `test_meter_*`, `test_meters_*` | 605, 154 |
+| Bills: doubts, jumps, hours, ledger, paper, corrections | `test_bill_*`, `test_energy_*`, `test_water_*` | 127, 89, 85, 88, 105, 96, 230 (1 skipped) |
+| Customers and turnovers, payment details | `test_customer_*`, `test_turnover_*`, `test_pay_details_confirm_2800`, `test_bill_paper_how_to_pay_2800` | 407, 153, 86 |
+| Routes, wire types, texts, tests that scan the source | | 220, 2,072 (10 skipped, 3 expected failures) |
+| The two dialog specs in three sizes, type checks of the source and of the tests | `bill-same-days-2800`, `bill-jump-remove-2800` | 78, no error |
+
+127, 89, 154 and 104 ran on `e27504c0c`. What came after it is one text of the log of a bill, the recorded statements, two test files and this document.
+
+**The recorded statements of a bill** (`bill_ledger_b_sql_golden.json`) are the ones of `BILL-JUMP-ALL-2800`: this row adds no statement to them, and `test_bill_ledger_lifecycle_b` passes with that recording.
+
+**Not run again after the merge:** the two measurements of a look with many meters (they passed on `e6676296a`), and the full gate.
+
 ## Register rows
 
 `management/tasks.json`:
