@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, localcontext
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 
 from .natural_name import name_key
 
@@ -25,6 +25,19 @@ MAX_TEXT = 2000
 MAX_METERS = 64
 MAX_DEPTH = 32
 MAX_NODES = 400
+
+
+@dataclass(frozen=True)
+class Limits:
+    """How big a formula may be."""
+    meters: int = MAX_METERS
+    depth: int = MAX_DEPTH
+    nodes: int = MAX_NODES
+
+
+ACCOUNT = Limits()
+CHAIN = 24  # the longest chain of `signed_sum`
+SUM = Limits(meters=500, nodes=1200)  # VIRTUAL-METER-2810: a virtual meter can hold every meter of an installation
 
 MESSAGES_HE = {
     "empty": "הנוסחה ריקה.",
@@ -225,11 +238,11 @@ def _norm(s: str) -> str:
 
 # ---------------------------------------------------------------- AST validation (a client may send an AST)
 
-def validate_ast(ast: Any, depth: int = 0, count: list[int] | None = None) -> dict[str, Any]:
+def validate_ast(ast: Any, depth: int = 0, count: list[int] | None = None, limits: Limits = ACCOUNT) -> dict[str, Any]:
     """A closed, bounded AST from outside -> a clean copy. Raises FormulaError('syntax')."""
     count = count if count is not None else [0]
     count[0] += 1
-    if depth > MAX_DEPTH or count[0] > MAX_NODES:
+    if depth > limits.depth or count[0] > limits.nodes:
         raise FormulaError("too_long")
     if not isinstance(ast, dict):
         raise FormulaError("syntax")
@@ -245,9 +258,9 @@ def validate_ast(ast: Any, depth: int = 0, count: list[int] | None = None) -> di
             raise FormulaError("syntax")
         return {"n": _dec_str(d)}
     if keys == {"neg"}:
-        return {"neg": validate_ast(ast["neg"], depth + 1, count)}
+        return {"neg": validate_ast(ast["neg"], depth + 1, count, limits)}
     if keys == {"op", "args"} and ast["op"] in ("+", "-", "*", "/") and isinstance(ast["args"], list) and len(ast["args"]) == 2:
-        return {"op": ast["op"], "args": [validate_ast(a, depth + 1, count) for a in ast["args"]]}
+        return {"op": ast["op"], "args": [validate_ast(a, depth + 1, count, limits) for a in ast["args"]]}
     raise FormulaError("syntax")
 
 
@@ -359,13 +372,13 @@ def listed(comp: Compiled, names: Mapping[str, str]) -> list[str]:
     return sorted(comp.meter_ids, key=lambda m: (comp.coefficients.get(m, Decimal(1)) < 0, name_key(names.get(m, m)), m))
 
 
-def compile_formula(ast: dict[str, Any], known: Iterable[str] | None = None) -> Compiled:
+def compile_formula(ast: dict[str, Any], known: Iterable[str] | None = None, limits: Limits = ACCOUNT) -> Compiled:
     """Validate linearity, the meter set and the bounds. `known` (meter ids that exist) - None skips that check."""
-    ast = validate_ast(ast)
+    ast = validate_ast(ast, limits=limits)
     ids = meter_ids(ast)
     if not ids:
         raise FormulaError("no_meter")
-    if len(ids) > MAX_METERS:
+    if len(ids) > limits.meters:
         raise FormulaError("too_many_meters")
     if known is not None:
         known_set = set(known)
@@ -389,7 +402,8 @@ def to_text(ast: dict[str, Any], names: Mapping[str, str]) -> str:
     def name(mid: str) -> str:
         return f"[{names.get(mid, mid)}]"
 
-    def r(a: dict[str, Any], parent: int = 0, right: bool = False) -> str:
+    def r(a: dict[str, Any], parent: int = 0, above: str = "") -> str:
+        """`above`: the operation this is on the right of. Only a sum that is added to something can go without its brackets."""
         if "m" in a:
             return name(a["m"])
         if "n" in a:
@@ -398,10 +412,8 @@ def to_text(ast: dict[str, Any], names: Mapping[str, str]) -> str:
             return "-" + r(a["neg"], 3)
         op = a["op"]
         p = _PREC[op]
-        s = f"{r(a['args'][0], p)} {op} {r(a['args'][1], p, True)}"
-        if p < parent or (right and p == parent and op in "-/") or (right and p == parent and parent == 2):
-            return f"({s})"
-        return s
+        s = f"{r(a['args'][0], p)} {op} {r(a['args'][1], p, op)}"
+        return f"({s})" if p < parent or (above and p == parent and (above, op) != ("+", "+")) else s
 
     return r(ast)
 
@@ -458,6 +470,24 @@ def preset(kind: str, meter_ids_: list[str], main_meter_id: str | None = None, p
             raise FormulaError("syntax")
         return {"op": "*", "args": [{"n": _dec_str(pct / 100)}, {"m": ids[0]}]}
     raise FormulaError("syntax")
+
+
+def signed_sum(add: Sequence[str], subtract: Sequence[str] = ()) -> dict[str, Any]:
+    """VIRTUAL-METER-2810: the meters of `add` less the meters of `subtract`. A short one is the chain the presets make; a long one is chains that are
+    added in pairs, so that it stays far below the depth a formula may have."""
+    signed = [(m, False) for m in add] + [(m, True) for m in subtract]
+    if not signed:
+        raise FormulaError("no_meter")
+    parts: list[dict[str, Any]] = []
+    for i in range(0, len(signed), CHAIN):
+        (first, less), *rest = signed[i:i + CHAIN]
+        ast: dict[str, Any] = {"neg": {"m": first}} if less else {"m": first}
+        for m, less in rest:
+            ast = {"op": "-" if less else "+", "args": [ast, {"m": m}]}
+        parts.append(ast)
+    while len(parts) > 1:
+        parts = [parts[i] if i + 1 == len(parts) else {"op": "+", "args": [parts[i], parts[i + 1]]} for i in range(0, len(parts), 2)]
+    return parts[0]
 
 
 def dumps(ast: dict[str, Any]) -> str:

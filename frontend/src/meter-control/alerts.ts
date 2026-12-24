@@ -11,8 +11,9 @@ import { controlApi } from '../api/electricity-control';
 import { href } from '../electricity/elec-routes';
 import { alertOn, type Control } from './data';
 import { ALERT_KINDS, TIMED_KINDS, type AlertKind, type MeterAlert } from './model';
-import { ALERT_ICON, BoxController, alertName, alertText, alertWhy, go, lasted, meterHref, sinceText } from './parts';
+import { ALERT_ICON, BoxController, alertName, alertText, alertWhy, go, lasted, meterHref } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
+import { sinceText } from './when';
 
 /**
  * METER-CONTROL-2780: what needs a look - by kind, the heaviest first, each line with the value, the limit it passed, since when, and a way to the

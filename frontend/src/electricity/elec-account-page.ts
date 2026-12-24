@@ -28,6 +28,8 @@ import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';
 import { LiveTouches, meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
+import { vt } from '../i18n/virtual-meters';
+import { VirtualData, virtualStore } from '../virtual-meters/store';
 
 type Tab = 'status' | 'history' | 'bills';
 
@@ -49,6 +51,10 @@ export class ElecAccountPage extends ElecBase {
   private readonly tabRow = new TabRowController(this, 'area');
   @state() private flash = '';
   private loaded = '';
+  /** VIRTUAL-METER-UI-2810: whoever may make virtual meters can show the sum of this account as one. */
+  protected readonly virtualData = new VirtualData(this);
+  @state() private showAs = false;
+  @state() private made: { id: string; name: string } | null = null;
 
   willUpdate(ch: Map<string, unknown>) {
     if (ch.has('accountId') && this.accountId && this.loaded !== this.accountId) {
@@ -92,6 +98,13 @@ export class ElecAccountPage extends ElecBase {
     }
   }
 
+  /** The dialog is a chunk of its own, fetched when it is opened. */
+  private openShow() {
+    void import('../virtual-meters/dialog');
+    this.made = null;
+    this.showAs = true;
+  }
+
   private head(perms: EnergyAccess) {
     const s = this.status;
     const a = s?.account;
@@ -100,6 +113,7 @@ export class ElecAccountPage extends ElecBase {
         <div><b class="h2" data-account-name>${a?.name ?? ''}</b>
           <div class="mut">${a ? html`${perms.bills && a.customer ? html`<a data-content class="lnk" href=${href.customer(a.customer.id)}>${a.customer.name}</a>` : customerName(a)} · ${periodLabel(a.period_months, a.period_anchor_day, a.period_anchor_month)}` : ''}</div></div>
         <span class="sp"></span>
+        ${a && virtualStore.canManage && !('m' in ((a.formula.ast ?? { m: '' }) as object)) ? html`<sw-button data-show-virtual @click=${() => this.openShow()}>${vt('showAs')}</sw-button>` : nothing}
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
         ${perms.keeps && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
@@ -117,6 +131,9 @@ export class ElecAccountPage extends ElecBase {
     return html`<div class="page" data-elec="account" data-state="ready" data-tab-now=${this.tab}>
       ${this.head(perms)}
       ${this.flash ? alertBox('warn', this.flash) : nothing}
+      ${this.made ? html`<div role="status" data-virtual-made>${alertBox('ok', html`${vt('shown', { name: this.made.name })} <a data-content class="lnk" href=${href.meter(this.made.id, `account:${this.accountId}`)}>${vt('open')}</a>`)}</div>` : nothing}
+      ${this.showAs ? html`<vm-dialog .from=${{ name: this.status.account.name, ast: this.status.account.formula.ast, sentence: this.status.account.formula.sentence_he }}
+        @saved=${(e: CustomEvent<{ id: string; name: string }>) => { this.made = e.detail; this.showAs = false; }} @close=${() => (this.showAs = false)}></vm-dialog>` : nothing}
       ${this.tab === 'status' ? this.renderStatus(this.status, perms) : this.tab === 'history' ? this.renderHistory(perms) : this.renderBills()}
       <elec-bill-create .account=${this.status.account} ?open=${this.createOpen} @close=${() => (this.createOpen = false)}></elec-bill-create>
     </div>`;

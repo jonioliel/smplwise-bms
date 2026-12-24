@@ -5,11 +5,11 @@ import '../components/sw-state-panel';
 import type { IconName } from '../components/sw-icon';
 import { parseRoute } from '../router';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
-import { clock, dayMonth } from './chart';
 import { STATUS_LABEL } from '../electricity/meter-card';
 import type { History } from './history';
 import { UNITS, fixed, isLate, isLive, isOld, show, stands, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
 import { now } from './time';
+import { sinceText } from './when';
 
 /** What a view of the screen asks from the page: a change of the address (`null` takes a word out). `push` makes a history entry. */
 export interface GoDetail {
@@ -46,11 +46,6 @@ export function ago(t: number | null): string {
   if (s < 90) return mt('agoM1');
   if (s < 3600) return mt('agoM', { n: Math.round(s / 60) });
   return sinceText(t);
-}
-/** The hour of today, or the date (with the hour, unless it is midnight) of another day. */
-export function sinceText(t: number): string {
-  const today = new Date(now()).toDateString() === new Date(t).toDateString();
-  return today ? clock(t) : clock(t) === '00:00' ? dayMonth(t) : `${dayMonth(t)} ${clock(t)}`;
 }
 
 /** How long an alert stood. */

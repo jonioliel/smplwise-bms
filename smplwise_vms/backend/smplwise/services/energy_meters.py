@@ -241,12 +241,14 @@ NAME_TAKEN_MESSAGE = "קיים כבר מונה בשם הזה, לא ניתן לה
 
 
 def check_name_free(conn: sqlite3.Connection, name: str, exclude_id: str | None = None) -> None:
-    """A meter name must be unique among the meters that are not retired (active and paused ones count); trimmed, case-insensitive.
+    """A meter name must be unique among the meters that are not retired (active and paused ones count) and the virtual meters; trimmed, case-insensitive.
     Only the NEW name is checked: duplicates that already exist in the data never break a read or another edit."""
     key = name.strip().casefold()
     for r in conn.execute("SELECT id, display_name FROM energy_meters WHERE status != 'retired'").fetchall():
         if r["id"] != exclude_id and (r["display_name"] or "").strip().casefold() == key:
             raise conflict("meter_name_taken", NAME_TAKEN_MESSAGE, fields=["display_name"])
+    if " ".join(key.split()) in {" ".join(r["name"].split()).casefold() for r in conn.execute("SELECT name FROM energy_virtual_meters").fetchall()}:
+        raise conflict("meter_name_taken", NAME_TAKEN_MESSAGE, fields=["display_name"])
 
 
 def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | None, area_id: str | None, max_kw: float | None, actor: str | None,
