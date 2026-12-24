@@ -9,6 +9,7 @@ const SCREEN = 'sw-app elec-settings-meter-tree';
 const ASK = 'sw-confirm-dialog';
 const feed = (id: string, name: string, more: Partial<MeterFeed> = {}): MeterFeed => ({ meter_id: id, name, status: 'active', main: false, place: null, parent_id: null, placed: false, suggested_parent_id: null, suggestion: null, ...more });
 const units = (n: number, why: MeterFeed['suggestion'], under: string): MeterFeed[] => Array.from({ length: n }, (_, i) => feed(`u${i + 1}`, `יחידה ${i + 1}`, { suggested_parent_id: under, suggestion: why }));
+const at = (building: string): MeterFeed['place'] => ({ floor_id: `${building}-1`, floor_name: 'קומה 1', building_id: building, building_name: building, unit_id: null, unit_label: null, unit_kind: null });
 const MAIN = feed('main', 'לוח מיזוג גג', { main: true });
 
 /** The screen over these meters, and every save that was sent. */
@@ -72,11 +73,30 @@ test('one meter, under a main meter that has its place: the question is about on
 });
 
 test('proposals that rest on the meter itself are taken as before, with no question', async ({ page }) => {
-  await open(page, [MAIN, feed('shops', 'לוח חנויות', { main: true, suggested_parent_id: 'main', suggestion: 'main_name' }), ...units(3, 'unit_kind', 'shops')]);
+  await open(page, [{ ...MAIN, place: at('b1') }, feed('shops', 'לוח חנויות', { main: true, place: at('b1'), suggested_parent_id: 'main', suggestion: 'main_name' }), ...units(3, 'unit_kind', 'shops')]);
   await all(page).click();
   await expect(changes(page)).toHaveText('5 שינויים עוד לא נשמרו');
   await expect(page.locator(ASK)).toHaveCount(0);
 });
+
+for (const [where, second] of [['of another building', at('b2')], ['nobody said where', null]] as const) {
+  test(`a second main meter, ${where}, is not put under the first one by its name before the person saw it`, async ({ page }) => {
+    const main = feed('main', 'ראשי מבנה א', { main: true, place: at('b1') });
+    await open(page, [main, feed('second', 'ראשי מבנה ב', { main: true, place: second, suggested_parent_id: 'main', suggestion: 'main_name' }), ...units(3, 'unit_kind', 'second')]);
+    await all(page).click();
+    const ask = page.locator(ASK);
+    await expect(ask.getByText('לשייך מונה אחד ל"ראשי מבנה א"?')).toBeVisible();
+    await expect(ask).toContainText('נשענת רק על השם');
+    await expect(ask).toContainText('ראשי מבנה ב');
+    await expect(ask).not.toContainText('אין בבניין מונה ראשי אחר');
+    await ask.locator('[data-confirm-cancel]').click();
+    await expect(ask).toHaveCount(0);
+    await expect(changes(page)).toHaveCount(0);
+    await all(page).click();
+    await ask.locator('[data-confirm-ok]').click();
+    await expect(changes(page)).toHaveText('5 שינויים עוד לא נשמרו');
+  });
+}
 
 test('one proposal taken from its own row asks nothing: the row says which meter and why', async ({ page }) => {
   await open(page, [MAIN, ...units(3, 'only_main', 'main')]);

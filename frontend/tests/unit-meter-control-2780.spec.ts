@@ -441,7 +441,11 @@ test('the settings of what feeds what: proposals count for nothing until taken, 
   const weak = [feed('main', { main: true }), feed('x', { suggested_parent_id: 'main', suggestion: 'only_main' }), feed('y', { suggested_parent_id: 'main', suggestion: 'only_main' }), feed('z', { suggested_parent_id: 'main', suggestion: 'floor' })];
   expect(weakOf(weak, none).map((i) => i.meter_id)).toEqual(['x', 'y']);
   expect(weakOf(weak, new Map([['x', null]])).map((i) => i.meter_id)).toEqual(['y']);
-  expect(weakOf(items, none)).toEqual([]);
+  // METER-TREE-MEASURED-2810: a main meter put under another by the name counts as told only where both are known to stand in one building
+  const at = (building: string) => ({ floor_id: 'f', floor_name: 'f', building_id: building, building_name: building, unit_id: null, unit_label: null, unit_kind: null });
+  const named = (one: string | null, two: string | null) => weakOf(items.map((i) => (i.main ? { ...i, place: ((b) => (b ? at(b) : null))(i.meter_id === 'main' ? one : two) } : i)), none).map((i) => i.meter_id);
+  expect(named('b1', 'b1')).toEqual([]);
+  expect([named('b1', 'b2'), named('b1', null), named(null, 'b1'), named(null, null)]).toEqual([['shops'], ['shops'], ['shops'], ['shops']]);
   // stored under a board, moved and moved back
   const stored = [feed('main', { placed: true }), feed('x', { placed: true, parent_id: 'main' })];
   expect(changesOf(stored, new Map([['x', null]]))).toEqual([{ meter_id: 'x', parent_id: null }]);

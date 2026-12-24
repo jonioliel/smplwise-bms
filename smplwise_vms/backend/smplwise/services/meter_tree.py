@@ -175,12 +175,13 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
             continue
         place = places.get(mid) or {}
         kind = place.get("unit_kind")
-        found = _single([b for b in boards if kind and any(kind in kinds and words.search(_norm(b["display_name"])) for kinds, words in _BOARD_WORDS)])
+        near = [b for b in boards if not apart(mid, b["id"])]
+        found = _single([b for b in near if kind and any(kind in kinds and words.search(_norm(b["display_name"])) for kinds, words in _BOARD_WORDS)])
         why = "unit_kind"
         if found is None and place.get("floor_id"):
             found, why = _single([b for b in boards if floor_of.get(b["id"]) == place["floor_id"]]), "floor"
         if found is None and not place.get("unit_id"):
-            found, why = _single([b for b in boards if _SHARED.search(_norm(b["display_name"]))]), "shared"
+            found, why = _single([b for b in near if _SHARED.search(_norm(b["display_name"]))]), "shared"
         if found is not None:
             out[mid] = (found["id"], why)
     alone = [m for m, (_, why) in out.items() if why == "only_main"]

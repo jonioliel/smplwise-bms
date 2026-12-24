@@ -214,7 +214,8 @@ export class ElecSettingsMeterTree extends LitElement {
     this.draft = next;
     this.note = null;
   }
-  /** Every proposal at once. What rests only on there being one main meter is asked first: how many meters, which, and under which one. */
+  /** Every proposal at once. The weak ones are asked about first: how many meters, which, and under which one. All of them name the same one: the main
+   * meter of the page. */
   private async takeOffers(): Promise<void> {
     const items = this.data?.items ?? [];
     const weak = weakOf(items, this.draft);
@@ -222,7 +223,7 @@ export class ElecSettingsMeterTree extends LitElement {
     if (top) {
       const [n, name] = [weak.length, this.nameOf(top)];
       const names = weak.slice(0, NAMED).map((i) => i.name).join(', ');
-      const body = [mt('weakWhy', { name }), n > NAMED ? mt('weakMore', { names, n: n - NAMED }) : names, ...(proposals(items, this.draft).get(top) === null ? [mt('weakTop', { name })] : [])].join('\n\n');
+      const body = [mt(weak[0].suggestion === 'main_name' ? 'weakName' : 'weakWhy', { name }), n > NAMED ? mt('weakMore', { names, n: n - NAMED }) : names, ...(proposals(items, this.draft).get(top) === null ? [mt('weakTop', { name })] : [])].join('\n\n');
       if (!(await confirmDialog({ heading: n === 1 ? mt('weakOne', { name }) : mt('weakN', { n, name }), body, confirmLabel: mt('weakYes') }))) return;
     }
     this.draft = takeAll(items, this.draft);

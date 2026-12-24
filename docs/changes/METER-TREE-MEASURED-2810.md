@@ -1,7 +1,23 @@
 # METER-TREE-MEASURED-2810 - who feeds a meter, by what was measured (research and prototype)
 
-Branch `pilot/METER-TREE-MEASURED-2810`, on `pilot/TRAIN-2800`. One pure function, `services/meter_tree_measured.py`, and its tests. Nothing in
-the product calls it: no route, no screen, no setting, no migration. METER-TREE-ONLY-MAIN-2800 is a row of its own.
+Branch `pilot/METER-TREE-MEASURED-2810`, on `pilot/TRAIN-2800` with METER-TREE-ONLY-MAIN-2800 merged in. Two parts, in commits of their own:
+
+* the prototype: one pure function, `services/meter_tree_measured.py`, and its tests. Nothing in the product calls it: no route, no screen, no
+  setting, no migration. All of this note but the next section is about it;
+* a correction of the proposals by the names, which the product does use.
+
+## The proposals by the names look at the building
+
+On a site of two buildings with a main meter in each, the second main meter was proposed under the first by its name, and "Take all suggestions"
+took it with no question. Now:
+
+* a main meter that is put under another by the name alone is asked about before it is taken, unless both are known to stand in one building. It is
+  the question METER-TREE-ONLY-MAIN-2800 added, with a reason of its own. The screen decides it, by the two places it already gets, so the contract
+  did not change;
+* a board that is chosen by its name for a kind of unit or for a shared system is chosen only among the boards that may be in the building of the
+  meter. A shop is not put under the shops' board of another building, and with one such board in each building each shop gets its own.
+
+A site with one building whose main meters were never given a place is asked once as well: nothing says that they stand together.
 
 ## The question
 
@@ -109,7 +125,15 @@ goes before one by the name when they disagree, and then it is asked about, what
 
 ## Tests
 
-`smplwise_vms/backend/tests/test_meter_tree_measured_2810.py`, with invented buildings only. Run on the test server on the code
+The names: `smplwise_vms/backend/tests/test_meter_tree_names_2810.py`, one case in `frontend/tests/unit-meter-control-2780.spec.ts` and two in
+`frontend/tests/meter-tree-weak-offers-2800.spec.ts`.
+
+* On the server: the two cases of the boards FAILED on the code before the correction, as they should. After it `test_meter_tree_names_2810.py`,
+  `test_meter_tree_only_main_2800.py`, `test_meter_control_server_2780.py` and `test_meter_parts_2790.py`: PASS, 101 of 101.
+* On the screen: **NOT_RUN** - the unit case and the page cases, before the correction and after it, `tsc` and `eslint`. The work on 2.81 was put on
+  hold before their turn in the queue came. They have to run, and the cases have to fail on the code before the correction, before this is merged.
+
+The prototype: `smplwise_vms/backend/tests/test_meter_tree_measured_2810.py`, with invented buildings only. Run on the test server on the code
 of `e93797a3d7`, together with `test_gate_hygiene.py` and `test_setting_callers_2440.py`: PASS (exit 0). One of these cases (two meters that
 measure exactly the same) crashed an earlier version of the function; it was corrected before the first commit.
 
@@ -120,8 +144,9 @@ on an installation.
 
 `tasks.json`: `METER-TREE-MEASURED-2810`, "Who feeds a meter, by what was measured: research and a pure function", state REVIEW, release 2.81.0,
 depends on METER-TREE-ONLY-MAIN-2800 for the question before weak proposals are taken.
-`test_catalog.json`: `METER-TREE-MEASURED-2810-UNIT`, `python -m pytest tests/test_meter_tree_measured_2810.py`, size S.
+`test_catalog.json`: `METER-TREE-MEASURED-2810-UNIT`, `python -m pytest tests/test_meter_tree_measured_2810.py`, size S; and
+`METER-TREE-NAMES-2810-UNIT`, `python -m pytest tests/test_meter_tree_names_2810.py` with the two frontend specs above, size S.
 
 ## Rollback
 
-Delete the two files. Nothing calls them.
+The prototype: delete the two files, nothing calls them. The names: revert the commit; nothing is stored differently.

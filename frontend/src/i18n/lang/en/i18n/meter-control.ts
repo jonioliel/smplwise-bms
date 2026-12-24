@@ -233,6 +233,7 @@ export const en = {
   weakOne: 'Put one meter under "{name}"?',
   weakN: 'Put {n} meters under "{name}"?',
   weakWhy: 'This rests only on there being no other main meter in the building. Check that "{name}" really feeds these meters:',
+  weakName: 'This rests only on the name of "{name}", and nothing says that it is the same building. Check that it really feeds:',
   weakMore: '{names} and {n} more',
   weakTop: '"{name}" itself is marked as main supply.',
   weakYes: 'Assign',
