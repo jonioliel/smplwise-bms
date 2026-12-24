@@ -38,6 +38,12 @@ the page of the bill and the dialog in three sizes, Hebrew and English). The tur
 
 @RAN@
 
+### Beside the other rows of 2.81
+
+A dry merge with pilot/TRIAL-2810 (1e7e7ac5c1): ten files meet, and in each both sides stay. `waitsText` has the medium as its second argument, so its two callers and the unit specs of the other side
+need it too, and the case `auto_failed` is kept; in `energy_notify` `auto_failed` belongs in `WAITS_HE`, from which `WATER_WAITS_HE` takes it; the Literal of `waits_for` has both new values; the demo
+control has the values of both; then run `gen_wire_types.py`.
+
 ## 6. For the owner
 
 Nothing to decide: approved on 24.12.
