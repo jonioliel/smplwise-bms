@@ -210,9 +210,15 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
-    if s.due_date:
+    if s.due_date and not s.before:
         write(f"לתשלום עד: {dmy(s.due_date)}")
-    write(f"סה״כ לתשלום: {money(s.total)} ₪", 15, True)
+    sum_name = "סה״כ החשבון" if s.before else "סה״כ לתשלום"
+    write(f"{sum_name}: {money(s.total)} ₪", 15, True)
+    if s.before:
+        b = s.before
+        write(f"החשבון הקודם סומן כשולם: {money(b.total)} ₪", 10)
+        write(f"מספר {b.number}" + (f", {dmy(b.on)}" if b.on else ""), 9)
+        write(f"{b.result} {money(abs(b.difference))} ₪" if b.result else "אין הפרש", 11, True)
     if s.pay:
         write("איך משלמים", 10, True)
         for row in s.pay.lines:
@@ -241,7 +247,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         rates[c.vat_rate_pct] = rates.get(c.vat_rate_pct, 0) + c.vat_amount
     for rate, amount in rates.items():
         rows.append([f"מע״מ {rate.normalize():f}%", "", "", money(amount)])
-    rows.append(["סה״כ לתשלום", "", "", money(s.total) + " ₪"])
+    rows.append([sum_name, "", "", money(s.total) + " ₪"])
     table(["פירוט", "כמות", "מחיר ליחידה", "סכום (₪)"], rows, [80, 38, 32, 32])
 
     prev, ly = chart_series(s)

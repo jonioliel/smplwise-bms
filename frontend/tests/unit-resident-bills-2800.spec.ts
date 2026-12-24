@@ -328,21 +328,30 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     expect(w.all('[data-action="bill-paid-confirm"]')).toHaveLength(1);
   });
 
-  test('corrected after it was paid: what was paid, when, the right amount, and nothing to pay', async () => {
-    const b = corrected('electricity', '2026-11', { total: '214.10' });
-    await open(b);
-    const words = w.words();
-    expect(words).toContain('231.02');
-    expect(words).toContain('214.10');
-    expect(words).toContain('בינתיים אין מה לשלם.');
-    expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
-    expect(w.all('.tag')).toHaveLength(0);
-    w.end();
-    await open(corrected('electricity', '2026-11', { total: '231.02' }));
-    expect(w.words()).toContain('והסכום לא השתנה');
-    w.end();
-    await open(corrected('electricity', '2026-11', { corrected: null }));
-    expect(w.words()).toContain('החשבון הזה תוקן אחרי ששולם.');
+  // BILL-CORRECTION-PAID-2810: the mark holds no sum, so nothing says that somebody paid
+  for (const [total, way, says, end] of [
+    ['214.10', 'refund', 'להחזר ‏16.92', 'את ההפרש מסדרים מול ההנהלה.'], ['300.02', 'add', 'להשלמה ‏69.00', 'את ההפרש מסדרים מול ההנהלה.'], ['231.02', 'none', 'אין הפרש', 'אין מה לשלם.'],
+  ] as const) {
+    test(`corrected after it was marked as paid: the marked bill, the difference (${way}), and nothing to report`, async () => {
+      await open(corrected('electricity', '2026-11', { total }));
+      const words = w.words(), plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069\u00a0]/g, ' ').replace(/\s+/g, ' ');
+      expect(words).toContain('החשבון הקודם סומן כשולם');
+      for (const v of ['231.02', total, '2026-11-1007', end]) expect(words).toContain(v);
+      for (const v of plain(says).split(' ')) expect(plain(w.all('[data-difference]')[0].textContent ?? '')).toContain(v);
+      expect(w.all('[data-difference]')[0].getAttribute('data-difference')).toBe(way);
+      expect(words).not.toMatch(/שילמת|ששולם/);
+      expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
+      expect(w.all('.tag')).toHaveLength(0);
+    });
+  }
+
+  test('corrected after it was marked as paid: an answer without the difference says that alone', async () => {
+    for (const was of [null, { paid_total: '231.02', paid_on: '2026-12-14' } as never]) {
+      await open({ ...corrected('electricity', '2026-11'), corrected: was });
+      expect(w.words()).toContain('החשבון הזה תוקן אחרי שסומן כשולם.');
+      expect(w.all('[data-difference]')).toHaveLength(0);
+      w.end();
+    }
   });
 
   test('a cancelled bill (the gate has it no more) says so, and the list is read again', async () => {

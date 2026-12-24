@@ -158,7 +158,7 @@ def test_three_months_of_bills_are_what_was_measured(s):
     fixed = s.issue("energy", s.api("POST", f"{E}/bills/{noam[0]['id']}/correct", {"client_request_id": "v" * 32}, 201))
     row = s.resident(NOAM, f"/electricity/{fixed['id']}")
     assert (row["bill"]["state"], row["bill"]["corrected"], row["how_to_pay"], fixed["kwh"]) == (
-        "corrected_after_payment", {"paid_total": "207.68", "paid_on": "2026-11-05"}, None, "352.00")
+        "corrected_after_payment", {"number": noam[0]["number"], "paid_total": "207.68", "paid_on": "2026-11-05", "difference": "0.00"}, None, "352.00")
     assert "how_to_pay" not in fixed["snapshot"], "nobody is asked for this money again"
     noam[0] = fixed
     s.sees(NOAM, *noam)

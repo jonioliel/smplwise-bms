@@ -275,3 +275,16 @@ words it was issued with.
   that was paid. Every bill issued before this version is without it. A renderer prints nothing then.
 - Printed right after the sum: one line with where to transfer, one with the payment site and the telephone, then the free words. An empty field is
   not named; numbers and the address are laid out from left to right; the address is text, not a link.
+
+## 9. A correction of a bill that was marked as paid (BILL-CORRECTION-PAID-2810, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"paid_before": {"number": "2026-11-0007", "total": "743.40", "on": "2026-12-09", "difference": "-283.20"}
+```
+
+- The last bill of the line that was marked as paid, of the same customer: its number, its sum and the day of the mark. The mark holds no sum of its
+  own, so a renderer says "the previous bill was marked as paid" and never "you paid". `difference` is the total of this bill less that sum: below 0
+  is to refund, above 0 is to add.
+- It is said and nothing more: `totals` are the ones of this bill, no other bill changes and no payment is made.
+- The key is absent on every other bill, and on every bill that was issued before this version. A renderer prints it as before then.
+- Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.

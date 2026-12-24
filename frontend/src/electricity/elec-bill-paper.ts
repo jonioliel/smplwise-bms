@@ -13,6 +13,7 @@ import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
 import { type HowField, paperPay } from './how-to-pay';
+import { paidBefore } from './paid-before';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
@@ -138,6 +139,23 @@ export class ElecBillPaper extends LitElement {
     }
     .big b {
       font-size: 26px;
+    }
+    .paidb {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1.5em;
+      margin-block-start: 0.8em;
+      padding: 0.65em 1.5em;
+      border: thin solid var(--bp-rule);
+      border-radius: 0.8em;
+    }
+    .paidb small {
+      color: var(--bp-dim);
+    }
+    .paidb .res {
+      white-space: nowrap;
+      font-size: 1.15em;
     }
     .pay {
       display: flex;
@@ -278,7 +296,9 @@ export class ElecBillPaper extends LitElement {
     const prevKwh = prev.length ? prev[prev.length - 1].kwh : null;
     const wm = this.watermark;
     const pay = paperPay(s.how_to_pay);
+    const before = paidBefore(s.paid_before);
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
+    const sumName = before ? 'סה״כ החשבון' : 'סה״כ לתשלום';
     // METERS-RATIO-2790: a meter with a transformer ratio also says the number that is written on it (the PDF: services/bill_pdf_html.py)
     const faceLine = (side: SnapshotMeter['start']) => (side.face_kwh ? html`<div class="face" data-face>על המונה: ${n(readingText(side.face_kwh))}</div>` : nothing);
     const ratioLine = (m: SnapshotMeter) => {
@@ -310,10 +330,11 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
+              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${before ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
             </div>
           </div>
-          <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>
+          <div class="big"><span>${sumName}</span><b class="n">${f2(total)} ₪</b></div>
+          ${before ? html`<div class="paidb" data-paper-paid-before><span>החשבון הקודם סומן כשולם: <b class="n">${f2(before.total)} ₪</b> <small>(מספר ${n(before.number)}${before.on ? html`, ${n(fmtDate(before.on))}` : nothing})</small></span><span class="res">${before.way === 'none' ? 'אין הפרש' : html`${before.way === 'refund' ? 'להחזר' : 'להשלמה'} <b class="n">${f2(before.sum)} ₪</b>`}</span></div>` : nothing}
           ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
             ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
             ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}
@@ -331,7 +352,7 @@ export class ElecBillPaper extends LitElement {
               ${s.lines.map((l) => html`<tr data-line=${l.band?.id ?? 'flat'}><td>צריכת חשמל${l.band ? ` - ${l.band.name_he}${l.season ? ` (${l.season.name_he})` : ''}` : ''}${(l.band ? pieces > 1 : multi) ? html` (${n(fmtDate(l.from))} - ${n(fmtDate(l.to))})` : nothing}</td><td class="r">${f2(l.kwh)} קוט״ש</td><td class="r">${f4(l.unit_price_ex_vat)} ₪</td><td class="r">${f2(l.amount_ex_vat)}</td></tr>`)}
               <tr><td>סה״כ לפני מע״מ</td><td></td><td></td><td class="r">${f2(s.totals.amount_ex_vat)}</td></tr>
               <tr><td>מע״מ ${n(s.totals.vat_breakdown[0]?.rate_percent ?? s.lines[0]?.vat_rate_percent ?? '')}%</td><td></td><td></td><td class="r">${f2(s.totals.vat_amount)}</td></tr>
-              <tr class="tot"><td>סה״כ לתשלום</td><td></td><td></td><td class="r">${f2(total)} ₪</td></tr>
+              <tr class="tot"><td>${sumName}</td><td></td><td></td><td class="r">${f2(total)} ₪</td></tr>
             </tbody>
           </table>
           <div class="note">

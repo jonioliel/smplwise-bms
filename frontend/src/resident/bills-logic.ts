@@ -74,6 +74,13 @@ export const siteOf = (address: string): string => (/^https:\/\/([^/?#]+)/i.exec
 /** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
 export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
 
+/** BILL-CORRECTION-PAID-2810: which way the difference of a corrected bill to the one that was marked as paid goes, and its sum without the sign;
+ *  below 0 is to refund. null: no sum came. */
+export function gapOf(difference: string | undefined): { way: 'refund' | 'add' | 'none'; sum: string } | null {
+  const minor = minorOf(difference ?? '');
+  return Number.isNaN(minor) ? null : { way: minor < 0 ? 'refund' : minor > 0 ? 'add' : 'none', sum: difference!.replace('-', '') };
+}
+
 /** Nothing was used, or the bill gives money back: there is nothing to pay on it. */
 export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(b.total) <= 0;
 
