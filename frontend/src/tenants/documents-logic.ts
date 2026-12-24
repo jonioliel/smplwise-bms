@@ -134,6 +134,7 @@ export function changeRefusal(err: unknown): string {
     case 'document_preparing': return tr('השרת מכין את העמודים מחדש אחרי שחזור. נסו שוב בעוד כמה דקות.');
     case 'document_unreadable': return tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.');
     case 'tenants_document_current_version': return tr('זו הגרסה שהדיירים רואים עכשיו, ולכן אי אפשר למחוק רק אותה.');
+    case 'tenants_document_version_kept': return tr('לפי ההגדרות אפשר למחוק רק את המסמך כולו.');
     case 'tenants_receipts_off': return tr('אישורי הקריאה כבויים בהגדרות, ולכן אי אפשר לשלוח תזכורת.');
     case 'tenants_receipts_small': return tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, אין תזכורות. כך לא נחשף מי קרא.');
     case 'tenants_remind_limit': return tr('כבר נשלחו כל התזכורות שמותר לשלוח על המסמך הזה.');

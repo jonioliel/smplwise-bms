@@ -23,6 +23,8 @@ export interface DocsMockOptions {
   mayPublish?: boolean;
   off?: boolean;
   author?: DocumentCompose['author'];
+  /** the setting documents.delete_scope is `document` */
+  wholeOnly?: boolean;
   buildings?: DocumentCompose['buildings'];
   lang?: 'en';
   askRead?: boolean;
@@ -53,7 +55,7 @@ export const composeOf = (o: DocsMockOptions): DocumentCompose => ({
   rules: ['all', 'owners', 'tenants', 'committee', 'business', 'without_app'], kinds: ['rules', 'minutes', 'guide'],
   floors: Array.from({ length: 9 }, (_, f) => ({ id: `f${8 - f}`, name: String(8 - f), level: 8 - f, units: Array.from({ length: 4 }, (_u, i) => unit(`u${8 - f}${i}`, String((8 - f) * 4 + i + 1))) })),
   limits: { title: 80, what_changed: 160, max_bytes: 10 * 1048576, max_pages: 40, types: ['application/pdf', 'image/jpeg', 'image/png'] },
-  defaults: { ask_read: o.askRead ?? true, notify: true }, author: o.author ?? 'management', may_publish: o.mayPublish ?? true });
+  defaults: { ask_read: o.askRead ?? true, notify: true }, author: o.author ?? 'management', may_publish: o.mayPublish ?? true, may_delete_version: !o.wholeOnly && o.author !== 'committee' });
 
 const pagePicture = (n: number, v: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" width="595" height="842"><rect width="595" height="842" fill="#fff"/><text x="540" y="90" font-size="26" text-anchor="end" font-family="sans-serif">תקנון, עמוד ${n}, גרסה ${v}</text>${Array.from({ length: 18 }, (_, i) => `<rect x="${60 + (i % 4) * 20}" y="${140 + i * 34}" width="${480 - (i % 4) * 20}" height="9" fill="#c9ced6"/>`).join('')}</svg>`;
 

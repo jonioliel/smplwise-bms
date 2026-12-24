@@ -189,6 +189,16 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(d.locator('[data-version-delete]')).toHaveCount(1);
   });
 
+  test('the setting "only the whole document": no version can be deleted, one that was can still come back', async ({ page }) => {
+    const rows = DEFAULT_ROWS();
+    rows[0] = row('d1', { version: 3, revision: 3 }, { versions: [{}, {}, { deleted_at: '2026-12-23T08:00:00Z', purge_at: '2027-01-22T08:00:00Z' }] });
+    const { s } = await start(page, { wholeOnly: true, rows });
+    await open(s, 'd1');
+    await expect(s.locator('[data-version]')).toHaveCount(3);
+    await expect(s.locator('[data-version-delete]')).toHaveCount(0);
+    await expect(s.locator('[data-version="1"] [data-version-back]')).toHaveCount(1);
+  });
+
   test('a committee member deletes documents, never a single version', async ({ page }) => {
     const { s } = await start(page, { author: 'committee' });
     await open(s, 'd1');
