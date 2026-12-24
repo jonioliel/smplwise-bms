@@ -24,8 +24,8 @@ belongs to a person gets only the notifications that are open to that person, an
 
 ## 2. Nothing disappears silently
 
-- **After the upgrade** the administrators get one notification in the notification centre: which addresses get less from now on, and where it is changed. It opens the
-  outgoing mail settings. An installation where nothing changes gets none: no addresses, addresses that are nobody's, or an administrator who is among the
+- **After the upgrade** the administrators get one notification in the notification centre: how many addresses get less from now on, and where they are seen and it is changed. It
+  names no address, because it is kept long after the details of a person were deleted (BILL-REVIEW-FIXES-2800). It opens the outgoing mail settings. An installation where nothing changes gets none: no addresses, addresses that are nobody's, or an administrator who is among the
   recipients of everything that is mailed. It is told once.
 - **A critical notification that no address may get** is not mailed to a person who may not see it. The delivery log has one more row for it, "not sent, no suitable
   address", also when it was closed while the mail waited. System health shows an orange line with how many there were in the last week, and a key to the
@@ -72,7 +72,7 @@ An address that is a person's no more: 9 tests more.
 {"id": "MAIL-BY-PERSON-2800", "title": "A mail address of an Arx user gets only the notifications that are open to that user", "epic": "OPS",
  "phase": "V2", "dependencies": ["CAMERA-DENY-REST-2790"], "chapters": [], "screens": ["#/system/notifications"],
  "owner_role": "backend", "requires_hardware": false,
- "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off", "After the upgrade the administrators are told once which addresses get less, and only where something changes", "A critical notification that no address may get is in the delivery log and an orange line in system health"],
+ "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off", "After the upgrade the administrators are told once how many addresses get less, and only where something changes", "A critical notification that no address may get is in the delivery log and an orange line in system health"],
  "requirement_ids": ["R-MAIL-BY-PERSON-2800-1"], "test_ids": ["AT-MAIL-BY-PERSON-2800-1"], "status": "REVIEW", "blocker": null,
  "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/notify_mail_people.py", "smplwise_vms/backend/smplwise/services/notify_email.py", "frontend/src/screens/system-notifications.ts", "docs/changes/MAIL-BY-PERSON-2800.md"],
  "evidence": ["docs/design/evidence/CR-018/s3"], "owner": null, "commit": null, "actual_cost_usd": null}

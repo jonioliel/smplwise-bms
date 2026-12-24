@@ -142,8 +142,6 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
-    # services/notify_mail_people.py (notify.mail_people): the addresses the notification names, and how many more there are
-    "mail.more": ("{names} ועוד {n}", "{names} and {n} more"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",

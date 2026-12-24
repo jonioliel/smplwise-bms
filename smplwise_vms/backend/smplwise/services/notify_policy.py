@@ -177,9 +177,9 @@ SOURCES: tuple[Source, ...] = (
        who="managers", push=False, email=True, subject="system", resolve_text="העותק הבא הצליח"),
     _s("update.available", "עדכון זמין", "system", "info", "עדכון זמין", "גרסה {version} מוכנה להתקנה.", who="managers", push=False, email=True, subject="system", resolve_text="הגרסה הותקנה"),
     _s("notify.channel", "ערוץ התראות לא פועל", "system", "alert", "ערוץ התראות לא פועל", "{name}.", who="managers", push=False, subject="system", resolve_text="הערוץ חזר"),
-    # MAIL-BY-PERSON-2800 (services/notify_mail_people): once, after the upgrade - the addresses of the outgoing mail that get less from now on
+    # MAIL-BY-PERSON-2800 (services/notify_mail_people): once, after the upgrade - how many addresses of the outgoing mail get less from now on
     _s("notify.mail_people", "כתובות מייל שמקבלות פחות", "system", "info", "חלק מכתובות המייל יקבלו פחות התראות",
-       "מעכשיו רק מה שפתוח למשתמש שלהן. לשינוי: הגדרות › התראות › דואר יוצא. הכתובות: {name}.", who="managers", push=False, subject="system", resolves=False),
+       "כתובת של משתמש מקבלת מעכשיו רק מה שפתוח לו. מספר הכתובות שיקבלו פחות: {count}. לצפייה בהן ולשינוי: הגדרות › התראות › דואר יוצא.", who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.
     _s("partner.token_expiring", "ממשק שותפים: אסימון עומד לפוג", "system", "info", "אסימון שותף עומד לפוג", "{name}: בתוקף עד {detail}.", who="managers",

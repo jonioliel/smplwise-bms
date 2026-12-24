@@ -72,7 +72,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'backup.offbox_failed': ('Off-machine copy failed', '{name}: {detail}.', 'The next copy succeeded'),
     'update.available': ('Update available', 'Version {version} is ready to install.', 'Version installed'),
     'notify.mail_people': ('Some mail addresses get fewer notifications',
-                           'Now only what is open to their user. To change: Settings › Notifications › Outgoing mail. Addresses: {name}.', 'Ended'),
+                           'The address of a user now gets only what is open to that user. Addresses that get less: {count}. To see and change them: Settings › Notifications › Outgoing mail.', 'Ended'),
     'notify.channel': ('Notification channel not working', '{name}.', 'Channel is back'),
     'partner.token_expiring': ('Partner token about to expire', '{name}: valid until {detail}.', 'Ended'),
     'partner.owner_gone': ('Partner token creator is not active', '{name}: the token remains valid.', 'Ended'),

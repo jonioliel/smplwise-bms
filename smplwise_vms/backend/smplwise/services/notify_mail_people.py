@@ -24,7 +24,6 @@ TOLD = "notify.mail_people_told"  # settings: the administrators were told after
 SOURCE = "notify.mail_people"
 EMPTY = "notify.channel:email:no_address"
 LINK = "#/system/notifications?section=mail"
-NAMES_LEN = 75  # characters of addresses in the notification; the rest are counted (its body is cut at 180)
 
 
 def of(conn: sqlite3.Connection, addresses: Iterable[str]) -> dict[str, Users]:
@@ -125,19 +124,14 @@ def getting_less(conn: sqlite3.Connection, addresses: Iterable[str]) -> list[str
 
 
 def tell_after_upgrade(conn: sqlite3.Connection, addresses: Iterable[str]) -> int:
-    """Once in an installation: the administrators are told which addresses get less from now on, and where it is changed. How many they are."""
-    from ..sysnote import note
+    """Once in an installation: the administrators are told how many addresses get less from now on, and where they are seen and it is changed. The
+    notification is kept long after the details of a person were deleted, so it has no address. How many they are."""
     from . import notify
 
     if get_setting(conn, TOLD):
         return 0
-    less = getting_less(conn, addresses)
+    less = len(getting_less(conn, addresses))
     if less:
-        named = less[:1]
-        while len(named) < len(less) and len(", ".join([*named, less[len(named)]])) <= NAMES_LEN:
-            named.append(less[len(named)])
-        names = ", ".join(named)
-        shown = names if len(named) == len(less) else note("mail.more", names=names, n=len(less) - len(named))
-        notify.emit(conn, notify.Signal(SOURCE, "system", "email", params={"name": shown}, link=LINK))
+        notify.emit(conn, notify.Signal(SOURCE, "system", "email", params={"count": less}, link=LINK))
     set_setting(conn, TOLD, "1")
-    return len(less)
+    return less
