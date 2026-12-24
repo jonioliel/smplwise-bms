@@ -1585,6 +1585,8 @@ export interface EnergyUnbilledHours {
   to: string;
   amount: string | null;
   bill: EnergyBillRef | null;
+  change: string | null;
+  subtracted: boolean;
 }
 
 export interface EnergyVatRate {

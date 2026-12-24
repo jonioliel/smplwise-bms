@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_removed, bill_unbilled
+from ..services import bill_neighbours, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -1025,17 +1025,19 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
     return Response(status_code=204)
 
 
+def _correction(conn: sqlite3.Connection, provider: Any) -> bill_neighbours.Compute:
+    """What the correction of an issued bill comes to. Writes nothing."""
+    def compute(row: sqlite3.Row, off: list[bill_removed.Removal] | None) -> eb.Computed:
+        return eb.compute(conn, provider, bl.owned(eb.get_account_any(conn, row["account_id"]), row), per.Period(eb._date(row["period_start"]), eb._date(row["period_end"])), replaces=row, removals=off)
+    return compute
+
+
 @router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the issue dialog says: days of this draft that another issued bill already charges, unusual readings of its meters, and an issued bill with
     another decision about the same jump. An issued bill says only the last one."""
     provider = get_provider(conn, settings_of(request))
-
-    def correction(row: sqlite3.Row, off: list[bill_removed.Removal]) -> eb.Computed:
-        p = per.Period(eb._date(row["period_start"]), eb._date(row["period_end"]))
-        return eb.compute(conn, provider, bl.owned(eb.get_account_any(conn, row["account_id"]), row), p, replaces=row, removals=off)
-
-    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), provider, correction, rights.itself(conn, principal, BILLS),
+    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), provider, _correction(conn, provider), rights.itself(conn, principal, BILLS),
                                 named=_named(conn, principal)).api()
 
 
@@ -1091,7 +1093,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = eb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     named = _named(rconn, principal)
-    hours = bill_unbilled.read(eb.KIND, rconn, provider, bill, comp.snapshot, named=named)
+    hours = bill_unbilled.read(eb.KIND, rconn, provider, bill, comp.snapshot, named=named, compute=_correction(rconn, provider))
     stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)

@@ -5,16 +5,20 @@ meter that was quiet at the end of the last one has hours that whoever left was 
 Whoever issues a bill sees them, and nothing is stopped:
 
 * before the last bill of who left, while the meter is quiet: from its last report to the end of the bill. Nobody knows how much yet.
-* before the first bill of who entered, once it is known: how much, and the bill that a correction would add it to."""
+* before the first bill of who entered, once it is known: how much, the bill that a correction would put right, and by how much that changes it. The
+  formula of that bill may take the meter off, multiply it, or cancel it out with another one (UNBILLED-CHANGE-2820), so the change is computed as the
+  correction is, and not taken from the meter."""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
+from functools import cache
 from typing import TYPE_CHECKING, Any
 
+from ..errors import ApiError
 from . import account_span, bill_removed
 from . import energy_periods as per
 from .bill_readings import UNITS, at_of
@@ -22,26 +26,44 @@ from .energy_consumption import between, data_until, iso, quarter
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
+    from .bill_neighbours import Compute
 
 
 def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], snapshot: Mapping[str, Any], *,
-         named: frozenset[str] | None = None) -> list[dict[str, Any]]:
+         named: frozenset[str] | None = None, compute: Compute | None = None) -> list[dict[str, Any]]:
     """`amount` in the unit of the bill, None while nobody knows; `bill` the last bill of who left, None when it is this one. A bill of an account that
-    is not in `named` (None: every one is) is told without which it is, as the days of before_issue."""
+    is not in `named` (None: every one is) is told without which it is, as the days of before_issue. `change`: what a correction (`compute`) adds to that
+    bill, below zero when it takes off, the same for all the meters of one bill; None when only the correction can say, or the bill is not told.
+    `subtracted`: the formula of the bill that is asked about takes the meter off."""
     days = _days(bill)
     span, period = account_span.of(conn, kind.name, bill["account_id"]), snapshot["period"]
     meters = {m["meter_id"]: {"id": m["meter_id"], "name": m["name"]} for m in snapshot.get("meters") or ()}
+    minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
+    change = cache(lambda bill_id: _change(kind, conn, bill_id, compute))
     out = []
     if span.ends_with(days):
         start, end = at_of(period["start_utc"]), at_of(period["end_utc"])
         for meter_id, meter in meters.items():
             known = data_until(provider, meter_id)
             if known is not None and known < end:
-                out.append({"meter": meter, "from": iso(max(known, start)), "to": iso(end), "amount": None, "bill": None})
+                out.append({"meter": meter, "from": iso(max(known, start)), "to": iso(end), "amount": None, "bill": None, "change": None})
     if span.first == days.start:
         for meter_id, meter in meters.items():
-            out += _before(kind, conn, provider, bill, meter_id, meter, named)
-    return out
+            out += _before(kind, conn, provider, bill, meter_id, meter, named, change)
+    return [{**h, "subtracted": h["meter"]["id"] in minus} for h in out]
+
+
+def _change(kind: BillKind, conn: sqlite3.Connection, bill_id: str, compute: Compute | None) -> str | None:
+    """What the correction of this issued bill comes to, less what the bill has."""
+    if compute is None:
+        return None
+    row = conn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
+    try:
+        comp = compute(row, None)
+    except ApiError:
+        return None
+    change = Decimal(getattr(comp, kind.quantity)) - Decimal(row[kind.quantity])
+    return str(change) if change or comp.total == row["total"] else None  # the same amount for another sum: "no change" would not be true
 
 
 def _days(bill: Mapping[str, Any]) -> per.Period:
@@ -49,7 +71,7 @@ def _days(bill: Mapping[str, Any]) -> per.Period:
 
 
 def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], meter_id: str, meter: dict[str, str],
-            named: frozenset[str] | None) -> list[dict[str, Any]]:
+            named: frozenset[str] | None, change: Callable[[str], str | None]) -> list[dict[str, Any]]:
     """What the last bill of whoever had this meter before does not have, when it is known by now."""
     last = conn.execute(
         f"""SELECT b.id, b.number, b.account_id, b.period_start, b.period_end, b.snapshot_json, m.value AS meter_json, json_extract(m.value, '$.end.at') AS stopped
@@ -78,8 +100,11 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
         short = Decimal(0)
     whole, places = UNITS[kind.quantity]
     amount = ((bill_removed.without(off, meter_id, used, stopped, end) + short) / whole).quantize(places)
-    ref = {"id": last["id"], "number": last["number"]} if named is None or last["account_id"] in named else {"id": "other", "number": ""}
-    return [{"meter": meter, "from": iso(stopped if stopped < end else cut), "to": iso(end), "amount": str(amount), "bill": ref}] if amount else []
+    if not amount:
+        return []
+    told = named is None or last["account_id"] in named
+    ref = {"id": last["id"], "number": last["number"]} if told else {"id": "other", "number": ""}
+    return [{"meter": meter, "from": iso(stopped if stopped < end else cut), "to": iso(end), "amount": str(amount), "bill": ref, "change": change(last["id"]) if told else None}]
 
 
 def _short(kind: BillKind, provider: Any, sealed: Mapping[str, Any], since: dt.datetime, stopped: dt.datetime, off: Sequence[bill_removed.Removal]) -> Decimal:

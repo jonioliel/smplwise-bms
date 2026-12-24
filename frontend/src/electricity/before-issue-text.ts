@@ -139,16 +139,36 @@ export const removedText = (list: Removed[], medium: Medium): { rows: string[]; 
   });
 
 /** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
-export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string } =>
-  cut(list, SMALL, (h) => {
+/** A correction adds just what this meter counted, and nothing else changes in that bill. */
+const addsIt = (h: Hours, list: Hours[]): boolean => h.change !== null && Number(h.change) === Number(h.amount) && list.filter((x) => x.bill?.id === h.bill?.id).length === 1;
+
+/** UNBILLED-CHANGE-2820: `changes`, for each other bill what its correction does to it. Its formula may take a meter off, multiply it, or have two that cancel out. */
+function changesText(list: Hours[], medium: Medium): string[] {
+  const of = new Map(list.filter((h) => h.bill?.number && !addsIt(h, list)).map((h) => [h.bill!.id, h]));
+  return [...of.values()].map((h) => {
+    const p = { no: h.bill!.number ?? '', n: (h.change ?? '').replace('-', ''), unit: unitOf(medium) };
+    return h.change === null ? tr('כמה ישתנה חשבון {no} ייראה בתיקון שלו.', p)
+      : !Number(h.change) ? tr('תיקון של חשבון {no} לא ישנה אותו.', p)
+      : h.change.startsWith('-') ? tr('תיקון של חשבון {no} יוריד ממנו {n} {unit}.', p)
+      : tr('תיקון של חשבון {no} יוסיף לו {n} {unit}.', p);
+  });
+}
+
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: string[] } => ({
+  changes: changesText(list, medium),
+  ...cut(list, SMALL, (h) => {
     const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
     const p = { meter: h.meter.name, from, to: from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to, n: h.amount ?? '', unit: unitOf(medium), no: h.bill?.number ?? '' };
     return h.bill && !h.bill.number
-      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון שאינו בהרשאה שלך.', p)
+      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר לתקן את זה בחשבון שאינו בהרשאה שלך.', p)
+      : h.bill && !addsIt(h, list)
+      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד.', p)
       : h.bill
       ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.', p)
-      : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p);
-  });
+      : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p)
+        + (h.subtracted ? ` ${tr('המונה הזה מוחסר בחשבון.')}` : '');
+  }),
+});
 
 /** BILL-JUMP-MIDNIGHT-2810: a jump is in two bills, and they were made with two decisions about it. What differs, which bill is to be corrected, and by how much it
  * will change. `issued`: of an issued bill; a draft may still be changed. */

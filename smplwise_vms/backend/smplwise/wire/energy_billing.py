@@ -739,7 +739,11 @@ class EnergyUnbilledHours(WireModel):
     amount: str | None
     """In the unit of the bill; null while the meter is quiet and nobody knows."""
     bill: EnergyBillRef | None
-    """The last bill of who left, that a correction would add them to; null when it is the bill that is asked about."""
+    """The last bill of who left, that a correction would put right; null when it is the bill that is asked about."""
+    change: str | None
+    """What that correction adds to the bill, below zero when it takes off (kWh, m3). The same for all the meters of one bill; null when only the correction can say."""
+    subtracted: bool
+    """The formula of the bill that is asked about takes this meter off."""
 
 
 class EnergyJumpApart(WireModel):
