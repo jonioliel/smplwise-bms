@@ -21,7 +21,7 @@ import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openi
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
 import { paidBefore } from './paid-before';
-import { billSum, paidBeforeRows } from './paid-before-rows';
+import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -382,7 +382,7 @@ export class ElecBillPage extends ElecBase {
     return html`
       <elec-dialog heading=${tr('הנפקת חשבון')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החשבון יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd>${paidBeforeRows(b.snapshot.paid_before)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : tr('סה״כ לתשלום')}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('החשבון הונפק')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => this.close()}>

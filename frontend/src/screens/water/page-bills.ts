@@ -22,7 +22,7 @@ import { dayText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { paidBefore } from '../../electricity/paid-before';
-import { billSum, difference, marked, paidBeforeRows } from '../../electricity/paid-before-rows';
+import { billSum, difference, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -389,7 +389,7 @@ export class WaterBillsPage extends LitElement {
     const empty = !this.reason.trim();
     return html`
       <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd>${paidBeforeRows(b.snapshot.paid_before)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : wt('pTotal')}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : this.issue(b))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dIssued')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => (this.dlg = '')}>
