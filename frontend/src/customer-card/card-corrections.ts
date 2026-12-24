@@ -44,6 +44,7 @@ export class CustomerCardCorrections extends LitElement {
   @state() private picked: ReadonlySet<string> = new Set();
   /** The customer of the bills, after the two were taken apart. */
   @state() private other: { id: string; customer_number: string; name: string } | null = null;
+  @state() private phoneOnCard = false;
   @state() private busy = false;
   @state() private error = '';
   private readonly tabsMode = new TabsModeController(this, 'area');
@@ -135,7 +136,7 @@ export class CustomerCardCorrections extends LitElement {
   private apartForm(c: CustomerCard) {
     const { billing } = c;
     if (this.other) {
-      return html`<div class="body" data-apart-done role="status"><p class="hint">${tr('הכרטיסים הופרדו. לקוח {n}, {name}, הוא עכשיו לקוח נפרד עם החשבונות שלו.', { n: this.other.customer_number, name: this.other.name })}</p></div>
+      return html`<div class="body" data-apart-done role="status"><p class="hint">${tr('הכרטיסים הופרדו. לקוח {n}, {name}, הוא עכשיו לקוח נפרד עם החשבונות שלו.', { n: this.other.customer_number, name: this.other.name })}</p>${this.phoneOnCard ? html`<p class="hint" data-phone-on-card>${tr('מספר טלפון, אם נרשם, נשאר בכרטיס הדייר.')}</p>` : nothing}</div>
         <div class="acts" slot="footer"><a class="pill" data-to-other href=${cardHref('', this.other.id)}>${tr('ללקוח {n}', { n: this.other.customer_number })}</a><sw-button variant="primary" @click=${() => this.close()}>${tr('סיום')}</sw-button></div>`;
     }
     const places = c.holdings.filter((h) => h.running).map((h) => placeText(h));
@@ -143,6 +144,7 @@ export class CustomerCardCorrections extends LitElement {
     const save = () => void this.send(async () => {
       const done = await separateCustomer(c.id, { revision: c.revision, name: this.name.trim() });
       this.other = done.billing;
+      this.phoneOnCard = done.phone_on_card;
       return done.customer;
     }, false);
     return html`<div class="body">
