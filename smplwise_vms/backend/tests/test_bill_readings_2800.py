@@ -25,7 +25,7 @@ from test_water_billing_s3 import TZ, account, app, local  # noqa: F401 - `app` 
 from test_water_billing_s3 import setup_billing as water_world
 
 DAY10 = utc(2026, 9, 10, 9)
-NOTHING = {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False}
+NOTHING = {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False, "also": []}
 HELD = utc(2026, 9, 30, 18)
 
 
