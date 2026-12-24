@@ -219,7 +219,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
     return [{"id": cid, "energy_customer_id": eid if reach.bills_view else None, "kind": kind, "name": name, "places": places.get(cid, []),
-             "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
+             "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: name_key(r[3]))]
 
 
 # ---------------------------------------------------------------- the form of an account

@@ -24,6 +24,7 @@ from . import meter_tree
 from .energy_provider import EnergyProvider
 from .meter_parts import made_of
 from .meter_totals import Reading, Scope
+from .natural_name import by_name
 from .timeutil import parse_utc
 
 COMPARE_MAX = 4
@@ -65,8 +66,9 @@ def _accounts(conn: sqlite3.Connection, names: bool) -> tuple[dict[str, list[dic
     """The accounts of each meter, and - only with `names` - its customer. A meter in accounts of two customers belongs to neither."""
     accounts: dict[str, list[dict[str, str]]] = {}
     customers: dict[str, dict[str, str]] = {}
-    for r in conn.execute("""SELECT am.meter_id, a.id, a.name, c.id AS customer_id, c.name AS customer_name FROM energy_account_meters am
-                             JOIN energy_accounts a ON a.id = am.account_id JOIN energy_customers c ON c.id = a.customer_id WHERE a.deleted_at IS NULL ORDER BY a.name, a.id""").fetchall():
+    rows = conn.execute("""SELECT am.meter_id, a.id, a.name, c.id AS customer_id, c.name AS customer_name FROM energy_account_meters am
+                           JOIN energy_accounts a ON a.id = am.account_id JOIN energy_customers c ON c.id = a.customer_id WHERE a.deleted_at IS NULL""").fetchall()
+    for r in by_name(rows, "name"):
         accounts.setdefault(r["meter_id"], []).append({"id": r["id"], "name": r["name"]})
         customers.setdefault(r["meter_id"], {})[r["customer_id"]] = r["customer_name"]
     only = {m: {"id": i, "name": n} for m, of in customers.items() if len(of) == 1 for i, n in of.items()}

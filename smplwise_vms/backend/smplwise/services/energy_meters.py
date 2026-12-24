@@ -320,8 +320,8 @@ def accounts_using(conn: sqlite3.Connection, meter_id: str) -> list[dict[str, An
     """Accounts whose formula uses the meter (contract section 2.3). An account is 'active' or 'paused' (migration 0055 has
     no 'closed'); a paused account still uses its meters, so only a deleted account (deleted_at set) releases them."""
     rows = conn.execute("SELECT DISTINCT a.id, a.name FROM energy_account_meters am JOIN energy_accounts a ON a.id = am.account_id "
-                        "WHERE am.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()
-    return [{"account_id": r[0], "name": r[1]} for r in rows]
+                        "WHERE am.meter_id = ? AND a.deleted_at IS NULL", (meter_id,)).fetchall()
+    return [{"account_id": r["id"], "name": r["name"]} for r in by_name(rows, "name")]
 
 
 def accounts_counts(conn: sqlite3.Connection, meter_ids: list[str]) -> dict[str, int]:

@@ -31,6 +31,7 @@ from . import customer_rights as rights
 from . import energy_billing as eb
 from . import energy_periods as per
 from . import page_access, page_routes, water_settings
+from .natural_name import name_key
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
@@ -405,7 +406,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
-    rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
+    rows = [dict(r) for r in sorted(reach.conn.execute(_SQL).fetchall(), key=lambda r: (name_key(r["name"]), r["id"]))]
     want = plain_name(q or "")
     with reach.every_customer():
         return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not reach.gone(c)]

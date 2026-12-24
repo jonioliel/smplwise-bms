@@ -39,6 +39,7 @@ from . import water_settings
 from .account_span import Span
 from .customers import Reach
 from .energy_consumption import Anchor, reading_on
+from .natural_name import by_name
 from .tenants import activity, card_units, store
 from .tenants.gate_unit_names import add_names, pick
 from .turnover_hour import When
@@ -140,7 +141,7 @@ class _Medium:
         return conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (account_id,)).fetchone()
 
     def accounts(self, conn: sqlite3.Connection, billing_id: str) -> list[sqlite3.Row]:
-        return conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name, id", (billing_id,)).fetchall()
+        return by_name(conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE customer_id = ? AND deleted_at IS NULL", (billing_id,)).fetchall(), "name")
 
     def rows(self, conn: sqlite3.Connection, account_id: str) -> list[sqlite3.Row]:
         """The bills of an account that count: every one but a cancelled one."""
