@@ -246,6 +246,11 @@ A trial merge on `962b3f9180` is on `pilot/CUSTOMERS-MERGE-2810`, in this order:
 `CUSTOMER-CARD-ONE-REQUEST-2810`. The conflicts are resolved there. One rule is added there and is needed by whoever merges by hand: the two routes
 `GET /customers/{customer_id}/resident-view` and `.../{card_id}` are **id, whole**: only whoever reads every bill of the customer reads them.
 
+2.80 also opened six routes to the role after this row was cut: `before-issue`, `jumps` and `jumps/preview` of a bill, electricity and water. They stand
+behind the same gate, and the trial merge `pilot/CUSTOMERS-MERGE-2810` adds them to `HOW`. What is said before an issue may speak of a bill of another
+building; there the meter and the days are told, and not the customer, the account or the number (`before_issue.Found.named`, `as_read` for the history of the
+bill). Take `services/before_issue.py`, both billing routers, `before-issue-text.ts` and the tests from that branch (`bec6d660cd`).
+
 ## 8. For the register
 
 `management/tasks.json`:
