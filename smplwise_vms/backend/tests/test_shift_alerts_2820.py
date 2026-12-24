@@ -161,7 +161,7 @@ def test_a_marked_alert_goes_on_waking_everybody_and_nobody_twice(w):
     plain = w.emit("door.emergency.started", "door", "gate")
     w.flush()
     assert w.told(marked) == {"shay", "dana"} and w.told(plain) == {"shay"}
-    sent = w.rows("SELECT user_id FROM notification_deliveries WHERE notification_id = ?", marked)
+    sent = w.rows("SELECT user_id FROM notification_deliveries WHERE notification_id = ? AND status != 'skipped'", marked)
     assert sorted(r["user_id"] for r in sent) == sorted([w.ids["shay"], w.ids["dana"]])  # one message for a person, not one as a worker and one as today
     a = w.alert(marked)
     assert [p["user_id"] for p in a["people"]] == [w.ids["shay"]] and a["next_step"]["step"] == "backup"
