@@ -68,7 +68,7 @@ def full(w: World) -> dict:
     s = w.slot(t["id"], "2026-12-31", "evening")["slot"]
     giver = w.who(s)[0]
     taker = next(u for u in ("shay", "noa", "yael", "omer", "tamar") if u != giver)
-    w.ok("POST", "/shift/swaps", status=201, json={"team_id": t["id"], "day": "2026-12-31", "part": "evening", "from_user_id": w.ids[giver], "to_user_id": w.ids[taker]})
+    w.ok("POST", "/shift/swaps", status=201, json={"team_id": t["id"], "day": "2026-12-31", "part": "evening", "from_user_id": w.ids[giver], "to_user_id": w.ids[taker], "note": "בבדיקה רפואית"})
     return t
 
 
@@ -104,12 +104,14 @@ def test_the_archive_says_nothing_of_a_sickness_an_event_or_an_alert(w):
     w.ok("POST", "/shift/events", "lior", status=201, json={"title": "דבר סודי", "team_id": t["id"]})
     path = save(w)
     data = content(path)
-    assert "reason" not in data["shift_absences"][0] and not NEVER & set(data) and "shift_handovers" not in data
+    assert "reason" not in data["shift_absences"][0] and "note" not in data["shift_swaps"][0] and not NEVER & set(data) and "shift_handovers" not in data
     load(w, path)
     assert [a["reason"] for a in w.rows("SELECT * FROM shift_absences")] == ["sick"]  # this installation still knows its own
+    assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == ["בבדיקה רפואית"]
     w.run("DELETE FROM shift_absences")
     load(w, path)
     assert [(a["from_day"], a["reason"]) for a in w.rows("SELECT * FROM shift_absences")] == [("2027-01-04", "other")]
+    assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == [None]
     assert len(w.rows("SELECT 1 FROM shift_events")) == 1  # what happened here stays here, like the handovers
 
 

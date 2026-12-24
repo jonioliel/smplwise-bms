@@ -6,9 +6,15 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from fake_ha_whatsapp import FakeHaWhatsapp, PairedAccount
 from notify_world import fake_push  # noqa: F401 - the fixture
 from test_shift_alerts_2820 import Alerts, w  # noqa: F401 - the fixture
 
+from smplwise.db import now_iso
+from smplwise.services import messaging_accounts as ma
+from smplwise.services import messaging_runtime as mr
+from smplwise.services import mobile_push, push
+from smplwise.services import notify_whatsapp as wa
 from smplwise.services.shifts import alerts
 
 LATE = dt.datetime(2026, 12, 29, 22, 5, tzinfo=dt.timezone.utc)  # 00:05: the quiet hours of the default settings
@@ -195,6 +201,144 @@ def test_a_backup_who_holds_it_is_not_a_shift_that_ended(w):  # noqa: F811
     w.tick(1)
     assert rings(w, nid, "shay") == 1 and not w.alert(nid)["can_take"]
     assert w.take(nid, "shay")["outcome"] == "taken_by_other"
+
+
+# ---------------------------------------------------------------- a held alert on WhatsApp: the channel itself checks again before it sends
+
+class Phones:
+    """The real WhatsApp channel over a fake account: numbers, consent, the check before every attempt. No phone and no network."""
+
+    def __init__(self, w: Alerts, monkeypatch) -> None:  # noqa: F811
+        self.w, self.fake = w, FakeHaWhatsapp([PairedAccount("01JFAKEENTRYA", "15555550191")])
+        monkeypatch.setattr(mr, "ws_connected", lambda: True)
+        monkeypatch.setattr(wa, "TRANSPORT", self.fake)
+        monkeypatch.setattr(wa, "RETRY_DELAYS_S", (3600.0, 3600.0, 3600.0))
+        w.numbers()
+        now = now_iso()
+        with w.db.connection() as conn:
+            for r in self.fake.mirror_rows():
+                conn.execute("INSERT INTO ha_entities(entity_id, unique_id, platform, config_entry_id, domain, device_class, state, available, disabled, name, first_seen_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)",
+                             (r.entity_id, r.unique_id, r.platform, r.config_entry_id, r.domain, r.device_class, r.state, int(r.available), int(r.disabled), now, now))
+            key = "entry:01JFAKEENTRYA"
+            mr.store_doc(conn, ma.MappingDoc(1, (ma.Account(key, "discovered", label="office"),), {wa.USE_KEY: key}))
+        w.ok("PUT", "/notify/whatsapp", json={"enabled": True})
+
+    def connect(self, *users: str) -> None:
+        now = now_iso()
+        for u in users:
+            uid = self.w.ids[u]
+            with self.w.db.connection() as conn:
+                n = conn.execute("SELECT COUNT(*) FROM ticket_contacts").fetchone()[0]
+                conn.execute("INSERT INTO ticket_contacts(id, kind, user_id, display_name, phone_e164, preferred_channel, lang, created_by, created_at, updated_at) "
+                             "VALUES (?, 'person', ?, ?, ?, 'whatsapp', 'he', 'test', ?, ?)", (f"c-{u}", uid, u, f"+97250555020{n}", now, now))
+            token = self.w.ok("GET", "/me/notify-whatsapp", u)["confirm"]
+            self.w.ok("PUT", "/me/notify-whatsapp", u, json={"opted_in": True, "confirm": token})
+
+    def tick(self, minutes: float = 0.2) -> None:
+        self.w.run("UPDATE messaging_send_ledger SET at = '2000-01-01T00:00:00.000Z'")  # the account's own pace is not the subject
+        self.w.tick(minutes)
+        assert wa.worker_for(self.w.db).drain(20)
+
+    def got(self, nid: str, user: str) -> list[str]:
+        return [r["status"] for r in self.w.rows("SELECT status FROM notification_deliveries WHERE notification_id = ? AND user_id = ? AND channel = 'whatsapp' ORDER BY rowid", nid, self.w.ids[user])]
+
+
+@pytest.fixture()
+def phones(w, monkeypatch):  # noqa: F811
+    wa.reset_state()
+    yield Phones(w, monkeypatch)
+    wa.reset_state()
+
+
+def two_shifts(w: Alerts, **kw) -> tuple[str, str]:  # noqa: F811
+    """(who works now, who works from 15:00)."""
+    w.team(order=("shay", "noa"), parts=EIGHT, **kw)
+    first = w.who(w.ok("GET", "/shift/now")["teams"][0]["slot"])[0]
+    return first, "noa" if first == "shay" else "shay"
+
+
+def test_whoever_it_is_passed_to_gets_it_on_whatsapp(w, phones):  # noqa: F811
+    w.subscribe("shay")
+    phones.connect("tamar")
+    w.crew("shay")
+    nid = door(w)
+    w.take(nid, "shay")
+    w.ok("POST", f"/shift/alerts/{nid}/pass", "shay", json={"to_user_id": w.ids["tamar"]})
+    phones.tick()
+    assert phones.got(nid, "tamar") == ["sent"] and len(phones.fake.calls) == 1
+    assert "עדיין לא אושר" not in phones.fake.sent_texts()[0]  # somebody has it
+    phones.tick()
+    assert w.alert(nid)["taken_by"]["user_id"] == w.ids["tamar"]
+
+
+def test_the_next_shift_hears_of_it_on_whatsapp(w, phones):  # noqa: F811
+    phones.connect("shay", "noa")
+    w.subscribe("tamar", "joni")
+    first, second = two_shifts(w, backup="tamar")
+    nid = w.emit()
+    phones.tick()
+    w.take(nid, first)
+    phones.tick(56)
+    phones.tick()
+    phones.tick()
+    assert phones.got(nid, second) == ["sent"] and rings(w, nid, "tamar") == rings(w, nid, "joni") == 0
+
+
+def test_a_message_to_the_next_shift_that_did_not_leave_goes_on_to_the_backup_and_the_managers(w, phones):  # noqa: F811
+    phones.connect("shay", "noa")
+    w.subscribe("tamar", "joni", "dana")
+    first, second = two_shifts(w, backup="tamar")
+    nid = w.emit()
+    phones.tick()
+    w.take(nid, first)
+    phones.fake.default = "refused"
+    phones.tick(56)
+    assert phones.got(nid, second) == ["failed"] and rings(w, nid, "tamar") == 0
+    phones.tick()
+    assert rings(w, nid, "tamar") == 1 and rings(w, nid, "joni") == 0
+    phones.tick()
+    assert (rings(w, nid, "tamar"), rings(w, nid, "joni")) == (1, 0)
+    assert w.alert(nid, "tamar")["can_take"]
+    w.run("UPDATE notification_deliveries SET status = 'gone' WHERE notification_id = ? AND user_id = ?", nid, w.ids["tamar"])
+    for _ in range(3):
+        phones.tick()
+    assert rings(w, nid, "joni") == 1 and rings(w, nid, "dana") == 0
+    assert w.take(nid, "joni")["outcome"] == "taken" and w.alert(nid)["taken_by"]["user_id"] == w.ids["joni"]
+
+
+def test_nobody_after_the_shift_at_all_reaches_the_managers(w):  # noqa: F811
+    w.subscribe("shay", "joni")
+    w.team(order=("shay",), parts=EIGHT[:1], backup=None)
+    nid = door(w)
+    w.take(nid, "shay")
+    w.tick(56)
+    w.tick(1)
+    w.tick(1)
+    assert rings(w, nid, "joni") == 1 and rings(w, nid, "shay") == 1
+
+
+@pytest.mark.parametrize("in_care", [True, False])
+def test_a_retry_of_a_held_alert_is_checked_for_everything_but_being_open(w, monkeypatch, in_care):  # noqa: F811
+    w.subscribe("shay")
+    w.crew("shay")
+    nid = door(w)
+    w.take(nid, "shay")
+    with w.db.connection() as conn:
+        sub = conn.execute("SELECT id FROM push_subscriptions WHERE user_id = ?", (w.ids["shay"],)).fetchone()[0]
+
+        def browser() -> bool:
+            return push.still_allowed(conn, push.Job(sub, w.ids["shay"], "", "", "", b"", notification_id=nid, mode="escalate", in_care=in_care)) is not None
+
+        assert browser() is in_care
+    monkeypatch.setattr(mobile_push, "get_device", lambda conn, i: {"id": i, "revoked_at": None, "push_relay_token": "t"})
+    monkeypatch.setattr(mobile_push, "route_of", lambda d: "relay")
+    app = mobile_push._Job("d", w.ids["shay"], "t", "m", "security", "high", "srv", nid, None, "escalate", in_care=in_care)
+    assert app.recheck(w.db) is in_care
+    w.run("UPDATE notifications SET state = 'resolved' WHERE id = ?", nid)
+    with w.db.connection() as conn:
+        assert not browser()
+    assert not app.recheck(w.db)
 
 
 # ---------------------------------------------------------------- 5: a step that fails again and again

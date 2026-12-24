@@ -508,6 +508,7 @@ class Job:
     notification_id: str | None = None  # CR-018: set for a notification delivery - reach is then re-checked through services/notify_visibility
     delivery_id: str | None = None  # the delivery-log row this attempt updates
     mode: str = "new"  # new | renotify | escalate | resolved
+    in_care: bool = False  # SHIFT-ALERT-2820: an escalation that is wanted although somebody holds the alert
 
 
 # test-only: legacy notice planner; its only caller is the queue fed by PushNotifier.enqueue (test-only); used by tests/test_push.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -579,7 +580,7 @@ def still_allowed(conn: sqlite3.Connection, job: Job) -> Job | None:
         from .notify_visibility import Reach
 
         n = conn.execute("SELECT * FROM notifications WHERE id = ?", (job.notification_id,)).fetchone()
-        if n is None or (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open") or not Reach(conn, principal).can_see(_row_note(n)):
+        if n is None or (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open" and not job.in_care) or not Reach(conn, principal).can_see(_row_note(n)):
             STATS["refused"] += 1
             return None
     elif not row_scope(conn, principal, "events.read").allows_row(job.camera_id, job.recorder_id):
