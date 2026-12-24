@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
+from . import meter_clock
 from . import meter_pace
 from . import meter_unit
 from ..test_reset import register_reset
@@ -271,15 +272,34 @@ class EnergyStore:
                 (mid, d.isoformat(), wh, cov, b - a, span.quality),
             )
 
-    def apply(self, samples: Sequence[Sample], tz: ZoneInfo) -> dict[str, dict[str, Any]]:
-        """Process one poll for all meters in ONE energy.db transaction. Returns {ext_id: {flags, events, stored}}."""
+    def apply(self, samples: Sequence[Sample], tz: ZoneInfo, billed: meter_clock.Billed | None = None) -> dict[str, dict[str, Any]]:
+        """Process one poll for all meters in ONE energy.db transaction. Returns {ext_id: {flags, events, stored}}, and `moved_s` for a meter whose
+        readings were moved back by so much because the clock had been ahead (METER-CLOCK-JUMP-2810). `billed`: until when a meter was billed."""
         out: dict[str, dict[str, Any]] = {}
         if not samples:
             return out
+        moved: dict[str, int] = {}
+        asked: int | None = None  # the readings answer for all the meters of a poll at once
         with self._write("energy.apply", durable=False) as conn:
             for s in samples:
+                if s.value_wh is not None and s.ts != asked and (mid := self._read_later(conn, s)) is not None:
+                    asked = s.ts
+                    moved.update(meter_clock.corrected(self, conn, s.ts, mid, {x.ext_id: x.max_kw for x in samples}, tz, billed))
                 out[s.ext_id] = self._apply_one(conn, s, tz)
+        for ext, seconds in moved.items():
+            out[ext]["moved_s"] = seconds
         return out
+
+    def _read_later(self, conn: sqlite3.Connection, s: Sample) -> int | None:
+        """The meter, when the look before this one was well after now: the clock went back since."""
+        mid = self._mid(conn, s.ext_id, create=False)
+        cur = self._cursor(conn, mid) if mid is not None else None
+        return mid if cur is not None and cur["seen_ts"] is not None and cur["seen_ts"] - s.ts > meter_clock.HOLE_S else None
+
+    def clock_ahead(self, now: int) -> bool:
+        """METER-CLOCK-JUMP-2810: do the readings of the last week show that the clock ran ahead? What is old is then not deleted (the retention jobs)."""
+        with self.db.connection(mode="read", label="energy.clock_ahead") as conn:
+            return meter_clock.ahead(conn, now)
 
     def _apply_one(self, conn: sqlite3.Connection, s: Sample, tz: ZoneInfo) -> dict[str, Any]:
         mid = self._mid(conn, s.ext_id, create=True)

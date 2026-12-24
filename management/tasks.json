@@ -50437,7 +50437,7 @@
     "actual_cost_usd": null
   },
   {
-    "id": "METER-CLOCK-JUMP-2800",
+    "id": "METER-CLOCK-JUMP-2810",
     "title": "The count of a meter goes on when the clock of the server is corrected",
     "epic": "ENERGY",
     "phase": "V2",
@@ -50452,12 +50452,12 @@
       "After the clock of the server is corrected, forward or back, the count goes on with the next reading; No consumption is lost and none is counted twice; The same in electricity and in water; The change of the hour in summer and in winter changes nothing"
     ],
     "requirement_ids": [
-      "R-METER-CLOCK-JUMP-2800-1"
+      "R-METER-CLOCK-JUMP-2810-1"
     ],
     "test_ids": [
-      "AT-METER-CLOCK-JUMP-2800-1"
+      "AT-METER-CLOCK-JUMP-2810-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50467,8 +50467,11 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "smplwise_vms/backend/smplwise/services/energy_counter.py",
-      "docs/changes/METER-CLOCK-JUMP-2800.md"
+      "smplwise_vms/backend/smplwise/services/meter_clock.py",
+      "smplwise_vms/backend/smplwise/services/energy_store.py",
+      "smplwise_vms/backend/smplwise/services/energy_sampler.py",
+      "smplwise_vms/backend/smplwise/services/water_sampler.py",
+      "docs/changes/METER-CLOCK-JUMP-2810.md"
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started",

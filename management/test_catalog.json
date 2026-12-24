@@ -34480,12 +34480,12 @@
     "executed_at": "2026-12-24"
   },
   {
-    "id": "AT-METER-CLOCK-JUMP-2800-1",
+    "id": "AT-METER-CLOCK-JUMP-2810-1",
     "requirement_ids": [
-      "R-METER-CLOCK-JUMP-2800-1"
+      "R-METER-CLOCK-JUMP-2810-1"
     ],
     "task_ids": [
-      "METER-CLOCK-JUMP-2800"
+      "METER-CLOCK-JUMP-2810"
     ],
     "title": "The clock of the server is corrected forward and back while meters report, in electricity and in water",
     "kind": "unit/integration",
@@ -34493,11 +34493,11 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-CLOCK-JUMP-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_clock_jump_2810.py smplwise_vms/backend/tests/test_energy_store.py smplwise_vms/backend/tests/test_energy_counter.py smplwise_vms/backend/tests/test_water_meters_s1.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 for 2.80.",
+    "notes": "Registered 2026-12-23 for 2.80; built for 2.81.",
     "commit": null,
     "environment": null,
     "evidence": [],
