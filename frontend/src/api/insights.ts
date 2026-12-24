@@ -195,8 +195,12 @@ interface ReportData {
   energy?: {
     available: boolean;
     meters: { name: string; kwh: number | null; prev_kwh: number | null; last_year_kwh: number | null; coverage: number }[];
-    total_kwh?: number;
-    prev_total_kwh?: number;
+    total_kwh?: number | null;
+    /** METER-SUM-SETTINGS-2800: there is no measured total; the units add up to this, a virtual meter. */
+    virtual_kwh?: number | null;
+    prev_total_kwh?: number | null;
+    /** The same of the month before. */
+    prev_virtual_kwh?: number | null;
     change_pct?: number | null;
     /** MONTHLY-REPORT-EMAIL-2650: the month's total per local day (null = no reading that day) */
     daily?: { date: string; kwh: number | null }[];

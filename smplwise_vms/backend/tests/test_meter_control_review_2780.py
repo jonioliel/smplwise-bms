@@ -374,7 +374,7 @@ def test_the_report_of_several_mains_without_a_tree_adds_the_units_and_says_why(
 
 
 def test_a_month_before_the_main_meter_was_there_is_the_sum_of_the_others_and_is_not_compared(site):
-    main, a, b = (add_meter(site, n) for n in ("ראשי", "דירה 1", "דירה 2"))
+    main, a, b = add_meter(site, "ראשי", "2026-12-01T06:00:00Z"), add_meter(site, "דירה 1"), add_meter(site, "דירה 2")
     mark(site, main)
     e = report(site, Days({main: 300_000, a: 180_000, b: 110_000}, {a: 120_000, b: 70_000}))
     assert (e["total_kwh"], e["prev_total_kwh"], e["change_pct"]) == (300.0, 190.0, None)

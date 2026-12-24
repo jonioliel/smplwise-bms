@@ -39,6 +39,7 @@ export const en = {
   sec_cameras: 'Cameras',
   sec_waste: 'Energy consumption',
   fEnergy: 'Electricity',
+  virtualMeter: 'Virtual meter, sum of the units', virtualSum: 'Virtual meter, sum of the units: {n} kWh',
   fTickets: 'Service requests',
   fDoors: 'Unexplained openings',
   fTemp: 'Temperature alarms',

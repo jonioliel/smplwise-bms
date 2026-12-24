@@ -7,6 +7,8 @@ import { energyTotals, type TotalsAsk, type TotalsPage } from '../api/electricit
  */
 export class TotalsRead implements ReactiveController {
   page: TotalsPage | null = null;
+  /** The last answer was of the whole building though a place was chosen; it stands until the next answer, so the page does not jump. */
+  whole = false;
   /** The last question got no answer, and there is no number to show. */
   failed = false;
   private key = '';
@@ -34,6 +36,7 @@ export class TotalsRead implements ReactiveController {
     if (turn !== this.turn) return; // another choice was made meanwhile
     // a round that failed leaves the numbers of the round before, as the list of the page does
     this.page = got ?? this.page;
+    this.whole = got ? !!got.whole_building : this.whole;
     this.failed = !this.page;
     this.host.requestUpdate();
   }

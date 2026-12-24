@@ -460,7 +460,7 @@ class EnergyStorage(WireModel):
 class EnergySettings(WireModel):
     """The `energy.*` settings the caller may read (keys are the setting names), whether each is editable, their ranges, and the
     storage in use with the estimate."""
-    values: dict[str, int | bool]
+    values: dict[str, int | bool | str]
     editable: dict[str, bool]
     ranges: dict[str, EnergySettingRange]
     storage: EnergyStorage
