@@ -291,9 +291,10 @@ Design note: `docs/operations/NVR_LESS_MODE.md`.
   1.9.14 also writes to its log when the stream is created - the same model as the NVR sources. It is off by default (`none`), and
   turning it on needs the password typed again. Prefer a Frigate go2rtc without credentials on a trusted LAN, or a dedicated
   read-only Frigate account for this.
-- Rollback after a bad upgrade: install the previous version from Home Assistant, then restore the
-  "לפני עדכון" backup with "החלפה". Pick the automatic backup whose note reads "before upgrade <previous> -> <new>", not the
-  newest one (the downgrade itself writes one more, in the other direction). The pilot rollback runbook (2.55, Hebrew with an English
+- Rollback after a bad upgrade: restore the add-on from the backup that Home Assistant made before the update. Without one, first restore the
+  "לפני עדכון" backup with "החלפה" while the new version still runs, and install the previous version only after the restore has finished. Pick the
+  automatic backup whose note reads "before upgrade <previous> -> <new>". Only when the new version does not start at all: install the previous
+  one and restore that same backup in it at once, not the newest one (the downgrade itself writes one more, in the other direction). The pilot rollback runbook (2.55, Hebrew with an English
   appendix) lists what is kept and lost, the bridge and WisKey steps and the check afterwards: `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md`.
 - **Import from the legacy add-on (2.55).** Settings › General › Backup and restore › the import card (system administrator):
   choose an unprotected full Home Assistant backup, a ZIP / TAR of the legacy add-on's files (1.5.27) or the export of
@@ -350,8 +351,9 @@ The running add-on still has the old role, and Arx cannot raise its own role, so
 ### When an update fails
 
 Rollback is guidance only (no restore button in Arx): (1) restore the add-on from the platform's partial backup taken
-"before update" (it restores the image and `/data` together), or (2) reinstall the previous version and restore the
-newest "לפני עדכון" backup in Arx → Settings → Backup. Migrations only move forward, so an image rollback without the data
+"before update" (it restores the image and `/data` together), or (2) restore the "לפני עדכון" backup whose note reads "before upgrade <previous> -> <new>" in
+Arx → Settings → Backup while the new version still runs, and only then install the previous version. The order matters after the ratio of a
+meter was corrected in 2.80: 2.79 on that data counts consumption that never was, and a later restore does not remove it. Migrations only move forward, so an image rollback without the data
 is not offered. The platform backup is taken while Arx runs (`backup: hot`); Arx's own pre-upgrade backup is the
 consistent copy.
 

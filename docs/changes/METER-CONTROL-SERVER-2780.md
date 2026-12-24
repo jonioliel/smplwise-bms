@@ -40,7 +40,8 @@ here.
 
 `parent_id` is the meter that feeds this one; null = it is fed from outside, or nobody placed it yet (`placed: false`). When the stored parent was removed,
 the parent of the parent stands here, so the meters under it are never lost. `suggested_parent_id` is a proposal: it is never saved
-by itself and never used in a calculation. `suggestion` says what it rests on: `only_main` (one main meter in the building), `main_name` (a board
+by itself and never used in a calculation. `suggestion` says what it rests on: `only_main` (one main meter; not when it is in another building, when another
+meter stands at the top of the tree in the building, or when it measures less than the meters it would feed: METER-TREE-ONLY-MAIN-2800), `main_name` (a board
 under the meter whose name says it is the main one), `unit_kind` (a shop and the shops' board), `floor`, `shared`.
 
 ```json meter-tree
@@ -91,7 +92,7 @@ meter of a building is marked as main and the tree does not say how they stand t
                "yesterday": {"total": 1874.0, "of": "main", "main": 1874.0, "units": 1806.5, "gap": 67.5, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
                "month": {"total": 39120.5, "of": "main", "main": 39120.5, "units": 38011.0, "gap": 1109.5, "missing": 0, "units_missing": 0, "behind": 0, "late": false}},
              "meters": {"total": 107, "reporting": 104, "not_reporting": 2, "paused": 1},
-             "alerts": {"silent": 2, "voltage": 1, "spread": 0, "pf": 1, "gap": 1, "never": 6}},
+             "alerts": {"silent": 2, "voltage": 1, "spread": 0, "pf": 1, "gap": 1, "never": 6, "limit": 0}},
  "meters": [
    {"meter_id": "m-main", "name": "Main meter", "role": "main", "parent_id": null, "placed": true, "feeds": 1, "model": "PM335", "address": 1,
     "customer": null, "accounts": [], "yesterday_kwh": 1874.0,
@@ -119,7 +120,7 @@ No meters:
                "yesterday": {"total": null, "of": null, "main": null, "units": null, "gap": null, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
                "month": {"total": null, "of": null, "main": null, "units": null, "gap": null, "missing": 0, "units_missing": 0, "behind": 0, "late": false}},
              "meters": {"total": 0, "reporting": 0, "not_reporting": 0, "paused": 0},
-             "alerts": {"silent": 0, "voltage": 0, "spread": 0, "pf": 0, "gap": 0, "never": 0}},
+             "alerts": {"silent": 0, "voltage": 0, "spread": 0, "pf": 0, "gap": 0, "never": 0, "limit": 0}},
  "meters": [], "alerts": []}
 ```
 
@@ -169,7 +170,7 @@ asked.
    "started_at": "2026-12-22T11:58:00Z", "ended_at": null, "end_reason": null},
   {"id": "al-0", "meter_id": "m-main", "meter_name": "Main meter", "kind": "gap", "slot": null, "value": 9.1, "limit": 5.0, "missing": 1,
    "started_at": "2026-12-21T20:40:00Z", "ended_at": "2026-12-21T22:05:00Z", "end_reason": "back_to_normal"}],
- "counts": {"silent": 2, "voltage": 1, "spread": 0, "pf": 1, "gap": 1, "never": 6}, "next_before": null}
+ "counts": {"silent": 2, "voltage": 1, "spread": 0, "pf": 1, "gap": 1, "never": 6, "limit": 0}, "next_before": null}
 ```
 
 | Kind | When it begins |

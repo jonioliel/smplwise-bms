@@ -222,10 +222,11 @@ def test_a_late_correction_of_an_early_month_covers_its_days(w):  # noqa: F811
 def test_the_days_on_no_bill_do_not_depend_on_the_order_of_the_bills():
     from itertools import permutations
 
+    from smplwise.services import energy_periods as per
     from smplwise.services.customer_turnover import _holes
 
     day = dt.date.fromisoformat
-    bills = [{"period_start": a, "period_end": b} for a, b in (("2026-08-01", "2026-08-11"), ("2026-08-05", "2026-08-08"), ("2026-08-13", "2026-09-01"),
+    bills = [per.Period(day(a), day(b)) for a, b in (("2026-08-01", "2026-08-11"), ("2026-08-05", "2026-08-08"), ("2026-08-13", "2026-09-01"),
                                                                ("2026-09-01", "2026-09-06"))]
     for some in permutations(bills):
         assert [(str(p.start), str(p.end)) for p in _holes(some, day("2026-08-01"), day("2026-09-08"))] == [("2026-08-11", "2026-08-13"), ("2026-09-06", "2026-09-08")]

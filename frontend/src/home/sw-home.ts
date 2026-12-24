@@ -1364,7 +1364,7 @@ export class SwHome extends LitElement implements P3Host {
     const cams = r ? this.d.cameras.filter((c) => r.cams.includes(c.id)) : this.d.cameras;
     if (cams.length && mods.has('cameras')) { const bad = cams.filter((c) => !c.ok).length; out.push(['cameras', tr('מצלמות'), 'cam', r ? (bad ? tr('לא זמינה') : tr('חי')) : bad ? tr('{v1} מתוך {length}', { v1: cams.length - bad, length: cams.length }) : cams.length + tr(' פועלות'), '']); }
     if (!r && mods.has('intercom') && this.visitors.length) out.push(['doors', tr('אינטרקום'), 'phone', tr('{length} ביקורים', { length: this.visitors.length }), '', 'intercom']);
-    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) { const { total, below, virtual } = this.d.energy; out.push(['energy', tr('חשמל'), 'bolt', virtual ? tr('לא מדווח') : html`<span class="num">${kwhText(total ?? 0)}</span> ${tr('קוט״ש')}`, '', undefined, virtual ? `${below} · ${virtual.name} ${virtual.kwh}` : undefined]); }
+    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) { const { total, below, virtual } = this.d.energy; out.push(['energy', tr('חשמל'), 'bolt', virtual ? virtual.short : html`<span class="num">${kwhText(total ?? 0)}</span> ${tr('קוט״ש')}`, '', undefined, virtual ? `${below} · ${virtual.name} ${virtual.kwh}` : undefined]); }
     if (!r && this.panels.length && mods.has('security')) {
       // HONEST-STATES-2540 (SCR-09): an unavailable / unknown panel is never "דרוך" (green); home-v3-words.securityChip says why
       const c = securityChip(this.panels);

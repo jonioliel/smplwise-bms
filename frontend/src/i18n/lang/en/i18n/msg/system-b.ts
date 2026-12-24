@@ -95,7 +95,7 @@ export const en = {
   'נשמר': 'Saved',
   // system-intercom-ops.ts
   '24 שעות': '24 hours',
-  'דלת {door}': 'Door {door}',
+  'מנעול {door}': 'Lock {door}',
   'ביום': 'per day',
   'טווח': 'Range',
   // system-lookup-scope.ts
@@ -485,7 +485,8 @@ export const en = {
   'החלפה': 'Change',
   'מאת': 'From',
   'נמענים': 'Recipients',
-  'מקבלות את כל ההתראות של ההתקנה': 'Receive all installation notifications',
+  'לפי ההרשאות של המשתמש': 'By the permissions of the user',
+  'כתובת של משתמש ב־Arx מקבלת רק התראות שפתוחות לו': 'An address of an Arx user gets only the notifications open to that user',
   'כתובת Arx לקישור': 'Arx address for links',
   'שולח…': 'Sending…',
   'שליחת בדיקה': 'Send a test',

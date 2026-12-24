@@ -4,6 +4,7 @@ import {
   DEFAULT_REMOTE, EMPTY_LAYOUT, KeyThrottle, artworkUrl, bulkCandidates, commandOffered, effectiveLayout, moveKey, needsPublic, remoteSections, resolveCards, stateText,
   type MediaLayout, type SourceItem,
 } from '../src/api/media-screens';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-015 S0: the typed client's pure helpers and the MOCK adapter (docs/architecture/MEDIA_API.md §4). No browser page.
 
@@ -149,3 +150,5 @@ test.describe('media-screens client (mock adapter)', () => {
     expect(t.take(1200)).toBe(true);
   });
 });
+
+leavesNoGlobals();

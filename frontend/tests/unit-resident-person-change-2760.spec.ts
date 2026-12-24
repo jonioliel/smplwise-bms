@@ -4,6 +4,7 @@ import { ResidentApp } from '../src/resident/app';
 import '../src/resident/sections';
 import { SavedState } from '../src/resident/store';
 import { installMiniDom, type MiniDocument, type MiniElement } from './helpers/mini-dom';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // RELEASE-2760-TRAIN (RESIDENT-FRAME-REDRAW-2760 on the 2.75 train): the frame is drawn in place now, so what is on the page outlives a
 // drawing. This spec pins what must NOT outlive one: when the person on the page changes - a sign-out, a device the gate ended, a new
@@ -330,3 +331,5 @@ test.describe('RELEASE-2760-TRAIN the person on the page changes', () => {
     expect(!!p.$('[data-screen="committee"][data-view="inq"]'), 'the section on the page still takes a press').toBe(true);
   });
 });
+
+leavesNoGlobals();

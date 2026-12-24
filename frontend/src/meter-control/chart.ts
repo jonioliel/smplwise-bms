@@ -1,5 +1,6 @@
 import { LitElement, html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { mt } from '../i18n/meter-control';
 import { seriesCss } from './styles';
 import { fixed, near, statsOf, ticksOf, timesOf, type Pt } from './model';
@@ -45,6 +46,8 @@ export class McChart extends LitElement {
   @state() private w = 0;
   @state() private h = 0;
   @state() private hot = -1;
+  /** The moment the arrow keys stand on, in words: read out once. The pointer's tooltip says nothing. */
+  @state() private said = '';
   private ro?: ResizeObserver;
 
   static styles = [
@@ -220,6 +223,19 @@ export class McChart extends LitElement {
     if (step === undefined || !n) return;
     e.preventDefault();
     this.hot = Math.min(n - 1, Math.max(0, (this.hot < 0 ? n - 1 : this.hot) + step));
+    const p = this.base[this.hot] as Pt;
+    this.said = `${this.when(p.t)}. ${this.lines.map((l) => `${this.lines.length > 1 ? `${l.name}: ` : ''}${this.valueAt(l, p.t)}`).join(', ')}`;
+  }
+  private quiet(): void {
+    this.hot = -1;
+    this.said = '';
+  }
+  private when(t: number): string {
+    return `${this.to - this.from > TWO_DAYS ? `${dayMonth(t)} ` : ''}${clock(t)}`;
+  }
+  private valueAt(l: ChartLine, t: number): string {
+    const v = near(l.points, t)?.v;
+    return v == null ? mt('noRead') : `${fixed(v, this.digits)} ${this.unit}`;
   }
 
   render(): TemplateResult {
@@ -245,6 +261,8 @@ export class McChart extends LitElement {
     const bottom = 20;
     const plotW = W - left - right;
     const plotH = H - top - bottom;
+    // a low chart keeps its lines, and only the numbers that have room for themselves
+    const every = Math.max(1, Math.ceil(13 / (plotH / Math.max(1, ticks.length - 1))));
     const X = (t: number) => left + ((t - this.from) / (this.to - this.from)) * plotW;
     const Y = (v: number) => top + (1 - (v - lo) / (hi - lo)) * plotH;
     const first = this.lines[0];
@@ -261,19 +279,23 @@ export class McChart extends LitElement {
     const gaps = this.gapsOf(this.base.map((p) => ({ t: p.t, v: live.some((l) => near(l.points, p.t)?.v != null) ? 0 : null })));
     const ends = named && right > 20 ? this.endNames(Y, top, top + plotH) : [];
     const hotPt = this.hot >= 0 ? this.base[this.hot] : undefined;
-    const say = first && stats ? `${this.label}. ${mt('chartSay', { min: `${F(stats.min.v)} ${this.unit}`, max: `${F(stats.max.v)} ${this.unit}` })}` : this.label;
+    const say = [this.label, ...live.map((l) => {
+      const s = statsOf(l.points.map(({ t, v }) => ({ t, v })));
+      const text = s ? mt('chartSay', { min: `${F(s.min.v)} ${this.unit}`, max: `${F(s.max.v)} ${this.unit}` }) : mt('noReads');
+      return live.length > 1 ? `${l.name}: ${text}` : text;
+    })].join('. ');
     return html`<div class="box">
       <svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label=${say} data-mc-chart
         @pointermove=${(e: PointerEvent) => this.move(e.clientX, left, plotW)} @pointerdown=${(e: PointerEvent) => this.move(e.clientX, left, plotW)}
-        @pointerleave=${() => (this.hot = -1)} @blur=${() => (this.hot = -1)} @keydown=${(e: KeyboardEvent) => this.onKey(e)}>
+        @pointerleave=${(e: PointerEvent) => e.pointerType !== 'touch' && this.quiet()} @blur=${() => this.quiet()} @keydown=${(e: KeyboardEvent) => this.onKey(e)}>
         <defs><pattern id="none" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="var(--sw-border-strong)"></rect></pattern></defs>
-        ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line><text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`)}
+        ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line>${i % every ? nothing : svg`<text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`}`)}
         ${timesOf(this.from, this.to, plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t)))} y=${H - 4} text-anchor="middle">${this.to - this.from <= TWO_DAYS ? clock(t) : dayMonth(t)}</text>`)}
         ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${top + plotH / 2} text-anchor="middle">${mt('noReads')}</text>` : nothing}`)}
         ${[...this.lines].reverse().map((l) => svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}>
           ${runs(l.points).map((r) => svg`${this.band && l.tone !== 'soft' && r[0]?.lo !== undefined ? svg`<path class="wash" d=${`${path(r, (p) => p.hi ?? (p.v as number))}${back(r, (p) => p.lo ?? (p.v as number))}Z`}></path>` : nothing}
             ${this.small && l === first ? svg`<path class="wash" d=${`${path(r, (p) => p.v as number)}L${X(r.at(-1)?.t ?? 0)} ${Y(lo)}L${X(r[0]?.t ?? 0)} ${Y(lo)}Z`}></path>` : nothing}
-            <path class="line" d=${path(r, (p) => p.v as number)}></path>`)}
+            ${r.length > 1 ? svg`<path class="line" d=${path(r, (p) => p.v as number)}></path>` : svg`<circle class="dot" r="3" cx=${X(r[0]?.t ?? 0)} cy=${Y(r[0]?.v as number)}></circle>`}`)}
           ${l.tone !== 'soft' ? runs(l.points).slice(-1).map((r) => svg`<circle class="dot" r="4.5" cx=${X(r.at(-1)?.t ?? 0)} cy=${Y(r.at(-1)?.v as number)}></circle>`) : nothing}</g>`)}
         ${this.refs.map((r) => svg`<line class="ref" x1=${left} x2=${left + plotW} y1=${Y(r.v)} y2=${Y(r.v)}></line><text class="mark halo" x=${left + 6} y=${Y(r.v) - 5}>${r.label}</text>`)}
         ${this.marks && stats && stats.max.v - stats.min.v > 1e-6 ? svg`<g class="t1">${this.mark(X(stats.max.t), Y(stats.max.v), mt('maxAt', { v: F(stats.max.v) }), -9, left, plotW)}${this.mark(X(stats.min.t), Y(stats.min.v), mt('minAt', { v: F(stats.min.v) }), Y(stats.min.v) + 18 > top + plotH ? -9 : 16, left, plotW)}</g>` : nothing}
@@ -283,7 +305,7 @@ export class McChart extends LitElement {
           return p?.v == null ? nothing : svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}><circle class="dot" r="4.5" cx=${X(p.t)} cy=${Y(p.v)}></circle></g>`;
         })}` : nothing}
       </svg>
-      ${hotPt ? this.tip(hotPt, X(hotPt.t), W, F) : nothing}
+      ${hotPt ? this.tip(hotPt, X(hotPt.t), W, F) : nothing}<span style=${VISUALLY_HIDDEN_STYLE} role="status">${this.said}</span>
     </div>`;
   }
 
@@ -300,7 +322,7 @@ export class McChart extends LitElement {
       const from = i ? (pts[i - 1] as Pt).t : p.t;
       const to = pts[i + 1]?.t ?? this.to;
       const last = out.at(-1);
-      if (last && last.to >= from) last.to = to;
+      if (last && last.to > from) last.to = to; // a reading that stands alone ends one gap and starts the next
       else out.push({ from, to });
     });
     return out;
@@ -326,13 +348,12 @@ export class McChart extends LitElement {
   }
 
   private tip(p: Pt, x: number, W: number, F: (v: number) => string): TemplateResult {
-    const long = this.to - this.from > TWO_DAYS;
     const side = x > W / 2 ? `right:${Math.round(W - x + 12)}px` : `left:${Math.round(x + 12)}px`;
-    return html`<div class="tip" role="status" style=${side} data-mc-tip>
-      <b>${long ? `${dayMonth(p.t)} ` : ''}${clock(p.t)}</b>
+    return html`<div class="tip" aria-hidden="true" style=${side} data-mc-tip>
+      <b>${this.when(p.t)}</b>
       ${this.lines.map((l) => {
         const q = near(l.points, p.t);
-        return html`<i class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}></i><span>${l.name}</span><strong>${q?.v == null ? mt('noRead') : `${F(q.v)} ${this.unit}`}</strong>
+        return html`<i class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}></i><span>${l.name}</span><strong>${this.valueAt(l, p.t)}</strong>
           ${this.band && this.lines.length === 1 && q?.lo !== undefined && q.hi !== undefined && q.hi - q.lo > 1e-6 ? html`<small>${mt('between', { a: F(q.lo), b: F(q.hi) })}</small>` : nothing}`;
       })}
     </div>`;

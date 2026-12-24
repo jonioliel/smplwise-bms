@@ -19,7 +19,7 @@ import '../components/notify-whatsapp-mine'; // NOTIFWA review F2: the user's ow
 import { waNotify, type WaNotifyView } from '../api/notify-whatsapp';
 import {
   CENTER_LAYOUTS, CENTER_LAYOUT_LABEL, CHANNEL_LABEL, DELIVERY_STATUS_LABEL, FAILURES_AUDIENCES, FAILURE_SOURCES, LOCKSCREEN_LABEL, LOCKSCREEN_LEVELS, RECIPIENT_LABEL, RETENTION_CHOICES,
-  SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
+  BILL_SOURCES, SEVERITIES, SEVERITY_LABEL, SOURCE_CATALOG, TICKET_SOURCES, RFQ_SOURCES, MAINTENANCE_SOURCES, METER_SOURCES, NOTICE_SOURCES, WEEKDAYS, WEEKDAY_LETTER, announceStatus, channelCell, channelStatus, clockText, deliveryReasonText, errorCode, hhmmToMin, notify, notifyErrorText,
   policyBody, recipientsRuleFor, relativeTime, settingsBody, validateSettings, parseRecipients, NOTIFY_ERROR_LABEL,
   type CenterLayout, type Channel, type Delivery, type EmailSecurity, type EscalationSettings, type FailuresAudience, type LockscreenLevel, type NotifyPolicy,
   type NotifySettings, type NotifyStats, type RetentionDays, type Severity, type Weekday,
@@ -33,7 +33,7 @@ import { mediaPageStyles } from '../styles/media-page';
 import { nIcon } from '../components/notify-icons';
 import { notifyControls, notifyKnobs } from '../components/notify-css';
 import {
-  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailResultText, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
+  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
   type MatrixGroup,
 } from '../components/notify-logic';
 import { applyNotifyGlass, notifyStore } from '../components/notify-store';
@@ -98,7 +98,7 @@ export class SystemNotifications extends LitElement {
   @state() private phone = window.matchMedia('(max-width: 1099px)').matches;
   @state() private toast: { text: string; bad: boolean } | null = null;
   @state() private invalid: string | null = null;
-  @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '' };
+  @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '', byPerson: true };
   @state() private mailBusy: 'save' | 'test' | null = null;
   @state() private mailResult: MailTestResult | null = null;
   @state() private mailError = '';
@@ -1054,7 +1054,7 @@ export class SystemNotifications extends LitElement {
 
   private mailBody(): MailBody | null {
     const m = this.mail;
-    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), link_base: m.linkBase.trim() };
+    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), link_base: m.linkBase.trim(), by_person: m.byPerson };
     if (m.pwEdit && m.password) body.password = m.password;
     return mailFormError(body) ? null : body;
   }
@@ -1154,7 +1154,7 @@ export class SystemNotifications extends LitElement {
   private renderSources() {
     // NN1: the recorder's own sources (recorder offline, recorder storage, camera lost) are not offered without an NVR
     const shown = cap('nvr') ? this.policies : this.policies.filter((p) => !needsNvrSource(p.source));
-    const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
+    const groups = matrixGroups(shown, [...SOURCE_CATALOG, ...TICKET_SOURCES, ...RFQ_SOURCES, ...MAINTENANCE_SOURCES, ...METER_SOURCES, ...NOTICE_SOURCES, ...BILL_SOURCES]); // NOTICEPUSH-295: the notice board's source (listed while that module is on); // CR-MAINT215 (maintenance, listed while that module is on); CR-038 / TKRFQ5: the tickets and RFQ sources (listed by the server only while the module is on)
     const total = shown.length;
     const ruleOnly = (src: string) => src === 'rule.alert' || SOURCE_CATALOG.find((s) => s.key === src)?.rulesOnly === true;
     const s = this.settings as NotifySettings;
@@ -1259,9 +1259,10 @@ export class SystemNotifications extends LitElement {
         <label>${tr('משתמש')}<input class="inp ltr" data-mail-user .value=${m.user} @input=${(ev: Event) => set({ user: (ev.target as HTMLInputElement).value })} /></label>
         <label>${tr('סיסמה')}<span style="display:flex;gap:8px"><input class="inp ltr" type="password" autocomplete="new-password" data-mail-password style="flex:1" .value=${m.pwEdit ? m.password : '••••••••••'} ?readonly=${!m.pwEdit} @input=${(ev: Event) => set({ password: (ev.target as HTMLInputElement).value })} />${e.password_set && !m.pwEdit ? html`<button type="button" class="btn quiet sm" data-mail-pw-change @click=${() => set({ pwEdit: true, password: '' })}>${tr('החלפה')}</button>` : nothing}</span></label>
         <label>${tr('מאת')}<input class="inp ltr" data-mail-from .value=${m.from} @input=${(ev: Event) => set({ from: (ev.target as HTMLInputElement).value })} /></label>
-        <div class="w2"><label>${tr('נמענים')}<input class="inp ltr" data-mail-recipients aria-describedby="mail-recipients-note" .value=${m.recipients} @input=${(ev: Event) => set({ recipients: (ev.target as HTMLInputElement).value })} /></label><small id="mail-recipients-note" data-mail-recipients-note>${tr('מקבלות את כל ההתראות של ההתקנה')}</small></div>
+        <div class="w2"><label>${tr('נמענים')}<input class="inp ltr" data-mail-recipients aria-describedby="mail-recipients-note" .value=${m.recipients} @input=${(ev: Event) => set({ recipients: (ev.target as HTMLInputElement).value })} /></label><small id="mail-recipients-note" data-mail-recipients-note>${mailGetsLines(m, e).map((line) => html`<div>${line}</div>`)}</small></div>
         <label class="w2">${tr('כתובת Arx לקישור')}<input class="inp ltr" data-mail-linkbase placeholder="https://" .value=${m.linkBase} @input=${(ev: Event) => set({ linkBase: (ev.target as HTMLInputElement).value })} /></label>
       </div>
+      <div class="frow"><div class="l"><b>${tr('לפי ההרשאות של המשתמש')}</b><small>${tr('כתובת של משתמש ב־Arx מקבלת רק התראות שפתוחות לו')}</small></div><div class="r">${this.tog(m.byPerson, 'mail-by-person', tr('לפי ההרשאות של המשתמש'), () => set({ byPerson: !m.byPerson }))}</div></div>
       ${this.mailError ? html`<div class="errline" data-mail-error role="alert">${this.mailError}</div>` : nothing}
       <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
   }
@@ -1311,7 +1312,7 @@ export class SystemNotifications extends LitElement {
   /** CR-CMP2-TABLES-REST-2470 (owner N10): the delivery log on the shared table - when (relative), the notification, the person, the
    * channel (its name: the module's pictograms are styled by the screen and do not reach the table), the outcome chip in the shared tones, the reason. */
   private logColumns(): TableColumn<Delivery>[] {
-    const reason = (d: Delivery) => deliveryReasonText(d.reason) || '—';
+    const reason = (d: Delivery) => deliveryReasonText(d.reason, d.channel) || '—';
     const title = (d: Delivery) => this.titles[d.notification_id] ?? '—';
     return [
       { key: 'at', label: tr('שעה'), kind: 'muted', render: (d) => relativeTime(d.at, this.now, this.tz) },

@@ -51,7 +51,7 @@ class Mock {
       building_id: 'b1', building_name: 'בניין הדקל', site_kind: this.kind, revision: `r${this.rev}`,
       can_edit: this.perms.includes('tenants.structure'),
       can_manage: this.perms.includes('tenants.manage'), units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
-      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
+      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
     };
   }
@@ -373,6 +373,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await area.fill('85.5');
     await s.locator('[data-area-save]').click();
     await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);
+    await expect(s.locator('[data-unit-type]')).toBeEnabled(); // the save has ended: its answer writes the field again
     await expect(area).toHaveValue('85.5');
     await noScroll(page);
     await area.fill('');

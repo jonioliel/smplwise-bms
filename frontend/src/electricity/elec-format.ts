@@ -76,6 +76,8 @@ export const monthName = (iso: string): string => `${MONTHS_FULL[Number(iso.slic
 /** `2026-09-30` -> `ספט׳ 26` */
 export const monthShort = (iso: string): string => `${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1]} ${iso.slice(2, 4)}`;
 export const MONTH_NAMES = MONTHS_FULL;
+/** Are these days exactly one calendar month? */
+export const wholeMonth = (from: string, to: string): boolean => from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && addDays(to, 1).endsWith('-01');
 
 // CR-FORMAT-2440: the day arithmetic is format/day-key.ts; re-exported under the names this module always had
 export { addDays, daysInclusive };

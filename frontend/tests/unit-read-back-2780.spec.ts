@@ -33,6 +33,11 @@ session.mode = 'api';
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(HERE, '../tsconfig.json'),
   define: { 'import.meta.env.BASE_URL': '"/arx/"' }, loader: { '.css': 'text' }, external: ['./lang/*'], logLevel: 'silent',
 }).then((o) => o.outputFiles[0].text));
+// The bundle of six screens took more than the 30 s of a test on a busy machine, and the first two tests of the file paid for it. It has its own time now.
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  await bundle();
+});
 
 /** The server of a case: what it stores, the write that changes it, and how it answers a read now. */
 interface Server {

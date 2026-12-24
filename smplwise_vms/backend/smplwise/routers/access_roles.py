@@ -9,8 +9,9 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from ..auth import current_principal_ro, get_read_conn
-from ..i18n import lang_of, localize
+from ..i18n import lang_of, localize, t
 from ..rbac import INSTALLATION, LEGACY_PERMISSIONS, Principal, ROLES, authorize, require, role_name
+from ..rbac_text import ABOUT
 from ..services import access_roles_store as store
 from ..services.rbac_admin import SENSITIVE, SYSTEM_PERMISSIONS, _custom_role_dict, assigns_anywhere, delegable_roles, delegation_block, full_authority, rendered_labels
 from ..wire import access_roles as W
@@ -32,7 +33,7 @@ def list_roles(principal: Principal = Depends(current_principal_ro), conn: sqlit
     roles = []
     for rid, perms in ROLES.items():
         roles.append({
-            "id": rid, "name": role_name(conn, rid), "permissions": list(perms), "custom": False, "description": "", "revision": None, "delegable": rid in delegable,
+            "id": rid, "name": role_name(conn, rid), "permissions": list(perms), "custom": False, "description": t(f"role_about.{rid}") if rid in ABOUT else "", "revision": None, "delegable": rid in delegable,
             "sensitive_included": [p for p in perms if p in SENSITIVE], "sensitive_missing": [p for p in SENSITIVE if p not in perms and p not in LEGACY_PERMISSIONS], "system_role": bool(set(perms) & SYSTEM_PERMISSIONS),
             "delegation_block": delegation_block(conn, rid),
         })

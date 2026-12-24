@@ -5,6 +5,7 @@ import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { previewWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // CUSTOMER-REVIEW-2790: the form of a new customer saves what was chosen, asks about everybody who may be the same one, and says which days wait for a bill
@@ -102,19 +103,30 @@ for (const lang of ['he', 'en'] as const) {
       await form.locator('[data-save]').click();
       const ask = page.locator('customer-same-dialog');
       const shown = new Set<string>();
-      for (let i = 0; i < 8 && !sent.some((ids) => ids.length === PEOPLE.length); i++) {
-        const question = ask.locator('[data-same-question]');
+      const question = ask.locator('[data-same-question]');
+      const all = () => sent.some((ids) => ids.length === PEOPLE.length);
+      /** Who is asked about now; '' when nobody is. It does not wait: the last answer closes the window before the server has it. */
+      const who = () => question.evaluateAll((els) => els[0]?.getAttribute('data-same-question') ?? '');
+      for (let i = 0; i < 8; i++) {
+        await expect.poll(async () => all() || !!(await who()), 'the next question, or the save').toBe(true);
+        if (all()) break;
         await expect(question).toBeVisible();
-        shown.add((await question.getAttribute('data-same-question')) ?? '');
+        shown.add(await who());
         if (!i) {
+          await settle(page);
           await whole(page, question);
-          const [line, yes, no] = await Promise.all([question, ask.locator('[data-same]').last(), ask.locator('[data-other]')].map((l) => l.boundingBox()));
-          for (const b of [yes, no]) expect((b?.x ?? -1) >= (line?.x ?? 0) - 1 && (b?.x ?? 0) + (b?.width ?? 9999) <= (line?.x ?? 0) + (line?.width ?? 0) + 1, 'the buttons keep the margin of the window').toBe(true);
+          // the window opens with a movement: its edges are read together, once it stands (FLAKY-WAITS-2800)
+          const out = await ask.evaluate((el) => {
+            const box = (sel: string) => [...el.shadowRoot!.querySelectorAll(sel)].at(-1)!.getBoundingClientRect();
+            const line = box('[data-same-question]');
+            return ['[data-same]', '[data-other]'].filter((key) => box(key).left < line.left - 1 || box(key).right > line.right + 1);
+          });
+          expect(out, 'the buttons keep the margin of the window').toEqual([]);
           await shot(page, '02-same-first-of-four', lang);
         }
-        const before = `${sent.length} ${await question.getAttribute('data-same-question')}`;
+        const before = await who();
         await ask.locator('[data-other]').click();
-        await expect.poll(async () => ((await question.count()) ? `${sent.length} ${await question.getAttribute('data-same-question')}` : 'gone')).not.toBe(before);
+        await expect.poll(who).not.toBe(before);
         expect((sent.at(-1) ?? []).filter((id) => !shown.has(id)), 'nobody is refused unseen').toEqual([]);
       }
       expect([...shown].sort(), 'everybody was shown once').toEqual(PEOPLE.map((s) => s.id));

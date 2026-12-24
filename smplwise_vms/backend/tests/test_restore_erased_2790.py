@@ -147,7 +147,7 @@ def test_a_merge_since_which_nobody_was_erased_is_what_it_was(archived, monkeypa
     e = g.card_now(ELI)
     assert g.c.delete(f"/api/v1/tenants/cards/{e['id']}?revision={e['revision']}").status_code == 200
     with g.db.connection() as conn:
-        for t in ("tenant_payment_reports", "tenant_link_sends", "tenant_message_recipients", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_card_units", "customer_contacts"):
+        for t in ("tenant_payment_reports", "tenant_link_sends", "tenant_message_recipients", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_card_units"):
             assert conn.execute(f"DELETE FROM {t}").rowcount, t
         conn.execute("DELETE FROM customers WHERE id = ?", (g.homes[ELI],))
     start = iso(dt.datetime.now(dt.UTC))

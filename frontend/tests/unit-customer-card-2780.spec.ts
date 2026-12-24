@@ -158,7 +158,7 @@ test('the floors follow one another, and each person has one home: by unit, by f
 });
 
 test('every unit of a long floor is on one of the pages of the tree', () => {
-  const input = { buildingId: 'b', buildingName: '', structure: { floors: [...FLOORS] }, reach: reachOf('demo'), openFloor: 'f4', selectedUnit: 'u412', perPage: 9, unitName: unitName as never, floorName: (f: { name: string }) => f.name };
+  const input = { buildingId: 'b', buildingName: '', structure: { floors: [...FLOORS] }, reach: reachOf('demo'), people: { floors: new Map<string, number>(), building: 0 }, openFloor: 'f4', selectedUnit: 'u412', perPage: 9, unitName: unitName as never, floorName: (f: { name: string }) => f.name };
   const first = treeRows({ ...input, page: 1 });
   const all = Array.from({ length: first.pages }, (_, i) => treeRows({ ...input, page: i + 1 }).rows.filter((r) => r.kind === 'area').map((r) => r.id)).flat();
   expect(all).toEqual(Array.from({ length: 12 }, (_, i) => `u:u${401 + i}`));

@@ -6,6 +6,7 @@ import { mediaOptions } from '../src/access-control/parity-logic';
 import { STATION_MEDIA_KEY, STATION_MEDIA_MODES, parseMediaMode } from '../src/api/station-media';
 import { PARITY_HE } from '../src/i18n/access-parity';
 import { SETTINGS_ROUTER, SETTINGS_STORE } from './backend-settings-source';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // WXMEDSET (owner 2026-10-13): the Settings row for `access.station_media` (off / video / video + talk) in the existing display card of
 // Settings > "מתגי מסכי כניסה". Plain node: the choices, their words in both languages, the agreement with the server's pattern, and the
@@ -88,3 +89,5 @@ test.describe('WXMEDSET: the live video and talk row', () => {
     expect(read('../src/api/station-media.ts')).not.toMatch(/hls|rtsp|\.m3u8/i);
   });
 });
+
+leavesNoGlobals();

@@ -23,7 +23,7 @@ import re
 import sqlite3
 import threading
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -36,6 +36,8 @@ from smplwise.services import energy_billing as eb
 from smplwise.services import energy_periods as per
 from smplwise.services import water_billing as wb
 from smplwise.services import water_settings as ws
+from smplwise.services.before_issue import Found
+from smplwise.services.bill_readings import Readings
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
@@ -62,6 +64,7 @@ class FakeComputed:
     kwh: str = "10.00"
     m3: str = "10.000"
     end_caps: dict[str, str] | None = None
+    readings: Readings = field(default_factory=Readings)  # nothing to tell about them
 
 
 def snap(revision: int = 1, meter_end: str = "2026-09-30T20:00:00Z") -> dict[str, Any]:
@@ -120,10 +123,12 @@ def account(c: sqlite3.Connection, kind: str, aid: str, *, auto_mode: str = "dra
 
 
 def bill_row(c: sqlite3.Connection, kind: str, bid: str, aid: str, p: per.Period, *, state: str = "draft", number: str | None = None,
-             updated: str = "2026-10-01T00:00:00Z", revision: int = 1, pdf_path: str | None = None) -> None:
+             updated: str = "2026-10-01T00:00:00Z", revision: int = 1, pdf_path: str | None = None, meters: tuple[str, str] = ("m1", "m2")) -> None:
     extra = ", pdf_path" if kind == "energy" else ""
     vals = ", ?" if kind == "energy" else ""
-    params: tuple = (bid, aid, revision, p.start.isoformat(), p.end.isoformat(), state, json.dumps(snap(revision), ensure_ascii=False), updated, updated, number)
+    sealed = snap(revision)
+    sealed["meters"] = [{**m, "meter_id": mid} for m, mid in zip(sealed["meters"], meters, strict=True)]
+    params: tuple = (bid, aid, revision, p.start.isoformat(), p.end.isoformat(), state, json.dumps(sealed, ensure_ascii=False), updated, updated, number)
     if kind == "energy":
         params += (pdf_path,)
     c.execute(f"INSERT INTO {TABLE[kind]}(id, account_id, customer_id, revision, period_start, period_end, state, origin, {QTY[kind]}, total, snapshot_json, "
@@ -222,7 +227,7 @@ def _scenario_drafts(c: sqlite3.Connection, kind: str) -> dict[str, list[str]]:
     run("delete_draft", lambda: m.delete_draft(c, bid, m.get_bill(c, bid)["row_version"], ACTOR, "rq"))
     auto = run("insert_draft_auto", lambda: m.insert_draft(c, acc, SEP, comp(), actor=None, origin="auto", request_id=None, client_request_id=None))
     ar = m.get_bill(c, auto)
-    m.seal(c, ar, FakeComputed(json.loads(ar["snapshot_json"])), actor=None, issue_date=dt.date(2026, 10, 2), request_id=None, client_request_id=None)
+    m.seal(c, ar, FakeComputed(json.loads(ar["snapshot_json"])), actor=None, issue_date=dt.date(2026, 10, 2), request_id=None, client_request_id=None, found=Found())
     issued = m.get_bill(c, auto)
     run("insert_draft_overlap", lambda: m.insert_draft(c, acc, SEP, comp(), actor=ACTOR, origin="manual", request_id="rq", client_request_id="cr-3"))
     run("store_recalculated_not_draft", lambda: m.store_recalculated(c, issued, comp(), ACTOR, "rq", issued["row_version"]))
@@ -238,7 +243,7 @@ def _scenario_drafts(c: sqlite3.Connection, kind: str) -> dict[str, list[str]]:
     run("end_caps_no_successor", lambda: m._end_caps(c, "acc-1", SEP, issued, w_start))
     oc = m.insert_draft(c, acc, OCT, comp(), actor=ACTOR, origin="manual", request_id="rq", client_request_id="cr-5")
     orow = m.get_bill(c, oc)
-    m.seal(c, orow, FakeComputed(json.loads(orow["snapshot_json"])), actor=ACTOR, issue_date=dt.date(2026, 11, 2), request_id="rq", client_request_id="cr-6")
+    m.seal(c, orow, FakeComputed(json.loads(orow["snapshot_json"])), actor=ACTOR, issue_date=dt.date(2026, 11, 2), request_id="rq", client_request_id="cr-6", found=Found())
     run("end_caps_with_successor", lambda: m._end_caps(c, "acc-1", SEP, issued, w_start))
     return out
 
@@ -285,7 +290,8 @@ def _scenario_auto(c: sqlite3.Connection, kind: str, monkeypatch) -> dict[str, l
     account(c, kind, "a-late", created="2026-10-20T00:00:00Z")  # created during October: September is never generated
     account(c, kind, "a-bump", created="2026-08-21T00:00:00Z")
     account(c, kind, "a-race", created="2026-08-22T00:00:00Z")
-    bill_row(c, kind, "x-issued", "a-exists", SEP, state="issued", number=f"2026-09-{CN}")
+    # its number is the one that a-issue would get; other meters, so the days are not billed twice (BILL-SAME-DAYS-WARN-2800)
+    bill_row(c, kind, "x-issued", "a-exists", SEP, state="issued", number=f"2026-09-{CN}", meters=("m3", "m4"))
     plan = {("a-draft", "2026-10-01"): "vat", ("a-draft", "2026-11-01"): "boom", ("a-bump", "2026-09-01"): "bump",
             ("a-race", "2026-09-01"): "race"}
     _patch_compute(monkeypatch, kind, plan, c)

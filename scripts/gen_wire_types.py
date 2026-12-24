@@ -200,6 +200,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
     "TenantsUnitTypes": ("wire-tenants-unit-types.ts", ("tenants_unit_types",)),  # UNIT-TYPES-2780: the unit types, the change of many units
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
+    "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link

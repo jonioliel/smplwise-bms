@@ -263,7 +263,7 @@ def test_water_routes_without_another_test_answer_as_before(app):  # noqa: F811 
 
     started = _dt.datetime.strptime(garden["epochs"][0]["started_at"][:19], "%Y-%m-%dT%H:%M:%S")
     at = (started + _dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    r = c.post(f"{api}/meters/{ids['garden']}/replace", json={"revision": garden["revision"], "at": at})
+    r = c.post(f"{api}/meters/{ids['garden']}/replace", json={"revision": garden["revision"], "at": at, "new_start_reading_l": 0, "confirm": True})
     assert r.status_code == 200, r.text
     r = c.delete(f"{api}/meters/{ids['garden']}?revision={r.json()['revision']}")
     assert r.status_code == 200, r.text

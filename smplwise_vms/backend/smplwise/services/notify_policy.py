@@ -138,7 +138,7 @@ SOURCES: tuple[Source, ...] = (
     # DATA-RULES-2540 (review D-05): an automatic water bill draft was computed - the water twin of `energy.bill_draft` (services/energy_notify.
     # water_draft_ready): to the holders of water.bills (rule `energy_bills` = every active user, the visibility of subject kind `water_bills`
     # keeps only water.bills holders while the water module is on). Period only, never an amount, a customer or an account name.
-    _s("water.bill_draft", "חיובי מים: טיוטה מוכנה", "system", "info", "טיוטת חיוב מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.", who="energy_bills",
+    _s("water.bill_draft", "חיובי מים: טיוטה מוכנה", "system", "info", "טיוטת חיוב מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="water_bills", resolves=False, app=True),
     # XSCENARIO109-295 (CR-SCENARIO109 sections 4 and 8, owner Q7 = 216 a): a scenario's notify action. Two rows per fire: the detailed one to
     # the addressed people who may see every module the scenario reads, the generic one (no values) to the other addressed people. The
@@ -177,6 +177,10 @@ SOURCES: tuple[Source, ...] = (
        who="managers", push=False, email=True, subject="system", resolve_text="העותק הבא הצליח"),
     _s("update.available", "עדכון זמין", "system", "info", "עדכון זמין", "גרסה {version} מוכנה להתקנה.", who="managers", push=False, email=True, subject="system", resolve_text="הגרסה הותקנה"),
     _s("notify.channel", "ערוץ התראות לא פועל", "system", "alert", "ערוץ התראות לא פועל", "{name}.", who="managers", push=False, subject="system", resolve_text="הערוץ חזר"),
+    # MAIL-BY-PERSON-2800 (services/notify_mail_people): once, after the upgrade - how many addresses of the outgoing mail get less from now on,
+    # and how many are nobody's and get everything (`name` is one of the notes mail.*)
+    _s("notify.mail_people", "כתובות המייל של ההתראות", "system", "info", "כדאי לבדוק את כתובות המייל של ההתראות",
+       "{name} לצפייה ולשינוי: הגדרות › התראות › דואר יוצא.", who="managers", push=False, subject="system", resolves=False),
     # PARTNERAPI113-295 (services/partner): the partner interface's notices to the administrators - a token expires soon, the person who created a
     # token is gone (owner answer 170: the token stays, the managers are told), a webhook target was paused by the circuit. Never a token or a URL.
     _s("partner.token_expiring", "ממשק שותפים: אסימון עומד לפוג", "system", "info", "אסימון שותף עומד לפוג", "{name}: בתוקף עד {detail}.", who="managers",
@@ -359,8 +363,13 @@ SOURCES: tuple[Source, ...] = (
     # ELECBILL77 (services/energy_notify.py): an automatic monthly electricity bill draft was computed - to the holders of energy.bills
     # (installation scope; subject kind `energy_bills`). Period only: never an amount, a customer or an account name. One row per draft.
     # Listed only while the installation has billing accounts (services/energy_notify.listed); phone app on by default, WhatsApp off.
-    _s("energy.bill_draft", "חיובי חשמל: טיוטה מוכנה", "system", "info", "טיוטת חיוב חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.", who="energy_bills",
+    _s("energy.bill_draft", "חיובי חשמל: טיוטה מוכנה", "system", "info", "טיוטת חיוב חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="energy_bills", resolves=False, app=True),
+    # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
+    # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
+    # the bridge key's. Who and which details, never a number or a link. Listed and sent only while the billing settings say so.
+    _s("billing.pay_details_changed", "חשבונות: שינוי בפרטי התשלום", "security", "alert", "פרטי התשלום בחשבונות", "{detail}. על ידי {name}.", who="bridge_key_owner",
+       email=True, app=True, subject="system", resolves=False),
     # ---- alerts (rules, and the NVR smart events that only rules turn into notifications)
     _s("rule.alert", "התראות מחוקים", "alerts", "alert", "{name}", "{message}", window_s=300, subject="camera", resolve_text="טופל", resolves=False),
     _s("camera.motion", "תנועה (רק דרך חוקים)", "alerts", "info", "תנועה", "{name}.", window_s=300, push=False, enabled=False, subject="camera", resolves=False),
@@ -581,6 +590,8 @@ def list_policies(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             continue
         if s.key.startswith("energy.") and not _energy_listed(conn):  # ELECBILL77: the electricity bill source exists only with billing accounts
             continue
+        if s.key == "billing.pay_details_changed" and not _pay_details_told(conn):  # PAY-DETAILS-CONFIRM-2800: exists only while its setting is on
+            continue
         if s.key == "access.denied_attempt" and not _denied_listed(conn):  # DENYALERT133-295: exists only while its switch and the feature are on
             continue
         if s.key.startswith("water.") and not _water_on(conn):  # CR-WATER78 slice 2: the water sources exist only while the water module is on
@@ -613,6 +624,12 @@ def _energy_listed(conn: sqlite3.Connection) -> bool:
     from . import energy_notify
 
     return energy_notify.listed(conn)
+
+
+def _pay_details_told(conn: sqlite3.Connection) -> bool:
+    from .energy_billing import read_settings
+
+    return read_settings(conn)["pay_confirm"] == "ask_and_tell"
 
 
 def _water_on(conn: sqlite3.Connection) -> bool:

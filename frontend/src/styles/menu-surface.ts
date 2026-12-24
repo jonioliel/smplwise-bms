@@ -111,6 +111,7 @@ export const MENU_SURFACES: readonly MenuSurface[] = [
   { file: 'tickets/styles.ts', selector: '.pop', what: 'the ticket card "..." menu (CR-038)' },
   { file: 'calendars/grid-overlays.ts', selector: '.pop', what: 'the calendar grid quick create and peek card beside the selection (CAL-GRID-EDIT-2343)' },
   { file: 'calendars/grid-overlays.ts', selector: '.sheet', what: 'the same quick create and peek card as a phone bottom sheet (CAL-GRID-EDIT-2343)' },
+  { file: 'customer-card/turnover-styles.ts', selector: '.uses', what: 'the accounts behind the sum of the empty days of a turnover (A11Y-EXTREME-2800)' },
 ];
 
 /** A HUD panel over the plan canvas or the 3D canvas: how it is made opaque (see "WHAT IS A HUD PANEL" above). */

@@ -85,7 +85,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
       return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
-        counts: { units: 2, cards: 2, app: 1, wa: 1, none: 0, link_sent: 0, former: 0 },
+        counts: { units: 2, cards: 2, app: 1, wa: 1, none: 0, link_sent: 0, former: 0 }, floors: FLOORS.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
         units: FLOORS.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: 'wa', cards: u.cards, phones: u.cards, former: 0 })) });
     }
     if (/^tenants\/units\/[^/]+\/cards$/.test(p)) return json(route, { unit: FLOORS[0].units[0], cards: [] });
@@ -213,7 +213,7 @@ test.describe('TENANTS-LOBBY-QR-2750 the lobby poster', () => {
     const confirm = page.locator('sw-confirm-dialog');
     await expect(confirm.locator('[data-confirm-text]')).toContainText('כרזות');
     await confirm.locator('[data-confirm-ok]').click();
-    expect(calls.replaces).toBe(1);
+    await expect.poll(() => calls.replaces).toBe(1); // the request leaves after the press, not with it
     await expect(d.locator('[data-poster-code]')).toHaveText('PRD-NEW');
     await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'stale');
     await expect(d.locator('[data-poster-stale]')).toBeVisible();

@@ -4,6 +4,7 @@ import { COMMITTEE_WORDS, renderCommittee } from '../src/resident/committee-mode
 import type { SectionCtx } from '../src/resident/registry';
 import { pick } from '../src/resident/text';
 import { installMiniDom, type MiniDocument, type MiniElement, type MiniNode } from './helpers/mini-dom';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-COMMITTEE-MODE-REDRAW-2750: committee mode of the residents' page draws a gate answer into the section it already drew - only
 // what changed in the data changes, the page's frame is not drawn again, and a press, the focus and an open confirm step survive the
@@ -289,3 +290,5 @@ test.describe('TENANTS-COMMITTEE-MODE-REDRAW-2750 a gate answer draws only what 
     expect(gate.sent.at(-1)?.body).toMatchObject({ action: 'reset', revision: 2 });
   });
 });
+
+leavesNoGlobals();

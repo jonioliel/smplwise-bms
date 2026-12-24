@@ -95,7 +95,7 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     const body = route.request().postDataJSON() as { customer: { place?: { unit_ids?: string[]; floor_id?: string }; accounts?: unknown[] } };
     const { unit_ids: [unit] = [], floor_id: floor } = body.customer.place ?? {};
     if (floor) return json(route, { makes: ['customer'], more: false, can_contact: true, same: [], customers: heldWire(floor), people: [], accounts: [] });
-    return json(route, unit ? previewWire(unit, body.customer) : { makes: ['customer'], more: false, can_contact: true, same: [], customers: [], people: [], accounts: [] });
+    return json(route, unit ? previewWire(unit, body.customer) : { makes: ['customer'], more: false, can_contact: false, same: [], customers: [], people: [], accounts: [] });
   });
   await page.route('**/api/v1/customers/suggestions', (route) => {
     if (route.request().method() === 'GET') return route.fallback();

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { LiveEnv } from '../src/api/live-refresh';
 import { deleteTemplate } from '../src/tickets/delete-text';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // 2.5.4: the shared list poller and the deletion confirmation text. CR-POLL-FEATURES-2439: the poller is now a thin alias of the shared
 // engine (api/live-refresh.ts LiveController); it is driven here with that engine's fake clock and fake page events (LiveEnv), node only.
@@ -126,3 +127,5 @@ test('the module poller is the shared engine, not a second hand-written loop', (
 test('the deletion confirmation names the request in one short line', () => {
   expect(deleteTemplate('deletedOne', 'he')).toMatch(/נמחק/);
 });
+
+leavesNoGlobals();

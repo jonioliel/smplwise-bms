@@ -360,7 +360,7 @@ test.describe('shift handover evidence', () => {
     await expectNoScroll(page);
     await sheet.locator('[data-history-show]').click();
     await expect(s.locator('[data-shift-period] [data-period="handover"][aria-pressed="true"]')).toBeVisible();
-    expect(calls.filter((c) => c.path.startsWith('?range=custom')).length).toBeGreaterThan(1);
+    await expect.poll(() => calls.filter((c) => c.path.startsWith('?range=custom')).length).toBeGreaterThan(1); // asked for after the period is marked
   });
 
   test('review M3, worst case: 2,000 characters of notes and 10 long items - the end-of-shift sheet pages its rows, nothing scrolls', async ({ page }) => {

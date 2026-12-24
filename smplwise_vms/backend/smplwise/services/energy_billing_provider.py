@@ -40,7 +40,13 @@ class MeterInfo:
 class MeterEvent:
     at: dt.datetime
     kind: str  # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    # `steps` (BILL-SAME-DAYS-WARN-2800): jump (counted) | uncounted (a jump that was not) | reset | held | maybe_reset | overcounted
     detail_wh: int | None = None
+    # BILL-JUMP-HOLD-2800, of `steps` only (services/meter_pace.py): the part that rose faster than the meter ordinarily does (None: not known),
+    # and the ordinary pace, an hour, of a meter that is far above its limit every day
+    beyond_wh: int | None = None
+    over_limit: int | None = None
+    parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()  # where `beyond_wh` was counted: from, to, how much
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,7 @@ class BoundaryReading:
     value_wh: int | None
     exact: bool
     epoch_id: str | None = None
+    life_from: dt.datetime | None = None
 
 
 @runtime_checkable

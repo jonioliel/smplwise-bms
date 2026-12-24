@@ -25,6 +25,7 @@ from . import energy_settings as es
 from . import meter_tree
 from .meter_parts import Parts, parts
 from .meter_places import Reader
+from .natural_name import by_name
 from .tenants import gate_unit_names as gun
 
 log = logging.getLogger("smplwise.energy")
@@ -128,7 +129,7 @@ class Site:
 
     def virtuals(self) -> list[Virtual]:
         """The virtual meters this person may see, by name."""
-        rows = self.conn.execute("SELECT * FROM energy_virtual_meters ORDER BY name, id").fetchall()
+        rows = by_name(self.conn.execute("SELECT * FROM energy_virtual_meters").fetchall(), "name")
         return [v for r in rows if (v := _virtual(r)) is not None and self.sees(v)]
 
     def one(self, virtual_id: str) -> Virtual:

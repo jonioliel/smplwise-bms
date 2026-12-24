@@ -4,6 +4,7 @@ import { CHANNEL_LABEL, announceStatus, channelCell, defaultPolicies, deliveryLi
 import { resetNotifyMock } from '../src/api/notifications-mock';
 import { failurePanel, policyWithChannel } from '../src/components/notify-logic';
 import { NOTIFY_ICONS } from '../src/components/notify-icons';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESPONSE-HINTS-2480 (owner N58): the delivery log shows deliveries of the spoken-announcement channel (`announce`, ANN2), but the
 // channel lists of the notification settings did not know it. It now has its name in Hebrew and English, a switch per source (the
@@ -76,3 +77,5 @@ test('owner decision (option ב): in the sources matrix the channel chips wrap i
   expect(src).toMatch(/\.mx td \.chs \{\s*flex-wrap: wrap;/);
   expect(src).toContain('<colgroup><col style="width:18%"><col style="width:6%"><col style="width:22%"><col style="width:16%"><col></colgroup>');
 });
+
+leavesNoGlobals();

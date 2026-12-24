@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, post, setStepUpHandler, STEP_UP_REPLAY_MS } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-FE2-2570 (deep review 2.57 FRONTEND-CORE, second pass FE2-NN). Node only: a stubbed fetch, the real modules. Every module under
 // test is imported INSIDE its test, so a run against the code before the fix fails test by test (a missing export or the old behaviour)
@@ -241,3 +242,5 @@ test('FE2-14: no new generated wire family is left unimported, and the list of u
   expect(unused.filter((f) => !NOT_IMPORTED_BASELINE.includes(f)), 'a new generated family nobody imports').toEqual([]);
   expect(NOT_IMPORTED_BASELINE.filter((f) => !unused.includes(f)), 'imported now (or removed): take it off the baseline').toEqual([]);
 });
+
+leavesNoGlobals();

@@ -64,6 +64,8 @@ export class CustomerMeterUse extends LitElement {
     :host { display: flex; flex-direction: column; gap: var(--sw-s-2); min-block-size: 0; min-inline-size: 0; }
     .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sw-s-1h) var(--sw-s-3); flex: none; min-inline-size: 0; }
     .top sw-dropdown { min-inline-size: 0; max-inline-size: 100%; }
+    /* a long name of a meter gives way to the keys beside it: a second line would take the room of the chart */
+    :host(:not([tall])) .top > :is(sw-dropdown, .nm) { max-inline-size: max(12rem, 100% - 26rem); }
     .nm { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); }
     .until { flex: none; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .to { display: inline-flex; align-items: center; gap: var(--sw-s-1h); min-inline-size: 0; color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); text-decoration: none; }
@@ -72,8 +74,12 @@ export class CustomerMeterUse extends LitElement {
     .sp { flex: 1; }
     .plot { flex: 1 1 0; min-block-size: 0; display: grid; align-items: center; overflow: hidden; }
     .plot svg { inline-size: 100%; block-size: 100%; max-block-size: calc(var(--sw-s-10) * 6); }
+    /* the number over the last month stays readable where a higher month stands beside it */
+    .plot .val { paint-order: stroke; stroke: var(--sw-surface); stroke-width: 0.25rem; stroke-linejoin: round; }
     .none { margin: 0; text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     :host([tall]) .to { min-block-size: var(--sw-touch-desktop); }
+    /* a low window: the keys stand beside the title of the panel (styles.ts), and the chart takes the line they leave */
+    @media (max-height: 50rem) { :host([beside]) .top { padding-inline-start: 6.5rem; } }
   `];
 
   connectedCallback() {

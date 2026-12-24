@@ -204,8 +204,9 @@ def test_double_click_create_and_issue_are_idempotent(w):
 
 def test_concurrent_issue_gives_distinct_numbers(w):
     golden_readings(w)
-    s = setup_billing(w)
-    accounts = [s["account"]["id"]] + [add_account(w, s["customer"]["id"], s["tariff"]["id"], name=f"חשבון {i}")["id"] for i in range(3)]
+    quarter = "25% * [לוח ראשי]"  # one meter divided between the four (BILL-SAME-DAYS-WARN-2800 asks before a meter is billed over once)
+    s = setup_billing(w, quarter)
+    accounts = [s["account"]["id"]] + [add_account(w, s["customer"]["id"], s["tariff"]["id"], quarter, name=f"חשבון {i}")["id"] for i in range(3)]
     drafts = [draft(w, a, SEPT).json() for a in accounts]
     results: list = []
 
@@ -486,7 +487,7 @@ def test_account_history_reads_the_bills_once_and_equals_the_per_period_reading(
     assert by_from["2026-10-01"]["bill"]["state"] == "draft" and by_from["2026-10-01"]["source"] == "readings"
     assert ("total" in by_from["2026-09-01"]["bill"]) is money
     bill_reads = [q for q in trace if "FROM energy_bills" in q]
-    assert len(bill_reads) == 2, bill_reads  # the periods once, the comparison once (was 2 per period + 13)
+    assert len(bill_reads) == 3, bill_reads  # whose they are once, the periods once, the comparison once (was 2 per period + 13)
 
 
 # ---------------------------------------------------------------- permissions and money hiding

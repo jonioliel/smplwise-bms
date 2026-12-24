@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as part from '../src/resident/committee-mode';
 import type { SectionCtx } from '../src/resident/registry';
 import { fakeDocument, type FakeEl } from './helpers/fake-document';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-COMMITTEE-BUILDING-PICKER-2750, security review (APPROVED WITH FIXES):
 //  - P1: after the pick, every screen that acts says which building - the page's header names the picked building, and the send
@@ -216,3 +217,5 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review: say which
     expect(code('committee-mode.ts')).not.toMatch(/h\('select'[^;]*data-building-picker/); // a payment's means stays a list box
   });
 });
+
+leavesNoGlobals();

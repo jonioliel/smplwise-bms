@@ -19,6 +19,8 @@ import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { canAnywhere } from '../api/session';
 import { commandId } from '../api/request-id';
 import { callResult, guestState } from './home-v3-words';
+import { guestDoorLabel } from '../access-control/door-question';
+import { fill, ict } from '../i18n/incoming-calls';
 import { tr } from '../i18n/msg/home';
 import { serverNow } from '../api/server-clock';
 import { homeZone, ymdIn } from './home-zone';
@@ -202,7 +204,7 @@ registerScreen((h: HomeHost) => {
         return html`${scrim}<section class="sheet dialog wide v3" role="dialog" aria-modal="true" aria-label="${tr('הזמנת אורח')}" data-home-guest-new><header class="menu-h">${hi('guest')}<span class="mh-t"><b>${tr('הזמנת אורח')}</b><span class="muted">${tr('האורח יקבל לטלפון קוד זמני לדלת')}</span></span>${x}</header>
           <div class="fld2"><label class="fld"><span>${tr('שם האורח')}</span><input class="inp" .value=${d.name} placeholder="${tr('למשל: דנה')}" enterkeyhint="next" maxlength="40" @input=${(e: Event) => { d.name = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld"><span>${tr('הטלפון של האורח')}</span><input class="inp num" type="tel" dir="ltr" inputmode="tel" autocomplete="off" .value=${d.phone} placeholder="05X-XXXXXXX" enterkeyhint="done" maxlength="20" @input=${(e: Event) => { d.phone = (e.target as HTMLInputElement).value; }}></label></div>
-          <div class="setrow flat"><span class="sname">${tr('איזו דלת')}</span><div class="chipset tight">${st.doors.slice(0, 3).map((g) => { const v = `${g.station_id}#${g.relay}`; return html`<button class="chip2" data-act="guestDoor" data-v=${v} aria-pressed=${String(d.door === v)}><span class="clamp1">${g.name}</span></button>`; })}</div></div>
+          <div class="setrow flat"><span class="sname">${tr('איזו דלת')}</span><div class="chipset tight">${st.doors.slice(0, 3).map((g, i) => { const v = `${g.station_id}#${g.relay}`; const name = guestDoorLabel(st.doors, i, (n) => fill(ict().banner.doorNumber, { n })); return html`<button class="chip2" data-act="guestDoor" data-v=${v} title=${name} aria-pressed=${String(d.door === v)}><span class="clamp1">${name}</span></button>`; })}</div></div>
           <div class="setrow flat"><span class="sname">${tr('מתי')}</span>${h.seg('guestDay', [['today', tr('היום')], ['tom', tr('מחר')]], d.day, tr('מתי'))}</div>
           <div class="setrow flat"><span class="sname">${tr('משעה')}</span>${step('from', tr('משעה'))}<span class="sname mid-l">${tr('עד שעה')}</span>${step('to', tr('עד שעה'))}</div>
           <p class="muted" data-home-guest-length>${guestLength(d)}</p>

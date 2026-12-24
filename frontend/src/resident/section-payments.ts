@@ -8,16 +8,18 @@
  * TENANTS-ANSWERS-B-2690 Q14 (owner 16.12): "I paid" takes a short optional note (plain text, at most NOTE_MAX characters) - only the
  * treasurer and the management see it, never another resident; the server cleans it and refuses a card-like number.
  * Offline: the last answer is shown from the section's saved copy; "I paid" waits for a connection.
+ * RESIDENT-BILLS-UI-2800: the electricity and water bills stand above the committee's rows (section-bills.ts); a bill opens in this tab.
  * The tab exists only where the installation carries the gate's payments router (`feature: 'payments'`); a building whose payments
  * tab is off answers 404 and the section says so.
  */
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
+import { billsCard, billsScreen, leaveBills } from './section-bills';
 import { dateText, fill, localeOf, text, unitNameOf, unitOf, type Lang, type UnitName, type Words } from './text';
 
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
-type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
+export type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
 
 interface ResidentCharge {
   id: string;
@@ -38,7 +40,7 @@ interface ResidentCharge {
 
 interface ChargesAnswer { charges: ResidentCharge[]; can_report: boolean }
 
-const MEANS: readonly Means[] = ['transfer', 'app', 'cash', 'cheque', 'other'];
+export const MEANS: readonly Means[] = ['transfer', 'app', 'cash', 'cheque', 'other'];
 const SAVED_KEY = 'charges';
 /** Q14: the longest "I paid" note (the server's gate_payments.NOTE_MAX) */
 export const NOTE_MAX = 140;
@@ -258,11 +260,16 @@ function chargeCard(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLE
     reportBox(ctx, c, allowed));
 }
 
+const tab = (...inside: (Node | null)[]): Node => h('div', { class: 'section payments', attrs: { 'data-screen': 'payments' } }, ...inside);
+
 function render(ctx: SectionCtx): Node {
   if (!live(ctx)) {
     resetPayments();
     owner = ownerOf(ctx);
   }
+  const bill = billsScreen(ctx);
+  if (bill) return tab(bill);
+  const bills = billsCard(ctx, true);
   if (!loadedOnce && !loading) {
     const saved = cleanAnswer(ctx.saved.read<ChargesAnswer>(SAVED_KEY));
     if (saved && !data) data = saved;
@@ -272,6 +279,7 @@ function render(ctx: SectionCtx): Node {
   const msg = message ? h('p', { class: message.ok ? 'note' : 'refusal', attrs: { role: message.ok ? 'status' : 'alert', 'data-pay-message': message.key } }, say(ctx, message.key)) : null;
   let body: Node;
   if (off) {
+    if (bills) return tab(bills); // the committee keeps no payments here: the bills are the whole tab
     body = h('div', { class: 'empty', attrs: { 'data-payments-off': '' } }, icon(WALLET, 'ic big'), h('h2', null, say(ctx, 'off')), h('p', null, say(ctx, 'offBody')));
   } else if (!data) {
     body = failed || !ctx.online
@@ -290,7 +298,7 @@ function render(ctx: SectionCtx): Node {
       units.length > 1 ? unitPicker(ctx, units, pick) : null,
       ...d.charges.filter((c) => pick === null || unitKey(c) === pick).map((c) => chargeCard(ctx, c, d.can_report)));
   }
-  return h('div', { class: 'section payments', attrs: { 'data-screen': 'payments' } }, ...head, msg, body);
+  return tab(bills, ...head, msg, body);
 }
 
 // ---------------------------------------------------------------- TENANTS-MULTI-UNIT: the unit picker
@@ -341,4 +349,5 @@ registerSection({
   label: PAY_WORDS.tab,
   icon: WALLET,
   render,
+  leave: leaveBills,
 });

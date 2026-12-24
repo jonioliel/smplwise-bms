@@ -158,7 +158,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     conn, today = reach.conn, svc._today(reach.conn)
     debts, places = owed(reach, today), {}
     for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
-        v = svc._holding_view(h, today)
+        v = svc._holding_view(conn, h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if _in_lists(reach, c)]
@@ -390,6 +390,7 @@ def _consumption_rows(request: Any, conn: sqlite3.Connection, principal: Any, me
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
     pa, pb = previous_range(a, b, tz)
+    places = water.mp.Reader(conn, principal)  # METERS-RATIO-2790 added the place of a meter to the answer
     out = []
     for r in rows:
         c = _consumption(conn, store, tz, r["id"], a, b, floor)
@@ -398,7 +399,7 @@ def _consumption_rows(request: Any, conn: sqlite3.Connection, principal: Any, me
         except ValueError:
             prev = None
         out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
-                    "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
+                    **water._placed(places, r), "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
                     "source": c["source"], "previous_litres": wm.litres(prev)})
     return out
 

@@ -129,7 +129,7 @@ def _email_view(raw: dict[str, Any], settings: "Settings | Path | None") -> dict
         "configured": bool(host and sender and recipients and port),
         "host": host, "port": port, "security": raw.get("security") if raw.get("security") in ("starttls", "tls", "none") else "starttls",
         "user": str(raw.get("user") or ""), "password_set": password_set(settings) if settings is not None else False,
-        "from": sender, "recipients": recipients, "last_test": raw.get("last_test") if isinstance(raw.get("last_test"), dict) else None,
+        "from": sender, "recipients": recipients, "by_person": raw.get("by_person") is not False, "last_test": raw.get("last_test") if isinstance(raw.get("last_test"), dict) else None,
     }
 
 
@@ -165,6 +165,15 @@ def load(conn: sqlite3.Connection, settings: "Settings | Path | None" = None) ->
         "failures_audience": r["failures_audience"] if r["failures_audience"] in FAILURES_AUDIENCES else "admins",
         "email": _email_view(_json(r["email_json"], {}), settings), "revision": r["revision"], "updated_at": r["updated_at"],
     }
+
+
+def view(conn: sqlite3.Connection, settings: "Settings | Path | None") -> dict[str, Any]:
+    """`load` for the settings screen, which also says which of the mail addresses are of people (MAIL-BY-PERSON-2800)."""
+    from . import notify_mail_people
+
+    out = load(conn, settings)
+    out["email"]["people"] = notify_mail_people.listed(conn, out["email"]["recipients"])
+    return out
 
 
 def _validate_quiet(q: Any) -> dict[str, Any]:

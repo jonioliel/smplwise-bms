@@ -155,24 +155,15 @@ def _lang_value(raw: Any, langs: tuple[str, ...]) -> str:
 def address_langs(conn: sqlite3.Connection, addresses: list[str] | tuple[str, ...]) -> dict[str, str]:
     """{address: language} for installation-level mail addresses: the `ui.lang` of the active users whose own e-mail is that address
     (case-insensitive) when they all agree; else Hebrew. Never says which user matched."""
+    from . import notify_mail_people
+
     out = {a: DEFAULT_LANG for a in addresses}
-    wanted = {a.strip().lower(): a for a in addresses if isinstance(a, str) and a.strip()}
-    if not wanted:
-        return out
-    try:
-        rows = conn.execute("SELECT id, email FROM users WHERE active = 1 AND email IS NOT NULL AND email != ''").fetchall()
-    except sqlite3.Error:  # an old database without the column: every address is Hebrew, as before
-        return out
-    owners: dict[str, list[str]] = {}
-    for r in rows:
-        key = str(r[1]).strip().lower()
-        if key in wanted:
-            owners.setdefault(key, []).append(r[0])
+    owners = {a: [u["id"] for u in people if u["active"]] for a, people in notify_mail_people.of(conn, addresses).items()}
     if not owners:
         return out
     langs = user_langs(conn, [u for us in owners.values() for u in us])
-    for key, users in owners.items():
+    for address, users in owners.items():
         found = {langs.get(u, DEFAULT_LANG) for u in users}
         if len(found) == 1:
-            out[wanted[key]] = found.pop()
+            out[address] = found.pop()
     return out

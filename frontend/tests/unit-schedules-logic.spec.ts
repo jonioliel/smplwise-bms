@@ -38,6 +38,7 @@ import {
   upcomingToday,
   windowText,
 } from '../src/screens/schedules-logic';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-014 S3: the pure logic of the list, the drawer and the settings page, over the demo store's read model (the shapes of a
 // live installation). Node only.
@@ -283,3 +284,5 @@ test('bulk: only what the caller may toggle is offered; trash wording', () => {
   expect(deletedText('2026-09-29T12:00:00Z', now)).toBe('נמחק אתמול');
   expect(deletedText('2026-09-30T08:00:00Z', now)).toBe('נמחק היום');
 });
+
+leavesNoGlobals();
