@@ -33,13 +33,15 @@ test('ten times the limit or a tenth of it is asked about: MW for kW, cubic metr
 });
 
 type M = { limit: number; name: string; revision: number };
+const refused = (status: number, code: string) => new ApiError(status, { code, user_message: '', retryable: false, correlation_id: '', details: {} });
+
 /** A meter on the server that somebody else changes to `other` before the first save. */
 const server = (other: Partial<M>) => {
   let now: M = { limit: 100, name: 'א', revision: 1 };
   let mine = now;
   now = { ...now, ...other, revision: 2 };
   const save = (n: number) => storeLimit(mine, () => Promise.resolve((mine = now)), (m) => m.limit, (m) => {
-    if (m.revision !== now.revision) return Promise.reject(new ApiError(409, { code: 'revision_conflict', user_message: '' }));
+    if (m.revision !== now.revision) return Promise.reject(refused(409, 'revision_conflict'));
     now = { ...now, limit: n, revision: now.revision + 1 };
     return Promise.resolve();
   });
@@ -58,6 +60,6 @@ test('another thing of the meter that was changed meanwhile is kept, and nobody 
 });
 
 test('a refusal is not a change by somebody else', async () => {
-  const no = new ApiError(403, { code: 'forbidden', user_message: '' });
+  const no = refused(403, 'forbidden');
   await expect(storeLimit({ limit: 100 }, () => Promise.reject(new Error('read again')), (m) => m.limit, () => Promise.reject(no))).rejects.toBe(no);
 });

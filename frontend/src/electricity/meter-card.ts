@@ -154,7 +154,6 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   protected beforeLoad() {
     if (this.log?.meter_id !== this.meterId) this.log = null;
-    if (this.dlg === 'ratio') this.dlg = ''; // what was typed is about the meter it was opened on
   }
 
   protected afterLoad() {
@@ -198,7 +197,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   /** After a reading or a calibration: the readings, the current value and the list all change. */
   private async onReadingsSaved(e: CustomEvent<ReadingLog>) {
-    this.log = e.detail;
+    if (e.detail.meter_id === this.meterId) this.log = e.detail;
     this.fire('changed');
     await this.refresh();
     void this.loadSeries();
@@ -327,7 +326,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   private async setLimit(kw: number): Promise<number | null> {
     const d = this.detail;
-    return d ? storeLimit(d, async () => (this.detail = await getMeter(this.meterId)), (m) => m.max_kw, (m) => setLimit(m, kw)) : null;
+    return d ? storeLimit(d, async () => this.show(await getMeter(d.id)), (m) => m.max_kw, (m) => setLimit(m, kw)) : null;
   }
 
   private get ratio(): number {
@@ -380,7 +379,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         this.replacePv = await previewReplaceMeter(d, body);
         return;
       }
-      this.detail = await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
+      this.show(await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk }));
       this.dlg = '';
       this.fire('changed');
     } catch (err) {

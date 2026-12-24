@@ -79,7 +79,7 @@ interface MeterCardActions {
 }
 
 /** `D`: the module's meter detail. `K`: the names of the dialogs the card opens (the drawer steps aside while one is open). */
-export abstract class MeterCardBase<D, K extends string> extends LitElement {
+export abstract class MeterCardBase<D extends { id: string }, K extends string> extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property() meterId = '';
   @property({ type: Boolean }) canManage = false;
@@ -115,6 +115,8 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
 
   // ---------------------------------------------------------------- shared behaviour
   willUpdate(changed: Map<string, unknown>) {
+    // METER-LIMIT-FIELD-2800: a dialog is about the meter it was opened on, and what was typed in it is never saved for another one
+    if (changed.get('meterId')) this.dlg = this.actionError = '';
     if (changed.has('meterId') && this.meterId) void this.load();
   }
 
@@ -138,6 +140,12 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
       this.error = describeError(err);
       this.phase = 'error';
     }
+  }
+
+  /** A newer reading of a meter, on screen only while the card is still on that meter. */
+  protected show(d: D): D {
+    if (d.id === this.meterId) this.detail = d;
+    return d;
   }
 
   /** Re-read the meter without the loading state (after a rename or a conflict). */

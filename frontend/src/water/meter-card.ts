@@ -204,7 +204,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   /** METER-LIMIT-FIELD-2800: the most the meter can measure. */
   private async setLimit(lph: number): Promise<number | null> {
     const d = this.detail;
-    return d ? storeLimit(d, async () => (this.detail = await this.fetchDetail()), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
+    return d ? storeLimit(d, async () => this.show(await water.meter(d.id)), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
   }
 
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
