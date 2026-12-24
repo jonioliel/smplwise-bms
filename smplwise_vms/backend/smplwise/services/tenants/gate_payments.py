@@ -220,6 +220,11 @@ def _now() -> float:
     return time.time()
 
 
+def now_iso() -> str:
+    """This instant in UTC, as instants are stored."""
+    return dt.datetime.fromtimestamp(_now(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def today(conn: Any) -> str:
     """The site's calendar day, YYYY-MM-DD (the installation's zone)."""
     return dt.datetime.fromtimestamp(_now(), zone(conn)).date().isoformat()

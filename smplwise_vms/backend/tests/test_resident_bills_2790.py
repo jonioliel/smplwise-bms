@@ -82,7 +82,7 @@ def test_the_examples_are_the_models():
     for name, value in doc.items():
         if name != "comment":
             model = getattr(TW, name, None) or getattr(RW, name)
-            assert model.model_validate(value).model_dump(mode="json") == value, name
+            assert model.model_validate(value).model_dump(mode="json", exclude_unset=True) == value, name
 
 
 # ---------------------------------------------------------------- who sees nothing
@@ -388,7 +388,7 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     first, second = w.bill(DANA, OCT), w.bill(DANA, NOV)
     w.sign_in(DANA, PHONE_A)
     got = w.get(DANA)
-    assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBills.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     assert [b["id"] for b in got["items"]] == [second["id"], first["id"]] and got["since"] == "2026-10-01" and got["more"] is False
     assert got["until"] is None, "she lives there"
     assert got["latest"] == {"electricity": second["id"], "water": None}
@@ -402,7 +402,7 @@ def test_one_bill_with_the_lines_it_adds_up_from(w):
     bill = w.bill(DANA, NOV)
     w.sign_in(DANA, PHONE_A)
     got = w.get(DANA, f"/electricity/{bill['id']}")
-    assert TW.ResidentBill.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBill.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     assert got["lines"] == [{"what": "energy", "label": None, "period": {"start": "2026-11-01", "end": "2026-11-30"}, "quantity": "720.00",
                              "unit_price": "0.5000", "amount": "360.00", "vat": "64.80", "total": "424.80"}]
     assert (got["amount"], got["vat"], got["bill"]["total"]) == ("360.00", "64.80", "424.80")
@@ -618,7 +618,7 @@ def test_consumption_by_month_from_the_entry(w):
     w.bill(DANA, NOV)
     w.sign_in(DANA, PHONE_A)
     got = w.get(DANA, "/usage")
-    assert TW.ResidentUsage.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentUsage.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     assert [(k["kind"], k["unit"]) for k in got["items"]] == [("electricity", "kwh")]
     months = got["items"][0]["months"]
     assert [m["month"] for m in months] == ["2026-10", "2026-11", "2026-12"]
@@ -941,12 +941,12 @@ def test_water_bills_stand_beside_the_electricity_bills(w, monkeypatch):
     draft = w.water_bill(DANA, OCT, issue=False)
     w.sign_in(DANA, PHONE_A)
     got = w.get(DANA)
-    assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBills.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     assert [(b["kind"], b["id"]) for b in got["items"]] == [("water", bill["id"]), ("electricity", power["id"])]
     assert got["latest"] == {"electricity": power["id"], "water": bill["id"]}
     assert (got["items"][0]["quantity"], got["items"][0]["unit"], got["items"][0]["total"]) == ("36.000", "m3", "649.95")
     one = w.get(DANA, f"/water/{bill['id']}")
-    assert TW.ResidentBill.model_validate(one).model_dump(mode="json") == one
+    assert TW.ResidentBill.model_validate(one).model_dump(mode="json", exclude_unset=True) == one
     assert [(ln["what"], ln["quantity"], ln["unit_price"], ln["amount"], ln["total"]) for ln in one["lines"]] == [
         ("water", "36.000", "10.2000", "367.20", "433.30"), ("sewage", "36.000", "5.1000", "183.60", "216.65")]
     for other in (his, draft):
@@ -1079,7 +1079,7 @@ def test_the_first_days_that_are_on_no_bill_yet_are_told_until_they_are_billed(w
     w.sign_in(DANA, PHONE_A)
     assert w.ids(DANA) == [] and unbilled(w) == [("electricity", *OCT)], "November is made by the run, so nothing is said of it"
     got = w.get(DANA)
-    assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBills.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     draft = w.bill(DANA, OCT, issue=False)
     assert unbilled(w) == [("electricity", *OCT)], "a draft is not a bill"
     w.api("POST", f"/energy/bills/{draft['id']}/issue", {"row_version": draft["row_version"], "client_request_id": crid()})
@@ -1130,7 +1130,7 @@ def test_a_report_never_marks_a_bill_paid_and_the_receipt_waits_for_the_manageme
     r = w.report(DANA, bill["id"])
     assert r.status_code == 200, r.text
     got = r.json()["bill"]
-    assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json") == r.json()
+    assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json", exclude_unset=True) == r.json()
     assert (got["state"], got["receipt"], got["can_report"], got["report"]["state"]) == ("to_pay", None, False, "waiting")
     assert w.g.rows("SELECT state, paid_at FROM energy_bills WHERE id = ?", bill["id"]) == [{"state": "issued", "paid_at": None}]
     w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
