@@ -28,7 +28,7 @@ MAX_CHARGE_LINES = 96  # EL5: a time-of-use bill has one line per price piece x 
 MAX_TOU_DAYS = 400
 MAX_TOU_BANDS = 8
 MAX_HISTORY = 24
-MAX_NOTES = 40
+MAX_NOTES = 400  # a bill has 40 at most, and beside them one for every false jump that was taken off (energy_billing.kept_notes)
 MAX_NOTES_CHARS = 2000
 MAX_NAME_CHARS = 200
 MAX_LINE_CHARS = 300
@@ -289,6 +289,7 @@ class BillSnapshot:
     end_time: str = ""
     pay: HowToPay | None = None  # None: the bill was issued without it
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
+    removed: bool = False  # a false jump was taken off a meter: its consumption is less than its readings say (BILL-REVIEW-FIXES-2800)
 
     @property
     def days(self) -> int:
@@ -360,9 +361,11 @@ class BillSnapshot:
                 general.append(text)
 
         meters: list[MeterLine] = []
+        removed = False
         for m in _list(raw, "meters", MAX_METER_LINES):
             if not isinstance(m, Mapping):
                 raise BillSnapshotError("meters: objects expected")
+            removed = removed or bool(m.get("removed"))
             coefficient = to_decimal(m.get("coefficient", "1"), "meters.coefficient")
             start, end = _obj(m, "start"), _obj(m, "end")
             flagged = m.get("reported_to_end") is False
@@ -417,7 +420,7 @@ class BillSnapshot:
         due = _opt_date(bill.get("due_date") or bill.get("expected_due_date"), "bill.due_date")
         return cls(
             mark=mark, number=number, period_start=p_start, period_end=p_end, start_time=start_time, end_time=end_time, business=business, customer=customer,
-            meters=tuple(meters), charges=tuple(charges),
+            meters=tuple(meters), removed=removed, charges=tuple(charges),
             total_kwh=to_decimal(totals.get(q), f"totals.{q}"), water=water,
             subtotal=to_decimal(totals.get("amount_ex_vat"), "totals.amount_ex_vat"),
             vat_total=to_decimal(totals.get("vat_amount"), "totals.vat_amount"),

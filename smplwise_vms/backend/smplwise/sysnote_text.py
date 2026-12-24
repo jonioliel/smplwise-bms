@@ -141,9 +141,14 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    # services/notify_mail_people.py (notify.mail_people): how many addresses, never which. With the end of the sentence at most 180 characters
+    "mail.less": ("כתובת של משתמש מקבלת מעכשיו רק מה שפתוח לו. מספר הכתובות שיקבלו פחות: {less}.",
+                  "The address of a user now gets only what is open to that user. Addresses that get less: {less}."),
+    "mail.nobodys": ("מספר הכתובות שלא שייכות לאף משתמש, וממשיכות לקבל את כל ההתראות: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                     "Addresses of no user, which still get every notification: {nobodys}. Check that they are still right."),
+    "mail.both": ("כתובת של משתמש מקבלת רק מה שפתוח לו. יקבלו פחות: {less}. לא שייכות לאף משתמש, וממשיכות לקבל הכול: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                  "A user's address now gets only what is open to the user. Getting less: {less}. Of no user, still getting everything: {nobodys}. Check them."),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
-    # services/notify_mail_people.py (notify.mail_people): the addresses the notification names, and how many more there are
-    "mail.more": ("{names} ועוד {n}", "{names} and {n} more"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
@@ -348,6 +353,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
                                 "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
                                 "calibration or a manual reading. The bill follows the measured usage."),
+    # beside "bill.jump_removed_kwh": only what the false jump does not explain
+    "bill.reading_difference_rest": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות, בגלל כיול או קריאה ידנית.",
+                                     "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the difference of "
+                                     "its readings, because of a calibration or a manual reading."),
     # the English is the `text_en` CAL-BILL-2580 already stored beside it
     "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
                              "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
@@ -449,11 +458,15 @@ NOTES: dict[str, tuple[str, str]] = {
                             "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
                             "tariff bands."),
     "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
-    # services/bill_pdf_engine.py: two fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
+    # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
                           "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                           "opening reading."),
+    "bill.pdf_readings_removed": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה "
+                                  "בגלל קפיצה שגויה.",
+                                  "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
+                                  "opening reading, and minus what was taken off it because of a false jump."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
 
     # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)

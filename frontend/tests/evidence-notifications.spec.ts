@@ -727,15 +727,15 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     const m = sec(page, 'mail');
     await expect(m.locator('[data-mail-last]')).toContainText('נבדק 09:12 · תקין');
     await expect(m.locator('[data-mail-host]')).toHaveValue('mail.example.net');
-    // the addresses are the installation's: said once, under their field, in one line at every width
+    // the addresses are nobody's: said of each, under their field (BILL-REVIEW-FIXES-2800)
     const note = m.locator('[data-mail-recipients-note]');
-    await expect(note).toHaveText('מקבלות את כל ההתראות של ההתקנה');
-    await expect(m.locator('[data-mail-recipients]')).toHaveAccessibleDescription('מקבלות את כל ההתראות של ההתקנה');
+    await expect(note.locator('div')).toHaveText([/owner@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/, /it@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/]);
+    await expect(m.locator('[data-mail-recipients]')).toHaveAccessibleDescription(/it@example\.net.*לא שייכת למשתמש/);
     expect(await note.evaluate((el) => {
       const text = document.createRange();
       text.selectNodeContents(el);
       return { lines: new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size, over: el.scrollWidth - el.clientWidth };
-    })).toEqual({ lines: 1, over: 0 });
+    })).toEqual({ lines: 2, over: 0 });
     await expect(m.locator('[data-mail-linkbase]')).toHaveValue('');
     await expect(m.locator('[data-mail-linkbase]').locator('xpath=..')).toContainText('כתובת Arx לקישור');
     await expect(m.locator('[data-mail-password]')).toHaveValue('••••••••••'); // never the password: only that one is set
@@ -835,7 +835,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     const note = m.locator('[data-mail-recipients-note]');
     const by = m.locator('[data-tog="mail-by-person"]');
     await expect(by.locator('[role="switch"]')).toBeChecked();
-    await expect(note.locator('div')).toHaveText([/owner@example\.net.*: רק התראות שפתוחות למשתמש דנה כהן/, 'שאר הכתובות: כל ההתראות של ההתקנה']);
+    await expect(note.locator('div')).toHaveText([/owner@example\.net.*: רק התראות שפתוחות למשתמש דנה כהן/, /it@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/]);
     await by.scrollIntoViewIfNeeded();
     await shot(page, `settings-mail-person-${vp(info)}-light`);
     await by.click();

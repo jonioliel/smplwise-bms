@@ -500,7 +500,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(rconn, principal, BILLS, bill)
-    acc = bl.owned(wb.get_account(rconn, bill["account_id"]), bill)
+    acc = bl.owned(wb.get_account_any(rconn, bill["account_id"]), bill)
     comp = wb.compute(rconn, _provider(rconn, request), acc, _period(bill), origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     with _db(request).connection(label="water.bill.recalculate") as w:
         wb.store_recalculated(w, bill, comp, principal, _rid(request), body.row_version)
