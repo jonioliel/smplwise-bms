@@ -36,6 +36,8 @@ interface Opts {
   seesBills?: boolean | null;
   /** LOW-SCREEN-CUTS-2810: the first card has every line a card can have at once */
   full?: boolean;
+  /** LOW-SCREEN-CUTS-2810: the language of the interface (Hebrew when it is not said) */
+  lang?: Lang;
 }
 
 interface Calls {
@@ -253,6 +255,7 @@ async function noScroll(page: Page) {
 
 async function open(page: Page, o: Opts = {}, extra = '') {
   const calls = await install(page, o);
+  if (o.lang) await speak(page, o.lang); // after the mocked server: its own answer about the language would win
   await gotoApp(page, screenUrl(extra));
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
   return calls;
@@ -689,11 +692,11 @@ test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in 
       test(`${lang}: ${kind === 'full' ? 'a card with every line it can have' : 'an ordinary card with two paired phones'} is whole, and the figures stand in one row`, async ({ page }, info) => {
         for (const size of LOW[info.project.name] ?? []) {
           await page.setViewportSize(size);
-          await speak(page, lang);
-          await open(page, kind === 'full' ? { devices: 3, waiting: true, paused: true, full: true } : { devices: 2 });
+          await open(page, { lang, ...(kind === 'full' ? { devices: 3, waiting: true, paused: true, full: true } : { devices: 2 }) });
           const s = scr(page);
           await toUnitIn(page);
-          await expect(s.locator('tenants-resident-card [data-device]').first()).toBeVisible();
+          await expect(s.locator('tenants-resident-card [data-device]').first()).toBeAttached(); // its phones are here; in pages they may stand on the second
+          expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
           const m = await lowCuts(page);
           if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/residents-${kind}-${size.width}x${size.height}-${lang}.png` });
           console.log(`LOW ${lang} ${kind} ${size.width}x${size.height} ${JSON.stringify(m)}`);
@@ -702,6 +705,12 @@ test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in 
           if (m.kpis) expect(m.rows, 'the figures stand in one row').toBe(1);
           expect(m.cutWords, 'words of a figure that are cut').toEqual([]);
           await noScroll(page);
+          const next = s.locator('tenants-resident-card [data-card-pager] [data-pager-next]');
+          if (process.env.SW_SHOTS && (await next.count())) {
+            await next.click();
+            await settle(page);
+            await page.screenshot({ path: `${process.env.SW_SHOTS}/residents-${kind}-${size.width}x${size.height}-${lang}-page2.png` });
+          }
         }
       });
     }
@@ -746,9 +755,9 @@ test('LOW-SCREEN-CUTS-2810: a low window hides no line of the card, and a taller
 for (const lang of ['he', 'en', 'ru', 'ar'] as const) {
   test(`LOW-SCREEN-CUTS-2810 ${lang}: the figures stand in one row, inside the page, at every width that shows them`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'one run sweeps the widths');
-    await speak(page, lang);
-    await open(page, {});
+    await open(page, { lang });
     await expect(scr(page).locator('.kpis .kpi')).toHaveCount(6); // the counts of the building are here
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
     for (let width = 900; width <= 1440; width += 60) {
       await page.setViewportSize({ width, height: 800 });
       const m = await lowCuts(page);
