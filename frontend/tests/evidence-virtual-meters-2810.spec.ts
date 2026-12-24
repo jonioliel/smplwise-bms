@@ -25,6 +25,10 @@ const asMenus = async (page: Page) => {
   });
 };
 const SHOTS: readonly Shot[] = [
+  // the same pages of an installation that has none and offers none: as they are before this version
+  { name: 'meters-today', hash: METERS, q: '&virtual=off' },
+  { name: 'list-today', hash: CONTROL, q: '&virtual=off' },
+  { name: 'tiles-today', hash: `${CONTROL}?dense=1`, q: '&virtual=off', only: ['desktop', 'tablet'] },
   { name: 'meters-none', hash: METERS, q: '', only: ['desktop', 'mobile'] },
   { name: 'shops-menu', hash: `${CONTROL}?meter=vm-shops`, only: ['tablet', 'mobile'], act: asMenus },
   { name: 'meters', hash: METERS },
