@@ -24,8 +24,10 @@ if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
 
-def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """`amount` in the unit of the bill, None while nobody knows; `bill` the last bill of who left, None when it is this one."""
+def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], snapshot: Mapping[str, Any], *,
+         named: frozenset[str] | None = None) -> list[dict[str, Any]]:
+    """`amount` in the unit of the bill, None while nobody knows; `bill` the last bill of who left, None when it is this one. A bill of an account that
+    is not in `named` (None: every one is) is told without which it is, as the days of before_issue."""
     days = _days(bill)
     span, period = account_span.of(conn, kind.name, bill["account_id"]), snapshot["period"]
     meters = {m["meter_id"]: {"id": m["meter_id"], "name": m["name"]} for m in snapshot.get("meters") or ()}
@@ -38,7 +40,7 @@ def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[
                 out.append({"meter": meter, "from": iso(max(known, start)), "to": iso(end), "amount": None, "bill": None})
     if span.first == days.start:
         for meter_id, meter in meters.items():
-            out += _before(kind, conn, provider, bill, meter_id, meter)
+            out += _before(kind, conn, provider, bill, meter_id, meter, named)
     return out
 
 
@@ -46,7 +48,8 @@ def _days(bill: Mapping[str, Any]) -> per.Period:
     return per.Period(dt.date.fromisoformat(bill["period_start"]), dt.date.fromisoformat(bill["period_end"]))
 
 
-def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], meter_id: str, meter: dict[str, str]) -> list[dict[str, Any]]:
+def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], meter_id: str, meter: dict[str, str],
+            named: frozenset[str] | None) -> list[dict[str, Any]]:
     """What the last bill of whoever had this meter before does not have, when it is known by now."""
     last = conn.execute(
         f"""SELECT b.id, b.number, b.account_id, b.period_start, b.period_end, b.snapshot_json, json_extract(m.value, '$.end.at') AS stopped
@@ -68,4 +71,5 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
     # a false jump that was taken off this bill was not used in these hours either (BILL-JUMP-REMOVE-2800)
     off = bill_removed.of(kind, conn, bill["account_id"], _days(bill).start, bill["id"], None, provider)
     amount = (bill_removed.without(off, meter_id, used or 0, stopped, end) / whole).quantize(places)
-    return [{"meter": meter, "from": iso(stopped), "to": iso(end), "amount": str(amount), "bill": {"id": last["id"], "number": last["number"]}}] if amount else []
+    ref = {"id": last["id"], "number": last["number"]} if named is None or last["account_id"] in named else {"id": "other", "number": ""}
+    return [{"meter": meter, "from": iso(stopped), "to": iso(end), "amount": str(amount), "bill": ref}] if amount else []

@@ -1,17 +1,20 @@
 """SQL of the water billing API (routers/water_billing.py held it inline: the list and filter queries of tariffs, accounts, bills and bill
 events and the tariff rename; moved here by CR-RESPONSE-MODELS-CONSUMPTION-2450, review 05 SQL boundary / MASTER_PLAN 3.6). The statements
-are unchanged. The customer card's queries are the electricity ones (services/energy_billing_store.py)."""
+are unchanged. The customer card's queries are the electricity ones (services/energy_billing_store.py; `only` as there)."""
 from __future__ import annotations
 
 import sqlite3
 from decimal import Decimal
 
+from .customer_span import among
+
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
 
-def customer_bills(conn: sqlite3.Connection, cid: str, limit: int = 24) -> list[sqlite3.Row]:
+def customer_bills(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None, limit: int = 24) -> list[sqlite3.Row]:
     """The customer's latest water bills (newest period first)."""
-    return conn.execute("SELECT * FROM water_bills WHERE customer_id = ? ORDER BY period_end DESC, revision DESC LIMIT ?", (cid, limit)).fetchall()
+    mine, args = among("account_id", only)
+    return conn.execute(f"SELECT * FROM water_bills WHERE customer_id = ?{mine} ORDER BY period_end DESC, revision DESC LIMIT ?", (cid, *args, limit)).fetchall()
 
 
 def tariffs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -22,9 +25,10 @@ def rename_tariff(conn: sqlite3.Connection, tid: str, name: str, now: str) -> No
     conn.execute("UPDATE water_tariffs SET name = ?, updated_at = ? WHERE id = ?", (name, now, tid))
 
 
-def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None) -> list[sqlite3.Row]:
+def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
     """Live water accounts, filtered by customer, a fragment of the account's or the customer's name and the status, by name."""
-    sql, args = "SELECT * FROM water_accounts WHERE deleted_at IS NULL", []
+    mine, args = among("id", only)
+    sql = "SELECT * FROM water_accounts WHERE deleted_at IS NULL" + mine
     if customer_id:
         sql += " AND customer_id = ?"
         args.append(customer_id)
@@ -37,8 +41,9 @@ def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, s
     return conn.execute(sql + " ORDER BY name", args).fetchall()
 
 
-def draft_count(conn: sqlite3.Connection) -> int:
-    return conn.execute("SELECT COUNT(*) FROM water_bills WHERE state = 'draft'").fetchone()[0]
+def draft_count(conn: sqlite3.Connection, only: frozenset[str] | None = None) -> int:
+    mine, args = among("account_id", only)
+    return conn.execute(f"SELECT COUNT(*) FROM water_bills WHERE state = 'draft'{mine}", args).fetchone()[0]
 
 
 def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
@@ -46,10 +51,11 @@ def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
 
 
 def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
-               offset: int) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Decimal]]:
+               offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Decimal]]:
     """(one page of bills newest period first, the number matching every filter, the counts by state and the open / paid sums - both
     before the state filter)."""
-    where, args = ["1=1"], []
+    mine, args = among("b.account_id", only)
+    where = ["1=1" + mine]
     if account_id:
         where.append("b.account_id = ?")
         args.append(account_id)

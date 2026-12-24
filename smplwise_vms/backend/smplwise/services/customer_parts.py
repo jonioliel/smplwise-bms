@@ -18,9 +18,11 @@ from typing import Any
 
 from ..errors import not_found
 from . import account_span, water_settings
+from . import customer_turnover as turnover
 from . import customers as svc
 from . import energy_billing as eb
 from . import water_billing as wb
+from .customer_span import among
 from .customers import Reach
 from .energy_billing_provider import get_provider
 from .natural_name import name_key
@@ -34,7 +36,18 @@ BILLS_SHOWN = 60
 def _open(reach: Reach, permission: str) -> list[str]:
     """The utilities whose screens this caller may open with `<module>.<permission>`: the bills, or (`view`) the meters and the consumption."""
     holds = reach.reads_use if permission == "view" else lambda module: reach.holds(f"{module}.{permission}")
-    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or water_settings.enabled(reach.conn))]
+    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or reach.water_on)]
+
+
+def _mine(reach: Reach, utility: str, permission: str, column: str) -> tuple[str, list[Any]]:
+    """The condition of a query that reads only the accounts of this caller's buildings, with its value."""
+    module = UTILITIES[utility][0]
+    return among(column, reach.used_accounts(module) if permission == "view" else reach.span.accounts(module, f"{module}.{permission}"))
+
+
+def _billed(reach: Reach, customer_id: str | None, eid: str | None) -> bool:
+    """Whether what this customer owes, or that he owes nothing, is this caller's to know."""
+    return any(reach.span.sees(customer_id, eid, f"{UTILITIES[u][0]}.bills") for u in _open(reach, "bills"))
 
 
 def _last_day(period_end: str) -> str:
@@ -61,21 +74,23 @@ def owed(reach: Reach, today: str, customer: str | None = None) -> dict[str, dic
         return None
     rows: dict[str, list[sqlite3.Row]] = {}
     for u in utilities:
-        for b in reach.conn.execute(f"SELECT customer_id, state, total, due_date FROM {UTILITIES[u][0]}_bills WHERE state IN ('issued', 'sent') AND (? IS NULL OR customer_id = ?)",
-                                    (customer, customer)).fetchall():
+        only, ids = _mine(reach, u, "bills", "account_id")
+        for b in reach.conn.execute(f"SELECT customer_id, state, total, due_date FROM {UTILITIES[u][0]}_bills WHERE state IN ('issued', 'sent') AND (? IS NULL OR customer_id = ?){only}",
+                                    (customer, customer, *ids)).fetchall():
             rows.setdefault(b["customer_id"], []).append(b)
     return {eid: _owed(found, today) for eid, found in rows.items()}
 
 
-def _bills(reach: Reach, eid: str | None, today: str) -> dict[str, Any] | None:
-    utilities = _open(reach, "bills")
-    if not utilities:
+def _bills(reach: Reach, c: Mapping[str, Any], today: str) -> dict[str, Any] | None:
+    eid = c["energy_customer_id"]
+    if not _billed(reach, c["id"], eid):
         return None
+    mine = {u: _mine(reach, u, "bills", "account_id") for u in _open(reach, "bills")}
     items = [{"id": b["id"], "utility": u, "account_id": b["account_id"], "number": b["number"] or "", "starts_on": b["period_start"],
               "ends_on": _last_day(b["period_end"]), "due_date": b["due_date"], "total": b["total"] or "0", "state": _state(b, today)}
-             for u in utilities if eid
-             for b in reach.conn.execute(f"SELECT * FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid') "
-                                         "ORDER BY state = 'paid', period_end DESC, revision DESC LIMIT ?", (eid, BILLS_SHOWN)).fetchall()]
+             for u, (only, ids) in mine.items() if eid
+             for b in reach.conn.execute(f"SELECT * FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid'){only} "
+                                         "ORDER BY state = 'paid', period_end DESC, revision DESC LIMIT ?", (eid, *ids, BILLS_SHOWN)).fetchall()]
     items.sort(key=lambda b: b["ends_on"], reverse=True)
     items.sort(key=lambda b: b["state"] == "paid")
     return {**((owed(reach, today, eid) or {}).get(eid or "") or _owed([], today)), "items": items}
@@ -85,8 +100,9 @@ def _use(reach: Reach, eid: str | None) -> dict[str, dict[str, str] | None]:
     out: dict[str, dict[str, str] | None] = dict.fromkeys(UTILITIES)
     for u in _open(reach, "view") if eid else []:
         module, amount = UTILITIES[u]
-        b = reach.conn.execute(f"SELECT period_end, {amount} AS amount FROM {module}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid') AND {amount} IS NOT NULL "
-                               "ORDER BY period_end DESC, revision DESC LIMIT 1", (eid,)).fetchone()
+        only, ids = _mine(reach, u, "view", "account_id")
+        b = reach.conn.execute(f"SELECT period_end, {amount} AS amount FROM {module}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid') AND {amount} IS NOT NULL{only} "
+                               "ORDER BY period_end DESC, revision DESC LIMIT 1", (eid, *ids)).fetchone()
         if b is not None:
             out[u] = {"ends_on": _last_day(b["period_end"]), "amount": b["amount"]}
     return out
@@ -95,7 +111,7 @@ def _use(reach: Reach, eid: str | None) -> dict[str, dict[str, str] | None]:
 _METERS = ("SELECT m.id, m.display_name, a.id AS account_id, a.customer_id, a.status, a.first_period_start, EXISTS (SELECT 1 FROM {0}_account_meters k JOIN {0}_accounts o "
            "ON o.id = k.account_id WHERE k.meter_id = m.id AND o.customer_id != a.customer_id AND o.deleted_at IS NULL AND o.status = 'active') AS taken "
            "FROM {0}_accounts a JOIN {0}_account_meters l ON l.account_id = a.id JOIN {0}_meters m ON m.id = l.meter_id "
-           "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired'")
+           "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired'{1}")
 
 
 def _meters(reach: Reach, eid: str | None, held: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
@@ -103,8 +119,9 @@ def _meters(reach: Reach, eid: str | None, held: list[dict[str, Any]], today: st
     out: list[dict[str, Any]] = []
     for u in _open(reach, "view") if eid else []:
         module = UTILITIES[u][0]
+        only, ids = _mine(reach, u, "view", "a.id")
         rows = [(m, *_days_of(m, account_span.own(reach.conn, module, {**dict(m), "id": m["account_id"]}), held, today))
-                for m in reach.conn.execute(_METERS.format(module), (eid,)).fetchall()]
+                for m in reach.conn.execute(_METERS.format(module, only), (eid, *ids)).fetchall()]
         for m, first, last in sorted(rows, key=lambda r: (name_key(r[0]["display_name"]), r[0]["id"], r[1])):
             before = out[-1] if out and (out[-1]["utility"], out[-1]["id"]) == (u, m["id"]) else None
             if before and (before["ends_on"] is None or first <= before["ends_on"]):
@@ -178,7 +195,7 @@ def parts(reach: Reach, customer_id: str) -> dict[str, Any]:
     held, people, eid = svc.holdings(reach.conn, customer_id), svc.contacts(reach.conn, customer_id), c["energy_customer_id"]
     here = {x["building_id"] for x in (*held, *people) if x["building_id"]}
     return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.keeps(b) for b in here)},
-            "people": _people(reach, people), "bills": _bills(reach, eid, today), "bills_lost": reach.bills_view and eid is None and c["bills_lost_at"] is not None, "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
+            "people": _people(reach, people), "bills": _bills(reach, c, today), "bills_lost": reach.reads_bills(c) and eid is None and c["bills_lost_at"] is not None, "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
             "inquiries": _inquiries(reach, held, people)}
 
 
@@ -195,10 +212,12 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     before = next((h for h in stays if h["ends_on"] and h["ends_on"] <= today and h not in now), None)
     c = reach.customer(now[0]["customer_id"]) if now else None
     eid = c["energy_customer_id"] if c else None
-    bills = _bills(reach, eid, today) if c else None
+    bills = _bills(reach, c, today) if c else None
     meters = [m for m in _meters(reach, eid, svc.holdings(conn, c["id"]), today) if m["ends_on"] is None or m["ends_on"] >= today] if c else []
     sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
+    here = [(x, [h for h in now if h["customer_id"] == x["id"]]) for x in ([c, *sharing] if c else [])]
     return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(conn, now[0], today) if now else None, "others": len(sharing),
+            "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
@@ -211,15 +230,16 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     debts, places = owed(reach, today), {}
     for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
         v = svc._holding_view(reach.conn, h, today)
-        if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
+        if v["running"] and (reach.edits_at(h["building_id"]) or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     with reach.every_customer():
         rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c) and not reach.gone(c)]
     if reach.bills_view:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
-                                                                       "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
-    return [{"id": cid, "energy_customer_id": eid if reach.bills_view else None, "kind": kind, "name": name, "places": places.get(cid, []),
-             "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
+                                                                       "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()
+                 if reach.reads_billing(e["id"])]
+    return [{"id": cid, "energy_customer_id": eid if cid is None or reach.reads_bills({"id": cid}) else None, "kind": kind, "name": name, "places": places.get(cid, []),
+             "bills": None if debts is None or not _billed(reach, cid, eid) else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
 
 
 # ---------------------------------------------------------------- the form of an account
@@ -233,6 +253,6 @@ def account_choices(reach: Reach, settings: Any, medium: str) -> dict[str, list[
         raise not_found(svc.msg("not_found"))
     provider = wb.provider_for(reach.conn, settings) if module == "water" else get_provider(reach.conn, settings)
     tariffs = reach.conn.execute(f"SELECT id, name FROM {module}_tariffs WHERE deleted_at IS NULL ORDER BY name, id").fetchall()
-    meters = eb.meter_names(provider, include_retired=False)
+    meters = eb.meter_names(reach.span.readings(provider, module, f"{module}.manage"), include_retired=False)
     return {"tariffs": [{"id": r["id"], "name": r["name"]} for r in tariffs],
             "meters": [{"id": m, "name": name} for m, name in sorted(meters.items(), key=lambda x: (name_key(x[1]), x[0]))]}

@@ -216,7 +216,7 @@ def before_issue(w, bill: dict, base: str = ENERGY) -> dict:  # noqa: F811
     return w.ask("GET", f"{base}/bills/{bill['id']}/before-issue")
 
 
-def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w):  # noqa: F811
+def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w, monkeypatch):  # noqa: F811
     """Quiet from the 12th at 08:00, out at 14:00, and it counts again on the 13th at 09:00: 25 kWh in 25 hours, six of them his."""
     kept = list(w.r.m["m5"].readings)
     quiet(w, utc(2026, 9, 12, 5))
@@ -232,6 +232,10 @@ def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w):  # noqa: F811
     first = w.ask("POST", f"{ENERGY}/bills/{first['id']}/recalculate", {"row_version": first["row_version"]})
     assert before_issue(w, first)["unbilled_hours"] == [{"meter": {"id": "m5", "name": "מונה 5"}, "from": "2026-09-12T05:00:00Z", "to": "2026-09-12T11:00:00Z", "amount": "6.00",
                                                          "bill": {"id": sealed["id"], "number": sealed["number"]}}]
+    with monkeypatch.context() as m:  # CUSTOMER-ROLE-BUILDING-2810: the last bill is of an account outside her building
+        m.setattr("smplwise.routers.energy_billing._named", lambda _conn, _principal: frozenset({first["account"]["id"]}))
+        [hours] = before_issue(w, first)["unbilled_hours"]
+        assert (hours["amount"], hours["bill"]) == ("6.00", {"id": "other", "number": ""})
     again = correction(w, sealed)
     assert float(again["kwh"]) - float(sealed["kwh"]) == 6 and before_issue(w, again)["unbilled_hours"] == []
     w.issue(again)

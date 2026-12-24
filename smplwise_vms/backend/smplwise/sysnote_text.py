@@ -149,6 +149,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "mail.both": ("כתובת של משתמש מקבלת רק מה שפתוח לו. יקבלו פחות: {less}. לא שייכות לאף משתמש, וממשיכות לקבל הכול: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
                   "A user's address now gets only what is open to the user. Getting less: {less}. Of no user, still getting everything: {nobodys}. Check them."),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
+    "health.mail_waiting": ("כתובות בדואר היוצא שמחכות לאישור ולא מקבלות התראות: {n}", "Outgoing mail addresses that wait for approval and get no notifications: {n}"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",

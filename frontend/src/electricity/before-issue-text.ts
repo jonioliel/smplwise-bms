@@ -24,7 +24,8 @@ export const BOTH = 2;
 
 const day = (iso: string) => String(Number(iso.slice(8, 10)));
 const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
-const who = (i: Item) => i.customer.name || i.account_name;
+/** Of a bill of another building, whoever keeps one building is told the days alone (CUSTOMER-ROLE-BUILDING-2810). */
+const who = (i: Item) => i.customer.name || i.account_name || tr('חשבון שאינו בהרשאה שלך');
 const unique = (list: string[]) => [...new Set(list)];
 
 /** The days without their year: the dialog shows the period of the bill, and these days are inside it. */
@@ -55,6 +56,7 @@ export function billedText(items: Item[], medium: Medium, most = ROWS): BilledTe
       : tr('הנוסחה מכפילה את המונה, ולכן אי אפשר לדעת אם זה חלק מהצריכה או כולה.');
   if (items.length === 1 && meters.length === 1) {
     const i = items[0];
+    if (!i.number) return { lead: tr('המונה {meter} כבר חויב {at} בחשבון שאינו בהרשאה שלך.', { meter: meters[0], at: days(i).at }), rows: [], more: '', ratio };
     return { lead: tr('המונה {meter} כבר חויב {at} אצל {who}, חשבון {no}.', { meter: meters[0], at: days(i).at, who: who(i), no: i.number ?? '' }), rows: [], more: '', ratio };
   }
   return {
@@ -134,7 +136,9 @@ export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; m
   cut(list, SMALL, (h) => {
     const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
     const p = { meter: h.meter.name, from, to: from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to, n: h.amount ?? '', unit: unitOf(medium), no: h.bill?.number ?? '' };
-    return h.bill
+    return h.bill && !h.bill.number
+      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון שאינו בהרשאה שלך.', p)
+      : h.bill
       ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.', p)
       : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p);
   });

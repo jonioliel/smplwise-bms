@@ -1048,6 +1048,11 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             member = f"data/{t}.json"
             if member in names:
                 data[t] = json.loads(read_member_capped(z, member, TABLE_MEMBER_MAX_BYTES).decode("utf-8"))
+        from . import local_privacy
+
+        purged = local_privacy.purged(conn)  # RESTORE-KEEPS-REMOVED-2810: whose personal data was deleted; nobody needs a password for them
+        if sens.HASH_TABLE in data:
+            data[sens.HASH_TABLE] = [r for r in data[sens.HASH_TABLE] if not (isinstance(r, dict) and r.get("user_id") in purged)]
         # BACKUP-HASH-ENC: decided before any row is deleted
         sens_state, payload, sens_skipped = _open_sensitive(manifest, z, names, backup_password, skip_sensitive)
         plaintext_ignored = sens.strip_plaintext(data) if sens_state != "legacy" else 0
@@ -1070,11 +1075,15 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _energy_backup.keep_what_is_not_said(conn, data, aside, merge=mode == "merge")
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
-        from . import customer_restore
+        from . import customer_left_over, customer_restore, notify_mail_restore
+
+        # RESTORE-KEEPS-REMOVED-2810: whose the addresses of the outgoing mail are and were, before the rows are replaced
+        mail_today = notify_mail_restore.remember(conn, data["users"] if "users" in data else _users_of(z, names), purged) if "notify_settings" in tables else None
         from .tenants import gate_bills_store
 
+        asked_now = customer_left_over.remember(conn)  # CUSTOMER-ERASE-NUMBER-2800
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
-        marked_now = gate_bills_store.marked_numbers(conn) if "customer_contacts" in kept_current else {}  # RESIDENT-BILLS-2790
+        people_now = customer_restore.today(conn) if mode == "replace" and "customer_contacts" in tables else None  # RESIDENT-BILLS-2790
         numbers_now = gate_bills_store.new_numbers(conn) if "tenant_cards" in tables else {}  # RESIDENT-BILLS-PHONE-OK-2800
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
@@ -1188,6 +1197,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
             allowed_w = {r[0] for r in conn.execute("SELECT id FROM water_meters").fetchall()}
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
+    local_privacy.purge_again(conn, purged)
     if scope == "project+access":
         if process_hooks:
             from . import support_windows
@@ -1210,15 +1220,19 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import bridge_rotation
 
         bridge_rotation.on_restore()
+    customer_left_over.put_back(conn, asked_now)  # before whoever was erased is erased again: what the office decided holds
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
-    tenants = _tenants_backup.after_restore(conn, settings.data_dir, marked_now, numbers_now)
+    tenants = _tenants_backup.after_restore(conn, settings.data_dir, people_now, numbers_now)
+    if ended := tenants.pop("bill_marks_ended", 0):
+        customers_left_out["marks"] = ended  # who does not receive bills any more is told with what did not come back
     for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
         customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
     unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
+    mail_recipients = notify_mail_restore.settle(conn, mail_today, tell=process_hooks) if mail_today is not None else {"left": 0, "waiting": 0}
     if process_hooks:
         _pay_details_restored(conn, billing_was, actor_user_id)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
@@ -1238,7 +1252,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:
@@ -1277,6 +1291,15 @@ def _incidents_switch_audit(conn: sqlite3.Connection, were_on: bool, actor_user_
     if now_on != were_on:
         audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action="incident.module.enable" if now_on else "incident.module.disable",
               decision="allowed", resource_type="installation", resource_id="incidents", details={"from": were_on, "to": now_on, "via": "restore"})
+
+
+def _users_of(z: zipfile.ZipFile, names: set[str]) -> list[Any]:
+    """The people of an archive whose users are not restored: only read. An archive that does not have them, or not in order, says nothing."""
+    try:
+        rows = json.loads(read_member_capped(z, "data/users.json", TABLE_MEMBER_MAX_BYTES)) if "data/users.json" in names else []
+    except ValueError:
+        return []
+    return rows if isinstance(rows, list) else []
 
 
 def _billing_settings(conn: sqlite3.Connection) -> dict[str, Any]:

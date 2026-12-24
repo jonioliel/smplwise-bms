@@ -7,7 +7,9 @@ nothing. An address that is nobody's stays an address of the installation, and e
 (services/notify_email.audience_ok). The setting `by_person` of the outgoing mail turns it off; it is on unless somebody did.
 
 An address that stops being a person's own leaves the list (`leaves`): it never becomes an address of the installation by itself. The new address of
-the person is not put in its place, because who gets the mail of the installation is decided in the settings of the mail."""
+the person is not put in its place, because who gets the mail of the installation is decided in the settings of the mail.
+
+RESTORE-KEEPS-REMOVED-2810: an address in `waiting` of the settings gets nothing until an administrator approves it (services/notify_mail_restore)."""
 from __future__ import annotations
 
 import json
@@ -23,6 +25,8 @@ Users = list[sqlite3.Row]  # id, display_name, username, active
 TOLD = "notify.mail_people_told"  # settings: the administrators were told after the upgrade, or there was nothing to tell
 SOURCE = "notify.mail_people"
 EMPTY = "notify.channel:email:no_address"
+WAIT = "notify.channel:email:waiting"
+RECIPIENTS, WAITING = "recipients", "waiting"  # the two lists of `email_json`
 LINK = "#/system/notifications?section=mail"
 
 
@@ -42,6 +46,24 @@ def on(raw: Mapping[str, Any]) -> bool:
     return raw.get("by_person") is not False
 
 
+def key(address: Any) -> str:
+    """Upper and lower case are the same address."""
+    return address.strip().lower() if isinstance(address, str) else ""
+
+
+def addresses(raw: Mapping[str, Any], kind: str) -> list[str]:
+    have = raw.get(kind)
+    return [a for a in have if key(a)] if isinstance(have, list) else []
+
+
+def write(conn: sqlite3.Connection, raw: Mapping[str, Any], lists: Mapping[str, list[str]]) -> None:
+    """The settings of the mail with these lists; there is no `waiting` when nothing waits."""
+    new = {**raw, **lists}
+    if not new.get(WAITING):
+        new.pop(WAITING, None)
+    conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(new, ensure_ascii=False),))
+
+
 def listed(conn: sqlite3.Connection, addresses: Iterable[str]) -> list[dict[str, Any]]:
     """For the settings screen: which of the addresses are of people, who they are, and whether any of them is still active."""
     people = of(conn, addresses)
@@ -51,27 +73,38 @@ def listed(conn: sqlite3.Connection, addresses: Iterable[str]) -> list[dict[str,
 def leaves(conn: sqlite3.Connection, address: str | None, *, erased: bool = False) -> bool:
     """The address is written on the person no more: they have another one or none, or (`erased`) their details were deleted, and then it also leaves a
     list that is not by the person. An address that somebody else has stays. When it was the last one, the administrators are told. True: it left."""
-    from ..sysnote import note
-    from . import notify
     from .notify_email import _raw
 
-    raw = _raw(conn) if (address or "").strip() else {}
-    have = raw.get("recipients") or []
-    left = [a for a in have if str(a).strip().lower() != str(address).strip().lower()]
-    if len(left) == len(have) or not (erased or on(raw)) or of(conn, [str(address)]):
+    raw = _raw(conn) if key(address) else {}
+    left = {kind: [a for a in raw[kind] if key(a) != key(address)] for kind in (RECIPIENTS, WAITING) if raw.get(kind)}
+    if all(len(rest) == len(raw[kind]) for kind, rest in left.items()) or not (erased or on(raw)) or of(conn, [str(address)]):
         return False
-    conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps({**raw, "recipients": left}, ensure_ascii=False),))
-    if not left:
-        notify.emit(conn, notify.Signal("notify.channel", "system", "email", params={"name": note("health.mail_no_address")}, dedupe_key=EMPTY, link=LINK))
+    write(conn, raw, left)
+    tell_of_list(conn)
     return True
 
 
-def addressed(conn: sqlite3.Connection) -> None:
-    """The outgoing mail was saved, so it has an address: the notice that it has none is over."""
+def tell_of_list(conn: sqlite3.Connection) -> None:
+    """The administrators are told when the outgoing mail has no address left, and when addresses wait for them; what is not so any more is over."""
+    from ..sysnote import note
+    from .notify_email import _raw
+
+    raw = _raw(conn)
+    waiting = len(addresses(raw, WAITING))
+    _notice(conn, EMPTY, note("health.mail_no_address") if raw.get("host") and not addresses(raw, RECIPIENTS) else None)
+    _notice(conn, WAIT, note("health.mail_waiting", n=waiting) if waiting else None)
+
+
+def _notice(conn: sqlite3.Connection, dedupe_key: str, said: Any) -> None:
+    """One open notice with what is so now: nothing is told twice, and with nothing to say it is over."""
     from . import notify
 
-    if conn.execute("SELECT 1 FROM notifications WHERE dedupe_key = ? AND state != 'resolved' LIMIT 1", (EMPTY,)).fetchone():
-        notify.emit(conn, notify.Signal("notify.channel", "system", "email", dedupe_key=EMPTY, resolve=True))
+    told = conn.execute("SELECT params_json FROM notifications WHERE dedupe_key = ? AND state != 'resolved' LIMIT 1", (dedupe_key,)).fetchone()
+    if said is None:
+        if told:
+            notify.emit(conn, notify.Signal("notify.channel", "system", "email", dedupe_key=dedupe_key, resolve=True))
+    elif not told or json.loads(told[0] or "{}").get("name") != str(said):
+        notify.emit(conn, notify.Signal("notify.channel", "system", "email", params={"name": said}, dedupe_key=dedupe_key, link=LINK))
 
 
 def as_read(conn: sqlite3.Connection, n: dict[str, Any], people: Users | None, recipients: Collection[str],

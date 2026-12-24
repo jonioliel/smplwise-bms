@@ -463,7 +463,7 @@ PERMISSION_LABELS: dict[str, str] = {
     # visibility settings are a second condition on top of the permission (services/tenants/access.py). Sensitive: phones, file, export,
     # reveal, urgent, receipts, payments.manage, configure.
     # CUSTOMER-ROLE-2800: the customers behind the bills, without the prices, the settings and the meters that energy.manage / water.manage carry, and
-    # without the acts on a bill that stay with energy.bills / water.bills (paid, void, correct). Both SENSITIVE, both for the whole installation only
+    # without the acts on a bill that stay with energy.bills / water.bills (paid, void, correct). Both SENSITIVE, both for the whole installation, a site or a building
     # (services/customer_rights.py); held by the built-in role customers_manager alone.
     "customers.manage": "לקוחות: הוספה, עריכה, התאמה לדיירים, החלפה, וחשבונות חשמל ומים",
     "customers.bills": "לקוחות: סכומים, הפקת חיובים וסימון שנשלחו",
