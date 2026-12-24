@@ -7,6 +7,7 @@ A meter that was taken out of use keeps its row: the meters under it are read as
 and nothing has to be saved again. The tree is saved whole against its revision, and a circle is refused."""
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
@@ -14,10 +15,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..audit import audit
+from ..db import SchemaIncomplete
 from ..errors import ApiError
 from ..rbac import Principal
 from . import energy_meters as em
 from .meter_places import Places, Reader, _norm
+
+log = logging.getLogger("smplwise.energy")
 
 
 @dataclass
@@ -190,13 +194,22 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
 # ---------------------------------------------------------------- the API
 
 def view(conn: sqlite3.Connection, principal: Principal, *, editable: bool, hours: Callable[[Sequence[str], int, int], Hours], now: float) -> dict[str, Any]:
-    """`hours`: energy_provider.hours - what the meters used in each hour between two instants."""
+    """`hours`: energy_provider.hours - what the meters used in each hour between two instants. When it cannot be read the page opens and the tree is
+    saved all the same: only a proposal rests on it."""
     rows = em.list_rows(conn)
     reader = Reader(conn, principal)
     places = {r["id"]: reader.out(r["place_floor_id"], r["place_unit_id"]) for r in rows}
     tree = load(conn, [r["id"] for r in rows])
     end = int(now) // HOUR_S * HOUR_S
-    offered = suggest(rows, places, tree, lambda ids: hours(ids, end - DAY_S, end))
+
+    def measured(ids: Sequence[str]) -> Hours:
+        try:
+            return hours(ids, end - DAY_S, end)
+        except (sqlite3.Error, SchemaIncomplete) as exc:
+            log.warning("the proposals of the meter tree are made without what was measured: %s", exc)
+            return {}
+
+    offered = suggest(rows, places, tree, measured)
     return {"revision": tree.revision, "configured": tree.configured, "editable": editable, "reason": None if rows else "no_meters", "items": [
         {"meter_id": r["id"], "name": r["display_name"], "status": r["status"], "main": bool(r["is_main"]), "place": places[r["id"]], "parent_id": tree.above(r["id"]),
          "placed": r["id"] in tree.parent, "suggested_parent_id": offered.get(r["id"], (None, None))[0], "suggestion": offered.get(r["id"], (None, None))[1]} for r in rows]}

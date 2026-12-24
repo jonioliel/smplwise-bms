@@ -47,8 +47,8 @@ class TreeBody(_Body):
 
 
 def _tree(request: Request, conn: sqlite3.Connection, principal: Principal, editable: bool) -> dict[str, Any]:
-    p = _provider(request, conn)
-    return meter_tree.view(conn, principal, editable=editable, hours=p.hours, now=p.now())
+    # the energy file is opened only when a proposal rests on what was measured, and inside the call that may fail
+    return meter_tree.view(conn, principal, editable=editable, hours=lambda ids, start, end: _provider(request, conn).hours(ids, start, end), now=time.time())
 
 
 @router.get("/energy/meter-tree", **wire(W.MeterTree))

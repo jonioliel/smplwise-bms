@@ -22567,5 +22567,37 @@
     "test_ids": [
       "AT-METER-TREE-ONLY-MAIN-2800-1"
     ]
+  },
+  {
+    "id": "R-METERS-CONNECT-MIXED-2800-1",
+    "title": "Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others",
+    "statement": "A device with both counters is listed as an electricity meter and a water meter, and each can be connected; A device that cannot be read is left out with one line in the log, and the others are listed; A ratio is refused over readings that carry it, also when the device was left out",
+    "task_ids": [
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-CONNECT-MIXED-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1",
+    "title": "The bills of the days before a new number, on the resident's card and on his customer's card (screen)",
+    "statement": "Both cards say whether the bills of the days before a new number wait, are open or are closed, and who confirmed it; The word is given and taken back only by the buttons that the server allows, after a question that says what it opens; why there is no button is said in words; Whoever may not see it, and an installation whose residents get no bills, see the cards as they were",
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ]
   }
 ]
