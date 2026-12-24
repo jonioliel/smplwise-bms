@@ -12,6 +12,9 @@
 * When a phone number was changed and no bill is of the days before it, the resident's card and the customer's card say "Number changed" and the day.
   Not one digit of the old number or of the new one is said there, and there is no button: there is nothing to confirm.
 * In the watch week the resident's card already has a row that says "Number changed". The day is added to that row, and it is not said twice.
+* On the customer's card it is said in the person's own line, after his role: it stays there for good, so it takes no row from the list of the people.
+* The row of the week holds two dates now. On a small screen the card of the week is a little tighter, so that nothing of it is cut in English, and the
+  day the watch ends is read to its end (before, it was cut on a narrow card).
 * The first number of a card is no change, and nothing is said. When the activity log does not know any more whether there was a number before, the
   card says "New number" and the day.
 * With bills of the days before the number the row is as it was.
@@ -19,7 +22,8 @@
 
 ## Where it is
 
-`customer-card/new-number-words.ts` (`changedWords`), `customer-card/new-number.ts`, `tenants/residents-card.ts` (the row of the week), with the English.
+`customer-card/new-number-words.ts` (`changedWords`), `customer-card/new-number.ts`, `customer-card/card-view.ts` (the person's line),
+`tenants/residents-card.ts` (the row of the week), with the English.
 
 ## Tests
 
@@ -27,8 +31,9 @@ State: **partial**, 24.12.2026.
 
 | what | result |
 |---|---|
-| unit `unit-bills-new-number-2800.spec.ts` | NOT_RUN |
-| `bills-new-number-2800.spec.ts`, the tests that begin with "changed", three sizes, Hebrew and English | NOT_RUN |
+| unit `unit-bills-new-number-2800.spec.ts`, on `40a27f30a` | 5 passed (PC) |
+| `bills-new-number-2800.spec.ts`, the tests that begin with "changed", three sizes, Hebrew and English, on `40a27f30a` | 19 passed, 2 failed (PC): the card of the week in English was cut, 26 px on the tablet and 7 px on the phone |
+| the same tests after the fix | NOT_RUN |
 | the rest of that file, types, eslint, words, build, pictures | NOT_RUN |
 | the full gate | NOT_RUN |
 
@@ -42,7 +47,7 @@ State: **partial**, 24.12.2026.
  "requires_hardware": false,
  "acceptance": ["Without a bill of the days before a new number, the resident's card and the customer's card say that the number was changed and on which day", "No digit of the old number is shown, and the change is said once"],
  "requirement_ids": ["R-CUSTOMER-NUMBER-CHANGED-2810-1"], "test_ids": ["AT-CUSTOMER-NUMBER-CHANGED-2810-1"], "status": "REVIEW", "blocker": null,
- "priority": "P2", "deliverables": ["frontend/src/customer-card/new-number.ts", "frontend/src/customer-card/new-number-words.ts", "frontend/src/tenants/residents-card.ts", "docs/changes/CUSTOMER-NUMBER-CHANGED-2810.md"],
+ "priority": "P2", "deliverables": ["frontend/src/customer-card/new-number.ts", "frontend/src/customer-card/new-number-words.ts", "frontend/src/customer-card/card-view.ts", "frontend/src/tenants/residents-card.ts", "docs/changes/CUSTOMER-NUMBER-CHANGED-2810.md"],
  "evidence": ["docs/design/evidence/CUSTOMER-NUMBER-CHANGED-2810/"], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 

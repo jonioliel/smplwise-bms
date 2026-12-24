@@ -73,9 +73,9 @@ export class NewNumberBills extends LitElement {
     if (changed.has('watched') && this.n && !this.reading) this.say(false); // the week is over, or began: the row came or went without a reading
   }
 
-  /** Only that the number was changed: no bill is of the days before it. */
+  /** Only that the number was changed: no bill is of the days before it. On the customer's card it is said in the person's own line. */
   private get changed() {
-    return this.n && !this.watched ? changedWords(this.n) : null;
+    return this.n && !this.watched && !this.name ? changedWords(this.n) : null;
   }
 
   private say(written: boolean, reading = false) {
@@ -153,8 +153,7 @@ export class NewNumberBills extends LitElement {
     const error = this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
     const { changed } = this;
     if (changed) {
-      return html`<div class="row" data-new-number="changed">${this.name ? html`<span class="v"><bdi>${this.name}</bdi>: ${changed.text}</span>`
-        : html`<span class="k">${changed.label}</span><span class="v">${changed.on}</span>`}</div>${error}`;
+      return html`<div class="row" data-new-number="changed"><span class="k">${changed.label}</span><span class="v">${changed.on}</span></div>${error}`;
     }
     if (!words || !n) {
       return this.failed ? html`<div class="row" data-new-number="failed"><span class="k">${this.name || tr('חשבונות ישנים')}</span><span class="v">${tr('המצב לא נטען')}</span>

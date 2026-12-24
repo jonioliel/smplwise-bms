@@ -396,19 +396,39 @@ for (const lang of ['he', 'en'] as const) {
     await picture(page, `changed-week-${lang}`);
   });
 
-  test(`changed: the customer's card says it with the name, ${lang}`, async ({ page }) => {
+  test(`changed: the customer's card says it in the person's own line, ${lang}`, async ({ page }) => {
     await bills(page, lang);
     await serveNumber(page, NO_BILLS);
     await gotoApp(page, at('/infra/electricity/customers/e-c1'));
     const card = page.locator('customer-card-view');
     await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
     if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
-    const r = card.locator('[data-new-number]').first();
-    await expect(r).toContainText(says[1]);
-    await expect(r).not.toContainText(/66|77/);
-    await expect(r.locator('button')).toHaveCount(0);
-    await whole(page, r);
+    const r = card.locator('.well', { has: page.locator('[data-number-changed]') }).first();
+    await expect(r).toContainText('ענבר גל');
+    await expect(r.locator('small')).toContainText(says[1]);
+    await expect(r.locator('[data-number-changed]')).not.toContainText(/66|77/);
+    await expect(card.locator('[data-new-number]'), 'it takes no row of its own from the list').toHaveCount(0);
+    expect(await r.evaluate((el) => [el, ...el.querySelectorAll('small')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1)), 'read to its end').toBe(true);
     await picture(page, `changed-customer-${lang}`);
+  });
+}
+
+for (const lang of ['he', 'en'] as const) {
+  test(`changed: pictures of a build without it, for the comparison only, ${lang}`, async ({ page, context }) => {
+    test.skip(!process.env.SW_NUMBER_TODAY, 'SW_NUMBER_TODAY=1, on the build of before');
+    await openResident(page, NO_BILLS, BILLS, lang);
+    await picture(page, `changed-resident-${lang}`);
+    const week = await context.newPage();
+    await openResident(week, NO_BILLS, BILLS, lang, 'light', () => {});
+    await picture(week, `changed-week-${lang}`);
+    console.log(`week ${lang} ${test.info().project.name}: cut by ${await cardWhole(week)} px`);
+    const customer = await context.newPage();
+    await bills(customer, lang);
+    await serveNumber(customer, NO_BILLS);
+    await gotoApp(customer, at('/infra/electricity/customers/e-c1'));
+    await expect(customer.locator('customer-card-view').locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
+    if (test.info().project.name === 'mobile') await customer.locator('customer-card-view [data-open="people"]').click();
+    await picture(customer, `changed-customer-${lang}`);
   });
 }
 
