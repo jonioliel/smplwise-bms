@@ -194,6 +194,13 @@ test.describe('its page', () => {
     expect(await flat(out.locator('.num').last())).toBe('–');
     await expect(p.locator('mc-chart [data-mc-lack]').first()).toBeVisible();
     expect(await p.locator('mc-chart text.lack').first().textContent()).toContain('בלי ');
+    // the same by the keyboard, in words: now a shop is missing, and a day ago nobody was
+    const chart = p.locator('mc-chart').first();
+    await chart.locator('svg[data-mc-chart]').press('End');
+    await expect(chart.locator('[role="status"]')).toContainText('בלי חנות 5');
+    await chart.locator('svg[data-mc-chart]').press('Home');
+    await expect(chart.locator('[role="status"]')).toContainText('kW');
+    await expect(chart.locator('[role="status"]')).not.toContainText('בלי ');
     await expect(p.locator('vm-bars rect.part').first()).toBeAttached();
     // it has no counter: no readings and no management
     await expect(p.locator('[data-reading-add], [data-epochs]')).toHaveCount(0);

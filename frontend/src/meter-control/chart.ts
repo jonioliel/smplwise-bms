@@ -21,8 +21,8 @@ interface ChartRef {
 }
 
 const TWO_DAYS = 172_800_000;
-/** What a sum lacks at a time, in its words. */
-const lackAt = (l: ChartLine, t: number): string => (l.lacks ?? []).find((g) => t >= g.from && t < g.to)?.label ?? '';
+/** What a sum lacks at a time, in its words. A span ends where the next point is whole; one that is still open ends at the last point, with it. */
+const lackAt = (l: ChartLine, t: number): string => (l.lacks ?? []).find((g) => t >= g.from && (t < g.to || (t === g.to && t === l.points.at(-1)?.t)))?.label ?? '';
 
 /**
  * METER-CONTROL-2780: a line chart over time. Time runs left to right in both languages (as the generator's charts and every
