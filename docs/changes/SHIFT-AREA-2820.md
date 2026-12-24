@@ -174,9 +174,12 @@ real hours before and after this slot to the person's nearest other slot in any 
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
  "events": {"open": 3, "can_record": true, "items": []},
  "planned": {"available": true, "can_add": false, "more": 0, "items": [
-   {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "points": 4, "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false,
+   {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "time": null, "overdue": false, "team": null, "unassigned": false,
+    "points": 4, "steps": [], "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false, "by_shift": false,
     "link": "#/tickets/maintenance?task=m1"},
-   {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "points": 6, "state": "planned", "by_name": null, "at": null, "can_do": true,
+   {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "time": "14:30", "overdue": false,
+    "team": {"id": "t-security", "name": "אבטחה", "known": true}, "unassigned": false, "points": 6, "steps": [], "state": "planned", "by_name": null, "at": null,
+    "can_do": true, "by_shift": false,
     "link": "#/tickets/maintenance?task=m2"}]}}
 ```
 
