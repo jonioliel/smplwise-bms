@@ -80,13 +80,12 @@ the notice; the drill; the log; a user whose data was deleted; the decisions of 
 
 ## 5. What ran
 
-As of 2026-12-24 09:25, on the base `410e93cf92`. The row rests until 2.80 is published.
+As of 2026-12-24 11:30, on the base `410e93cf92`.
 
-| Run | Where | Result |
+| Run | At | Result |
 |---|---|---|
-| `test_restore_keeps_removed_2810.py` | this code on the earlier base `2a40271d3e` | 25 passed |
-| Types of the screens (`tsc -p tsconfig.json`) | `f6c58e2ae0` | passed |
-| `test_restore_keeps_removed_2810.py` on the base without the change (must fail) | `2a40271d3e` | NOT_RUN, in the queue |
-| `test_restore_keeps_removed_2810`, `test_notify_mail_people_2800`, `test_notify_email`, `test_i18n_sysnotes_2630`, `test_customer_restore_merge_2790`, `test_backup`, `test_offbox_restore`, `test_backup_drill`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_router_sql_ratchet_2620`, `test_setting_callers_2440` | this branch | NOT_RUN, in the queue |
-| Types of the tests, lint, unused exports, build, `unit-restore-mail-2810`, `unit-notify-center`, `unit-wiskey-notif-2443`, `unit-i18n*`, `evidence-notifications` | this branch | NOT_RUN, in the queue |
-| `test_customer_restore_removed_2800`, `test_restore_erased_2790`, `test_bill_draft_cleanup_2800`, `gen_wire_types.py --check` | this branch | NOT_RUN, not submitted yet |
+| `test_restore_keeps_removed_2810`, `test_notify_mail_people_2800`, `test_notify_email`, `test_i18n_sysnotes_2630`, `test_customer_restore_merge_2790`, `test_backup`, `test_offbox_restore`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_router_sql_ratchet_2620` | `40bce189ad` (before the deleted users and the digits) | passed |
+| Types of the app, types of the tests, lint of the changed files, unused exports, build | `f6c58e2ae0` to `8db55b1fa6` | passed |
+| `unit-restore-mail-2810`, `unit-notify-center`, `unit-wiskey-notif-2443`, `unit-i18n*` | build of `8db55b1fa6` | 130 passed, 1 failed: `unit-i18n-cal-elec-lint` on two files of the bills that this row does not touch; corrected on the train after this base (`1dad684c39`) |
+| `evidence-notifications`, three sizes | build of `8db55b1fa6` | 92 passed, 7 skipped, 3 failed. The new test passed in the three sizes. "retention, outgoing mail" on the tablet and the phone: its check of the lines was corrected on the train after this base (`8db287876f`). "a folded camera row" on the tablet: did not open in 5 seconds on a busy computer, to be run again |
+| `test_restore_keeps_removed_2810`, `test_resident_bills_new_number_2800`: without the change (must fail) and with it; `test_local_privacy`, `test_backup_sensitive`, `test_backup`, `test_offbox_restore`, `test_backup_drill`, `test_setting_callers_2440`, `test_restore_erased_2790`, `test_customer_restore_removed_2800`, `test_bill_draft_cleanup_2800`, `test_customer_restore_merge_2790`, `test_notify_mail_people_2800`; `gen_wire_types.py --check`; the types again, `unit-bills-new-number-2800` | the head | NOT_RUN, in the queue |
