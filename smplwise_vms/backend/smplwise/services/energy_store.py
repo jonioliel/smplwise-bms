@@ -989,6 +989,17 @@ class EnergyStore:
                        GROUP BY hour ORDER BY hour""", (start, mid, start, end)).fetchall()}
         return out
 
+    def hours_covered(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
+        """VIRTUAL-METER-2810: {meter: {hour: seconds}} beside `hours`: how much of each hour is measured time."""
+        out: dict[str, dict[int, int]] = {}
+        with self.db.connection(mode="read", label="energy.hours_covered") as conn:
+            for ext in ext_ids:
+                mid = self._mid(conn, ext, create=False)
+                out[ext] = {} if mid is None else {r[0]: r[1] for r in conn.execute(
+                    """SELECT bucket - (bucket - ?) % 3600 AS hour, SUM(covered_s) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0
+                       GROUP BY hour ORDER BY hour""", (start, mid, start, end)).fetchall()}
+        return out
+
     def readings(self, ext_id: str, start: int, end: int, limit: int = 500) -> list[tuple[int, int, int]]:
         with self.db.connection(mode="read", label="energy.readings") as conn:
             mid = self._mid(conn, ext_id, create=False)

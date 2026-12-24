@@ -11,6 +11,8 @@ from typing import Any, Literal
 from . import WireModel
 from .building_filter import BuildingFilter
 
+NO_JSON = frozenset({"DELETE /energy/virtual-meters/{virtual_id}"})  # 204, no body
+
 VirtualSide = Literal["add", "subtract"]
 # paused = somebody paused it; not_reporting = it ceased to report; late = its reading is delayed, no fault yet; never_read = it never reported;
 # not_measured = it does not measure power, only its counter; no_reading = it reports, but nothing is known of this time; removed = it was taken

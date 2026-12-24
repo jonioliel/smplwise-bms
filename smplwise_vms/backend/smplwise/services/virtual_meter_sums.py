@@ -21,7 +21,7 @@ from . import meter_control as mc
 from . import meter_history as mh
 from . import meter_measurements as mm
 from . import virtual_meters as vm
-from .energy_provider import EnergyProvider
+from .energy_provider import EnergyProvider, MeterStatus
 from .energy_store import BUCKET_S, day_bounds, local_date
 from .meter_totals import DAYS_MAX, HOURS_MAX, iso, measured, until, until_this_hour
 from .timeutil import parse_utc
@@ -309,7 +309,7 @@ def _power(site: Site, store: mh.MeasureStore | None, v: Virtual, start: int, en
             b[0], b[1] = b[0] + av * n, b[1] + n
     scale = mh.SCALE["power"]
     return Line(start, step, t, [{m: b[0] / b[1] / scale for m, b in bins[x].items()} for x in t], [set() for _ in t], [*t[1:], at], at > now,
-                _silent(p, ids, t[-1]) if at > now else ()), kept
+                _silent(p, p.statuses(ids), t[-1]) if at > now else ()), kept
 
 
 def _held(found: Mapping[tuple[str, str], Sequence[tuple[int, int]]], col: str, ids: Sequence[str], start: int, end: int) -> Line:
@@ -330,11 +330,11 @@ def _too_long() -> ApiError:
     return ApiError(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.")
 
 
-def _silent(p: EnergyProvider, ids: Sequence[str], began: int | None = None) -> set[str]:
+def _silent(p: EnergyProvider, told: Mapping[str, MeterStatus], began: int | None = None) -> set[str]:
     """The meters that do not report now: what is known of the step that still runs is not all of it. `began`: when that step began; a meter had its time
     to be read in it, also when only its counter reports."""
     now = p.now()
-    return {m for m, s in p.statuses(ids).items() if s.state in ("paused", "retired") or s.last_report_at is None
+    return {m for m, s in told.items() if s.state in ("paused", "retired") or s.last_report_at is None
             or now - min(s.last_report_at.timestamp(), now if began is None else began) > 60 * s.stale_after_minutes}
 
 
@@ -353,16 +353,19 @@ def _hours(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     known = {x: {m for m in ids if x in got[m]} for x in t} | {start - mh.HOUR_S: {m for m in ids if before[m]}, last + mh.HOUR_S: {m for m in ids if after[m]}}
     first = next((x for x in t if known[x]), None)
     began = first is not None and not known[start - mh.HOUR_S] and _began(p, ids, local_date(first, p.tz))
-    silent = _silent(p, ids) if runs else set()
+    now_hour = int(p.now()) // mh.HOUR_S * mh.HOUR_S  # the hour that runs now
+    silent = _silent(p, p.statuses(ids)) if last + mh.HOUR_S >= now_hour else set()
+    covered = p.store.hours_covered(ids, start, until(end))
 
     def partly(m: str, x: int) -> bool:
-        """It was read in a part of the hour only. That is asked of the hours in which its line begins or ends."""
+        """It was read in a part of the hour only."""
         if x == last and runs:
             return m in silent
-        if m in known[x + mh.HOUR_S] and (m in known[x - mh.HOUR_S] or (began and x == first)):
+        after = x + mh.HOUR_S
+        waits = after == now_hour and m not in known[after] and m not in silent  # its next reading, that is not late yet, tells the rest of this hour
+        if (waits and m in known[x - mh.HOUR_S]) or (began and x == first and (waits or m in known[after])):
             return False
-        till = min(x + mh.HOUR_S, until(end))
-        return sum(covered for _at, _wh, covered, _q in p.store.intervals(m, x, till)) < till - x - BUCKET_S
+        return covered[m].get(x, 0) < min(after, until(end)) - x - BUCKET_S
 
     return Line(start, mh.HOUR_S, t, [{m: got[m][x] / 1000 for m in ids if x in got[m]} for x in t], [{m for m in known[x] if partly(m, x)} for x in t], [x + mh.HOUR_S for x in t], runs, silent)
 
@@ -377,13 +380,19 @@ def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     first = min((d for r in rows.values() for d in r), default=None)
     began = first is not None and _began(p, ids, first)
     today = local_date(p.now(), p.tz)
-    silent = _silent(p, ids) if today in at else set()
+    told = p.statuses(ids) if today in at else {}
+    silent = _silent(p, told)
 
     def partly(m: str, d: dt.date) -> bool:
         """What is known of the day is not all of it."""
         if d not in rows[m]:
             return False
-        return m in silent if d == today else not (began and d == first) and rows[m][d][1] < rows[m][d][2] - BUCKET_S
+        if d == today and m in silent:
+            return True
+        _wh, covered, whole = rows[m][d]
+        if d == today and (seen := told[m].last_report_at) is not None:  # today is as long as the time until its last reading
+            whole = int(min(seen.timestamp(), p.now())) - at[d][0]
+        return not (began and d == first) and covered < whole - BUCKET_S
 
     return Line(at[d0][0], 86400, [at[d][0] for d in days], [{m: rows[m][d][0] / 1000 for m in ids if d in rows[m]} for d in days], [{m for m in ids if partly(m, d)} for d in days],
                 [at[d][1] for d in days], at[days[-1]][1] > p.now(), silent)

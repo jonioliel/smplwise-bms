@@ -613,6 +613,62 @@ def test_a_chart_that_begins_where_a_meter_stopped_says_it(world):
     assert len(first["t"]) == 3 and [g["start"] for g in first["gaps"]] == [first["t"][1]], "the day everything was connected is not held against anybody"
 
 
+def test_an_hour_that_ended_just_now_is_not_held_against_a_slow_meter(world):
+    built(world)
+    run(world, 3, USE, minutes=15)
+    run(world, 1, USE, minutes=10)  # 13:40
+    v = make(world)
+    path, hour = f"{VIRTUAL}/{v['id']}/history", int(world.at.timestamp()) // 3600 * 3600
+    world.put(3, read=False)
+    world.at += dt.timedelta(minutes=25)
+    world.put(2)
+    world.look()
+    got = world.get(path, key="energy")
+    assert (got["t"][-1], got["gaps"]) == (hour, []), "its next reading is not late yet"
+    until_then = world.get(path, key="energy", by="hour", **{"from": iso(world.at - dt.timedelta(hours=2)), "to": iso(world.at - dt.timedelta(minutes=5))})
+    assert (until_then["t"][-1], until_then["gaps"]) == (hour, []), "also when the chart ends with that hour"
+    quiet(world, 2, 2)
+    assert [(g["start"], g["who"]) for g in world.get(path, key="energy")["gaps"]] == [(hour, [0])], "it did not come: that hour is not whole"
+
+
+def test_a_meter_that_was_connected_today_is_named_in_the_column_of_today(world):
+    ids = built(world)
+    run(world, 3, USE)
+    first = make(world, "מהיום הראשון")
+    days = {"key": "energy", "by": "day", "from": "2026-12-21T22:00:00Z"}
+    assert world.get(f"{VIRTUAL}/{first['id']}/history", **days, to=iso(world.at))["gaps"] == [], "they were all connected today"
+    run(world, 27, USE)
+    world.put(5, "חדש", total_power="2000", place={"floor_id": ids["f3"]})
+    with world.db.connection() as conn:
+        conn.execute("UPDATE energy_meters SET created_at = ? WHERE id = ?", (iso(world.at), world.meter[5]))
+        conn.execute("UPDATE energy_meter_epochs SET started_at = ? WHERE meter_id = ?", (iso(world.at), world.meter[5]))
+    run(world, 2, {**USE, 5: 2.0})
+    v = make(world, "עם החדש", (2, 5))
+    assert [m["reason"] for m in v["today"]["missing"]] == ["connected_later"]
+    got = world.get(f"{VIRTUAL}/{v['id']}/history", **{**days, "from": "2026-12-22T22:00:00Z"}, to=iso(world.at))
+    assert len(got["t"]) == 1 and [(g["start"], g["who"]) for g in got["gaps"]] == [(got["t"][0], [0])] and got["meters"][0]["meter_id"] == world.meter[5], "as the card says"
+    assert world.get(f"{VIRTUAL}/{first['id']}/history", **days, to=iso(world.at))["gaps"] == []
+
+
+def test_a_hole_inside_an_hour_is_marked_when_the_hours_around_it_are_known(world):
+    """A meter that was replaced, and nobody wrote what the old one showed in the end."""
+    built(world)
+    run(world, 5, USE, minutes=15)  # 14:00
+    v, hour = make(world), int(world.at.timestamp())
+    world.put(3, read=False)
+    world.at += dt.timedelta(minutes=40)
+    world.put(2)
+    world.look()
+    row = next(m for m in world.get(f"{ENERGY}/meters")["items"] if m["id"] == world.meter[3])
+    r = world.c.post(f"{ENERGY}/meters/{world.meter[3]}/replace", json={"revision": row["revision"], "at": iso(world.at), "new_start_reading_kwh": float(world.shown[3]["energy"])})
+    assert r.status_code == 200, r.text
+    world.put(3, read=True)
+    run(world, 2, USE, minutes=15)
+    run(world, 2, USE)
+    got = world.get(f"{VIRTUAL}/{v['id']}/history", key="energy")
+    assert [(g["start"], g["end"], g["who"]) for g in got["gaps"]] == [(hour, hour + 3600, [0])] and got["meters"][0]["meter_id"] == world.meter[3]
+
+
 # ---------------------------------------------------------------- several buildings, and many of them
 
 def test_the_building_filter_narrows_and_one_without_a_place_is_everywhere(world):
