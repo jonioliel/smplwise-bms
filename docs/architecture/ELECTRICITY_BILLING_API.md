@@ -214,7 +214,7 @@ correction is issued: reason "הוחלף ב-<number>"). A paid bill can only be 
 | POST | `/bills/{id}/paid` | `{at?, reference?}` | `Bill` |
 | POST | `/bills/{id}/correct` | `{client_request_id}` | 201 `Bill` (a new draft, revision + 1, same period, `replaces_bill_id`); 409 `bill_state` when a correction draft already exists (`details.bill_id`) |
 | POST | `/bills/{id}/void` | `{reason}` (1-300 chars) | `Bill` |
-| GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק") | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |
+| GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק"); `lang=en` (the English translation, never stored, `<number>-en.pdf`) | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |
 | GET | `/auto-runs` | query `account_id`, `limit` | `{items: [{account_id, period: {from, to}, status: "created"|"issued"|"skipped"|"failed", bill_id, error_code, attempts, updated_at}]}` |
 
 `row_version` protects against two people acting on one bill at once (409 `revision_conflict`).

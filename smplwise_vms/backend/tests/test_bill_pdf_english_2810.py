@@ -281,7 +281,7 @@ def test_the_office_gets_the_bill_and_its_translation(w, monkeypatch):
 def test_the_translation_is_never_the_stored_file_and_never_becomes_it(w):
     bill = w.bill(DANA, OCT)
     path, row = f"/energy/bills/{bill['id']}", "SELECT * FROM energy_bills WHERE id = ?"
-    fresh, events = w.g.rows(row, bill["id"]), "SELECT event FROM energy_bill_events WHERE bill_id = ? ORDER BY rowid"
+    fresh, events = w.g.rows(row, bill["id"]), "SELECT action FROM energy_bill_events WHERE bill_id = ? ORDER BY rowid"
     before = w.g.rows(events, bill["id"])
     fetch(w, path, lang="en")
     assert w.g.rows(row, bill["id"]) == fresh and w.g.rows(events, bill["id"]) == before and not list(w.g.settings.data_dir.rglob("*.pdf"))
