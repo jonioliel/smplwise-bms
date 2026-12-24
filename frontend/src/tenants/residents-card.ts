@@ -77,6 +77,9 @@ export class TenantsResidentCard extends LitElement {
     .rcard { display: flex; flex-direction: column; gap: var(--sw-s-1); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; flex: 1; min-block-size: 0; overflow: hidden; }
     .rcard.close { gap: 0; padding-block: var(--sw-s-2); }
     .rcard.close h3 { margin: 0; }
+    .rcard.close .kv:not(:has(button)) { min-block-size: calc(var(--sw-ctl-h-lg) * 2 / 3); }
+    .rcard.close [data-watch-row] { grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr); }
+    .rcard.close [data-watch-row] > span:empty { display: none; }
     h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
     h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
@@ -102,6 +105,10 @@ export class TenantsResidentCard extends LitElement {
     .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
     .units .tag button { all: unset; cursor: pointer; display: inline-flex; border-radius: var(--sw-r-pill); color: var(--sw-text-2); }
     .units .tag button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); }
+    @media (max-width: 45em) {
+      .rcard.close .dev { padding-block: 0; }
+      .rcard.close [data-watch-row] { grid-template-columns: auto minmax(0, 1fr); }
+    }
   `];
 
   disconnectedCallback(): void {
