@@ -15,6 +15,7 @@ from test_energy_store import TZ, add_meter, env, feed, local, provider, ts  # n
 
 from smplwise.services import account_span, bill_pdf_html, energy_sampler
 from smplwise.services import energy_billing as eb
+from smplwise.services import energy_meters as meters
 from smplwise.services import energy_periods as per
 from smplwise.services.bill_pdf_model import BillSnapshot
 from smplwise.services.energy_consumption import between, meter_window
@@ -206,6 +207,15 @@ def test_the_final_reading_that_nobody_typed_is_the_last_one_of_the_old_meter(en
     assert "allocated_by_time" not in {n["code"] for n in old["notes"]}, "nothing was measured from the last number of the old meter to the replacement"
 
 
+def replaced_without_a_start(w: World, at: dt.datetime) -> None:
+    """A replacement as 2.79 wrote it, without the first number of the new meter. Since METER-REPLACE-START-2800 the server asks for that number; the
+    replacements that were written without it are still there, and a bill is still made of them."""
+    with w.db.connection() as conn:
+        epoch, _reason = meters.replace(conn, w.mid, meters.require(conn, w.mid)["revision"], at=at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), final_wh=None,
+                                        start_wh=None, new_ref=None, note=None, actor=None)
+        meters.set_before(conn, epoch, *w.store.start_epoch(w.mid, at=ts(at), epoch_id=epoch, tz=TZ)["before"])
+
+
 @pytest.mark.parametrize("last, kind", [(local(2026, 9, 15, 13, 45), "reading"), (local(2026, 9, 15, 11), "interpolated")])
 @pytest.mark.parametrize("began", [90_000_000, 0])
 @pytest.mark.parametrize("typed", [True, False])
@@ -213,10 +223,13 @@ def test_a_meter_that_is_replaced_soon_after_the_customer_leaves(env, began, typ
     """He left at 14:00, and the meter was replaced at 14:05 without its final reading. Both bills say the last number that was read on the old meter:
     no line is drawn to the first number of the new one, whether or not that was typed."""
     w = World(env, until=last)
-    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
-        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
-        **({"new_start_reading_kwh": began / 1000} if typed else {})})
-    assert r.status_code == 200, r.text
+    if typed:
+        r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
+            "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
+            "new_start_reading_kwh": began / 1000})
+        assert r.status_code == 200, r.text
+    else:
+        replaced_without_a_start(w, local(2026, 9, 15, 14, 5))
     feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), began + 400 + 1_000 * h) for h in range(400)])
     whole = w.month(w.old, SEP1, SEP30)["kwh"]
     w.hand_over(local(2026, 9, 15, 14))
@@ -232,9 +245,7 @@ def test_a_meter_that_is_replaced_soon_after_the_customer_leaves(env, began, typ
 def test_a_meter_without_a_first_reading_that_is_replaced_at_the_same_minute(env):  # noqa: F811
     """Neither the final reading of the old meter nor the first one of the new meter was typed: each bill has the number that was read on its own meter."""
     w = World(env, until=local(2026, 9, 15, 14))
-    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
-        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True})
-    assert r.status_code == 200, r.text
+    replaced_without_a_start(w, local(2026, 9, 15, 14, 5))
     feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), 90_000_400 + 1_000 * h) for h in range(400)])
     w.hand_over(local(2026, 9, 15, 14, 5))
     old, new = w.bill(w.old, SEP1, DAY), w.bill(w.new, DAY, SEP30)
