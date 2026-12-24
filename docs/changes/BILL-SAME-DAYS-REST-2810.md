@@ -52,6 +52,12 @@ what it found in the history of the draft (`reading_waits`) when it is something
 
 `waits_for` of a bill has one more value, `auto_failed`.
 
+Left as it was, on purpose:
+
+- A held automatic bill whose reason is gone is not issued by the next pass (BILL-JUMP-HOLD-2800: a held bill is never issued later by itself).
+- A draft that can never be stored is tried again every five minutes, with a line in the log of the add-on only: no audit row and no notice. A row for it
+  needs a run row, and then a crash in the middle would no longer be made up by the next pass, which existing tests hold.
+
 ## 5. Tests
 
 `tests/test_bill_same_days_rest_2810.py`, written first and red on the base. `tests/fixtures/bill_ledger_b_sql_golden.json` has one more read in every
