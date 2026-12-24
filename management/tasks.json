@@ -49905,7 +49905,7 @@
   },
   {
     "id": "BILL-SAME-DAYS-WARN-2800",
-    "title": "Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye",
+    "title": "Before a bill is issued: days that were billed already on the same meter, and readings that were not ordinary",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -49916,7 +49916,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "When the parts of a meter that the accounts take on a day add up to more than the whole, the person who issues is told which bill and which days, and decides; A meter that is shared by parts up to the whole is not asked about; The automatic run leaves such a bill as a draft with the reason and sends a notice, in electricity and in water; An issued bill does not change"
+      "A meter that is divided between accounts up to a whole is not said; over a whole the other bills and the days are named; A jump, counted or not, a restart and a reading that is still held are said with the day and the amount; Days whose readings were deleted are said and stop nothing; The automatic generation leaves such a bill as a draft, and the notice and the list say why; Issuing anyway is kept with who and when; Two people who issue together: the second one is told"
     ],
     "requirement_ids": [
       "R-BILL-SAME-DAYS-WARN-2800-1"
@@ -49924,7 +49924,7 @@
     "test_ids": [
       "AT-BILL-SAME-DAYS-WARN-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -49934,11 +49934,15 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "smplwise_vms/backend/smplwise/services/bill_ledger.py",
+      "smplwise_vms/backend/smplwise/services/before_issue.py",
+      "smplwise_vms/backend/smplwise/services/bill_same_days.py",
+      "smplwise_vms/backend/smplwise/services/bill_readings.py",
+      "frontend/src/electricity/before-issue.ts",
       "docs/changes/BILL-SAME-DAYS-WARN-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/BILL-SAME-DAYS-WARN-2800. Nothing of it is in 2.79"
+      "docs/changes/BILL-SAME-DAYS-WARN-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 77c1c878a (branch head 5febe2223)"
     ],
     "owner": null,
     "commit": null,
@@ -50592,7 +50596,7 @@
   },
   {
     "id": "MAIL-BY-PERSON-2800",
-    "title": "A mail address receives only the notifications that are open to its person",
+    "title": "A mail address of an Arx user gets only the notifications that are open to that user",
     "epic": "ACCESS",
     "phase": "V2",
     "dependencies": [
@@ -50603,7 +50607,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "An address that belongs to a person receives only what is open to that person, as on the telephone, in the browser and on WhatsApp; The settings choose between by person and all the notifications of the installation, and say beside each address which one it is; An address that belongs to nobody is said on the screen, with what it receives; The update says what changes for the addresses that exist"
+      "An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again; An address that belongs to nobody is mailed as before; The settings say what each address gets, and a switch turns the rule off; After the upgrade the administrators are told once which addresses get less, and only where something changes; A critical notification that no address may get is in the delivery log and an orange line in system health"
     ],
     "requirement_ids": [
       "R-MAIL-BY-PERSON-2800-1"
@@ -50611,7 +50615,7 @@
     "test_ids": [
       "AT-MAIL-BY-PERSON-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50621,10 +50625,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/notify_mail_people.py",
+      "smplwise_vms/backend/smplwise/services/notify_email.py",
+      "frontend/src/screens/system-notifications.ts",
       "docs/changes/MAIL-BY-PERSON-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 29). Nothing of it is in 2.79"
+      "docs/changes/MAIL-BY-PERSON-2800.md",
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
     ],
     "owner": null,
     "commit": null,
@@ -51003,7 +51011,7 @@
   },
   {
     "id": "METER-REPLACE-START-2800",
-    "title": "A meter is replaced only with a start reading that a person read",
+    "title": "A meter is replaced only with the start reading of the new one",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -51016,7 +51024,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "The server asks for the start reading in both replacements, electricity and water, and in their previews; On the screen the field is empty, and beside it stands what the meter shows now, when that is no longer the old meter; A start reading that is far from what the meter shows is said for every meter, electricity and water; The case of a replaced meter in the check against invented meters has no failure left"
+      "A replacement without a start reading is refused, in electricity and in water; A start reading far from what the new meter shows needs an explicit confirmation; The number of the old meter is never offered as the start reading of the new one"
     ],
     "requirement_ids": [
       "R-METER-REPLACE-START-2800-1"
@@ -51024,7 +51032,7 @@
     "test_ids": [
       "AT-METER-REPLACE-START-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -51035,12 +51043,15 @@
     },
     "deliverables": [
       "smplwise_vms/backend/smplwise/services/energy_calibration.py",
+      "smplwise_vms/backend/smplwise/routers/energy_meters.py",
+      "smplwise_vms/backend/smplwise/routers/water.py",
       "frontend/src/electricity/meter-card.ts",
       "frontend/src/water/meter-card.ts",
       "docs/changes/METER-REPLACE-START-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/METER-REPLACE-START-2800.md",
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
     ],
     "owner": null,
     "commit": null,
@@ -51089,7 +51100,7 @@
   },
   {
     "id": "BILL-JUMP-HOLD-2800",
-    "title": "A bill that holds a jump of a meter that was counted stays a draft until a person approves it",
+    "title": "A bill with an unusual jump of a meter waits for an approval with a reason",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -51101,7 +51112,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "An automatic bill with a jump that was counted is not issued by itself: it stays a draft and says why; A person sees the day and the quantity of the jump and approves the bill, or does not; A bill without a jump is issued as before; The same in electricity and in water"
+      "A jump beyond the ordinary pace of its meter that changes the bill by more than 1 % leaves the bill a draft, and it is issued only by whoever manages the bills, with a reason that stays in its history; A healthy meter whose limit is too low does not stop its bills; above 50 times the limit it is asked about once; The automatic generation issues the other bills, and a turnover is saved and says that the final bill waits; Electricity and water alike"
     ],
     "requirement_ids": [
       "R-BILL-JUMP-HOLD-2800-1"
@@ -51109,7 +51120,7 @@
     "test_ids": [
       "AT-BILL-JUMP-HOLD-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -51119,11 +51130,15 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "smplwise_vms/backend/smplwise/services/bill_ledger.py",
+      "smplwise_vms/backend/smplwise/services/meter_pace.py",
+      "smplwise_vms/backend/smplwise/services/bill_readings.py",
+      "smplwise_vms/backend/smplwise/services/before_issue.py",
+      "frontend/src/electricity/before-issue.ts",
       "docs/changes/BILL-JUMP-HOLD-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/BILL-JUMP-HOLD-2800.md",
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
     ],
     "owner": null,
     "commit": null,
@@ -51171,7 +51186,7 @@
   },
   {
     "id": "BILL-JUMP-REMOVE-2800",
-    "title": "A false jump of a meter is taken off a draft bill, with a reason",
+    "title": "A false jump of a meter is taken off a draft bill, with an amount and a reason",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -51182,7 +51197,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "Who may write bills takes a jump off a draft and writes why; The bill says what was taken off, who did it and the reason; An issued bill does not change; The same in electricity and in water"
+      "Whoever issues bills takes a false jump off a draft or puts it back, with a reason, never more than the jump and never below zero; The paper has the amount and the time, the log of the bill has the name and the reason too, and the readings stay; A jump over the end of a period leaves both bills, each its own part, and the next bill says which bill it waits for; Electricity and water alike"
     ],
     "requirement_ids": [
       "R-BILL-JUMP-REMOVE-2800-1"
@@ -51190,7 +51205,7 @@
     "test_ids": [
       "AT-BILL-JUMP-REMOVE-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -51200,10 +51215,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_removed.py",
+      "smplwise_vms/backend/smplwise/services/energy_consumption.py",
+      "frontend/src/electricity/bill-jump.ts",
       "docs/changes/BILL-JUMP-REMOVE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/BILL-JUMP-REMOVE-2800.md",
+      "2026-12-24: Boarded the 2.80 train at afcd711ef (branch head d69befb3e)"
     ],
     "owner": null,
     "commit": null,
@@ -51842,6 +51861,49 @@
     ],
     "evidence": [
       "2026-12-24: Boarded the 2.80 train at 826191ae1 (branch head 81a528f92)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-JUMP-MIDNIGHT-2810",
+    "title": "A correction of a bill says that the next bill has the other part of the same jump",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-JUMP-REMOVE-2800"
+    ],
+    "chapters": [],
+    "screens": [
+      "#/infra/electricity/bills",
+      "#/infra/water/bills"
+    ],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a jump goes over the midnight between two issued bills, whoever corrects the first one and changes there what is taken off is told that the second one needs a correction too, with its number, in electricity and in water; No bill is changed by itself"
+    ],
+    "requirement_ids": [
+      "R-BILL-JUMP-MIDNIGHT-2810-1"
+    ],
+    "test_ids": [
+      "AT-BILL-JUMP-MIDNIGHT-2810-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILL-JUMP-MIDNIGHT-2810.md"
+    ],
+    "evidence": [
+      "2026-12-24: Registered as BACKLOG for 2.81, by the release lead, from the review of BILL-JUMP-REMOVE-2800"
     ],
     "owner": null,
     "commit": null,

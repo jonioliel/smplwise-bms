@@ -38,7 +38,15 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
 | 23 | RESIDENT-BILLS-PHONE-OK-UI-2800 | `81a528f92` | `826191ae1` |
 | 24 | DOOR-NAMES-AND-STALE-2800 | `b4bf21db4` | `610648990` |
+| 25 | BILL-SAME-DAYS-WARN-2800 | `5febe2223` | `77c1c878a` |
+| 26 | BILL-JUMP-HOLD-2800 | `d69befb3e` | `afcd711ef` |
+| 27 | BILL-JUMP-REMOVE-2800 | `d69befb3e` | `afcd711ef` |
+| 28 | METER-REPLACE-START-2800 | `d69befb3e` | `afcd711ef` |
+| 29 | MAIL-BY-PERSON-2800 | `d69befb3e` | `afcd711ef` |
 <!-- end of the rows in the train -->
+
+Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Tests only, without a row: `UNIT-WINDOW-LEAK-2800` (`ba046cf9b`, merge `f311fef91`): a unit spec leaves
+the globals of its worker as it found them, and fails when it does not. `test_bill_hours_2800` writes a replacement without a start reading as 2.79 did, because the server asks for that reading now (`340cb8ecb`).
 
 Checks on the merged tree, on the test server:
 
