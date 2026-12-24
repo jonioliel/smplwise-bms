@@ -245,7 +245,7 @@ export class ElecMeterPage extends ElecMeterCard {
   private banner(m: ControlMeter): TemplateResult | typeof nothing {
     const a = this.alerts[0];
     if (!a) return isLate(m) || isOld(m) ? html`<div class="note late" role="status"><sw-icon name="clock" size="16"></sw-icon><span>${whyNot(read(m, 'power'), 'power')}</span></div>` : nothing;
-    const text = a.kind === 'silent' ? whyNot(read(m, 'power'), 'power') : [alertText(a), alertWhy(a)].filter(Boolean).join(', ');
+    const text = a.kind === 'silent' && !a.otherUnit ? whyNot(read(m, 'power'), 'power') : [alertText(a), alertWhy(a)].filter(Boolean).join(', ');
     return html`<div class="note ${a.kind}" role="status"><sw-icon name=${a.kind === 'never' ? 'info' : 'warning'} size="16"></sw-icon><span>${text}</span></div>`;
   }
 

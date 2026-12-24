@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -26,6 +26,13 @@
 - **R-METER-UNIT-FLIP-2810-1 / AT-METER-UNIT-FLIP-2810-1:** One reading in another unit (MWh and not kWh) does not stop the counting of the meter, or the stop is said in an alert; No consumption is lost; An issued bill does not change
 
 ## Deliverables
+- smplwise_vms/backend/smplwise/services/meter_unit.py
+- smplwise_vms/backend/smplwise/services/energy_sampler.py
+- smplwise_vms/backend/smplwise/services/energy_store.py
+- smplwise_vms/backend/smplwise/services/water_sampler.py
+- smplwise_vms/backend/smplwise/services/meter_alerts.py
+- smplwise_vms/backend/smplwise/services/meter_measurements.py
+- frontend/src/meter-control/meter-page.ts
 - docs/changes/METER-UNIT-FLIP-2810.md
 
 ## Guardrails

@@ -57,6 +57,7 @@ export const en = {
   ph_gap: 'Difference',
   ph_never: 'Not counted',
   at_silent: 'Not reporting',
+  at_unit: 'Readings in {u}, not counted',
   at_voltage: 'Voltage {slot}: {v} V',
   at_spread: 'Current differs between phases: {v}%',
   at_pf: 'Power factor {v}',

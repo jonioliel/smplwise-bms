@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import sqlite3
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -24,7 +25,7 @@ from .. import sysnote
 from ..db import Database, new_id
 from ..errors import ApiError
 from ..test_reset import register_reset
-from . import notify
+from . import meter_measurements, notify
 from .meter_tree import Tree
 from .timeutil import parse_utc
 
@@ -280,10 +281,11 @@ def changes(where: str, open_rows: Iterable[sqlite3.Row], rows: Sequence[sqlite3
 
 # ---------------------------------------------------------------- the messages
 
-def _detail(b: Begin, now: float) -> Any:
+def _detail(b: Begin, now: float, other_unit: str | None = None) -> Any:
     v = b.verdict
     if b.kind == "silent":
-        return sysnote.note("meters.silent", minutes=max(0, round((now - b.since) / 60)))
+        minutes = max(0, round((now - b.since) / 60))
+        return sysnote.note("meters.silent_unit", unit=other_unit, minutes=minutes) if other_unit else sysnote.note("meters.silent", minutes=minutes)
     if b.kind == "voltage":
         name = "meters.voltage_phase" if v.slot else "meters.voltage"
         return sysnote.note(name, value=f"{v.value:.1f}", limit=f"{v.limit:.1f}", **({"slot": v.slot} if v.slot else {}))
@@ -297,10 +299,10 @@ def _detail(b: Begin, now: float) -> Any:
     return sysnote.note(name, value=f"{abs(v.value or 0):.0f}", limit=f"{v.limit:.0f}", **({"n": v.missing} if v.missing else {}))
 
 
-def _message(kind: str, group: Sequence[tuple[str, Begin]], names: Mapping[str, str], now: float) -> notify.Signal:
+def _message(kind: str, group: Sequence[tuple[str, Begin]], names: Mapping[str, str], now: float, units: Mapping[str, str]) -> notify.Signal:
     """`group`: (alert id, what began). One meter, or the meters that began together."""
     first_id, first = group[0]
-    params: dict[str, Any] = {"name": names[first.meter_id], "detail": _detail(first, now)}
+    params: dict[str, Any] = {"name": names[first.meter_id], "detail": _detail(first, now, units.get(first.meter_id))}
     if len(group) > 1:
         shown = ", ".join(names[b.meter_id] for _i, b in group[:NAMES_SHOWN])
         more = len(group) - NAMES_SHOWN
@@ -344,10 +346,11 @@ def write(db: Database, begins: Sequence[Begin], ends: Sequence[End], names: Map
                                (aid, b.kind, v.slot, v.value, v.limit, v.missing, _iso(b.since), b.meter_id))
             if cur.rowcount == 1:
                 made.setdefault(b.kind, []).append((aid, b))
+        units = meter_measurements.other_units(conn, now) if "silent" in made else {}
         for kind, all_of in made.items():
             groups = [all_of] if len(all_of) > TOGETHER else [[one] for one in all_of]
             for group in groups:
-                res = _emit(conn, _message(kind, group, names, now))
+                res = _emit(conn, _message(kind, group, names, now, units))
                 if res is not None and res.id and res.action != "resolved":
                     conn.executemany("UPDATE energy_meter_alerts SET notification_id = ? WHERE id = ?", [(res.id, aid) for aid, _b in group])
 
@@ -363,9 +366,16 @@ def prune(db: Database, before: float) -> int:
 
 # ---------------------------------------------------------------- the API
 
-def out(r: sqlite3.Row) -> dict[str, Any]:
+def _units(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> dict[str, str]:
+    """{alert: the unit} for the meters among these that are silent because their readings come in another unit (METER-UNIT-FLIP-2810)."""
+    silent = [r for r in rows if r["kind"] == "silent" and r["ended_at"] is None]
+    units = meter_measurements.other_units(conn, time.time()) if silent else {}
+    return {r["id"]: units[r["meter_id"]] for r in silent if r["meter_id"] in units}
+
+
+def out(r: sqlite3.Row, other_unit: str | None = None) -> dict[str, Any]:
     return {"id": r["id"], "meter_id": r["meter_id"], "meter_name": r["display_name"], "kind": r["kind"], "slot": r["slot"], "value": r["value_num"], "limit": r["limit_num"],
-            "missing": r["missing"], "started_at": r["started_at"], "ended_at": r["ended_at"], "end_reason": r["end_reason"]}
+            "missing": r["missing"], "started_at": r["started_at"], "ended_at": r["ended_at"], "end_reason": r["end_reason"], "other_unit": other_unit}
 
 
 _LIST = "SELECT a.*, m.display_name FROM energy_meter_alerts a JOIN energy_meters m ON m.id = a.meter_id WHERE m.status <> 'retired'"
@@ -374,7 +384,8 @@ _LIST = "SELECT a.*, m.display_name FROM energy_meter_alerts a JOIN energy_meter
 def open_alerts(conn: sqlite3.Connection, only: set[str] | None = None) -> list[dict[str, Any]]:
     """The alerts that stand, the newest first; `only`: of these meters."""
     rows = conn.execute(f"{_LIST} AND a.ended_at IS NULL ORDER BY a.started_at DESC, a.id DESC").fetchall()
-    return [out(r) for r in rows if only is None or r["meter_id"] in only]
+    units = _units(conn, rows)
+    return [out(r, units.get(r["id"])) for r in rows if only is None or r["meter_id"] in only]
 
 
 def counts(alerts: Iterable[Mapping[str, Any]]) -> dict[str, int]:
@@ -398,12 +409,14 @@ def page(conn: sqlite3.Connection, *, state: str, kind: str | None, only: set[st
             raise ApiError(422, "validation", "הבקשה אינה תקינה: before", details={"fields": ["before"], "message_en": "The request is not valid: before"})
         sql += " AND (a.started_at, a.id) < (?, ?)"
         args += [at, last]
-    items: list[dict[str, Any]] = []
+    found: list[sqlite3.Row] = []
     for r in conn.execute(f"{sql} ORDER BY a.started_at DESC, a.id DESC", args):
         if only is None or r["meter_id"] in only:
-            items.append(out(r))
-            if len(items) > limit:
+            found.append(r)
+            if len(found) > limit:
                 break
+    units = _units(conn, found)
+    items = [out(r, units.get(r["id"])) for r in found]
     more = len(items) > limit
     items = items[:limit]
     return {"items": items, "counts": counts(open_alerts(conn, only)), "next_before": f"{items[-1]['started_at']}|{items[-1]['id']}" if more else None}

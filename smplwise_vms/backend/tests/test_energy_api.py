@@ -1,6 +1,6 @@
 """CR-023 P1: the electricity meters API - the kWh/kW validation matrix (picker and server), the registry (create,
 duplicate, rename, pause, retire, in use, replace), RBAC with the three permissions (403 + audit BEFORE the body is read),
-the sampler fed from the state mirror (fake states only), unit change pauses the meter, series / readings / consumption,
+the sampler fed from the state mirror (fake states only), another unit does not stop the meter, series / readings / consumption,
 settings with per-key permissions and the storage estimate, and backup / restore of the energy part. No infrastructure
 or device is contacted."""
 from __future__ import annotations
@@ -337,16 +337,17 @@ def test_sampler_series_consumption_and_status(app, monkeypatch):
     assert c.get(f"{API}/meters/{m['id']}/series", params={"from": iso(t - dt.timedelta(days=60)), "to": iso(t), "step": "15m"}).status_code == 422
 
 
-def test_unit_change_pauses_the_meter(app):
+def test_a_unit_that_measures_no_energy_does_not_stop_the_meter(app):
+    """METER-UNIT-FLIP-2810 (until 2.80 the meter was paused). The rest is in test_meter_unit_flip_2810.py."""
     c, settings = app
     m = create(c, "sensor.main_energy").json()
     _tick(settings, local(2026, 10, 4, 10))
     set_state(settings, "sensor.main_energy", "3100", {"unit_of_measurement": "W"})
     res = _tick(settings, local(2026, 10, 4, 10, 1))
-    assert res["paused"] == [m["id"]]
+    assert (res["samples"], res["stored"]) == (1, 0)
     got = c.get(f"{API}/meters/{m['id']}").json()
-    assert got["status"] == "paused" and got["status_reason"] == "unit_changed"
-    assert audit_rows(settings, "energy.meter.pause")
+    assert got["status"] == "active" and got["status_reason"] is None
+    got = c.patch(f"{API}/meters/{m['id']}", json={"revision": got["revision"], "status": "paused"}).json()
     r = c.patch(f"{API}/meters/{m['id']}", json={"revision": got["revision"], "status": "active"})
     assert r.status_code == 422 and r.json()["details"]["code"] == "unit_changed"
 

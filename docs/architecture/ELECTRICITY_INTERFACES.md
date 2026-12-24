@@ -409,7 +409,11 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
   (METERS-EASY-CONNECT-2780).
 - Readings are stored at most once a minute per meter, when the value changes, and as a 15-minute heartbeat when it does
   not (so boundary readings are never more than 15 minutes apart while the meter reports).
-- A unit change of the entity (e.g. to W) pauses the meter (`status_reason = 'unit_changed'`), nothing converted.
+- A reading in another unit never stops a meter (`services/meter_unit.py`, METER-UNIT-FLIP-2810). Another unit of energy that is written beside the
+  number is converted, and the number is used when it goes on from the last accepted reading, less one step of its last digit; otherwise, and for a
+  unit that measures no energy (W), the reading is refused and the next one that can be used closes the gap. While readings are refused the meter
+  is not reporting after its usual time, and the alert names the unit (`other_unit`). `status_reason = 'unit_changed'` was written up to 2.80;
+  such a meter goes on with the first look of the sampler.
 
 ## 5. Settings keys (`services/energy_settings.py`)
 

@@ -111,7 +111,7 @@ export function alertText(a: MeterAlert): string {
     case 'pf': return mt('at_pf', { v: (a.value ?? 0).toFixed(2) });
     case 'gap': return mt('at_gap', { v: fixed(a.value ?? 0, 1) });
     case 'never': return mt('at_never');
-    default: return mt('at_silent');
+    default: return a.otherUnit ? mt('at_unit', { u: a.otherUnit }) : mt('at_silent');
   }
 }
 

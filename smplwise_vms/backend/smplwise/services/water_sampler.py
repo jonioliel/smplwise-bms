@@ -6,7 +6,7 @@ samples. Turning the module on starts sampling at the next minute; nothing is ev
 
 One poll a minute for all active water meters from the state mirror the infrastructure session keeps current (read-only: no
 service call, nothing written to the infrastructure). Readings go to water.db in one transaction under its own gate; the main
-database is only read, except the rare pause of a meter whose unit changed."""
+database is only read. A reading in another unit never stops a meter (services/meter_unit.py)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -16,12 +16,14 @@ import os
 import sqlite3
 import threading
 import time
+from decimal import Decimal
 from typing import Any
 
 from ..audit import audit
 from ..config import Settings
 from ..db import Database
 from . import energy_store as st
+from . import meter_unit
 from . import water_meters as wm
 from . import water_settings as ws
 from .timeutil import iso_from_epoch
@@ -48,9 +50,10 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             return {"skipped": "disconnected", "samples": 0}
         try:
             rows = conn.execute(
-                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.max_flow_lph, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
+                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.max_flow_lph, m.status, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
                           (SELECT id FROM water_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id
-                   FROM water_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
+                   FROM water_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref
+                   WHERE m.status = 'active' OR (m.status = 'paused' AND m.status_reason = 'unit_changed')"""
             ).fetchall()
         except sqlite3.OperationalError:  # before the migration
             return {"skipped": "no_schema", "samples": 0}
@@ -60,30 +63,30 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     if not rows:
         return {"samples": 0}
     samples: list[st.Sample] = []
-    unit_changed: list[str] = []
+    if stopped := [r["id"] for r in rows if r["status"] != "active"]:
+        with db.connection(label="water.sampler.resume") as conn:
+            for mid in stopped:
+                wm.resume_after_unit_change(conn, mid)
+                audit(conn, actor=None, action="infra.water.meter.resume", decision="allowed", resource_type="water_meter", resource_id=mid, reason="unit_changed")
     for r in rows:
         value = None
+        other = None
         last_reset = None
         if r["e_unit"] is not None and r["removed_at"] is None:
-            if wm.UNITS.get((r["e_unit"] or "").strip().lower(), (None,))[0] != r["unit"]:
-                unit_changed.append(r["id"])
-                continue
-            value = wm.to_ml(r["state"], int(r["unit_factor"]))
+            unit = wm.UNITS.get(r["e_unit"].strip().lower())
+            if unit is not None and unit[0] == r["unit"]:
+                value = wm.to_ml(r["state"], int(r["unit_factor"]))
+            elif unit is not None:
+                other = meter_unit.reading(r["state"], Decimal(unit[1]) / 1000, Decimal(r["unit_factor"]) / 1000)
             try:
                 attrs = json.loads(r["attributes_json"] or "{}")
             except ValueError:
                 attrs = {}
             if isinstance(attrs, dict) and str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
-        samples.append(st.Sample(r["id"], ts, value, float(r["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH), last_reset, r["epoch_id"]))
+        samples.append(st.Sample(r["id"], ts, value, float(r["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH), last_reset, r["epoch_id"], other))
     result = wm.store_for(settings).apply(samples, tz)
-    if unit_changed:
-        with db.connection(label="water.sampler.unit_changed") as conn:
-            for mid in unit_changed:
-                wm.pause_for_unit_change(conn, mid)
-                audit(conn, actor=None, action="infra.water.meter.pause", decision="allowed", resource_type="water_meter", resource_id=mid, reason="unit_changed")
-        log.warning("paused %d water meter(s) whose unit changed", len(unit_changed))
-    return {"samples": len(samples), "stored": sum(1 for v in result.values() if v.get("stored")), "paused": unit_changed}
+    return {"samples": len(samples), "stored": sum(1 for v in result.values() if v.get("stored")), "resumed": stopped}
 
 
 class Sampler:

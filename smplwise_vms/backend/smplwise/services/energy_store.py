@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import dataclasses
 import datetime as dt
 import logging
 import math
@@ -27,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
+from . import meter_unit
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -135,6 +137,7 @@ class Sample:
     max_kw: float = 100.0
     last_reset: str | None = None
     epoch_id: str | None = None
+    other_unit: meter_unit.Reading | None = None  # METER-UNIT-FLIP-2810: the reading came in another unit than the meter's; `value_wh` is None then
 
 
 @dataclass(frozen=True)
@@ -269,6 +272,8 @@ class EnergyStore:
             conn.execute("INSERT INTO cursor(meter_id, epoch_id) VALUES (?, ?)", (mid, s.epoch_id))
             cur = self._cursor(conn, mid)
         result: dict[str, Any] = {"flags": 0, "events": [], "stored": False}
+        if s.other_unit is not None:
+            s = dataclasses.replace(s, value_wh=meter_unit.settled(cur, s.ts, s.other_unit, s.max_kw, self.profile))
         if s.value_wh is None:
             conn.execute("UPDATE cursor SET unavailable = 1 WHERE meter_id = ?", (mid,))
             return result

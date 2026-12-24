@@ -374,7 +374,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         status = fields["status"]
         if status == "active":
             m = _mirror(conn, row["source_ref"])
-            if m is not None and UNITS.get((m["unit"] or "").strip().lower(), (None,))[0] != row["unit"]:
+            if m is not None and (m["unit"] or "").strip().lower() not in UNITS:  # another unit of volume is converted (METER-UNIT-FLIP-2810)
                 raise ApiError(422, "meter_unit_rejected", "יחידת המדידה של המונה השתנתה. אי אפשר להפעיל אותו מחדש; החליפו מונה.",
                                details={"code": "unit_changed", "message_en": "The meter's unit changed; replace the meter."})
         sets.append("status = ?"); args.append(status)
@@ -431,8 +431,9 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     return eid, reason
 
 
-def pause_for_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
-    conn.execute("UPDATE water_meters SET status = 'paused', status_reason = 'unit_changed', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'",
+def resume_after_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
+    """METER-UNIT-FLIP-2810: as energy_meters.resume_after_unit_change."""
+    conn.execute("UPDATE water_meters SET status = 'active', status_reason = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'paused' AND status_reason = 'unit_changed'",
                  (now_iso(), meter_id))
 
 

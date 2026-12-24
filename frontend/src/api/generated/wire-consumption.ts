@@ -1528,7 +1528,8 @@ export interface MeasurementList {
 
 /**
  * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf); null for silent. `limit` = what it was held against when it
- * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
+ * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands. `other_unit`
+ * (silent, standing) = the readings come in this unit and cannot be counted.
  */
 export interface MeterAlert {
   id: string;
@@ -1542,6 +1543,7 @@ export interface MeterAlert {
   started_at: string;
   ended_at: string | null;
   end_reason: "back_to_normal" | "not_measured" | "paused" | "removed" | "silent" | null;
+  other_unit?: string | null;
 }
 
 /** The alerts, the newest first. `next_before` = the `before` of the next page, null on the last one. `counts`: the standing alerts. */

@@ -34975,7 +34975,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-UNIT-FLIP-2810.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_unit_rules_2810.py smplwise_vms/backend/tests/test_meter_unit_flip_2810.py smplwise_vms/backend/tests/test_energy_api.py smplwise_vms/backend/tests/test_water_meters_s1.py smplwise_vms/backend/tests/test_meter_alerts_server_2780.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
