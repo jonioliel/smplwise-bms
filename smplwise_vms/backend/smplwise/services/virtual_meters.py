@@ -93,6 +93,7 @@ class Site:
         self._rights = Evaluator(conn, principal)
         self._seen: dict[tuple[str, str], bool] = {}
         self._offers: list[Offer] | None = None
+        self._above: tuple[meter_tree.Tree, dict[str, tuple[str, ...]]] | None = None
 
     def _may(self, kind: str, target: str) -> bool:
         """Whether the electricity of a floor or a building is not closed to this person."""
@@ -146,14 +147,27 @@ class Site:
         return self._offers
 
     def new_meters(self, v: Virtual) -> list[dict[str, Any]]:
-        """`VirtualNewMeter` of the meters that fit what it was made from, are not in it, and were not left out on purpose. A shared meter of a floor fits when
-        the sum holds one of them already."""
+        """`VirtualNewMeter` of the meters that fit what it was made from, are not in it, are not counted in it through another meter, and were not left out
+        on purpose. A shared meter of a floor fits when the sum holds one of them already."""
         offer = next((o for o in self.offers() if o.key == v.source), None) if v.source else None
         if offer is None:
             return []
         shared = offer.shared if any(m in v.factors for m in offer.shared) else ()
         return [{"meter_id": m, "name": self.meters[m]["display_name"], "side": way} for way, ids in (("add", (*offer.add, *shared)), ("subtract", offer.subtract))
-                for m in ids if m not in v.factors and m not in v.known]
+                for m in ids if m not in v.factors and m not in v.known and not self._counted(v.factors, m, way)]
+
+    def _counted(self, factors: Factors, meter_id: str, way: str) -> bool:
+        """Whether the sum holds what this meter measures already: with it on that side, it or a meter it feeds would be counted twice."""
+        full = {**factors, meter_id: Decimal(1 if way == "add" else -1)}
+        return _twice(self, full, meter_id) is not None or any((up := _twice(self, full, m)) is not None and up[0] == meter_id for m in factors)
+
+    def above(self) -> tuple[meter_tree.Tree, dict[str, tuple[str, ...]]]:
+        """(the diagram, the main meters each meter stands behind)."""
+        if self._above is None:
+            rows = self.living()
+            tree = meter_tree.load(self.conn, [r["id"] for r in rows])
+            self._above = tree, _behind(parts(rows, tree, meter_tree.buildings_of(self.conn)), tree)
+        return self._above
 
 
 # ---------------------------------------------------------------- the sums a building offers
@@ -243,22 +257,22 @@ def _behind(p: Parts, tree: meter_tree.Tree) -> dict[str, tuple[str, ...]]:
     return out
 
 
+def _twice(site: Site, factors: Factors, meter_id: str) -> tuple[str, bool] | None:
+    """(the meter of the sum that counts this one too, whether the diagram says so): the nearest meter above it inside the sum, when it is on the same side.
+    Where the diagram has none above it in the sum, it is the main meter it stands behind; one of several main meters only when all of them are in the sum
+    on that side."""
+    (tree, behind), added = site.above(), factors[meter_id] > 0
+    above = next((a for a in tree.over(meter_id) if a in factors), None)
+    if above is not None:
+        return (above, True) if (factors[above] > 0) == added else None
+    mains = behind.get(meter_id)
+    return (mains[0], False) if mains and all(a in factors and (factors[a] > 0) == added for a in mains) else None
+
+
 def overlaps(site: Site, factors: Factors) -> list[dict[str, Any]]:
-    """`VirtualOverlap`: the meters whose nearest meter above them inside the sum is on the same side. Where the diagram has none above it in the sum, it is
-    the main meter it stands behind; one of several main meters only when all of them are in the sum on that side."""
-    rows = site.living()
-    tree = meter_tree.load(site.conn, [r["id"] for r in rows])
-    behind = _behind(parts(rows, tree, meter_tree.buildings_of(site.conn)), tree)
-    out = []
-    for m, f in factors.items():
-        if m not in site.meters:
-            continue
-        above, sure = next((a for a in tree.over(m) if a in factors), None), True
-        if above is None and (mains := behind.get(m)) and all(a in factors and (factors[a] > 0) == (f > 0) for a in mains):
-            above, sure = mains[0], False
-        if above is not None and (factors[above] > 0) == (f > 0):
-            out.append({"meter_id": m, "name": site.meters[m]["display_name"], "side": side(f), "above_id": above, "above_name": site.meters[above]["display_name"], "sure": sure})
-    return out
+    """`VirtualOverlap` of the meters that are counted twice."""
+    return [{"meter_id": m, "name": site.meters[m]["display_name"], "side": side(f), "above_id": up[0], "above_name": site.meters[up[0]]["display_name"], "sure": up[1]}
+            for m, f in factors.items() if m in site.meters and (up := _twice(site, factors, m)) is not None]
 
 
 # ---------------------------------------------------------------- what may be saved

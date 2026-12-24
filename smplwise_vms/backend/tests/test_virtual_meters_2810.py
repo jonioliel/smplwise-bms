@@ -118,7 +118,9 @@ def test_no_other_answer_of_the_electricity_knows_a_virtual_meter(world):
 def test_the_code_of_the_sums_and_of_the_bills_does_not_know_virtual_meters():
     services = Path(vm.__file__).parent
     readers = {p.name for p in services.rglob("*.py") if re.search(r"virtual_meter", p.read_text(encoding="utf-8"))}
-    assert readers == {"virtual_meters.py", "virtual_meter_sums.py", "energy_backup.py"}
+    assert readers == {"virtual_meters.py", "virtual_meter_sums.py", "energy_backup.py", "energy_meters.py"}
+    names = (services / "energy_meters.py").read_text(encoding="utf-8")
+    assert re.findall(r"^.*virtual_meter.*$", names, re.M) == re.findall(r'^.*"SELECT name FROM energy_virtual_meters".*$', names, re.M), "a meter does not take the name of one, and that is all"
 
 
 # ---------------------------------------------------------------- the numbers
@@ -343,6 +345,28 @@ def test_the_system_asks_about_a_meter_that_came_later_and_takes_no_for_an_answe
     assert one(world, chosen, "dana")["new_meters"] == [], "only who can change it is asked"
 
 
+def test_a_meter_that_is_measured_inside_the_sum_already_is_not_offered(world):
+    ids = built(world)
+    world.tree({1: None, 2: 1, 3: 1, 4: 1})
+    source = {k[0]: {"kind": o["kind"], "ref": o["ref"]} for k, o in offers(world).items()}
+    rest = make(world, "בלי היחידות", (1,), (2, 3, 4), source=source["main_minus_units"])
+    shops = make(world, source=source["unit_type"])
+    world.put(5, "מזגן", total_power="2000", place={"unit_id": ids["one"]})
+    world.tree({5: 2})
+    assert one(world, rest)["new_meters"] == [], "the shop that feeds it is taken out already"
+    assert one(world, shops)["new_meters"] == [], "and is in the sum already"
+    world.put(6, "לוח חנויות", total_power="18000", place={"floor_id": ids["f2"]})
+    world.tree({6: 1, 2: 6, 3: 6})
+    shops = patch(world, one(world, shops), add=ids_of(world, 6, 4))
+    for n in (7, 8):
+        world.put(n, f"חנות {n}", total_power="2000", place={"unit_id": unit(world.w, ids["f3"], str(n))})
+    with world.db.connection() as conn:
+        conn.execute("UPDATE tenant_units SET kind = 'shop'")
+    world.tree({7: 6, 8: 1})
+    assert [m["meter_id"] for m in one(world, shops)["new_meters"]] == [world.meter[8]], "the board measures the other one"
+    assert [m["meter_id"] for m in one(world, rest)["new_meters"]] == ids_of(world, 7, 8), "one that nothing in the sum measures is asked about, as before"
+
+
 def test_who_may_not_see_the_units_is_not_told_which_meter_is_of_a_unit(world, monkeypatch):
     built(world)
     nobody_sees_units(monkeypatch)
@@ -404,6 +428,16 @@ def test_what_cannot_be_saved(world):
     assert world.c.delete(path, params={"revision": 3}).status_code == 204 and world.get(VIRTUAL)["items"] == []
     refused(404, "not_found", "patch", path, revision=3, name="ב")
     assert [r["action"].rsplit(".", 1)[1] for r in rows(world.w, "SELECT action FROM audit_log WHERE action LIKE 'energy.virtual_meter.%' ORDER BY id")] == ["create", "update", "update", "delete"]
+
+
+def test_a_meter_does_not_take_the_name_of_a_virtual_one(world):
+    built(world)
+    make(world)
+    row = next(m for m in world.get(f"{ENERGY}/meters")["items"] if m["id"] == world.meter[4])
+    r = world.c.patch(f"{ENERGY}/meters/{row['id']}", json={"revision": row["revision"], "display_name": " כל  החנויות "})
+    assert (r.status_code, r.json()["code"]) == (409, "meter_name_taken"), r.text
+    r = world.c.patch(f"{ENERGY}/meters/{row['id']}", json={"revision": row["revision"], "display_name": "כל המדרגות"})
+    assert r.status_code == 200, r.text
 
 
 def test_an_english_reader_gets_the_refusals_in_english(world):
@@ -650,6 +684,26 @@ def test_a_meter_that_was_connected_today_is_named_in_the_column_of_today(world)
     got = world.get(f"{VIRTUAL}/{v['id']}/history", **{**days, "from": "2026-12-22T22:00:00Z"}, to=iso(world.at))
     assert len(got["t"]) == 1 and [(g["start"], g["who"]) for g in got["gaps"]] == [(got["t"][0], [0])] and got["meters"][0]["meter_id"] == world.meter[5], "as the card says"
     assert world.get(f"{VIRTUAL}/{first['id']}/history", **days, to=iso(world.at))["gaps"] == []
+
+
+def test_yesterday_is_not_held_against_a_slow_meter_just_after_midnight(world):
+    built(world)
+    run(world, 32, USE)
+    run(world, 1, USE, minutes=55)  # twenty minutes before the local midnight
+    v = make(world)
+    path, days = f"{VIRTUAL}/{v['id']}/history", {"key": "energy", "by": "day", "from": "2026-12-21T22:00:00Z"}
+    world.put(3, read=False)
+    world.at += dt.timedelta(minutes=25)
+    world.put(2)
+    world.look()
+    midnight = "2026-12-23T22:00:00Z"
+    assert iso(world.at) == "2026-12-23T22:05:00Z"
+    for till in (iso(world.at), midnight):
+        got = world.get(path, **days, to=till)
+        assert (len(got["t"]), got["gaps"]) == (2, []), "its next reading is not late yet"
+    quiet(world, 2, 2)
+    got = world.get(path, **days, to=iso(world.at))
+    assert (len(got["t"]), [(g["start"], g["who"]) for g in got["gaps"]]) == (3, [(got["t"][1], [0])]), "it did not come: yesterday is not whole, and today is without it"
 
 
 def test_a_hole_inside_an_hour_is_marked_when_the_hours_around_it_are_known(world):

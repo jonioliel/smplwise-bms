@@ -380,7 +380,9 @@ def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     first = min((d for r in rows.values() for d in r), default=None)
     began = first is not None and _began(p, ids, first)
     today = local_date(p.now(), p.tz)
-    told = p.statuses(ids) if today in at else {}
+    yesterday = today - dt.timedelta(days=1)
+    told = p.statuses(ids) if today in at or yesterday in at else {}
+    read_today = {m for m in ids if p.daily_rows(m, today, today + dt.timedelta(days=1)).get(today, (0, 0, 0))[1] > 0} if yesterday in at else set()
     silent = _silent(p, told)
 
     def partly(m: str, d: dt.date) -> bool:
@@ -390,7 +392,8 @@ def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
         if d == today and m in silent:
             return True
         _wh, covered, whole = rows[m][d]
-        if d == today and (seen := told[m].last_report_at) is not None:  # today is as long as the time until its last reading
+        waits = d == yesterday and m not in read_today and m not in silent  # its next reading, that is not late yet, tells the rest of yesterday
+        if (d == today or waits) and (seen := told[m].last_report_at) is not None:  # as long as the time until its last reading
             whole = int(min(seen.timestamp(), p.now())) - at[d][0]
         return not (began and d == first) and covered < whole - BUCKET_S
 
