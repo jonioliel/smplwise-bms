@@ -291,6 +291,18 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * `energy.db` and the measurements have series of their own (`migrations_energy`, now E001; `migrations_measure`, now M001), with the same rule. METER-LEVEL-MEMORY-2800 may need E002; then
   `SCHEMA_VERSION` in `energy_store.py` rises with it, because the restore of a backup looks at it.
 
+## 5a. Going back to 2.79.0
+
+* **First way:** the add-on is restored from the backup that Home Assistant made before the upgrade. The version and the data come back together.
+* **Without such a backup, the data first and the version after it:** while 2.80 still runs, the `auto-pre-upgrade` copy whose note is `before upgrade 2.79.0 -> 2.80.0` is restored with "Replace"; when the restore has ended,
+  2.79.0 is installed. This whole order ran with a ratio that was corrected in 2.80 (ROLLBACK-ORDER-2800): twelve readings and three more after it, and every meter counted what was used.
+* **The other order is not safe after the ratio of a meter was corrected.** 2.79 multiplies the whole counter with the ratio of today. Within minutes it takes the difference as consumption, and a restore that comes later brings
+  the ratio back and leaves that consumption on the day. Only when 2.80 does not start at all is 2.79 installed first; the copy is then restored at once, and the day of a corrected meter is looked at before a bill is made.
+* **Without a corrected ratio** 2.79 runs on the data of 2.80, and its bills are the same. A turnover with an hour counts as the whole day for both customers in a draft that is worked out there.
+* Six starts of 2.80 that fail after the migrations push the copy of 2.79 out of the five that are kept (PRE-UPGRADE-COPY-KEEP-2810 closes this in 2.81). A manual backup is downloaded before the upgrade.
+* Said in the CHANGELOG, in `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md` (chapters 3 and 5), in the guide pages 60 and 83, in `smplwise_vms/DOCS.md`, and on the two screens that speak of it: the run of an update, and the page
+  of the backups.
+
 ## 6. To check at the cut of the train
 
 - [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
@@ -298,7 +310,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 - [ ] The migrations have no gap
 - [ ] The generated files are made again
 - [ ] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default
-- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide
+- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide, and ROLLBACK-ORDER-2800 the pages 60 and 83
 - [ ] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train, and no test in them was skipped
 
 ## 7. Lines for the release notes of 2.80
