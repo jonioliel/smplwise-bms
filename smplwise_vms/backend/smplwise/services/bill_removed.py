@@ -139,10 +139,10 @@ def settled(removals: list[Removal], provider: Any) -> list[Removal]:
     return out
 
 
-def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], list[Decimal]]:
+def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., list[Decimal]]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`)."""
-    def taken(meter_id: str, back: Any, since: dt.datetime) -> list[Decimal]:
+    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`). `steps`: without what was taken off these."""
+    def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> list[Decimal]:
         day = dt.timedelta(days=1)  # whatever the time zone is
         by: dict[str, list[Decimal]] = {}
         for bill in conn.execute(f"SELECT id, account_id, snapshot_json FROM {kind.table} WHERE state IN ('issued','sent','paid') AND period_end >= ? AND period_start <= ?",
@@ -150,7 +150,7 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
             for m in json.loads(bill["snapshot_json"]).get("meters") or () if bill["id"] not in but else ():
                 if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
                     mine = bill["account_id"] == account_id
-                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
+                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < since) and not set(steps) & set(d["steps"])]))
         return by[account_id] if account_id in by else max(by.values(), key=sum, default=[])
     return taken
 
