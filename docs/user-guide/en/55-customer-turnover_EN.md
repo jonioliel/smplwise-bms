@@ -151,8 +151,9 @@ Beside each date there is a field for the hour: **"Until (optional)"** and **"Fr
   the other meter. The two bills together are exactly what was measured.
 - Was the meter replaced shortly after that hour, and its final reading was not typed? Both bills show the last reading that was received from
   the old meter. When it is from more than a quarter of an hour before, it is marked as calculated and not as a reading.
-- Was the transformer ratio of the new meter entered wrong, and there already is a final bill for that day? Void the final bill, correct the
-  ratio, and issue the bill again.
+- Was the transformer ratio of the new meter entered wrong, and there already is a final bill for that day? Correct the ratio from that day (from
+  version 2.81). The correction begins where the final bill ends, and the bill itself does not change. When the new meter also counted before that
+  hour, look at the final bill: to correct it too, void it, correct the ratio, and issue it again.
 
 **A reading from the meter:** in the preview, "Meter reading" opens "What the meters say". It is optional. The bill follows the measurement, and
 the number you type is checked against it. A difference of more than one percent of the consumption of that day, or of more than 5 kWh (0.5 m³
