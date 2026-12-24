@@ -24,9 +24,10 @@ whole meter, the other bills and those days are named.
 | A meter that a formula takes off (a main meter less a sub-meter) | not counted: it is not charged by that bill |
 | Electricity against water | never compared |
 
-**A meter that every formula multiplies** (each coefficient above 1, for example a transformer ratio written in the formula): a share cannot
-be told from a whole, so it is said, with a sentence of its own. After one confirmation the same accounts with the same coefficients are not
-asked again; a changed coefficient, or another account, is asked. The confirmation is read from the history of the bills.
+**A meter that a formula multiplies** (a coefficient above 1, for example a transformer ratio written in the formula; one is enough since
+BILL-SAME-DAYS-REST-2810): a share cannot be told from a whole, so it is said, with a sentence of its own. After one confirmation the same
+accounts with the same coefficients are not asked again; a changed coefficient, or another account, is asked. The confirmation is read from
+the history of the bills that are in force.
 
 ### 1.2 A step of a meter that was not an ordinary reading
 

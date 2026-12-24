@@ -1,0 +1,81 @@
+# BILL-SAME-DAYS-REST-2810 - what the review of BILL-SAME-DAYS-WARN-2800 left open
+
+Electricity and water. Base: `pilot/BILL-JUMP-ALL-2800` at `d69befb3e9`, which has BILL-SAME-DAYS-WARN-2800 and BILL-JUMP-HOLD-2800. No migration.
+Rules: `services/bill_same_days.py`, `services/before_issue.py`, `services/bill_ledger.py` (`auto_generate`). No amount of any bill changes.
+
+| | Before | Now |
+| --- | --- | --- |
+| A ratio in the formulas, and a part that comes out as 1 or less (9.5 and 0.5) | asked every month, and the automatic bill always stays a draft | asked once, as with 20 and 20 |
+| An approval on a bill that was cancelled | silences the next bill | ends with its bill |
+| A held reading that the next reading settled | the draft goes on saying that it waits for a reading | it stops, at the next automatic pass (every 5 minutes) |
+| Something unexpected in one automatic bill | the whole pass stops, and starts at the same bill the next time | that bill stays a draft with a reason, and the others go on |
+
+## 1. A meter that is multiplied in the formulas
+
+A share of a meter that a formula multiplies cannot be told from a whole, so it is asked once and the approval is remembered. Until now every
+coefficient had to be above 1. A ratio of 10 that is divided 95 % and 5 % gives 9.5 and 0.5, so one coefficient above 1 is enough now.
+
+- The approval names the accounts and their coefficients. Some of them alone are known from it too: after 9, 0.7 and 0.4 were approved, 0.7 with 0.4
+  is not asked, although neither is above 1.
+- A changed coefficient and another account are asked, as before.
+- Without any coefficient above 1 it is asked every month, as before: 60 % and 60 %, or a whole meter twice. A ratio so small that every part
+  comes out as 1 or less looks the same, and is asked every month too. A ratio that is kept in the settings of the meter, where it belongs since 2.78, is never
+  in a coefficient, and nothing here is about it.
+- Approvals that were given in 2.80 count: they hold the same accounts and coefficients.
+
+## 2. An approval ends with its bill
+
+An approval counts while its bill is issued and was not cancelled, or while a correction that took its place is. The same holds for the approval of a
+limit that is too low (BILL-JUMP-HOLD-2800), which is read from the same event.
+
+## 3. A reading that was settled
+
+A held reading is settled by the next reading of the meter, and a limit by a change in the settings of the meter. Nobody computes the draft again
+for that, so its reason stayed. The automatic pass now reads the meters of the drafts that wait for a reading once more, as the computation of the draft does, and keeps
+what it found in the history of the draft (`reading_waits`) when it is something else than before.
+
+- Only the reason changes. The amount is computed when the bill is issued, as always, and a draft that is not up to date is said then (`draft_stale`).
+- A person still issues an automatic bill that was held, also when it has no reason any more.
+- A draft that cannot be read again goes on waiting, and stops no other.
+
+## 4. Something unexpected in one automatic bill
+
+- In the check or in the issue itself: everything of the issue is taken back, the number too. The bill stays a draft and waits with a reason of its own, `auto_failed`,
+  in the list, on its page and in the notice. The log of the bill has `auto_held`, and the audit log has `energy.bill.auto_failed` /
+  `infra.water.bill.auto_failed` with the bill. A person issues it.
+- When even the draft could not be stored: a failure like that of a computation, in the audit log, tried again after 6 hours.
+- An error of the database itself (locked, a full disk) still ends the pass, and the next one goes on five minutes later.
+
+`waits_for` of a bill has one more value, `auto_failed`.
+
+## 5. Tests
+
+`tests/test_bill_same_days_rest_2810.py`, written first and red on the base. `tests/fixtures/bill_ledger_b_sql_golden.json` has one more read in every
+automatic pass, and a savepoint around an automatic issue.
+
+@@RESULTS@@
+
+## 6. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "BILL-SAME-DAYS-REST-2810", "title": "Before a bill is issued: an approval is remembered for every part of a multiplied meter and ends with its bill, a settled reading is no reason any more, one automatic bill never stops the others", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["BILL-SAME-DAYS-WARN-2800", "BILL-JUMP-HOLD-2800"], "chapters": [], "screens": ["#/infra/electricity/bills", "#/infra/water/bills"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["A multiplied meter with a part of 1 or less is asked about once, and its automatic bill is issued after one approval", "An approval on a cancelled bill does not silence the next bill; a correction in force keeps it", "A draft whose reading was settled is not shown as waiting", "Something unexpected in one automatic bill leaves only that bill a draft, with a reason and a line in the audit log"],
+ "requirement_ids": ["R-BILL-SAME-DAYS-REST-2810-1"], "test_ids": ["AT-BILL-SAME-DAYS-REST-2810-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P2", "deliverables": ["smplwise_vms/backend/smplwise/services/bill_same_days.py", "smplwise_vms/backend/smplwise/services/before_issue.py", "smplwise_vms/backend/smplwise/services/bill_ledger.py", "docs/changes/BILL-SAME-DAYS-REST-2810.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-BILL-SAME-DAYS-REST-2810-1", "requirement_ids": ["R-BILL-SAME-DAYS-REST-2810-1"], "task_ids": ["BILL-SAME-DAYS-REST-2810"],
+ "title": "Approvals of a multiplied meter, cancelled and corrected bills, a reading that was settled, and an unexpected failure in the automatic generation, electricity and water", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_bill_same_days_rest_2810.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

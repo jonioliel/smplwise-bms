@@ -5,8 +5,9 @@ adds and every day of its period, this bill's coefficient and those of the issue
 (`LIMIT`) the bills and the days are named. A meter a formula takes off is not charged by it. A void bill, a draft and the bill that a
 correction replaces are not counted. A day that a turnover split at an hour is on two bills, and each has its own hours of it.
 
-When every formula multiplies the meter (each coefficient above 1) a share cannot be told from a whole, so it is asked once: after a
-confirmation (services/before_issue.py), the same accounts with the same coefficients are not asked again."""
+When a formula multiplies the meter (a coefficient above 1, a ratio) a share cannot be told from a whole, and the small shares of such a meter
+come out as 1 or less. So it is asked once: after a confirmation (services/before_issue.py) on a bill that is in force, the same accounts with
+the same coefficients are not asked again."""
 from __future__ import annotations
 
 import datetime as dt
@@ -75,11 +76,24 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], m
     return out
 
 
+def in_force(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> bool:
+    """The bill is issued and was not cancelled, or a correction that took its place is."""
+    return conn.execute(
+        f"""WITH RECURSIVE line(id) AS (SELECT ? UNION SELECT b.replaced_by_bill_id FROM {kind.table} b JOIN line ON b.id = line.id WHERE b.replaced_by_bill_id IS NOT NULL)
+            SELECT 1 FROM {kind.table} b JOIN line ON b.id = line.id WHERE b.state IN ({','.join('?' * len(kind.issued_states))}) LIMIT 1""",
+        (bill_id, *kind.issued_states)).fetchone() is not None
+
+
+def _multiplied(parts: Mapping[str, str]) -> bool:
+    return any(Decimal(c) > 1 for c in parts.values())
+
+
 def _confirmed(kind: BillKind, conn: sqlite3.Connection, meter: str, parts: dict[str, str]) -> bool:
-    """These accounts with these coefficients were confirmed on this meter before (alone or with more accounts)."""
-    rows = conn.execute(f"SELECT e.details_json FROM {kind.events_table} e JOIN {kind.table} b ON b.id = e.bill_id "
+    """These accounts with these coefficients were confirmed on this multiplied meter before (alone or with more accounts), on a bill in force."""
+    rows = conn.execute(f"SELECT e.bill_id, e.details_json FROM {kind.events_table} e JOIN {kind.table} b ON b.id = e.bill_id "
                         f"WHERE e.action = ? AND b.account_id IN ({','.join('?' * len(parts))})", (CONFIRMED, *parts)).fetchall()
-    return any(p["meter_id"] == meter and parts.items() <= p["parts"].items() for r in rows for p in json.loads(r["details_json"] or "{}").get("parts", ()))
+    return any(p["meter_id"] == meter and parts.items() <= p["parts"].items() and _multiplied(p["parts"]) and in_force(kind, conn, r["bill_id"])
+               for r in rows for p in json.loads(r["details_json"] or "{}").get("parts", ()))
 
 
 def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -100,9 +114,9 @@ def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], sn
             if not on or share + sum(Decimal(r["coefficient"]) for r in on) <= LIMIT:
                 continue
             parts = {bill["account_id"]: str(share), **{r["account_id"]: str(r["coefficient"]) for r in on}}
-            multiplied = all(Decimal(c) > 1 for c in parts.values())
-            if multiplied and _confirmed(kind, conn, meter, parts):
+            if _confirmed(kind, conn, meter, parts):
                 continue
+            multiplied = _multiplied(parts)
             if {"meter_id": meter, "parts": parts} not in record:
                 record.append({"meter_id": meter, "parts": parts})
             for r in on:

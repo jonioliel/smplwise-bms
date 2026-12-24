@@ -5,15 +5,17 @@ was not an ordinary reading (services/bill_readings.py). Nothing is refused for 
 unusual reading with a reason, and `record` keeps who, when and why. `revision` names exactly what was told, so whatever changed between the
 look and the click is seen too. `check` stands inside the issue itself (bill_ledger.seal), so no way of issuing a bill passes by it.
 
-The automatic generation never decides alone: its bill stays a draft, and `waits_for` says why, as on every draft with an unusual reading.
+The automatic generation never decides alone: its bill stays a draft, and `waits_for` says why, as on every draft with an unusual reading. So
+does one in which something unexpected went wrong (`failed`). A reading that the meter itself settled is no reason any more (`settle`).
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing."""
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
 import json
+import logging
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +33,7 @@ WAITS = "reading_waits"  # the event of a draft with an unusual reading, however
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
+AUTO_FAILED = "auto_failed"  # something unexpected went wrong while the bill was issued automatically: a person issues it
 KEPT_LINES = 20  # of the readings, in the history of a bill and in the audit log
 
 register("before_issue", {
@@ -79,13 +82,14 @@ def _why(readings: Readings) -> list[str]:
 
 
 def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> Readings:
-    """A meter that is far above its limit every day is asked about once: a confirmed bill of any account says that this is its pace. A pace that
-    is unusual against that one is asked again."""
+    """A meter that is far above its limit every day is asked about once: a confirmed bill in force, of any account, says that this is its pace. A
+    pace that is unusual against that one is asked again."""
     low = {r["meter"]["id"]: r["pace"] for r in readings.odd if r["kind"] == LOW_LIMIT}
     known = set()
     for meter_id, pace in low.items():
-        rows = conn.execute(f"SELECT details_json FROM {kind.events_table} WHERE action = ? AND details_json LIKE ?", (same_days.CONFIRMED, f'%"{meter_id}"%')).fetchall()
-        if any(r["meter_id"] == meter_id and r["kind"] == LOW_LIMIT and pace <= meter_pace.TIMES * r["pace"] for row in rows for r in json.loads(row["details_json"]).get("readings", ())):
+        rows = conn.execute(f"SELECT bill_id, details_json FROM {kind.events_table} WHERE action = ? AND details_json LIKE ?", (same_days.CONFIRMED, f'%"{meter_id}"%')).fetchall()
+        if any(r["meter_id"] == meter_id and r["kind"] == LOW_LIMIT and pace <= meter_pace.TIMES * r["pace"] and same_days.in_force(kind, conn, row["bill_id"])
+               for row in rows for r in json.loads(row["details_json"]).get("readings", ())):
             known.add(meter_id)
     if not known:
         return readings
@@ -146,6 +150,14 @@ def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found) -
     return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or found.why[0]
 
 
+def failed(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str:
+    """An automatic bill stays a draft because something unexpected went wrong in it."""
+    from . import bill_ledger as bl
+
+    bl.event(kind, conn, bill_id, HELD, None, {"why": [AUTO_FAILED]})
+    return AUTO_FAILED
+
+
 def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -> dict[str, Any]:
     row = conn.execute(f"SELECT details_json FROM {kind.events_table} WHERE bill_id = ? AND action = ? ORDER BY rowid DESC LIMIT 1", (bill_id, action)).fetchone()
     return json.loads(row["details_json"]) if row else {"why": []}
@@ -156,16 +168,43 @@ def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> lis
     return _why(_asked_before(kind, conn, readings))
 
 
-def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> None:
-    """A draft was computed. What it will wait for is kept in its history, so that a list of bills never reads the meters."""
-    from . import bill_ledger as bl
-
+def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> dict[str, Any] | None:
+    """What a draft with these readings waits for, when that is not what its history says."""
     readings = _asked_before(kind, conn, readings)
     said: dict[str, Any] = {"why": _why(readings)}
     if readings.odd and len(readings.jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
         said["jumps"] = [[meter_id, *jump.steps] for (meter_id, _at), jump in sorted(readings.jumps.items())]
-    if said != _last(kind, conn, bill_id, WAITS):
+    return said if said != _last(kind, conn, bill_id, WAITS) else None
+
+
+def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> None:
+    """The meters of a draft were read. What it waits for is kept in its history, so that a list of bills never reads the meters."""
+    from . import bill_ledger as bl
+
+    said = _changed(kind, conn, bill_id, readings)
+    if said is not None:
         bl.event(kind, conn, bill_id, WAITS, None, said)
+
+
+def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> None:
+    """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
+    settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway."""
+    with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
+        waiting_now = [r["id"] for r in rconn.execute(
+            f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
+                  WHERE e.bill_id = b.id AND e.action = ? ORDER BY e.rowid DESC LIMIT 1), '$.why') > 0 ORDER BY b.created_at""", (WAITS,)).fetchall()]
+    for bill_id in waiting_now:
+        try:
+            with db.connection(mode="read", label=f"{kind.name}.waiting.read") as rconn:
+                bill = rconn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
+                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"])) if bill is not None else None
+                if readings is None or _changed(kind, rconn, bill_id, readings) is None:
+                    continue
+            with db.connection(label=f"{kind.name}.waiting.write") as conn:
+                if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ? AND state = 'draft' AND row_version = ?", (bill_id, bill["row_version"])).fetchone():
+                    note(kind, conn, bill_id, readings)
+        except Exception:  # noqa: BLE001 - one draft never stops the others, and it goes on waiting
+            log.warning(f"the readings of a waiting {kind.log_word}draft could not be read again", exc_info=True)
 
 
 def waits_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> str | None:
@@ -180,7 +219,10 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
 
     if bill["state"] != "draft":
         return said(None)
-    if bill["origin"] == "auto" and BILLED_DAYS in _last(kind, conn, bill["id"], HELD)["why"] and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
+    held = _last(kind, conn, bill["id"], HELD)["why"] if bill["origin"] == "auto" else []
+    if AUTO_FAILED in held:
+        return said(AUTO_FAILED)
+    if BILLED_DAYS in held and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
         return said(BILLED_DAYS)
     last = _last(kind, conn, bill["id"], WAITS)
     if "jumps" in last:

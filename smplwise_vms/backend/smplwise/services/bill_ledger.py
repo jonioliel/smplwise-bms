@@ -583,10 +583,74 @@ def reopen_runs(kind: BillKind, conn: sqlite3.Connection, acc_id: str, start: st
     return cur.rowcount or 0
 
 
+def _auto_failed(kind: BillKind, conn: sqlite3.Connection, account_id: str, p: per.Period, error: str, **more: Any) -> None:
+    _audit_row(conn, actor=None, action=f"{kind.audit_prefix}bill.auto_failed", decision="allowed", resource_type=kind.account_resource_type,
+               resource_id=account_id, request_id=None, details={"period": p.as_api(), "error": error, **more})
+
+
+def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, bill: sqlite3.Row, comp: Any, now: dt.datetime,
+                hooks: AutoHooks) -> tuple[str, str | None]:
+    """(the status of the run, what the draft waits for). Whatever goes wrong here costs this bill only: it stays the draft that it was."""
+    conn.execute("SAVEPOINT auto_issue")
+    try:
+        found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings)
+        if found.why:
+            out = "created", before_issue.hold(kind, conn, bill["id"], found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+        else:
+            hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, account["timezone"]), request_id=None, client_request_id=None, found=found)
+            out = "issued", None
+    except ApiError as e:
+        conn.execute("ROLLBACK TO SAVEPOINT auto_issue")
+        hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
+        out = "created", None
+    except Exception:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
+        conn.execute("ROLLBACK TO SAVEPOINT auto_issue")
+        hooks.log.warning(f"automatic {kind.log_word}issue failed, the bill stays a draft", exc_info=True)
+        _auto_failed(kind, conn, account["id"], p, "internal", bill_id=bill["id"])
+        out = "created", before_issue.failed(kind, conn, bill["id"])
+    conn.execute("RELEASE SAVEPOINT auto_issue")
+    return out
+
+
+def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: per.Period, comp: Any, error: str | None, now: dt.datetime,
+                hooks: AutoHooks, out: AutoOutcome) -> None:
+    """The write half of one (account, period) of a pass, inside its transaction."""
+    prev = _run_row(kind, conn, acc["id"], p)
+    if _settled(prev, now):
+        return  # another pass got here first
+    if error == "exists":
+        record_run(kind, conn, acc["id"], p, "skipped", None, None, now, hooks.retry)
+        out.skipped += 1
+        return
+    if comp is None:
+        again = prev is not None and prev["status"] == "failed"
+        record_run(kind, conn, acc["id"], p, "failed", None, error, now, failure_retry(hooks.retry, int(prev["attempts"] or 0) + 1 if again else 1))
+        if not again or prev["error_code"] != error:  # D-08: one audit row per failure that is new or whose reason changed
+            _auto_failed(kind, conn, acc["id"], p, error or "internal")
+        out.failed += 1
+        return
+    cur = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (acc["id"],)).fetchone()
+    if cur is None or cur["revision"] != acc["revision"]:
+        return  # changed meanwhile: the next pass computes it again
+    try:
+        bid = hooks.insert_draft(conn, cur, p, comp, actor=None, origin="auto", request_id=None, client_request_id=None)
+    except ApiError as e:
+        record_run(kind, conn, acc["id"], p, "skipped" if e.code in ("draft_exists", "period_overlap") else "failed", None, e.code, now, hooks.retry)
+        out.skipped += 1
+        return
+    status, waits = _auto_issue(kind, conn, cur, p, hooks.get_bill(conn, bid), comp, now, hooks) if cur["auto_mode"] == "issue" else ("created", None)
+    if status == "created" and hooks.draft_ready is not None:  # a draft waits for review: told once, in this transaction
+        hooks.draft_ready(conn, bid, p.start, p.end, waits)
+    record_run(kind, conn, acc["id"], p, status, bid, None, now, hooks.retry)
+    out.issued += status == "issued"
+    out.created += 1
+
+
 def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> AutoOutcome:
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
-    runs before the write lock, on a read connection; an account changed meanwhile is left for the next pass."""
+    runs before the write lock, on a read connection; an account changed meanwhile is left for the next pass. Something unexpected in one bill
+    is the end of that bill only: a draft that a person issues, or, when even the draft could not be stored, a failure that is tried again."""
     out = AutoOutcome()
     with db.connection(mode="read", label=f"{kind.name}.auto.scan") as rconn:
         if hooks.enabled is not None and not hooks.enabled(rconn):
@@ -594,6 +658,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         delay = dt.timedelta(hours=int(hooks.read_settings(rconn)["auto"]["delay_hours"]))
         accounts = rconn.execute(f"SELECT * FROM {kind.accounts_table} WHERE deleted_at IS NULL AND status = 'active' AND auto_mode != 'off' ORDER BY created_at").fetchall()
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
+    before_issue.settle(kind, db, hooks.provider, hooks.log)
     for acc, periods in work:
         for p in periods:
             try:
@@ -608,48 +673,15 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
             except Exception:  # noqa: BLE001 - one account never stops the others
                 hooks.log.warning(f"automatic {kind.log_word}bill computation failed", exc_info=True)
                 comp, error = None, "internal"
-            with db.connection(label=f"{kind.name}.auto.write") as conn:
-                prev = _run_row(kind, conn, acc["id"], p)
-                if _settled(prev, now):
-                    continue  # another pass got here first
-                if error == "exists":
-                    record_run(kind, conn, acc["id"], p, "skipped", None, None, now, hooks.retry)
-                    out.skipped += 1
-                    continue
-                if comp is None:
-                    again = prev is not None and prev["status"] == "failed"
-                    record_run(kind, conn, acc["id"], p, "failed", None, error, now, failure_retry(hooks.retry, int(prev["attempts"] or 0) + 1 if again else 1))
-                    if not again or prev["error_code"] != error:  # D-08: one audit row per failure that is new or whose reason changed
-                        _audit_row(conn, actor=None, action=f"{kind.audit_prefix}bill.auto_failed", decision="allowed", resource_type=kind.account_resource_type,
-                                   resource_id=acc["id"], request_id=None, details={"period": p.as_api(), "error": error})
-                    out.failed += 1
-                    continue
-                cur = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (acc["id"],)).fetchone()
-                if cur is None or cur["revision"] != acc["revision"]:
-                    continue  # changed meanwhile: the next pass computes it again
-                try:
-                    bid = hooks.insert_draft(conn, cur, p, comp, actor=None, origin="auto", request_id=None, client_request_id=None)
-                except ApiError as e:
-                    record_run(kind, conn, acc["id"], p, "skipped" if e.code in ("draft_exists", "period_overlap") else "failed", None, e.code, now,
-                               hooks.retry)
-                    out.skipped += 1
-                    continue
-                status, waits = "created", None
-                bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
-                found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings) if bill is not None else before_issue.Found()
-                if found.why:
-                    waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
-                elif bill is not None:
-                    try:
-                        hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None, found=found)
-                        status = "issued"
-                        out.issued += 1
-                    except ApiError as e:
-                        hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
-                if status == "created" and hooks.draft_ready is not None:  # a draft waits for review: told once, in this transaction
-                    hooks.draft_ready(conn, bid, p.start, p.end, waits)
-                record_run(kind, conn, acc["id"], p, status, bid, None, now, hooks.retry)
-                out.created += 1
+            try:
+                with db.connection(label=f"{kind.name}.auto.write") as conn:
+                    _auto_store(kind, conn, acc, p, comp, error, now, hooks, out)
+            except sqlite3.OperationalError:
+                raise  # the database itself, not this bill: everything waits for the next pass
+            except Exception:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
+                hooks.log.warning(f"automatic {kind.log_word}bill could not be stored", exc_info=True)
+                with db.connection(label=f"{kind.name}.auto.write") as conn:
+                    _auto_store(kind, conn, acc, p, None, "internal", now, hooks, out)
     return out
 
 
