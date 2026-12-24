@@ -789,12 +789,12 @@ export class TenantsResidents extends LitElement {
       <div class="bar">
         <sw-field type="search" .value=${this.searchText} placeholder=${placeholder} label=${tr('חיפוש דיירים')} data-search
           @input=${(e: Event) => this.onSearch((e.target as HTMLElement & { value: string }).value)} @search-clear=${() => this.onSearch('')}></sw-field>
-        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" @click=${() => (this.filtersOpen = true)}>
+        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" aria-label=${nf ? `${tr('סינון')} ${nf}` : tr('סינון')} title=${tr('סינון')} @click=${() => (this.filtersOpen = true)}>
           <sw-icon name="filter" size="16"></sw-icon><span class="filters-lb">${tr('סינון')}</span>${nf ? html`<span class="tag acc num" data-filter-count>${nf}</span>` : nothing}</button>
         ${filtersActive(this.filters) ? html`<button type="button" class="pill" data-clear-filters @click=${() => this.clearFilters()}><sw-icon name="close" size="15"></sw-icon>${tr('ניקוי')}</button>` : nothing}
         <span class="sp"></span>
         ${o?.can_manage ? html`<tenants-invite-key buildingId=${this.buildingId} unitId=${this.unitId} .structure=${this.structure}></tenants-invite-key>` : nothing}
-        ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} title=${unit ? '' : tr('בחרו יחידה קודם')} @click=${() => this.openEditor(null)}>
+        ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} aria-label=${tr('כרטיס דייר חדש')} title=${unit ? tr('כרטיס דייר חדש') : tr('בחרו יחידה קודם')} @click=${() => this.openEditor(null)}>
           <sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('כרטיס דייר חדש')}</span></button>` : nothing}
       </div>
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}

@@ -49,7 +49,8 @@ export class TenantsResidentsPicture extends LitElement {
     .u[data-s='wa'] { background: color-mix(in srgb, var(--sw-success) 28%, var(--sw-surface)); color: var(--sw-success-text); }
     .u[data-s='none'] { background: transparent; outline: var(--sw-focus-w) dashed var(--sw-text-3); outline-offset: calc(var(--sw-focus-w) * -1); color: var(--sw-text-3); }
     .u[data-s='empty'] { background: var(--sw-surface-3); color: var(--sw-text-3); }
-    .u[data-kind='vacant'] { opacity: 0.55; }
+    /* a vacant unit is a paler box, not a paler number (SMALL-FINDINGS-2810) */
+    .u[data-kind='vacant'] { background: color-mix(in srgb, var(--sw-surface-3) 55%, var(--sw-surface)); }
     .u[aria-current='true'] { box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-surface), 0 0 0 calc(var(--sw-focus-w) * 2) var(--sw-heading); z-index: 1; }
     .ground { flex: none; display: grid; place-items: center; block-size: var(--sw-s-4); margin-inline-start: calc(var(--sw-s-8) + var(--sw-s-1)); border-radius: 0 0 var(--sw-r-xs) var(--sw-r-xs); background: var(--sw-surface-3); color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
     .none { margin: auto; color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-align: center; }

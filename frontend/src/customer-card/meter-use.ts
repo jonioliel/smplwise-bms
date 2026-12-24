@@ -144,7 +144,7 @@ export class CustomerMeterUse extends LitElement {
     if (!this.bars) return html`<p class="none" aria-busy="true">${tr('טוען את הצריכה')}</p>`;
     if (!this.bars.length) return html`<p class="none">${tr('אין קריאות בתקופה הזו.')}</p>`;
     const unit = m.utility === 'water' ? tr('מ״ק') : tr('קוט״ש');
-    const said = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : whole(v));
+    const said = (v: number) => figureOf(v, v < 10 ? 1 : 0);
     return waterBarChart(this.bars.map((b) => ({ ...b, title: `${b.label}: ${said(b.value)} ${unit}` })), tr('צריכת "{meter}", {range}', { meter: m.name, range: RANGES.find((r) => r.value === this.range)?.label ?? '' }), said, this.room.w, this.room.h, true);
   }
 
