@@ -74,7 +74,8 @@ export interface BillsHiddenList {
  * `confirmed`; `withdrawn` - closed until it is confirmed again: the confirmation was taken back, or a restore brought the number back
  * (`said_by` null); `open` - nobody confirmed, and the installation lets them open by themselves (`rule`). `rule` is the setting
  * `bills.new_number`: `office` or `after_week`. `opens_on`: when they open by themselves (UTC), only while `waiting` under `after_week`.
- * `number` and `number_before`: two last digits; '' - none; `number_before` null - the log does not have it any more. `changed_by` and `said_by`:
+ * `number` and `number_before`: two last digits, null for who may not see the residents' numbers; '' - none; `number_before` null - also when the
+ * log does not have it any more. `changed_by` and `said_by`:
  * names of users, null when not known. `said_at`: when it was confirmed. `receives_bills`: the card has the mark; without it nothing opens.
  * `may_confirm` / `may_withdraw`: this caller, now; `why_not`: he wrote the number himself, or it is not known who did.
  */
@@ -86,7 +87,7 @@ export interface BillsNewNumber {
   opens_on: string | null;
   changed_at: string | null;
   changed_by: string | null;
-  number: string;
+  number: string | null;
   number_before: string | null;
   said_at: string | null;
   said_by: string | null;
