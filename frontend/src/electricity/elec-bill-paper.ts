@@ -13,7 +13,7 @@ import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
 import { type HowField, paperPay } from './how-to-pay';
-import { asksToPay, paidBefore } from './paid-before';
+import { asksToPay, paidBefore, SETTLES } from './paid-before';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
@@ -139,6 +139,10 @@ export class ElecBillPaper extends LitElement {
     }
     .big b {
       font-size: 26px;
+    }
+    .settles {
+      margin-block-start: 0.8em;
+      font-weight: 700;
     }
     .paidb {
       display: flex;
@@ -335,6 +339,7 @@ export class ElecBillPaper extends LitElement {
             </div>
           </div>
           <div class="big"><span>${sumName}</span><b class="n">${f2(total)} ₪</b></div>
+          ${s.notes.filter((x) => x.code === SETTLES).map((x) => html`<div class="settles" data-paper-settles>${x.text_he}</div>`)}
           ${before ? html`<div class="paidb" data-paper-paid-before><span>החשבון הקודם סומן כשולם: <b class="n">${f2(before.total)} ₪</b> <small>(מספר ${n(before.number)}${before.on ? html`, ${n(fmtDate(before.on))}` : nothing})</small></span><span class="res">${before.way === 'none' ? 'אין הפרש' : html`${before.way === 'refund' ? 'להחזר' : 'להשלמה'} <b class="n">${f2(before.sum)} ₪</b>`}</span></div>` : nothing}
           ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
             ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
@@ -359,7 +364,7 @@ export class ElecBillPaper extends LitElement {
           <div class="note">
             ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה${s.meters.some((m) => m.removed?.length) ? ', ופחות מה שהורד ממנה בגלל קפיצה שגויה' : ''}.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
           </div>
-          ${s.notes.map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
+          ${s.notes.filter((x) => x.code !== SETTLES).map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
           ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${typed(b.footer_note)}</div>` : nothing}
           ${hasComparison(s.history) ? html`<div class="sec">השוואת צריכה</div><elec-chart print .series=${s.history} table="visible" .height=${190}></elec-chart>` : nothing}
           <div class="spacer"></div>

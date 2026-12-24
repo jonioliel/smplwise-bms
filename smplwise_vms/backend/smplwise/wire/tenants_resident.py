@@ -165,11 +165,13 @@ class ResidentBillReport(ExactModel):
 
 class ResidentBillCorrected(ExactModel):
     """The bill of this line that was marked as paid: its number, its sum (the mark holds none of its own) and the day of the mark, and the
-    `difference` of the corrected bill to it: below 0 is to refund, above 0 is to add. Nothing is offset by it (BILL-CORRECTION-PAID-2810)."""
+    `difference` of the corrected bill to it: below 0 is to refund, above 0 is to add. Nothing is offset by it (BILL-CORRECTION-PAID-2810).
+    `settles`: on a bill that was issued as one to pay, the sentence that only the difference is settled, in the page's languages."""
     number: str
     paid_total: str
     paid_on: str
     difference: str
+    settles: UnitName | None
 
 
 class ResidentBillRow(ExactModel):
@@ -177,7 +179,7 @@ class ResidentBillRow(ExactModel):
     issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
     `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
     page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
-    state, and beside "to_pay" on a bill that the management's setting issued as an ordinary bill to pay."""
+    state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid."""
     kind: BillKindName
     id: str
     number: str

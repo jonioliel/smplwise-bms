@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Mapping
@@ -209,6 +209,7 @@ class PaidBefore:
     on: date | None
     difference: Decimal
     to_pay: bool = False  # sealed by the setting: the sum is asked for by its day, as on any bill
+    settles: str = ""  # the server's sentence of such a bill, printed beside the sum
 
     @property
     def result(self) -> str:
@@ -385,11 +386,14 @@ class BillSnapshot:
         # per-meter "did not report" notes written by the server travel with the meter; the rest are general notes
         report_notes: dict[str, str] = {}
         general: list[str] = []
+        before = _paid_before(raw.get("paid_before"))
         for n in _list(raw, "notes", MAX_NOTES):
             if not isinstance(n, Mapping):
                 raise BillSnapshotError("notes: objects expected")
             text = clean_text(bw.note(n), 2 * MAX_LINE_CHARS) if english else clean_text(n.get("text_he"), MAX_LINE_CHARS)
-            if n.get("code") == "meter_not_reporting" and n.get("meter_id"):
+            if n.get("code") == "paid_before" and before:
+                before = replace(before, settles=text)
+            elif n.get("code") == "meter_not_reporting" and n.get("meter_id"):
                 report_notes[str(n["meter_id"])] = text
             elif text:
                 general.append(text)
@@ -474,7 +478,7 @@ class BillSnapshot:
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
             snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
             tou_bands=tou_bands, tou_daily=tou_daily, pay=_how_to_pay(raw.get("how_to_pay")),
-            before=_paid_before(raw.get("paid_before")))
+            before=before)
 
 
 def _how_to_pay(value: Any) -> HowToPay | None:

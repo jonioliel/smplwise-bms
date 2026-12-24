@@ -21,7 +21,7 @@ import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { dayText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
-import { asksToPay, paidBefore } from '../../electricity/paid-before';
+import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
 import { billSum, difference, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -324,6 +324,7 @@ export class WaterBillsPage extends LitElement {
         ${b.issue_date ? html`<dt>${wt('pIssued')}</dt><dd class="num">${fmtDate(b.issue_date)}</dd>` : nothing}
         ${!asks ? nothing : html`<dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>`}
       </dl>
+      ${notes.filter((x) => x.code === SETTLES).map((x) => html`<b data-paper-settles>${x.text ?? x.text_he}</b>`)}
       ${before ? html`<div class="pay" data-paper-paid-before><div>${marked}: <bdi class="num">${fmtIls(before.total)}</bdi> <small class="mut num">${before.number}${before.on ? ` · ${fmtDate(before.on)}` : ''}</small></div><b>${difference(before)}</b></div>` : nothing}
       ${this.payOn(paperPay(s.how_to_pay))}
       <table><thead><tr><th>${wt('pItem')}</th><th class="n">${wt('pQty')}</th><th class="n">${wt('pPrice')}</th><th class="n">${wt('pAmount')}</th></tr></thead>
@@ -333,7 +334,7 @@ export class WaterBillsPage extends LitElement {
           <tr><td colspan="3">${wt('pVat', { p: vats.join(' / ') })}</td><td class="n"><span class="num" data-vat>${fmtIls(s.totals?.vat_amount)}</span></td></tr>
           <tr class="tot"><td colspan="3">${asks ? wt('pTotal') : billSum}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
         </tfoot></table>
-      ${notes.map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
+      ${notes.filter((x) => x.code !== SETTLES).map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
     </div>`;
   }
 

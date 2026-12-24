@@ -37,7 +37,8 @@ from . import energy_periods as per
 from . import energy_pricing as px
 from .energy_consumption import QUARTER_S, data_until, quarter
 from ..error_text import tpl
-from ..i18n import register, t
+from ..i18n import Msg, register, t
+from ..sysnote import note as sysnote
 
 register("bill_ledger", {
     "period_not_over": ("התקופה עוד לא הסתיימה; אפשר להנפיק רק אחרי סופה.", "The period is not over yet. The bill can be issued only after it ends."),
@@ -319,9 +320,28 @@ def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
 
 def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:
     """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid.
-    `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference."""
+    `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference. Without a
+    difference it never does: whoever paid the first one has nothing left to pay."""
     marked = marked_paid(kind, conn, [replaces["id"]]) if replaces is not None else {}
-    return {"paid_before": {**with_difference(m, total), **({"to_pay": True} if to_pay else {})} for m in marked.values()}
+    return {"paid_before": {**said, **({"to_pay": True} if to_pay and Decimal(said["difference"]) else {})}
+            for said in (with_difference(m, total) for m in marked.values())}
+
+
+_SETTLES_MORE = {  # the residents' page speaks two more languages than the catalogue
+    "refund": {"ar": "الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: للإرجاع {sum} ₪.", "ru": "Предыдущий счёт уже оплачен, поэтому остаётся только разница: к возврату {sum} ₪."},
+    "add": {"ar": "الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: لاستكمال الدفع {sum} ₪.", "ru": "Предыдущий счёт уже оплачен, поэтому остаётся только разница: к доплате {sum} ₪."},
+}
+
+
+def settles(difference: str) -> Msg:
+    """The sentence beside the sum of a corrected bill that is to pay: only the difference is settled (sysnote_text.py `bill.paid_before_*`)."""
+    return sysnote("bill.paid_before_refund" if Decimal(difference) < 0 else "bill.paid_before_add", sum=f"{abs(Decimal(difference)):,.2f}")
+
+
+def settles_in(difference: str) -> dict[str, str]:
+    """The same in the four languages of the residents' page."""
+    said, more = settles(difference), _SETTLES_MORE["refund" if Decimal(difference) < 0 else "add"]
+    return {"he": said.render("he"), "en": said.render("en"), **{k: v.format(sum=f"{abs(Decimal(difference)):,.2f}") for k, v in more.items()}}
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,

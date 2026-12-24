@@ -240,6 +240,8 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     write(f"{sum_name}: {shekel(money(s.total), s.lang)}", 15, True)
     if s.before:
         b = s.before
+        if b.settles:
+            write(b.settles, 11, True)
         write(f"{w('החשבון הקודם סומן כשולם:')} {shekel(money(b.total), s.lang)}", 10)
         write(w("מספר {}").format(b.number) + (f", {dmy(b.on)}" if b.on else ""), 9)
         write(f"{w(b.result)} {shekel(money(abs(b.difference)), s.lang)}" if b.result else w("אין הפרש"), 11, True)
