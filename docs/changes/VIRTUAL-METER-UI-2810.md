@@ -55,3 +55,23 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
 9. **The dialog that removes a meter says in which virtual meters it is counted.**
 10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.
 
+## Against the mockup
+
+Every picture of the mockup has its screen: the meters page, the list, the tiles, the comparison, the page of one with its charts, the dialog with its offers and its warning, a building with none, and the longest names.
+
+- Another way: on a phone "new" beside the title of the group is a key with a border, 44 px, and not a line of text.
+- More than the mockup, by the approved plan and the contract: a new meter that fits a virtual one is offered on its page (add, or leave out for good), an account can be shown as a virtual meter, and the dialog that removes a meter names the
+  virtual meters it is counted in.
+- Not in 2.81, by the approved plan: water, alerts on a virtual meter, and readings, phases and voltage of one.
+
+## Tests
+
+| File | What |
+| --- | --- |
+| `tests/unit-virtual-meters-2810.spec.ts` | the shapes, the sentences in both languages, the demo against the contract, and that no module which counts meters imports the virtual ones |
+| `tests/unit-virtual-meters-pages-2810.spec.ts` | the pages in a browser: the meters page, meter control, the page of one, the dialog, an account, a viewer, a server that knows none, 107 meters, and every size in both languages with the names that break a screen (`SW_UNIT_PAGES=1`) |
+| `tests/evidence-virtual-meters-2810.spec.ts` | the pictures (`SW_EVIDENCE=1`) |
+
+The layout tests compare with the same page of a building without virtual meters: what is cut there too belongs to the page, and is not counted here.
+
+What ran is written at the end of the work.
