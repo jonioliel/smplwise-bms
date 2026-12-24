@@ -67,7 +67,7 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await expect(screen.locator('[data-unit-row]').first(), 'the list of units keeps its general heading').toBeAttached();
   await expect(screen.locator('[data-unit-customer]')).toHaveCount(0);
   const count = screen.locator('[data-unit-row] [data-unit-count]').first();
-  await expect(count, 'how many live there comes first').toHaveText(/^\d+$/);
+  await expect(count, 'how many live there comes first').toHaveText(/^(\d+ (דיירים|עסקים)|דייר אחד|עסק אחד)$/); // COUNT-BY-TYPE-2810: by the unit's type
   if (test.info().project.name === 'desktop') {
     await settle(page);
     const [own, line] = await count.evaluate((el) => [el, (el.closest('small') ?? el.parentElement) as Element].map((x) => x.getBoundingClientRect().toJSON() as DOMRect));

@@ -280,6 +280,15 @@ export const stationsCss = css`
     font-weight: 800;
     letter-spacing: -0.02em;
   }
+  /* STATION-SAME-NAME-2810: the building of a station whose name another one has, on a line of its own - a long name does not cut it */
+  .scrim .name small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--sw-fs-sm);
+    font-weight: var(--sw-fw-semibold);
+    letter-spacing: 0;
+  }
   .scrim .place {
     min-inline-size: 0;
     overflow: hidden;
