@@ -56,7 +56,7 @@ No migration, no new permission, no new route, no new setting, no change of the 
 
 ## Verification
 
-Partial, 2026-12-24 11:30. The row is not ready for a train before the NOT_RUN lines have run.
+Partial, 2026-12-24 17:15. The row is not ready for a train before the NOT_RUN lines have run. The runs of `ef2334e382` are on the PC, the screens over the built app.
 
 | What | On | Result |
 |---|---|---|
@@ -64,14 +64,18 @@ Partial, 2026-12-24 11:30. The row is not ready for a train before the NOT_RUN l
 | `test_small_findings_2810.py` | `17ddc23c48` | 6 passed |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | the code before, desktop | failed, as they should |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | `aeff611573` with the styles of `5ef589f779`, three sizes | 10 passed, 2 skipped (a keyboard on a tablet and a phone) |
-| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer, and on the code before, the page did not load in time (a cold development server on a loaded computer): NOT_RUN there |
+| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer the page did not load in time then; it passed in the later run below. On the code before: NOT_RUN |
 | `scripts/design_ratchet.py` | `5ef589f779` | no count above the baseline |
 | `evidence-tenants-structure-2690.spec.ts`, `evidence-door-names-2800.spec.ts`, three sizes | `5ef589f779` | 43 passed, 2 skipped |
 | the unit specs of the doors, the stations, the home interface and the residents | `5ef589f779` | 121 passed |
 | `evidence-wiskey-stations`, `fix-fe-2570`, `evidence-announce-target-2790`, desktop | `5ef589f779` | no failure |
 | `home-v3-p1.spec.ts`, desktop | `5ef589f779` | one timed out ("recordings", not a part of this row), and the time limit of the run cut the guests' test and what follows, with `evidence-fix-mh4-2572` and `modal-stack-b-2442`: NOT_RUN |
-| points 7, 8, 9: `unit-small-findings-2810.spec.ts`, `evidence-tenants-residents-2690.spec.ts` | | NOT_RUN, on the code before and on the new |
-| types (app and tests) | `9fcb9b1577` | failed: one missing import in `customer-card/meter-use.ts`; corrected in `054b74b16e`, NOT_RUN after it |
+| point 7: `unit-small-findings-2810.spec.ts` | the code before | failed, as it should |
+| the same, with the unit specs of the residents, the doors and the customers | `ef2334e382` | 72 passed |
+| points 8, 9: the new test of `evidence-tenants-residents-2690.spec.ts`, three sizes | the code before (`38fd56f7c1`) | 3 failed, as they should |
+| all of `evidence-tenants-residents-2690.spec.ts` and `evidence-small-findings-2810.spec.ts`, three sizes | `ef2334e382` | 76 passed, 2 skipped (a keyboard on a tablet and a phone) |
+| `test_small_findings_2810.py` | `ef2334e382` | 6 passed |
+| types (app and tests) | `9fcb9b1577` | failed: one missing import in `customer-card/meter-use.ts`; corrected in `054b74b16e`. The app is clean on `ef2334e382`; the types of the tests: NOT_RUN |
 | types and eslint of points 1 to 6 | `aeff611573` | clean |
 | the server tests that scan the source | `11fb4d789a` | all passed (exit 0) |
 | the API inventory, the design and language ratchets, the count forms, the wire types | `11fb4d789a` | no change and no rise |
