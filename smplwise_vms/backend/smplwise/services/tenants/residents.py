@@ -34,11 +34,12 @@ from typing import Any
 
 from ...i18n import Msg, register, t
 from ..timeutil import site_zone
-from . import store, vocabulary
+from . import store
 from .access import Viewer
 from .gate_unit_names import load, unit_names
 from .model import CARD_ROLES, COMMITTEE_ROLES, MANAGE, FieldInvalid, clean_text, normalise_phone
 from .registry import device_counts
+from .vocabulary import is_business, site_kind
 
 STATUS_FILTERS: tuple[str, ...] = ("current", "former", "all")
 CHANNELS: tuple[str, ...] = ("app", "wa", "none")
@@ -295,8 +296,8 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
                     continue
         picked.append((c, n, st, ch))
     picked.sort(key=lambda t: _order(t[0]))
-    types, site = load(conn), vocabulary.site_kind(conn, building_id)
+    types, site = load(conn), site_kind(conn, building_id)
     business: dict[str, bool] = {}
     for c, *_ in sorted(picked, key=lambda t: not t[0]["extra_unit"]):  # the home row last: it decides
-        business[c["id"]] = vocabulary.is_business(types, c["unit_kind"], c["unit_type_key"], site)
+        business[c["id"]] = is_business(types, c["unit_kind"], c["unit_type_key"], site)
     return {"total": len(picked), "people": len(business), "businesses": sum(business.values()), "offset": offset, "limit": limit, "rows": picked[offset:offset + limit]}
