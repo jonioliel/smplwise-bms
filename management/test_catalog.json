@@ -35261,5 +35261,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-UI-2800"
+    ],
+    "title": "The row on both cards on three sizes: every state, the question, taking it back, a refusal, a card that changed, who does not see it, English",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test tests/bills-new-number-2800.spec.ts --project=desktop --project=tablet --project=mobile",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-bills-new-number-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

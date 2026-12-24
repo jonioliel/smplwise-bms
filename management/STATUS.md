@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T01:26:02.759148+00:00
+Generated: 2026-12-24T01:43:42.658505+00:00
 
-Tasks: 1231 | Requirements: 1347 | Tests: 1364 | Screens: 32
+Tasks: 1232 | Requirements: 1348 | Tests: 1365 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 594
+- REVIEW: 595
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 262
+- V2: 263
 - V3: 3
 
 ## Blockers
@@ -1286,3 +1286,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-NAME-ORDER-2800](tasks/METER-NAME-ORDER-2800.md) | V2 | REVIEW | Meters are listed in counting order: 1, 2, 3, 10 | — |
 | [METER-TREE-ONLY-MAIN-2800](tasks/METER-TREE-ONLY-MAIN-2800.md) | V2 | REVIEW | The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first | METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
 | [METERS-CONNECT-MIXED-2800](tasks/METERS-CONNECT-MIXED-2800.md) | V2 | REVIEW | Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others | METERS-EASY-CONNECT-2780 |
+| [RESIDENT-BILLS-PHONE-OK-UI-2800](tasks/RESIDENT-BILLS-PHONE-OK-UI-2800.md) | V2 | REVIEW | The bills of the days before a new number, on the resident's card and on his customer's card (screen) | RESIDENT-BILLS-PHONE-OK-2800, RESIDENT-BILLS-UI-2800 |

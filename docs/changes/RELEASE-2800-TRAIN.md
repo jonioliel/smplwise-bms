@@ -36,6 +36,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
+| 23 | RESIDENT-BILLS-PHONE-OK-UI-2800 | `81a528f92` | `826191ae1` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -104,7 +105,7 @@ After them, each on a head that holds what it stands on:
 |---|---|---|
 | BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it is in 2.79 (`72d496e0f`) |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
-| The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | its server part boards with 9; the screen is expected by 25 December, 12:00 |
+| The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | in the train: its server part with 9, and the screen at `81a528f92` |
 | ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |

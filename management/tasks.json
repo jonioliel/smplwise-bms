@@ -51796,5 +51796,50 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-PHONE-OK-UI-2800",
+    "title": "The bills of the days before a new number, on the resident's card and on his customer's card (screen)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-PHONE-OK-2800",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Both cards say whether the bills of the days before a new number wait, are open or are closed, and who confirmed it; The word is given and taken back only by the buttons that the server allows, after a question that says what it opens; why there is no button is said in words; Whoever may not see it, and an installation whose residents get no bills, see the cards as they were"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/customer-card/new-number.ts",
+      "frontend/src/customer-card/new-number-words.ts",
+      "frontend/src/tenants/residents-card.ts",
+      "frontend/src/customer-card/card-view.ts",
+      "docs/changes/RESIDENT-BILLS-PHONE-OK-2800-SCREEN.md"
+    ],
+    "evidence": [
+      "2026-12-24: Boarded the 2.80 train at 826191ae1 (branch head 81a528f92)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
