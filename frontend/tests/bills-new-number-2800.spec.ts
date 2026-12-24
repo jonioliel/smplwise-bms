@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
+import { cardWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
@@ -233,15 +235,6 @@ test('resident, in the watch week: who keeps no bills has the word of the week a
   expect(s.calls).toEqual(['same-person']);
 });
 
-test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {
-  await bills(page, 'he', true, { ...KEEPER, page_access: { open: ['#/infra/electricity/customers', '#/infra/electricity/bills'], home: '', recordings: false, views: null, sources_limited: false } });
-  const s = await serveNumber(page);
-  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
-  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator(row)).toHaveCount(0);
-  expect(s.calls).toEqual([]);
-});
-
 /** CUSTOMER-CARD-RESIDENT-VIEW-2810: the customer's card asks about all his people at once; the answer about each number is the server's own of now. */
 async function serveCard(page: Page, s: NumberServer, asked: string[]) {
   const none = { count: 0, first: null, last: null };
@@ -251,6 +244,35 @@ async function serveCard(page: Page, s: NumberServer, asked: string[]) {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ customer_id: 'c1', kinds: ['electricity', 'water'], app_on: true, issued: 2, people, elsewhere: false, hidden: [] }) });
   });
 }
+
+/** One more request to the same server: whatever the drawn card asked was counted before its answer. */
+const answered = (page: Page) => page.evaluate(() => fetch('/api/v1/customers/c1').then((r) => r.text()));
+
+test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {
+  await bills(page, 'he', true, { ...KEEPER, page_access: { open: ['#/infra/electricity/customers', '#/infra/electricity/bills'], home: '', recordings: false, views: null, sources_limited: false } });
+  const s = await serveNumber(page);
+  const asked: string[] = [];
+  await serveCard(page, s, asked);
+  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
+  await answered(page);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect([...s.calls, ...asked]).toEqual([]);
+});
+
+test('customer: nobody of his receives bills, so nothing is asked about new numbers', async ({ page }) => {
+  await bills(page);
+  const s = await serveNumber(page);
+  const asked: string[] = [];
+  await serveCard(page, s, asked);
+  const card = cardWire(CUSTOMERS.find((c) => c.id === 'c1')!);
+  await page.route(/\/api\/v1\/customers\/c1(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...card, contacts: card.contacts.map((p) => ({ ...p, sees_bills: false })) }) }));
+  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
+  await answered(page);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect([...s.calls, ...asked]).toEqual([]);
+});
 
 test('customer: the same row stands over his people, with the name of whose number it is; one request for all of them', async ({ page }) => {
   await bills(page);
