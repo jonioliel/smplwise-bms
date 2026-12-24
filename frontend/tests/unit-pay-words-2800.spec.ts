@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { PAPER_NAMES } from '../src/electricity/how-to-pay';
 import { afterPayChange, payNames } from '../src/electricity/pay-change-words';
@@ -33,7 +32,7 @@ test('one name for each detail: the settings, the electricity bill, the water bi
   expect(PAPER_NAMES).toMatchObject(names);
   const water = (lang: 'he' | 'en') => ({ payee: wt('payPayee', {}, lang), bank: wt('payBank', {}, lang), branch: wt('payBranch', {}, lang), account: wt('payAccount', {}, lang), link: wt('payLink', {}, lang), phone: wt('payPhone', {}, lang) });
   expect(water('he')).toEqual(names);
-  const read = (file: string) => readFileSync(path.join(__dirname, '../src', file), 'utf8');
+  const read = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
   const [resident, settings, paper] = [read('resident/bills.ts'), read('i18n/lang/en/i18n/msg/electricity.ts'), read('i18n/lang/en/water/i18n.ts')];
   for (const k of Object.keys(names) as (keyof typeof names)[]) {
     expect(resident, k).toContain(`{ he: '${names[k]}', en: '${english[k]}' }`);
