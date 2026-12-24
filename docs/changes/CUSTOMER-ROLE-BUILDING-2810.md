@@ -240,6 +240,12 @@ CUSTOMER-PHONE-SCOPE-2800 is in that train. Its rule, that a telephone of a resi
 this row added (`customers.Reach`, the details of a card without bills) asks `viewer.sees_phones(building)` for each building. After the merge: `customer_corrections.separate` returns a pair, and
 `turnover_card._no_room` gets `reach`. Then `scripts/gen_wire_types.py --check`, and the wide round.
 
+### With the other customers' rows of 2.81
+
+A trial merge on `962b3f9180` is on `pilot/CUSTOMERS-MERGE-2810`, in this order: `CUSTOMER-RESTORE-ACCESS-2800`, `RESTORE-KEEPS-REMOVED-2810`, this row,
+`CUSTOMER-CARD-ONE-REQUEST-2810`. The conflicts are resolved there. One rule is added there and is needed by whoever merges by hand: the two routes
+`GET /customers/{customer_id}/resident-view` and `.../{card_id}` are **id, whole**: only whoever reads every bill of the customer reads them.
+
 ## 8. For the register
 
 `management/tasks.json`:
