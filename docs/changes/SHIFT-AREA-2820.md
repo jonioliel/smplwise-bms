@@ -123,6 +123,7 @@ All below `/api/v1`. Bodies are strict: an unknown key is 422. "team reader" and
 | GET, POST | `/shift/end` | `reports.shift`, installation | the end of the shift with the open events already in it |
 | GET, PUT | `/shift/settings` | `system.configure` | section 9 |
 | GET | `/shift/alerts?state=open\|all` | who was told, team manager | row `SHIFT-ALERT-2820`: section 8 |
+| POST | `/shift/alerts/impact` | who may administer the team | who will stop being woken, by name |
 | GET | `/shift/alerts/{notification_id}` | who was told, team manager | one alert |
 | POST | `/shift/alerts/{notification_id}/take` | who was told | takes it |
 | POST | `/shift/alerts/{notification_id}/pass` | who holds it, team manager | gives it to another person |
@@ -354,7 +355,7 @@ A team chooses `kinds`. Each kind is a fixed group of the existing notification 
 | `recorders` | `nvr.*`, `recorder.*` |
 | `devices` | `device.*`, `water.offline`, `meters.*` |
 
-Only severities `alert` and `critical` are given to a shift; `info` behaves as today. A source the administrator switched off stays off.
+By default only `critical` alerts go through a shift. The setting `alerts.severities` adds the severity `alert`; `info` always behaves as today. A source the administrator switched off stays off.
 A team of a building gets the alerts whose place is in that building. When no team of that building takes the kind, or the place is unknown, the teams of the
 installation get it. Several teams of the same level get it together, and there is still one person who takes it. What no team receives goes to whoever receives it today.
 
@@ -363,10 +364,26 @@ installation get it. Several teams of the same level get it together, and there 
 1. At once: everybody on the running shift, in the app and on a confirmed WhatsApp. The quiet hours of the installation do not hold it: these people are working.
    Those who receive this alert today keep it in their inbox; whether they are also woken is the setting `alerts.others`.
 2. Nobody took it within `take_minutes` (5): the backup is told, and the alert stays with everybody.
-3. Nobody took it after the same time again: the alert managers, by the existing escalation settings.
+3. Nobody took it within twice `take_minutes` (10): the alert managers. Both times count from the beginning of the alert, not from the step before.
 
-A step with nobody who can be reached is skipped at once: a shift without people, everybody disabled, nobody with a working channel, or nobody whose rights let them
-see the subject. When the shift and the backup are both skipped, the alert is sent as if no team had taken the kind. An alert is never left without a recipient.
+A step with nobody who can be reached is skipped at once: an empty slot, everybody disabled, nobody with a working channel, nobody whose rights let them see the
+subject, or a sending that failed for the whole shift (read from the delivery log as soon as the last attempt has failed). When the shift and the backup are both skipped, the alert is sent as if no team had taken the kind. An alert is never left without a recipient.
+
+### When a team begins to change who is woken
+
+The upgrade changes nobody's alerts. The rule starts only when a team exists, has a pattern that is in force, and only for the kinds and the place of that team. Before saving, the
+screen says by name who will stop being woken; `alerts.others` = `push` keeps them as today.
+
+`POST /shift/alerts/impact` (whoever may create or administer the team) takes `{"team_id": null, "place": {...}, "kinds": [...], "people": [...]}`, `people` being the user ids of the order:
+
+```json impact
+{"others": "inbox", "severities": "critical", "total": 1,
+ "stop": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "kinds": ["doors"]}],
+ "unseen": [{"user_id": "u-ido", "name": "עידו רז", "me": false, "active": true, "kinds": ["break_in"]}]}
+```
+
+`stop`: receives these alerts with a sound today, and will only find them in the inbox. Empty when `others` is `push`. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
+to receive, so these never reach them.
 
 The people are read when the alert begins. When the shift changes while nobody took it, the people of the new shift are added at the next step.
 
@@ -408,7 +425,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 ```json settings
 {"enabled": true, "events": {"record": {"on_shift": true, "manager": true, "backup": false, "members": false},
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
- "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "alert", "others": "inbox"}, "tell_changes": true, "revision": 1,
+ "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "critical", "others": "inbox"}, "tell_changes": true, "revision": 1,
  "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60]}, "short_rest_next_14_days": 0}
 ```
 
@@ -418,7 +435,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | `events.record.*`, `events.close.*` | on_shift and manager | who records and who closes. A holder of `shift.manage` always may |
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
 | `alerts.take_minutes` | 5 | the time until the backup, 1 to 60; a team can have its own |
-| `alerts.severities` | `alert` | `alert` = alert and critical; `critical` = only critical alerts go through the shift |
+| `alerts.severities` | `critical` | `critical` = only critical alerts go through the shift; `alert` = alert and critical |
 | `alerts.others` | `inbox` | those who receive the alert today and are not on shift: `inbox` = in the inbox without waking them; `push` = exactly as today as well |
 | `tell_changes` | true | tells people that they were added to or taken out of a slot |
 
@@ -466,4 +483,7 @@ New notification sources, each to the person it concerns only, in the app and on
 - After any 409, read again and keep what the person typed.
 - On the socket (`/me/ws`) the existing `notification` and `notification_state` frames announce an alert that was taken or done; read `/shift/alerts` again on them.
 
-Corrections since the first commit: none.
+Corrections since the first commit:
+
+- 2026-12-24, by the lead: `alerts.severities` is `critical` by default (the plan the owner approved, question 3). The backup and the managers are told 5 and 10 minutes after the beginning of the alert.
+  A sending that failed for the whole shift moves on at once. New route `POST /shift/alerts/impact`: the screen names who will stop being woken before a team is saved.
