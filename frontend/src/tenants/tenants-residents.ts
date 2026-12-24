@@ -780,7 +780,7 @@ export class TenantsResidents extends LitElement {
     }
     const b = s.buildings.find((x) => x.id === this.buildingId);
     const o = this.overview;
-    const nf = filterCount(this.filters) - (this.filters.q.trim() ? 1 : 0);
+    const nf = filterCount(this.filters);
     const placeholder = o?.sees_phones ? tr('חיפוש לפי שם, יחידה או מספר טלפון') : tr('חיפוש לפי שם או יחידה');
     const unit = this.unitId ? unitById(this.structure, this.unitId) : null;
     return html`
