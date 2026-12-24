@@ -54,8 +54,8 @@ EVER, FOREVER = "0001-01-01", "9999-12-31"
 _SEALED = ",".join("?" * len(eb.ISSUED_STATES))
 
 register("resident_bills", {
-    "not_found": ("החיוב לא נמצא.", "The bill was not found."),
-    "not_waiting": ("אין בחיוב הזה דיווח תשלום שמחכה לתשובה.", "This bill has no payment report waiting for an answer."),
+    "not_found": ("החשבון הזה לא נמצא.", "The bill was not found."),
+    "not_waiting": ("אין בחשבון הזה דיווח תשלום שמחכה לתשובה.", "This bill has no payment report waiting for an answer."),
 })
 
 
@@ -314,6 +314,7 @@ _HOURS = ", ".join(f"CASE WHEN json_extract(snapshot_json, '$.period.{time}') IS
 _ROW = (f"id, account_id, customer_id, number, period_start, period_end, {_HOURS}, json_extract(snapshot_json, '$.period.timezone') AS zone, "
         "issue_date, due_date, total, state, paid_at, paid_ref, "
         "json_extract(snapshot_json, '$.customer.name') AS customer_name, json_extract(snapshot_json, '$.customer.id') AS sealed_for, "
+        "CASE WHEN json_extract(snapshot_json, '$.paid_before.to_pay') THEN json_extract(snapshot_json, '$.paid_before') END AS asks, "
         "(SELECT json_group_array(json_extract(m.value, '$.meter_id')) FROM json_each(snapshot_json, '$.meters') m) AS meters")
 
 
@@ -417,13 +418,16 @@ def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, An
 
 def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, paid_before: Mapping[str, str] | None,
           can_file: bool) -> dict[str, Any]:
-    """`paid_before`: the last bill of the line that was marked as paid; a correction of it is no ordinary bill to pay."""
-    state = "paid" if r["state"] == "paid" else "corrected_after_payment" if paid_before else "to_pay"
+    """`paid_before`: the last bill of the line that was marked as paid; a correction of it is no ordinary bill to pay,
+    unless it was sealed as one (`asks`, BILL-CORRECTION-PAID-2810): then what was sealed is told beside its day, and
+    stays once it is marked as paid."""
+    state = "paid" if r["state"] == "paid" else "to_pay" if r["asks"] or not paid_before else "corrected_after_payment"
     is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
     corrected = None
-    if paid_before and state == "corrected_after_payment":
-        was = bl.with_difference(paid_before, r["total"])
-        corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"]}
+    was = json.loads(r["asks"]) if r["asks"] else bl.with_difference(paid_before, r["total"]) if paid_before and state != "paid" else None
+    if was:
+        corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"],
+                     "settles": bl.settles_in(was["difference"]) if r["asks"] else None}
     receipt = None
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
@@ -438,7 +442,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
 
 def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
     """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent), and how to pay it while
-    there is something to pay: today's text, which is no part of the bill."""
+    there is something to pay: as it was printed on the bill (how_to_pay.on_bill)."""
     snap = _snapshot(conn, kind, row["id"])
     qty, (first, last) = kind.ledger.quantity, _days_of(row)
     lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"),
@@ -449,7 +453,7 @@ def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict
     bill = view(conn, kind, row)
     to_pay = bill["state"] == "to_pay" and Decimal(bill["total"]) > 0
     return {"bill": bill, "lines": lines, "readings": readings, "amount": snap["totals"]["amount_ex_vat"], "vat": snap["totals"]["vat_amount"],
-            "how_to_pay": how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) if to_pay else None}
+            "how_to_pay": how_to_pay.on_bill(snap, eb.read_settings(conn)) if to_pay else None}
 
 
 def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, Any]:
@@ -514,25 +518,25 @@ def drawing(app: Any) -> Drawing:
         return found
 
 
-def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any]) -> tuple[bytes | None, dict[str, Any], bytes | None]:
+def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any], lang: str = "he") -> tuple[bytes | None, dict[str, Any], bytes | None]:
     """What the file is made of, read on `conn` so that it is drawn without a connection: (the stored file when it may be sent as it is,
-    the snapshot to draw, the logo)."""
+    the snapshot to draw, the logo). Only the bill itself is stored: its English translation (`lang` "en") is always drawn."""
     if not pdfseam.available():
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
     account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
     told = account_span.told(conn, kind.ledger.name, account, row["customer_id"])
     mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], told, account_span.of(conn, kind.ledger.name, account["id"]))
-    stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
+    stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut and lang == "he" else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
 
 
-def draw(drawing: Drawing, person: str, snapshot: dict[str, Any], logo: bytes | None) -> bytes:
+def draw(drawing: Drawing, person: str, snapshot: dict[str, Any], logo: bytes | None, lang: str = "he") -> bytes:
     if not drawing.begin(person):
         raise FileRefused("busy")
     try:
-        return pdfseam.render(snapshot, logo=logo, watermark=None)
+        return pdfseam.render(snapshot, logo=logo, watermark=None, lang=lang)
     except pdfseam.PdfUnavailable:
         raise FileRefused("file_unavailable") from None
     except pdfseam.PdfFailed:

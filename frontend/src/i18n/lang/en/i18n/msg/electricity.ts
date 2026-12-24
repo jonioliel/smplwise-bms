@@ -183,6 +183,7 @@ export const en = {
   'חישוב מחדש': 'Recalculate',
   'תצוגת PDF': 'View PDF',
   'הורדת PDF': 'Download PDF',
+  'PDF באנגלית': 'PDF in English',
   'תיקון': 'Correct',
   'מחיקת טיוטה': 'Delete draft',
   '→ חיובים': '← Bills',

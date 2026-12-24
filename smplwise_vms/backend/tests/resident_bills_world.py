@@ -243,9 +243,9 @@ def build(settings, monkeypatch) -> World:
     g = build_gate(settings, monkeypatch)
     w = World(g, readings)
 
-    def draw(snapshot, *, logo=None, watermark=None) -> bytes:
+    def draw(snapshot, *, logo=None, watermark=None, lang="he") -> bytes:
         w.drawn.append(snapshot)
-        return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + b"\n%%EOF"
+        return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + (b" en" if lang == "en" else b"") + b"\n%%EOF"
 
     pdfseam.set_renderer(draw)
     g.card("a5", PARTNER, PHONE_PARTNER)  # before the switch too: a new resident would come with a customer of his own

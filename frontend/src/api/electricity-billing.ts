@@ -10,6 +10,7 @@
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
 import type { PaidBefore } from '../electricity/paid-before';
+import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
 import { canAnywhere, isApi } from './session';
@@ -18,6 +19,7 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
 import type { JumpChange } from '../electricity/bill-jump';
+import { climbToldText } from '../electricity/before-issue-text';
 import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
@@ -45,23 +47,23 @@ export const ERROR_TEXT: Record<string, string> = {
   tariff_missing: tr('אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.'),
   vat_missing: tr('אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.'),
   period_invalid: tr('התקופה אינה תקינה.'),
-  period_overlap: tr('כבר קיים חיוב לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.'),
+  period_overlap: tr('כבר קיים חשבון לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.'),
   draft_exists: tr('כבר קיימת טיוטה לתקופה הזו.'),
   bill_not_draft: tr('אפשר לבצע את הפעולה רק על טיוטה.'),
-  bill_state: tr('הפעולה אינה אפשרית במצב הנוכחי של החיוב.'),
+  bill_state: tr('הפעולה אינה אפשרית במצב הנוכחי של החשבון.'),
   reason_required: tr('צריך לכתוב סיבה.'),
   customer_number_taken: tr('מספר הלקוח כבר בשימוש.'),
-  customer_number_locked: tr('אי אפשר לשנות מספר של לקוח שיש לו חיובים ממוספרים.'),
-  customer_has_accounts: tr('ללקוח יש חשבונות פעילים. אי אפשר למחוק אותו.'),
+  customer_number_locked: tr('אי אפשר לשנות מספר של לקוח שיש לו חשבונות ממוספרים.'),
+  customer_has_accounts: tr('ללקוח יש קבוצות מונים פעילות. אי אפשר למחוק אותו.'),
   tariff_in_use: tr('התעריף בשימוש. אי אפשר למחוק אותו.'),
   version_exists: tr('כבר קיימת גרסה עם תאריך התחלה זהה.'),
   pdf_unavailable: tr('יצירת PDF אינה זמינה בהתקנה הזו.'),
-  pdf_render_failed: tr('יצירת קובץ ה-PDF נכשלה. החיוב נשמר ואפשר לנסות שוב.'),
-  pdf_timeout: tr('יצירת קובץ ה-PDF לקחה יותר מדי זמן. החיוב נשמר ואפשר לנסות שוב.'),
-  pdf_page_limit: tr('החיוב ארוך מדי לקובץ PDF (יותר מדי עמודים).'),
+  pdf_render_failed: tr('יצירת קובץ ה-PDF נכשלה. החשבון נשמר ואפשר לנסות שוב.'),
+  pdf_timeout: tr('יצירת קובץ ה-PDF לקחה יותר מדי זמן. החשבון נשמר ואפשר לנסות שוב.'),
+  pdf_page_limit: tr('החשבון ארוך מדי לקובץ PDF (יותר מדי עמודים).'),
   pdf_too_large: tr('קובץ ה-PDF גדול מדי. נסו לוגו קטן יותר.'),
-  pdf_no_lines: tr('אין שורות חיוב בחיוב הזה (המונים לא דיווחו בתקופה); אי אפשר להפיק PDF.'),
-  pdf_invalid_snapshot: tr('אי אפשר להפיק PDF: נתוני החיוב אינם שלמים. יש לחשב את החיוב מחדש או לפנות לתמיכה.'),
+  pdf_no_lines: tr('אין שורות בחשבון הזה (המונים לא דיווחו בתקופה); אי אפשר להפיק PDF.'),
+  pdf_invalid_snapshot: tr('אי אפשר להפיק PDF: נתוני החשבון אינם שלמים. יש לחשב את החשבון מחדש או לפנות לתמיכה.'),
   logo_invalid: tr('הלוגו חייב להיות PNG או JPEG עד 1MB.'),
   tariff_definition_invalid: tr('הגדרת התעריף לפי שעות אינה תקינה.'),
   tariff_kind_mixed: tr('בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות.'),
@@ -78,7 +80,7 @@ export const ERROR_TEXT: Record<string, string> = {
 
 type CustomerRef = Wire.EnergyCustomerRef;
 /** contact fields only with energy.bills or energy.manage; `accounts` and `bills` on GET /customers/{id} */
-export type Customer = Pick<Wire.EnergyCustomer, 'id' | 'customer_number' | 'name' | 'revision' | 'account_count' | 'address' | 'phone' | 'email' | 'tax_id' | 'notes'> & {
+export type Customer = Pick<Wire.EnergyCustomer, 'id' | 'customer_number' | 'name' | 'revision' | 'account_count' | 'address' | 'phone' | 'email' | 'tax_id' | 'notes' | 'notes_hidden' | 'can_edit'> & {
   accounts?: { id: string; name: string; status: string }[];
   bills?: BillSummary[];
 };
@@ -256,6 +258,7 @@ export interface BillSnapshot {
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
 export type BillAction = Wire.EnergyBill['actions'][number];
+export { pdfName, type BillPdfLang } from './bill-pdf';
 /** The PDF codes of the server (GET /energy/bills/{id}/pdf): 503 render_failed / timeout (retryable), 422 page_limit / too_large / no_lines / invalid_snapshot (none of them retryable: the same bill gives the same answer), 503 unavailable. */
 export type PdfErrorCode = 'pdf_render_failed' | 'pdf_timeout' | 'pdf_page_limit' | 'pdf_too_large' | 'pdf_no_lines' | 'pdf_invalid_snapshot' | 'pdf_unavailable';
 export const PDF_RETRYABLE: readonly string[] = ['pdf_render_failed', 'pdf_timeout'];
@@ -316,6 +319,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_confirm?: PayConfirm;
   /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
   pay_on_paper?: boolean;
+  /** BILL-CORRECTION-PAID-2810: absent from an older server */
+  paid_correction_to_pay?: boolean;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
@@ -330,10 +335,13 @@ export interface PayMove {
 }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & {
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
+  /** each of them alone: `hold_climb` is saved from its own card */
+  auto?: Partial<BillingSettings['auto']>;
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
+  paid_correction_to_pay?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };
@@ -424,6 +432,7 @@ export interface AccountHistory {
 export interface BillEvent {
   at: string;
   text: string;
+  action?: string;
 }
 
 // ------------------------------------------------------------------------------------------------ demo control
@@ -451,7 +460,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export function demoControl(): DemoControl {
   try {
@@ -521,8 +530,8 @@ export interface ElecBackend {
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
   voidBill(id: string, reason: string): Promise<Bill>;
-  /** fetches the PDF; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
-  fetchPdf(id: string): Promise<Blob>;
+  /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
+  fetchPdf(id: string, lang?: BillPdfLang): Promise<Blob>;
   getSettings(): Promise<BillingSettings>;
   saveSettings(revision: number, body: BillingSettingsPatch): Promise<BillingSettings>;
   uploadLogo(file: File): Promise<void>;
@@ -621,6 +630,8 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
       return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
     }
+    case 'climb_told':
+      return climbToldText(d, 'energy');
     case 'auto_held':
       return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
@@ -785,7 +796,7 @@ const rest: ElecBackend = {
   },
   listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
-  billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e) })),
+  billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
@@ -799,9 +810,9 @@ const rest: ElecBackend = {
   takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
   voidBill: (id, reason) => post<Bill>(`${E}bills/${id}/void`, { reason }),
-  fetchPdf: async (id) => {
+  fetchPdf: async (id, lang) => {
     try {
-      return (await apiBlob(`${E}bills/${id}/pdf`)).blob;
+      return (await apiBlob(`${E}bills/${id}/pdf${pdfQuery(lang)}`)).blob;
     } catch (err) {
       // the PDF's own retry rule (a render still running / failed once), whatever the body says
       if (err instanceof ApiError) throw new ApiError(err.status, { ...err.body, retryable: PDF_RETRYABLE.includes(err.body.code), correlation_id: '', details: {} });

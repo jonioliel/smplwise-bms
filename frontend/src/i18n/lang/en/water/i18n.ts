@@ -339,6 +339,7 @@ export const en = {
   paidOn: 'Paid',
   pdfView: 'View PDF',
   pdfDownload: 'Download PDF',
+  pdfEnglish: 'PDF in English',
   pdfAgain: 'Create the PDF again',
   pdfUnavailable: 'PDF is not available in this installation.',
   aRecalc: 'Recalculate',

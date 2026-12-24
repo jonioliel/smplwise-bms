@@ -11,6 +11,7 @@
 import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
+import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import type { BillSnapshot } from './electricity-billing';
 import type * as Wire from './generated/wire-consumption';
 
@@ -121,7 +122,7 @@ export const waterBilling = {
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */
-  billPdf: async (id: string): Promise<Blob> => (await apiBlob(`${W}bills/${id}/pdf`)).blob,
+  billPdf: async (id: string, lang?: BillPdfLang): Promise<Blob> => (await apiBlob(`${W}bills/${id}/pdf${pdfQuery(lang)}`)).blob,
   createBill: (accountId: string, period?: Period) => post<Bill>(`${W}accounts/${accountId}/bills`, { period, client_request_id: requestId() }),
   giveDaysUp: (accountId: string, days: Period, reason: string) => post<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
   takeDaysBack: (accountId: string, days: Period) => api<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),

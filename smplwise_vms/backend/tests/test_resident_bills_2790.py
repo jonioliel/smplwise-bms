@@ -44,7 +44,7 @@ def shape(r) -> tuple:
 def ask_all(w, card: str, bill_id: str, kind: str = "electricity") -> dict[str, tuple]:
     """Every route that names a bill, as this person asks it."""
     p, base = w.phones[card], f"/api/bills/{kind}/{bill_id}"
-    return {"bill": shape(w.g.get(p, base)), "file": shape(w.g.get(p, f"{base}/file")), "report": shape(w.report(card, bill_id, kind))}
+    return {"bill": shape(w.g.get(p, base)), "file": shape(w.g.get(p, f"{base}/file")), "file in English": shape(w.g.get(p, f"{base}/file/en")), "report": shape(w.report(card, bill_id, kind))}
 
 
 def nothing_there(w, card: str) -> dict[str, tuple]:
