@@ -20,7 +20,7 @@ def settings(g, **values) -> dict:  # noqa: F811
 
 
 def is_a(g, unit: str, kind: str, type_key: str | None = None) -> None:  # noqa: F811
-    with g.db.transaction() as conn:
+    with g.db.connection() as conn:
         conn.execute("UPDATE tenant_units SET kind = ?, type_key = ? WHERE id = ?", (kind, type_key, g.ids[unit]))
 
 
