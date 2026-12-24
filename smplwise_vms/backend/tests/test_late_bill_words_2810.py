@@ -34,9 +34,10 @@ def test_what_the_draft_before_took_off_is_not_told_as_counted_too_much(world, t
     second = world.draft(SECOND)
     assert second[world.q] == world.text(239)
     assert (world.asked(second), world.asked(second, "small")) == (_lines(world, left), []), "and nothing is missing: the draft takes off no more than was too much"
-    assert paper(second) == ["overcounted"] * bool(left)
+    said = ["reading_false"] + ["overcounted"] * bool(left)  # it begins with a false number (METER-LEVEL-SPEED-2810)
+    assert paper(second) == said
     issued = world.issue(second)
-    assert (issued[world.q], paper(issued)) == (world.text(239), ["overcounted"] * bool(left))
+    assert (issued[world.q], paper(issued)) == (world.text(239), said)
     assert world.again(first)[world.q] == world.text(224 + 15 + JUMP - min(taken, 18)), "and the first bill has what it had"
 
 
