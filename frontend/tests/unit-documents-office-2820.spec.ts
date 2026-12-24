@@ -9,7 +9,7 @@ import { groupOf } from '../src/tenants/logic';
 // DOCUMENTS-OFFICE-2820: what the documents screen says (src/tenants/documents-logic.ts), against the contract of TENANT-DOCUMENTS-2820.
 const LIMITS: DocumentCompose['limits'] = { title: 80, what_changed: 160, max_bytes: 10 * 1048576, max_pages: 40, types: ['application/pdf', 'image/jpeg', 'image/png'] };
 const refuse = (status: number, code: string, details: Record<string, unknown> = {}) => new ApiError(status, { code, user_message: `server ${code}`, retryable: false, correlation_id: 't', details });
-const doc = (over: Partial<TenantDocument> = {}): Pick<TenantDocument, 'audience' | 'floor_names' | 'unit_labels' | 'done' | 'people' | 'counted'> => ({ audience: { rule: 'all', floors: [], units: [] }, floor_names: [], unit_labels: [], done: 41, people: 52, counted: 'read', ...over });
+const doc = (over: Partial<TenantDocument> = {}): Pick<TenantDocument, 'audience' | 'floor_names' | 'unit_labels' | 'done' | 'people' | 'counted'> => ({ audience: { rule: 'all', floors: [], units: [], roles: [] }, floor_names: [], unit_labels: [], done: 41, people: 52, counted: 'read', ...over });
 
 test('how many read it: whole numbers only at the ends, nothing while the numbers are hidden', () => {
   expect(donePct(doc())).toBe(79);
@@ -34,7 +34,7 @@ test('who sees it, in the words of the site kind', () => {
   expect(audienceText(doc(), 'commercial')).toBe('כל העסקים');
   expect(audienceText(doc(), 'mixed')).toBe('כולם');
   expect(audienceText(doc({ floor_names: ['3'] }), 'residential')).toBe('קומה 3');
-  expect(audienceText(doc({ audience: { rule: 'owners', floors: [], units: [] }, floor_names: ['0', '1'] }), 'residential')).toMatch(/, קומות 0, 1$/);
+  expect(audienceText(doc({ audience: { rule: 'owners', floors: [], units: [], roles: [] }, floor_names: ['0', '1'] }), 'residential')).toMatch(/, קומות 0, 1$/);
   expect(audienceText(doc({ unit_labels: ['4', '7'] }), 'residential')).toMatch(/: 4, 7$/);
   expect(seesText(0, 'residential')).toBe('עוד אין כאן מי שיראה את המסמך');
   expect(seesText(1, 'commercial')).toBe('אדם אחד יראה את המסמך');

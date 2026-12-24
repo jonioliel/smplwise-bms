@@ -41,9 +41,9 @@ export function row(id: string, over: Partial<TenantDocument> = {}, o: { missing
 export const DEFAULT_ROWS = (): Row[] => [
   row('d1', { version: 2, revision: 3 }),
   row('d2', { title: 'פרוטוקול אסיפת דיירים, דצמבר', kind: 'minutes', ask_read: false, counted: 'opened', done: 30, read: 0, opened: 30, pages: 3 }),
-  row('d3', { title: 'איך משתמשים בדוד המשותף', kind: 'guide', floor_names: ['1', '2'], audience: { rule: 'all', floors: ['f1', 'f2'], units: [] }, people: 14, opened: 14, read: 14, done: 14, pages: 2 }),
+  row('d3', { title: 'איך משתמשים בדוד המשותף', kind: 'guide', floor_names: ['1', '2'], audience: { rule: 'all', floors: ['f1', 'f2'], units: [], roles: [] }, people: 14, opened: 14, read: 14, done: 14, pages: 2 }),
   row('d4', { title: 'הנחיות לשימוש בחדר הכושר', kind: 'guide', state: 'hidden', done: 5, read: 5, opened: 9, people: 52, pages: 4 }),
-  row('d5', { title: 'פרוטוקול ועד, נובמבר', kind: 'minutes', receipts: 'small', people: 2, done: null, read: null, opened: null, pages: 1, audience: { rule: 'committee', floors: [], units: [] } }),
+  row('d5', { title: 'פרוטוקול ועד, נובמבר', kind: 'minutes', receipts: 'small', people: 2, done: null, read: null, opened: null, pages: 1, audience: { rule: 'committee', floors: [], units: [], roles: [] } }),
 ];
 
 const unit = (id: string, label: string) => ({ id, label, kind: 'apartment', cards: 1 });
@@ -96,7 +96,7 @@ export async function installDocuments(page: Page, o: DocsMockOptions = {}): Pro
     if (p === 'tenants/documents' && method === 'GET') {
       const [kind, state, offset, limit] = [u.searchParams.get('kind'), u.searchParams.get('state'), Number(u.searchParams.get('offset')), Number(u.searchParams.get('limit'))];
       const all = m.rows.map((x) => x.doc).filter((d) => d.building_id === u.searchParams.get('building_id') && (state === 'deleted') === (d.state === 'deleted') && (!kind || d.kind === kind));
-      return send(r, { documents: all.slice(offset, offset + limit), total: all.length, offset, limit, kinds: {} });
+      return send(r, { documents: all.slice(offset, offset + limit), total: all.length, offset, limit, kinds: { rules: 0, minutes: 0, guide: 0 } });
     }
     if (p === 'tenants/documents' && method === 'POST') {
       if (body?.['token'] !== live) return no(r, 409, 'tenants_preview_changed', { preview: preview(true) });

@@ -224,7 +224,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('worst case: long names, 120 documents in parts, 900 people, dark', async ({ page }) => {
     const long = 'תקנון מפורט מאוד לשימוש בשטחים המשותפים, בחניון התת־קרקעי ובגינה המשותפת כולל נספחים והבהרות';
     const missing = people(120).map((p, i) => (i ? p : { ...p, name: 'Maximiliana-Konstantinopolska Featherstonehaugh-Cholmondeley the Third' }));
-    const rows = [row('d1', { title: long, people: 1900, done: 1780, floor_names: ['0', '1', '2', '3', '4', '5', '6', '7', '8'], audience: { rule: 'owners', floors: ['f0'], units: [] }, version: 7 }, { missing }),
+    const rows = [row('d1', { title: long, people: 1900, done: 1780, floor_names: ['0', '1', '2', '3', '4', '5', '6', '7', '8'], audience: { rule: 'owners', floors: ['f0'], units: [], roles: [] }, version: 7 }, { missing }),
       row('d2', { title: 'Supercalifragilisticexpialidocious_document_without_any_space_2026_final_v2_signed' }), ...Array.from({ length: 118 }, (_, i) => row(`x${i}`, { title: `מסמך ${i + 3}` }))];
     const { m, s } = await start(page, { rows }, 'dark');
     await expect(s.locator('button.doc').first()).toBeVisible();

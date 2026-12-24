@@ -264,7 +264,7 @@ export class TenantsDocumentForm extends LitElement {
   }
 
   private who(): TemplateResult {
-    const all = this.compose.floors ?? [];
+    const all = this.compose.floors;
     const per = this.phone ? FLOORS_PHONE : FLOORS_WIDE;
     const pages = Math.max(1, Math.ceil(all.length / per));
     const page = Math.min(this.floorPage, pages);

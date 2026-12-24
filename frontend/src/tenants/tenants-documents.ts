@@ -297,7 +297,7 @@ export class TenantsDocuments extends LitElement {
     }
   }
 
-  private async remove(doc: TenantDocument) {
+  private async removeDoc(doc: TenantDocument) {
     const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title }), confirmLabel: tr('מחיקה'), danger: true });
     if (!yes) return;
     await this.change('delete', () => deleteDocument(doc.id, doc.revision), (d) => {
@@ -489,7 +489,7 @@ export class TenantsDocuments extends LitElement {
     return box(html`<div class="head"><div class="tx"><h2 dir="auto" title=${doc.title}>${doc.title}</h2><div class="meta"><small>${day(doc.published_at)}, ${tr('{n} עמודים', { n: doc.pages })}</small><span class="tag" title=${audience}>${audience}</span>
         ${doc.state === 'hidden' ? html`<span class="tag hid">${tr('מוסתר מהדיירים')}</span>` : nothing}${doc.ask_read && !deleted ? html`<span class="tag ask">${tr('מבקשים אישור קריאה')}</span>` : nothing}</div></div>
         ${doc.may_change && !deleted ? html`<sw-button iconOnly size="sm" variant="ghost" icon="edit" label=${tr('עריכת פרטי המסמך')} data-edit ?disabled=${busy} @click=${() => { this.dialog = 'edit'; }}></sw-button>
-          <sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת המסמך')} data-delete ?disabled=${busy} @click=${() => void this.remove(doc)}></sw-button>` : nothing}</div>
+          <sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת המסמך')} data-delete ?disabled=${busy} @click=${() => void this.removeDoc(doc)}></sw-button>` : nothing}</div>
       ${now?.state === 'waiting' ? html`<p class="note" data-waiting>${tr('השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.')}</p>` : now?.state === 'failed' ? html`<p class="err" role="alert" data-failed>${tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.')}</p>` : nothing}
       ${this.readers(d)}${this.versions(d)}${doc.may_change || now ? html`<div class="acts">${acts}</div>` : nothing}`);
   }
