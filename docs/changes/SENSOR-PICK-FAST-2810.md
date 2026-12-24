@@ -71,7 +71,14 @@ has the new order now, with its rule beside it; everything else in them is compa
 - 3 in `test_account_name_order_2810.py`: the test itself. Its accounts had an empty formula, which no account has, and it saved a second customer of one name without
   the answer that he is somebody else.
 
-After the correction: NOT_RUN yet, in the queue. The wide run, ruff and the backend lint: NOT_RUN, in the queue of the test server.
+After the correction, on the development PC, at `f7d3f1e3d6`: `test_account_name_order_2810.py` 5 passed, `test_customers_speed_2790.py` 17, `test_sensor_pick_fast_2810.py` 4,
+`test_meter_name_order_2800.py` 28. `test_resident_bills_office_2790.py`: one failed, the new one of this row. Its account added three meters up in one step, which no formula does. The helper writes it as
+a sum of two sides now (`96d8e79d01`), and the test passes; the rest of that file passed in the same run before the correction, and the helper writes the same for two meters.
+
+The wide run, ruff and the backend lint: NOT_RUN, on the test server after the 2.80 gate.
+
+Merging with 2.80 (`962b3f9180`): one place stops, the imports of `water_billing.py`. Both lines stay: `from .energy_provider import Back, backs, coverage_of, odd_events` and
+`from .natural_name import by_name`.
 
 ## Rows for the register
 
