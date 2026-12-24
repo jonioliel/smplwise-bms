@@ -201,6 +201,46 @@ def test_a_card_of_another_person_does_not_give_the_first_one_his_mark_through_t
     assert rows(g, "SELECT name FROM tenant_cards WHERE id = ?", card) == [("נועה גל",)]
 
 
+def back_with_gil(g) -> tuple:  # noqa: F811
+    """Gil was marked, and then the card was Noa's, who was marked. A backup without the card was restored, and the one of Gil merged into it."""
+    older = archive(g)
+    card = person(g, GIL, "050-000-0133")
+    sees(g, g.home, card)
+    gils = archive(g)
+    change(g, card, name="נועה גל", phone="050-000-0134")
+    with g.db.connection() as conn:  # long before the restores
+        conn.execute("UPDATE tenant_cards SET phone_changed_at = '2026-01-01T00:00:00Z' WHERE id = ?", (card,))
+    sees(g, g.home, card)
+    noas = archive(g)
+    restore(g, older)
+    restore(g, gils, "merge")
+    assert who_sees(g) == {g.dana: 1, g.ron: 1, card: 0}
+    return card, gils, noas
+
+
+def test_a_note_on_a_card_that_came_back_does_not_give_the_mark_back(home):  # noqa: F811
+    """The card says Gil again, and was written here since: that says who it is of, and not that he receives the bills."""
+    g = home  # noqa: F811
+    card, gils, _ = back_with_gil(g)
+    change(g, card, note="מפתח נוסף אצל השכן")
+    for time in ("once", "twice"):
+        restore(g, gils)
+        assert who_sees(g) == {g.dana: 1, g.ron: 1, card: 0}, time
+
+
+def test_who_the_office_marked_after_a_restore_keeps_it_with_the_first_number(home):  # noqa: F811
+    """The number is older than the one that a restore took away, and the office said since that the bills are his."""
+    g = home  # noqa: F811
+    card, _, noas = back_with_gil(g)
+    sees(g, g.home, card)
+    newest = archive(g)
+    for time in ("once", "twice"):
+        assert "marks" not in restore(g, newest)["customers_left_out"], time
+        assert who_sees(g) == {g.dana: 1, g.ron: 1, card: 1}, time
+    restore(g, noas)
+    assert who_sees(g)[card] == 0, "and she, whose number is not on the card any more, does not"
+
+
 @pytest.mark.parametrize("mode", ["replace", "merge"])
 def test_the_person_of_the_new_number_keeps_the_mark_through_two_backups(home, mode):  # noqa: F811
     """The newest backup has the number that is on the card today."""

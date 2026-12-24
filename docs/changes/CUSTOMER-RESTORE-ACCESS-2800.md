@@ -20,7 +20,8 @@ every backup, with or without customers of its own:
 - a last day that the mark was given since (a turnover) holds, and is not counted as a mark that ended. The turnover and its undo write it in the log;
 - the same person keeps it.
 
-- it ends where the card comes back with a number from before the last one that was written on it here, also when a restore in between took the card away.
+- it ends where the card comes back with another number than the last one it had here, also when a restore in between took the card away, or a merge
+  brought it back and it was edited. When the office marked the person of the card since the last restore, that person is who the card is of, and keeps it.
 
 The rows of before are what the office decided only when they were made here. The first restore writes one line in the log (`customers.contacts.replaced`,
 ids, days and times only) with what its rows said: who was marked, the last days, and when a number was written on each card. After it only the log counts, and a card that was written since the restore. So an older
