@@ -64,7 +64,6 @@
     "{n} כבר היו מחוברים.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
     "{n} לא נשמרו.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
     "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
-    "פער בחיובים: הימים {from} - {to} אינם כלולים באף חיוב, כי החיוב שלהם בוטל.": "not a count: the first and the last day of a gap (dates)",
     "הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו": "not a count: a date",
     "הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.": "not a count: a date"
   },
