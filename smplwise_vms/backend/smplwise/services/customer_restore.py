@@ -422,7 +422,7 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
             return True
         return card["id"] not in given and _other_number(said, card)
 
-    others = {r["id"] for r in conn.execute("SELECT id, name, phone, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall() if another(r)}
+    others = {r["id"] for r in conn.execute("SELECT id, name, phone, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall() if another(dict(r))}
     own = replaced is None  # the rows of before were made here
     # also a day that the log says today: what is said now is kept longer, and a turnover of before 2.81 wrote the day in the row alone
     until = {p: day for p, (sees, day) in before.people.items() if own and sees and day}
