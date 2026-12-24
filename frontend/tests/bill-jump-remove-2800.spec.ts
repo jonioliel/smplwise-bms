@@ -42,6 +42,7 @@ test.describe('electricity', () => {
     await d.locator('[data-take-off]').click();
     const j = page.locator('[data-dialog="jump"]');
     await expect(j.locator('[data-jump-amount]')).toHaveValue('411.60');
+    await expect(j.locator('[data-jump-real]')).toContainText('צריכה אמיתית לא מורידים');
     await expect(j.locator('[data-after]').first()).not.toHaveText('…');
     const total = await j.locator('[data-after]').nth(1).textContent();
     await expect(j.locator('[data-confirm]')).toHaveAttribute('disabled', '');
@@ -89,6 +90,7 @@ test.describe('electricity', () => {
     await j.locator('[data-confirm]').click();
     await d.locator('[data-put-back]').click();
     await expect(j.locator('[data-jump-amount]')).toHaveCount(0);
+    await expect(j.locator('[data-jump-real]')).toHaveCount(0);
     await expect(j.locator('[data-jump-reason]')).toHaveValue('');
     await expect(j.locator('[data-after]').first()).not.toHaveText('…');
     await j.locator('[data-jump-reason]').fill('העומס היה אמיתי');
