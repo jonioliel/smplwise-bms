@@ -41,15 +41,16 @@ Neither gives anybody a permission, and no refusal of the server became softer.
 | What | Where | Result |
 |---|---|---|
 | the two server tests on the base | PC | both failed: neither key is there |
-| the same with the code | PC | the week passed; the customer's card failed on the test's own setup (two people on the card, and the test expected one). It stopped at the first answer, which was right. Corrected; the corrected one: NOT_RUN yet, in the queue |
+| the same with the code | PC | 2 passed (the first run failed on the test's own setup: two people on the card, and the test expected one) |
 | the "rest" tests of the screen on the base, desktop | PC | 8 of 8 failed, each on what it is about |
-| the same with the code, desktop | PC | 7 of 8 passed; in the eighth the sentence of the week was cut beside "The billing office confirms". It now takes the room of the button that is not there; after that: NOT_RUN yet, in the queue |
+| the same with the code | PC | 7 of 8 passed at first; in the eighth the sentence of the week was cut beside "The billing office confirms". It now takes the room of the button that is not there, and all pass on three sizes |
 | the unit tests of the words | PC | on the base 1 failed (the question), with the code 4 passed |
 | build of the app | PC | passed |
-| the whole file of the screen, three sizes | PC | NOT_RUN yet, in the queue |
-| generated wire types against the server | PC | two files had not the new field; corrected by hand; after that: NOT_RUN yet, in the queue |
-| types and lint | PC | NOT_RUN yet, in the queue |
-| the neighbours: customers, customer doors, residents, privacy, wire | server | NOT_RUN: the queue of the server did not reach them behind the work of 2.80 |
+| the whole file of the screen, desktop, tablet and phone | PC | 75 passed |
+| generated wire types against the server | PC | passed (two files had not the new field at first) |
+| types of the app and of the tests | PC | passed |
+| lint | PC | NOT_RUN: work on 2.81 was paused while it ran |
+| the neighbours: customers, customer doors, residents, privacy, wire | server | NOT_RUN: in the queue of the server behind 2.80 |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
