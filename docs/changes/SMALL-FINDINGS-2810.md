@@ -56,7 +56,7 @@ No migration, no new permission, no new route, no new setting, no change of the 
 
 ## Verification
 
-Partial, 2026-12-24 10:40; the rest is queued (state file of the row).
+Partial, 2026-12-24 11:30. The row is not ready for a train before the NOT_RUN lines have run.
 
 | What | On | Result |
 |---|---|---|
@@ -64,14 +64,17 @@ Partial, 2026-12-24 10:40; the rest is queued (state file of the row).
 | `test_small_findings_2810.py` | `17ddc23c48` | 6 passed |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | the code before, desktop | failed, as they should |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | `aeff611573` with the styles of `5ef589f779`, three sizes | 10 passed, 2 skipped (a keyboard on a tablet and a phone) |
-| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer, and on the code before, the page did not load in time (a cold development server on a loaded computer): NOT_RUN there, queued again |
+| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer, and on the code before, the page did not load in time (a cold development server on a loaded computer): NOT_RUN there |
 | `scripts/design_ratchet.py` | `5ef589f779` | no count above the baseline |
 | `evidence-tenants-structure-2690.spec.ts`, `evidence-door-names-2800.spec.ts`, three sizes | `5ef589f779` | 43 passed, 2 skipped |
 | the unit specs of the doors, the stations, the home interface and the residents | `5ef589f779` | 121 passed |
 | `evidence-wiskey-stations`, `fix-fe-2570`, `evidence-announce-target-2790`, desktop | `5ef589f779` | no failure |
-| `home-v3-p1.spec.ts`, desktop | `5ef589f779` | one timed out ("recordings", not a part of this row), and the time limit of the run cut the guests' test and what follows: queued again |
-| points 7, 8, 9: `unit-small-findings-2810.spec.ts`, `evidence-tenants-residents-2690.spec.ts` | | NOT_RUN: queued, first on the code before |
-| the wide server round | | NOT_RUN: queued on the test server, after 2.80 |
+| `home-v3-p1.spec.ts`, desktop | `5ef589f779` | one timed out ("recordings", not a part of this row), and the time limit of the run cut the guests' test and what follows, with `evidence-fix-mh4-2572` and `modal-stack-b-2442`: NOT_RUN |
+| points 7, 8, 9: `unit-small-findings-2810.spec.ts`, `evidence-tenants-residents-2690.spec.ts` | | NOT_RUN, on the code before and on the new |
+| types (app and tests) | `9fcb9b1577` | failed: one missing import in `customer-card/meter-use.ts`; corrected in `054b74b16e`, NOT_RUN after it |
+| types and eslint of points 1 to 6 | `aeff611573` | clean |
+| the server tests that scan the source | `11fb4d789a` | running on the test server when this was written |
+| the server tests of the tenants, the customers and the doors | | NOT_RUN: queued on the test server, after 2.80 |
 
 Pictures: `docs/design/evidence/SMALL-FINDINGS-2810/` (invented stations and names).
 
