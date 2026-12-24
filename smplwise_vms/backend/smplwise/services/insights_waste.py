@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from . import energy_calibration as ecal
 from . import insights_common as ic
+from .natural_name import by_name
 
 PRESENCE_CLASSES = ("motion", "occupancy", "presence")
 OFF_CLIMATE = frozenset({"off"})
@@ -145,7 +146,7 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
     if store is None:
         return {"available": False, "items": [], "meters": 0}
     try:
-        meters = conn.execute("SELECT id, display_name, source_ref FROM energy_meters WHERE status = 'active' ORDER BY display_name").fetchall()
+        meters = by_name(conn.execute("SELECT id, display_name, source_ref FROM energy_meters WHERE status = 'active'").fetchall())
     except sqlite3.Error:
         return {"available": False, "items": [], "meters": 0}
     weeks, factor = int(cfg["baseline_weeks"]), float(cfg["energy_factor"])

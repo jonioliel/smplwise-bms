@@ -565,7 +565,7 @@ def formula_check(request: Request, principal: Principal = Depends(_form), raw: 
     names = eb.meter_names(provider, comp.meter_ids)
     values = {}
     meters = []
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names):
         w = meter_window(provider, mid, [a, b])
         values[mid] = w.wh
         meters.append({"meter_id": mid, "name": names.get(mid, mid), "kwh": px.s2(w.wh / 1000)})

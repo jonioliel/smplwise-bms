@@ -40,7 +40,8 @@ here.
 
 `parent_id` is the meter that feeds this one; null = it is fed from outside, or nobody placed it yet (`placed: false`). When the stored parent was removed,
 the parent of the parent stands here, so the meters under it are never lost. `suggested_parent_id` is a proposal: it is never saved
-by itself and never used in a calculation. `suggestion` says what it rests on: `only_main` (one main meter in the building), `main_name` (a board
+by itself and never used in a calculation. `suggestion` says what it rests on: `only_main` (one main meter; not when it is in another building, when another
+meter stands at the top of the tree in the building, or when it measures less than the meters it would feed: METER-TREE-ONLY-MAIN-2800), `main_name` (a board
 under the meter whose name says it is the main one), `unit_kind` (a shop and the shops' board), `floor`, `shared`.
 
 ```json meter-tree

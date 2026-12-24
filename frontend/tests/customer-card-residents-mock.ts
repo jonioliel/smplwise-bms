@@ -34,7 +34,8 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
     }
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
-      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: keeps, can_manage: keeps, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 }, units: [...reachOf('demo').values()] });
+      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: keeps, can_manage: keeps, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 },
+        floors: FLOORS.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })), units: [...reachOf('demo').values()] });
     }
     const of = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (of) {

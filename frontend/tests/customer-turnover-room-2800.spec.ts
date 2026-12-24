@@ -59,3 +59,15 @@ for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1024, 768],
     expect(cut).toEqual([]);
   });
 }
+
+test('two lists side by side: the keys of each say which list they turn, 1366x768', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await preview(page, 'preview', (v) => {
+    const [power] = v.accounts as [TurnoverAccount];
+    return { ...v, accounts: Array.from({ length: 9 }, (_, i) => ({ ...power, id: `${power.id}-${i}`, name: `${power.name} ${i + 1}` })) };
+  });
+  const names = await page.locator('customer-turnover-dialog sw-pager').evaluateAll((all) => all.map((p) => p.shadowRoot?.querySelector('nav')?.getAttribute('aria-label') ?? '').filter(Boolean));
+  expect(names.length).toBeGreaterThan(1);
+  expect(new Set(names).size, names.join(', ')).toBe(names.length);
+  expect(names.join(' ')).toContain('חשבון סופי');
+});

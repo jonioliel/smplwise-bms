@@ -42,6 +42,8 @@ export function proposals(items: readonly MeterFeed[], d: TreeDraft): Map<string
   const above = new Set(items.map((i) => i.suggested_parent_id));
   return new Map(open.flatMap((i): [string, string | null][] => (i.suggested_parent_id ? [[i.meter_id, i.suggested_parent_id]] : i.main && above.has(i.meter_id) ? [[i.meter_id, null]] : [])));
 }
+/** The proposals that rest on nothing that is known of the meter, only on there being one main meter: a person sees them before they are taken together. */
+export const weakOf = (items: readonly MeterFeed[], d: TreeDraft): MeterFeed[] => items.filter((i) => !isPlaced(i, d) && !!i.suggested_parent_id && i.suggestion === 'only_main');
 /** Every proposal that does not close a circle with what is already there. */
 export function takeAll(items: readonly MeterFeed[], d: TreeDraft): TreeDraft {
   let next: Map<string, string | null> = new Map(d);

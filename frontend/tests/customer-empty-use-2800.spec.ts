@@ -31,13 +31,22 @@ const shop = (v: TurnoverPreview): TurnoverPreview => {
   return { ...v, accounts: [of(power, 'p1', 'חנות', '1214.5'), of(power, 'p2', 'מחסן', '980.2'), of(power, 'p3', 'חדר קירור', '3120.75'), of(power, 'p4', 'שלט רחוב', null), of(water, 'w1', 'חנות', '12.4'), of(water, 'w2', 'גינה', '3.15')] };
 };
 
-async function preview(page: Page) {
+/** One meter of electricity, and one of water when `water` is given. */
+const small = (power: string | null, water?: string | null) => (v: TurnoverPreview): TurnoverPreview => {
+  const [e, w] = v.accounts as [TurnoverAccount, TurnoverAccount];
+  const of = (a: TurnoverAccount, quantity: string | null): TurnoverAccount => ({ ...a, empty: a.empty ? { ...a.empty, quantity } : a.empty });
+  return { ...v, accounts: [of(e, power), ...(water === undefined ? [] : [of(w, water)])] };
+};
+/** The same six accounts, in a turnover at an hour of the day. */
+const hour = (v: TurnoverPreview): TurnoverPreview => ({ ...shop(v), ends_time: '10:00', starts_time: '13:00', empty: v.empty && { ...v.empty, from_time: '10:00', to_time: '13:00' } });
+
+async function preview(page: Page, grow = shop, starts = '2026-12-18') {
   const st = await installTurnoverMock(page, 'preview');
   const src = st.source;
-  st.source = { ...src, preview: async (id, ask) => shop(await src.preview(id, ask)) };
+  st.source = { ...src, preview: async (id, ask) => grow(await src.preview(id, ask)) };
   await gotoApp(page, at(TURNOVER));
   await page.locator('[data-field=ends]').fill('2026-12-15');
-  await page.locator('[data-field=starts]').fill('2026-12-18');
+  await page.locator('[data-field=starts]').fill(starts);
   await page.locator('[data-resident]').first().click();
   await page.locator('[data-look]').click();
   await expect(page.locator('[data-stage=preview]')).toBeVisible();
@@ -73,3 +82,33 @@ for (const [width, height] of [[360, 740], [768, 1024], [1366, 768]] as const) {
     await expect(list, 'a press elsewhere closes it').toBeHidden();
   });
 }
+
+const ALONE = [['electricity with a reading, water without', small('96', null), /^96\s\S+, בלי חיוב · מים: אין קריאה$/], ['electricity alone, without a reading', small(null), /^בלי חיוב · אין קריאה$/],
+  ['neither has a reading', small(null, null), /^בלי חיוב · אין קריאה$/], ['both were read, and nothing was used', small('0', '0'), /^בלי חיוב$/]] as const;
+for (const [width, height] of [[360, 740], [1366, 768]] as const) {
+  for (const [name, grow, text] of ALONE) {
+    test(`one meter of a kind says that it has no reading: ${name}, ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await preview(page, grow);
+      const gap = page.locator('.over .gap');
+      await expect(gap.locator('span').last()).toHaveText(text);
+      await expect(gap.locator('[data-use]'), 'there is nothing to open').toHaveCount(0);
+      expect(await gap.evaluate((e) => {
+        const [me, before, after] = [e, e.previousElementSibling!, e.nextElementSibling!].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+        const over = (r: DOMRect) => Math.min(me.right, r.right) - Math.max(me.left, r.left) > 1;
+        return e.scrollWidth > e.clientWidth + 1 || over(before) || over(after);
+      }), 'cut, or over the dates').toBe(false);
+    });
+  }
+}
+
+test('one meter of a kind: before the empty days are over no reading is missing', async ({ page }) => {
+  await preview(page, small(null), '2026-12-27');
+  await expect(page.locator('.over .gap span').last()).toHaveText('בלי חיוב');
+});
+
+test('in a turnover at an hour of the day the list is called empty time, as the head says', async ({ page }) => {
+  await preview(page, hour);
+  await page.locator('.over [data-use]').click();
+  await expect(page.locator('[data-uses]').getByRole('list')).toHaveAccessibleName('זמן ריק');
+});

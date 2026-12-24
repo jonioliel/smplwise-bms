@@ -28,6 +28,7 @@ from .building_report_extra import LABELS_EXTRA
 from .energy_provider import EnergyProvider
 from .energy_store import day_bounds
 from .meter_parts import same, total
+from .natural_name import by_name
 
 E = html.escape
 TOP = 5
@@ -203,8 +204,8 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
     used: dict[str, dict[str, int | None]] = {"kwh": {}, "prev_kwh": {}}  # Wh: the sums are of what was measured, not of the rounded column
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
     # METER-TOTALS-2790: so did one that was retired in the month before, in the sum of that month
-    rows = conn.execute("SELECT id, display_name, status, is_main, created_at, retired_at FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name",
-                        (ic.iso(min(lo, day_bounds(p0, tz)[0])),)).fetchall()
+    rows = by_name(conn.execute("SELECT id, display_name, status, is_main, created_at, retired_at FROM energy_meters WHERE status <> 'retired' OR retired_at >= ?",
+                                (ic.iso(min(lo, day_bounds(p0, tz)[0])),)).fetchall())
     for m in rows:
         def kwh(a: dt.date, b: dt.date, key: str | None = None) -> tuple[float | None, float]:
             days = p.daily_rows(m["id"], a, b)

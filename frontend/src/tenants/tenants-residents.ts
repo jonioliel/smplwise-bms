@@ -26,7 +26,7 @@ import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
   extraUnitChoices, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
-  treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
+  peopleOf, treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -377,7 +377,7 @@ export class TenantsResidents extends LitElement {
   private treeInput() {
     const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
     return {
-      buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units),
+      buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units), people: peopleOf(this.overview),
       openFloor: this.openFloor, selectedUnit: this.unitId, perPage: !this.lists.paged ? 0 : this.treeFit < 0 ? TREE_PER_PAGE : this.treeFit, page: this.treePage,
       unitName: (u: TenantUnit, n: number) => (n ? tr('{unit} · {n}', { unit: unitName(u), n }) : unitName(u)),
       floorName: (f: { name: string }) => f.name,
@@ -625,7 +625,7 @@ export class TenantsResidents extends LitElement {
       return html`<sw-state-panel icon="search" state="empty" compact heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
         actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
     }
-    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.total })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: l.rows.length })}` : ''}</p>
+    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.people })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
       <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
         ${l.rows.map((r) => this.resultRow(r, sees))}
       </div>
