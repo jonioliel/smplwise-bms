@@ -65,14 +65,12 @@ consumption, the alert and a bill, electricity and water).
 What ran (24.12, on the PC, one process):
 
 - `tests/test_energy_api.py` and `tests/test_water_meters_s1.py`: all pass.
-- `tests/test_meter_unit_rules_2810.py`: the 26 tests of the rule pass. The random meters fell in most of the seeds: the test began the count before the first reading, so it expected
-  the few Wh of the step before it. In the 19 meters that finished, their stores have exactly the energy from the first reading to the last (a difference of 0 in each). The test begins with the
-  first reading now, and has 15 seeds instead of 40 because of its time. The corrected file: NOT_RUN yet.
+- `tests/test_meter_unit_rules_2810.py`: 42 pass, the 26 of the rule and 16 of the 30 random meters; the other 14: NOT_RUN. An earlier run of the random meters fell in most of the seeds:
+  the test began the count before the first reading, so it expected the few Wh of the step before it. The 19 meters that finished had exactly the energy from the first reading to
+  the last. The test begins with the first reading now, and has 15 seeds for each medium instead of 40 because of its time.
 - Types of the app and of the tests, and eslint of the 7 files that changed: clean.
-- `tests/test_meter_unit_flip_2810.py`, the same file on 2.80 (red), and the neighbours: NOT_RUN, they wait in the queue of the test server.
-
-Changed with intent, because they said that the meter is paused: `tests/test_energy_api.py` (`test_a_unit_that_measures_no_energy_does_not_stop_the_meter`) and
-`tests/test_water_meters_s1.py` (`test_another_unit_does_not_stop_the_meter`).
+- `tests/test_meter_unit_flip_2810.py`: 3 pass, then the time of the queue on the PC ended (10 minutes). The rest, the same file on 2.80 (red), and the neighbours: NOT_RUN, they are in the
+  queue of the test server.
 
 ## 6. Release notes
 
