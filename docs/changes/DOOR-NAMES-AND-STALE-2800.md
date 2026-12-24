@@ -55,17 +55,48 @@ Left as they are, on purpose:
 
 ## Verification
 
-NOT_RUN yet: written before the runs; this section is completed from their output.
+Fakes only: a scripted socket, a fake bridge, invented stations. No station, no WisKey and no door was touched.
 
-## Registry lines (for the coordinator)
+| Where, on what | What | Result |
+|---|---|---|
+| Runner, `84270c4ce` merged into the train (run by the builder of the train) | `test_intercom`, `test_door_live_session_2800`, `test_feed_session_pin_2450`, `test_guest_doors_2800`, `test_wiskey_door_path` | passed |
+| PC, before the train was merged in (`06beb1e0b` with the heading and the Russian sentence) | `vite build` | passed |
+| PC, the same | `evidence-door-names-2800`, desktop, tablet, mobile | 13 passed, 2 skipped (the keyboard test runs on the desktop only) |
+| PC, the same | all unit specs, in four parts (two of them before the Russian sentence was changed) | 7,505 passed, 36 skipped, 1 failed: `unit-public-rfq` (the vendor's quote, not touched here), which passed when it ran by itself |
+| PC, the same | 15 neighbouring browser specs, desktop | 307 passed, 8 skipped |
+| Head of the branch | the wider server tests (doors, stations, schedules of doors, notices, wire) | NOT_RUN yet: in the light line of the runner |
+| Head of the branch | build, `unit-door-names-2800`, `evidence-door-names-2800`, `tsc` (application and tests), `eslint` | NOT_RUN yet: in the line of the PC |
+| Tests-first commits | the new tests, red on the code before them | NOT_RUN yet |
+| Runner | the committed pictures of the screens that changed a word | NOT_RUN yet |
 
-* `management/tasks.json`, new row `DOOR-NAMES-AND-STALE-2800`: epic `ACCESS`, phase `V2`, `owner_role` `fullstack`, `requires_hardware`
-  false, `status` `REVIEW`, branch `pilot/DOOR-NAMES-AND-STALE-2800`, base `1e7831abee`. Acceptance: "A door opens only over a live WisKey
-  connection and with the copy of the stations, by one rule for both transports and every caller, and a refusal is audited; a call on
-  the home screen offers only the doors its station can open; the doors of a guest invitation are told apart; a numbered door is
-  'lock N' on every screen; a long station name can be read whole; after a choice in the actions menu of a person the focus stays in the
-  dialog."
-* `management/test_catalog.json`, new row `AT-DOOR-NAMES-AND-STALE-2800-1` (requirement `R-DOOR-NAMES-AND-STALE-2800-1`): `status` `NOT_RUN`
-  as a catalog record, `evidence` `["docs/changes/DOOR-NAMES-AND-STALE-2800.md"]`, test files
-  `smplwise_vms/backend/tests/test_door_live_session_2800.py`, `smplwise_vms/backend/tests/test_guest_doors_2800.py`,
-  `frontend/tests/unit-door-names-2800.spec.ts`, `frontend/tests/evidence-door-names-2800.spec.ts`.
+The 15: `evidence-announce-target-2790`, `evidence-incoming-call`, `evidence-wiskey-stations`, `evidence-akuvox-readonly-2610`,
+`home-v3-p1`, `evidence-wiskey-people-writes`, `evidence-wiskey-people-native`, `a11y-dialog-focus-2310`, `modal-stack-b-2442`,
+`evidence-access-events`, `evidence-access-schedules`, `evidence-wiskey-access-diag`, `evidence-wiskey-door-tech`,
+`evidence-wiskey-installer`, `evidence-intercom-ops`.
+
+Pictures: `docs/design/evidence/DOOR-NAMES-AND-STALE-2800/`, from the PC round.
+
+## Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "DOOR-NAMES-AND-STALE-2800", "title": "A door opens over a live connection only; every door has one name on every screen", "epic": "ACCESS",
+ "phase": "V2", "dependencies": [], "chapters": [], "screens": ["#/wiskey/devices", "#/wiskey/people", "#/home/intercom"], "owner_role": "fullstack",
+ "requires_hardware": false,
+ "acceptance": ["A door opens only over a live WisKey connection and with the copy of the stations, by one rule for both transports and every caller; otherwise nothing is signed or sent, and the attempt and its outcome are audited", "A call on the home screen offers only the doors its station can open", "The doors of a guest invitation are told apart", "A numbered door is 'lock N' on every screen and in every language", "A long station name can be read whole", "After a choice in the actions menu of a person the focus stays in the dialog"],
+ "requirement_ids": ["R-DOOR-NAMES-AND-STALE-2800-1"], "test_ids": ["AT-DOOR-NAMES-AND-STALE-2800-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/routers/access_control_door.py", "smplwise_vms/backend/smplwise/services/intercom_sync.py", "smplwise_vms/backend/smplwise/services/home_v3.py", "frontend/src/access-control/door-question.ts", "frontend/src/components/incoming-call-logic.ts", "frontend/src/components/sw-dialog.ts", "docs/changes/DOOR-NAMES-AND-STALE-2800.md"],
+ "evidence": ["docs/design/evidence/DOOR-NAMES-AND-STALE-2800"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-DOOR-NAMES-AND-STALE-2800-1", "requirement_ids": ["R-DOOR-NAMES-AND-STALE-2800-1"], "task_ids": ["DOOR-NAMES-AND-STALE-2800"],
+ "title": "A door opens over a live connection only, by the app's own connection; one word for a numbered door; doors told apart; long names; the focus", "kind": "integration",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd smplwise_vms/backend && python -m pytest tests/test_door_live_session_2800.py tests/test_guest_doors_2800.py tests/test_intercom.py tests/test_feed_session_pin_2450.py -q", "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-door-names-2800.spec.ts", "cd frontend && npx playwright test tests/evidence-door-names-2800.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24; the runs of the branch are in the Verification section of the change document.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
