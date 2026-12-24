@@ -28,7 +28,7 @@ def _two(world: World, account: str | None = None) -> tuple[dict, dict]:  # noqa
     return first, second
 
 
-def _false(world: World, jumps: tuple[int, int] = (230, 300)) -> None:  # noqa: F811
+def _false(world: World, jumps: tuple[int, ...] = (230, 300)) -> None:  # noqa: F811
     world.false, world.jumps = [(225, 350, NEVER)], list(jumps)
 
 
@@ -81,15 +81,15 @@ def test_a_correction_that_takes_off_more_than_the_bill_did(world):  # noqa: F81
 
 
 def test_a_jump_that_both_bills_have_comes_first(world):  # noqa: F811
-    """Nothing is read at 240, so the jump of 239 to 241 is half in each bill: 224 + 14 + 11 = 249, and 11 + 95 + 20 = 126. The first bill took off its 10 of it. The
-    second takes off the other 10, and 18 of its own jump: 98."""
-    _false(world, (240, 300))
+    """Nothing is read at 240, and 40 hours too many come between 239 and 241: 21 of the 42 in each bill. So 60 were added, and 58 are too much.
+    224 + 14 + 21 = 259, and 21 + 95 + 20 = 136. The first bill took off its 20 of the 40. The second takes off the other 20, and 18 of its own jump: 98."""
+    _false(world, (240, 240, 300))
     world.until(239)
     world.at = 240
     world.until(349)
     first, second = world.draft(FIRST), world.draft(SECOND)
-    assert (first[world.q], second[world.q]) == (world.text(249), world.text(126))
-    world.ok(world.off(first, JUMP))
+    assert (first[world.q], second[world.q]) == (world.text(259), world.text(136))
+    world.ok(world.off(first, 2 * JUMP))
     first = world.issue(first)
     second = world.again(second)
     assert second[world.q] == world.text(116)
