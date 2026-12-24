@@ -43,6 +43,9 @@ not that every sentence will.
 | "המעלית תקועה בקומה 3 וריקה", "המעלית תקועה" | not urgent | a stuck elevator is a fault; people in it are the danger |
 | "תקוע במעלית", "סגור במעלית", "המעלית תקועה ויש ילד בתוכה" | urgent | also when it is a key that is stuck: in doubt |
 | "המעלית תקועה ואין אף אחד בפנים" | not urgent | with a floor between ("תקועה בקומה 3 ואין אנשים בפנים") it stays urgent |
+| "המעלית תקועה אין אף אחד בפנים חוץ ממני" | urgent | "חוץ", "מלבדי", "רק" after it |
+| "ילד נתקע בשער", "היד שלי תקועה בשער" | urgent | a person or a part of the body, at any equipment. "השער תקוע", "השער ליד הבית תקוע" are not |
+| "אני בפנים", "לא יכולים לצאת", "help" | urgent only when the words are about an elevator | `kind` "elevator"; elsewhere they are ordinary |
 | "גלאי עשן מצפצף", "smoke detector is beeping" | not urgent | a flat battery |
 | "גלאי העשן הופעל", "אזעקת אש", "the fire alarm is ringing" | urgent | it may be a fire |
 | "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. "הלוח מעשן" is urgent |
@@ -59,7 +62,7 @@ not that every sentence will.
 
 * The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_wide`, `elevator`, `calm`).
 * The rules: `services/tickets/intake_rules.py`.
-* For whoever has only a text: `services/tickets/danger_words.py`, `is_danger(kind, words) -> bool`. No database, no setting. `kind` "elevator" adds "stuck".
+* For whoever has only a text: `services/tickets/danger_words.py`, `is_danger(kind, words) -> bool`. No database, no setting. `kind` "elevator" adds "stuck", "inside", "cannot get out" and "help".
   `REPORT-STICKER-2820` replaces its own list with it. Of that list only "help me" and a bare "заперт" are not taken over.
 
 ## An installation that is already running
@@ -69,8 +72,8 @@ not that every sentence will.
   before and after.
 * A word it marked urgent is never outweighed by the shipped lists, also not by `calm`. A phrase it marked high or low still keeps the words of danger inside it quiet.
 * Drafts that are already waiting keep the urgency they got.
-* Department, category, place and title do not change: the old and the new rules gave the same on 6386 texts (the labelled corpus, the sentences here and 6000
-  random mixtures of their words).
+* Department, category, place and title do not change: the old and the new rules gave the same on 6404 of 6405 texts (the labelled corpus, the sentences here and
+  6000 random mixtures of their words). The one that differs has a vowelled Arabic word right after "בבניין", which the old rules cut into letters.
 
 ## Not in this row
 
