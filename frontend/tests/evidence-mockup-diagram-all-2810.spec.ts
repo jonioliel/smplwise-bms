@@ -76,6 +76,7 @@ for (const s of SHOTS) {
       const boards = await page.locator('md-diagram .hd').count();
       const leaves = await page.locator('md-diagram .forest [data-leaf]').count();
       expect.soft(boards + leaves).toBe(89);
+      expect.soft(await page.locator('md-diagram .hd .nm').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'the names of the boards are whole').toEqual([]);
       await expect.soft(page.locator('md-diagram [data-loose] .n')).toHaveText('29');
     }
     if (s.all && size === 'mobile') expect.soft(await page.locator('md-phone [data-board]').count()).toBe(6);

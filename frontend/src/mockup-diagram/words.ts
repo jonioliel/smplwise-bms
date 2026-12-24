@@ -17,6 +17,7 @@ const WORDS = {
   looseN: ['עוד לא שויכו', 'not placed yet'],
   pageOf: ['{a} עד {b}', '{a} to {b}'],
   measuredShort: ['{n} תחתיו נמדדים', '{n} under it measured'],
+  measuredTiny: ['{n} תחתיו נמדדים', '{n} still measured'],
   measuredPart: ['{ok} מ־{n} תחתיו נמדדים', '{ok} of {n} measured'],
   since: ['לא מדווח מאז {t}', 'Not reporting since {t}'],
   sinceShort: ['לא מדווח מאז {t}', 'Silent since {t}'],

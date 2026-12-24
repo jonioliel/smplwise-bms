@@ -227,6 +227,13 @@ export class MdDiagram extends LitElement {
         color: var(--sw-text-3);
         cursor: pointer;
       }
+      .solo[data-tight] {
+        inline-size: 1.5rem;
+        margin-inline: auto -0.45rem;
+      }
+      .ln:has(> .solo[data-tight]) {
+        gap: 0.15rem;
+      }
       .solo:focus-visible {
         outline: var(--sw-focus-w) solid var(--sw-focus);
       }
@@ -475,21 +482,23 @@ export class MdDiagram extends LitElement {
     const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>` : nothing;
     const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, t.value === null ? '' : `${showLoad(t.value)} kW (${mt('calc')})`]
       : [`${m.name}: ${t.value === null ? '–' : `${showLoad(t.value)} kW`}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), bad ? mt('badUnder', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
-    const off = silent ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
+    const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
+    const off = silent && !tight ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
     const name = html`<a class="nm cut" dir="auto" href=${meterHref(m.id)}>${m.name || '–'}${again ? html` <small class="mut">${dt('again')}</small>` : nothing}</a>`;
     const value = t.value === null ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
       : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}<span class="u">kW</span></b>`;
-    const solo = html`<button class="solo" type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => go(this, { board: m.id, tree: 'one', direct: null, page: null }, true)}><sw-icon name="expand" size="15"></sw-icon></button>`;
+    const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => go(this, { board: m.id, tree: 'one', direct: null, page: null }, true)}><sw-icon name="expand" size="15"></sw-icon></button>`;
     if (rich) {
       return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`${t.value === null ? nothing : calc()}<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
         : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span><span>${dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
     }
     const three = h > 52;
     const wide = px >= 300;
+    const under = wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
     const sum = silent && t.value !== null && px >= 160 ? html`<span><span class="num">${showLoad(t.value)}</span> kW</span>${wide ? calc() : nothing}` : nothing;
-    const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${wide ? quiet.under : quiet.short}</span>${sum}`}`
+    const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
       : html`${value}${of && px >= 120 ? html`<span class="num">${of}</span>` : nothing}${three ? nothing : wide ? html`<span>${metersText(b.under.length)}</span>${checks}${px >= 460 ? gap : nothing}` : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
-    const third = silent ? html`<span class="cut">${wide ? quiet.under : quiet.short}</span>${sum}` : html`<span>${metersText(b.under.length)}</span>${checks}${wide ? gap : nothing}`;
+    const third = silent ? html`<span class="cut">${under}</span>${sum}` : html`<span>${metersText(b.under.length)}</span>${checks}${wide ? gap : nothing}`;
     return html`<div class="hd" ?data-root=${!depth} data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${px >= 126 ? solo : nothing}</div><div class="ln sub">${second}</div>${three ? html`<div class="ln sub">${third}</div>` : nothing}</div>`;
   }
 

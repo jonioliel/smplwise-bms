@@ -84,11 +84,11 @@ export const sayMeter = (data: Control, m: ControlMeter): string => {
 };
 export const badUnder = (data: Control, b: Branch): number => b.under.filter((k) => ['alert', 'silent'].includes(lookIn(data, k))).length;
 /** A board that does not report, in words: since when, and that the meters under it are measured. */
-export const saySilent = (b: Branch): { since: string; sinceShort: string; under: string; short: string } => {
+export const saySilent = (b: Branch): { since: string; sinceShort: string; under: string; short: string; tiny: string } => {
   const t = b.m.powerReadAt ? sinceText(b.m.powerReadAt) : '–';
   const n = b.under.length;
   const ok = b.under.filter((m) => m.status === 'reporting' && shown(m, 'power') !== null).length;
   return { since: dt('since', { t }), sinceShort: dt('sinceShort', { t }), under: ok === n ? dt('measuredAll', { n }) : dt('measured', { ok, n }),
-    short: ok === n ? dt('measuredShort', { n }) : dt('measuredPart', { ok, n }) };
+    short: ok === n ? dt('measuredShort', { n }) : dt('measuredPart', { ok, n }), tiny: ok === n ? dt('measuredTiny', { n }) : dt('measuredPart', { ok, n }) };
 };
 export const weight = (v: number | null, top: number): string => (!v || !top ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, Math.abs(v / top)))).toFixed(2)}rem`);
