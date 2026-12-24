@@ -345,7 +345,7 @@ On the test server on 2026-12-23 unless a row says otherwise, with `SW_WIRE_STRI
 | After 2.80.0 was merged in, on `0c43fbcfb5` (this branch at `ca35dddd0e` with the screens), test server, 2026-12-24: the electricity, the water, the backups and every test of `gate_always_run.json`, in three parts | no failure: 1742 passed, 3 skipped; 2272 passed, 1 skipped; 1530 passed, 10 skipped, 3 expected failures |
 | There too: `test_customer_role_2800`, `test_virtual_meters_2810`, `test_formula_text_2810`, `test_energy_billing_engine` | 124 passed |
 | There too: the tests of the files that were in conflict (meters connect, ratio, restore, totals) and `test_migrations` | 111 passed |
-| The three parts before that, on `f63503f677` | two ran to their end with 8 failures, which are named above and fixed |
+| The three parts before that, on `f63503f677` | two ran to their end with 8 failures, which are named above: fixed, or of the copy they ran in |
 | The answer to the review, called directly with made-up meters and without a server: who stands behind whom, the hours and the days in which a meter stopped | right on this head; on `312a883cc6` the hour is never marked and the day only when the chart begins earlier |
 | The tests of the three low findings on the code of `f910febc8f` (PC, 2026-12-24) | 3 failed, each with the fault the review described |
 | `test_virtual_meters_2810`, `test_formula_text_2810` on `85e60d65fe` (PC, 2026-12-24): the answer to both readings and the merge | 49 passed, 2 failed. Both were expectations of before `f910febc8f`: one looked for the gap in the last column, which is today since that fix; one asked for the load of a day whose only reading stands exactly at the end of the chart |
