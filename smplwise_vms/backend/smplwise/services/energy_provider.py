@@ -553,10 +553,6 @@ class EnergyProvider:
         return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
                           self.segments(meter_id))
 
-    def scale(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> str:
-        """BILL-JUMP-REMOVE-2800: what the counter stands for in [start, end); another calibration or ratio is another text."""
-        return cal.scale(self.segments(meter_id), _ts(start), _ts(end))
-
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
 

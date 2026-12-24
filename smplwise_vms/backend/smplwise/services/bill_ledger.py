@@ -322,7 +322,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
     audit(kind, conn, actor, f"bill.{action}", bid, request_id, {"account_id": account["id"], "period": p.as_api()})
     if replaces is not None:
         bill_removed.inherit(kind, conn, bid, replaces, actor)
-        bill_removed.let_go(kind, conn, bid)
+        bill_removed.follow(kind, conn, bid)
     before_issue.note(kind, conn, bid, comp.readings)
     return bid
 
@@ -346,7 +346,7 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
         audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
     else:
         event(kind, conn, bill["id"], said[0], actor, said[1])
-    bill_removed.let_go(kind, conn, bill["id"])
+    bill_removed.follow(kind, conn, bill["id"])
     before_issue.note(kind, conn, bill["id"], comp.readings)
 
 

@@ -19,10 +19,10 @@ change first: whoever issues bills takes the jump off it.
   as its energy is. Both ask about a jump that was counted in it, and each takes off its own part. After a turnover the bills are of two accounts, so a person decides in each.
 - **It can be put back** while the bill is a draft, also with a reason. What an earlier bill took off is put back only there.
 - **A correction** begins with what was taken off the bill it corrects. A new computation keeps it too.
-- **After the ratio or the calibration of the meter changed** (METERS-RATIO-2790) for the time of the jump, the amount that was taken off is of a scale that is no more. Nothing is
-  taken off by it: not in the draft, not in a correction, not in the next bill. The jump is back in the bill, the bill waits, and somebody decides on the scale of today.
-  The log says why. A change from a later day leaves the decision as it is. An issued bill does not change. A jump over the instant from which the ratio is
-  corrected is counted in two parts, each on its own scale.
+- **When the ratio or the calibration of the meter is corrected afterwards** (METERS-RATIO-2790) for the time of the jump, what was taken off follows it exactly as the energy does:
+  in the draft, in a correction, and in the next bill, also after the readings were deleted. The false part is something that the counter showed, so nobody has to
+  decide again. The log says how much it is now. A correction from a later day changes nothing in it, and an issued bill does not change. A jump over the instant from
+  which the ratio is corrected is counted in two parts, each on its own scale.
 - **What stays as it is:** the readings, the charts of the meter, and every other bill of the same meter.
 
 **What is written.** The paper says how much was taken off, from which meter, how large the jump was and when. The log of the bill also has who and why. The audit log has
@@ -37,7 +37,7 @@ Electricity: 0.60 a kWh before VAT of 18 %. Water: 8.00 a m3.
 | Electricity | 1,050.00 kWh | 400.90 in an hour, usually 0.90 | 400.00 | 650.00 | 743.40 | 460.20 |
 | Water | 17.880 m3 | 3.020 in an hour, usually 0.020 | 3.000 | 14.880 | 168.79 | 140.47 |
 | Over midnight, one hour on each side | | 401.80 in two hours | 400.00 | 200.00 less in each of the two bills | | |
-| The ratio corrected from 60 to 80 after 3,000.00 were taken off | 12,940.00 kWh | 4,012.00 in an hour, usually 12.00 | 4,000.00 | 8,940.00 | | |
+| The ratio corrected from 60 to 80 after 3,000.00 were taken off | 12,940.00 kWh | 4,012.00 in an hour, usually 12.00 | 4,000.00 by itself | 8,940.00 | | |
 | A turnover at 14:06, the jump at 14:00 | 540.12 and 623.88 kWh | 300.02 in a minute, usually 0.02 | 300.00 | 420.12 and 443.88 | | |
 
 **A meter that several accounts share.** The amount is of the meter, and a bill with 30 % of the meter goes down by 30 % of it. So all the bills together never go down by more
@@ -52,7 +52,7 @@ than the jump, as long as their shares are not above the whole meter. When two b
   lists what was taken off, with the number of the earlier bill when it was decided there.
 - `waits_for` may be `previous_bill`, with the days of that bill in `waits_for_period`.
 - A meter of the sealed document may have `removed`. Documents without it are as before.
-- Events of a bill: `jump_removed`, `jump_restored`; with `rescaled` it was put back because the scale of the meter changed, and nobody did it.
+- Events of a bill: `jump_removed`, `jump_restored`; `jump_removed` with `rescaled` is the amount after a correction of the meter, and nobody did it.
 
 ## 4. Limits
 

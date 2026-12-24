@@ -123,7 +123,7 @@ export const en = {
   'אין יותר קריאה חריגה שמחכה לאישור': 'No unusual reading waits for approval any more',
   // BILL-JUMP-REMOVE-2800
   'הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}': '{n} kWh were taken off meter {meter}, a jump of {jump}, {name}',
-  'היחס או הכיול של המונה {meter} השתנו, ולכן הקפיצה חזרה לחשבון ומחכה להחלטה. לפני כן הורדו {n} קוט״ש': 'The ratio or the calibration of meter {meter} changed, so the jump is back in the bill and waits for a decision. {n} kWh were taken off before',
+  'היחס או הכיול של המונה {meter} תוקנו, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש': 'The ratio or the calibration of meter {meter} was corrected, and what was taken off for the jump with it: now {n} kWh',
   'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}': 'The jump of meter {meter} was put back in the bill, {n} kWh, {name}',
   ', כמו בחשבון {no}': ', as in bill {no}',
 };

@@ -609,7 +609,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'jump_removed':
     case 'jump_restored': {
       const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
-      if (d.rescaled) return tr('היחס או הכיול של המונה {meter} השתנו, ולכן הקפיצה חזרה לחשבון ומחכה להחלטה. לפני כן הורדו {n} קוט״ש', p);
+      if (d.rescaled) return tr('היחס או הכיול של המונה {meter} תוקנו, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש', p);
       const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
       return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
     }

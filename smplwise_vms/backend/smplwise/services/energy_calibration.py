@@ -278,7 +278,7 @@ def pieces(segs: Sequence[Segment], a: int, b: int) -> list[tuple[int, int, Segm
     return out or [(a, b, IDENTITY)]
 
 
-def spread(segs: Sequence[Segment], a: int, b: int, raw_wh: int) -> list[tuple[int, int, int]]:
+def spread(segs: Sequence[Segment], a: int, b: int, raw_wh: int | Decimal) -> list[tuple[int, int, int]]:
     """What the counter rose evenly in [a, b), as energy: [(x, y, Wh)], each piece in its own segment."""
     return [(x, y, round_int(s.energy(Decimal(raw_wh) * (y - x) / (b - a)))) for x, y, s in pieces(segs, a, b)]
 

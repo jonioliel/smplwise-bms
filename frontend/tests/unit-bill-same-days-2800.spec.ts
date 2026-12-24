@@ -154,6 +154,6 @@ test('the history: who took a jump off is beside the line, how much and why are 
   const details = { meter: 'לוח ראשי', kwh: '400.00', jump: '400.90', reason: 'תקלה' };
   expect(eventText({ ...at, action: 'jump_removed', details })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה. הסיבה: תקלה');
   expect(eventText({ ...at, action: 'jump_restored', details })).toBe('הקפיצה של המונה לוח ראשי הוחזרה לחשבון, 400.00 קוט״ש, דנה. הסיבה: תקלה');
-  expect(eventText({ ...at, action: 'jump_restored', details: { ...details, rescaled: true } })).toBe('היחס או הכיול של המונה לוח ראשי השתנו, ולכן הקפיצה חזרה לחשבון ומחכה להחלטה. לפני כן הורדו 400.00 קוט״ש');
+  expect(eventText({ ...at, action: 'jump_removed', details: { ...details, rescaled: true } })).toBe('היחס או הכיול של המונה לוח ראשי תוקנו, ולכן גם מה שהורד בגלל הקפיצה: עכשיו 400.00 קוט״ש');
   expect(eventText({ ...at, action: 'jump_removed', details: { ...details, reason: undefined, from_bill: '2026-09-0007' } })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה, כמו בחשבון 2026-09-0007');
 });
