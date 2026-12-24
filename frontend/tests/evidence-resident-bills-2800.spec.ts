@@ -407,6 +407,16 @@ for (const lang of ['he', 'en'] as const) {
     await expect(how).not.toContainText('12-0000000');
     await shot(page, info, `${lang}-bank-newer-bill`);
   });
+
+  test(`${lang}: today: the older of the two bills as the server answered it before, with the details of now`, async ({ page }, info) => {
+    test.skip(!process.env.SW_BANK_TODAY, 'a picture for comparison only: SW_BANK_TODAY=1');
+    const older = STORY.items.filter((b) => b.state === 'to_pay')[1];
+    await open(page, newGate({ lang, lines: { [older.id]: billOf(older, { how_to_pay: { ...HOW, bank: 'בנק אחר לדוגמה', branch: '111', account: '34-1111111' } }) } }));
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${older.id}"]`);
+    await expect(page.locator('[data-card="how"]')).toContainText('34-1111111');
+    await shot(page, info, `${lang}-bank-older-bill-today`);
+  });
 }
 
 for (const lang of ['ar', 'ru'] as const) {
