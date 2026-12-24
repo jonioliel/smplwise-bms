@@ -20,7 +20,7 @@ import datetime as dt
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from functools import cache
 from typing import TYPE_CHECKING, Any
@@ -30,7 +30,7 @@ from ..i18n import register, t
 from . import account_span, bill_readings
 from . import energy_calibration as cal
 from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
-from .energy_consumption import iso
+from .energy_consumption import iso, quarter
 from .energy_periods import Period
 
 if TYPE_CHECKING:
@@ -121,26 +121,30 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
-def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Callable[..., Sequence[Decimal]]) -> list[Removal]:
+def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Issued) -> list[Removal]:
     """What of them still stands now that the counter was back at its level: no more than the false numbers added beyond what it measured, less what the
-    issued bills took off other jumps of the same numbers (BILL-REMOVED-TWICE-2820). `issued`: `beside`, asked only when a counter was back."""
+    issued bills took off (BILL-REMOVED-TWICE-2820). `issued`: `beside`, asked only when a counter was back."""
     whole, places = UNITS[kind.quantity]
     all_of: dict[str, tuple[str, ...]] = {}
     for r in removals:
         all_of[r.meter_id] = (*all_of.get(r.meter_id, ()), *r.steps)
-    hits = [(n, back, *part) for n, r in enumerate(removals) if r.jump.counted for back in bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0])
-            if (part := bill_readings.among(back, r.amount, r.jump.parts, r.back))[0]]
-    if len(hits) > 1:  # a jump that an issued bill has a part of comes first: that part is off already, and the others get what is left
-        hits.sort(key=lambda h: len(issued(removals[h[0]].meter_id, h[1])) == len(issued(removals[h[0]].meter_id, h[1], removals[h[0]].steps)))
+    hits = []
+    for n, r in enumerate(removals):
+        for back in bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0]) if r.jump.counted else ():
+            took, wh = bill_readings.among(back, r.amount, r.jump.parts, r.back)
+            if took:  # and what issued bills took off other jumps, and off this one
+                other, but_this = issued.took(r.meter_id, back, all_of[r.meter_id]), tuple(x for x in all_of[r.meter_id] if x not in r.steps)
+                hits.append((n, back, took, wh, other, sum(issued.took(r.meter_id, back, but_this), Decimal(0)) - sum(other, Decimal(0))))
+    hits.sort(key=lambda h: not h[5])  # a jump that an issued bill has a part of comes first: that part is off already, and the others get what is left
     free: dict[tuple[str, dt.datetime], Decimal] = {}
     lost: dict[int, list[tuple[str, int, int, int]]] = {}
-    for n, back, took, wh in hits:
+    for n, back, took, wh, other, theirs in hits:
         key = (removals[n].meter_id, back.at)
-        gone = issued(removals[n].meter_id, back, all_of[removals[n].meter_id])
-        left = free.setdefault(key, back.over - sum(gone, Decimal(0)))
+        left = free.setdefault(key, back.over - sum(other, Decimal(0))) - theirs
+        part = issued.part(removals[n].jump, back) if theirs else Decimal(1)  # BILL-REMOVED-CHAIN-2820: theirs stays whole, and only the part of this bill gives way
         # a bill rounds what it took off, and that is not a difference
-        keep = took if took - left <= len(gone) * places * whole / 2 else max(0, cal.round_int(left))
-        free[key] = left - keep
+        keep = took if took * part - left <= (len(other) + bool(theirs)) * places * whole / 2 else max(0, cal.round_int(left / part))
+        free[key] = left - keep * part
         if keep < took:
             lost.setdefault(n, []).append((iso(back.at), keep, wh, took - keep))
     out = []
@@ -155,14 +159,21 @@ def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Call
 
 def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., Elsewhere]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and of the time before its first one (the bill itself begins at `since`), whoever had the meter then. `steps`: without what was taken off these.
+    the account, and those of whoever had the meter before it or after it (the bill itself begins at `since`). `steps`: without what was taken off these.
 
-    BILL-REMOVED-NEIGHBOUR-2820: a neighbour who shares the meter pays the same hours a second time, so what he took off is not off here. Several others may have had
-    the meter before, and only the bills of one of them count: of the one whose issued bills took off the most.
+    BILL-REMOVED-TAKER-2810: the turnovers say who that was. A neighbour who shares the meter pays the same hours a second time, so what he took off is not off
+    here. BILL-REMOVED-CHAIN-2820: of the time before the first turnover that is known, or before the first bill of this account, nobody can tell the two apart.
+    Whoever came one after the other counts, and of those who paid the same hours only one: together the ones that took off the most.
 
     LATE-BILL-WORDS-2810: a draft too, so that a later bill that is issued first does not say of what is off the draft already that it was counted too much. When
     it is put back there, or the draft is deleted, the jump waits for a person in that bill again. A draft that corrects a bill that stands has the same
     removals, and is not asked."""
+    @cache
+    def line() -> tuple[set[str], set[str]]:
+        from .customer_turnover import in_line
+
+        return in_line(conn, kind.name, account_id)
+
     def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> Elsewhere:
         day = dt.timedelta(days=1)  # whatever the time zone is
         begins, found = since, []
@@ -170,40 +181,113 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
                                  "AND period_end >= ? AND period_start <= ?", ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
             snapshot = json.loads(bill["snapshot_json"]) if bill["id"] not in but else {}
             for m in snapshot.get("meters") or ():
-                if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
-                    found.append((bill, m))
+                if m["meter_id"] == meter_id and _whole_quarter(at_of(m["end"]["at"])) > back.then:
+                    span = (at_of(snapshot["period"]["start_utc"]), at_of(snapshot["period"]["end_utc"]))
+                    start = min(span[0], at_of(m["start"]["at"])) if m["start"]["kind"] == "carried" else span[0]
+                    found.append((bill, m, start, span))
                     if bill["account_id"] == account_id:
-                        begins = min(begins, at_of(snapshot["period"]["start_utc"]), *([at_of(m["start"]["at"])] if m["start"]["kind"] == "carried" else []))
-        issued: dict[str, list[Decimal]] = {}
-        drafts: dict[str, list[Decimal]] = {}
-        for bill, m in found:
-            mine = bill["account_id"] == account_id
-            (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
-                bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < begins) and not set(steps) & set(d["steps"])]))
-        off = lambda who: (issued.get(who, []), drafts.get(who, []))  # noqa: E731
-        before = max((off(who) for who in {*issued, *drafts} - {account_id}), key=lambda x: (sum(x[0]), sum(x[1])), default=([], []))
-        return Elsewhere(*(a + b for a, b in zip(off(account_id), before, strict=True)))
+                        begins = min(begins, start)
+        if not found:
+            return Elsewhere()
+        earlier, later = line()
+        begins = min((begins, *(_begins(kind, conn, a) for a in earlier)))
+        took: dict[str, _Took] = {}
+        for bill, m, start, span in found:
+            whose = bill["account_id"]
+            known = whose == account_id or whose in earlier or whose in later
+            if not known and start >= begins:
+                continue
+            off = [d for d in m.get("removed") or () if not set(steps) & set(d["steps"])]
+            if not known:
+                off = [{**d, kind.quantity: Decimal(d[kind.quantity]) * _until(d, start, at_of(m["end"]["at"]), begins)} for d in off]
+                span = (span[0], min(span[1], begins))
+            one = took.setdefault(whose, _Took(known))
+            one.spans.append(span)
+            (one.drafts if bill["state"] == "draft" else one.issued).extend(n for n in bill_readings.taken_off(kind, back, off) if n)
+        mine = took.pop(account_id, _Took(True))
+        others = [x for x in took.values() if (x.issued or x.drafts) and not (x.known and x.meets(mine))]
+        count = [mine, *(x for known in (True, False) for x in _in_turn([x for x in others if x.known == known]))]
+        return Elsewhere([n for x in count for n in x.issued], [n for x in count for n in x.drafts])
     return taken
 
 
-def of_the_issued(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces_id: str | None) -> Callable[..., Sequence[Decimal]]:
-    """`elsewhere` for `settled`: of the issued bills only, for the bill that begins on `start`. Not its own, and not the one it corrects."""
-    @cache
-    def ask() -> tuple[Callable[..., Elsewhere], dt.datetime]:
-        row = conn.execute(f"SELECT replaces_bill_id FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone() if bill_id and not replaces_id else None
-        account = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ?", (account_id,)).fetchone()
-        return (elsewhere(kind, conn, account_id, bill_id, replaces_id or (row["replaces_bill_id"] if row is not None else None)),
-                account_span.edges(conn, kind.name, account, Period(start, start + dt.timedelta(days=1)))[0])
+@dataclass
+class _Took:
+    """What the bills of one account took off the same false numbers, and the time of these bills. `known`: a recorded turnover leads to it."""
+    known: bool
+    spans: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
+    issued: list[Decimal] = field(default_factory=list)
+    drafts: list[Decimal] = field(default_factory=list)
 
-    @cache
-    def issued(meter_id: str, back: Any, steps: tuple[str, ...] = ()) -> Sequence[Decimal]:
-        taken, since = ask()
-        return taken(meter_id, back, since, steps).issued
-    return issued
+    def meets(self, other: _Took) -> bool:
+        return any(a < d and c < b for a, b in self.spans for c, d in other.spans)
 
 
-def beside(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> Callable[..., Sequence[Decimal]]:
-    return of_the_issued(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], bill["replaces_bill_id"])
+def _in_turn(them: list[_Took]) -> list[_Took]:
+    """Of these accounts the ones that took off the most together, and no two of them have bills of the same time."""
+    if not them:
+        return []
+    one, rest = them[0], them[1:]
+    most = lambda some: (sum((n for x in some for n in x.issued), Decimal(0)), sum((n for x in some for n in x.drafts), Decimal(0)))  # noqa: E731
+    return max([one, *_in_turn([x for x in rest if not x.meets(one)])], _in_turn(rest), key=most)
+
+
+def _begins(kind: BillKind, conn: sqlite3.Connection, account_id: str) -> dt.datetime:
+    """When whoever has this account got the meter: at the turnover, or on the first day of the account or of its bills."""
+    account = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ?", (account_id,)).fetchone()
+    if account is None:
+        return dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    first = account_span.of(conn, kind.name, account_id).first
+    if first is None:
+        billed = conn.execute(f"SELECT min(period_start) FROM {kind.table} WHERE account_id = ? AND state IN ('issued','sent','paid')", (account_id,)).fetchone()[0]
+        first = dt.date.fromisoformat(min(account["first_period_start"], billed or account["first_period_start"]))
+    return account_span.edges(conn, kind.name, account, Period(first, first + dt.timedelta(days=1)))[0]
+
+
+def _whole_quarter(at: dt.datetime) -> dt.datetime:
+    """The end of the last quarter of an hour that a bill until `at` has a part of."""
+    first = quarter(at)
+    return at if first == at else first + bill_readings.QUARTER
+
+
+def _until(d: Mapping[str, Any], start: dt.datetime, end: dt.datetime, at: dt.datetime) -> Decimal:
+    """Of what a bill of [start, end) took off, the part that is before `at`."""
+    if end <= at:
+        return Decimal(1)
+    jump = _read("", d).jump
+    whole = jump.inside(start, end)
+    return jump.inside(start, at) / whole if whole else Decimal(0)
+
+
+class Issued:
+    """`elsewhere` for `settled`: of the issued bills only, for the bill of `days`. Not its own, and not the one it corrects."""
+
+    def __init__(self, kind: BillKind, conn: sqlite3.Connection, account_id: str, days: Period, bill_id: str | None, replaces_id: str | None) -> None:
+        @cache
+        def ask() -> tuple[Callable[..., Elsewhere], dt.datetime, dt.datetime]:
+            row = conn.execute(f"SELECT replaces_bill_id FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone() if bill_id and not replaces_id else None
+            account = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ?", (account_id,)).fetchone()
+            return (elsewhere(kind, conn, account_id, bill_id, replaces_id or (row["replaces_bill_id"] if row is not None else None)), *account_span.edges(conn, kind.name, account, days))
+
+        @cache
+        def took(meter_id: str, back: Any, steps: tuple[str, ...]) -> Sequence[Decimal]:
+            taken, since, _end = ask()
+            return taken(meter_id, back, since, steps).issued
+        self._ask, self.took = ask, took
+
+    def part(self, jump: Jump, back: Any) -> Decimal:
+        """How much of a jump is in the days of the bill, of what was counted while the numbers were false. 1: all of it, or none, and then there is nothing to divide."""
+        _taken, start, end = self._ask()
+        there = replace(jump, parts=tuple(p for p in jump.parts if back.has(p[0])))
+        return there.inside(start, end) / there.counted or Decimal(1)
+
+
+def days_of(bill: Mapping[str, Any]) -> Period:
+    return Period(dt.date.fromisoformat(bill["period_start"]), dt.date.fromisoformat(bill["period_end"]))
+
+
+def beside(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> Issued:
+    return Issued(kind, conn, bill["account_id"], days_of(bill), bill["id"], bill["replaces_bill_id"])
 
 
 def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime, taken: Callable[[str, Any, dt.datetime], Elsewhere]) -> None:
@@ -214,13 +298,13 @@ def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime,
         w.over = [(at, n) for at, wh in w.over if (n := min(wh, most.get(at, wh))) > 0]
 
 
-def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None,
+def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, days: Period, bill_id: str | None, replaces: sqlite3.Row | None,
        provider: Any = None) -> list[Removal]:
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
     own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
-    return settled(kind, own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)], provider,
-                   of_the_issued(kind, conn, account_id, start, bill_id, replaces["id"] if replaces is not None else None))
+    return settled(kind, own + [r for r in before(kind, conn, account_id, days.start, provider) if not any((r.meter_id, step) in have for step in r.steps)], provider,
+                   Issued(kind, conn, account_id, days, bill_id, replaces["id"] if replaces is not None else None))
 
 
 def of_issued(conn: sqlite3.Connection, bills: Iterable[sqlite3.Row], provider: Any = None) -> list[Removal]:
@@ -369,7 +453,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     why = (reason or "").strip()
     if reason is not None and not why:
         raise ApiError(422, "reason_required", t("bill_removed.reason"), details={"fields": ["reason"]})
-    have = of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None, provider)
+    have = of(kind, conn, bill["account_id"], days_of(bill), bill["id"], None, provider)
     snapshot = json.loads(bill["snapshot_json"])
     name = next((m["name"] for m in snapshot["meters"] if m["meter_id"] == meter_id), meter_id)
     mine = next((r for r in have if r.bill is None and (r.meter_id, r.jump.at) == (meter_id, at)), None)
