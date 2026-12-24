@@ -64,7 +64,7 @@ const he = {
   edit_until: 'עד תאריך',
   edit_doors_add: 'הוספת עמדה',
   edit_doors_remove: 'הסרת עמדה',
-  edit_relays: 'דלתות',
+  edit_relays: 'מנעולים',
   edit_groups_add: 'הוספה לקבוצה',
   edit_groups_remove: 'הסרה מקבוצה',
   edit_active: 'מצב',

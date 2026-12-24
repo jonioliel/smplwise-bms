@@ -95,7 +95,7 @@ export const en = {
   'נשמר': 'Saved',
   // system-intercom-ops.ts
   '24 שעות': '24 hours',
-  'דלת {door}': 'Door {door}',
+  'מנעול {door}': 'Lock {door}',
   'ביום': 'per day',
   'טווח': 'Range',
   // system-lookup-scope.ts

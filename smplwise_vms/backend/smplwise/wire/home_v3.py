@@ -31,7 +31,7 @@ class RoomWallpaperImage(WireModel):
 
 
 class GuestDoor(WireModel):
-    """A door (station + lock relay) the caller may put in a guest invitation; `name` = the lock's name, else the station's."""
+    """A door (station + lock relay) the caller may put in a guest invitation; `name` = the lock's own name, '' when it has none."""
     station_id: str
     relay: int
     name: str

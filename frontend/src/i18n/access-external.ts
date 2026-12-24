@@ -152,7 +152,7 @@ const he = {
   dr_removing: 'ממתין לקריאה נקייה',
   dr_closed: 'סגור',
   dr_amend: 'בהרחבה המבוקשת',
-  doorN: 'דלת {n}',
+  doorN: 'מנעול {n}',
   peopleUnavailable: 'רשימת האנשים מ־WisKey לא זמינה כרגע.',
   windowTitle: 'תוקף ושעות',
   dates: 'תאריכים',

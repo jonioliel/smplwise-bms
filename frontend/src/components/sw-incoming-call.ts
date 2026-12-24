@@ -15,13 +15,13 @@ import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, offeredDoors, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canCall, canDoor, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canCall, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -675,7 +675,7 @@ export class SwIncomingCall extends LitElement {
     // PHYSICAL-CONFIRM-2540 (SCR-11 / SCR-12): sending / held per door; only this call's own open question disables its doors
     const asking = !!this.doorAsk?.startsWith(`${c.call_id}/`);
     // by the call and the door, not by the place in the row: a button never becomes another door's (ANNOUNCE-TARGET-2790)
-    const doors = c.locks.filter((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed);
+    const doors = offeredDoors(c, this.caps);
     return html`${repeat(doors, (l) => SwIncomingCall.doorKey(c, l.physical_index), (l) => {
       const key = SwIncomingCall.doorKey(c, l.physical_index);
       const sending = this.doorSending.has(key);
@@ -716,7 +716,7 @@ export class SwIncomingCall extends LitElement {
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}
       ${this.doorPart(c)}
       ${canCall(this.caps, c.station_id).allowed ? this.callActs(c, st, busy, t) : nothing /* AKUVOX-READONLY-2610: a read-only station's ring is shown, never answered here */}
-      ${c.can_open_door && c.online && c.locks.some((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed) ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
+      ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
         ${others > 0 ? html`<button class="link" data-call-next aria-label=${t.next} @click=${() => this.showNext(shown, c)}>${fill(t.more, { n: others })}</button>` : nothing}
