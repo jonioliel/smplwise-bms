@@ -38,6 +38,7 @@ const DOC_WORDS = {
   others: { he: 'מסמכים נוספים לקריאה: {n}', en: 'More documents to read: {n}' },
   reminder: { he: 'תזכורת', en: 'Reminder' },
   open: { he: 'לקריאה', en: 'To read' },
+  openIt: { he: 'לקריאה', en: 'Read it' },
   all: { he: 'מסמכי הבניין', en: 'Building documents' },
   one: { he: 'מסמך אחד', en: 'One document' },
   count: { he: '{n} מסמכים', en: '{n} documents' },
@@ -269,7 +270,7 @@ export function drawCard(ctx: SectionCtx): Node | null {
     h('p', null, h('b', null, h('bdi', null, d.title)), d.version > 1 ? `, ${say(ctx, 'version', { n: d.version })}` : ''),
     h('p', null, say(ctx, 'ask')),
     waiting.length > 1 ? h('p', { class: 'hint' }, say(ctx, 'others', { n: waiting.length - 1 })) : null,
-    h('div', { class: 'actions' }, button('doc-open', () => show(ctx, d.id), {}, 'btn', say(ctx, 'open'))));
+    h('div', { class: 'actions' }, button('doc-open', () => show(ctx, d.id), {}, 'btn', say(ctx, 'openIt'))));
 }
 
 export function drawRow(ctx: SectionCtx): Node | null {

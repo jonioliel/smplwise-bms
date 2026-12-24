@@ -493,6 +493,7 @@ const AR: Readonly<Record<string, string>> = {
   'A new document to read': 'مستند جديد للقراءة',
   'You are asked to confirm that you have read it.': 'يُطلب منكم تأكيد أنكم قرأتموه.',
   'More documents to read: {n}': 'مستندات أخرى للقراءة: {n}',
+  'Read it': 'قراءة المستند',
   'To read': 'للقراءة',
   'Building documents': 'مستندات المبنى',
   'One document': 'مستند واحد',

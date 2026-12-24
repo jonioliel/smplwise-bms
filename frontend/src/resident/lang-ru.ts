@@ -493,6 +493,7 @@ const RU: Readonly<Record<string, string>> = {
   'A new document to read': 'Новый документ для прочтения',
   'You are asked to confirm that you have read it.': 'Просим подтвердить, что вы его прочитали.',
   'More documents to read: {n}': 'Ещё документов к прочтению: {n}',
+  'Read it': 'Прочитать',
   'To read': 'Прочитать',
   'Building documents': 'Документы дома',
   'One document': 'Один документ',
