@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from . import account_span
+from . import account_span, bill_removed
 from . import energy_periods as per
 from .bill_readings import UNITS, at_of
 from .energy_consumption import between, data_until, iso
@@ -65,5 +65,7 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
     except ValueError:  # its quarter hours were deleted already
         return []
     whole, places = UNITS[kind.quantity]
-    amount = (Decimal(used or 0) / whole).quantize(places)
+    # a false jump that was taken off this bill was not used in these hours either (BILL-JUMP-REMOVE-2800)
+    off = bill_removed.of(kind, conn, bill["account_id"], _days(bill).start, bill["id"], None, provider)
+    amount = (bill_removed.without(off, meter_id, used or 0, stopped, end) / whole).quantize(places)
     return [{"meter": meter, "from": iso(stopped), "to": iso(end), "amount": str(amount), "bill": {"id": last["id"], "number": last["number"]}}] if amount else []
