@@ -28,9 +28,12 @@ from smplwise.services import bill_pdf_engine
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_formula as fx
 from smplwise.services import energy_periods as per
+from smplwise.services import energy_store as st
 from smplwise.services import water_billing as wb
+from smplwise.services import water_meters as wm
 from smplwise.services.bill_pdf_html import build_html
 from smplwise.services.bill_pdf_model import BillSnapshot
+from smplwise.services.energy_billing_provider import get_provider as eb_provider
 
 USUAL = "הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה."
 LESS = "הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה בגלל קפיצה שגויה."
@@ -81,6 +84,25 @@ def test_a_false_jump_is_taken_off_a_correction_of_a_deleted_account(w):  # noqa
     assert _change(w, fix, "400.00", preview=True).json()["amount"] == "650.00"
     done = _issue(w, _off(w, fix)).json()
     assert (done["state"], done["kwh"], done["revision"]) == ("issued", "650.00", 2)
+
+
+def test_a_corrected_price_reaches_the_correction_of_a_deleted_account(bills):  # noqa: F811
+    """The drafts of the tariff are computed again, and none of them is said to have failed."""
+    b = bills("off")
+    first = first_bill(b, "off")
+    acc = b.c.get(f"{b.base}/accounts/{b.aid}").json()
+    assert b.c.delete(f"{b.base}/accounts/{b.aid}", params={"base_revision": acc["revision"]}).status_code in (200, 204)
+    d = b.correction(first)
+    price = {"price": "0.9000", "price_mode": "ex_vat"} if b.kind == "energy" else {"water_price": "20.40", "sewage_price": "5.10"}
+    tariff = acc["tariff"]["id"]
+    r = b.c.post(f"{b.base}/tariffs/{tariff}/versions", json={**price, "effective_from": "2026-09-10"})
+    assert r.status_code == 201, r.text
+    done = r.json().get("drafts")
+    if b.kind == "energy":  # there only a price that is corrected says it, here with the days it is corrected from
+        with b.db.connection() as conn:
+            done = eb.recompute_drafts(conn, eb_provider(conn), tariff, {"kind": "later_only", "applies_from": "2026-09-10"}, None, None)
+    assert done == {"recomputed": 1, "failed": []}
+    assert float(b.c.get(f"{b.base}/bills/{d['id']}").json()["total"]) > float(first["total"])
 
 
 # ---------------------------------------------------------------- 2. what was taken off is not counted elsewhere either
@@ -157,6 +179,34 @@ def test_water_that_was_taken_off_is_not_counted_in_a_part_of_the_bill(app):  # 
     body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "3.000", "reason": FALSE}
     assert _water_issue(c, c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body).json()).status_code == 200
     assert (counted("2026-10-01", "2026-10-06"), counted("2026-10-07", "2026-10-10")) == ("7.200", "4.800")
+
+
+def test_water_so_far_is_without_the_part_that_the_bill_before_took_off(app):  # noqa: F811
+    """3 m3 that were never there, half an hour before and half after the midnight between two bills. The open period says so before it has a bill."""
+    c, settings = app
+    ids = tap.setup_billing(c, settings)  # 50 L an hour in September
+    aid = tap.account(c, ids, "דירה 12", {"m": ids["apt"]}, period_anchor_day=6)["id"]
+    db, store, midnight = Database(settings.db_path), wm.store_for(settings), local(10, 6)
+    with db.connection() as conn:
+        conn.execute("UPDATE water_meters SET max_flow_lph = 20 WHERE id = ?", (ids["apt"],))
+    for ts in range(local(10, 1) + 3600, local(10, 12) + 1, 3600):
+        if ts != midnight:
+            store.apply([st.Sample(ids["apt"], ts, 1_000_000 + (ts - local(9, 1)) // 3600 * 50_000 + (3_000_000 if ts > midnight else 0), 20.0)], tap.TZ)
+    r = c.post(f"{WAPI}/accounts/{aid}/bills", json={"period": {"from": "2026-09-06", "to": "2026-10-05"}, "client_request_id": rid()})
+    assert r.status_code == 201, r.text
+    d = r.json()
+    now = lambda: c.get(f"{WAPI}/accounts/{aid}/status").json()  # noqa: E731
+    before = now()
+    assert before["period"]["from"] == "2026-10-06"
+    [line] = [x for x in c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"] if x["kind"] == "jump"]
+    body = {"row_version": d["row_version"], "meter_id": ids["apt"], "at": line["at"], "amount": "3.000", "reason": FALSE}
+    off = c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body)
+    assert off.status_code == 200 and now()["m3_so_far"] == before["m3_so_far"], "a draft is no decision yet"
+    assert _water_issue(c, off.json()).status_code == 200
+    after = now()
+    assert float(before["m3_so_far"]) - float(after["m3_so_far"]) == pytest.approx(1.5, abs=0.002)
+    assert float(before["meters"][0]["consumption_m3"]) - float(after["meters"][0]["consumption_m3"]) == pytest.approx(1.5, abs=0.002)
+    assert all(float(after[k]) < float(before[k]) for k in ("m3_forecast", "amount_so_far"))
 
 
 def _jumps(readings, meter: str, a: dt.datetime, b: dt.datetime, wh: int) -> None:
