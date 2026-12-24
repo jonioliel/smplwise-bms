@@ -33,7 +33,7 @@ No migration, no new route and no new field of the API; permissions are unchange
 - `water_billing.account_status` takes off what the bill before took off, as the electricity account does through `compute`.
 - `resident_bills._never_billed` leaves out `bill_gaps.given_up_days`.
 - `energy_billing.kept_notes`, for both media. The renderer of the PDF accepts 400 notes in place of 40, as it accepts 400 meters: it refuses what is beyond, and never cuts.
-- `sysnote_text.py` `bill.pdf_readings_removed`; `elec-format.ts` `usageRule` has the same words, and a test compares them. It is printed on the bill, which is issued in Hebrew, so
+- `sysnote_text.py` `bill.pdf_readings_removed`; the paper on the screen (`elec-bill-paper.ts`) has the same words, and a test compares them. It is printed on the bill, which is issued in Hebrew, so
   `docs/i18n/EN_RATCHET.json` `keptTotal` goes from 1012 to 1013 (`--allow-raise`): the few words that are added when something was taken off.
 - `energy_billing._opening_notes` compares after what was taken off (`bill.reading_difference_rest` is the sentence beside it). A bill without a removal has the condition and the words it had.
 - `notify_mail_people.tell_after_upgrade` and the notes `mail.less`, `mail.nobodys`, `mail.both`; `notify-logic.ts` `mailGetsLines` marks a saved address that belongs to no user.

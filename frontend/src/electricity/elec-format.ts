@@ -27,11 +27,6 @@ export function openingSource(kind: string): string {
     default: return NOT_CAPTURED;
   }
 }
-// i18n-keep-start: printed on the bill, which is issued in Hebrew; word for word as in its PDF (sysnote_text.py, bill.pdf_readings and .._removed)
-/** What the consumption of a meter is, under the table of the readings. `removed`: a false jump was taken off it (BILL-REVIEW-FIXES-2800). */
-export const usageRule = (meters: readonly { removed?: readonly unknown[] }[]): string =>
-  `הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה${meters.some((m) => m.removed?.length) ? ', ופחות מה שהורד ממנה בגלל קפיצה שגויה' : ''}.`;
-// i18n-keep-end
 /** `497.35 ₪` */
 export const ils = (x: number | string): string => `${f2(x)} ₪`;
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: a value the server may leave null or absent (no period yet, a period that could not be computed, an answer
