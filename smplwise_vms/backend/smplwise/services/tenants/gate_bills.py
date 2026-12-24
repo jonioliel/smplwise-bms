@@ -41,6 +41,8 @@ router.gate_rules = {("POST", "/api/bills/{kind}/{bill_id}/report"): {"kind": "w
 
 AFTER_LEAVING = "bills.days_after_leaving"
 NEW_NUMBER = "bills.new_number"
+MARKED = "marked"  # `Known.stays`: as if the cards had the mark, and of their numbers what is said today
+CLOSED = ("waiting", "withdrawn")  # the words of `number_state` that close the days before the number
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
@@ -58,25 +60,59 @@ registry.register_card_hook(card_hook)
 
 def stays(conn: Any, cards: Sequence[dict[str, Any]], *, also_left: bool = False, as_if: str | None = None) -> list[rb.Stay]:
     """The customers that the person of these live cards may see, with his days at each; empty when there are none (or the installation keeps
-    it off). `also_left`: with the units he left, however long ago. `as_if`: as if the cards had the mark, and this were said of their numbers
-    (`number_state`). Neither is ever for an answer to a resident."""
-    if not cards or not rb.enabled(conn):
-        return []
-    links = store.customers_of(conn, [c["id"] for c in cards], every=as_if is not None)
-    if not links:
-        return []
-    held: dict[str, list[Any]] = {}
-    for h in store.holdings_of(conn, sorted({k["customer_id"] for k in links})):
-        held.setdefault(h["customer_id"], []).append(h)
-    lived, floors = _lived(conn, [c for c in cards if c["id"] in {k["card_id"] for k in links}], as_if)
-    marked: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}  # two cards of one person at the same customer: one stay
-    for k in links:
-        own = lived[k["card_id"]]
-        marked.setdefault((k["customer_id"], k["energy_customer_id"]), {})[k["card_id"]] = {**own, "until": min(own["until"], k["bills_until"] or rb.FOREVER)}
-    today = gp.today(conn)
-    oldest = rb.EVER if also_left else (dt.date.fromisoformat(today) - dt.timedelta(days=int(sd.effective(conn, AFTER_LEAVING)))).isoformat()
-    found = (_stay(cards, billed, held.get(customer, []), own, floors, (oldest, today)) for (customer, billed), own in marked.items())
-    return [s for s in found if s is not None]
+    it off). `also_left`, `as_if`: `Known.stays`; neither is ever for an answer to a resident."""
+    return Known(conn, cards, every=as_if is not None).stays(cards, also_left=also_left, as_if=as_if)
+
+
+class Known:
+    """What the rule needs of some live cards, read once. The gate asks about the cards of one person; the office about everybody of a customer in
+    one request (services/customer_resident_view.py), and gets of each the answer that his phone gets."""
+
+    def __init__(self, conn: Any, cards: Sequence[dict[str, Any]], *, every: bool = False) -> None:
+        """`every`: also the cards without the mark, for `as_if`."""
+        self._links: dict[str, list[Any]] = {}
+        for k in store.customers_of(conn, [c["id"] for c in cards], every=every) if cards and rb.enabled(conn) else ():
+            self._links.setdefault(k["card_id"], []).append(k)
+        if not self._links:
+            return
+        here = [c for c in cards if c["id"] in self._links]
+        self._held: dict[str, list[Any]] = {}
+        for h in store.holdings_of(conn, sorted({k["customer_id"] for links in self._links.values() for k in links})):
+            self._held.setdefault(h["customer_id"], []).append(h)
+        self._dates = {r["id"]: dict(r) for r in store.card_dates(conn, [c["id"] for c in here])}
+        self._units: dict[str, list[dict[str, Any]]] = {}
+        for u in gate_card_units.units_of_cards(conn, [c for c in here if c["id"] in self._dates]):
+            self._units.setdefault(u["card"]["id"], []).append(u)
+        self._floors = store.floors_of(conn, sorted({u["unit_id"] for units in self._units.values() for u in units}))
+        self._doc, self._zone, self._today, self._conn = sd.read(conn), gp.zone(conn), gp.today(conn), conn
+
+    @property
+    def customers(self) -> set[str]:
+        """The billing customers of these cards."""
+        return {k["energy_customer_id"] for links in self._links.values() for k in links}
+
+    def stays(self, cards: Sequence[dict[str, Any]], *, also_left: bool = False, as_if: str | None = None) -> list[rb.Stay]:
+        """`stays` of the person of these cards, which are among the cards that were read. `also_left`: with the units he left, however long ago.
+        `as_if`: as if the cards had the mark (`marked`), and also as if this were said of their numbers (a word of `number_state`)."""
+        marked: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}  # two cards of one person at the same customer: one stay
+        for c in cards:
+            for k in self._links.get(c["id"], ()):
+                if k["sees_bills"] or as_if:
+                    own = self._lived(c["id"], None if as_if == MARKED else as_if)
+                    marked.setdefault((k["customer_id"], k["energy_customer_id"]), {})[c["id"]] = {**own, "until": min(own["until"], k["bills_until"] or rb.FOREVER)}
+        if not marked:
+            return []
+        oldest = rb.EVER if also_left else (dt.date.fromisoformat(self._today) - dt.timedelta(days=int(sd.effective(self._conn, AFTER_LEAVING, doc=self._doc)))).isoformat()
+        found = (_stay(cards, billed, self._held.get(customer, []), own, self._floors, (oldest, self._today)) for (customer, billed), own in marked.items())
+        return [s for s in found if s is not None]
+
+    def _lived(self, card_id: str, as_if: str | None) -> dict[str, Any]:
+        """This person's own days by one card - `units`: the first day in each unit of the card, the home first; `until`: the last one."""
+        r = self._dates[card_id]
+        after = _after_change(r, as_if or number_state(self._conn, r, self._doc), self._zone)
+        home = max(_day(r["lives_from"], r["created_at"], self._zone), after)
+        units = {u["unit_id"]: max(_day(u["lives_from"], u["added_at"], self._zone), after) if u["extra"] else home for u in self._units.get(card_id, ())}
+        return {"units": units, "until": r["lives_until"] or rb.FOREVER}
 
 
 def _stay(cards: Sequence[dict[str, Any]], billed: str, held: list[Any], lived: dict[str, dict[str, Any]], floors: dict[str, str], open_: rb.Days) -> rb.Stay | None:
@@ -125,42 +161,29 @@ def people(conn: Any) -> dict[str, list[tuple[rb.Stay, rb.Stay]]]:
     return out
 
 
-def _lived(conn: Any, cards: list[dict[str, Any]], as_if: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    """({card id: this person's own days} - `units`: the first day in each unit of the card, the home first; `until`: the last one, the floor of
-    each unit)."""
-    dates = {r["id"]: dict(r) for r in store.card_dates(conn, [c["id"] for c in cards])}
-    own = gate_card_units.units_of_cards(conn, [c for c in cards if c["id"] in dates])
-    out: dict[str, dict[str, Any]] = {}
-    for card_id, r in dates.items():
-        after = _after_change(conn, r, as_if or number_state(conn, r))
-        home = max(_day(conn, r["lives_from"], r["created_at"]), after)
-        units = {u["unit_id"]: max(_day(conn, u["lives_from"], u["added_at"]), after) if u["extra"] else home for u in own if u["card"]["id"] == card_id}
-        out[card_id] = {"units": units, "until": r["lives_until"] or rb.FOREVER}
-    return out, store.floors_of(conn, sorted({u["unit_id"] for u in own}))
-
-
-def _day(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
+def _day(lives_from: str | None, arrived_at: str | None, tz: Any) -> str:
     """The payments tab's rule (gate_payments.first_period), to the day; a card with neither has no first day."""
-    return lives_from or gp.local_date(conn, arrived_at) or rb.FOREVER
+    return lives_from or gp.local_date(None, arrived_at, tz) or rb.FOREVER
 
 
-def number_state(conn: Any, card: dict[str, Any]) -> str:
+def number_state(conn: Any, card: dict[str, Any], doc: dict[str, Any] | None = None) -> str:
     """What is said of the number that was written on the card: `none` - none was; `confirmed` - it is the same person's; `withdrawn` - that was
-    taken back; `open` - nobody said it, the week is over and the installation lets the earlier bills open; otherwise `waiting`."""
+    taken back; `open` - nobody said it, the week is over and the installation lets the earlier bills open; otherwise `waiting`. `doc`: the
+    settings, for whoever read them already."""
     if not card["phone_changed_at"]:
         return "none"
     if card["same_person_at"]:
         return "confirmed"
     if card["same_person_by"]:  # who took it back, or a restore that brought the number back; a new number on the card empties it
         return "withdrawn"
-    return "open" if sd.effective(conn, NEW_NUMBER) == "after_week" and not gate_number_watch.open_now(card) else "waiting"
+    return "open" if sd.effective(conn, NEW_NUMBER, doc=doc) == "after_week" and not gate_number_watch.open_now(card) else "waiting"
 
 
-def _after_change(conn: Any, card: dict[str, Any], state: str) -> str:
+def _after_change(card: dict[str, Any], state: str, tz: Any) -> str:
     """The first day after a new number was written on the card, while the days before it are closed; "" when they are not."""
-    if state not in ("waiting", "withdrawn"):
+    if state not in CLOSED:
         return ""
-    day = gp.local_date(conn, card["phone_changed_at"])
+    day = gp.local_date(None, card["phone_changed_at"], tz)
     return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat() if day else rb.FOREVER
 
 

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from . import activity, gate_crypto, gate_devices
 from . import settings_doc as sd
@@ -204,4 +204,12 @@ def authenticate(conn: Any, key: bytes, device_id: str) -> tuple[dict[str, Any],
     if not cards:
         return None
     return device, cards
+
+
+def connected(conn: Any, key: bytes, phone_keys: Iterable[str]) -> set[str]:
+    """Those of these numbers with a device that `authenticate` lets in: active, and made under this key."""
+    keys = sorted({k for k in phone_keys if k})
+    return {r[0] for i in range(0, len(keys), 400) for r in conn.execute(
+        f"SELECT DISTINCT phone_key FROM tenant_devices WHERE state = 'active' AND key_id = ? AND phone_key IN ({','.join('?' * len(keys[i:i + 400]))})",
+        (gate_crypto.key_id(key), *keys[i:i + 400])).fetchall()}
 

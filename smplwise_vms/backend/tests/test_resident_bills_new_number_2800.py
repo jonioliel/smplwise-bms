@@ -70,6 +70,17 @@ def test_a_card_whose_number_was_not_replaced_has_nothing_to_confirm(w):
     assert say(w, "withdraw", 409)["code"] == "tenants_same_person_not_confirmed"
 
 
+def test_a_card_whose_number_was_not_replaced_reads_no_bill(w, monkeypatch):
+    """Most cards are such, and each of them asks when it opens."""
+    from smplwise.services import resident_bills as rb
+
+    def issued(*_a, **_k):
+        raise AssertionError("the bills were read")
+
+    monkeypatch.setattr(rb, "issued", issued)
+    assert state(w)["state"] == "none"
+
+
 @pytest.mark.parametrize("at, first, last, count", [(LONG_AGO, "2026-10-01", "2026-10-31", 1), ("2026-11-30T08:00:00Z", "2026-10-01", "2026-11-30", 2)])
 def test_the_earlier_bills_open_when_the_office_confirms(w, noa, at, first, last, count):
     """Also long after the week, and only the issued bills of this customer are told."""

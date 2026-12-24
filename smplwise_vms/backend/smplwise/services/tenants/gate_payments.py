@@ -50,6 +50,7 @@ import re
 import time
 import unicodedata
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
@@ -230,8 +231,8 @@ def today(conn: Any) -> str:
     return dt.datetime.fromtimestamp(_now(), zone(conn)).date().isoformat()
 
 
-def local_date(conn: Any, instant: str | None) -> str:
-    """The site's calendar day of a stored UTC instant ('' for none)."""
+def local_date(conn: Any, instant: str | None, tz: ZoneInfo | None = None) -> str:
+    """The site's calendar day of a stored UTC instant ('' for none). `tz`: the site's zone, for whoever read it already."""
     if not instant:
         return ""
     try:
@@ -240,7 +241,7 @@ def local_date(conn: Any, instant: str | None) -> str:
         return ""
     if at.tzinfo is None:
         at = at.replace(tzinfo=dt.timezone.utc)
-    return at.astimezone(zone(conn)).date().isoformat()
+    return at.astimezone(tz or zone(conn)).date().isoformat()
 
 
 def _date(text: str) -> dt.date:

@@ -361,6 +361,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_committee", "tenants"),  # TENANTS-COMMITTEE-SCREEN-2740: committee membership, phone approval for committee mode, "recently done"
     Mount("tenants_committee_items", "tenants"),  # TENANTS-COMMITTEE-SCHEDULES-2740: schedule values exposed to the committee, approvals, undo
     Mount("customer_parts", "customers"),  # CUSTOMER-CARD-2780: his bills, charges and inquiries, the unit's customer, the list (before /customers/{id})
+    Mount("customer_resident_view", "customers"),  # CUSTOMER-CARD-RESIDENT-VIEW-2810: what the residents' app shows each person of a customer (404 while off)
     Mount("customers", "customers"),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents (404 while off)
     Mount("customer_doors", "customers"),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves, for both of its doors (404 while off)
     Mount("customer_turnover", "customers"),  # CUSTOMER-TURNOVER-2780: a unit passes from one customer to the next (preview, save, undo)

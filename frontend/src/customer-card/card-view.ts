@@ -4,6 +4,7 @@ import '../components/sw-avatar';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import './meter-use';
+import type { NewNumberSaid } from './new-number';
 import './new-number';
 import './use-bars';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
@@ -13,6 +14,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import { newNumbers, receivesBills, type CustomerResidentView } from './resident-view';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
@@ -55,6 +57,9 @@ export class CustomerCardView extends CustomerScreen {
   @property({ attribute: false }) can: CardCan = NOTHING;
   /** CUSTOMERS-2790: the places of his that passed on, the newest first; each stands under its unit. */
   @property({ attribute: false }) turns: readonly Turnover[] = [];
+  /** CUSTOMER-CARD-RESIDENT-VIEW-2810: what the residents' app shows his people; null while it is not known, and for whoever does not ask. */
+  @property({ attribute: false }) view: CustomerResidentView | null = null;
+  @property({ type: Boolean }) viewLost = false;
   /** A phone's open part ('' : the hub); a tablet's pair follows it. */
   @property() open: Part | '' = '';
   @state() private utility: 'power' | 'water' = 'power';
@@ -158,9 +163,17 @@ export class CustomerCardView extends CustomerScreen {
       }, tr('יחידות')) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
+  /** One row for each of his people whose new number still says something of his bills; all of them came in one answer. */
+  private newNumbers(c: Customer) {
+    if (this.viewLost) return html`<div class="note-box" data-view-lost><span>${tr('לא נטען אילו חשבונות מחכים לאישור מספר.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>`;
+    const marked = new Map(c.contacts.filter(receivesBills).map((p) => [p.id, p.name]));
+    return newNumbers(this.view).filter((n) => marked.has(n.card_id)).map((n) => html`<new-number-bills card-id=${n.card_id} name=${marked.get(n.card_id) ?? ''} .value=${n}
+      @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.reading ? undefined : this.say('card-view-read'))}></new-number-bills>`);
+  }
+
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
-      ${c.contacts.filter((p) => p.bills && !p.left).map((p) => html`<new-number-bills card-id=${p.id} name=${p.name} @new-number=${() => this.requestUpdate()}></new-number-bills>`)}
+      ${this.newNumbers(c)}
       ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
         <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
         <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''), tr('אנשי קשר'))

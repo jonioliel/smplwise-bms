@@ -10,6 +10,10 @@ import { residentsCss } from '../tenants/residents-styles';
 import { askedToConfirm, askedToWithdraw, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
+/** The server answers whoever manages the residents of the building, has their page, and keeps the bills; nobody else asks. */
+export const asksNewNumbers = (): boolean =>
+  residentBillsOn() && canAnywhere('tenants.manage') && canOpen('#/tenants/residents') && (canAnywhere('energy.bills') || canAnywhere('water.bills'));
+
 /** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now. */
 export interface NewNumberSaid { reading: boolean; read: BillsNewNumber | null; shown: boolean; written: boolean }
 
@@ -25,6 +29,9 @@ export class NewNumberBills extends LitElement {
   @property({ type: Number }) revision = 0;
   /** On the customer's card, where he has several people: whose number it is. */
   @property() name = '';
+  /** CUSTOMER-CARD-RESIDENT-VIEW-2810: the server's answer, when whoever draws the row has it already (the customer's card reads all his people at
+   * once): then the row asks nothing by itself. */
+  @property({ attribute: false }) value?: BillsNewNumber | null;
   @state() private n: BillsNewNumber | null = null;
   @state() private failed = false;
   @state() private busy = false;
@@ -57,6 +64,10 @@ export class NewNumberBills extends LitElement {
       this.error = '';
       this.turn++;
     }
+    if (this.value !== undefined) {
+      if (changed.has('value') || changed.has('cardId')) this.n = this.value;
+      return;
+    }
     // the answer of a write already has the revision that the card around it reads now
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();
   }
@@ -67,8 +78,7 @@ export class NewNumberBills extends LitElement {
 
   private async read(again = false): Promise<void> {
     const id = this.cardId;
-    // the server answers whoever manages the residents of the building, has their page, and keeps the bills
-    if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
+    if (!id || !asksNewNumbers()) return;
     const turn = ++this.turn;
     this.failed = false;
     this.say(false, true);

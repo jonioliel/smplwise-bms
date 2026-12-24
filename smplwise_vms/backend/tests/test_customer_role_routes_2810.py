@@ -27,6 +27,7 @@ HOW: dict[str, tuple[str, ...]] = {
     # ---------------------------------------------------------------- the customers
     "GET /customers": (PART,), "POST /customers": (SENT,), "GET /customers/{customer_id}": (THING, PART), "PATCH /customers/{customer_id}": (THING, WHOLE),
     "GET /customers/overview": (PART,), "GET /customers/units/{unit_id}": (THING, PART), "GET /customers/{customer_id}/parts": (THING, PART),
+    "GET /customers/{customer_id}/resident-view": (THING, WHOLE), "GET /customers/{customer_id}/resident-view/{card_id}": (THING, WHOLE),
     "GET /customers/account-choices": (PART,), "POST /customers/preview": (SENT,),
     "GET /customers/suggestions": (PART,), "POST /customers/suggestions": (SENT,),
     "POST /customers/{customer_id}/billing": (THING, WHOLE), "POST /customers/{customer_id}/separate": (THING, WHOLE),
@@ -271,3 +272,13 @@ def test_a_place_he_left_at_an_hour_of_today_holds_no_account_back(two, water): 
     w.save(holding_id=other["id"], accept=True, starts_on=None, next=None, accounts=[], ends_on="2026-09-17", ends_time="09:00")
     assert "choose_accounts" not in codes(w.preview(**ask)["blockers"]) and here not in turns()
     assert w.c.post(f"{URL}/{w.old['id']}/turnovers/preview", json=w.body(**ask), headers=as_user(user)).status_code == 403
+
+
+def test_the_bills_of_his_people_are_for_whoever_reads_all_of_him(two):  # noqa: F811
+    """CUSTOMER-CARD-RESIDENT-VIEW-2810: a customer of two buildings has bills of both, and one of another building is nowhere."""
+    two.g.put_settings(values={"bills.enabled": True})
+    w, card = two, two.g.cards[BINA]["id"]
+    for tail in ("", f"/{card}"):
+        seen = {who: [w.c.get(f"{API}/customers/{c['id']}/resident-view{tail}", headers=as_user(who)).status_code for c in (w.both, w.bina)] for who in ("rona", "tamir")}
+        assert seen["rona"] == [403, 404]
+        assert seen["tamir"][0] == 403 and seen["tamir"][1] == 200

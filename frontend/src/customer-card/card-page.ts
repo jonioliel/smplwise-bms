@@ -25,6 +25,8 @@ import type { CardCorrection } from './card-corrections';
 import { leftOver, leftOverCss, type LeftOverAnswer } from './left-over';
 import type { Customer } from './model';
 import { billHref } from './routes';
+import { asksNewNumbers } from './new-number';
+import { receivesBills, residentView, type CustomerResidentView } from './resident-view';
 import { customerFrom } from './source';
 import type { TurnStep } from './turned-row';
 
@@ -57,6 +59,9 @@ export class CustomerCardPage extends LitElement {
   private undoing = false;
   /** CUSTOMERS-2790: the places of his that passed on. Without the answer the card is as it was. */
   @state() private turns: readonly Turnover[] = [];
+  /** CUSTOMER-CARD-RESIDENT-VIEW-2810: what the residents' app shows his people. The card does not wait for it. */
+  @state() private view: CustomerResidentView | null = null;
+  @state() private viewLost = false;
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
@@ -68,6 +73,7 @@ export class CustomerCardPage extends LitElement {
   /** The part was opened from this card, so the card is one step back. */
   private opened = false;
   private seq = 0;
+  private viewSeq = 0;
   private ro?: ResizeObserver;
   private stopRoute?: () => void;
 
@@ -103,6 +109,9 @@ export class CustomerCardPage extends LitElement {
       this.turning = '';
       this.correct = '';
       this.turns = [];
+      this.view = null;
+      this.viewLost = false;
+      this.viewSeq++;
       void this.load();
     } else if (changed.has('version')) void this.load();
   }
@@ -120,11 +129,28 @@ export class CustomerCardPage extends LitElement {
       this.parts = parts;
       this.turns = turns;
       this.customer = customerFrom(c, parts);
+      void this.readView();
       if (this.add === 'unit' && first && parts.can.places) this.change = 'unit';
     } catch (e) {
       if (mine !== this.seq) return;
       if (e instanceof ApiError && e.status === 404) this.gone = true;
       else this.error = describeError(e);
+    }
+  }
+
+  /** The new numbers of all his people. Asked only where a row could stand: somebody of his receives bills, and this caller would be answered. */
+  private async readView() {
+    const mine = ++this.viewSeq;
+    if (!asksNewNumbers() || !this.customer?.contacts.some(receivesBills)) {
+      [this.view, this.viewLost] = [null, false];
+      return;
+    }
+    try {
+      const v = await residentView(this.customerId);
+      if (mine === this.viewSeq) [this.view, this.viewLost] = [v, false];
+    } catch (e) {
+      // 403, 404: he may not see it, or residents get no bills here - the card is as it was
+      if (mine === this.viewSeq) [this.view, this.viewLost] = [null, !(e instanceof ApiError && (e.status === 403 || e.status === 404))];
     }
   }
 
@@ -234,7 +260,7 @@ export class CustomerCardPage extends LitElement {
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       ${leftOver(this.card, this.deciding, (a) => void this.decide(a))}
-      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
+      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .view=${this.view} .viewLost=${this.viewLost} @card-view-read=${() => void this.readView()} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.wrote(e.detail.card)}></customer-card-changes>
       <customer-card-corrections .card=${this.card} .open=${this.correct} ?tall=${this.layout === 'phone'} @close=${() => (this.correct = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.corrected(e.detail.card)}></customer-card-corrections>
