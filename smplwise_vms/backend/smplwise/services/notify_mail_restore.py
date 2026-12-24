@@ -5,7 +5,6 @@ brings its people back. When it cannot be known whether an address left, the add
 among the recipients, so nothing is sent to it, until an administrator approves it or takes it off (notify_email.update_email)."""
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
