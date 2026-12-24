@@ -583,7 +583,7 @@ export class VmDialog extends LitElement {
         <dl><dt>${vt('today')}</dt><dd><span class="num">${fmtKwh(r.today.value)}</span><span class="u">${vt('kwh')}</span></dd><dt>${vt('month')}</dt><dd><span class="num">${fmtKwh(r.month.value)}</span><span class="u">${vt('kwh')}</span></dd></dl>
         ${isPart(r.now) ? html`<p data-vm-lack>${lackNow(r.now)}.</p>` : nothing}
         ${twiceText(r.overlaps).map((t) => html`<div class="warn" role=${t.sure ? 'alert' : 'status'} ?data-maybe=${!t.sure} data-vm-twice><sw-icon name=${t.sure ? 'warning' : 'info'} size="16"></sw-icon><span>${t.text}</span>
-          ${this.formula ? nothing : html`<button type="button" class="link" data-vm-fix @click=${() => this.set(takeOff(this.sides, t.take))}>${vt(t.take.length === 1 ? 'takeOutOne' : 'takeOutMany')}</button>`}</div>`)}`
+          ${this.formula ? nothing : ((out) => html`<button type="button" class="link" data-vm-fix @click=${() => this.set(takeOff(this.sides, out.ids))}>${out.text}</button>`)(outOf(this.sides, t, r.overlaps))}</div>`)}`
         : html`<p role="status" class=${this.noResult ? 'no' : ''}>${this.noResult || vt(this.checking ? 'checking' : 'pickFirst')}</p>`}</div>`;
   }
 }

@@ -104,6 +104,7 @@ const he = {
   maybeMany: '{n} מונים עומדים כנראה אחרי {above}, ואז ייספרו פעמיים. בתרשים עוד לא סומן מה מזין אותם.',
   takeOutOne: 'להוציא אותו',
   takeOutMany: 'להוציא אותם',
+  takeOutAbove: 'להוציא את {name}',
   isTwiceOne: '{name} נספר פעמיים, כי הוא נמדד גם בתוך {above}.',
   isTwiceMany: '{n} מונים נספרים פעמיים, כי הם נמדדים גם בתוך מונים אחרים בסכום.',
   // making and changing one

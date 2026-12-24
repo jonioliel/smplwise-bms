@@ -340,20 +340,33 @@ test.describe('making one', () => {
   });
 
   test('counted twice: it is said before saving, and one press takes the double ones out', async ({ page }) => {
-    await open(page, 'control?dlg=virtual');
+    await open(page, 'control?dlg=virtual', { q: '' });
     const d = page.locator('vm-dialog');
-    await d.locator('[data-offer="unit_type:b1:shop"]').click();
+    const twice = d.locator('[data-vm-twice]');
+    // half of the homes are behind their board: they go, and the board and the other half stay
+    await d.locator('[data-offer="unit_type:b1:apartment"]').click();
     await checked(page);
-    await expect(d.locator('[data-vm-twice]')).toHaveCount(0);
-    await pick(page, 'add', 'לוח מסחר');
+    await expect(twice).toHaveCount(0);
+    await pick(page, 'add', 'לוח דירות א');
     await checked(page);
-    await expect(d.locator('[data-vm-twice]')).toContainText('ייספרו פעמיים');
+    await expect(twice).toContainText('ייספרו פעמיים');
     const before = await flat(d.locator('[data-vm-value]'));
+    await expect(d.locator('[data-vm-fix]')).toHaveText('להוציא אותם');
     await d.locator('[data-vm-fix]').click();
     await checked(page);
-    await expect(d.locator('[data-vm-twice]')).toHaveCount(0);
+    await expect(twice).toHaveCount(0);
     expect(await flat(d.locator('[data-vm-value]'))).not.toBe(before);
-    await expect(d.locator('[data-side="add"] .one')).toHaveCount(1);
+    await expect(d.locator('[data-counted]')).toHaveAttribute('data-counted', /\/25$/);
+    // all the shops are behind their board: without them one meter alone is left, so the board is what goes
+    await d.locator('[data-offer="unit_type:b1:shop"]').click();
+    await checked(page);
+    await pick(page, 'add', 'לוח מסחר');
+    await checked(page);
+    await expect(d.locator('[data-vm-fix]')).toHaveText('להוציא את לוח מסחר');
+    await d.locator('[data-vm-fix]').click();
+    await checked(page);
+    await expect(twice).toHaveCount(0);
+    await expect(d.locator('[data-counted]')).toHaveAttribute('data-counted', '7/8');
   });
 
   test('a building nobody drew yet: the double count is said as a guess', async ({ page }) => {
@@ -530,7 +543,13 @@ test.describe('every size, both languages, the names that break a screen', () =>
           await open(page, 'control', c);
           for (const words of ['control', 'control?place=_virtual&values=energy', 'control?dense=1', 'control?view=compare&ids=vm-shops,vm-rest,sh1', 'control?meter=vm-shops', 'control?meter=vm-shops&part=charts', 'control?meter=vm-shops&part=use', 'control?meter=vm-rest', 'control?meter=vm-shared']) {
             await go(page, words);
-            expect.soft(await cut(page), `${words}${data}`).toEqual(bare[words] ?? []);
+            // how many rows fit is measured after they are drawn: on a busy machine the right number of them comes a moment later
+            let now = await cut(page);
+            for (let i = 0; i < 8 && now.length; i++) {
+              await page.waitForTimeout(500);
+              now = await cut(page);
+            }
+            expect.soft(now, `${words}${data}`).toEqual(bare[words] ?? []);
             if (lang === 'en' && !data) expect.soft(await hebrew(page, 'vm-page, mc-compare .pick'), words).toEqual([]);
           }
           await go(page, 'meters');

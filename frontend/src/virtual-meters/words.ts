@@ -6,7 +6,7 @@ import type { VirtualItem, VirtualMissing, VirtualOffer, VirtualOverlap, Virtual
 import { inLang, type UnitWords } from '../i18n/unit-name';
 import { inHebrew, vt, type VirtualKey } from '../i18n/virtual-meters';
 import { sinceText } from '../meter-control/when';
-import { isPart, twiceOf, type Lack } from './model';
+import { isPart, takeOff, twiceOf, type Lack, type Sides } from './model';
 
 type Count = Pick<VirtualSum, 'counted' | 'of'>;
 /** "7 of 8 counted". */
@@ -94,6 +94,14 @@ export function twiceText(overlaps: readonly VirtualOverlap[]): { text: string; 
     ...(sure.length ? [{ text: say(sure, 'twiceOne', 'twiceMany'), take: sure.map((o) => o.meter_id), sure: true }] : []),
     ...(maybe.length ? [{ text: say(maybe, 'maybeOne', 'maybeMany'), take: maybe.map((o) => o.meter_id), sure: false }] : []),
   ];
+}
+/** What a press takes out, and its words: the meters inside the other one, or that one where nothing would be left to sum without them. */
+export function outOf(s: Sides, t: { take: readonly string[] }, overlaps: readonly VirtualOverlap[]): { ids: readonly string[]; text: string } {
+  const left = (ids: readonly string[]): number => ((x) => (x.add.length ? x.add.length + x.subtract.length : 0))(takeOff(s, ids));
+  const above = overlaps.filter((o) => t.take.includes(o.meter_id));
+  const ids = [...new Set(above.map((o) => o.above_id))];
+  if (left(t.take) < 2 && left(ids) >= 2) return { ids, text: vt('takeOutAbove', { name: [...new Set(above.map((o) => o.above_name))].join(', ') }) };
+  return { ids: t.take, text: vt(t.take.length === 1 ? 'takeOutOne' : 'takeOutMany') };
 }
 /** The same on the page of a sum that was saved like this. */
 export function isTwiceText(overlaps: readonly VirtualOverlap[]): string {

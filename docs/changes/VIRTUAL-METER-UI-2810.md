@@ -49,7 +49,8 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
 4. **"All the shops" stands as one mark** in the dialog while all of it is there, and leaves with one press.
 5. **The name an offer gave is replaced by the next offer; a name a person typed stays.**
 6. **The offer is sent as the source only while the sum still is that offer.** With other meters it is a sum of its own, and the system has nothing to ask about it later.
-7. **A sum with a meter counted twice can be saved.** The dialog warns and offers to take the meter out, and the page goes on saying it.
+7. **A sum with a meter counted twice can be saved.** The dialog warns and offers to take the meter out, and the page goes on saying it. What goes is the
+   meters inside; where only their board would be left, which is no sum, the offer is to take the board out.
 8. **Copying into an account keeps the meters of step 1** beside those that came with the formula.
 9. **The dialog that removes a meter says in which virtual meters it is counted.**
 10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.

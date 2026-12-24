@@ -95,6 +95,7 @@ export const en = {
   maybeOne: '{name} is probably behind {above}, and then it would be counted twice. The diagram does not say yet what feeds it.',
   maybeMany: '{n} meters are probably behind {above}, and then they would be counted twice. The diagram does not say yet what feeds them.',
   takeOutOne: 'Take it out',
+  takeOutAbove: 'Take {name} out',
   takeOutMany: 'Take them out',
   isTwiceOne: '{name} is counted twice, because it is measured inside {above} too.',
   isTwiceMany: '{n} meters are counted twice, because they are measured inside other meters of the sum too.',

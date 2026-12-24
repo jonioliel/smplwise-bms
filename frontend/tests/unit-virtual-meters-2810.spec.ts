@@ -10,7 +10,7 @@ import type { VirtualHistory, VirtualItem, VirtualOffer, VirtualOverlap, Virtual
 import { isVirtual, noVirtual } from '../src/api/electricity-virtual';
 import { ApiError } from '../src/api/client';
 import { asMeter, barsOf, choose, drawnOf, groupsOf, isOffer, isPart, lastDays, linesOf, partsOf, putOn, split, takeOff, twiceOf } from '../src/virtual-meters/model';
-import { allOf, countedText, lackSpans, lackText, madeOf, manyName, named, offerName, placeText, twiceText, whyText } from '../src/virtual-meters/words';
+import { allOf, countedText, lackSpans, lackText, madeOf, manyName, named, offerName, outOf, placeText, twiceText, whyText } from '../src/virtual-meters/words';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const flat = (s: string): string => s.replace(/\u00a0/g, ' ');
@@ -153,6 +153,15 @@ test.describe('the words', () => {
     expect(both.map((t) => [t.sure, t.take])).toEqual([[true, ['a']], [false, ['b']]]);
     expect(both[1]?.text).toContain('כנראה');
     expect(twiceOf([over('a', 'X', false)]).sure).toEqual([]);
+  });
+
+  test('what a press takes out: the ones inside, or the one above them where nothing would be left to sum', () => {
+    const over = (id: string): VirtualOverlap => ({ meter_id: id, name: id, side: 'add', above_id: 'board', above_name: 'Board', sure: true });
+    const two = [over('a'), over('b')];
+    expect(outOf({ add: ['board', 'a', 'b', 'c'], subtract: [] }, { take: ['a', 'b'] }, two)).toEqual({ ids: ['a', 'b'], text: 'להוציא אותם' });
+    expect(outOf({ add: ['board', 'a', 'b'], subtract: [] }, { take: ['a', 'b'] }, two)).toEqual({ ids: ['board'], text: 'להוציא את Board' });
+    // a meter and its board: whichever goes, one is left
+    expect(outOf({ add: ['board', 'a'], subtract: [] }, { take: ['a'] }, [over('a')])).toEqual({ ids: ['a'], text: 'להוציא אותו' });
   });
 
   test('English says the same things, with no Hebrew left', async () => {
