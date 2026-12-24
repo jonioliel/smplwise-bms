@@ -21914,8 +21914,8 @@
   },
   {
     "id": "R-DOOR-NAMES-AND-STALE-2800-1",
-    "title": "One word for a numbered door on every screen, and the doors of a guest invitation told apart",
-    "statement": "A door without a name is \"lock N\" on every screen, in every language and in the texts of the server; A call on the home screen offers only the doors its station can open; Two doors of a guest invitation never read the same; The page of a station shows its whole name; After a choice in the actions menu of a person the focus stays in the dialog",
+    "title": "A door opens over a live connection only; every door has one name on every screen",
+    "statement": "A door opens only over a live WisKey connection and with the copy of the stations, by one rule for both transports and every caller; otherwise nothing is signed or sent, and the attempt and its outcome are audited; A call on the home screen offers only the doors its station can open; The doors of a guest invitation are told apart; A numbered door is 'lock N' on every screen and in every language; A long station name can be read whole; After a choice in the actions menu of a person the focus stays in the dialog",
     "task_ids": [
       "DOOR-NAMES-AND-STALE-2800"
     ],

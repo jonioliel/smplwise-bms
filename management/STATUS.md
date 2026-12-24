@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-24T01:43:42.658505+00:00
+Generated: 2026-12-24T02:17:29.484622+00:00
 
 Tasks: 1232 | Requirements: 1348 | Tests: 1365 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 46
+- BACKLOG: 45
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 595
+- REVIEW: 596
 
 ## Release scope counts
 - BETA: 20
@@ -1244,7 +1244,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-SAME-DAYS-WARN-2800](tasks/BILL-SAME-DAYS-WARN-2800.md) | V2 | BACKLOG | Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye | TURNOVER-SEAL-2790 |
 | [METERS-RATIO-2790](tasks/METERS-RATIO-2790.md) | V2 | REVIEW | The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter | METERS-EASY-CONNECT-2780, METER-RESTORE-KEEP-2790, METER-SETTINGS-2790 |
 | [HISTORY-DELETE-2800](tasks/HISTORY-DELETE-2800.md) | V2 | BACKLOG | What is past its time is deleted a little at every pass | HISTORY-SIZE-2790 |
-| [DOOR-NAMES-AND-STALE-2800](tasks/DOOR-NAMES-AND-STALE-2800.md) | V2 | BACKLOG | One word for a numbered door on every screen, and the doors of a guest invitation told apart | ANNOUNCE-TARGET-2790 |
+| [DOOR-NAMES-AND-STALE-2800](tasks/DOOR-NAMES-AND-STALE-2800.md) | V2 | REVIEW | A door opens over a live connection only; every door has one name on every screen | ANNOUNCE-TARGET-2790 |
 | [METERS-DIRTY-DATA-2800](tasks/METERS-DIRTY-DATA-2800.md) | V2 | BACKLOG | The bill of a meter under reports as they come in a real building, checked to the bill with simulated meters | — |
 | [SMALL-FINDINGS-2800](tasks/SMALL-FINDINGS-2800.md) | V2 | REVIEW | The plan editor keeps its message after it reads the floor again, and two guides name pages that exist | SMALL-FINDINGS-2790 |
 | [NAV-SHIFT-FONT-2800](tasks/NAV-SHIFT-FONT-2800.md) | V2 | REVIEW | The tab row marks the page that is open; the titles of the pages without a web font keep one typeface | SHIFT-HANDOVER-2640, TENANTS-PAGE-2690 |

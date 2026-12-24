@@ -37,6 +37,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
 | 23 | RESIDENT-BILLS-PHONE-OK-UI-2800 | `81a528f92` | `826191ae1` |
+| 24 | DOOR-NAMES-AND-STALE-2800 | `b4bf21db4` | `610648990` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -86,7 +87,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | in the train; it holds 7 and 8. Only `API_INVENTORY.md`, made again |
 | 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | in the train. `API_INVENTORY.md`, made again, and the three files of its pair with 5 in section 2 |
 | 10 | CUSTOMER-ROLE-2800 | `f96c4047f`; approved | in the train. The files of its pairs in section 2, and three decisions on the merged tree: see 4 |
-| free | DOOR-NAMES-AND-STALE-2800 | `2fbbb92d9`; its head before it (`06beb1e0b`) must not board | clean. A function of `06beb1e0b` had the name of the session of its base class and took its place, so no connection to WisKey was made; it has a name of its own now. Boards when the reader has seen `test_intercom`, `test_feed_session_pin_2450`, `test_door_live_session_2800`, `test_guest_doors_2800` and `test_wiskey_door_path` pass on it |
+| free | DOOR-NAMES-AND-STALE-2800 | `b4bf21db4`; approved | in the train. The word "lock N" stands on more screens, so the recorded pictures of the entry events, the weekly schedules, the entry check and the settings of a door are made again on the runner before the full gate |
 
 Why this order:
 

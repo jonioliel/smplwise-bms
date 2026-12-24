@@ -34241,13 +34241,13 @@
     "task_ids": [
       "DOOR-NAMES-AND-STALE-2800"
     ],
-    "title": "The words of a door on every screen and in the server's texts, and the doors of a guest invitation",
+    "title": "A door opens over a live connection only, by the app's own connection; one word for a numbered door; doors told apart; long names; the focus",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_guest_doors_2800.py",
+      "cd smplwise_vms/backend && python -m pytest tests/test_door_live_session_2800.py tests/test_guest_doors_2800.py tests/test_intercom.py tests/test_feed_session_pin_2450.py -q",
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-door-names-2800.spec.ts",
       "cd frontend && npx playwright test tests/evidence-door-names-2800.spec.ts"
     ],

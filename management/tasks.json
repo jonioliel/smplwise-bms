@@ -50033,7 +50033,7 @@
   },
   {
     "id": "DOOR-NAMES-AND-STALE-2800",
-    "title": "One word for a numbered door on every screen, and the doors of a guest invitation told apart",
+    "title": "A door opens over a live connection only; every door has one name on every screen",
     "epic": "ACCESS",
     "phase": "V2",
     "dependencies": [
@@ -50044,7 +50044,7 @@
     "owner_role": "frontend",
     "requires_hardware": false,
     "acceptance": [
-      "A door without a name is \"lock N\" on every screen, in every language and in the texts of the server; A call on the home screen offers only the doors its station can open; Two doors of a guest invitation never read the same; The page of a station shows its whole name; After a choice in the actions menu of a person the focus stays in the dialog"
+      "A door opens only over a live WisKey connection and with the copy of the stations, by one rule for both transports and every caller; otherwise nothing is signed or sent, and the attempt and its outcome are audited; A call on the home screen offers only the doors its station can open; The doors of a guest invitation are told apart; A numbered door is 'lock N' on every screen and in every language; A long station name can be read whole; After a choice in the actions menu of a person the focus stays in the dialog"
     ],
     "requirement_ids": [
       "R-DOOR-NAMES-AND-STALE-2800-1"
@@ -50052,7 +50052,7 @@
     "test_ids": [
       "AT-DOOR-NAMES-AND-STALE-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50062,12 +50062,17 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "frontend/src/access-control/door-question.ts",
+      "smplwise_vms/backend/smplwise/routers/access_control_door.py",
+      "smplwise_vms/backend/smplwise/services/intercom_sync.py",
       "smplwise_vms/backend/smplwise/services/home_v3.py",
+      "frontend/src/access-control/door-question.ts",
+      "frontend/src/components/incoming-call-logic.ts",
+      "frontend/src/components/sw-dialog.ts",
       "docs/changes/DOOR-NAMES-AND-STALE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/DOOR-NAMES-AND-STALE-2800. Nothing of it is in 2.79"
+      "docs/changes/DOOR-NAMES-AND-STALE-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 610648990 (branch head b4bf21db4)"
     ],
     "owner": null,
     "commit": null,

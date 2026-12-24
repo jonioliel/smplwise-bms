@@ -1,8 +1,8 @@
-# DOOR-NAMES-AND-STALE-2800 — One word for a numbered door on every screen, and the doors of a guest invitation told apart
+# DOOR-NAMES-AND-STALE-2800 — A door opens over a live connection only; every door has one name on every screen
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** frontend | **Hardware:** False
 
@@ -23,11 +23,15 @@
 ```
 
 ## Acceptance
-- **R-DOOR-NAMES-AND-STALE-2800-1 / AT-DOOR-NAMES-AND-STALE-2800-1:** A door without a name is "lock N" on every screen, in every language and in the texts of the server; A call on the home screen offers only the doors its station can open; Two doors of a guest invitation never read the same; The page of a station shows its whole name; After a choice in the actions menu of a person the focus stays in the dialog
+- **R-DOOR-NAMES-AND-STALE-2800-1 / AT-DOOR-NAMES-AND-STALE-2800-1:** A door opens only over a live WisKey connection and with the copy of the stations, by one rule for both transports and every caller; otherwise nothing is signed or sent, and the attempt and its outcome are audited; A call on the home screen offers only the doors its station can open; The doors of a guest invitation are told apart; A numbered door is 'lock N' on every screen and in every language; A long station name can be read whole; After a choice in the actions menu of a person the focus stays in the dialog
 
 ## Deliverables
-- frontend/src/access-control/door-question.ts
+- smplwise_vms/backend/smplwise/routers/access_control_door.py
+- smplwise_vms/backend/smplwise/services/intercom_sync.py
 - smplwise_vms/backend/smplwise/services/home_v3.py
+- frontend/src/access-control/door-question.ts
+- frontend/src/components/incoming-call-logic.ts
+- frontend/src/components/sw-dialog.ts
 - docs/changes/DOOR-NAMES-AND-STALE-2800.md
 
 ## Guardrails
