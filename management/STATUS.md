@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T03:55:31.055048+00:00
+Generated: 2026-12-24T04:55:39.236085+00:00
 
-Tasks: 1239 | Requirements: 1355 | Tests: 1372 | Screens: 32
+Tasks: 1240 | Requirements: 1356 | Tests: 1373 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 608
+- REVIEW: 609
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 270
+- V2: 271
 - V3: 3
 
 ## Blockers
@@ -1294,3 +1294,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-LIMIT-FIELD-2800](tasks/METER-LIMIT-FIELD-2800.md) | V2 | REVIEW | The limit of a meter has a field, with what its transformer can carry | — |
 | [METER-SETTINGS-OLDEST-2800](tasks/METER-SETTINGS-OLDEST-2800.md) | V2 | REVIEW | The first hour of each meter is read from the disk once | METER-SETTINGS-2790 |
 | [BILL-WHOLE-STORY-2800](tasks/BILL-WHOLE-STORY-2800.md) | V2 | REVIEW | The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step | BILL-SAME-DAYS-WARN-2800, TURNOVER-HOUR-AND-CARD-2800, METERS-CONNECT-MIXED-2800 |
+| [METER-SUM-SETTINGS-2800](tasks/METER-SUM-SETTINGS-2800.md) | V2 | REVIEW | How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report | ELEC-VIRTUAL-METER-2790, METER-TOTALS-2790 |

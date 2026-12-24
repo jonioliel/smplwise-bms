@@ -22711,5 +22711,21 @@
     "test_ids": [
       "AT-BILL-WHOLE-STORY-2800-1"
     ]
+  },
+  {
+    "id": "R-METER-SUM-SETTINGS-2800-1",
+    "title": "How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report",
+    "statement": "The sum of several main meters nobody placed is the units or a dash, as chosen in the settings; The numbers of the meters page are of the chosen place or of the whole building, as chosen in the settings; The defaults are what 2.79 shows; The load now and the monthly report show a dash and a virtual meter when the main meter has no number",
+    "task_ids": [
+      "METER-SUM-SETTINGS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SUM-SETTINGS-2800-1"
+    ]
   }
 ]
