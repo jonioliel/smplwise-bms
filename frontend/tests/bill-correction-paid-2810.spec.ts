@@ -102,7 +102,8 @@ for (const lang of ['he', 'en'] as const) for (const [way, difference] of [['ref
     expect(await words(details.locator('[data-paid-difference]'))).toContain(say[way]);
     expect(await words(details.locator('[data-paid-before]'))).toContain(lang === 'he' ? 'סומן כשולם' : 'marked as paid');
     const day = details.locator('[data-period]'); // the names of the two new lines leave a day whole
-    expect((await day.boundingBox())!.height, 'the period takes two lines at most').toBeLessThan(3 * (await details.locator('dt').first().boundingBox())!.height);
+    const lines = await day.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; });
+    expect(lines, 'the period takes two lines at most').toBeLessThanOrEqual(2);
     await noOverflow(page);
     await picture(page, `after-water-${lang}-${way}`, info.project.name);
     if (process.env.SW_BILLS_TODAY && way === 'refund') {
