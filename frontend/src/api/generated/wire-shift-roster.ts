@@ -364,8 +364,9 @@ export interface ShiftPlanCount {
 
 /**
  * A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
- * it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null and `steps` filled: the
- * reader sees it as a person of the team and not by a right to the maintenance.
+ * it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
+ * person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
+ * on that shift now.
  */
 export interface ShiftPlanned {
   id: string;
@@ -383,6 +384,7 @@ export interface ShiftPlanned {
   by_name: string | null;
   at: string | null;
   can_do: boolean;
+  by_shift: boolean;
   link: string | null;
 }
 
