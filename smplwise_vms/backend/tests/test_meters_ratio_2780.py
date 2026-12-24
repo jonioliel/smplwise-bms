@@ -118,20 +118,26 @@ def test_without_a_ratio_every_answer_is_the_one_of_2_77_but_one(w):  # noqa: F8
     the new one is 1.000, together 9.238.
 
     METER-REPLACE-START-2800 added two things, and nothing else may differ: a preview says what the source shows, here still a number of the old meter,
-    and a meter says the number of a new one, here none."""
+    and a meter says the number of a new one, here none.
+
+    METER-REPLACE-REFUSED-READING-2810 added two to the final reading of a preview: what is not counted, and the most that can be. Here the final reading
+    is counted, so both are empty."""
     record = json.loads(GOLDEN.read_text(encoding="utf-8"))
     [used] = next(answer for _method, path, _status, answer in (x for x in record if len(x) == 4) if path == "consumption")["items"]
     assert (used["wh"], used["kwh"]) == (9194, 9.194)
     used.update(wh=9238, kwh=9.238)
-    told, starts, offered = story(w["c"], w["db"], w["settings"]), [], []
+    told, starts, offered, left_out = story(w["c"], w["db"], w["settings"]), [], [], []
     for step in told:
         if step[1] == "preview" and step[2] == 200:
             starts.append(step[3].pop("start"))
+            if step[3]["final"]:  # the first preview has no final reading, and the record keeps that
+                left_out.append((step[3]["final"].pop("not_counted_kwh"), step[3]["final"].pop("possible_kwh")))
         for m in [step[3], *step[3].get("items", [])] if len(step) == 4 else []:
             if "new_meter_kwh" in m:
                 offered.append(m.pop("new_meter_kwh"))
     assert starts == [{"reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
     assert offered and set(offered) == {None}
+    assert left_out == [(None, None)]
     assert told == record
 
 

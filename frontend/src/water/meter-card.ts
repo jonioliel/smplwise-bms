@@ -73,6 +73,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do, and the explicit confirmation of an outlier */
   @state() private replacePv: Wire.WaterReplacePreview | null = null;
   @state() private replaceOk = false;
+  /** METER-REPLACE-REFUSED-READING-2810: counts the changes of the numbers, so an answer about older ones is not shown beside the new. */
+  private replaceAsk = 0;
   /** CU3-37: the last refresh of the alerts / readings failed - the last lists stay on screen, marked */
   @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
@@ -223,6 +225,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.f3 = '';
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
     this.kind = d?.kind ?? 'other';
     this.unit = 'm3';
     this.dlg = k;
@@ -263,11 +266,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
       const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
       const pv = this.replacePv;
-      if (!pv) return void this.act(() => water.previewReplace(d, body), (r) => (this.replacePv = r as Wire.WaterReplacePreview));
+      const ask = this.replaceAsk;
+      if (!pv) return void this.act(() => water.previewReplace(d, body), (r) => ask === this.replaceAsk && (this.replacePv = r as Wire.WaterReplacePreview));
       if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
-      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
+      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk, seen: pv.warnings.map((w) => w.code) }).catch((err: unknown) => {
         const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
-        if (again && this.isOn(d)) {
+        if (again && this.isOn(d) && ask === this.replaceAsk) {
           this.replacePv = again;
           this.replaceOk = false;
         }
@@ -314,7 +318,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return html`<div class="row"><h3 class="sec">${wt('readings')}</h3><span class="sp"></span><sw-button size="sm" data-reading @click=${() => this.openDlg('reading')}>${wt('manualReading')}</sw-button></div>
       ${this.readings.length
         ? html`<div class="list" data-readings>${this.readings.slice(0, 5).map((r) => html`<div class="li"><div class="grow"><div class="t1"><span class="num">${m3OfL(r.litres)}</span> ${wt('m3')}</div>
-            <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason === 'replacement_final' || r.effect_reason === 'replacement_kept' ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
+            <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason.startsWith('replacement_') ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
             ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => { void this.loadReadings(); void this.refresh(); })}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
         : html`<div class="mut">${wt('noReadings')}</div>`}`;
   }
@@ -373,6 +377,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     set();
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
   }
 
   /** METER-REPLACE-START-2800: what the source shows now, once it is not a number of the old meter: one press takes it. */
@@ -389,6 +394,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       : wt('replaceStartBelow', { shown: m3OfL(s.shown_l), start: m3OfL(s.reading_l), v: m3OfL(s.added_l) });
   }
 
+  /** METER-REPLACE-REFUSED-READING-2810: what happens with a final reading that is not counted, and what to do when it is right. */
+  private finalLeftOut(f: Wire.WaterReplacePreview['final']): string {
+    if (f?.not_counted_l == null) return wt('replaceNotCounted');
+    return f.possible_l == null ? wt('replaceLeftOut') : `${wt('replaceLeftOut')} ${wt('replaceRaiseLimit')}`;
+  }
+
   /** FIX-UTIL3-2571 (CU3-03): the preview - the volume the final reading adds, the recent daily use, the warnings, the undo window. */
   private replacePreview() {
     const p = this.replacePv;
@@ -400,13 +411,17 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ? wt('replacePreviewAdd', { v: m3OfL(f.added_l), from: zonedDateTime(f.from, waterZone()) })
         : f.reason === 'below_counter'
           ? wt('replacePreviewBelow', { v: m3OfL(f.last_reading_l) })
-          : wt('replacePreviewKept');
+          : f.not_counted_l == null
+            ? wt('replacePreviewKept')
+            : f.possible_l == null
+              ? wt('replacePreviewUnclear', { v: m3OfL(f.not_counted_l) })
+              : wt('replacePreviewOver', { v: m3OfL(f.not_counted_l), from: zonedDateTime(f.from, waterZone()), most: m3OfL(f.possible_l) });
     return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
       <div>
         <div data-replace-preview-main>${main}</div>
         ${p.start.old_meter_shown ? html`<div data-replace-old-shown>${wt('replaceOldShown')}</div>` : nothing}
         ${f?.typical_daily_l != null ? html`<div class="mut" data-replace-typical>${wt('replaceTypical', { v: m3OfL(f.typical_daily_l), e: m3OfL(f.expected_l) })}</div>` : nothing}
-        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : w.code === 'start_jump' ? this.startJump(p.start) : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : w.code === 'start_jump' ? this.startJump(p.start) : w.code === 'final_not_counted' ? this.finalLeftOut(f) : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${wt('replaceConfirm')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.actionError = ''; }}></sw-checkbox>`
           : nothing}

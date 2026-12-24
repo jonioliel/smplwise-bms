@@ -172,6 +172,8 @@ interface ReplaceMeterBody {
   ratio?: number;
   /** FIX-UTIL3-2571 (CU3-03): the replacement goes through although the preview warned (an outlier / a recent counter reset). */
   confirm?: boolean;
+  /** METER-REPLACE-REFUSED-READING-2810: the warnings that were shown; the confirmation is for them only. */
+  seen?: string[];
 }
 
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
@@ -400,7 +402,7 @@ const http: MeterAdapter = {
   },
   async replace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
+    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true, seen: body.seen } : {}) });
     return wireDetail(w, new Map());
   },
   async previewReplace(id, body) {
@@ -524,9 +526,9 @@ const demoNow: MeterAdapter = {
     const up = final >= last;
     const added = Math.max(0, Math.round((final - last) * 1000) / 1000);
     return delay<ReplacePreview>({
-      at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
+      at: fx().FIXTURE_NOW, warnings: up ? [] : [{ code: 'final_not_counted', at: null }], needs_confirm: !up, undo_window_hours: 24,
       final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
-        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null, not_counted_kwh: null, possible_kwh: null },
       start: { ratio: m.ratio ?? 1, reading_kwh: body.start_reading_kwh * (m.ratio ?? 1), shown_kwh: null, added_kwh: null, old_meter_shown: true },
     });
   },

@@ -26,6 +26,7 @@ from . import energy_counter as ec
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import final_reading
 from . import meter_measurements as measurements
 from .timeutil import parse_utc, site_zone_name, zone
 
@@ -210,6 +211,12 @@ def backs(store: st.EnergyStore, meter_id: str, since: int, segs: Sequence[cal.S
     """`returns` of a provider, electricity and water: each time after `since`. `segs`: as of `odd_events`."""
     return [Back(_dt(then), _dt(at), over if segs is None else cal.round_int(cal.segment_at(segs, at).energy(over)))  # type: ignore[arg-type]
             for then, at, over in store.returns(meter_id, since)]
+
+
+def climbed(store: st.EnergyStore, meter_id: str, start: int, end: int, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
+    """`climbs` of a provider, electricity and water (WATER-CLIMB-WARN-2810). `segs`: as of `odd_events`."""
+    return [MeterEvent(_dt(ts), "climbed", wh if segs is None else cal.round_int(cal.segment_at(segs, ts).energy(wh)))  # type: ignore[arg-type]
+            for ts, wh in store.climbs(meter_id, start, end)]
 
 
 NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
@@ -398,6 +405,18 @@ class EnergyProvider:
         rows, line = cal.readings_between(self.conn, meter_id, _ts(start), _ts(end)), mr.corrected(self.conn, meter_id)
         return [(parse_utc(r["read_at"]), int(cal.valued(r, line)["value_wh"]), r["effect"]) for r in rows]
 
+    def finals_not_counted(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[final_reading.NotCounted]:
+        """METER-REPLACE-REFUSED-READING-2810: the final readings of a replaced meter inside (start, end] that left something out."""
+        if not cal.has_tables(self.conn):
+            return []
+        segs = self.segments(meter_id)
+        return final_reading.left_out(final_reading.NotCounted(
+            at := final_reading.when(r), cal.round_int(cal.segment_at(segs, _ts(at)).energy(r["counter_wh"] - r["system_raw_wh"])), r["effect_reason"] == final_reading.ABOVE_LIMIT)
+            for r in final_reading.rows(self.conn, final_reading.ELECTRICITY, meter_id, start, end) if r["system_raw_wh"] is not None)
+
+    def _left_out(self, meter_id: str, ts: int) -> bool:
+        return cal.has_tables(self.conn) and final_reading.is_at(self.conn, final_reading.ELECTRICITY, meter_id, ts)
+
     # meters
     @staticmethod
     def _info(r: sqlite3.Row) -> MeterInfo:
@@ -536,7 +555,7 @@ class EnergyProvider:
         out: list[tuple[dt.datetime, dt.datetime, int]] = []
         need = int(min_gap.total_seconds())
         for (t0, v0, _f0), (t1, v1, _f1) in zip(rows, rows[1:]):
-            if t1 - t0 >= need and v1 > v0 and t1 > _ts(start) and t0 < _ts(end):
+            if t1 - t0 >= need and v1 > v0 and t1 > _ts(start) and t0 < _ts(end) and not self._left_out(meter_id, t1):
                 out.append((_dt(t0), _dt(t1), v1 - v0))  # type: ignore[arg-type]
         return out
 
@@ -571,6 +590,9 @@ class EnergyProvider:
         return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
                           self.segments(meter_id))
 
+    def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return climbed(self.store, meter_id, _ts(start), _ts(end), self.segments(meter_id))
+
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, _ts(since), self.segments(meter_id))
 
@@ -600,7 +622,13 @@ class EnergyProvider:
         return now if read.epoch_id == now.epoch_id else read
 
     def _between(self, meter_id: str, t: int, lives: list[sqlite3.Row]) -> tuple[int | None, bool, ec.Point | None, ec.Point | None]:
-        return ec.reading_between(*self.store.reading_around(meter_id, t), t, [_ts(parse_utc(e["started_at"])) for e in lives[1:]])
+        """The final reading of a replaced meter that was not counted (METER-REPLACE-REFUSED-READING-2810) ends the counter life a second early: no line is
+        drawn to it either."""
+        before, after = self.store.reading_around(meter_id, t)
+        begins = [_ts(parse_utc(e["started_at"])) for e in lives[1:]]
+        if after is not None and self._left_out(meter_id, after[0]):
+            begins.append(after[0])
+        return ec.reading_between(before, after, t, begins)
 
     def _reading_at(self, meter_id: str, at: dt.datetime, *, closing: bool = False) -> BoundaryReading:
         t = scale_at = _ts(at)

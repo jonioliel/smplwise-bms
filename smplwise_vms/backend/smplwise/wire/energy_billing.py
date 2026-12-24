@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -482,6 +482,8 @@ class EnergyNumbering(WireModel):
 
 class EnergyAutoSettings(WireModel):
     delay_hours: int
+    hold_climb: bool
+    """ELEC-CLIMB-WARN-2810: an automatic electricity bill whose doubtful climbs are more than a tenth of it stays a draft (false: it is issued)."""
 
 
 class EnergyLogo(WireModel):
@@ -504,8 +506,8 @@ class EnergyPdfEngine(WireModel):
 
 
 class EnergyHowToPay(WireModel):
-    """How a customer pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, and, unless `pay_on_paper` is
-    off, sealed into a bill on the day it is issued and printed on it (`snapshot.how_to_pay`, the seven texts).
+    """How a customer pays a bill (RESIDENT-BILLS-2790): sealed into a bill on the day it is issued and printed on it, unless `pay_on_paper` is off
+    (`snapshot.how_to_pay`, the seven texts). The residents' app shows, beside a bill that is to pay, what was printed on it, or these when nothing was.
     An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any."""
     text: str
     payee: str
@@ -520,9 +522,11 @@ class EnergyHowToPay(WireModel):
 
 class EnergyBillingSettings(WireModel):
     """The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account, the payment link or the
-    free words in `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+    free words in `how_to_pay`, and of the fixed note `business.footer_note` (BILL-NOTE-OK-2810), is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
     to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
-    `pay_on_paper`: how to pay is printed on the bills that are issued from now on. `pdf_engine` on GET only (null while a test renderer is registered)."""
+    `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
+    `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+    `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
     payment_terms: EnergyPaymentTerms
@@ -533,6 +537,7 @@ class EnergyBillingSettings(WireModel):
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
     pay_on_paper: bool
+    paid_correction_to_pay: bool
     pdf_engine: EnergyPdfEngine | None = None
 
 
@@ -671,13 +676,15 @@ class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
     above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
     that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
     was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
     its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
-    taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
+    taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here;
+    final_above_limit, final_unclear: the meter was replaced, and this part of its final reading was not counted (only told; `amount` null: not known any more); climbed (only in `small`): it rose by `amount` at once, below its
+    limit, and also fell shortly before or after the bill, so up to that much may be counted too much. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
     at: str
     day: str
     last_day: str
@@ -767,7 +774,7 @@ class EnergyBeforeIssue(WireModel):
     billed: list[EnergyBilledDays]
     readings: list[EnergyOddReading]
     small: list[EnergyOddReading]
-    """Jumps that are ordinary for the meter, or hardly change the bill: told, and asked about no more than `unchecked_until`."""
+    """Jumps that are ordinary for the meter, or hardly change the bill, and a `climbed`: told, and asked about no more than `unchecked_until`."""
     removed: list[EnergyRemovedJump]
     unbilled_hours: list[EnergyUnbilledHours]
     unchecked_until: str | None
