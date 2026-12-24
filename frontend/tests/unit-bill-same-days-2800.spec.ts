@@ -152,6 +152,7 @@ test('what a draft waits for: the bill before it, by its month or by its days', 
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } })).toBe('מחכה להנפקת החשבון של ספטמבר');
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } })).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
   expect(waitsText({ waits_for: 'meter_reading' })).toContain('קריאה חריגה של מונה');
+  expect(waitsText({ waits_for: 'auto_failed' })).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
 });
 
 test('the history: who took a jump off is beside the line, how much and why are in it', () => {

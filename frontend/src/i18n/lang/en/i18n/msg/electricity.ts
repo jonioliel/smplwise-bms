@@ -980,6 +980,7 @@ export const en = {
   'המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.': 'The meter {meter} sent on {day} a reading lower than the one before it. It is not counted yet.',
   'המונה {meter} שלח ב־{day} קריאה שגבוהה מהקודמת ב־{n} {unit}. היא עוד לא נספרה.': 'The meter {meter} sent on {day} a reading {n} {unit} higher than the one before it. It is not counted yet.',
   'מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי': 'Waiting for approval: the limit of one of the meters is probably too low',
+  'מחכה לאישור: בהפקה האוטומטית הייתה תקלה': 'Waiting for approval: something went wrong in the automatic issue',
   'למה מנפיקים בכל זאת': 'Why issue it anyway',
   'מחכה להנפקת החשבון של {period}': 'Waiting for the bill of {period} to be issued',
   'מחכה להנפקת החשבון הקודם': 'Waiting for the previous bill to be issued',
