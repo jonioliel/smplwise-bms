@@ -16,13 +16,11 @@ from smplwise.services import energy_store as st
 from smplwise.services.bill_readings import Jump
 
 UTC = dt.timezone.utc
-# METER-LEVEL-MEMORY-2800: a step above fifty times the limit is not counted at all. 100 kW allow 100 x 1/60 x 1.5 + 0.05 = 2.55 kWh in a minute, so up to
-# 127.5 kWh a jump is on the bill; this one, with the 0.02 of its minute, is.
-DAY, JUMP = dt.date(2026, 9, 15), 120_000
+DAY, JUMP = dt.date(2026, 9, 15), 100_000  # below fifty times what a meter of 100 kW measures in a minute (127.5 kWh): one above it is not counted (METER-LEVEL-MEMORY-2800)
 
 
 def points(first: dt.datetime, last: dt.datetime, near: dt.datetime) -> list[tuple[int, int]]:
-    """1.2 kWh in every hour, read every hour, and every minute from an hour before `near`; 120 kWh that nobody used in the minute that begins at `near`."""
+    """1.2 kWh in every hour, read every hour, and every minute from an hour before `near`; 100 kWh that nobody used in the minute that begins at `near`."""
     a, b, n = ts(first), ts(last), ts(near)
     times = sorted({*range(a, b + 1, 3600), *range(n - 3600, min(b, n + 3600) + 1, 60)})
     return [(t, 1_000_000 + (t - a) // 3 + (JUMP if t > n else 0)) for t in times]
@@ -37,10 +35,10 @@ def take_off(c, bill: dict, line: dict, amount: str) -> dict:
 
 
 @pytest.mark.parametrize("minute,left,entered", [
-    (0, ("420.00", "420.00"), ("564.00", "444.00")),    # the whole of the jump is after him
-    (6, ("468.12", "420.12"), ("515.88", "443.88")),    # two fifths of the quarter are his: 48 of the 120
-    (14, ("532.28", "420.28"), ("451.72", "443.72")),
-    (15, ("540.30", "420.30"), ("443.70", "443.70")),
+    (0, ("420.00", "420.00"), ("544.00", "444.00")),    # the whole of the jump is after him
+    (6, ("460.12", "420.12"), ("503.88", "443.88")),    # two fifths of the quarter are his: 40 of the 100
+    (14, ("513.61", "420.28"), ("450.39", "443.72")),
+    (15, ("520.30", "420.30"), ("443.70", "443.70")),
 ])
 def test_a_jump_in_the_quarter_of_the_turnover_is_on_both_bills_and_leaves_both(app, minute, left, entered):  # noqa: F811
     c, db, settings = app
@@ -59,7 +57,7 @@ def test_a_jump_in_the_quarter_of_the_turnover_is_on_both_bills_and_leaves_both(
             assert told == [] and d["waits_for"] is None
             continue
         [line] = told
-        assert (d["waits_for"], line["take_off"], line["partly"]) == ("meter_reading", "120.00", minute in (6, 14))
+        assert (d["waits_for"], line["take_off"], line["partly"]) == ("meter_reading", "100.00", minute in (6, 14))
         d = take_off(c, d, line, line["take_off"])
         assert (d["kwh"], d["waits_for"]) == (real, None)
         assert d["snapshot"]["meters"][0]["removed"][0]["kwh"] == str(Decimal(counted) - Decimal(real))
@@ -75,15 +73,15 @@ def test_a_jump_just_before_the_meter_stopped_leaves_the_next_bill_too(app):  # 
     aid = account(c, "shop", "[stops]", tariffs(c)[0])
     d = draft(c, aid, "2026-09-01", "2026-09-30")
     [line] = before_issue(c, d)["readings"]
-    assert (d["kwh"], line["take_off"], line["partly"]) == ("900.05", "120.00", True), "710 hours of 1.2 kWh, and two fifths of a quarter with 120.12"
-    d = take_off(c, d, line, "120.00")
+    assert (d["kwh"], line["take_off"], line["partly"]) == ("892.05", "100.00", True), "710 hours of 1.2 kWh, and two fifths of a quarter with 100.12"
+    d = take_off(c, d, line, "100.00")
     assert d["kwh"] == "852.05"
     seen = before_issue(c, d)["revision"]
     d = ok(c.post(f"{E}/bills/{d['id']}/issue", json={"row_version": d["row_version"], "client_request_id": "0" * 32, "seen": seen}))
     feed(store, mid, [p for p in every if p[0] >= back])
     october = draft(c, aid, "2026-10-01", "2026-10-31")
     told = before_issue(c, october)
-    assert (told["readings"], [(r["amount"], r["bill"]) for r in told["removed"]]) == ([], [("72.00", d["number"])])
+    assert (told["readings"], [(r["amount"], r["bill"]) for r in told["removed"]]) == ([], [("60.00", d["number"])])
     assert october["kwh"] == "905.88", "745 hours of October, and the 9.9 of September since 14:06"
 
 
