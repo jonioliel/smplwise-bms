@@ -7,7 +7,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, NoReturn
 
 from fastapi import APIRouter, Depends, Request
 
@@ -105,15 +105,12 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
     step_up.guard_action(act.conn, act.request, act.principal, step_up.ACTION_DOOR_OPEN)
     mode = trusted_door.mode(act.conn)
     request_id = _door_details(act, station_id, lock, entry_point, decision, mode)
-    # DOOR-NAMES-AND-STALE-2800: one rule for both transports - a door opens only over a live WisKey session and with its copy of the
-    # stations (the station, the relay and its online state are checked against it: SEC-WXD L5). Refused here, before the relay is
-    # reserved and before anything is signed, with the reason and the words of the session's own refusal, and audited for every caller.
+    # DOOR-NAMES-AND-STALE-2800: one rule for both transports - a door opens only over a live WisKey session (below, `_not_live`) and
+    # with its copy of the stations (the station, the relay and its online state are checked against it: SEC-WXD L5).
     # An announcement that delays the copy's refresh keeps the session live: the door still opens.
-    refusal = intercom_sync.SYNC.not_live(settings_of(act.request))
-    if refusal is None and not intercom_sync.SYNC.has_copy():
-        refusal = ApiError(503, "intercom_unavailable", "הפקודה לא נשלחה: אין כרגע נתונים עדכניים ממערכת האינטרקום.")
-    if refusal is not None:
-        raise act.refuse(refusal)
+    not_live = intercom_sync.SYNC.not_live(settings_of(act.request))
+    if not_live is None and not intercom_sync.SYNC.has_copy():
+        raise act.refuse(ApiError(503, "intercom_unavailable", "הפקודה לא נשלחה: אין כרגע נתונים עדכניים ממערכת האינטרקום."))
     entry = RELAYS.acquire((station_id, lock))
     if entry is None:
         wait = RELAYS.remaining((station_id, lock))
@@ -127,6 +124,8 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
             raise
     try:
         try:
+            if not_live is not None:
+                _not_live(act, not_live, on_settled=lambda: RELAYS.settle(entry))
             if mode == "on":
                 reply = _perform_signed(act, station_id, lock, request_id, not_after, on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
             else:
@@ -157,6 +156,22 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
 
     intercom_calls.note_door(station_id, act.principal)
     return reply
+
+
+def _not_live(act: _Action, refusal: ApiError, on_settled: Callable[[], None]) -> NoReturn:
+    """DOOR-NAMES-AND-STALE-2800: an opening while the WisKey session is not live, the same in both transports: the attempt and its outcome
+    (`not_sent`, with the session's own reason) are in the audit log, the caller's pending record ends as failed, nothing is signed and
+    nothing is sent."""
+    try:
+        act.attempt()
+    finally:
+        on_settled()
+    code = str(refusal.details.get("wiskey_code") or refusal.code)
+    try:
+        act.outcome("not_sent", code, {"error": refusal.code, "wiskey_code": code})
+    finally:
+        savepoints.begin_deferred(act.conn)  # deferred, lock-free: nothing more is written on the request connection
+    raise refusal
 
 
 def _akuvox(station_id: str) -> bool:
