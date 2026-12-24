@@ -74,5 +74,12 @@ would grow by: with two equal meters, one less the other, 1.17 is told of each a
 | Unit tests of the words and of the bill | the test server, `3928285234` | 120 passed |
 | Screens of the rows and of the bills, desktop, tablet and phone | the test server, `3928285234` | 233 passed, 76 skipped (all of METERS-RATIO-2790). The file of the jump over midnight again on `81e7f0d5c9`: 21 passed |
 | The ledger, the meeting places, the turnover hour and the ratio inside a day, after the last change of code | the test server, `2ff5b7d262` | 86 passed |
+| The quarter hour that the last bill cut, the 3 cases that were written then, before the fix (`dac65d5398`) | a workstation | 3 failed, as expected |
+| The 104 files of the bills, the meters and the turnovers again, with SILENT-METER-QUARTER-2810 and LATE-BILL-WORDS-2810 | the test server, `68812eec10` | 3124 passed, 3 skipped |
+| The files of the rows, but for `bills_together` and `turnover_ratio_same_day` (both are below) | the test server, `68812eec10` | 176 passed |
+| Wire types, both type checks, eslint, unit tests, the screens of the rows and of the bills | the test server, `68812eec10` | passed; 120 passed; 233 passed, 76 skipped (all of METERS-RATIO-2790) |
+| The two findings of the second review, with water, the hour that comes twice, a replaced meter and a sum of meters (15 cases), before the fix | the test server, `68812eec10` with the new tests | 2 failed, as expected: the two findings. The others passed |
+| After the fix: `test_unbilled_quarter`, `bills_together` and `turnover_hour_rest`; `turnover_ratio_same_day`, `silent_meter_quarter`, `late_bill_words` and `bill_jump_midnight`; `bill_jump_hour`, `bill_removed_and_back`, `bill_ledger_lifecycle_b`, `bill_hours` and `meter_and_customer_same_day` | the test server, `405ec229bf` | 47, 90 and 121 passed |
 | The branches of the rows by themselves, but for PRICE-MOVED-BACK-2810 | - | NOT_RUN: they are merged only as this branch |
+| A meter with a formula of its own (VIRTUAL-METER-2810 is not on this branch) | - | NOT_RUN: only an account whose formula has several meters |
 | The full gate | - | NOT_RUN |
