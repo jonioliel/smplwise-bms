@@ -45,7 +45,8 @@ No migration, no new route and no new field of the API; permissions are unchange
 - **English:** A false jump that was taken off an issued bill also leaves the consumption by month that the resident sees, the history of the account, and the sum of the empty days of a turnover. Days
   marked as needing no bill are not shown to the resident as waiting. A correction of an electricity or a water bill can be completed after its account was deleted. The printed bill says what the
   consumption is also when a jump was taken off, and the note about it is always there.
-- The notice about the outgoing mail is part of MAIL-BY-PERSON-2800, which is new in this version, and has no note of its own.
+- The notice about the outgoing mail is part of MAIL-BY-PERSON-2800, which is new in this version, and has no note of its own. In the note of that row "או כתובות שלא שייכות לאף
+  משתמש" and "or belong to no user" are new.
 
 ## 4. Tests
 

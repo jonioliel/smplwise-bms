@@ -51,10 +51,10 @@ The test mail goes to every address: it has no data. Reports, tickets and other 
 ## 4. Release notes
 
 - **עברית:** כתובת מייל של משתמש ב־Arx מקבלת מעכשיו רק התראות שפתוחות לו. כתובת שאינה של אף משתמש מקבלת הכול, כמו קודם. כשמחליפים למשתמש כתובת, או כשפרטיו נמחקים, הכתובת הקודמת
-  יוצאת מרשימת הנמענים. אפשר לכבות: הגדרות › התראות › דואר יוצא. אם יש כתובות שיקבלו פחות, מנהלי
-  המערכת מקבלים על כך הודעה אחת אחרי השדרוג. התראה קריטית שאף כתובת לא מורשית לקבל נרשמת ביומן השליחה ומופיעה כאזהרה בבריאות המערכת.
+  יוצאת מרשימת הנמענים. אפשר לכבות: הגדרות › התראות › דואר יוצא. אם יש כתובות שיקבלו פחות, או כתובות
+  שלא שייכות לאף משתמש, מנהלי המערכת מקבלים על כך הודעה אחת אחרי השדרוג. התראה קריטית שאף כתובת לא מורשית לקבל נרשמת ביומן השליחה ומופיעה כאזהרה בבריאות המערכת.
 - **English:** The mail address of an Arx user now gets only the notifications that are open to that user. An address that belongs to no user gets all of them, as
-  before. When the address of a user is changed, or the user's details are deleted, the former address leaves the list of recipients. To turn this off: Settings › Notifications › Outgoing mail. If some addresses will get less, the administrators get one notification about it after the
+  before. When the address of a user is changed, or the user's details are deleted, the former address leaves the list of recipients. To turn this off: Settings › Notifications › Outgoing mail. If some addresses will get less, or belong to no user, the administrators get one notification about it after the
   upgrade. A critical notification that no address may get is written in the delivery log and shown as a warning in system health.
 
 ## 5. Tests
@@ -73,7 +73,7 @@ An address that is a person's no more: 9 tests more.
 {"id": "MAIL-BY-PERSON-2800", "title": "A mail address of an Arx user gets only the notifications that are open to that user", "epic": "OPS",
  "phase": "V2", "dependencies": ["CAMERA-DENY-REST-2790"], "chapters": [], "screens": ["#/system/notifications"],
  "owner_role": "backend", "requires_hardware": false,
- "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off", "After the upgrade the administrators are told once how many addresses get less, and only where something changes", "A critical notification that no address may get is in the delivery log and an orange line in system health"],
+ "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off", "After the upgrade the administrators are told once how many addresses get less and how many are nobody's, and only where there are any", "A critical notification that no address may get is in the delivery log and an orange line in system health"],
  "requirement_ids": ["R-MAIL-BY-PERSON-2800-1"], "test_ids": ["AT-MAIL-BY-PERSON-2800-1"], "status": "REVIEW", "blocker": null,
  "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/notify_mail_people.py", "smplwise_vms/backend/smplwise/services/notify_email.py", "frontend/src/screens/system-notifications.ts", "docs/changes/MAIL-BY-PERSON-2800.md"],
  "evidence": ["docs/design/evidence/CR-018/s3"], "owner": null, "commit": null, "actual_cost_usd": null}
