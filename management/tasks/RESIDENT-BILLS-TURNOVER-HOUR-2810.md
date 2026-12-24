@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -26,6 +26,8 @@
 - **R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1 / AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1:** A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before
 
 ## Deliverables
+- smplwise_vms/backend/smplwise/services/resident_bills.py
+- frontend/src/resident/bills-logic.ts
 - docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md
 
 ## Guardrails

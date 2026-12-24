@@ -14,6 +14,7 @@ import { addClocks, checkConnect, foundMeters, saveConnect, type ClockMeter, typ
 import { focusIfLost } from '../components/focus-return';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { SkinController } from '../design/skin';
+import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { RowFit } from '../incidents/row-fit';
 import { tr } from '../i18n/msg/electricity';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, kindOf, matches, nameErrors, pageRows, pagesOf, ratioOf, type Draft, type FoundFilter } from './connect-logic';
@@ -599,9 +600,10 @@ export class ElecConnectWizard extends LitElement {
     const errors = this.errors();
     const bad = all.filter((m) => errors.get(m.counter.ref) || this.ratioBad(m));
     const rows = this.onlyPending && pending.length ? pending : all;
+    // for a reader only: the rows of a page are counted from the room this line leaves, so what it draws must not depend on the page
     const elsewhere = (shown: readonly FoundMeter[], per: number) => {
       const at = shown.some((m) => bad.includes(m)) ? -1 : rows.findIndex((m) => bad.includes(m));
-      return at < 0 ? '' : ` · ${tr('עמוד {page} ברשימה', { page: Math.floor(at / per) + 1 })}`;
+      return at < 0 ? nothing : html`<span style=${VISUALLY_HIDDEN_STYLE} data-connect-bad-page> · ${tr('עמוד {page} ברשימה', { page: Math.floor(at / per) + 1 })}</span>`;
     };
     const mains = pending.filter((m) => this.draft(m.counter.ref).suggestMain).length;
     const placed = pending.length - mains;

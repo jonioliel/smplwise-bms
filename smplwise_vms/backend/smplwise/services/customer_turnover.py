@@ -378,9 +378,17 @@ def _goes_on(conn: sqlite3.Connection, a: _Account, billing: str | None, when: W
     if len(active) == 1 and account_span.counts(active[0]).items() >= a.counts.items() and (
             (active[0]["first_period_start"] == day and not when.since) or not billed[active[0]["id"]]):
         a.into = active.pop()
-    in_the_way = active + [b for b in there if b["status"] != "active" and billed[b["id"]] > day]
+    in_the_way = active + [b for b in there if b["status"] != "active" and billed[b["id"]] > day and not _left_earlier(conn, m, b, when, billed[b["id"]])]
     blockers += [_issue("account_in_the_way", {**about, "account_id": b["id"]}, name=b["name"], day=_he(first)) for b in in_the_way]
     return a.into is not None or bool(in_the_way)
+
+
+def _left_earlier(conn: sqlite3.Connection, m: _Medium, b: sqlite3.Row, when: When, billed: str) -> bool:
+    """RESIDENT-BILLS-TURNOVER-HOUR-2810: the account of somebody who left this place at an hour of the day he now comes back on. Its bills end
+    with that day and say the hour, so none of them is of the hours that begin now."""
+    span, first = account_span.of(conn, m.name, b["id"]), when.first
+    return (first is not None and span.last == first and span.ends_at is not None and when.since is not None and span.ends_at <= when.since
+            and _day(billed) == first + dt.timedelta(days=1))
 
 
 def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping[str, Any] | None, when: When, accounts: bool

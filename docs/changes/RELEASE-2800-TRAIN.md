@@ -9,7 +9,8 @@ table says which ones were read. Rows 7 and 8, and what stands against them, wer
 ## 0. In the train
 
 Worktree `C:\cloude\wt-train-2800`, branch `pilot/TRAIN-2800`, on 2.79.0 as released (`v2.79.0`, `274dab673`). Plain merges only. A row boards when it is green on the test server, and read by somebody else when it touches
-money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate is on 2026-12-26; what is not green by then goes to 2.81.
+money or permissions. The list closes on 2026-12-24 at 20:00 and the full gate starts that evening (the release lead moved both forward by a day);
+what is not green by then goes to 2.81.
 
 | # | Row | Branch head | Commit in the train |
 |---|---|---|---|
@@ -32,7 +33,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c`, `0ed2e41f1` | `6f5304588`, `cda5dc9a4`, `f7371d920` |
-| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
+| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7`, `9750417c0` | `070f868d6`, `5dd9eb942`, `4f38f86c7` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
@@ -46,7 +47,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 30 | UNIT-WINDOW-LEAK-2800 | `5ecc2389f` | `e36e49d7c` |
 | 31 | FLAKY-WAITS-2800 | `4690c1a07`, `5533425ad` | `51adc1bbd`, `57b1a679d` |
 | 32 | CUSTOMER-PHONE-SCOPE-2800 | `c36e1d456` | `1aa8703c0` |
-| 33 | METER-LEVEL-MEMORY-2800 | `f7c471a14` | `5bd2f32f6` |
+| 33 | METER-LEVEL-MEMORY-2800, and after it: a false jump leaves a bill once | `f7c471a14`, `916937b15` | `5bd2f32f6`, `55401585f` |
 | 34 | METER-LIMIT-FIELD-2800 | `da16a57ab`, `d89ef0db7` | `4460ec9ca`, `70141828f` |
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
@@ -55,10 +56,15 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876`, `a723eb3f0` | `e89f0a136`, `baca1322e`, `d979c425d`, `c77c16399` |
 | 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55`, `4686636b6` | `410e93cf9`, `2d7f74cbf` |
 | 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
+| 42 | CUSTOMER-RESTORE-CONTACT-2800 | `a843bc1e7` | `cc123adf0` |
+| 43 | BILLS-PAGE-ACCESS-2800 | `569038654` | `cc123adf0` |
+| 44 | RESIDENT-BILLS-TURNOVER-HOUR-2810 | `e3768a19a`, and `27c8a47c7` (document) | `a81188b86` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
 `f311fef91` (`ba046cf9b`): a unit spec leaves the globals of its worker as it found them, and fails when it does not. `test_bill_hours_2800` writes a replacement without a start reading as 2.79 did, because the server asks for that reading now (`340cb8ecb`).
+
+Rows 42 and 43 came in with the branch of row 11, which holds their commits; their tests are of their own. The rest of their document, `CUSTOMER-RESTORE-ACCESS-2800.md`, is for 2.81 (section 4).
 
 Rows 33 and 39 met in three tests of the water bills (`19f1808cc`): row 39 took 3 m3 of false water off a bill, and since row 33 a step above fifty times the limit (here 2.5 m3) is not counted at all, so
 there was nothing to take off. The tests use 1 m3 now, with the sums by hand. Only tests and the demo changed.
@@ -91,6 +97,10 @@ Checks on the merged tree, on the test server:
 | 9: rows 25 to 29 | `340cb8ecb` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. Unit specs: 7,632 passed, none fell. The specs of the tabs (37): pass. Bills, meters, customers, notifications, doors and the files that every gate runs, on the server: pass, but one: a store of row 22 was not in the list of what a test resets (`95c43e8f1`). Bills, meters, turnovers and mail on the screen: 367 passed. |
 | 10: rows 30 to 32 | `0090f5e8e` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. The customers and the intercom on three sizes: 92 passed. The server files of row 32: one fell, the test that counts the sentences of a turnover card; there are eight since row 32 (`615657ab4`). The recorded pictures: half of them ran, 301 passed; eight showed "Door N" where the screen says "Lock N" since row 24. The three files were recorded again and then ran against the new pictures: 43 passed; twelve pictures changed, only in that name. On a phone the longer word cuts the end of one line of the entry log ("Main gate, Lock 1, ca…"). The other half: 322 passed, none fell. |
 | 11: rows 33 to 40 | `8f565f55d` (rows 33 to 35), `65407ed50` (all), `19f1808cc` and `db304a781` for what was corrected | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. Unit specs: 7,650 passed, 3 fell: two tests of row 40 (`0bf140cbb`), and the start-up without a connection, which passed twice afterwards. The specs of the tabs (37): pass. Meters, bills, water, turnovers, customers and mail on the server: pass, but three tests of the water of row 39 (`19f1808cc`, above) and two of the card of a turnover (`615657ab4`, `5804b42eb`). On the screen: 739 passed, 3 fell: the demo of a jump that is taken off, on two sizes, and a line of an address that was counted on a phone (`8db287876`). All of these ran again: pass |
+| 12: rows 41 to 43 and the later heads of rows 1 to 40 | `db304a781`, `b02929d42`, `d01269181`, `36b7b0ebc` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. The specs of the tabs (37): pass. The customers on ten files: 263 passed. Water, notifications, the wizard and the bills on the screen: 184 passed. The meters on three sizes: 118 passed, 2 fell: a test of row 34 replaced a meter without its first reading, which row 28 asks for (`36b7b0ebc`); it ran again: pass. The hour of a turnover on the server, with the payment details on the paper: 80 passed, none skipped. **Every recorded picture:** the pixel specs and the layout audits 676 passed, the visual matrix 75, the pages of an update and of the lobby 130. No picture differs. 2 fell on time, on a server under load: a drawer that took more than a minute, and a home screen that had no colours yet after five seconds. Both files again, three times each test: 83 passed, and the same wait of five seconds fell once, in the first tests of the run. It is in `GATE-FLAKES-2640.md` from before; 2.80 does not change when the home screen gets its colours |
+| 13: the last head of row 19 | `aef8844e6` | lint of 432 files, types, build: clean. The wizard and the window of a turnover on three sizes, and the card of a meter: 44 passed, 88 skipped (one project) |
+| 14: the last head of row 33 | `942932bcf` | types, build, wire types, ratchets, inventory (2,230 routes), count forms: clean. On the server: the bills 879 passed, the meters, water, turnovers and the bills of the residents 2,319, and the tests that scan the code 1,961; none fell. On the screen: 52 passed. Unit specs: 40 passed |
+| 15: row 44 | `5dcec48c6` | The bills, the payments and the gate of the residents: 423 passed. The turnovers: 279 passed. Unit specs: 10 passed. `gate_payments.py` had two functions of one name after the merge, an import and its own; the import was taken out, and nothing else changes. The short checks before the gate run on the head of the release |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -210,7 +220,7 @@ After them, each on a head that holds what it stands on:
 | 8b, CUSTOMER-ROLE-2800 (`9c6764a91`) | the second | one place in `routers/energy_billing.py` and one in `routers/water_billing.py`; the import lines of `services/customer_turnover.py` | both lines, in this order: `rights.on_draft(..)`, then `acc = bl.owned(..)`. **The check of the right must not be lost here:** the tests of the role run after this merge |
 | BILL-PAPER-WATER-2800 (`4324adde3`), CUSTOMER-ROLE-2800 | the second | `bill_pdf` in `routers/water_billing.py` | the body of the water row, with `Depends(_issuing)` of the role and not `_bills`: the file of a bill is for whoever may issue it. Conflicts also in `page_routes.json`, `routers/energy_billing.py`, `services/customer_restore.py`, `services/customer_turnover.py` and `frontend/src/api/backup.ts` |
 | BILL-DRAFT-CLEANUP-2800, CUSTOMER-ROLE-2800 (`bc190bedf`) | the second | the import lines of `services/customer_turnover.py` | `bill_gaps`, and `customer_rights` in place of `require` if nothing uses `require` any more |
-| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; its review is open; it boards in 2.80 or its last part leaves, see section 4) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
+| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; for 2.81, see section 4) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
 
 Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
 
@@ -248,7 +258,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
 * **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
 * **VIRTUAL-METER-2810** is not in 2.80: it was approved for 2.81 only. Its row in the registry was VIRTUAL-METER-2800 and has the new name now.
-* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810, RESIDENT-BILLS-TURNOVER-HOUR-2810 (the hour of a turnover on the bill in the residents' app)
+* **For 2.81**, registered as BACKLOG: CUSTOMER-RESTORE-ACCESS-2800, METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810
   and CUSTOMER-ROLE-MIXED-RIGHTS-2810 (the button of a turnover for whoever holds a mix of permissions).
 
 ## 4. What git does not say
@@ -256,8 +266,9 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **What the branches brought from other rows.** Before a merge the commits of the branch are listed by the row their subject names (`brings.py`, beside `board_2800.py`), and what has no approval of its own is marked. The four
   groups were read this way on 24 December. One thing was found: the branch of CUSTOMER-ROLE-2800 holds the first four commits of CUSTOMER-RESTORE-ACCESS-2800. `a843bc1e7` (CUSTOMER-RESTORE-CONTACT-2800) and `569038654`
   (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) had no
-  approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. The whole row boards in 2.80 when its reviewer approves it by 25 December, 10:00; else it goes to 2.81.
-  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c` in the train, and then the merge; the files of the row
+  approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. **The row is for 2.81** (the release lead,
+  24 December): on the merged tree two ways to take "receives bills" off after a restore meet, and they have to become one. The commit `29696372c` stays in 2.80.
+  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c`, and then the merge; the files of the row
   are compared with the head that was approved. Then `customer_left_over.somebody_has` runs beside TURNOVER-HOUR-AND-CARD-2800: who lives in a place is asked by the hour (`customers.NOT_OVER` with `today_now`), and git does not mark it.
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
@@ -328,16 +339,30 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 ## 6. To check at the cut of the train
 
-- [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
-- [ ] Every row has merged the train on its own branch, and ran there
-- [ ] The migrations have no gap
-- [ ] The generated files are made again
-- [ ] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default
-- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide, and ROLLBACK-ORDER-2800 the pages 60 and 83
-- [ ] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train, and no test in them was skipped
+- [x] The heads of table 1 again (24 December): every branch is in the train to its last commit, but for a first draft of the water bill (`c8bcd1ef5`), which the row itself replaced. The rows that had no branch then are in, or go to 2.81
+- [x] Every row ran on the merged tree of the train (the groups of section 0). Not every row merged the train on its own branch first; the merged tree is what counts
+- [x] The migrations have no gap: 0266, 0267 and 0268 follow 0265 and stand in `GUARDED_MIGRATIONS`; `energy.db` stays at E001 and the measurements at M001
+- [x] The generated files are made again: the inventory and the wire types do not change on `36b7b0ebc`, and the registry views are written after each change of the registry
+- [x] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default. Compared row by row on 24 December. UNIT-WINDOW-LEAK, FLAKY-WAITS and BILL-WHOLE-STORY are tests, and METER-SETTINGS-OLDEST changes no answer: they have no line
+- [x] `GUIDE_ALL_HE.html` is made again (`037781bdf`): PRE-UPGRADE-COPY-2800 changed page 60 of the guide, and ROLLBACK-ORDER-2800 the pages 60 and 83
+- [x] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train (`36b7b0ebc`), and no test in them was skipped
 
 ## 7. Lines for the release notes of 2.80
 
 The rows in the train have their lines in `smplwise_vms/CHANGELOG.md`, in the section of 2.80.0 (DRAFT until the release). Here stand the lines of the rows that did not board yet, in both languages.
 
 None now: TURNOVER-HOUR-AND-CARD-2800 was the last one.
+
+## 8. The release gate and the publish (2026-12-24)
+
+* **Run 1, full:** at `962b3f9180`, 24 December 10:20 to 14:00 UTC, 219 min: **FAIL**.
+  requirements 1 pass; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 36115 pass, 1 fail, 2 flaky, 12350 skipped; dev 1304 pass, 188 skipped; fixture 322 pass, 2 fail, 173 skipped; visual 72 pass; pixel 536 pass, 6 fail, 89 skipped; addon_build 1 pass; backend 55906 pass, 2 fail, 39 skipped.
+  11 failures in 6 places, all fixed in `01bb0be9e`:
+  * fixture: `evidence-local-user-create-2438.spec.ts` (2): **a fault of the product.** The pickers of a user offered a site, a building or a floor for the role of the customers, and the server refused it. They offer the whole installation only, and the test reads the scopes of each role.
+  * pixel: `evidence-wiskey-installer.spec.ts` (4) and `evidence-wiskey-live-validation-2390.spec.ts` (2): the pictures were from before DOOR-NAMES-AND-STALE-2800, which says "lock 1". Taken again.
+  * preview: `meters-ratio-2790.spec.ts` (1): the bill of a meter with a ratio opens the billing harness, which only the dev server has. The test is now `meters-ratio-bill-2790.spec.ts`, a file of the dev server.
+  * backend: `test_presence.py` (1): `customers_manager` is an add-on role, like the roles of the tenants, and has no `presence.report`. The test knows it now.
+  * backend: `test_wall_rooms_2630.py` (1): `scripts/migration_downgrade_check.py` did not apply a guarded migration as the start-up does. It does now, and has a test of its own.
+* **Run 2, targeted (`--after` run 1):** at `3970af4e3d` (`01bb0be9e` and the UI built from it), 24 December 14:51 to 15:12 UTC, 20 min: **PASS**. It ran what fell, what the fix touches and the core, not the whole gate again.
+  requirements 1 pass; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 3856 pass, 1092 skipped; dev 22 pass, 4 skipped; fixture 11 pass; visual 72 pass; pixel 25 pass, 1 skipped; addon_build 1 pass; backend 5990 pass, 12 skipped.
+* Tested on invented data only. Nothing was installed at a site.

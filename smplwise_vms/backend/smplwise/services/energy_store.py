@@ -1079,6 +1079,14 @@ class EnergyStore:
                 out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
         return sorted(x for x in out if start <= x[0] < end)
 
+    def returns(self, ext_id: str, since: int) -> list[tuple[int, int, int]]:
+        """METER-LEVEL-MEMORY-2800: each time after `since` that the counter was back at its level after false numbers: [(when that level was last read, the
+        second before it was back, what they added beyond what the counter measured)]. Whatever was counted between the two is in that sum."""
+        with self.db.connection(mode="read", label="energy.returns") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            back = [] if mid is None else conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts", (mid, since, ec.F_RETURNED)).fetchall()
+            return [(then, ts - 1, wh) for then, ts, wh, _level in self._undone(conn, mid, [tuple(r) for r in back])] if mid is not None else []
+
     def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
         rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what

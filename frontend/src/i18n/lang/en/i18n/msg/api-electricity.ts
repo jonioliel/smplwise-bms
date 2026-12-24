@@ -124,6 +124,8 @@ export const en = {
   // BILL-JUMP-REMOVE-2800
   'הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}': '{n} kWh were taken off meter {meter}, a jump of {jump}, {name}',
   'תוקן היחס או הכיול של המונה {meter}, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש': 'The ratio or the calibration of meter {meter} was corrected, and what was taken off for the jump with it: now {n} kWh',
+  'המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} קוט״ש': 'The meter {meter} was back at its level, which took part of the jump into account. {n} kWh are taken off now',
+  'המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} קוט״ש': 'The meter {meter} was back at its level, which took the jump into account. The {n} kWh are not taken off any more',
   'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}': 'The jump of meter {meter} was put back in the bill, {n} kWh, {name}',
   ', כמו בחשבון {no}': ', as in bill {no}',
 };
