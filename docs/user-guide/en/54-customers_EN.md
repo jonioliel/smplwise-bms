@@ -65,6 +65,12 @@ much is to pay, the electricity and water usage, and how many inquiries are open
 - Drafts and cancelled bills are not on the card. They stay on the bills screen.
 - Inquiries and committee charges are shown only for the days on which the customer held the unit.
 
+### Download a bill in English
+
+From version 2.81: open an issued bill, electricity or water, and press **"PDF in English"** beside "Download PDF". The amounts and the readings are the
+same, and the top of the file says that it is a translation for convenience. **The Hebrew bill counts.** Names, addresses and notes are printed as they
+were written. A resident downloads both files from the page of the bill.
+
 ### Correct the details
 
 "Edit" at the top of the card. For a customer with a number, the form that was always there opens over the card, with every field and
