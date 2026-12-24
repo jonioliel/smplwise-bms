@@ -117,6 +117,8 @@ class EnergyBillSummary(WireModel):
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
+    after_payment: bool = None
+    """BILL-PAID-DIFFERENCE-2820: true on a bill that waits and corrects one that was marked as paid, so it is not to pay by its day; else absent."""
 
 
 class EnergyCustomer(WireModel):

@@ -141,7 +141,10 @@ export class ElecBillPage extends ElecBase {
     } catch (e) {
       const found = beforeIssueOf(e, this.told); // something came up since the dialog opened: it is shown, and the person decides
       if (found) this.told = found;
-      else this.error = elecErrorText(e);
+      else {
+        this.error = elecErrorText(e);
+        if (elecErrorCode(e) === 'draft_stale') this.bill = await elec().getBill(this.billId).catch(() => this.bill); // the draft that is there now, to look at and issue
+      }
     } finally {
       this.busy = false;
     }

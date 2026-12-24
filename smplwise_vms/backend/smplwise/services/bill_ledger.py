@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -315,6 +315,23 @@ def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
     """A marked bill beside the bill of `total` that corrects it: below 0 is to refund, above 0 is to add. It is said and nothing more: no
     bill is offset and no payment is made."""
     return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
+
+
+def left_after_payment(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
+    """{bill id: what is left to pay} of those among these bills that wait and correct a bill that was marked as paid: the difference when it is to
+    add, else nothing (BILL-PAID-DIFFERENCE-2820). They have no day to pay by, so they are never late. A bill that was sealed to be paid as any
+    bill (`paid_correction_to_pay`) is not here: it is counted whole, as every bill that is not here. Every sum of debts reads this."""
+    waiting = {b["id"]: Decimal(b["total"] or "0") for b in bills if b["replaces_bill_id"] and b["state"] in ("issued", "sent")}
+    marked = marked_paid(kind, conn, list(waiting)) if waiting else {}
+    return {bid: max(waiting[bid] - Decimal(m["total"] or "0"), Decimal("0.00")) for bid, m in marked.items()
+            if not conn.execute(f"SELECT json_extract(snapshot_json, '$.paid_before.to_pay') FROM {kind.table} WHERE id = ?", (bid,)).fetchone()[0]}
+
+
+def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:
+    """Whether the bill as it is computed now is not the draft that was shown: other sums, or another word about a payment that was marked
+    before it (it was marked since, or the setting `paid_correction_to_pay` changed)."""
+    return (comp.total, getattr(comp, kind.quantity)) != (bill["total"], bill[kind.quantity]) or \
+        comp.snapshot.get("paid_before") != json.loads(bill["snapshot_json"]).get("paid_before")
 
 
 def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:

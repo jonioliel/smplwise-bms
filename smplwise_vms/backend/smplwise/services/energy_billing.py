@@ -179,6 +179,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     was, asks = how_to_pay.words(cur), cur["pay_confirm"] != "log"  # the setting that is there, whatever this request makes of it
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
+    patch = {k: v for k, v in patch.items() if v != {}}  # BILL-PAID-DIFFERENCE-2820: a section with nothing in it changes nothing
+    if not patch:
+        return cur, []
     changed: list[str] = []
     if "default_price_mode" in patch:
         if patch["default_price_mode"] not in ("ex_vat", "inc_vat"):
@@ -1687,6 +1690,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if bl.left_after_payment(KIND, conn, [row]):
+            out["after_payment"] = True
     return out
 
 

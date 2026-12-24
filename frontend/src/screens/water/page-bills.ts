@@ -206,7 +206,10 @@ export class WaterBillsPage extends LitElement {
     } catch (e) {
       const found = beforeIssueOf(e, this.told); // something came up since the dialog opened: it is shown, and the person decides
       if (found) this.told = found;
-      else this.error = describeError(e);
+      else {
+        this.error = describeError(e);
+        if (e instanceof ApiError && e.code === 'draft_stale') this.bill = await waterBilling.bill(this.bill.id).catch(() => this.bill); // the draft that is there now, to look at and issue
+      }
     } finally {
       this.busy = false;
     }
@@ -256,7 +259,7 @@ export class WaterBillsPage extends LitElement {
 
   private exportCsv(list: BillSummary[]) {
     const head = [wt('colNumber'), wt('colCustomer'), wt('colAccount'), wt('colPeriod'), wt('colM3'), wt('colTotal'), wt('colDue'), wt('colState')];
-    const rows = list.map((b) => [b.number ?? '', b.customer.name ?? '', b.account_name, range(b.period), b.m3 ?? '', b.total ?? '', b.due_date ?? '', BILL_STATE[b.state].label]);
+    const rows = list.map((b) => [b.number ?? '', b.customer.name ?? '', b.account_name, range(b.period), b.m3 ?? '', b.total ?? '', (b.after_payment ? null : b.due_date) ?? '', BILL_STATE[b.state].label]);
     const blob = new Blob(['﻿' + [head, ...rows].map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

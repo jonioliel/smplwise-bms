@@ -6,6 +6,7 @@ from __future__ import annotations
 import sqlite3
 from decimal import Decimal
 
+from .bill_ledger import BillKind, left_after_payment
 from .customer_span import among
 from .natural_name import by_name
 
@@ -51,7 +52,7 @@ def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC", (aid,)).fetchall()
 
 
-def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
+def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
                offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Decimal]]:
     """(one page of bills newest period first, the number matching every filter, the counts by state and the open / paid sums - both
     before the state filter)."""
@@ -71,8 +72,10 @@ def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id:
     sums = {"open": Decimal("0.00"), "paid": Decimal("0.00")}
     for r in conn.execute(f"SELECT b.state, COUNT(*) {base} GROUP BY b.state", args).fetchall():
         counts[r[0]] = r[1]
-    for r in conn.execute(f"SELECT b.state, b.total {base} AND b.state IN ('issued','sent','paid')", args).fetchall():
-        sums["paid" if r[0] == "paid" else "open"] += Decimal(r[1] or "0")
+    billed = conn.execute(f"SELECT b.id, b.state, b.total, b.replaces_bill_id {base} AND b.state IN ('issued','sent','paid')", args).fetchall()
+    left = left_after_payment(kind, conn, billed)
+    for r in billed:
+        sums["paid" if r["state"] == "paid" else "open"] += left.get(r["id"], Decimal(r["total"] or "0"))
     if state:
         base += " AND b.state = ?"
         args.append(state)
