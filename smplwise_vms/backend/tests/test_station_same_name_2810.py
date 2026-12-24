@@ -149,7 +149,8 @@ def test_the_ring_and_the_call_log_say_the_building(w, monkeypatch):
                      "VALUES ('c1', 'st-a', ?, '2026-12-24T06:00:00Z', 'ended', 'missed', '2026-12-24T06:01:00Z', '2026-12-24T06:01:00Z')", (NAME,))
     r = c.get(f"{API}/intercom/calls")
     assert r.status_code == 200, r.text
-    assert [x["station_name"] for x in r.json()["calls"]] == [f"{NAME} (בניין א)"]
+    # the recorder is one for the process: rings of an earlier test file may still land here
+    assert [x["station_name"] for x in r.json()["calls"] if x["id"] == "c1"] == [f"{NAME} (בניין א)"]
 
 
 def test_a_building_that_was_removed_is_not_said(w):
