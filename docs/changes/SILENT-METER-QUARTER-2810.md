@@ -36,7 +36,7 @@ of that quarter hour. Neither of them divides it, so nothing is lost and nothing
   beginning of the quarter hour of the last reading too, and what was used in that quarter hour before the reading is on no bill: less than a quarter of an hour of use, up to about 2.3 kWh at
   10 kWh an hour. A turnover makes the final bill, which has it.
 - **The note of a jump can move to the paper of the second bill.** A jump in the quarter hour of the last reading is counted in the bill that has that quarter hour, which is now the next one, and so
-  is what the paper and the issue dialog say about it.
+  is what the paper and the issue dialog say about it (`bill_readings.read`: a jump that was counted after the bill stopped is asked about in the next bill only).
 
 ## 4. Tests
 
@@ -53,7 +53,12 @@ On the PC, 24.12, `tests/test_silent_meter_quarter_2810.py` as it is in this com
 In a first run 4 water tests failed because of their numbers: two bills ended at exactly half a litre and both were rounded up, 24.001 m3 together. A bill is rounded to a litre wherever it
 ends, before this change too. The last reading of the tests is now at 239:35, which gives whole litres, and the sums are still compared without a tolerance.
 
-NOT_RUN: the neighbouring bill, meter and turnover tests, ruff. They wait for the runner.
+On the runner, 24.12: The wide round (every bill, energy, water, meter, turnover, resident bill and wire test) was cut by its limit of 50 minutes and finished in a second part.
+On 77917492fe it found one failure in 2206 tests, `test_bill_jump_hour_2800.py`: the bill stopped at 14:00 and still asked about a jump of 14:01, which it does not have. Corrected in
+1480d06f33. That test described the division between the two bills, which there is none of now, so its numbers were changed: 852.00 and 906.00 kWh, together the 1465 hours of 1.2 kWh
+(before: 852.05 and 905.88). On 1480d06f33: this row 17 passed, the five bill files about jumps 152 passed, the rest of the wide round 1005 passed, ruff on the changed files clean.
+
+NOT_RUN: the first part of the wide round again after the correction, except those five files; screens, which this row does not change.
 
 ## 6. Release notes
 
