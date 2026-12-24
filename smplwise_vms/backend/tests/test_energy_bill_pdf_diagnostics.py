@@ -110,7 +110,7 @@ def test_an_issued_bill_without_lines_answers_pdf_no_lines_with_no_retry(world, 
         r = c.get(f"{API}/bills/{d['id']}/pdf")
     assert r.status_code == 422, r.text
     body = r.json()
-    assert body["code"] == "pdf_no_lines" and body["retryable"] is False and "אין שורות חיוב" in body["user_message"]
+    assert body["code"] == "pdf_no_lines" and body["retryable"] is False and "אין שורות בחשבון" in body["user_message"]
     assert "pdf_no_lines" in caplog.text and "field=lines" in caplog.text
     assert c.get(f"{API}/bills/{d['id']}").json()["pdf"]["error_code"] == "pdf_no_lines"
 

@@ -95,9 +95,9 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await expect(his).toContainText('ממשיך עם החשבון הקיים');
     await expect(his).toContainText('18.12.2026');
     await expect(page.locator('[data-opens]')).toHaveCount(0);
-    await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
+    await expect(page.locator('section', { has: his })).not.toContainText('קבוצות מונים חדשות');
     await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
-    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('קבוצת מוני חשמל');
   });
 
   test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
@@ -234,7 +234,7 @@ test.describe('the action', () => {
     await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
     await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
     await approve(page).click();
-    await expect(stage(page, 'saved')).toContainText('לא נפתח חשבון חדש.');
+    await expect(stage(page, 'saved')).toContainText('לא נפתחת קבוצת מונים חדשה.');
     await expect(stage(page, 'saved')).not.toContainText('החשבונות שנפתחו');
   });
 

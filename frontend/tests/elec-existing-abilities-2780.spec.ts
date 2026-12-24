@@ -222,7 +222,7 @@ test('electricity: the list of the meters', async ({ page, led }) => {
   await led.can('EM-02', async () => {
     await expect(led.meters()).toHaveCount(12);
     if (!phone) for (const col of ['שם', 'אזור', 'קריאה נוכחית', 'היום', 'מתחילת החודש', 'מצב']) await expect(led.see('[data-meters-table] thead')).toContainText(col);
-    if (!phone && (page.viewportSize()?.width ?? 0) >= 1100) await expect(led.see('[data-meters-table] thead')).toContainText('בחשבונות');
+    if (!phone && (page.viewportSize()?.width ?? 0) >= 1100) await expect(led.see('[data-meters-table] thead')).toContainText('בקבוצות');
     for (const text of ['לוח סטודיו', 'סטודיו אורן', '13,264.20', '24.60', 'מדווח']) await expect(led.meterRow('m2')).toContainText(text);
   });
   await led.can('EM-03', async () => {
@@ -570,12 +570,12 @@ test('electricity: the list of the accounts', async ({ page, led }) => {
     await expect(led.all('[data-account-row]')).toHaveCount(5);
     const row = led.see('[data-account-row="a1"]');
     for (const text of ['סטודיו אורן - קומה 1', 'סטודיו אורן לעיצוב', '110.46', 'תקין']) await expect(row).toContainText(text);
-    if (!phone) for (const col of ['חשבון', 'לקוח', 'תקופה', 'צריכה בתקופה', 'מצב']) await expect(list.locator('thead')).toContainText(col);
+    if (!phone) for (const col of ['קבוצת מונים', 'לקוח', 'תקופה', 'צריכה בתקופה', 'מצב']) await expect(list.locator('thead')).toContainText(col);
     if ((page.viewportSize()?.width ?? 0) > 1100) await expect(row).toContainText('לוח סטודיו + 30% × תאורת לובי');
   });
   await led.can('EA-02', async () => {
     await expect(led.see('[data-account-row="a1"]')).toContainText('70.78');
-    if (!phone) await expect(list.locator('thead')).toContainText('חיוב אחרון');
+    if (!phone) await expect(list.locator('thead')).toContainText('חשבון אחרון');
     await led.open(`${EL}/accounts`, { persona: 'view' });
     await led.ready('accounts');
     await expect(led.all('[data-account-row]')).toHaveCount(5);
@@ -652,7 +652,7 @@ test('electricity: one account', async ({ page, led }) => {
     await led.see('[data-create-bill]').click();
     const box = page.locator('[data-bill-create]').first();
     for (const id of ['last', 'current', 'range']) await expect(box.locator(`[data-period="${id}"]`)).toBeAttached();
-    await expect(box.locator('.alert.err')).toContainText('כבר קיים חיוב'); // the last period is billed: said before the press
+    await expect(box.locator('.alert.err')).toContainText('כבר קיים חשבון'); // the last period is billed: said before the press
     await press(box.locator('[data-period="range"]'));
     await expect(box.locator('[data-range-from]')).toBeVisible();
     await expect(box.locator('[data-range-to]')).toBeVisible();
@@ -924,7 +924,7 @@ test('electricity: the customers', async ({ page, led }) => {
     await led.open(`${EL}/customers`);
     await led.ready('customers');
     await expect(led.all('[data-customer-row]')).toHaveCount(4);
-    for (const text of ['גל-טק פתרונות בע״מ', '0002', '050-0000002', 'office@example.co.il', 'חשבונות']) await expect(led.see('[data-customer-row="c2"]')).toContainText(text);
+    for (const text of ['גל-טק פתרונות בע״מ', '0002', '050-0000002', 'office@example.co.il', 'קבוצות מונים']) await expect(led.see('[data-customer-row="c2"]')).toContainText(text);
   });
   await led.can('EK-02', async () => {
     await led.see('[data-search]').fill('גל');
@@ -1013,7 +1013,7 @@ if (CARD) {
     await led.still('EK-01', ON, async () => {
       await start(`${EL}/customers`);
       await expect(led.all('[data-customer-row]')).toHaveCount(4);
-      for (const text of ['גל-טק פתרונות בע״מ', '0002', '050-0000002', 'office@example.co.il', 'חשבונות']) await expect(led.see('[data-customer-row="c2"]')).toContainText(text, { timeout: 3000 });
+      for (const text of ['גל-טק פתרונות בע״מ', '0002', '050-0000002', 'office@example.co.il', 'קבוצות מונים']) await expect(led.see('[data-customer-row="c2"]')).toContainText(text, { timeout: 3000 });
     });
     await led.still('EK-02', ON, async () => {
       await led.see('[data-search]').fill('גל');
@@ -1364,7 +1364,7 @@ test('water: accounts, bills, customers and settings', async ({ page, led }) => 
     await expect(led.see('[data-acc-history]')).toBeVisible({ timeout: 25_000 });
     await led.go(`${WT}/accounts/ac1/bills`);
     await expect(led.all('[data-bill-row]').first()).toBeVisible({ timeout: 25_000 });
-    for (const part of ['מצב', 'היסטוריה', 'חיובים']) await expect(led.see('[data-acc-tabs], [data-tab-row="infra.water.account"]')).toContainText(part);
+    for (const part of ['מצב', 'היסטוריה', 'חשבונות']) await expect(led.see('[data-acc-tabs], [data-tab-row="infra.water.account"]')).toContainText(part);
   });
   await led.can('WA-03', async () => {
     await led.water(`${WT}/accounts/ac1`);

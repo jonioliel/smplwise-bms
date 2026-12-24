@@ -19,7 +19,7 @@ const err = (status: number, code: string, user_message: string, details: Record
 
 test.describe('electricity: a refusal is recognised by its status and code', () => {
   test('403 means "no permission" whatever the message says', () => {
-    expect(elecForbidden(err(403, 'forbidden', 'אין הרשאה לחיובים.'))).toBe(true); // the demo store's text
+    expect(elecForbidden(err(403, 'forbidden', 'אין הרשאה לחשבונות.'))).toBe(true); // the demo store's text
     expect(elecForbidden(err(403, 'forbidden', ''))).toBe(true);
     expect(elecForbidden(err(403, 'forbidden', 'You may not read the billing settings.'))).toBe(true); // English: /הרשאה/ missed it
     expect(elecForbidden(err(403, 'scope_denied', 'נחסם עבור האזור הזה'))).toBe(true); // reworded Hebrew: /הרשאה/ missed it

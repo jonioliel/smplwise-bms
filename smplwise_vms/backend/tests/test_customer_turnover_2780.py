@@ -706,7 +706,7 @@ def test_an_account_without_bills_begins_on_the_day_its_customer_enters(w, first
     done = w.save(next=nxt, accept=True, leaving=[])
     assert live(w)[0]["first_period_start"] == "2026-09-15"
     r = w.c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
-    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני תחילת החיוב" in r.json()["user_message"], "the days before are of who left"
+    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני היום הראשון של קבוצת המונים" in r.json()["user_message"], "the days before are of who left"
     assert w.bills(w.next_card("רות אלמוג")) == []
     w.undo(done)
     assert live(w)[0]["first_period_start"] == first and w.state() == before
@@ -1201,7 +1201,7 @@ def test_the_readings_of_a_meter_know_no_customer_and_are_for_the_staff_only(w, 
 
 GOLDEN = Path(__file__).parent / "fixtures" / "regular_bill_2780_golden.json"
 FINAL_TITLE = {f"{API}/energy": "חשבון סופי לצריכת חשמל ודרישת תשלום", WATER: "חשבון סופי לצריכת מים ודרישת תשלום"}
-NEXT_BILL = ("בחיוב הבא", "בחשבון הבא", "next bill")
+NEXT_BILL = ("בחשבון הבא", "next bill")
 
 
 def month_is_over(w) -> None:

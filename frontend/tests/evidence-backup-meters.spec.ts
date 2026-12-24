@@ -60,7 +60,7 @@ test.describe('meter readings in the backup (mocked backend)', () => {
     const row = page.locator('system-diagnostics [data-backup-meters]');
     await expect(row).toBeVisible();
     await expect(row).toContainText('נתוני מוני החשמל');
-    await expect(row).toContainText('מונים, חיובים וסיכומים יומיים נכנסים תמיד');
+    await expect(row).toContainText('מונים, חשבונות וסיכומים יומיים נכנסים תמיד');
     const toggle = row.locator('sw-toggle[data-backup-meters-toggle]');
     await expect(toggle).not.toHaveAttribute('checked', '');
     await toggle.click();

@@ -39,7 +39,7 @@ test('a file that was not made: why, and again only when it may help', async ({ 
 });
 
 test('a bill that is too long says so, and there is no "again"', async ({ page }) => {
-  await open(page, 'b1', { pdfError: { code: 'pdf_page_limit', user_message: 'החיוב ארוך מדי לקובץ PDF (יותר מ-40 עמודים).', retryable: false } });
+  await open(page, 'b1', { pdfError: { code: 'pdf_page_limit', user_message: 'החשבון ארוך מדי לקובץ PDF (יותר מ-40 עמודים).', retryable: false } });
   await button(page).click();
   await expect(line(page)).toContainText('ארוך מדי');
   await expect(line(page).locator('[data-pdf-retry]')).toHaveCount(0);
