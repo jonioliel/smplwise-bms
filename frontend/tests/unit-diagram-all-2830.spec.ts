@@ -84,6 +84,11 @@ test('the meters at the top that feed nothing are there too, also when there are
   expect(whole(forestOf(lots), lots, 900, 420).pages.length).toBeGreaterThan(1);
 });
 
+test('meters that were placed and feed nothing, with no board at all, are drawn as well', () => {
+  const flat = many(30, null, 'z');
+  expect(whole(forestOf(flat), flat, 900, 420).pages.length).toBe(1);
+});
+
 test('a tree of more levels than the screen is folded: its low boards are tiles that say how many are under them', () => {
   const meters = [meter('d0', null), ...Array.from({ length: 13 }, (_, i) => [meter(`d${i + 1}`, `d${i}`), ...many(3, `d${i + 1}`, `u${i + 1}-`)]).flat()];
   const f = forestOf(meters);

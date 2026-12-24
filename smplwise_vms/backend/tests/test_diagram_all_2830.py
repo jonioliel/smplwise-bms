@@ -150,6 +150,7 @@ def test_a_real_difference_above_a_silent_board_still_begins(world):
     tower(world)
     world.put(3, total_power="unavailable")
     world.put(2, total_power=kw(95))
+    world.put(1, total_power=kw(115))
     world.look()
     world.step(3)
     a = [a for a in world.alerts() if a["kind"] == "gap"]
