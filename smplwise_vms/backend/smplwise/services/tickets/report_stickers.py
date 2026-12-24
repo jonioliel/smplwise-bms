@@ -59,7 +59,9 @@ REPLIES_PER_DRAFT = 3
 REPLIES_PER_DAY = 50
 # ---- one draft
 REPORTS_WITH_TEXT = 20
+DANGER_TEXTS = 60  # words of danger kept beyond REPORTS_WITH_TEXT; past them the report still counts and rings
 PHOTOS_PER_DRAFT = 5
+RING_AGAIN_MIN = 15  # a joined danger rings again after this, or at once when it is another problem
 KNOWN_DAYS = 7  # how long an approved report's open request still answers "already reported"
 # the problems of each kind of equipment; `other` never joins by itself. The public page and the queue translate the keys; the Hebrew words
 # here are what a draft's text and title are made of (like the seed lexicon the suggestion rules read)
@@ -365,6 +367,12 @@ def _open_same(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str) -> 
                         (s["id"], problem)).fetchone()
 
 
+def _open_any(conn: sqlite3.Connection, sticker_id: str) -> sqlite3.Row | None:
+    """The draft that carries a danger when nothing else can: the most urgent, then the newest."""
+    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND state = 'open' ORDER BY urgency_key = 'urgent' DESC, received_at DESC LIMIT 1",
+                        (sticker_id,)).fetchone()
+
+
 def _open_request(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str, now: dt.datetime) -> sqlite3.Row | None:
     """A request a person already opened from this sticker and problem in the last KNOWN_DAYS, still being handled."""
     if problem == "other":
@@ -410,9 +418,10 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     serious = danger or rep.problem in SERIOUS
     draft = _open_same(conn, s, rep.problem) if rep.mode == "join" else None
     if draft is None and _no_room(conn, s["id"], day, hour, serious):
-        draft = _open_same(conn, s, rep.problem) if serious else None  # a danger is never refused while a draft can carry it
+        draft = (_open_same(conn, s, rep.problem) or _open_any(conn, s["id"])) if serious else None  # no danger is refused while a draft can carry it
         if draft is None:
             raise Full(1200)
+        danger = danger or draft["problem_key"] != rep.problem  # a serious problem beside another one: the handler must see it
     if draft is not None:
         joins = _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day)
         if joins >= JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if danger else 0):
@@ -423,14 +432,18 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     before = _count(conn, "report_sticker_reports WHERE draft_id = ?", did)
     photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
     keep = image is not None and photos < PHOTOS_PER_DRAFT
-    words = rep.details if before < REPORTS_WITH_TEXT or danger else ""  # words of danger are always kept (the joins of a day bound them)
+    room = before < REPORTS_WITH_TEXT or (danger and _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND details IS NOT NULL", did)
+                                          < REPORTS_WITH_TEXT + DANGER_TEXTS)
+    words = rep.details if room else ""
+    rang = draft is not None and danger and not _count(
+        conn, "report_sticker_reports WHERE draft_id = ? AND rang = 1 AND problem_key = ? AND at > ?", did, rep.problem, iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)))
     phone = rep.phone if before < REPORTS_WITH_TEXT else None
-    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, details, phone, last4, lang, photo_path, "
-                 "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, words or None, phone, phone[-4:] if phone else None,
+    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, details, phone, last4, lang, photo_path, "
+                 "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, int(danger), int(rang), words or None, phone, phone[-4:] if phone else None,
                   rep.lang, *((image.rel_path, image.sha256, image.bytes, image.width, image.height) if keep else (None,) * 5), at))
     if draft is not None:
-        _joined(conn, draft, danger, at)
+        _joined(conn, draft, danger, rang, at)
     REFUSALS.flush(conn)
     return keep
 
@@ -480,7 +493,7 @@ def _suggestion(conn: sqlite3.Connection, s: Mapping[str, Any], label: str, body
     return sug
 
 
-def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, at: str) -> None:
+def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, rang: bool, at: str) -> None:
     """Count, time - and danger. The draft's text and `revision` stay: otherwise a flood of joins would refuse every decision a handler makes,
     and he would approve words he never saw. The joined words are listed beside the draft."""
     conn.execute("UPDATE ticket_intake_drafts SET report_count = report_count + 1, last_message_at = ? WHERE id = ?", (at, draft["id"]))
@@ -489,7 +502,8 @@ def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, at: str)
     flags = json.loads(draft["flags"] or "[]")
     if "safety" not in flags:
         conn.execute("UPDATE ticket_intake_drafts SET urgency_key = 'urgent', flags = ? WHERE id = ?", (intake._dumps([*flags, "safety"]), draft["id"]))
-    intake.notify_danger(conn, draft["id"])  # its own alert: the "new draft" one is still open and would swallow it
+    if rang:
+        intake.notify_danger(conn, draft["id"])  # its own alert: the "new draft" one is still open and would swallow it
 
 
 # ---------------------------------------------------------------- the queue's side (called by intake.py for a draft of channel `sticker`)
@@ -504,8 +518,9 @@ def view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool) -> dic
     out: dict[str, Any] = {"sticker": {"name": s["name"] if s else "", "place": s["place"] if s else "", "kind": s["kind"] if s else "other",
                                        "problem": r["problem_key"]}, "report_count": r["report_count"]}
     if detail:
-        rows = [x for x in reports_of(conn, r["id"]) if x["details"] or x["last4"] or x["photo_path"]]
-        out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "danger": _danger(conn, out["sticker"]["kind"], x["details"] or ""),
+        rows = [x for x in reports_of(conn, r["id"]) if x["details"] or x["last4"] or x["photo_path"] or x["problem_key"] != r["problem_key"]]
+        out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "problem": x["problem_key"],
+                           "danger": bool(x["danger"]),
                            "phone_masked": "•••• " + x["last4"] if x["last4"] else None, "has_photo": bool(x["photo_path"])} for x in rows]
     return out
 
@@ -535,9 +550,11 @@ def carry(conn: sqlite3.Connection, viewer: access.Viewer, r: Mapping[str, Any],
     """After a handler approved or merged: the further reporters' words as ONE internal, unverified note, and the photos as internal photos
     of the request. The files are copied; the draft's own copies go with its retention (a rolled-back approval loses nothing)."""
     rows = reports_of(conn, r["id"])
-    s = conn.execute("SELECT kind FROM report_stickers WHERE id = ?", (r["sticker_id"],)).fetchone()
-    more = [x["details"] for x in rows[1:] if x["details"]]
-    more.sort(key=lambda w: not _danger(conn, s["kind"] if s else "other", w))  # the note is cut at its length: danger first
+    def said(x: sqlite3.Row) -> str:
+        label = "" if x["problem_key"] == r["problem_key"] else WORDS_HE.get(x["problem_key"], "")
+        return ": ".join(w for w in (label, x["details"]) if w)
+
+    more = [w for w in map(said, sorted(rows[1:], key=lambda x: not x["danger"])) if w]  # the note is cut at its length: danger first
     if more:
         store.insert_event(conn, ticket_id, "note", actor_kind="user", actor_user_id=viewer.uid, actor_name="", via="system",
                            body="\n".join(more)[: model.NOTE_MAX], data={"intake_draft": r["id"], "unverified": True}, at=now)

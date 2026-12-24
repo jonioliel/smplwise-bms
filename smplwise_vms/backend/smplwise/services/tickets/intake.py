@@ -382,12 +382,14 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
         log.warning("intake unlisted reply not queued (%s)", type(exc).__name__)
 
 
-def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False) -> None:
+def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
+            resolution: str = "condition_ended") -> None:
     from .. import notify
 
     try:
         if resolve:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=None, dedupe_key=dedupe, resolve=True))
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=None, dedupe_key=dedupe, resolve=True,
+                                                 params={"resolution": resolution}))
         else:
             notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe,
                                                  params={"title": title, "body": body}, link="#/tickets?intake=1"))
@@ -402,7 +404,9 @@ def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any])
 
 
 def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
-    """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. A second alert beside the open one, folded for the next ones."""
+    """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
+    without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined)."""
+    _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות")
 
 

@@ -95,7 +95,7 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 
 - An attempt is paid when its body starts, so a trickled or broken upload is not free.
 - **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve is used up as
-  well, it joins the open draft of the same problem instead of being refused. The limits by attempts, phone and network stay: they are
+  well, it joins the open draft of the same problem, or else any open draft of the sticker, instead of being refused. The limits by attempts, phone and network stay: they are
   judged before the text is read, and the refusal screen offers the emergency number.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
@@ -121,8 +121,9 @@ The key is sticker + problem. `other` never matches by itself.
 
 A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
 are always checked, always kept and always alert the team**: the queue's Hebrew lexicon plus a list in the page's four languages, also when
-the classifier is off. A joined danger raises its own alert once per draft (the "new draft" alert is still open and would swallow it), and
-comes first in the internal note of the request. The list ignores negation: a false alarm costs one look. A join never changes the
+the classifier is off. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
+a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings. Its words
+come first in the internal note of the request. The list ignores negation: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
 draft's urgency. After an approval the further reports' words become one internal note of the request.
 

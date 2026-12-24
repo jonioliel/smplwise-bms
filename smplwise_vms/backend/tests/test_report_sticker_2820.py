@@ -628,7 +628,12 @@ def test_danger_alerts_again_on_a_draft_that_was_already_urgent_and_with_the_cla
     fill(s4, code, 1, details="יש אדם לכוד")
     assert len(alerts(s4)) == n + 1
     fill(s4, code, 5, details="יש אדם לכוד")
-    assert len(alerts(s4)) == n + 1, "folded into the open alert, not one per report"
+    assert len(alerts(s4)) == n + 1, "once in a quarter of an hour, not one per report"
+    with s4.db.connection() as conn:
+        conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+    fill(s4, code, 2, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 2, "a false danger does not silence a true one for good"
+    assert sum(a["state"] != "resolved" for a in alerts(s4)) == 2, "the new draft and the last danger"
     d = one(s4, d["id"]).json()
     assert s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/reject", json={"revision": d["revision"], "reason": "spam"}).status_code == 200
     assert {a["state"] for a in alerts(s4)} == {"resolved"}
@@ -666,6 +671,32 @@ def test_open_drafts_of_anybody_never_block_a_new_danger(s4):
     assert report(c, code, "between", mode="separate", details="אדם לכוד", ua="d").status_code == 200
     assert len(drafts(s4)) == n == rs.OPEN_PER_STICKER + rs.DANGER_OPEN
     assert report(c, code, "no_come", ua="e").status_code == 429
+
+
+def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
+    _item, code, c = world(s4)
+    fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
+    fill(s4, code, rs.DANGER_OPEN, "other", details="יש אדם לכוד", mode="separate")
+    n, before = len(drafts(s4)), len(alerts(s4))
+    assert report(c, code, "door", ua="a").status_code == 429
+    assert report(c, code, "between", ua="b").status_code == 200
+    assert report(c, code, "other", details="אדם לכוד בפנים", ua="c").status_code == 200
+    assert len(drafts(s4)) == n and len(alerts(s4)) == before + 2, "another problem rings at once"
+    d = next(one(s4, x["id"]).json() for x in drafts(s4) if x["report_count"] == 3)
+    assert d["urgency"] == "urgent" and "safety" in d["flags"]
+    assert [(r["problem"], r["details"], r["danger"]) for r in d["reports"][1:]] == [("between", "", True), ("other", "אדם לכוד בפנים", True)]
+    r = s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/approve", json={"revision": d["revision"]})
+    assert r.status_code == 200, r.text
+    notes = json.dumps(rows(s4, "SELECT body FROM ticket_events WHERE ticket_id = ? AND kind = 'note'", r.json()["ticket_id"]), ensure_ascii=False)
+    assert rs.WORDS_HE["between"] in notes and "אדם לכוד בפנים" in notes
+
+
+def test_the_kept_words_of_danger_have_their_own_cap(s4, monkeypatch):
+    monkeypatch.setattr(rs, "DANGER_TEXTS", 2)
+    _item, code, _c = world(s4)
+    fill(s4, code, rs.REPORTS_WITH_TEXT + 5, details="יש אדם לכוד")
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    assert len(d["reports"]) == rs.REPORTS_WITH_TEXT + 2 and d["report_count"] == rs.REPORTS_WITH_TEXT + 5
 
 
 def test_the_joins_of_a_day_leave_room_for_danger(s4, monkeypatch):
