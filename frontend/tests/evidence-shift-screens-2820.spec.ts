@@ -106,7 +106,34 @@ test.describe('now', () => {
     if (phone()) return;
     await now(page).locator('[data-event="e1"] [data-close]').click();
     await expect(now(page).locator('[data-event="e1"]')).toContainText('טופל');
-    expect(st.calls.at(-1)?.body).toEqual({ revision: 1, state: 'closed' });
+    expect(st.calls.at(-1)?.body).toEqual({ revision: 1, state: 'done' });
+  });
+  test('a closed event is opened again before it changes, and says who changed it last', async ({ page }) => {
+    const st = await open(page, phone() ? '/shift/now?view=events' : '/shift/now', { as: 'worker' });
+    await now(page).locator('[data-event="e2"] .open').click();
+    const dlg = now(page).locator('shift-event-dialog');
+    await expect(dlg.locator('[data-what]')).toBeDisabled();
+    await expect(dlg).toContainText('פותחים אותו מחדש');
+    await expect(dlg.locator('[data-updated]')).toContainText('ליאור חן');
+    await noScroll(page);
+    await dlg.locator('sw-segmented').getByText('עדיין פתוח').click();
+    await dlg.locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 1, state: 'open' });
+  });
+  test('two parts run together: the people of both are on the shift', async ({ page }) => {
+    test.skip(phone(), 'the phone shows the same list as faces');
+    await open(page, '/shift/now', { as: 'admin', overlap: true });
+    await expect(now(page).locator('[data-on-shift] h2 small')).toHaveText('7');
+  });
+  test('an alert that was passed on says until when it must be opened', async ({ page }) => {
+    await open(page, '/shift/now', { as: 'worker', alert: 'passed' });
+    const alert = now(page).locator('shift-alert');
+    await expect(alert).toContainText('14:09');
+    await expect(alert.locator('[data-take]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'alert-passed');
+    await alert.locator('[data-take]').click();
+    await expect(alert).not.toContainText('14:09');
   });
   test('the end of the shift has the open events in it, and closes the marked ones', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'manager' });
@@ -348,6 +375,14 @@ test.describe('team', () => {
     await shot(page, 'whatsapp');
     await dlg.locator('[data-save]').click();
     await expect.poll(() => st.calls.at(-1)).toMatchObject({ path: 'people/u-ido/whatsapp', body: { phone: '050-000-0000' } });
+  });
+  test('after a restore: who has no account here is marked, and a team without anybody says where its alerts go', async ({ page }) => {
+    await open(page, '/shift/team', { unlinked: true });
+    await expect(team(page).locator('[data-person="u-lior"]')).toContainText('אין חשבון במערכת הזו');
+    await noScroll(page);
+    await shot(page, 'team-unlinked');
+    await page.goto(url('/shift/team?team=t-security&part=alerts', 'classic', 'light'));
+    await expect(team(page).locator('[data-uncovered]')).toContainText('בלי הצוות');
   });
   test('a worker reads the people and changes nothing', async ({ page }) => {
     await open(page, '/shift/team?team=t-security', { as: 'worker' });
