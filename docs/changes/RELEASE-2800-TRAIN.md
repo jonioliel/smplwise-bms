@@ -35,6 +35,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286` | `e23a2a350` |
+| 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -237,8 +238,6 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 * **Tests that fall only when two rows are together.** `pilot/TRIAL-GATE-2800` has what they need in `9b06d4d39`, in tests only: `test_bill_hours_2800` when METER-REPLACE-START-2800 boards (a replacement is asked for the first reading of the new meter);
   `test_bill_jump_hour_2800` and `test_bill_note_and_question_2800` only when METER-LEVEL-MEMORY-2800 boards (a jump over fifty times the limit is not counted any more). `GUIDE_ALL_HE.html` is made again at the cut.
-
-* **METERS-CONNECT-MIXED-2800** boards when its reader approves it: a device with a meter of electricity and a meter of water is offered as two meters, and the list of the others stays. It is not in the registry yet.
 
 ## 5. Migrations
 

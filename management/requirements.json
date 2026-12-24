@@ -22567,5 +22567,21 @@
     "test_ids": [
       "AT-METER-TREE-ONLY-MAIN-2800-1"
     ]
+  },
+  {
+    "id": "R-METERS-CONNECT-MIXED-2800-1",
+    "title": "Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others",
+    "statement": "A device with both counters is listed as an electricity meter and a water meter, and each can be connected; A device that cannot be read is left out with one line in the log, and the others are listed; A ratio is refused over readings that carry it, also when the device was left out",
+    "task_ids": [
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-CONNECT-MIXED-2800-1"
+    ]
   }
 ]
