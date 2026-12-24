@@ -113,10 +113,14 @@ export interface CustomerMay {
   separate: boolean;
 }
 
-/** Two customers again: the one of the places and the people, and the one of the bills. */
+/**
+ * Two customers again: the one of the places and the people, and the one of the bills. `phone_on_card`: a telephone of his, if there is
+ * one, stays on his resident card alone, because this caller does not see the telephones of that building.
+ */
 export interface CustomerSeparated {
   customer: CustomerCard;
   billing: CustomerBillsSide;
+  phone_on_card: boolean;
 }
 
 /**

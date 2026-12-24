@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CLOCK-293: the shared wall-clock ticker (src/api/clock-ticker.ts), Node only. A hand-made fake of the timer, the wall clock and the
 // page events stands in for the browser, so the spec can put the clock to sleep, jump it, hide the tab and count the live timers.
@@ -205,3 +206,5 @@ test('midnight in the installation zone: the tick after 23:59 carries a date tha
   expect(day(seen[0])).toBe('2026-10-21');
   off();
 });
+
+leavesNoGlobals();

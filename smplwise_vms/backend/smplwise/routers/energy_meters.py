@@ -160,6 +160,7 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, meter
     if detail:
         out["epochs"] = [_epoch_out(p, meter_id, e) for e in meters.epochs(conn, meter_id)]
         out["used_in"] = accounts
+        out["new_meter_kwh"] = _new_meter_kwh(p, conn, row, now)
     return out
 
 
@@ -279,7 +280,15 @@ class MeterReplace(_Body):
     confirm: bool = False
 
 
-def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> tuple[dt.datetime, int | None, int | None, dict[str, Any], EnergyProvider]:
+def _new_meter_kwh(p: EnergyProvider, conn: sqlite3.Connection, row: sqlite3.Row, now: int) -> float | None:
+    """METER-REPLACE-START-2800: what the source shows now, on the face of the meter, once this meter cannot have reached it."""
+    shown, line = None if row["status"] == "retired" else meters.shown_wh(conn, row["source_ref"]), mr.line(conn, row["id"])
+    new = ecal.shows_new_meter(ecal.shown_primary(shown, line.counted), p.store.cursor_info([row["id"]]).get(row["id"]),
+                               max_rate=line.counted_max_kw(float(row["max_kw"])), now=now)
+    return _kwh(shown) if new else None
+
+
+def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> tuple[dt.datetime, int | None, int, dict[str, Any], EnergyProvider]:
     now = dt.datetime.now(UTC).replace(microsecond=0)
     at = _instant(body.at, "at", now)
     if at > now + dt.timedelta(minutes=5):
@@ -292,19 +301,23 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     # METERS-RATIO-2790: with the ratio it had then - the replacement may be written down after a correction from a later date
     final_wh = None if face_final is None else ecal.primary_wh(face_final, mr.line(conn, meter_id).at(int(at.timestamp()) - 1).ratio, "old_final_reading_kwh")
     ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
-    face_start = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
-    start_wh = None if face_start is None else ecal.primary_wh(face_start, ratio, "new_start_reading_kwh")
+    if body.new_start_reading_kwh is None:  # METER-REPLACE-START-2800: without it the first number the source sends is taken, and that may still be the old meter's
+        raise ApiError(422, "start_reading_required", "צריך להזין את קריאת ההתחלה של המונה החדש.", details={"fields": ["new_start_reading_kwh"]})
+    face_start = int(round(body.new_start_reading_kwh * 1000))
+    start_wh = ecal.primary_wh(face_start, ratio, "new_start_reading_kwh")
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
     chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, face_final=face_final,
                                   explicit_at=body.at is not None)
     chk["ratio"], chk["life"] = ratio, mr.next_life(conn, meter_id, ratio)
-    chk["counter_start"] = start_wh if face_start is None or chk["life"][1] is None else ecal.primary_wh(face_start, chk["life"][1], "new_start_reading_kwh")
-    if start_wh is not None and (ratio != 1 or row["ratio"] != 1):
-        shown = meters.shown_wh(conn, body.new_source_ref or row["source_ref"])
-        if shown is not None and not body.new_source_ref and face_final is not None and abs(shown - face_final) <= 1000:
-            shown = None  # the source still shows the old meter
-        chk["start"] = ecal.start_check(start_wh=start_wh, shown_wh=None if shown is None else ecal.primary_wh(shown, ratio), ratio=ratio, plan=chk["plan"],
-                                        at=int(at.timestamp()), now=int(now.timestamp()))
+    chk["counter_start"] = start_wh if chk["life"][1] is None else ecal.primary_wh(face_start, chk["life"][1], "new_start_reading_kwh")
+    # METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: and the start reading is judged by what the source shows now. The number of the old
+    # meter is looked for on the scale of its counter, which is not its ratio once that was corrected (METERS-RATIO-2790)
+    shown = meters.shown_wh(conn, body.new_source_ref or row["source_ref"])
+    old = body.new_source_ref in (None, row["source_ref"]) and ecal.shows_old_meter(
+        ecal.shown_primary(shown, mr.line(conn, meter_id).counted), p.store.cursor_info([meter_id]).get(meter_id), final=chk["counter_final"],
+        max_rate=chk["max_kw"], now=int(now.timestamp()))
+    chk["start"] = {**ecal.start_check(start_wh=start_wh, shown_wh=None if old else ecal.shown_primary(shown, ratio), slack=ecal.primary_wh(1000, ratio),
+                                       plan=chk["plan"], at=int(at.timestamp()), now=int(now.timestamp())), "old": old}
     return at, final_wh, start_wh, chk, p
 
 

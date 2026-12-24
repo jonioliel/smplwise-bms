@@ -3,7 +3,7 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** A door (station + lock relay) the caller may put in a guest invitation; `name` = the lock's name, else the station's. */
+/** A door (station + lock relay) the caller may put in a guest invitation; `name` = the lock's own name, '' when it has none. */
 export interface GuestDoor {
   station_id: string;
   relay: number;

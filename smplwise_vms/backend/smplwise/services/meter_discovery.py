@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, TypeVar
 
+from ..test_reset import register_reset
 from . import energy_meters as em
 from . import water_meters as wm
 from .natural_name import name_key
@@ -439,6 +440,7 @@ def _of_no_device(sensors: list[Sensor]) -> list[Found]:
 
 
 _left_out: set[str] = set()  # what was written in the log already: these lists are read again and again
+register_reset(__name__, ("_left_out",), _left_out.clear)
 
 
 def _one(key: str, read: Callable[[], _T], nothing: _T) -> _T:

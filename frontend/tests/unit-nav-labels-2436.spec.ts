@@ -22,6 +22,7 @@ import { it as incText } from '../src/i18n/incidents';
 import { he } from '../src/i18n/he';
 import * as model from '../src/elevators/model';
 import * as personal from '../src/elevators/personal-mode';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-NAV-LABELS-2436 (review 07:F3, 08:F02): the shell reads its tab labels from i18n/nav-labels.ts, not from fifteen whole dictionaries.
 // Node-only: the import graph is read from the source, the labels are compared getter by getter in every column of every family.
@@ -162,3 +163,5 @@ test('no string exists twice: each moved value is a reference in its dictionary,
     }
   }
 });
+
+leavesNoGlobals();

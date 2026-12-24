@@ -7,6 +7,7 @@ import {
 } from '../src/api/media-players';
 import { playersMock, resetPlayersMock, type PlayersMockStore } from '../src/api/media-players-mock';
 import { ApiError } from '../src/api/client';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // CR-016 S0: the typed client's pure helpers, the MOCK adapter (two fixture houses) and the error mapping
 // (docs/architecture/MEDIA_PLAYERS_API.md). No browser page. This spec imports the client first, then the mock: the order that
@@ -682,7 +683,7 @@ test.describe('media-players client: selection, HTTP adapter and error mapping',
     const calls: { url: string; method: string; body: unknown }[] = [];
     let reply: () => Response = () => new Response('[]', { status: 200 });
     const g = globalThis as unknown as { fetch: unknown; document?: unknown };
-    const saved = { fetch: g.fetch, document: g.document };
+    const back = keepGlobals('fetch', 'document');
     g.document = { baseURI: 'http://127.0.0.1:4461/' };
     g.fetch = async (url: string, init: RequestInit = {}) => {
       calls.push({ url: String(url).replace('http://127.0.0.1:4461/api/v1/', ''), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null });
@@ -749,8 +750,7 @@ test.describe('media-players client: selection, HTTP adapter and error mapping',
       try { await httpPlayers.upNext('mp-liv'); } catch (e) { caught = e; }
       expect((caught as ApiError).status).toBe(503);
     } finally {
-      g.fetch = saved.fetch;
-      g.document = saved.document;
+      back();
     }
   });
 
@@ -922,7 +922,7 @@ test.describe('CR-016 integration: the mock follows the server it was reconciled
 
   test('the HTTP adapter reads a bulk record as the server writes it: `done` ends it, `waiting` is still running; the members are `items`', async () => {
     const g = globalThis as unknown as { fetch: unknown; document?: unknown };
-    const saved = { fetch: g.fetch, document: g.document };
+    const back = keepGlobals('fetch', 'document');
     g.document = { baseURI: 'http://127.0.0.1:4461/' };
     let body: unknown = null;
     g.fetch = async () => new Response(JSON.stringify(body), { status: 200 });
@@ -932,8 +932,7 @@ test.describe('CR-016 integration: the mock follows the server it was reconciled
       body = { id: 'b1', status: 'done', done: true, items: [{ device_key: 'mp-kit', area_name: 'מטבח', will: 'join', outcome: 'joined' }] };
       expect(await httpPlayers.groupRecord('b1')).toMatchObject({ status: 'done', members: [{ outcome: 'joined', will: 'join' }] });
     } finally {
-      g.fetch = saved.fetch;
-      g.document = saved.document;
+      back();
     }
   });
 });
@@ -941,3 +940,5 @@ test.describe('CR-016 integration: the mock follows the server it was reconciled
 // a type-level touch so a signature change in the contract mirror shows up here too
 const _typed: PlayerDevice | null = null;
 void _typed;
+
+leavesNoGlobals();

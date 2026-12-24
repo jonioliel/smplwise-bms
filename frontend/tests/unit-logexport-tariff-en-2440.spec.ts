@@ -3,6 +3,7 @@ import { registeredCatalogues } from '../src/i18n/core';
 import { lxt, type LogExportKey } from '../src/i18n/log-export';
 import { LOG_EXPORT_LEVELS, LOG_EXPORT_MINUTES } from '../src/api/health';
 import { heOrEn, israelTemplate, NAME_EN_MAX, nameEnValid, touName } from '../src/electricity/elec-tou';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-FE-LOGEXPORT-TARIFF-EN-2440 (Node only):
 //   the log export catalogue - every key has its English, English is English, the same {placeholders}; every window / level the
@@ -92,3 +93,5 @@ test('tariff names: Hebrew always name_he; English name_en > names_en > template
   expect(t.day_types.map((s) => s.name_en)).toEqual(['Weekdays', 'Fridays and holiday eves', 'Shabbat and holidays']);
   expect(t.bands.map((s) => s.name_en)).toEqual(['Off-peak', 'Peak']);
 });
+
+leavesNoGlobals();

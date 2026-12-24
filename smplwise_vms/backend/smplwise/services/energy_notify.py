@@ -55,14 +55,26 @@ def period_label(start: dt.date, end_exclusive: dt.date) -> str:
     return f"{start:%d.%m.%Y}-{last:%d.%m.%Y}"
 
 
-def draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date) -> str | None:
+# BILL-SAME-DAYS-WARN-2800: a draft that was to be issued and waits for a person says why (never which bill, whose, or how much). The keys
+# are before_issue.BILLED_DAYS / METER_READING / METER_LIMIT; the English is in notify_policy_en.PARAM_VALUES_EN
+WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.",
+            "meter_reading": " היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.",
+            "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
+            "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו."}
+
+
+def _params(start: dt.date, end_exclusive: dt.date, waits: str | None) -> dict[str, str]:
+    return {"period": period_label(start, end_exclusive), **({"why": WAITS_HE[waits]} if waits else {})}
+
+
+def draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date, waits: str | None = None) -> str | None:
     """Emit `energy.bill_draft` for one new automatic draft (inside the caller's write transaction). The notification id when a row was
     created, else None (the policy is off, nobody holds energy.bills, billing is not in use, or an error - logged, never raised)."""
     try:
         if not listed(conn):
             return None
         return notify.emit(conn, notify.Signal(
-            SOURCE, "energy_bills", bill_id, dedupe_key=f"{SOURCE}:{bill_id}", params={"period": period_label(start, end_exclusive)},
+            SOURCE, "energy_bills", bill_id, dedupe_key=f"{SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits),
             origin={"kind": "energy_bill_draft"}, link=f"#/infra/electricity/bills/{bill_id}"))
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("electricity draft notification failed", exc_info=True)
@@ -72,12 +84,12 @@ def draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_excl
 WATER_SOURCE = "water.bill_draft"
 
 
-def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date) -> str | None:
+def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date, waits: str | None = None) -> str | None:
     """DATA-RULES-2540 (review D-05): the water twin of `draft_ready` - `water.bill_draft` for one new automatic water draft, inside the
     caller's write transaction, to the holders of water.bills (subject kind `water_bills`). Period only. Never raises."""
     try:
         return notify.emit(conn, notify.Signal(
-            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params={"period": period_label(start, end_exclusive)},
+            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits),
             origin={"kind": "water_bill_draft"}, link=f"#/infra/water/bills/{bill_id}"))
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("water draft notification failed", exc_info=True)

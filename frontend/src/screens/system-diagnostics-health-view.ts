@@ -28,7 +28,7 @@ function renderReport(h: SystemDiagnostics) {
     <sw-card heading=${tr('בריאות המערכת')} subheading=${tr('מצב נפרד לכל רכיב, לא נורה אחת')}>
       <div class="hsum"><sw-badge kind=${STATUS_KIND[r.status]} label=${r.status === 'ok' ? tr('הכל תקין') : r.status === 'warn' ? tr('יש מה לבדוק') : tr('יש תקלה')}></sw-badge><span>${tr('גרסה')} <span class="ltr">${r.version}</span> ${tr('· פעיל {fmtUptime} · נבדק', { fmtUptime: fmtUptime(r.uptime_s) })} <span class="ltr" data-health-checked>${checked}</span></span><span class="grow"></span><sw-button size="sm" icon="refresh" ?disabled=${h.reportBusy} @click=${() => h.loadReport(true)}>${h.reportBusy ? tr('בודק…') : tr('בדוק עכשיו')}</sw-button></div>
       ${r.installation && !r.installation.supported ? html`<div class="hcard error" role="alert" data-health-unsupported=${r.installation.reason ?? ""}><div class="hh"><span>${tr('התקנה לא נתמכת')}</span></div><div class="hd">${r.installation.message} ${r.installation.action}</div></div>` : nothing}
-      <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${renderVideoHints(c)}${renderFeedCounters(c)}${renderPushHelpKey(h, c)}${renderStepUpSettingsKey(c)}</div>`)}</div>
+      <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${renderVideoHints(c)}${renderFeedCounters(c)}${renderPushHelpKey(h, c)}${renderStepUpSettingsKey(c)}${renderMailSettingsKey(c)}</div>`)}</div>
       <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
     </sw-card>
     ${renderModuleHealth(h)}
@@ -74,6 +74,12 @@ function canOpenFactorTab(): boolean {
 function renderStepUpSettingsKey(c: HealthReport['checks'][number]) {
   if (c.id !== 'step_up_methods' || !canOpenFactorTab()) return nothing;
   return html`<button type="button" class="linkbtn" data-health-step-up-settings @click=${() => navigate('/system/access', { tab: 'factor' })}>${tr('להגדרות האבטחה')}</button>`;
+}
+
+/** MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get: the card leads to the addresses. */
+function renderMailSettingsKey(c: HealthReport['checks'][number]) {
+  if (c.id !== 'critical_mail' || !tabAllowed('#/system/notifications', canNav)) return nothing;
+  return html`<button type="button" class="linkbtn" data-health-mail-settings @click=${() => navigate('/system/notifications', { section: 'mail' })}>${tr('להגדרות ההתראות')}</button>`;
 }
 
 /** The recorder's saved name for the dialog's sub-heading: the link names only the id; the alarm-channel card knows the name. */

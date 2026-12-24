@@ -58,6 +58,8 @@ export interface EmailSettings {
   password_set: boolean;
   from: string;
   recipients: string[];
+  by_person: boolean;
+  people: MailPerson[];
   last_test: EmailLastTest | null;
 }
 
@@ -71,6 +73,8 @@ export interface EmailSettingsView {
   password_set: boolean;
   from: string;
   recipients: string[];
+  by_person: boolean;
+  people: MailPerson[];
   last_test: EmailLastTest | null;
   link_base: string;
 }
@@ -89,6 +93,13 @@ export interface EscalationSettings {
   after_min: number;
   steps: number;
   to: string | string[];
+}
+
+/** A recipient address that is a person's own. Not `active`: blocked, so with `by_person` nothing is sent to it. */
+export interface MailPerson {
+  address: string;
+  names: string[];
+  active: boolean;
 }
 
 /** One inbox row (services/notify.serialize), re-checked against the caller's current visibility. */

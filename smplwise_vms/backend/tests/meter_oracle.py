@@ -179,8 +179,9 @@ def make(seed: int, index: int, medium: Medium, kinds: tuple[str, ...]) -> Case:
                 else:
                     first = rng.choice((0, 0, int(rng.uniform(1, 90_000_000)) // step * step))
                     base = first - at_change
-                    typed_start, typed_final = rng.random() < 0.7 or kind == "replaced_old_value", rng.random() < 0.6
-                    lives[life] = {"how": "replaced", "at": t + max(1, int(dt * part)), "start": first if typed_start else None, "final": final if typed_final else None, "used": int(at_change)}
+                    rng.random()  # METER-REPLACE-START-2800: a start reading is always typed; the draw stays, so the other cases are the ones they were
+                    typed_final = rng.random() < 0.6
+                    lives[life] = {"how": "replaced", "at": t + max(1, int(dt * part)), "start": first, "final": final if typed_final else None, "used": int(at_change)}
             if kind == "last_reset_moved" and j == 0:
                 stamp = f"2026-03-{pos + 1:04d}"
             used += grown
@@ -306,10 +307,8 @@ def _unknowable(c: Case) -> tuple[str | None, float]:
                 whys.append("a meter replaced while a wrong value was open")
             if life["final"] is not None and life["final"] - good.register > c.cap(_poll(good.ts), life["at"]):
                 whys.append("a final reading above the limit")
-            if life["start"] is None:
-                whys.append("a replaced meter without a start")
             old = good.ts
-            good, since, wrong = Report(life["at"], 0, life["start"] or 0, r.life, life["start"] or 0), life["at"], []
+            good, since, wrong = Report(life["at"], 0, life["start"], r.life, life["start"]), life["at"], []
             if _poll(life["at"]) < r.ts and last is not None and last.shown is not None:   # the old meter's value is still what a poll sees
                 wrong.append(Report(_poll(life["at"]), 0, 0, r.life, last.shown, False))
             if len(whys) > known:

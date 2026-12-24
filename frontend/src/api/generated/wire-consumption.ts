@@ -363,6 +363,17 @@ export interface EnergyAutoState {
   failed_waiting_retry: number;
 }
 
+/** What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue. */
+export interface EnergyBeforeIssue {
+  billed: EnergyBilledDays[];
+  readings: EnergyOddReading[];
+  small: EnergyOddReading[];
+  removed: EnergyRemovedJump[];
+  unchecked_until: string | null;
+  revision: string | null;
+  reason_required: boolean;
+}
+
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
 export interface EnergyBill {
   id: string;
@@ -383,6 +394,8 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
@@ -462,11 +475,26 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
 }
 
 export interface EnergyBillVoid {
   at: string | null;
   reason: string | null;
+}
+
+/** An issued bill that already charges `meters` for the days `from`..`to` (both included). */
+export interface EnergyBilledDays {
+  bill_id: string;
+  account_id: string;
+  account_name: string;
+  customer: EnergyCustomerRef;
+  number: string;
+  meters: EnergyMeterRef[];
+  from: string;
+  to: string;
+  multiplied: boolean;
 }
 
 /** BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills. */
@@ -796,6 +824,12 @@ export interface EnergyHowToPay {
   updated_by: string | null;
 }
 
+/** What the bill would be with a jump taken off or put back; nothing is written. */
+export interface EnergyJumpPreview {
+  amount: string;
+  total: string;
+}
+
 export interface EnergyLogo {
   sha256: string;
   mime: string;
@@ -874,6 +908,8 @@ export interface EnergyMeter {
   epochs?: EnergyMeterEpoch[];
   used_in?: EnergyMeterUse[];
   warning?: string | null;
+  /** Only on the detail: what the source shows now, on the face of the meter, when it is not a number of this meter any more. */
+  new_meter_kwh?: number | null;
   ratio: number;
   main: boolean;
   place: MeterPlace | null;
@@ -897,6 +933,11 @@ export interface EnergyMeterList {
   items: EnergyMeter[];
   stale_after_minutes: number;
   building_filter?: BuildingFilter | null;
+}
+
+export interface EnergyMeterRef {
+  id: string;
+  name: string;
 }
 
 export interface EnergyMeterUse {
@@ -930,6 +971,23 @@ export interface EnergyNote {
 export interface EnergyNumbering {
   customer_digits: number;
   format: string;
+}
+
+/**
+ * Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
+ * or m3, null when the reading was lower than the one before it.
+ */
+export interface EnergyOddReading {
+  meter: EnergyMeterRef;
+  kind: "held" | "jump" | "low_limit" | "reset" | "uncounted";
+  at: string;
+  day: string;
+  last_day: string;
+  amount: string | null;
+  count: number;
+  pace: number | null;
+  take_off: string | null;
+  partly: boolean;
 }
 
 export interface EnergyPaymentTerms {
@@ -1105,6 +1163,16 @@ export interface EnergyReadings {
   truncated: boolean;
 }
 
+/** BILL-JUMP-REMOVE-2800: a false jump that was taken off this bill. `amount`: off this bill; `jump`: how large the whole jump was. */
+export interface EnergyRemovedJump {
+  meter: EnergyMeterRef;
+  at: string;
+  day: string;
+  amount: string;
+  jump: string;
+  bill: string | null;
+}
+
 /**
  * FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
  * the reading only (reason no_counter_data | reported | counter_events | below_counter).
@@ -1127,11 +1195,11 @@ export interface EnergyReplacePreview {
   warnings: EnergyReplaceWarning[];
   needs_confirm: boolean;
   undo_window_hours: number;
-  start?: EnergyReplaceStart | null;
+  start: EnergyReplaceStart;
 }
 
 /**
- * METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+ * METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: the start reading as energy (the face of the meter times `ratio`), what the
  * source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart.
  */
 export interface EnergyReplaceStart {
@@ -1139,6 +1207,8 @@ export interface EnergyReplaceStart {
   reading_kwh: number | null;
   shown_kwh: number | null;
   added_kwh: number | null;
+  /** The source still shows a number of the meter that is taken out (then `shown_kwh` is null). */
+  old_meter_shown: boolean;
 }
 
 export interface EnergyReplaceWarning {
@@ -1816,6 +1886,8 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
@@ -1880,6 +1952,8 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
 }
 
 export interface WaterBillSums {
@@ -2132,6 +2206,8 @@ export interface WaterMeter {
   source_ref?: string;
   rules?: WaterMeterRules;
   epochs?: WaterEpoch[];
+  /** Only on the detail: what the source shows now, when it is not a number of this meter any more. */
+  new_meter_l?: number | null;
   warning?: string | null;
 }
 
@@ -2204,10 +2280,23 @@ export interface WaterReplacePreview {
   warnings: WaterReplaceWarning[];
   needs_confirm: boolean;
   undo_window_hours: number;
+  start: WaterReplaceStart;
+}
+
+/**
+ * METER-REPLACE-START-2800: the start reading, what the source shows now and what the first sample adds; warning `start_jump` when the two
+ * are far apart.
+ */
+export interface WaterReplaceStart {
+  reading_l: number | null;
+  shown_l: number | null;
+  added_l: number | null;
+  /** The source still shows a number of the meter that is taken out (then `shown_l` is null). */
+  old_meter_shown: boolean;
 }
 
 export interface WaterReplaceWarning {
-  code: "outlier" | "reset_seen";
+  code: "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
@@ -2477,6 +2566,9 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/bills/{bid}": EnergyBill;
   "GET /api/v1/energy/bills/{bid}/events": EnergyBillEvents;
   "POST /api/v1/energy/bills/{bid}/recalculate": EnergyBill;
+  "GET /api/v1/energy/bills/{bid}/before-issue": EnergyBeforeIssue;
+  "POST /api/v1/energy/bills/{bid}/jumps": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/jumps/preview": EnergyJumpPreview;
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
@@ -2535,6 +2627,9 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/bills/{bid}": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}/events": WaterBillEvents;
   "POST /api/v1/infra/water/bills/{bid}/recalculate": WaterBill;
+  "GET /api/v1/infra/water/bills/{bid}/before-issue": EnergyBeforeIssue;
+  "POST /api/v1/infra/water/bills/{bid}/jumps": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/jumps/preview": EnergyJumpPreview;
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;

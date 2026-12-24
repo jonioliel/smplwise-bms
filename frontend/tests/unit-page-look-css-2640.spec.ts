@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // SW-TOGGLE-LTR-2640 (theme / skin rules): the calendars' dark hues, sw-plan-3d's chip fields and sw-wall's bubble corners were keyed
 // on :host-context(html[data-theme / data-skin ...]) - Chromium only; Safari and Firefox drop the rule. They now key on the host's
@@ -269,3 +270,5 @@ test('the controller itself in this engine: <html> changes reach a connected hos
   expect(r.changed).toEqual(r.wanted);
   expect(r.gone).toEqual(r.wanted);
 });
+
+leavesNoGlobals();

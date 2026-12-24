@@ -60,7 +60,7 @@ export const en = {
   edit_until: 'Until',
   edit_doors_add: 'Add a station',
   edit_doors_remove: 'Remove a station',
-  edit_relays: 'Doors',
+  edit_relays: 'Locks',
   edit_groups_add: 'Add to a group',
   edit_groups_remove: 'Remove from a group',
   edit_active: 'State',
