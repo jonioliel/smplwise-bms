@@ -401,7 +401,8 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
 
     others = {r["id"] for r in conn.execute("SELECT id, name, phone FROM tenant_cards").fetchall() if another(r)}
     own = replaced is None  # the rows of before were made here
-    until = {p: day for p, (sees, day) in before.people.items() if own and sees and day and "until" not in said.get(p, {})}
+    # a turnover of before 2.81 wrote the day in the row alone, and the log still says that he was marked without one
+    until = {p: day for p, (sees, day) in before.people.items() if own and sees and day and day != said.get(p, {}).get("until")}
     ended = []
     for r in conn.execute("SELECT customer_id, card_id, created_at, bills_until FROM customer_contacts WHERE sees_bills = 1").fetchall():
         pair = (r["customer_id"], r["card_id"])
