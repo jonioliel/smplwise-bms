@@ -60,7 +60,8 @@ export interface Task {
   due_time?: string | null;
   /** the team whose running shift is responsible, in place of a person; who that is changes with the shift */
   owner_team_id?: string | null;
-  owner_team?: { id: string; name: string | null } | null;
+  /** `name` null: a team of a place that is closed to this person (`known`), or a team that does not exist here */
+  owner_team?: { id: string; name: string | null; known?: boolean } | null;
   on_shift?: string[];
   /** a team is responsible and nobody of it is on shift */
   unassigned?: boolean;

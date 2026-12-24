@@ -14,9 +14,9 @@ import json
 import sqlite3
 from typing import Any
 
-from ...rbac import Principal
+from ...rbac import Principal, authorize
 from ..maintenance import access, service
-from ..maintenance.duty import KINDS, Duty, moment
+from ..maintenance.duty import KINDS, Duty, covers, moment
 from ..timeutil import iso_utc, parse_utc
 from .board import Board, Slot
 from .rights import Rights
@@ -37,9 +37,9 @@ def window(board: Board, mine: Slot | None, running: list[Slot]) -> Window:
 
 class Reader:
     def __init__(self, conn: sqlite3.Connection, principal: Principal, board: Board, rights: Rights, whole: Window | None = None):
-        self.board, self.whole = board, whole or window(board, None, [])
+        self.principal, self.board, self.whole = principal, board, whole or window(board, None, [])
         self.viewer = access.Viewer(conn, principal)
-        self.duty = Duty(conn, board)
+        self.duty = Duty(conn, board, principal, rights)
         self.shift: dict[str, Window] = {}
         for tid in board.teams:
             slot, _next = board.around(tid)
@@ -54,9 +54,15 @@ class Reader:
         team = task["owner_team_id"]
         if access.visible(self.viewer, task):
             return True, self.whole
-        if team in self.shift:
-            return False, self.shift[team]
-        return (False, self.whole) if team in self.runs else None
+        if (team not in self.shift and team not in self.runs) or not self.lends(task, access.VIEW):
+            return None
+        return False, self.shift.get(team, self.whole)
+
+    def lends(self, task: sqlite3.Row, *permissions: str) -> bool:
+        """May being in the team stand in for a right that is missing? Only for a task the team does at its place, and only for a right nobody gave: a right
+        that was denied to the person on purpose, or that a demo closed, stays closed."""
+        return covers(self.board.teams[task["owner_team_id"]], task) and all(
+            (d := authorize(self.viewer.conn, self.principal, p, access.target_of(task))).allowed or d.reason == "no_binding" for p in permissions)
 
     def day(self, at: dt.datetime) -> str:
         return at.astimezone(self.board.tz).date().isoformat()
@@ -70,7 +76,7 @@ class Reader:
     def offers(self, task: sqlite3.Row) -> bool:
         """May the person do it because of being on shift now? A round that began is offered until it is finished."""
         w = self.shift.get(task["owner_team_id"]) if task["owner_team_id"] else None
-        if w is None or task["deleted_at"] or not task["active"] or task["kind"] not in KINDS:
+        if w is None or task["deleted_at"] or not task["active"] or task["kind"] not in KINDS or not self.lends(task, access.VIEW, access.PERFORM):
             return False
         return self.falls(task, w) or self.viewer.conn.execute("SELECT 1 FROM maint_records WHERE task_id = ? AND kind = 'run' AND status = 'open'", (task["id"],)).fetchone() is not None
 

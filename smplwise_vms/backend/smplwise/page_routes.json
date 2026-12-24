@@ -133,6 +133,8 @@
   {"path": "/shift/alerts/impact", "pages": ["#/shift/team"]},
   {"path": "/shift/events", "pages": ["#/shift/now"]},
   {"path": "/shift/end", "pages": ["#/shift/now"]},
+  {"path": "/shift/tasks", "pages": ["#/shift/now"]},
+  {"path": "/shift/runs", "pages": ["#/shift/now"]},
   {"path": "/shift/settings", "pages": ["#/system/security/shift"]},
   {"path": "/shift", "pages": ["#/shift/now", "#/shift/board", "#/shift/team"]},
   {"path": "/shift-handovers", "pages": ["#/shift/now"]},

@@ -338,6 +338,7 @@ export const en = {
   teamOn: '{t}: {n}',
   teamNobody: '{t}: nobody is on shift',
   teamGone: 'A team that no longer exists',
+  teamHidden: 'A team of another place',
   fValidUntil: 'Valid until',
   fFirstDate: 'First date',
   fInterval: 'Interval',

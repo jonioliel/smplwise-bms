@@ -10,7 +10,7 @@ import { ApiError, describeError, fieldsOf } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { CATEGORIES, DOC_TYPES, INTERVAL_UNITS, maintApi, type Options, type TaskDetail, type TaskKind } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
-import { bodyOf, categoryText, docTypeText, draftOf, newDraft, newItem, placeOptions, teamFits, validate, vendorMark, type Draft } from './model';
+import { bodyOf, categoryText, docTypeText, draftOf, newDraft, newItem, placeOptions, teamFits, teamName, validate, vendorMark, type Draft } from './model';
 import { maintCss } from './styles';
 
 const TITLE: Record<TaskKind, MtKey> = { certificate: 'formNewCert', vendor_document: 'formNewDoc', preventive: 'formNewPlan', round: 'formNewRound' };
@@ -115,7 +115,7 @@ export class MaintTaskForm extends LitElement {
     const d = this.d;
     const teams = plan ? (o.teams ?? []).filter((x) => x.id === d.owner_team_id || teamFits(x, d.place, o.places)) : [];
     const was = this.prev?.owner_team;
-    if (plan && was && was.id === d.owner_team_id && !teams.some((x) => x.id === was.id)) teams.push({ id: was.id, name: was.name || mt('teamGone'), building_id: null });
+    if (plan && was && was.id === d.owner_team_id && !teams.some((x) => x.id === was.id)) teams.push({ id: was.id, name: teamName(was), building_id: null });
     const people = o.people.map((p) => html`<option value=${`u:${p.id}`} ?selected=${p.id === d.owner_user_id}>${p.name}</option>`);
     const pick = (v: string) => {
       this.set('owner_team_id', v.startsWith('t:') ? v.slice(2) : '');

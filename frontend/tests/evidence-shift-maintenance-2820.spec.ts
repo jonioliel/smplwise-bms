@@ -56,7 +56,7 @@ async function noScroll(page: Page) {
   expect(found, 'nothing scrolls').toEqual([]);
 }
 
-const TEAM = { id: 't-security', name: 'אבטחה' };
+const TEAM = { id: 't-security', name: 'אבטחה', known: true };
 const row = (id: string, title: string, over: Partial<PlannedTask> = {}): PlannedTask => ({
   id, kind: 'round', title, place_name: null, due_day: '2026-12-29', points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: `#/tickets/maintenance?task=${id}`, ...NO_HOUR, ...over,
 });
@@ -64,7 +64,7 @@ const MANAGER: PlannedTask[] = [
   row('late', 'בדיקת דלתות אש', { time: '11:00', overdue: true, team: TEAM, place_name: 'קומה 2' }),
   row('morning', 'סיור בוקר', { time: '08:00', due_day: null, state: 'done', by_name: 'שי כרמל', at: '2026-12-29T06:35:00Z', can_do: false }),
   row('garage', 'סיור חניון', { time: '14:30', team: TEAM, place_name: 'חניון' }),
-  row('roof', 'בדיקת גג', { time: '14:45', team: { id: 't-tech', name: 'אחזקה' }, unassigned: true, points: 0, kind: 'preventive' }),
+  row('roof', 'בדיקת גג', { time: '14:45', team: { id: 't-tech', name: 'אחזקה', known: true }, unassigned: true, points: 0, kind: 'preventive' }),
   row('day', 'החלפת מסנן', { points: 1, kind: 'preventive' }),
 ];
 const STEPS = ['שער החניון סגור', 'תאורה', 'מצלמות', 'דלת חדר מדרגות', 'עמדת כיבוי', 'חיישן גז', 'משאבת ניקוז', 'שלטי יציאה'];
@@ -190,7 +190,7 @@ test.describe('planned for the shift', () => {
   });
 });
 
-const TEAMS = [{ ...TEAM, building_id: null }, { id: 't-b2', name: 'שמירה בניין ב', building_id: 'b2' }];
+const TEAMS = [{ id: TEAM.id, name: TEAM.name, building_id: null }, { id: 't-b2', name: 'שמירה בניין ב', building_id: 'b2' }];
 
 test.describe('in the maintenance', () => {
   for (const v of [{ name: 'light', dark: false }, { name: 'dark', dark: true }]) {

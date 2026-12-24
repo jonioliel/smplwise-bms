@@ -156,7 +156,7 @@ def test_whoever_is_on_shift_is_responsible_and_nobody_stays(w):
     team = w.team()
     t = new(w, owner_team_id=team["id"])
     first = on_now(w)
-    assert t["owner_team"] == {"id": team["id"], "name": "אבטחה"} and t["on_shift"] == [first] and not t["unassigned"]
+    assert t["owner_team"] == {"id": team["id"], "name": "אבטחה", "known": True} and t["on_shift"] == [first] and not t["unassigned"]
     w.at = utc(2026, 12, 29, 13, 0)  # 15:00: the next shift
     second = on_now(w)
     assert second != first and get(w, t)["on_shift"] == [second]
@@ -256,7 +256,7 @@ def test_the_order_late_then_by_the_hour_then_without(w):
     got = planned(w, on)["items"]
     assert [i["id"] for i in got] == [late["id"], at1410["id"], at1430["id"], none["id"]] and evening["id"] not in ids(w, on)
     assert [(i["time"], i["overdue"]) for i in got] == [(None, True), ("14:10", False), ("14:30", False), (None, False)]
-    assert got[0]["team"] == {"id": team["id"], "name": "אבטחה"} and all(i["link"] and i["can_do"] and i["steps"] == [] for i in got)
+    assert got[0]["team"] == {"id": team["id"], "name": "אבטחה", "known": True} and all(i["link"] and i["can_do"] and i["steps"] == [] for i in got)
     w.at = utc(2026, 12, 29, 12, 20)
     assert [i["id"] for i in planned(w, on)["items"] if i["overdue"]] == [late["id"], at1410["id"]]
 
@@ -280,7 +280,7 @@ def test_a_person_of_the_shift_without_the_maintenance_sees_only_this(w):
     p = planned(w, worker)
     assert p["available"] and not p["can_add"] and p["more"] == 0
     assert p["items"] == [{"id": mine["id"], "kind": "round", "title": "סיור חניון", "place_name": None, "due_day": "2026-12-29", "time": "14:30", "overdue": False,
-                           "team": {"id": guards["id"], "name": "אבטחה"}, "unassigned": False, "points": 2, "steps": ["שער", "תאורה"], "state": "planned", "by_name": None,
+                           "team": {"id": guards["id"], "name": "אבטחה", "known": True}, "unassigned": False, "points": 2, "steps": ["שער", "תאורה"], "state": "planned", "by_name": None,
                            "at": None, "can_do": True, "by_shift": True, "link": None}]
     assert not {theirs["id"], personal["id"], plain["id"]} & set(ids(w, worker))
     # the maintenance itself stays closed
@@ -331,10 +331,49 @@ def test_the_archive_carries_both_and_an_old_archive_restores(w):
     assert get(w, t)["owner_team"]["name"] == "אבטחה"
     w.run("UPDATE maint_tasks SET owner_team_id = 'a-team-of-another-site'")
     got = get(w, t)
-    assert got["unassigned"] and got["owner_team"] == {"id": "a-team-of-another-site", "name": None}
+    assert got["unassigned"] and got["owner_team"] == {"id": "a-team-of-another-site", "name": None, "known": False}
     old = {k: v for k, v in rows[0].items() if k not in ("due_time", "owner_team_id")}
     with w.db.connection() as conn:
         conn.execute("DELETE FROM maint_tasks")
         assert backup._insert_rows(conn, "maint_tasks", [old], True) == 1
     got = get(w, t)
     assert (got["due_time"], got["owner_team_id"], got["unassigned"], got["state"]) == (None, None, False, "due_soon")
+
+
+# ---------------------------------------------------------------- the security review of 2026-12-24
+
+def test_a_team_that_moved_to_one_building_does_not_cover_the_task(w):
+    """Nobody can do it any more, so the maintenance says "nobody" and the shift does not see it."""
+    tree = w.tree()
+    team = w.team()
+    t = new(w, owner_team_id=team["id"])
+    on = on_now(w)
+    assert ids(w, on) == [t["id"]] and get(w, t)["on_shift"] == [on]
+    now = w.ok("GET", f"/shift/teams/{team['id']}")
+    w.ok("PUT", f"/shift/teams/{team['id']}", None, json={"revision": now["revision"], "place": {"type": "building", "id": tree["building"]}})
+    got = get(w, t)
+    assert got["unassigned"] and got["on_shift"] == [] and got["owner_team"]["id"] == team["id"]
+    assert ids(w, on) == [] and ids(w, "lior") == []
+    assert w.call("POST", f"/shift/tasks/{t['id']}/run", on).status_code == 404
+    [item] = planned(w)["items"]  # whoever runs the maintenance sees that nobody does it
+    assert item["unassigned"]
+    with w.db.connection() as conn:
+        assert w.ids[on] not in reminders.recipient_users(conn, {"subject_id": t["id"]})
+
+
+def test_a_closed_team_gives_no_names(w):
+    """A holder of one building sees its task, and nothing about a team of the whole installation that the shift area closes to them."""
+    tree = w.tree()
+    team = w.team()
+    t = new(w, owner_team_id=team["id"], place={"kind": "building", "id": tree["building"]})
+    on = on_now(w)
+    bind(w.c, w.settings, "dana", "operator", "building", tree["building"])
+    assert w.call("GET", f"/shift/teams/{team['id']}", "dana").status_code == 404
+    answers = [get(w, t, "dana"), w.ok("GET", "/maintenance/tasks", "dana")["items"][0]]
+    for got in answers:
+        assert got["owner_team"] == {"id": team["id"], "name": None, "known": True} and got["on_shift"] == [] and got["unassigned"] is False
+        assert on not in json.dumps(got, ensure_ascii=False) and "אבטחה" not in json.dumps(got, ensure_ascii=False)
+    r = w.call("GET", "/shift/now", "dana")
+    assert "אבטחה" not in r.text
+    w.run("UPDATE shift_teams SET closed_at = '2026-12-29T12:00:00Z'")
+    assert get(w, t, "dana")["owner_team"]["name"] is None and get(w, t)["owner_team"]["name"] == "אבטחה"
