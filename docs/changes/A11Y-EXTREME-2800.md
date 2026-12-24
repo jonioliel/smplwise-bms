@@ -95,15 +95,13 @@ All of 2026-12-23, on the test server, in the hour of the workstation.
 | 23:48 - 24.12 00:06 | The meter pages again, with the second group of the train (`9c9ef65f1`): the same five | 14, 25, 36 and 69 passed; 17 taken |
 | 24.12 00:17 | Types of the application and lint, on `9c9ef65f1`; the types of the tests | clean; the types of the tests were killed for want of memory (137) and did not finish |
 | 24.12 06:28 (workstation) | The test of change 25, `customer-turnover-room-2800` (the list of the empty days and the next control), before and after the change | 1 failed; 1 passed |
+| 06:40 - 06:44 | Types of the application and of the tests, lint, on `c42ae75a7`: the changes 24 and 25 on the train of 2.80 (`5abd46cbc`) | clean |
+| 06:47 - 07:04 | `unit-meter-now-fit-2790`; `unit-meters-a11y-extreme-2800` with the test of change 24; the pages, tabs and settings; the unit specs, the same head | 14, 26, 36 and 71 passed |
+| 07:08 | The sum of the empty days, the room of the card and of the turnover with the test of change 25, the figures, the approval and the amounts on a desktop, the same head | 65 passed |
+| 07:27 | `turnover-hour-2800`, `customer-turnover-2780`, `customer-card-care-2780`, `customer-card-on-2780`, `customers-2790`, `customer-review-2790`, `customer-fixups-2790`, `meters-easy-connect-2780` in three projects, the same head | 394 passed, 191 skipped |
+| 08:10 | The test of change 24 on the wizard as it is in the train, without the change | 1 failed, as expected |
 
 ## What is left
-
-NOT_RUN yet, and waiting in the queues:
-
-- The test of change 24 (`unit-meters-a11y-extreme-2800`, a meter on another page of the list). Its first version looked for the fault on the wrong page and failed for
-  that reason, so there is no valid red and no green run of it yet.
-- Types and lint with the changes 24 and 25.
-- The meter pages, the unit specs, the neighbours, types and lint on `da37211f3`, the head before these two changes.
 
 NOT_RUN: the full gate and the pixel comparison (they run on the train), a real phone and tablet, a real screen reader, Arabic and Russian. The test of change 4 was not
 run before the change, so it was never seen red.
@@ -144,7 +142,7 @@ baseline for a pixel comparison.
  "screens": ["#/infra/electricity/customers", "#/infra/electricity/control"], "owner_role": "frontend", "requires_hardware": false,
  "acceptance": ["Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366", "The number of the places, the names and the lists of a customer of 17 places are whole",
   "On a phone all the alerts can be reached after one kind was chosen", "The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is"],
- "requirement_ids": ["R-A11Y-EXTREME-2800-1"], "test_ids": ["AT-A11Y-EXTREME-2800-1", "AT-A11Y-EXTREME-2800-2"], "status": "IN_PROGRESS", "blocker": null,
+ "requirement_ids": ["R-A11Y-EXTREME-2800-1"], "test_ids": ["AT-A11Y-EXTREME-2800-1", "AT-A11Y-EXTREME-2800-2"], "status": "REVIEW", "blocker": null,
  "priority": "P2", "deliverables": ["frontend/src/customer-card/*", "frontend/src/meter-control/*", "frontend/src/electricity/connect-wizard.ts", "docs/changes/A11Y-EXTREME-2800.md"],
  "evidence": ["docs/design/evidence/A11Y-EXTREME-2800/"], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
@@ -154,10 +152,10 @@ baseline for a pixel comparison.
 ```json
 [{"id": "AT-A11Y-EXTREME-2800-1", "requirement_ids": ["R-A11Y-EXTREME-2800-1"], "task_ids": ["A11Y-EXTREME-2800"],
   "title": "The card and the turnover of a customer with several meters, 17 places and long names", "kind": "ui", "preconditions": ["A development server"],
-  "procedure": ["npx playwright test --project=desktop tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts"], "expected": "All tests pass", "status": "NOT_RUN",
+  "procedure": ["npx playwright test --project=desktop tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts"], "expected": "All tests pass", "status": "PASS",
   "notes": "Earlier steps are in docs/changes/A11Y-EXTREME-2800.md.", "commit": null, "environment": null, "evidence": [], "executed_at": null},
  {"id": "AT-A11Y-EXTREME-2800-2", "requirement_ids": ["R-A11Y-EXTREME-2800-1"], "task_ids": ["A11Y-EXTREME-2800"],
   "title": "The meter pages with extreme data: a reader, the focus, every size, light and dark, the tab rows", "kind": "ui", "preconditions": ["A development server; SW_UNIT_PAGES=1"],
-  "procedure": ["SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2800.spec.ts tests/unit-meter-now-fit-2790.spec.ts"], "expected": "All tests pass", "status": "NOT_RUN",
+  "procedure": ["SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2800.spec.ts tests/unit-meter-now-fit-2790.spec.ts"], "expected": "All tests pass", "status": "PASS",
   "notes": "Earlier steps are in docs/changes/A11Y-EXTREME-2800.md.", "commit": null, "environment": null, "evidence": [], "executed_at": null}]
 ```
