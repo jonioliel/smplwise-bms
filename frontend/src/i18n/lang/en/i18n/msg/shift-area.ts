@@ -264,7 +264,7 @@ export const en = {
   'שליחת בקשת אישור': 'Ask for confirmation',
   'כבר רשום מספר. הבקשה תישלח שוב.': 'A number is already recorded. The request will be sent again.',
   'טלפון נייד': 'Mobile phone',
-  'האישור נעשה באפליקציה של {who}. רק אחריו נשלחות התראות למספר הזה.': '{who} confirms in the app. Only then are alerts sent to this number.',
+  'האישור נעשה באפליקציה של {who}. רק אחריו נשלחות התראות למספר הזה.': 'It is confirmed in the app of {who}. Only then are alerts sent to this number.',
   'סיכום ומסירה': 'Summary and handover',
   'צוותים': 'Teams',
   '{n} כבר לקח אחריות.': '{n} already took it.',
