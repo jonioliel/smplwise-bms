@@ -529,6 +529,7 @@ def test_the_lines_are_the_sum_of_the_lines_of_the_meters(world):
 
 def test_a_quarter_hour_that_has_just_begun_is_not_a_fault():
     assert [sums._settled(x) for x in ([], [{"a"}], [{"a", "b"}, {"a"}], [{"a", "b"}, {"a", "b"}], [{"a"}, set()], [{"a"}, {"a", "b"}])] == [0, 1, 1, 2, 1, 2]
+    assert [sums._settled([{"a", "b"}, {"a"}], silent) for silent in ({"b"}, {"a"})] == [2, 1], "nobody waits for a meter that stopped"
 
 
 def test_the_history_tells_who_was_missing_and_when(world):
@@ -604,7 +605,10 @@ def test_a_chart_that_begins_where_a_meter_stopped_says_it(world):
     whole = world.get(path, key="energy", by="hour", **{"from": iso(at - 3 * hour), "to": iso(at)})
     assert whole["gaps"] == [], "until then nobody was missing"
     second = world.get(path, key="energy", by="day", **{"from": "2026-12-22T22:00:00Z", "to": now})
-    assert len(second["t"]) == 2 and second["gaps"][0]["start"] == second["t"][0], "the first day of the chart is not the first day of the meters"
+    assert len(second["t"]) == 2, "today is shown although the meter that stopped yesterday was not read in it"
+    assert second["gaps"][0]["start"] == second["t"][0], "the first day of the chart is not the first day of the meters"
+    load = world.get(path, **{"from": "2026-10-25T00:00:00Z", "to": now})
+    assert (load["step_seconds"], load["t"][-1], load["v"][-1]) == (86400, second["t"][-1], 12.0), "the load by the day as well"
     first = world.get(path, key="energy", by="day", **{"from": "2026-12-21T22:00:00Z", "to": now})
     assert len(first["t"]) == 3 and [g["start"] for g in first["gaps"]] == [first["t"][1]], "the day everything was connected is not held against anybody"
 

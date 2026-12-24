@@ -332,6 +332,8 @@ All on the test server on 2026-12-23, with `SW_WIRE_STRICT=1`.
 | The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN: in the queue of the server |
 | The answer to the review, called directly with made-up meters and without a server: who stands behind whom, the hours and the days in which a meter stopped | right on this head; on `312a883cc6` the hour is never marked and the day only when the chart begins earlier |
 | The answer to the review (the four tests of the double count, the charts and the replaced meter) | NOT_RUN |
+| `run_review.sh` of the reviewer on `6335659f89` merged with the train: his attacks, his example site, `test_formula_text_2810`, `test_customer_role_2800` | no failure |
+| `test_virtual_meters_2810` in that run | 2 failed: the examples, because the copy had no change note, and the chart that begins where a meter stopped. That one was a fault in the code: the column of today was hidden all day while a meter that stopped yesterday was awaited. Fixed in `_settled` |
 | TypeScript, a browser | NOT_RUN: there is no screen here |
 
 The code was written before its tests, except the examples of the contract; the second and the third row show that the tests see what they are for.
