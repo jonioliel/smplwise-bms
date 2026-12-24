@@ -155,25 +155,34 @@ def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Call
 
 def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., Elsewhere]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`). `steps`: without what was taken off these.
+    the account; and of the time before its first one (the bill itself begins at `since`), whoever had the meter then. `steps`: without what was taken off these.
+
+    BILL-REMOVED-NEIGHBOUR-2820: a neighbour who shares the meter pays the same hours a second time, so what he took off is not off here. Several others may have had
+    the meter before, and only the bills of one of them count: of the one whose issued bills took off the most.
 
     LATE-BILL-WORDS-2810: a draft too, so that a later bill that is issued first does not say of what is off the draft already that it was counted too much. When
     it is put back there, or the draft is deleted, the jump waits for a person in that bill again. A draft that corrects a bill that stands has the same
     removals, and is not asked."""
     def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> Elsewhere:
         day = dt.timedelta(days=1)  # whatever the time zone is
-        issued: dict[str, list[Decimal]] = {}
-        drafts: dict[str, list[Decimal]] = {}
+        begins, found = since, []
         for bill in conn.execute(f"SELECT id, account_id, state, snapshot_json FROM {kind.table} WHERE (state IN ('issued','sent','paid') OR (state = 'draft' AND replaces_bill_id IS NULL)) "
                                  "AND period_end >= ? AND period_start <= ?", ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
-            for m in json.loads(bill["snapshot_json"]).get("meters") or () if bill["id"] not in but else ():
+            snapshot = json.loads(bill["snapshot_json"]) if bill["id"] not in but else {}
+            for m in snapshot.get("meters") or ():
                 if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
-                    mine = bill["account_id"] == account_id
-                    (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
-                        bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < since) and not set(steps) & set(d["steps"])]))
-        own = account_id in issued
-        return Elsewhere(issued[account_id] if own else max(issued.values(), key=sum, default=[]),
-                         drafts.get(account_id, []) if own or account_id in drafts else max(drafts.values(), key=sum, default=[]))
+                    found.append((bill, m))
+                    if bill["account_id"] == account_id:
+                        begins = min(begins, at_of(snapshot["period"]["start_utc"]), *([at_of(m["start"]["at"])] if m["start"]["kind"] == "carried" else []))
+        issued: dict[str, list[Decimal]] = {}
+        drafts: dict[str, list[Decimal]] = {}
+        for bill, m in found:
+            mine = bill["account_id"] == account_id
+            (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
+                bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < begins) and not set(steps) & set(d["steps"])]))
+        off = lambda who: (issued.get(who, []), drafts.get(who, []))  # noqa: E731
+        before = max((off(who) for who in {*issued, *drafts} - {account_id}), key=lambda x: (sum(x[0]), sum(x[1])), default=([], []))
+        return Elsewhere(*(a + b for a, b in zip(off(account_id), before, strict=True)))
     return taken
 
 
