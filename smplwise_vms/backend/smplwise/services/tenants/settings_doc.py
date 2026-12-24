@@ -247,6 +247,8 @@ SCHEMA: dict[str, Spec] = {
     "documents.notify": _bool(True, "mgmt", True),
     "documents.reminders_max": _int(3, 1, 10, zero_ok=True),
     "documents.deleted_days": _int(30, 1, 365),
+    # owner 24.12.2026, "deleting a published document": one earlier version may be deleted too, or the whole document only
+    "documents.delete_scope": _choice("version", ("version", "document"), "sys"),
     "documents.max_mb": _int(10, 1, 10, "sys"),
     "documents.max_pages": _int(40, 1, 100, "sys"),
     # Q34: the residents' page name ('' = the page's own "הבניין שלי" / "My Building")

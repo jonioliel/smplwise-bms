@@ -167,12 +167,19 @@ class Desk:
                 "pages": int(r["pages"]), "file_name": r["name"], "bytes": int(r["bytes"]), "state": r["state"], "deleted_at": r["deleted_at"],
                 "purge_at": document_files.days_after(r["deleted_at"], days) if r["deleted_at"] else None}
 
+    def may_delete_version(self, building_id: str) -> bool:
+        """The management alone, while the setting allows it; a document of its own rules is judged by `change`."""
+        return (self.v.setting("documents.delete_scope", None) == "version" and self.v.may_send_messages(building_id)
+                and not self.v.committee_bound(building_id))
+
     def change_version(self, document_id: str, n: int, revision: int, *, deleted: bool) -> tuple[dict[str, Any], dict[str, Any]]:
         """One earlier version, to delete it or to bring it back: the management's alone. The current one is replaced by a new version, or goes
         with its document."""
         d = self.change(document_id, revision)
         if self.v.committee_bound(d["building_id"]):
             raise Refused("tenants_document_not_yours", 403)
+        if not deleted and not self.may_delete_version(d["building_id"]):  # bringing one back is open under both values
+            raise Refused("tenants_document_version_kept")
         r = self.version(d, n, deleted=deleted)
         if n == int(d["version"]):
             raise Refused("tenants_document_current_version")

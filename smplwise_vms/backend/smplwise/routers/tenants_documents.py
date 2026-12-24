@@ -57,6 +57,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "document_unreadable": ("אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.", "The file of this version cannot be shown. A new version can be published."),
     "tenants_document_current_version": ("זו הגרסה שהדיירים רואים עכשיו. אפשר לפרסם גרסה חדשה במקומה, או למחוק את המסמך.",
                                          "This is the version the residents see now. Publish a new one instead of it, or delete the document."),
+    "tenants_document_version_kept": ("לפי ההגדרות אפשר למחוק רק את המסמך כולו, ולא גרסה אחת.",
+                                      "By the settings only the whole document can be deleted, not one version."),
     "pages_too_large": ("עמודי המסמך כבדים מדי. אפשר לשמור את הקובץ באיכות נמוכה יותר ולהעלות שוב.",
                         "The document's pages are too heavy. Save the file in a lower quality and upload it again."),
     "document_storage_full": ("אין מקום לקבצים נוספים. אפשר למחוק מסמכים ישנים.", "There is no room for more files. Old documents can be deleted."),
@@ -188,7 +190,8 @@ def compose(building_id: str | None = Query(default=None, max_length=64), princi
             raise docs.NotFound()
         chosen = building_id or next(iter([*sendable, *ids]), None)
         return {"buildings": [{"id": b["id"], "name": b["name"], "site_name": b["site_name"]} for b in buildings], "building_id": chosen,
-                "may_publish": chosen in sendable, "rules": list(docs.RULES), "kinds": list(docs.KINDS), "floors": _floors(conn, chosen) if chosen else [],
+                "may_publish": chosen in sendable, "may_delete_version": bool(chosen) and desk.may_delete_version(chosen),
+                "rules": list(docs.RULES), "kinds": list(docs.KINDS), "floors": _floors(conn, chosen) if chosen else [],
                 "limits": {"title": docs.TITLE_MAX, "what_changed": docs.CHANGED_MAX, **df.limits(conn), "types": TYPES},
                 "defaults": {"ask_read": desk.v.setting("documents.ask_read", chosen), "notify": desk.v.setting("documents.notify", chosen)},
                 "author": docs.author_kind(desk.v, chosen) if chosen else "management"}
