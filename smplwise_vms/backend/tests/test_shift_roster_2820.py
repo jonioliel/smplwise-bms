@@ -417,6 +417,7 @@ def test_only_the_person_in_the_slot_or_the_manager_asks(w):
 # ---------------------------------------------------------------- people, messages
 
 def test_people_say_how_an_alert_reaches_them_and_the_number_is_never_shown(w):
+    w.numbers()
     t = w.team()
     w.ok("POST", f"/shift/people/{w.ids['shay']}/whatsapp", "lior", json={"phone": "050-555-0154"})
     get = lambda u: next(p for p in w.ok("GET", f"/shift/people?team_id={t['id']}", u)["people"] if p["user_id"] == w.ids["shay"])  # noqa: E731
@@ -428,7 +429,13 @@ def test_people_say_how_an_alert_reaches_them_and_the_number_is_never_shown(w):
     assert all("5550154" not in str(r) for r in w.rows("SELECT * FROM audit_log"))
 
 
+def test_a_number_before_whatsapp_was_ever_switched_on_is_told_in_plain_words(w):
+    w.team()
+    w.refused("POST", f"/shift/people/{w.ids['shay']}/whatsapp", "lior", 409, "shift_whatsapp_off", json={"phone": "050-555-0154"})
+
+
 def test_a_manager_cannot_turn_somebodys_messages_to_another_number(w):
+    w.numbers()
     w.team()
     path = f"/shift/people/{w.ids['shay']}/whatsapp"
     w.ok("POST", path, "lior", json={"phone": "050-555-0154"})
@@ -441,6 +448,7 @@ def test_a_manager_cannot_turn_somebodys_messages_to_another_number(w):
 
 
 def test_the_number_to_call_is_for_the_same_shift_and_the_manager_and_is_written_down(w):
+    w.numbers()
     t = w.team(parts=[{**PARTS[0], "need": 2}])
     a, b = w.who(w.slot(t["id"], "2026-12-29")["slot"])
     w.ok("POST", f"/shift/people/{w.ids[b]}/whatsapp", "lior", json={"phone": "050-555-0154"})

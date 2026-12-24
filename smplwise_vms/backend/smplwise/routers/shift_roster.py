@@ -47,6 +47,7 @@ CONFLICTS = {
     "shift_name_taken": "כבר יש צוות בשם הזה.",
     "shift_phone_exists": "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.",
     "no_address": "אין מספר טלפון רשום.",
+    "shift_whatsapp_off": "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.",
 }
 
 
@@ -121,14 +122,14 @@ def _place_name(conn: sqlite3.Connection, team: dict[str, Any]) -> str | None:
 
 def _team(ctx: Ctx, team: dict[str, Any]) -> dict[str, Any]:
     b, tid = ctx.board, team["id"]
-    now = b.version_on(tid, b.today)
+    current = b.version_on(tid, b.today)
     later = next((v for v in b.versions[tid] if v["from_day"] > b.today.isoformat()), None)
-    if now is None and later is not None:  # a team that has not begun
-        now, later = later, next((v for v in b.versions[tid] if v["from_day"] > later["from_day"]), None)
+    if current is None and later is not None:  # a team that has not begun
+        current, later = later, next((v for v in b.versions[tid] if v["from_day"] > later["from_day"]), None)
     return {"id": tid, "name": team["name"], "place": {"type": team["scope_type"], "id": team["scope_id"], "name": _place_name(ctx.conn, team)}, "kinds": team["kinds"],
             "manager": b.person(team["manager_user_id"], ctx.me), "backup": b.person(team["backup_user_id"], ctx.me), "take_minutes": team["take_minutes"],
             "take_minutes_effective": team["take_minutes"] or b.settings["alerts"]["take_minutes"], "revision": team["revision"], "manage": ctx.rights.manages(team),
-            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, now), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]]}
+            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, current), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]]}
 
 
 def _swap(ctx: Ctx, r: dict[str, Any]) -> dict[str, Any] | None:
@@ -831,7 +832,7 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     unless the caller manages the directory: whoever runs a team must not turn somebody's messages to another phone."""
     from ..services import notify_whatsapp as wa
     from ..services.tickets import staff_links
-    from ..services.tickets.access import Viewer
+    from ..services.tickets.access import Viewer, module_on
 
     ctx = Ctx(conn, principal, None, Board(conn).today + dt.timedelta(days=28))
     teams = _person(ctx, user_id)
@@ -846,7 +847,10 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     if body.phone is not None:
         if has and not authorize(conn, principal, "tickets.configure", INSTALLATION).allowed:
             raise conflict("shift_phone_exists")
-        staff_links.set_mobile_checked(conn, Viewer(conn, principal), user_id, {"phone": body.phone}, _rid(request), {"via": "shift"})
+        try:
+            staff_links.set_mobile_checked(conn, Viewer(conn, principal), user_id, {"phone": body.phone}, _rid(request), {"via": "shift"})
+        except ApiError as exc:  # the key of the numbers is made when the tickets module is first switched on; before that nothing is missing or broken
+            raise conflict("shift_whatsapp_off") if exc.code == "module_key_missing" and not module_on(conn) else exc
         if wa.raw_number(conn, user_id) is None:
             raise bad("phone")
     if user_id != ctx.me:
