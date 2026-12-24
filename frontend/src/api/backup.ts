@@ -42,7 +42,7 @@ interface RestoreResult {
   safety_archive?: { name: string; bytes: number; created_at: string } | null;
   /** CUSTOMERS-2790: what a merge did not add, because today says something else of a place, of an account's days, of a bill or of who is on a
    * customer's card; `residents` - the
-   * cards of residents who were erased since (RESTORE-ERASED-2790). */
+   * cards of residents who were erased since (RESTORE-ERASED-2790); `marks` - who does not receive bills any more, after a full restore too. */
   customers_left_out?: LeftOut;
 }
 

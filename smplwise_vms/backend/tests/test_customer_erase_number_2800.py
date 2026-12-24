@@ -17,6 +17,7 @@ from smplwise.services import energy_billing as eb
 
 DANA, ORI, HERS, HIS = "דנה לוי", "אורי כהן", "dana@example.com", "ori@example.com"
 OTHER, TAX, PLACE, NEXT = "050-000-0177", "000000018", "דירה 5", "דירה 9"
+STREET = "רחוב לדוגמה 12"
 
 
 def change(g, made: dict, **fields) -> None:  # noqa: F811
@@ -126,9 +127,9 @@ def test_her_number_that_was_typed_for_somebody_else_stays(g, how):  # noqa: F81
     assert rows(g, "SELECT * FROM customers") == was and asked(g, made) == []
 
 
-def nobody_knows(g) -> dict:  # noqa: F811
+def nobody_knows(g, made: dict | None = None) -> dict:  # noqa: F811
     """The log is kept for a time only. The number is known by the resident's card; whose the rest is nobody can say."""
-    made = of_dana(g)
+    made = made or of_dana(g)
     change(g, made, name=ORI)
     with g.db.connection() as conn:
         conn.execute("DELETE FROM audit_log")
@@ -222,7 +223,10 @@ def test_a_detail_that_was_written_over_does_not_come_back_and_the_new_one_does(
 
 @pytest.mark.parametrize("left", [True, False], ids=["something is left", "nothing is left"])
 def test_whoever_carries_the_erasure_out_is_told(g, left):  # noqa: F811
-    made = nobody_knows(g) if left else of_dana(g)
+    made = of_dana(g)
+    change(g, made, address=STREET)
+    if left:
+        nobody_knows(g, made)
     p = g.pair(PHONE_A, kind="browser")
     g.session(p)
     assert g.post(p, "/api/privacy", {"kind": "erase", "client_request_id": crid()}).status_code == 200
@@ -230,7 +234,7 @@ def test_whoever_carries_the_erasure_out_is_told(g, left):  # noqa: F811
     r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"], "confirm": "ERASE"})
     assert r.status_code == 200 and r.json()["request"]["state"] == "done", r.text
     assert r.json()["left_over"] == ([made["id"]] if left else [])
-    assert HERS not in r.text and TAX not in r.text and PLACE not in r.text
+    assert not [x for x in (HERS, TAX, STREET) if x in r.text]
 
 
 @pytest.mark.parametrize("phone", [PHONE_A, OTHER], ids=["her number", "another number"])

@@ -11,8 +11,11 @@ and who does not see the bills any more: the log stays through every restore. Th
 who stayed off (`contacts`) and who came in without the mark that he receives the bills (`marks`): `services/customer_restore.py`
 `_Merge.removed`, `_Merge.unmarked`.
 
-A backup from before the customers keeps the customers of today over its own residents. A card that says another person after it (the name or
-the number, however they are written) does not see the bills. The log counts them (`sees_bills` in `customers.restore.after`): `settle`.
+A full restore replaces the rows. The mark "receives the bills" is only of the person it was given to, and one place says so after it
+(`services/customer_restore.py` `end_marks`, called by `tenants/backup_lists.after_restore`): it ends where the card says another person than before
+(the name or the number, however they are written; a backup from before the customers keeps the customers of today over its own residents), and
+where the log says that the office took it since the backup was made. The same person keeps it. The answer and the sentence on the backup screen
+count who lost it (`marks`), and so does the log (`bill_marks_ended` in `tenants.restore.after`).
 
 ## 2. BILLS-PAGE-ACCESS-2800: the pages of the bills, also in the customer's card
 

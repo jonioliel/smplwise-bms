@@ -37,20 +37,6 @@ def marked_phones(conn: Any) -> list[str]:
                                        "WHERE k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key").fetchall()]
 
 
-def marked_numbers(conn: Any) -> dict[str, str]:
-    """{marked card: the number on it}, read before a restore that keeps the customers and replaces the cards (services/backup.restore)."""
-    return {r[0]: r[1] for r in conn.execute("SELECT DISTINCT c.id, c.phone FROM customer_contacts k JOIN tenant_cards c ON c.id = k.card_id WHERE k.sees_bills = 1").fetchall()}
-
-
-def end_marks_of_other_numbers(conn: Any, before: dict[str, str]) -> int:
-    """After it: a mark was given to the person of the number that stood on the card. Returns how many cards lost theirs."""
-    now = marked_numbers(conn)
-    changed = [card for card, phone in before.items() if card in now and now[card] != phone]
-    for card in changed:
-        end_marks(conn, card)
-    return len(changed)
-
-
 def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:
     """{card: the number on it, when it was written there, its order stamp and who wrote it, and what is said of it (when, who)}, read before a
     restore that replaces the cards."""

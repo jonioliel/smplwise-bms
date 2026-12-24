@@ -127,21 +127,21 @@ def test_a_resident_who_left_stays_off_too(home):
     assert rows(g, PEOPLE, g.home) == [(g.dana, 1)]
 
 
-@pytest.mark.parametrize("version", ["2.78"])
-def test_a_card_that_was_somebody_else_does_not_get_the_bills(home, version):
-    """The card was Ron's in the backup and is Gil's today, and Gil was let see the bills: Ron comes back without them."""
+@pytest.mark.parametrize("version", ["2.77", "2.78"])
+@pytest.mark.parametrize("by_now", [{"name": GIL, "phone": "050-000-0132"}, {"phone": "050-000-0132"}, {"name": GIL}], ids=["name and number", "number", "name"])
+def test_a_card_that_was_somebody_else_does_not_get_the_bills(home, by_now, version):
+    """The card was Ron's in the backup and is Gil's today, and Gil was let see the bills: Ron comes back without them, and the answer says so."""
     g = home  # noqa: F811
-    sees(g, g.home, g.ron, False)
     old = older_archive(g, version)
     e = g.card_now(RON)
-    r = g.c.patch(f"/api/v1/tenants/cards/{e['id']}", json={"revision": e["revision"], "name": GIL, "phone": "050-000-0132"})
+    r = g.c.patch(f"/api/v1/tenants/cards/{e['id']}", json={"revision": e["revision"], **by_now})
     assert r.status_code == 200, r.text
     sees(g, g.home, g.ron)
-    restore(g, old)
+    assert restore(g, old)["customers_left_out"].get("marks") == 1
     assert rows(g, "SELECT name FROM tenant_cards WHERE id = ?", g.ron) == [(RON,)]
-    assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 1, g.ron: 0}
-    [(said,)] = rows(g, "SELECT details_json FROM audit_log WHERE action = 'customers.restore.after'")
-    assert json.loads(said)["sees_bills"] == 1, "the office finds it in the log"
+    assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 1, g.ron: 0}, "Dana is who she was"
+    said = rows(g, "SELECT details_json FROM audit_log WHERE action = 'tenants.restore.after' ORDER BY id")[-1][0]
+    assert json.loads(said)["bill_marks_ended"] == 1, "the office finds it in the log"
 
 
 @pytest.mark.parametrize("name, phone", [("רון  לוי", "050-000-0131"), (RON, "+972-50-000-0131")], ids=["a space", "another way of writing"])
@@ -150,8 +150,38 @@ def test_a_card_that_is_written_another_way_still_sees_the_bills(home, name, pho
     old = older_archive(g, "2.78")
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_cards SET name = ?, phone = ? WHERE id = ?", (name, phone, g.ron))
-    restore(g, old)
+    assert "marks" not in restore(g, old)["customers_left_out"]
     assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 1, g.ron: 1}
+
+
+@pytest.mark.parametrize("since", ["does not see", "taken off", "does not see, and sees again"])
+def test_a_mark_that_the_office_took_since_the_backup_does_not_come_back_with_it(home, since):
+    """The backup knows the marks and brings its own; the log of here says what the office said after it, also the second time."""
+    g = home  # noqa: F811
+    path = archive(g)
+    off(g, g.home, g.ron) if since == "taken off" else sees(g, g.home, g.ron, False)
+    again = since.endswith("again")
+    if again:
+        sees(g, g.home, g.ron)
+    for _ in range(2):
+        assert restore(g, path)["customers_left_out"].get("marks", 0) == (0 if again else 1)
+        assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 1, g.ron: int(again)}
+    sees(g, g.home, g.ron)
+    assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 1, g.ron: 1}, "until the office marks him again"
+
+
+def test_a_merge_leaves_the_marks_of_today(home):
+    g = home  # noqa: F811
+    sees(g, g.home, g.ron, False)
+    path = archive(g)
+    sees(g, g.home, g.dana, False)
+    sees(g, g.home, g.ron)
+    assert "marks" not in restore(g, path, "merge")["customers_left_out"]
+    assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 0, g.ron: 1}, "both are here, as the office said today"
+    with g.db.connection() as conn:
+        conn.execute("DELETE FROM customers")
+    assert restore(g, path, "merge")["customers_left_out"].get("marks") == 1
+    assert dict(rows(g, PEOPLE, g.home)) == {g.dana: 0, g.ron: 0}, "they come in with the customer as the backup says, and she without the mark"
 
 
 # ================================================================ whose details go
