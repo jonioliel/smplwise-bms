@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_removed, bill_unbilled
+from ..services import bill_neighbours, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
@@ -539,15 +539,18 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
     return Response(status_code=204)
 
 
+def _correction(conn: sqlite3.Connection, provider: Any) -> bill_neighbours.Compute:
+    """What the correction of an issued bill comes to. Writes nothing."""
+    def compute(row: sqlite3.Row, off: list[bill_removed.Removal] | None) -> wb.Computed:
+        return wb.compute(conn, provider, bl.owned(wb.get_account_any(conn, row["account_id"]), row), _period(row), replaces=row, removals=off)
+    return compute
+
+
 @router.get(f"{API}/bills/{{bid}}/before-issue", **wire(EW.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """As the one of the electricity (routers/energy_billing.bill_before_issue)."""
     provider = _provider(conn, request)
-
-    def correction(row: sqlite3.Row, off: list[bill_removed.Removal]) -> wb.Computed:
-        return wb.compute(conn, provider, bl.owned(wb.get_account_any(conn, row["account_id"]), row), _period(row), replaces=row, removals=off)
-
-    return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), provider, correction, rights.itself(conn, principal, BILLS),
+    return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), provider, _correction(conn, provider), rights.itself(conn, principal, BILLS),
                                 named=_named(conn, principal)).api()
 
 
@@ -602,7 +605,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = wb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     named = _named(rconn, principal)
-    hours = bill_unbilled.read(wb.KIND, rconn, provider, bill, comp.snapshot, named=named)
+    hours = bill_unbilled.read(wb.KIND, rconn, provider, bill, comp.snapshot, named=named, compute=_correction(rconn, provider))
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)

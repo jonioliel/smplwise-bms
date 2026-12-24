@@ -42,7 +42,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
     await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({
       json: {
         billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false,
-        unbilled_hours: [{ meter: { id: 'w2', name: 'משרדים צפון' }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' } }],
+        unbilled_hours: [{ meter: { id: 'w2', name: 'משרדים צפון' }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change: '0.120', subtracted: false }],
       },
     }));
     await page.goto(waterUrl('/infra/water/bills/b4'));
@@ -52,4 +52,24 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
     await whole(page);
     await expect(dialog(page).locator('[data-confirm]')).toBeEnabled();
   });
+
+  for (const [change, says] of [['-0.120', 'תיקון של חשבון W-2026-0031 יוריד ממנו 0.120 מ״ק.'], ['0.000', 'תיקון של חשבון W-2026-0031 לא ישנה אותו.']] as const) {
+    test(`UNBILLED-CHANGE-2820: a formula that takes the meter off, ${change}, ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await installWaterMock(page);
+      const hours = (id: string, name: string) => ({ meter: { id, name }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change, subtracted: id === 'w2' });
+      await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({
+        json: {
+          billed: [], readings: [], small: [], removed: [], also: [], unchecked_until: null, revision: null, reason_required: false,
+          unbilled_hours: Number(change) ? [hours('w2', 'משרדים צפון')] : [hours('w1', 'מונה ראשי'), hours('w2', 'משרדים צפון')],
+        },
+      }));
+      await page.goto(waterUrl('/infra/water/bills/b4'));
+      await page.locator('[data-act="issue"]').click();
+      await expect(dialog(page).locator('[data-unbilled-change]')).toHaveText([says]);
+      await expect(dialog(page).locator('[data-unbilled-hours]')).not.toContainText('אפשר להוסיף');
+      await whole(page);
+      if (process.env.UC_PICTURES) await page.screenshot({ path: `${process.env.UC_PICTURES}/${width}-${Number(change) ? 'less' : 'none'}.png` });
+    });
+  }
 }
