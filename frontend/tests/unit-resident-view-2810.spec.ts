@@ -18,8 +18,8 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ why: ['no_app'], bills: some(1) })).toBe('calm: עוד לא התחבר, חשבון אחד מחכה לו');
   expect(said({ why: ['no_app', 'no_bills'] })).toBe('calm: עוד לא התחבר לאפליקציה');
   expect(said({ why: ['no_app', 'new_number'], waiting: some(2) })).toBe('warn: לא רואה: 2 חשבונות מחכים לאישור');
-  expect(said({ app: true, why: ['new_number'], bills: some(1), waiting: some(1) })).toBe('warn: רואה חשבון אחד, ועוד אחד מחכה לאישור');
-  expect(said({ app: true, why: ['new_number'], bills: some(3), waiting: some(2) })).toBe('warn: רואה 3 חשבונות, ועוד 2 מחכים לאישור');
+  expect(said({ app: true, why: ['new_number'], bills: some(1), waiting: some(1) })).toBe('warn: רואה חשבון אחד, ואחד מחכה לאישור');
+  expect(said({ app: true, why: ['new_number'], bills: some(3), waiting: some(2) })).toBe('warn: רואה 3 חשבונות, ו־2 מחכים לאישור');
   expect(said({ app: true, why: ['no_unit'] })).toMatch(/^warn: לא רואה: לא ידוע של איזו יחידה/);
   expect(said({ app: true, why: ['no_days'] })).toMatch(/^warn: לא רואה: לא רשום ממתי/);
   expect(said({ app: true, why: ['other_days'] })).toBe('calm: אין עדיין חשבון מהתקופה שלו');

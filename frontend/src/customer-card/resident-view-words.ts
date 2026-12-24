@@ -26,7 +26,7 @@ export function seesLine(p: ResidentViewPerson, until = ''): { text: string; ton
   if (has('new_number') && !n) return { text: waiting === 1 ? tr('לא רואה: חשבון אחד מחכה לאישור') : tr('לא רואה: {n} חשבונות מחכים לאישור', { n: waiting }), tone: 'warn' };
   if (has('no_number')) return { text: tr('לא רואה: אין מספר טלפון'), tone: 'warn' };
   if (has('no_app')) return { text: n ? (n === 1 ? tr('עוד לא התחבר, חשבון אחד מחכה לו') : tr('עוד לא התחבר, {n} חשבונות מחכים לו', { n })) : tr('עוד לא התחבר לאפליקציה'), tone: 'calm' };
-  if (has('new_number')) return { text: waiting === 1 ? tr('רואה {seen}, ועוד אחד מחכה לאישור', { seen: bills(n) }) : tr('רואה {seen}, ועוד {n} מחכים לאישור', { seen: bills(n), n: waiting }), tone: 'warn' };
+  if (has('new_number')) return { text: waiting === 1 ? tr('רואה {seen}, ואחד מחכה לאישור', { seen: bills(n) }) : tr('רואה {seen}, ו־{n} מחכים לאישור', { seen: bills(n), n: waiting }), tone: 'warn' };
   if (has('other_days')) return { text: tr('אין עדיין חשבון מהתקופה שלו'), tone: 'calm' };
   if (!n) return { text: tr('אין עדיין חשבונות'), tone: 'calm' };
   const last = p.until ?? until;

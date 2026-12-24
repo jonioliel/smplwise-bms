@@ -62,7 +62,7 @@ export const customerCss = css`
   .person > sw-avatar { grid-row: span 2; }
   .person .ttl b { display: inline; }
   .person .to { color: inherit; text-decoration: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--sw-r-xs); }
-  .person .ttl small { flex: 0 1 auto; min-inline-size: 2em; }
+  .person .ttl small { flex: none; max-inline-size: 40%; }
   .fit .well.person .ttl small { white-space: nowrap; }
   .person .see { grid-column: 2 / -1; justify-self: start; font-weight: var(--sw-fw-medium); }
   .person .see > span { white-space: normal; overflow-wrap: anywhere; }

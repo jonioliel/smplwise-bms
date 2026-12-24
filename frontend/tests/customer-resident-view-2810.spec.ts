@@ -52,10 +52,13 @@ const whole = (page: Page) => page.evaluate(() => {
   for (const host of all(document).filter((e) => e.localName === 'customer-resident-view' || e.localName === 'customer-card-view')) {
     const body = host.assignedSlot?.closest('.body');
     if (body && body.scrollHeight > body.clientHeight + 1) bad.push(`the panel scrolls by ${body.scrollHeight - body.clientHeight}`);
-    for (const e of host.shadowRoot!.querySelectorAll<HTMLElement>('.well, .note-box, h3, .since, .see, section')) {
+    for (const e of host.shadowRoot!.querySelectorAll<HTMLElement>('.well, .note-box, h3, h3 > *, .since, .see, section > *')) {
       const box = e.getBoundingClientRect();
       if (!box.width) continue;
-      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(`${e.className || e.localName} is wider than its place`);
+      // the title of a part holds a list whose press area is larger than what is drawn: there the drawn boxes are compared
+      if (e.matches('.well, .note-box, .since, .see') && e.scrollWidth > e.clientWidth + 1) bad.push(`${e.className} is wider than its place`);
+      const place = e.parentElement?.getBoundingClientRect();
+      if (e.matches('h3 > *, section > *') && place && (box.left < place.left - 1 || box.right > place.right + 1)) bad.push(`${e.className || e.localName} is out of its place`);
       const list = e.closest('.fit')?.getBoundingClientRect();
       if (list && box.bottom > list.bottom + 1) bad.push(`${e.className} is cut below`);
       if (box.right > innerWidth + 1 || box.left < -1) bad.push(`${e.className} is off the screen`);
@@ -77,14 +80,13 @@ test('one request for the whole card, however many people it has, and none for e
 
 test('each row says what he sees, his name still leads to his own card, and the line opens the panel', async ({ page }) => {
   await open(page);
-  const said = { 'c2-p1': 'רואה 3 חשבונות', 'c2-p2': 'רואה 2 חשבונות, ועוד אחד מחכה לאישור', 'c2-p4': 'עוד לא התחבר, 3 חשבונות מחכים לו', 'c2-p3': 'לא מסומן כמקבל חשבונות', 'c2-p5': 'עזב, ולא רואה חשבונות' };
+  const said = { 'c2-p1': 'רואה 3 חשבונות', 'c2-p2': 'רואה 2 חשבונות, ואחד מחכה לאישור', 'c2-p4': 'עוד לא התחבר, 3 חשבונות מחכים לו', 'c2-p3': 'לא מסומן כמקבל חשבונות', 'c2-p5': 'עזב, ולא רואה חשבונות' };
   for (const [id, text] of Object.entries(said)) {
     const row = await rowOf(page, id);
     await expect(row.locator('[data-sees]')).toHaveText(text);
     await expect(row.locator('[data-sees]')).toHaveAttribute('aria-label', `${FAMILY.find((p) => p.id === id)!.name}: ${text}`);
   }
   expect(await whole(page)).toEqual([]);
-  if (phone()) await page.locator(`${PEOPLE} sw-pager button`).first().click({ trial: true }).catch(() => undefined);
 });
 
 test('the panel draws the answer of the app: the bills, the consumption, and each bill leads to its own page', async ({ page }) => {
@@ -176,6 +178,7 @@ test('a screen reader hears whose view it is, the reasons as a list and every bi
   expect(tree).toContain('list "למה לא הכול מוצג לו"');
   expect(tree).toMatch(/region "החשבונות שלו באפליקציה"/);
   expect(tree).toMatch(/link "חשמל · נובמבר 2026[^"]*287\.30 ₪[^"]*לתשלום"/);
+  await expect(page.locator(`${PANEL} [data-why="new_number"]`).getByRole('button')).toHaveAccessibleName('זה אותו דייר');
 });
 
 test('whoever sees no bills asks nothing, and his card is as it was', async ({ page }) => {
@@ -241,9 +244,9 @@ for (const lang of ['he', 'en'] as const) {
     for (const id of ['w1', 'w2', 'w3']) {
       const panel = await watch(page, id);
       if (id === 'w1') await expect(panel.locator('[data-bill]').first()).toContainText('1,284,310.55');
+      await picture(page, `worst-${id}-${lang}`);
       expect(await whole(page), id).toEqual([]);
       if (lang === 'en') expect((await panel.locator('.note-box, h3, .since').allTextContents()).join(' ').replace(LONG, '')).not.toMatch(/[א-ת]{2}/);
-      await picture(page, `worst-${id}-${lang}`);
       await page.keyboard.press('Escape');
       await expect(page.locator(PANEL)).toHaveCount(0);
     }

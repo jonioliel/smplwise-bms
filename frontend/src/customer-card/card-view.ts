@@ -181,7 +181,7 @@ export class CustomerCardView extends CustomerScreen {
     }
     const { text, tone } = seesLine(seen, p.billsUntil);
     return html`<div class="well person ${p.left ? 'past' : ''}" role="listitem" data-person=${p.id}><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-      <div class="tx ttl">${p.href ? html`<a class="to" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b title=${p.name}>${p.name}</b>`}${role ? html`<small>${role}</small>` : nothing}</div>${reach}
+      <div class="tx ttl">${p.href ? html`<a class="to" dir="auto" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b dir="auto" title=${p.name}>${p.name}</b>`}${role ? html`<small>${role}</small>` : nothing}</div>${reach}
       <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${tone === 'ok' || seen.bills.count ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span><sw-icon class="go" name="chevron" size="13"></sw-icon></button></div>`;
   }
 
