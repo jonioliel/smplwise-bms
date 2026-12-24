@@ -685,7 +685,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
   const needs = here ? ('other' as const) : ('this' as const); // the correction is the later one
   const wrong = here ? other : b;
   const amounts = (taken: boolean) => (taken ? '0.00' : '400.00');
-  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
+  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total ?? null, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
     jumps: [{ meter, day: jump.day, here: amounts(here), there: amounts(counted.has(other.id)) }] };
   if (ctl === 'midnightHidden') return { ...told, also: [{ ...one, bill: null, correction_id: null, change: null, total: null, new_total: null, jumps: one.jumps.map((j) => ({ ...j, there: null })) }] };
   if (ctl === 'midnightWorst') return { ...told, also: [{ ...one, change: '-12345678.90', total: '1234567.89', new_total: '12345678.90', jumps: [{ ...one.jumps[0], here: '1234567.89', there: '12345678.90' }] }, one, one] };
