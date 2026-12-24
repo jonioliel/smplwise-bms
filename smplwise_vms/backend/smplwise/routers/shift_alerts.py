@@ -17,7 +17,7 @@ from ..services.shifts import alerts as al
 from ..services.shifts.rights import not_found
 from ..wire import shift_alert as W
 from ..wire import wire
-from .shift_roster import Ctx, Kind, PlaceIn, UserId, _In, _place, bad
+from .shift_roster import Ctx, Kind, PlaceIn, UserId, _checked_place, _In, bad
 
 router = APIRouter()
 CHANGED = "ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב."
@@ -59,7 +59,7 @@ class ImpactIn(_In):
 def impact(body: ImpactIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ALERT-2820: before a team is saved: who will stop being woken, by name. Nothing is written."""
     ctx = Ctx(conn, principal)
-    _place(ctx, body.place)  # the right to have a team there; a refusal is audited
+    _checked_place(ctx, body.place)  # the right to have a team there; a refusal is audited
     if body.team_id is not None:
         ctx.rights.administered(body.team_id)
     return al.impact(conn, ctx.board, ctx.me, list(dict.fromkeys(body.kinds)), list(dict.fromkeys(body.people)))
