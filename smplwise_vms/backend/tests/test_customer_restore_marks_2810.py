@@ -8,6 +8,8 @@ from test_customer_restore_2790 import restore, rows
 from test_customer_restore_access_review_2800 import GIL, PEOPLE, RON, archive, home, off, person, sees  # noqa: F401 - the family of A-5
 from test_customers_2780 import ask, g  # noqa: F401 - the customers' world
 
+from smplwise.services import customer_restore
+
 NUMBER = "050-000-0131"  # Ron's, on his card in `home`
 
 
@@ -25,6 +27,13 @@ def forget_the_log(g) -> None:  # noqa: F811
     """What was said of the people of a customer is older than the days the log is kept for."""
     with g.db.connection() as conn:
         conn.execute("DELETE FROM audit_log WHERE action LIKE 'customers.%'")
+
+
+def test_a_card_that_was_not_here_before_the_restore_is_read_as_the_database_gives_it(home):  # noqa: F811
+    g = home  # noqa: F811
+    with g.db.connection() as conn:
+        assert customer_restore.end_marks(conn, customer_restore.Today({}, set(), {})) == 0
+    assert who_sees(g) == {g.dana: 1, g.ron: 1}
 
 
 @pytest.mark.parametrize("marked_again", [True, False], ids=["marked again", "not marked again"])
