@@ -145,12 +145,36 @@ class ShiftNowEvents(ExactModel):
     items: list[ShiftEvent]
 
 
+class ShiftPlanned(ExactModel):
+    """A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits (the module has a date and no hour)."""
+    id: str
+    kind: Literal["round", "preventive"]
+    title: str
+    place_name: str | None
+    due_day: str | None
+    points: int
+    state: Literal["planned", "started", "done"]
+    by_name: str | None
+    at: str | None
+    can_do: bool
+    link: str
+
+
+class ShiftNowPlanned(ExactModel):
+    """`available` false: the maintenance module is off, or the reader has no right to it: no card."""
+    available: bool
+    can_add: bool
+    items: list[ShiftPlanned]
+    more: int
+
+
 class ShiftNow(ExactModel):
     zone: str
     at: str
     teams: list[ShiftNowTeam]
     mine: ShiftMine | None
     events: ShiftNowEvents
+    planned: ShiftNowPlanned
 
 
 class ShiftPart(ExactModel):

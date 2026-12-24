@@ -24,7 +24,7 @@ from ..services.shifts import alerts as al
 from ..services.shifts import changes as ch
 from ..services.shifts import events as ev
 from ..services.shifts import people as pp
-from ..services.shifts import rotation
+from ..services.shifts import planned, rotation
 from ..services.shifts import settings as ss
 from ..services.shifts import tell as tl
 from ..services.shifts.board import PART_KEYS, Board, Slot, day_of, part_name
@@ -203,19 +203,22 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     """SHIFT-ROSTER-2820: who is on now in every team the person reads, who comes next, the own shift, the open events."""
     ctx = Ctx(conn, principal)
     b, teams, mine, out = ctx.board, ctx.rights.readable(), None, []
+    own, running = None, []
     for t in teams:
         slot, nxt = b.around(t["id"])
+        running += [slot] if slot else []
         out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me)})
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
-            h = b.slot_head(slot)
+            h, own = b.slot_head(slot), slot
             mine = {"team_id": t["id"], "role": role, **{k: h[k] for k in ("part_name", "start", "end", "from", "to")}, "remaining_min": int((slot.b - b.now).total_seconds() // 60),
                     "next_people": [b.person(u, ctx.me)["name"] for u in nxt.people if u in b.active] if nxt else []}  # type: ignore[index]
     seen = ev.Viewer(conn, b, ctx.rights)
     ids = [t["id"] for t in teams]
     count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
     return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine,
-            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]}}
+            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]},
+            "planned": planned.view(conn, principal, b, planned.window(b, own, running))}
 
 
 def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str] | None) -> list[dict[str, Any]]:

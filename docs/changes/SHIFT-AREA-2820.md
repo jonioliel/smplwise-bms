@@ -172,7 +172,12 @@ real hours before and after this slot to the person's nearest other slot in any 
    "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true}}],
  "mine": {"team_id": "t-security", "role": "shift", "part_name": "בוקר", "start": "07:00", "end": "15:00", "from": "2026-12-29T05:00:00Z",
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
- "events": {"open": 3, "can_record": true, "items": []}}
+ "events": {"open": 3, "can_record": true, "items": []},
+ "planned": {"available": true, "can_add": false, "more": 0, "items": [
+   {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "points": 4, "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false,
+    "link": "#/tickets/maintenance?task=m1"},
+   {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "points": 6, "state": "planned", "by_name": null, "at": null, "can_do": true,
+    "link": "#/tickets/maintenance?task=m2"}]}}
 ```
 
 `mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. `events.items` is the first page of
@@ -521,3 +526,8 @@ Corrections since the first commit:
   - `marked` in the impact answer: the marked alerts of the asked kinds that can reach a shift by `severities`; the count is its length. The mark is for the alert, not for a place, so the place does not change the list.
     `stop` names a person only for the kinds in which something really stops; a person whose alerts are all marked is not in it.
   - The switch for the whole site, `alerts.others`, is gone, also from the impact answer.
+- 2026-12-24, "planned for the shift" (in the approved mockup): the field `planned` of `GET /shift/now`. Its source is the maintenance module: rounds and preventive tasks that are due from the day the shift
+  began until today, a round that began and is not finished, and what was finished since the shift began. The shift is the reader's own; for a person who is not on, the earliest that runs, one day back at
+  most. Only tasks the reader sees by `maintenance.view`; `available` false (the module is off, or no right) = no card. `can_add` = `maintenance.manage`; the button "task" and the row's action open
+  the maintenance page (`link`), which has its own rights. A task that is overdue from before the shift is not listed.
+  Two things of the mockup have no source today and are not sent: the hour a task is planned for (the module keeps a date only), and "whoever is on shift" as the person responsible.
