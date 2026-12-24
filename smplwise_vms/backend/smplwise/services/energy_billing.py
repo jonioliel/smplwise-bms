@@ -128,6 +128,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
+    "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -167,6 +168,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     if not isinstance(out["business"][how_to_pay.NOTE], str):  # an archive that was changed by hand
         out["business"][how_to_pay.NOTE] = ""
     out["pay_on_paper"] = out["pay_on_paper"] is not False
+    out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
 
 
@@ -177,6 +179,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     was, asks = how_to_pay.words(cur), cur["pay_confirm"] != "log"  # the setting that is there, whatever this request makes of it
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
+    patch = {k: v for k, v in patch.items() if v != {}}  # BILL-PAID-DIFFERENCE-2820: a section with nothing in it changes nothing
+    if not patch:
+        return cur, []
     changed: list[str] = []
     if "default_price_mode" in patch:
         if patch["default_price_mode"] not in ("ex_vat", "inc_vat"):
@@ -216,6 +221,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "pay_on_paper" in patch:
         cur["pay_on_paper"] = patch["pay_on_paper"]
         changed.append("pay_on_paper")
+    if "paid_correction_to_pay" in patch:
+        cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
+        changed.append("paid_correction_to_pay")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
@@ -1331,7 +1339,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         history = compute_history(conn, provider, his, period, comp, totals["kwh"], account_span.told(conn, KIND.name, his, customer["id"]))
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
-    before = bl.paid_before(KIND, conn, replaces, totals["total"])
+    before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1356,7 +1364,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not settings["paid_correction_to_pay"]), **before,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1682,6 +1690,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if bl.left_after_payment(KIND, conn, [row]):
+            out["after_payment"] = True
     return out
 
 

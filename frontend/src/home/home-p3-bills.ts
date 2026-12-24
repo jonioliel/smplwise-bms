@@ -7,7 +7,7 @@
 import { html, nothing } from 'lit';
 import { apiUrl } from '../api/client';
 import type { P3 } from './home-p3';
-import { BILL_STATE, billForecast, billsWithTotal, ils, money, periodName, vsLast } from './home-p3-logic';
+import { billForecast, billsWithTotal, billWords, ils, money, periodName, vsLast } from './home-p3-logic';
 import { tr } from '../i18n/msg/home';
 
 const shekels = (n: number) => html`<span class="num">${ils(n)}</span><span class="cur"> ₪</span>`;
@@ -67,9 +67,8 @@ export function sBills(p: P3) {
         ${file && latest ? show(latest.id, periodName(prev[0].from, prev[0].to), tr('הצג חשבון אחרון')) : nothing}</section>
       <section class="tile pane" aria-label="${tr('חשבונות קודמים')}"><div class="bar"><h2>${tr('חשבונות קודמים')}</h2>${h.pager('p3bill', pg.pages)}</div>
         ${pg.items.map((x) => {
-          const st = BILL_STATE[x.bill?.state ?? ''] ?? ['', 'neutral'];
-          const due = x.bill?.due_date && st[1] === 'warn' ? tr(' עד {v1}.{v2}', { v1: x.bill.due_date.slice(8, 10), v2: +x.bill.due_date.slice(5, 7) }) : '';
-          return html`<div class="vrow blr"><span class="at"><b class="clamp1">${periodName(x.from, x.to)}</b>${st[0] ? p.pill(st[1], st[0] + due) : nothing}</span><b class="mid">${shekels(money(x.bill?.total) ?? 0)}</b>${file && x.bill ? show(x.bill.id, periodName(x.from, x.to), tr('הצג חשבון {v1}', { v1: periodName(x.from, x.to) }), true) : nothing}</div>`;
+          const [text, tone] = x.bill ? billWords(x.bill) : ['', 'neutral'];
+          return html`<div class="vrow blr"><span class="at"><b class="clamp1">${periodName(x.from, x.to)}</b>${text ? p.pill(tone, text) : nothing}</span><b class="mid">${shekels(money(x.bill?.total) ?? 0)}</b>${file && x.bill ? show(x.bill.id, periodName(x.from, x.to), tr('הצג חשבון {v1}', { v1: periodName(x.from, x.to) }), true) : nothing}</div>`;
         })}${prev.length ? nothing : html`<p class="muted">${tr('עוד אין חשבונות קודמים.')}</p>`}</section>
     </div>`;
 }

@@ -26,6 +26,7 @@ from smplwise.services.bill_pdf_html import build_html  # noqa: E402
 from smplwise.services.bill_pdf_model import BillSnapshot  # noqa: E402
 
 PAY = {"payee": "ניהול מבנים לדוגמה", "account": "000123456"}
+SETTINGS = "/energy/billing-settings"
 LATER = "2030-01-01T00:00:00Z"
 TABLES = {"/energy": "energy_bills", WATER: "water_bills"}
 BOTH = pytest.mark.parametrize("base", ["/energy", WATER], ids=["electricity", "water"])
@@ -57,6 +58,14 @@ def sealed(w, base: str, bill: dict) -> dict | None:
 def told(w, base: str, bill: dict) -> dict | None:
     """As the resident's page is told of it."""
     return w.get(DANA, f"/{'electricity' if base == '/energy' else 'water'}/{bill['id']}")["bill"]["corrected"]
+
+
+def issued_after_a_look(w, base: str, draft: dict) -> dict:
+    """What the draft says of the payment moved since it was shown, so the first press shows the draft that is there now and issues nothing
+    (BILL-PAID-DIFFERENCE-2820); the second one issues it."""
+    said = w.api("POST", f"{base}/bills/{draft['id']}/issue", {"row_version": draft["row_version"], "client_request_id": crid()}, 409)
+    assert said["code"] == "draft_stale"
+    return w.issue(w.api("GET", f"{base}/bills/{draft['id']}"), base)
 
 
 def rows(w) -> list:
@@ -109,7 +118,7 @@ def test_a_bill_that_was_marked_while_its_correction_was_a_draft(w, base):
     draft = w.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
     assert "paid_before" not in draft["snapshot"]
     w.paid(bill, base)
-    new = w.issue(draft, base)
+    new = issued_after_a_look(w, base, draft)
     assert sealed(w, base, new) == {"number": bill["number"], "total": bill["total"], "on": "2026-12-09", "difference": "0.00"}
 
 
@@ -160,6 +169,84 @@ def test_how_to_pay_is_still_left_out_and_the_resident_gets_it_in_his_file(w):
     assert w.drawn[-1]["paid_before"] == sealed(w, "/energy", new)
 
 
+# ---------------------------------------------------------------- the setting: such a bill as an ordinary bill to pay (the owner, 24.12)
+
+def as_usual(w, on: bool) -> dict:
+    return w.api("PUT", SETTINGS, {"paid_correction_to_pay": on})
+
+
+def seen(w, base: str, bill: dict) -> dict:
+    return w.get(DANA, f"/{'electricity' if base == '/energy' else 'water'}/{bill['id']}")
+
+
+def test_the_setting_is_off_until_somebody_turns_it_on(w):
+    assert w.api("GET", SETTINGS)["paid_correction_to_pay"] is False
+    assert as_usual(w, True)["paid_correction_to_pay"] is True and w.api("GET", SETTINGS)["paid_correction_to_pay"] is True
+    assert as_usual(w, False)["paid_correction_to_pay"] is False
+    for wrong in ("yes", 1, None):
+        answer = w.api("PUT", SETTINGS, {"paid_correction_to_pay": wrong}, 422 if wrong is not None else 200)
+        assert wrong is not None or answer["paid_correction_to_pay"] is False
+
+
+@BOTH
+def test_by_the_setting_the_correction_is_a_bill_to_pay_and_keeps_the_difference(w, base):
+    w.put_pay(PAY)
+    bill = make(w, base)
+    total = was(w, base, bill, "283.20")
+    w.paid(bill, base)
+    as_usual(w, True)
+    new = w.correct(bill, base)
+    line = {"number": bill["number"], "total": total, "on": "2026-12-09", "difference": "-283.20"}
+    assert sealed(w, base, new) == {**line, "to_pay": True}
+    snapshot = w.api("GET", f"{base}/bills/{new['id']}")["snapshot"]
+    assert snapshot["how_to_pay"]["account"] == PAY["account"], "it asks for money, so it says how to pay it"
+    w.sign_in(DANA, PHONE_A)
+    page = seen(w, base, new)
+    assert page["bill"]["state"] == "to_pay" and page["bill"]["due_on"] == new["due_date"] and page["bill"]["due_on"]
+    assert page["bill"]["can_report"] is True and page["how_to_pay"]["account"] == PAY["account"]
+    assert page["bill"]["corrected"] == {"number": bill["number"], "paid_total": total, "paid_on": "2026-12-09", "difference": "-283.20"}
+    kind = "electricity" if base == "/energy" else "water"
+    assert w.report(DANA, new["id"], kind).status_code < 300, "and what he says of it is taken"
+    w.paid(new, base)
+    assert seen(w, base, new)["bill"]["state"] == "paid" and told(w, base, new) is None
+
+
+@BOTH
+def test_a_bill_that_was_issued_stays_as_it_was_whatever_the_setting_becomes(w, base):
+    first = make(w, base)
+    w.paid(first, base)
+    second = w.correct(first, base)
+    seal = f"SELECT snapshot_json, snapshot_sha256 FROM {TABLES[base]} WHERE id = ?"
+    w.sign_in(DANA, PHONE_A)
+    row, page = w.g.rows(seal, second["id"]), seen(w, base, second)
+    as_usual(w, True)
+    assert w.g.rows(seal, second["id"]) == row and seen(w, base, second) == page
+    assert page["bill"]["state"] == "corrected_after_payment" and page["bill"]["due_on"] is None
+    third = w.correct(second, base)
+    row, page = w.g.rows(seal, third["id"]), seen(w, base, third)
+    assert page["bill"]["state"] == "to_pay"
+    as_usual(w, False)
+    assert w.g.rows(seal, third["id"]) == row and seen(w, base, third) == page
+
+
+@BOTH
+def test_a_draft_takes_the_setting_of_the_day_it_is_issued(w, base):
+    bill = make(w, base)
+    w.paid(bill, base)
+    draft = w.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
+    assert "to_pay" not in draft["snapshot"]["paid_before"]
+    as_usual(w, True)
+    assert sealed(w, base, issued_after_a_look(w, base, draft))["to_pay"] is True
+
+
+@BOTH
+def test_the_setting_changes_no_other_bill(w, base):
+    as_usual(w, True)
+    bill = make(w, base)
+    assert "paid_before" not in bill["snapshot"]
+    assert "paid_before" not in w.correct(bill, base)["snapshot"], "nobody marked the first one"
+
+
 # ---------------------------------------------------------------- how it is drawn
 
 REFUND = {"number": "2026-11-0007", "total": "743.40", "on": "2026-12-09", "difference": "-283.20"}
@@ -194,6 +281,22 @@ def test_the_paper_says_it_right_after_the_sum(doc, before, says, not_said):
 
 
 @KINDS
+@pytest.mark.parametrize("before", [REFUND, ADD, NONE], ids=["to refund", "to add", "no difference"])
+def test_by_the_setting_the_paper_asks_for_the_sum_by_a_day_and_keeps_the_difference(doc, before):
+    text, usual = words(html(paper(doc(), {**before, "to_pay": True}))), words(html(doc()))
+    assert "סה״כ החשבון" not in text and text.count("סה״כ לתשלום") == usual.count("סה״כ לתשלום") and "לתשלום עד" in text
+    line = words(html(paper(doc(), before)))
+    line = line[line.index("החשבון הקודם סומן"):line.index("מונה")]
+    assert line in text, "the line of the marked bill is the same one"
+
+
+@pytest.mark.parametrize("value", [False, None, 1, "true", "כן"])
+def test_only_a_sealed_yes_asks_for_the_sum(value):
+    text = words(html(paper(S.base(), {**REFUND, "to_pay": value})))
+    assert "סה״כ החשבון" in text and "לתשלום עד" not in text
+
+
+@KINDS
 def test_a_bill_without_it_is_drawn_to_the_letter_as_before(doc):
     page = html(doc())
     assert "סומן כשולם" not in page and "סה״כ לתשלום" in page and "paidb" not in page
@@ -220,6 +323,25 @@ def test_the_plain_layout_says_it_too(doc):
     for value in ("סומן כשולם", "743.40", "להחזר", "283.20", "2026-11-0007"):
         assert value in text, value
     assert "לתשלום עד" not in text and "סה״כ לתשלום" not in text
+
+
+@pytest.mark.skipif(not HAVE_POPPLER, reason="poppler-utils not installed")
+@KINDS
+def test_the_plain_layout_follows_the_setting_too(doc):
+    pytest.importorskip("fpdf")
+    text = flat(render_bill_pdf(paper(doc(), {**REFUND, "to_pay": True}), engine="fpdf2"))
+    for value in ("לתשלום עד", "סה״כ לתשלום", "סומן כשולם", "743.40", "להחזר", "283.20"):
+        assert value in text, value
+    assert "סה״כ החשבון" not in text
+
+
+@needs_render
+@KINDS
+def test_with_how_to_pay_and_the_difference_it_still_takes_one_page(doc):
+    full = {**paper(doc(), {**REFUND, "to_pay": True}), "how_to_pay": PAY}
+    pdf = render_bill_pdf(full, engine="weasyprint")
+    text = flat(pdf)
+    assert pdf_info(pdf)["Pages"].strip() == "1" and "לתשלום עד" in text and "להחזר" in text and "000123456" in text
 
 
 def test_the_sealed_section_is_only_what_is_said(w):

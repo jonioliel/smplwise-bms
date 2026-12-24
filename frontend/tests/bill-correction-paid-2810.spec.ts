@@ -113,3 +113,74 @@ for (const lang of ['he', 'en'] as const) for (const [way, difference] of [['ref
     }
   });
 }
+
+// The setting of the office: such a bill as an ordinary bill to pay. The difference stays, on every one of them.
+const choice = '[data-paid-correction]';
+const go = async (page: Page, route: string, name: string) => {
+  await page.evaluate((r) => { location.hash = r; }, route);
+  await screen(page, name);
+};
+const choose = async (page: Page, value: 'total' | 'to_pay') => {
+  await page.locator(`${choice} [data-paid-correction-as="${value}"]`).click();
+  await page.locator('[data-save]').click();
+  await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
+};
+
+test('the setting: off by default, says its risk, and rules what is issued from then on', async ({ page }, info) => {
+  const errs = watchErrors(page);
+  await open(page, '/system/infra/business');
+  await screen(page, 'settings-business');
+  const all = page.locator(choice);
+  await expect(all.locator('[data-paid-correction-as="total"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toContainText('הלקוח עלול לשלם פעמיים');
+  await expect(all).toContainText('בחשבון שכבר הופק לא משתנה דבר');
+  await noOverflow(page);
+  await all.scrollIntoViewIfNeeded();
+  await picture(page, 'setting', info.project.name);
+
+  // one that was issued before the change
+  await go(page, `${EL}/bills/b103`, 'bill');
+  await confirmed(page, 'correct');
+  await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+  await confirmed(page, 'issue');
+  await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+  const before = await page.evaluate(() => location.hash);
+
+  await go(page, '/system/infra/business', 'settings-business');
+  await choose(page, 'to_pay');
+  await go(page, `${EL}/bills/b106`, 'bill');
+  await confirmed(page, 'correct');
+  await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+  await expect(page.locator('[data-dialog="issue"]')).toContainText('סה״כ לתשלום');
+  await expect(page.locator('[data-dialog="issue"] [data-paid-difference]')).toHaveCount(1);
+  await confirmed(page, 'issue');
+  await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+  const paper = page.locator('[data-elec-paper]');
+  for (const has of ['סה״כ לתשלום', 'לתשלום עד', 'החשבון הקודם סומן כשולם:']) await expect(paper).toContainText(has);
+  await expect(paper).not.toContainText('סה״כ החשבון');
+  await expect(paper.locator(`${box} .res`)).toContainText(/להחזר|להשלמה/);
+  await expect(page.locator('[data-bill-details]')).toContainText('לתשלום עד');
+  await expect(page.locator('[data-bill-details] [data-paid-difference]')).toHaveCount(1);
+  await expect(page.locator('[data-dialog="issue"] [data-confirm]'), 'the question is closed before the picture').toBeHidden();
+  await noOverflow(page);
+  await picture(page, 'to-pay-electricity', info.project.name);
+
+  await go(page, before.replace(/^#/, ''), 'bill');
+  await expect(paper).toContainText('סה״כ החשבון');
+  await expect(paper).not.toContainText('לתשלום עד');
+  errs.expectNone();
+});
+
+for (const lang of ['he', 'en'] as const) test(`the water bill to pay, ${lang}`, async ({ page }, info) => {
+  const say = WORDS[lang];
+  await installWaterMock(page, { paidBefore: { number: 'W-2026-0007', total: '743.40', on: '2026-10-12', difference: '-283.20', to_pay: true } });
+  if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+  await page.goto(waterUrl('/infra/water/bills/b1'));
+  const paper = page.locator('[data-bill-paper]');
+  await expect(paper.locator(box)).toBeVisible({ timeout: 20_000 });
+  for (const has of [say.pay, say.was, say.refund, '743.40', '283.20']) await expect(paper).toContainText(has);
+  await expect(paper).not.toContainText(say.total);
+  await expect(paper.locator('dt').filter({ hasText: new RegExp(`^\\s*${say.due}\\s*$`) })).toHaveCount(1);
+  await noOverflow(page);
+  await picture(page, `to-pay-water-${lang}`, info.project.name);
+});

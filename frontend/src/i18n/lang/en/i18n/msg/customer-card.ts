@@ -358,6 +358,8 @@ export const en = {
   'אין קריאות בתקופה הזו.': 'No readings in this period.',
   'צריכת "{meter}", {range}': 'Usage of "{meter}", {range}',
   'דווח כשולם': 'Reported as paid',
+  'תוקן אחרי תשלום': 'Corrected after payment',
+  'להשלמה {sum}': 'Balance due {sum}',
   'פטור': 'Exempt',
   'עד {to}': 'Until {to}',
   'להחלפת לקוח פותחים יחידה': 'For a turnover, open a unit',

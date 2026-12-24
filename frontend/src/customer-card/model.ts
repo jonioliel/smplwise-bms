@@ -54,7 +54,8 @@ export interface Contact {
 }
 
 export type Utility = 'power' | 'water' | 'house';
-export type BillState = 'open' | 'late' | 'paid';
+/** corrected: it corrects a bill that was marked as paid, so only the difference is left, with no day to pay by. */
+export type BillState = 'open' | 'late' | 'paid' | 'corrected';
 
 export interface Bill {
   id: string;
@@ -66,6 +67,8 @@ export interface Bill {
   /** '' : no due date was stored, so the bill is never late. */
   due: string;
   amount: number;
+  /** What is left to pay of a corrected bill, as the server counted it; of any other bill it is `amount`. */
+  left?: number;
   state: BillState;
   /** What it is for, when the period does not say it (a charge of the building). */
   title?: string;
@@ -177,11 +180,11 @@ export function holdingsInOrder(list: readonly Holding[], today: string): Holdin
 }
 
 const cents = (x: number): number => Math.round(x * 100);
-export const toPay = (bills: readonly Bill[]): number => bills.reduce((n, b) => n + (b.state === 'paid' ? 0 : cents(b.amount)), 0) / 100;
-export const unpaid = (bills: readonly Bill[]): Bill[] => bills.filter((b) => b.state !== 'paid');
+export const toPay = (bills: readonly Bill[]): number => bills.reduce((n, b) => n + (b.state === 'paid' ? 0 : cents(b.left ?? b.amount)), 0) / 100;
+export const unpaid = (bills: readonly Bill[]): Bill[] => bills.filter((b) => b.state !== 'paid' && b.left !== 0);
 /** What waits for payment first (the earliest due date first), then the paid ones, the latest first. */
 export function billsInOrder(bills: readonly Bill[]): Bill[] {
-  const at = (b: Bill) => (b.state === 'paid' ? 1 : 0);
+  const at = (b: Bill) => (unpaid([b]).length ? 0 : 1);
   return [...bills].sort((a, b) => at(a) - at(b) || (at(a) === 0 ? a.due.localeCompare(b.due) : b.to.localeCompare(a.to)));
 }
 

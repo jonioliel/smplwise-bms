@@ -443,6 +443,20 @@ for (const lang of ['ar', 'ru'] as const) {
   });
 }
 
+// BILL-CORRECTION-PAID-2810: by the setting of the office the same bill is one to pay, with its day, and the difference stays beside it
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: a corrected bill that is to pay keeps the difference`, async ({ page }, info) => {
+    const b = { ...corrected('electricity', '2026-11'), state: 'to_pay', due_on: '2027-01-20', can_report: true } as const;
+    await open(page, newGate({ lang, bills: bills([b, row('water', '2026-11')]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
+    await tap(page, `[data-bill="${b.id}"]`);
+    await expect(page.locator('[data-card="bill"] .bl-due')).toBeVisible();
+    await expect(page.locator('[data-difference="refund"]')).toBeVisible();
+    await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
+    await expect(page.locator('[data-card="how"]')).toBeVisible();
+    await shot(page, info, `${lang}-7b-corrected-to-pay`);
+  });
+}
+
 // RESIDENT-BILLS-TURNOVER-HOUR-2810: a home that passed on inside a day. The hour stands beside its own day, on the smallest phone and with the text
 // at twice its size too, and a month that the hour cuts is not compared with a whole one.
 for (const lang of ['he', 'en', 'ar', 'ru'] as Lang[]) {

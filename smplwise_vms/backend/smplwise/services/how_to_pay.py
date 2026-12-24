@@ -121,7 +121,7 @@ def on_bill(snapshot: Mapping[str, Any], settings: Mapping[str, Any]) -> dict[st
 
 
 def for_paper(settings: Mapping[str, Any], total: str, paid_before: bool) -> dict[str, dict[str, str]]:
-    """What a bill that is computed now carries: `{"how_to_pay": ...}`, or nothing. `paid_before`: it corrects a bill that was paid, so it does not
-    ask for the money again (as the residents' page)."""
+    """What a bill that is computed now carries: `{"how_to_pay": ...}`, or nothing. `paid_before`: it corrects a bill that was paid and, by the
+    setting `paid_correction_to_pay`, does not ask for the money again (as the residents' page)."""
     said = told(settings["how_to_pay"]) if settings["pay_on_paper"] and not paid_before and Decimal(total) > 0 else None
     return {"how_to_pay": said} if said else {}

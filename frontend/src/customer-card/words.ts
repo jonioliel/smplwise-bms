@@ -50,8 +50,8 @@ export const utilityIcon = (u: Utility): IconName => (u === 'power' ? 'bolt' : u
 export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind === 'company' && c.taxId ? tr('מספר עוסק {n}', { n: c.taxId }) : '');
 /** How one person is reached, in the words of the building picture. */
 export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
-export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : tr('שולם'));
-export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : 'ok');
+export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : s === 'corrected' ? tr('תוקן אחרי תשלום') : tr('שולם'));
+export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : s === 'corrected' ? '' : 'ok');
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
 export const inquiryIcon = (i: Inquiry): IconName => (i.kind === 'ticket' ? 'ticket' : 'mail');
 export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו טלפון') : r === 'tax' ? tr('אותו מספר עוסק') : r === 'name' ? tr('אותו שם') : tr('אותה יחידה'));

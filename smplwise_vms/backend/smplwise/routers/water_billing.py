@@ -458,7 +458,7 @@ def formula_preset(request: Request, principal: Principal = Depends(_form), raw:
 def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    rows, total, counts, sums = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
+    rows, total, counts, sums = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
                                                  only=Span(conn, principal).accounts("water", BILLS))
     return {"items": [wb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "sums": {k: str(px.r2(v)) for k, v in sums.items()}}
 
@@ -603,7 +603,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     comp = wb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     named = _named(rconn, principal)
     hours = bill_unbilled.read(wb.KIND, rconn, provider, bill, comp.snapshot, named=named)
-    stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
+    stale = bl.to_look_at_again(wb.KIND, bill, comp)
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":

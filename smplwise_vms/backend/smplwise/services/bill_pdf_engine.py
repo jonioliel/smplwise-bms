@@ -234,9 +234,9 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     write(f"{w('תקופת החשבון')}: {begins} - {ends} ({counted(s.days, w('ימים'))})", 10, True)
     if s.tariff_name:
         write(w("תעריף: {}").format(s.tariff_name))
-    if s.due_date and not s.before:
+    if s.due_date and s.asks:
         write(w("לתשלום עד: {}").format(dmy(s.due_date)))
-    sum_name = w("סה״כ החשבון" if s.before else "סה״כ לתשלום")
+    sum_name = w("סה״כ לתשלום" if s.asks else "סה״כ החשבון")
     write(f"{sum_name}: {shekel(money(s.total), s.lang)}", 15, True)
     if s.before:
         b = s.before
