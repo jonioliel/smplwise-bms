@@ -83,10 +83,20 @@ class Viewer:
         self.principal = principal
         self._cache: dict[tuple[str, tuple[str, str]], bool] = {}
         self._anywhere: frozenset[str] | None = None
+        self._duty: Any = None
 
     @property
     def uid(self) -> str:
         return self.principal.user_id
+
+    @property
+    def duty(self) -> Any:
+        """SHIFT-MAINTENANCE-2820: who is responsible for the tasks of a team, read once for a request."""
+        if self._duty is None:
+            from .duty import Duty
+
+            self._duty = Duty(self.conn)
+        return self._duty
 
     def holds(self, permission: str, target: tuple[str, str]) -> bool:
         key = (permission, target)

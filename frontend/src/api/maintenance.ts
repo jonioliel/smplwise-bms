@@ -56,6 +56,14 @@ export interface Task {
   generator_name?: string | null;
   entity_name?: string | null;
   owner_name?: string;
+  /** SHIFT-MAINTENANCE-2820: the local hour ('HH:MM') of a round or a plan; none = by the day */
+  due_time?: string | null;
+  /** the team whose running shift is responsible, in place of a person; who that is changes with the shift */
+  owner_team_id?: string | null;
+  owner_team?: { id: string; name: string | null } | null;
+  on_shift?: string[];
+  /** a team is responsible and nobody of it is on shift */
+  unassigned?: boolean;
   /** rounds only */
   open_run?: RunSummary | null;
   last_run?: LastRun | null;
@@ -124,6 +132,7 @@ export interface VendorRow { id: string; name: string; state: 'expired' | 'expir
 export interface VendorCard { vendor_id: string; name: string; state: VendorRow['state']; documents: Task[]; tasks: Task[] }
 
 interface FormPlace { kind: 'site' | 'building' | 'floor'; id: string; name: string; parent_id: string | null }
+export interface OwnerTeam { id: string; name: string; building_id: string | null }
 export interface Options {
   places: FormPlace[];
   /** what a certificate / plan can be attached to (MAINT215B) */
@@ -133,6 +142,8 @@ export interface Options {
   vendors: VendorRow[];
   departments: { id: string; name: string }[];
   people: { id: string; name: string }[];
+  /** the teams a task may be given to; `building_id`: a team of one building does the tasks of that building only */
+  teams?: OwnerTeam[];
   categories: string[];
   doc_types: string[];
   defaults: {
@@ -178,6 +189,8 @@ export interface TaskBody {
   vendor_id?: string | null;
   doc_type?: DocType | null;
   owner_user_id?: string | null;
+  owner_team_id?: string | null;
+  due_time?: string | null;
   entity_id?: string | null;
   elevator_id?: string | null;
   generator_id?: string | null;
