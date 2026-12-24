@@ -13,7 +13,7 @@ from meter_face_2790 import Meter
 from ratio_story_2780 import story
 from test_energy_store import local
 from test_meters_easy_connect_2780 import w  # noqa: F401
-from test_meters_ratio_2780 import GOLDEN
+from test_meters_ratio_2780 import GOLDEN, as_before_2_80
 from test_meters_ratio_swap_2790 import OCT, app  # noqa: F401
 from test_util3_replace_2571 import _server_clock
 
@@ -156,6 +156,6 @@ def test_a_calibration_that_begins_at_the_midnight_that_ends_a_period_is_counted
 def test_a_calibrated_meter_that_was_replaced_before_2_80_keeps_its_numbers(w, monkeypatch):  # noqa: F811
     """What each of the two meters counted on that day was not written down then, and it is not worked out now: to the letter what 2.77 answered."""
     monkeypatch.setattr(energy_meters, "set_before", lambda *_a: None)  # as 2.79 leaves it
-    assert story(w["c"], w["db"], w["settings"]) == json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert as_before_2_80(story(w["c"], w["db"], w["settings"])) == json.loads(GOLDEN.read_text(encoding="utf-8"))
     with w["db"].connection(mode="read") as conn:
         assert [tuple(r) for r in conn.execute("SELECT before_quarter_wh, before_day_wh FROM energy_meter_epochs")] == [(None, None)] * 2

@@ -668,7 +668,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
   if (!other) return { ...NOTHING_TOLD };
   const [m] = b.snapshot.meters;
   const meter = { id: m.meter_id, name: ctl === 'midnightWorst' ? 'לוח ראשי קומת קרקע, מזגנים ותאורה של השטחים המשותפים' : m.name };
-  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true };
+  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true, subtracted: false };
   const here = counted.has(b.id);
   const readings: BeforeIssue['readings'] = b.state === 'draft' && here ? [{ meter, ...jump }] : [];
   const removed: BeforeIssue['removed'] = b.state !== 'draft' || here ? []
@@ -678,7 +678,7 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
   const needs = here ? ('other' as const) : ('this' as const); // the correction is the later one
   const wrong = here ? other : b;
   const amounts = (taken: boolean) => (taken ? '0.00' : '400.00');
-  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
+  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total ?? null, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
     jumps: [{ meter, day: jump.day, here: amounts(here), there: amounts(counted.has(other.id)) }] };
   if (ctl === 'midnightHidden') return { ...told, also: [{ ...one, bill: null, correction_id: null, change: null, total: null, new_total: null, jumps: one.jumps.map((j) => ({ ...j, there: null })) }] };
   if (ctl === 'midnightWorst') return { ...told, also: [{ ...one, change: '-12345678.90', total: '1234567.89', new_total: '12345678.90', jumps: [{ ...one.jumps[0], here: '1234567.89', there: '12345678.90' }] }, one, one] };
