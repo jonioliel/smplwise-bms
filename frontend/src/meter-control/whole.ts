@@ -33,6 +33,8 @@ const MID: readonly Size[] = ([[88, 40], [80, 38], [74, 36], [68, 33], [66, 30],
 const LOOSE_HEAD = 86;
 /** The line under the tree that stands for that box where there is no room beside the tree. */
 const STRIP = 52;
+/** A meter in the list that opens over the tree. */
+const OVER_ROW = 42;
 
 /** What fits: the tree and its layout (null = there is no tree), and the box beside it. */
 interface Fit {
@@ -157,8 +159,8 @@ export class McWhole extends LitElement {
       if (lay?.pages.length === 1) return { tree: f, lay, ...box, rows: rowsOf(lay.h) };
     }
     const box = at(sizes[2] as Size, 2);
-    for (let keep = levels(f); keep > 0; keep -= 1) {
-      const tree = keep === levels(f) ? f : fold(f, keep);
+    for (let keep = Math.max(1, levels(f)); keep > 0; keep -= 1) {
+      const tree = keep >= levels(f) ? f : fold(f, keep);
       const lay = layoutOf(tree, room(box.side), h - strip, sizes);
       if (lay) return { tree, lay, ...box, rows: rowsOf(lay.h) };
     }
@@ -271,7 +273,7 @@ export class McWhole extends LitElement {
   /** The same box where there is no room beside the tree: one line under it, and its list opens over the tree. */
   private strip(f: Forest): TemplateResult {
     const { loose } = f;
-    return html`<section class="box strip" data-loose style="block-size:44px" aria-label=${dt('loose')}><h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span>${dt('loose')}</h2>
+    return html`<section class="box strip" data-loose style="block-size:${STRIP - 8}px" aria-label=${dt('loose')}><h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span>${dt('loose')}</h2>
         <span class="names cut">${loose.map((m) => m.name).join(', ')}</span>
         <button class="btn" type="button" data-list aria-expanded=${this.listed} @click=${() => this.list(!this.listed)}><sw-icon name=${this.listed ? 'chevronDown' : 'chevronUp'} size="14"></sw-icon>${dt(this.listed ? 'hide' : 'list')}</button>
         ${this.canManage ? html`<a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</section>${this.listed ? this.over(f, STRIP) : nothing}`;
@@ -279,7 +281,7 @@ export class McWhole extends LitElement {
   /** All of them, over the tree; more than it has room for go in pages. */
   private over({ loose }: Forest, bottom: number): TemplateResult {
     const cols = Math.max(2, Math.floor((this.box.w - 20) / 96));
-    const rows = Math.max(1, Math.floor((this.box.h - bottom - 72) / 46));
+    const rows = Math.max(1, Math.floor((this.box.h - bottom - 72) / (OVER_ROW + GAP)));
     const per = cols * rows;
     const pages = Math.ceil(loose.length / per);
     const page = Math.min(pages, this.listPage);
@@ -287,7 +289,7 @@ export class McWhole extends LitElement {
       <div class="act"><span class="cut" style="font-size:var(--sw-fs-sm);color:var(--sw-text-2)">${dt('looseWhy')}</span>
         ${pages > 1 ? html`<sw-pager label=${dt('loose')} .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.listPage = e.detail.page)}></sw-pager>` : nothing}
         ${bottom ? nothing : html`<button class="btn" type="button" @click=${() => this.list(false)}>${dt('hide')}</button>`}</div>
-      <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:42px">${loose.slice((page - 1) * per, page * per).map((m, i) => this.looseLeaf(m, true, !i))}</div></section>`;
+      <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${OVER_ROW}px">${loose.slice((page - 1) * per, page * per).map((m, i) => this.looseLeaf(m, true, !i))}</div></section>`;
   }
 }
 

@@ -73,7 +73,7 @@ export class McWholePhone extends LitElement {
       .r {
         position: relative;
         box-sizing: border-box;
-        padding-block: 2px;
+        padding-block: 0.125rem;
         padding-inline-start: calc(var(--d) * ${STEP}px);
       }
       .r > i {
@@ -246,7 +246,7 @@ export class McWholePhone extends LitElement {
     const pages = Math.ceil(opened.leaves.length / per);
     const part = Math.min(this.leafPage, pages);
     const grow = whole ? Math.min(46, Math.floor((left - 4) / Math.ceil(cells / cols)) - GAP) : ch;
-    return html`${repeat(here, (r) => r.id, (r) => html`${this.row(r, rh, data, top, r.id === open)}${r.id !== open ? nothing : html`<div class="r" data-open-list style="--d:${opened.depth + 1};padding-block:2px 4px">${this.rails(opened, true)}
+    return html`${repeat(here, (r) => r.id, (r) => html`${this.row(r, rh, data, top, r.id === open)}${r.id !== open ? nothing : html`<div class="r" data-open-list style="--d:${opened.depth + 1};padding-block:0.125rem 0.25rem">${this.rails(opened, true)}
         <div class="cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${grow}px">${opened.leaves.slice((part - 1) * per, part * per).map((m) => leaf(m, lookIn(data, m), sayMeter(data, m), { loose: opened.kind === 'loose' }))}${
           opened.kind === 'board' ? html`<a class="lf to" href=${meterHref(opened.b.m.id)}>${mt('toMeter')}</a>` : opened.kind === 'loose' && this.canManage ? html`<a class="lf to main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</div>
         ${pages > 1 ? html`<div class="foot"><sw-pager .page=${part} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.leafPage = e.detail.page)}></sw-pager></div>` : nothing}</div>`}`)}`;

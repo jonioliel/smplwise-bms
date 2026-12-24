@@ -195,7 +195,7 @@ const sum = (p: Plan): number => (p.wide = Math.max(1, p.cols * (p.subs.length ?
 
 /** null: the box is too small, or the tree has more levels than it has room for (`fold`). */
 export function layoutOf(f: Forest, W: number, H: number, sizes: readonly Size[]): Layout | null {
-  if (!f.roots.length || W < 200 || H < 120) return null;
+  if (!(f.roots.length || f.tops.length) || W < 200 || H < 120) return null;
   const low = lowOf(f);
   const done = (pages: Plan[][], size: Size): Layout => {
     for (const p of pages) widen(p, W, size);

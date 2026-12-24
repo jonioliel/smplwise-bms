@@ -14,6 +14,7 @@ import { docLang, fill } from '../i18n/core';
 import { mt } from '../i18n/meter-control';
 import { NOW, at, even, rebuild, typeName, type Curve, type Spec } from './fixtures';
 
+// i18n-keep-start: the names of an invented building, Hebrew beside English
 const WORDS = {
   n_top: ['שנאי', 'Transformer'],
   n_top2: ['שנאי {n}', 'Transformer {n}'],
@@ -28,6 +29,7 @@ const WORDS = {
   long3: ['משרד 212 ו־213 (מאוחדים) עם חדר שרתים וגלריה', 'Offices 212 and 213 (joined) with a server room and a gallery'],
   long4: ['QF-GF-03/B-EXT.OFFICE_0214', 'QF-GF-03/B-EXT.OFFICE_0214'],
 } as const;
+// i18n-keep-end
 const dt = (key: keyof typeof WORDS, vars?: { n: number }): string => fill(WORDS[key][docLang(['en']) === 'en' ? 1 : 0], vars);
 
 const TOWERS = ['tower', 'tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'none', 'unplaced'] as const;

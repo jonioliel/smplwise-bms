@@ -47,7 +47,7 @@ const he = {
   measuredPart: '{ok} מ־{n} תחתיו נמדדים',
 } as const;
 
-export type DiagramKey = keyof typeof he;
+type DiagramKey = keyof typeof he;
 
 const en: Record<DiagramKey, string> = packTable<typeof import('./lang/en/i18n/diagram-all').en>('en', 'i18n/diagram-all', 'en');
 
