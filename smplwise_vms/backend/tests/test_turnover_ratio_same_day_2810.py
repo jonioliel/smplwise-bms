@@ -88,6 +88,28 @@ def test_two_turnovers_in_one_day(env):  # noqa: F811
     assert [ok(w.c.get(f"{E}/bills/{b['id']}")) for b in (sealed, second)] == [sealed, second]
 
 
+@pytest.mark.parametrize("face, billed", [(4.2, "354.70"), (6, "356.50")])
+def test_a_reading_that_was_typed_at_the_turnover_of_a_silent_meter(env, face, billed):  # noqa: F811
+    """The new meter says nothing from 14:15 until the next morning. What was read on it at 18:15 divides that night between the two, and only the part of
+    who entered is multiplied."""
+    w, at = World(env, until=local(2026, 9, 15, 14)), local(2026, 9, 15, 18, 15)
+    ok(w.c.post(f"{E}/meters/{w.mid}/replace", json={"revision": ok(w.c.get(f"{E}/meters/{w.mid}"))["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
+                                                      "old_final_reading_kwh": 15 * 24 + 14.5, "new_start_reading_kwh": 0, "ratio": 1}))
+    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15), 200)] + [(local(2026, 9, 16, 8, 15) + dt.timedelta(hours=h), 18_200 + 1_000 * h) for h in range(384)])
+    w.hand_over(at)
+    ok(w.c.post(f"{E}/meters/{w.mid}/manual-readings", json={"read_at": _z(at), "value": face, "unit": "kWh"}), 201)
+    sealed = issue(w, last_bill(w, w.old))
+    assert sealed["kwh"] == billed
+    assert correct(w)["preview"]["starts_at"] == _z(at)
+    came = Decimal(20) * (Decimal("369.95") - Decimal(str(face)))  # 0.2 and 369.75 hours on the new meter by the end of the month
+    for now in (local(2026, 10, 2), YEARS_LATER):
+        if now is YEARS_LATER:
+            energy_sampler.retention(w.db, w.settings, ts(now))
+        assert w.month(w.new, DAY, SEP30, now)["kwh"] == f"{came:.2f}"
+    assert w.bill(w.new, DAY, SEP30)["meters"][0]["start"]["face_kwh"] == f"{face:.3f}"
+    assert ok(w.c.get(f"{E}/bills/{sealed['id']}")) == sealed
+
+
 def test_a_meter_that_was_never_replaced(env):  # noqa: F811
     """The ratio of the only meter was wrong. Whoever leaves at 18:15 paid by it, and whoever enters pays by the right one."""
     w, at = World(env), local(2026, 9, 15, 18, 15)

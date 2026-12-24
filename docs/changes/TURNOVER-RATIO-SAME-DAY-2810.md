@@ -30,6 +30,7 @@ The table is what the code should do; until the runs below are written it is not
 * a draft from before the correction is computed again, and what was on the screen before it cannot be issued;
 * the final bill is voided after the correction, with and without a second correction, also after the quarter hours of the days around it were deleted;
 * two turnovers in one day;
+* a meter that was silent at that hour, with a reading that was typed for it;
 * a meter that was never replaced;
 * a tariff of the hours of the day: each part is the consumption of its own hours, at the right ratio;
 * the hour of the correction comes back from a backup, in a merge and in a full restore;
