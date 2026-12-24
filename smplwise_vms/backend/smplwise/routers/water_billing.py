@@ -230,7 +230,8 @@ def list_customers(principal: Principal = Depends(_customers_read), conn: sqlite
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
     money = span.sees(None, row["id"], BILLS)  # FIX-UTIL-A-2570 (CU2-23): contact fields and money - water.bills only (section 16)
-    return wb.customer_dict(conn, row, money, money, span.accounts("water", BILLS if money else MANAGE), span.accounts("energy", BILLS if money else MANAGE))
+    out = wb.customer_dict(conn, row, money, money, span.accounts("water", BILLS if money else MANAGE), span.accounts("energy", BILLS if money else MANAGE))
+    return customer_span.as_form(span, out, MANAGE, BILLS, MANAGE)
 
 
 @router.get(f"{API}/customers/next-number", **wire(EW.EnergyNextNumber))

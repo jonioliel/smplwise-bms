@@ -85,6 +85,8 @@ class WaterCustomer(WireModel):
     email: str = None
     tax_id: str = None
     notes: str = None
+    notes_hidden: bool = None  # as in EnergyCustomer
+    can_edit: bool
     energy_account_count: int
     account_count: int
     open_balance: str = None

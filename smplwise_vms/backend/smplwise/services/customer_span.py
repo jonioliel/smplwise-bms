@@ -285,6 +285,14 @@ def refuse_shared(conn: sqlite3.Connection, principal: Principal, span: Span, ei
         require(conn, principal, manage, INSTALLATION)
 
 
+def as_form(span: Span, out: dict[str, Any], manage: str, *reads: str) -> dict[str, Any]:
+    """A billing customer as the form of his details gets him: whether this caller changes them (as `refuse_shared`), and the free text for whoever
+    keeps all of him; anybody else is told that there is one."""
+    if "notes" in out and not span.all_of(None, out["id"], *reads) and out.pop("notes"):
+        out["notes_hidden"] = True
+    return {**out, "can_edit": span.all_of(None, out["id"], manage)}
+
+
 @contextmanager
 def unnamed(span: Span, medium: str) -> Iterator[None]:
     """A refusal that names another account of the same customer (services/account_span.refuse_second) names it to whoever sees that account."""

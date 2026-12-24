@@ -37,11 +37,19 @@ The careful rule: what is of the other building is not shown, and nothing that r
 |---|---|---|
 | The customer | shown, with the stays, contacts, accounts, bills and sums of this building alone. `elsewhere: true` says that there is more, without a name or a number | everything |
 | Name, telephone, email, id number, address | read only | changed |
+| Notes (one free text for all his places) | not given: `notes_hidden: true` says that there are some | read and changed |
 | Match with the bills, separating it, opening or reopening a customer number, the first day of a stay, "receives bills" of a contact | refused, 403 | allowed |
 | A new stay or a contact in this building | allowed | allowed |
 | Turnover of the stay in this building, and its undo | allowed when no account counts a meter of both buildings, else 403 | allowed |
 | An account that counts meters of both | is nowhere: 404, and in no list or sum | shown |
 
+- **The buttons of the card follow the answer of the server.** "Edit" is there when `may.details` has a field to change: with `name` in it the whole
+  form opens, otherwise only what may be changed; on the pages of the water `may.water_details` says it. "Open an electricity account" is there for
+  whoever may change him, and also when he already has a customer number: the number belongs to all his places, an account to this building.
+- **The form of his details, electricity and water,** has `can_edit` in the answer (one field, in the list too). When it is false the form is read only and
+  has no save, also when it is opened by its address.
+- **The notes** are given to whoever keeps all of his buildings. Anybody else reads in their place "There are notes. Only whoever manages all of this
+  customer's buildings can see them."
 - A stay that is over counts as well: whoever kept the past of a customer has a say in what is written on him today.
 - When a customer who leaves has an open account that nobody could place, the preview of the turnover says so before anything is saved
   (`account_unplaced`), without naming it. The account stays open until whoever keeps the whole installation closes it.
@@ -161,7 +169,7 @@ building, as three people, and compares: the role opens nothing outside the thre
 ### 3.5 What is the same for everybody
 
 `next-number` and "this number is taken" go over all the customers, because a customer number is unique in the installation; so are the names of
-the tariffs, the logo and whether the water module is on. None of them names a customer.
+the tariffs, the logo, whether the water module is on, and how to pay: one text for the whole installation, on every bill. None of them names a customer.
 
 ## 4. Known limits
 
@@ -216,6 +224,9 @@ cause was not found.
 
 NOT_RUN: the second ring again on this code, the wide round of the backend and of the screens (after 2.80), the full gate, the build of the add-on, mypy
 (not installed there), a real installation, and a look at the screens by eye: nothing is drawn differently, only shown or not.
+
+**The buttons, the form and the notes of a customer of two buildings** (written after the round above): NOT_RUN, all of it, the server tests, the types and the screens. The runs wait in
+the queue of the test server.
 
 ## 7. For the register
 

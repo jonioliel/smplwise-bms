@@ -248,11 +248,12 @@ export interface CustomerHolding {
 }
 
 /**
- * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
- * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else.
+ * What this caller may put right on the card. `details`: the fields of his details; `water_details`: whether the form of
+ * the water changes them; `gives_bills`: say who receives the bills; `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else.
  */
 export interface CustomerMay {
   details: string[];
+  water_details: boolean;
   gives_bills: boolean;
   entry_day: boolean;
   separate: boolean;
@@ -686,6 +687,8 @@ export interface EnergyCustomer {
   email?: string;
   tax_id?: string;
   notes?: string;
+  notes_hidden?: boolean;
+  can_edit: boolean;
   accounts?: EnergyAccountRef[];
   bills?: EnergyBillSummary[];
   customer?: CustomerDone;
@@ -1969,6 +1972,8 @@ export interface WaterCustomer {
   email?: string;
   tax_id?: string;
   notes?: string;
+  notes_hidden?: boolean;
+  can_edit: boolean;
   energy_account_count: number;
   account_count: number;
   open_balance?: string;

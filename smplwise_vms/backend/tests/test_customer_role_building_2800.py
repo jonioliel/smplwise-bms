@@ -194,6 +194,48 @@ def test_his_details_are_changed_by_whoever_keeps_all_of_him(two):
     assert changed["phone"] == "050-000-0199"
 
 
+@pytest.mark.parametrize("path", ["energy", "infra/water"])
+def test_the_form_of_a_customer_says_whether_he_may_be_changed(two, water, path):  # noqa: F811
+    """`can_edit` is what a change is answered with, in the list and in the form, of the electricity and of the water."""
+    w = two  # noqa: F811
+    person(w, "omer", ("site", "site"))
+    both, old, bina = w.both["billing"]["id"], w.old["billing"]["id"], w.bina["billing"]["id"]
+    for user, mine in (("rona", {both: False, old: True}), ("tamir", {both: False, bina: True}), ("omer", {both: True, old: True, bina: True}), (None, {both: True, old: True, bina: True})):
+        said = {c["id"]: c["can_edit"] for c in w.ask("GET", f"{API}/{path}/customers", user=user)["items"]}
+        assert {k: said.get(k) for k in mine} == mine, user
+        for cid, may in mine.items():
+            c = w.ask("GET", f"{API}/{path}/customers/{cid}", user=user)
+            assert c["can_edit"] is may
+            w.ask("PATCH", f"{API}/{path}/customers/{cid}", {"base_revision": c["revision"], "address": f"for {user}"}, user=user, expect=200 if may else 403)
+
+
+@pytest.mark.parametrize("path", ["energy", "infra/water"])
+def test_the_notes_are_for_whoever_keeps_all_of_him(two, water, path):  # noqa: F811
+    """One free text for all his places: whoever keeps a part of him is told that there is one, and not what it says."""
+    w = two  # noqa: F811
+    person(w, "omer", ("site", "site"))
+    cid, said = w.both["billing"]["id"], "the key of shop 2 is with the guard"
+    where = [f"{API}/{path}/customers/{cid}", f"{API}/{path}/customers?limit=500"]
+    of = lambda user, at: next(c for c in [w.ask("GET", at, user=user)] for c in c.get("items", [c]) if c["id"] == cid)  # noqa: E731
+    for at in where:
+        assert "notes" not in of("rona", at) and "notes_hidden" not in of("rona", at)  # nothing was written
+    w.ask("PATCH", f"{API}/energy/customers/{cid}", {"base_revision": of(None, where[0])["revision"], "notes": said})
+    for at in where:
+        for user in ("rona", "tamir"):
+            assert "notes" not in of(user, at) and of(user, at)["notes_hidden"] is True
+            assert said not in reply(w, user, "GET", at.removeprefix(API))[1]
+        for user in ("omer", None):
+            assert of(user, at)["notes"] == said and "notes_hidden" not in of(user, at)
+    assert said not in reply(w, "rona", "GET", f"/customers/{w.both['id']}")[1]
+
+
+def test_the_card_says_who_may_open_the_form_of_the_water(two, water):  # noqa: F811
+    w = two  # noqa: F811
+    for user, customer, may in (("rona", w.both, False), ("rona", w.old, True), (None, w.both, True)):
+        card = w.ask("GET", f"{URL}/{customer['id']}", user=user)
+        assert card["may"]["water_details"] is may and ("name" in card["may"]["details"]) is may
+
+
 # ================================================================ writing
 
 def account_of(w, customer: dict, meter: str) -> dict:  # noqa: F811

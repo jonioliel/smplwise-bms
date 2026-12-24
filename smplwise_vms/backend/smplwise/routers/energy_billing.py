@@ -374,7 +374,7 @@ def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
-    return eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy"))
+    return customer_span.as_form(span, eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy")), MANAGE, BILLS, MANAGE)
 
 
 @router.get("/energy/customers/next-number", **wire(W.EnergyNextNumber))
@@ -390,7 +390,7 @@ def create_customer(request: Request, principal: Principal = Depends(_keep), raw
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     audit(conn, actor=principal, action="energy.customer.create", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
-    return eb.customer_dict(conn, eb.get_customer(conn, cid), True)
+    return _customer(conn, Span(conn, principal), eb.get_customer(conn, cid))
 
 
 @router.get("/energy/customers/{cid}", **wire(W.EnergyCustomer))

@@ -11,7 +11,7 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const PERSON = { id: 'uri', name: 'אורי', permissions: [...new Set([...ADMIN, 'energy.view', 'energy.bills', 'energy.manage', 'tenants.view', 'tenants.manage', 'tenants.configure', 'system.configure'])] };
 
 const billing = (c: Customer) => ({
-  id: `e-${c.id}`, customer_number: c.number, name: c.name, revision: 1, account_count: c.accounts.power, address: '', phone: c.phone, email: c.email, tax_id: c.taxId, notes: '',
+  id: `e-${c.id}`, customer_number: c.number, name: c.name, revision: 1, account_count: c.accounts.power, address: '', phone: c.phone, email: c.email, tax_id: c.taxId, notes: '', can_edit: true,
 });
 /** A day of the meter: the invented month's figure over its days, so the chart tells the card's own story. */
 const series = (c: Customer, step: string, from: string, to: string) => {

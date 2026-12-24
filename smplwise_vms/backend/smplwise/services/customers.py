@@ -458,7 +458,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     bills, whole = reach.reads_bills(c), reach.whole(c)
     told = {p["card_id"] for p in seen if bills and reach.span.at(p["building_id"], *reach.READS)}
     elsewhere = len(mine) < len(held) or len(seen) < len(people) or bills and not reach.span.all_of(customer_id, None, *reach.READS)
-    may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(customer_id),
+    may = {"details": reach.changes(c), "water_details": reach.holds("water.manage") and reach.span.all_of(customer_id, None, "water.manage"), "gives_bills": reach.gives_bills(customer_id),
            "entry_day": bool(mine) and (whole or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
            "separate": whole and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.keeps(x["building_id"]) for x in (*held, *people)), "turns": turns(reach, c, mine)}
