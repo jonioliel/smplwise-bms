@@ -382,6 +382,19 @@ test.describe('making one', () => {
     await expect(d.locator('[data-counted]')).toHaveAttribute('data-counted', '7/8');
   });
 
+  test('two chosen by hand in one that exists: the main meter over offices that are two levels under it; it is said, and it can be saved', async ({ page }) => {
+    await open(page, 'control?meter=vm-offices');
+    await page.locator('[data-vm-edit]').click();
+    const d = page.locator('vm-dialog');
+    await expect(d.locator('[data-vm-name]')).not.toHaveValue('');
+    await pick(page, 'add', 'לוח ראשי');
+    await checked(page);
+    await expect(d.locator('[data-vm-twice]').first()).toContainText('פעמיים');
+    await d.locator('[data-vm-save]').click();
+    await expect(d).toHaveCount(0);
+    await expect(page.locator('vm-page [data-vm-is-twice]')).toContainText('פעמיים');
+  });
+
   test('a building nobody drew yet: the double count is said as a guess', async ({ page }) => {
     await open(page, 'control?dlg=virtual', { q: '&data=notree' });
     const d = page.locator('vm-dialog');
@@ -559,6 +572,31 @@ test.describe('an account', () => {
     await e.locator('[data-virtual-option="vm-offices"]').click();
     await expect(warning).toHaveCount(0);
   });
+
+  for (const size of Object.keys(SIZES) as Size[]) {
+    for (const lang of ['he', 'en'] as const) {
+      test(`meters chosen by hand, one behind the other at any depth, warn and block nothing: ${size}, ${lang}`, async ({ page }) => {
+        await open(page, 'accounts/new', { size, lang });
+        // the shop is two levels under the main meter; the board between them is not in the formula
+        for (const id of ['main', 'sh1']) await page.locator(`[data-picker-item="${id}"]`).click();
+        await page.locator('[data-next]').click();
+        const warning = page.locator('[data-virtual-doubled]');
+        await expect(warning).toContainText(lang === 'he' ? 'תחויב פעמיים' : 'charged twice');
+        await expect(warning).toHaveCount(1);
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => (document.scrollingElement as HTMLElement).scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        expect(await warning.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+        if (lang === 'en') expect(await hebrew(page, '[data-virtual-doubled] .alert')).toEqual([]);
+        // the main meter less the shop is no double count
+        await page.locator('[data-preset-btn="mainsub"]').click();
+        await expect(warning).toHaveCount(0);
+        await page.locator('[data-preset-btn="sum"]').click();
+        await expect(warning).toHaveCount(1);
+        await page.locator('[data-next]').click();
+        await expect(page.locator('elec-formula-editor')).toHaveCount(0);
+      });
+    }
+  }
 
   test('the last choice wins, also when the answer about the one before it comes later', async ({ page }) => {
     await open(page, 'accounts/new');

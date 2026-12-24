@@ -5,7 +5,7 @@
  * of kWh), a negative result, parentheses, a missing price or VAT rate, a field error on the customer card. Also the edit mode of an
  * existing account (`accountId`). No history-import step (owner round 2).
  */
-import { html, nothing } from 'lit';
+import { html, nothing, type PropertyValues } from 'lit';
 import '../components/sw-button';
 import '../components/sw-field';
 import '../components/sw-segmented';
@@ -22,7 +22,7 @@ import { ElecBase, alertBox, n, setFlash, skeleton, stateBox } from './elec-ui';
 import './elec-formula-editor';
 import './meter-picker';
 import type { ElecFormulaEditor, FormulaChange } from './elec-formula-editor';
-import { astToTokens, parseTokens, presetTokens, type FormulaAst, type Tok } from './elec-formula';
+import { astToTokens, meterIdsOf, parseTokens, presetTokens, type FormulaAst, type Tok } from './elec-formula';
 import { virtualApi, type VirtualOverlap } from '../api/electricity-virtual';
 import { describeError } from '../api/client';
 import { vt, type VirtualKey } from '../i18n/virtual-meters';
@@ -311,9 +311,31 @@ export class ElecAccountWizard extends ElecBase {
   // ---- VIRTUAL-METER-UI-2810: a virtual meter gives the account its formula as it is now, and nothing ties the two after that
   protected readonly virtualData = new VirtualData(this);
   @state() private copied: { text: string; bad: boolean; wait?: boolean } | null = null;
-  /** The meters that the copied formula counts twice, as the server said. */
+  /** The meters that the formula counts twice, as the server said: of one that was copied, and of one whose meters were chosen by hand. */
   @state() private doubled: readonly VirtualOverlap[] = [];
   private picks = 0;
+  private asked = '';
+  private askTimer = 0;
+  updated(ch: PropertyValues) {
+    super.updated(ch);
+    if (this.step === 2 && (ch.has('tokens') || ch.has('step') || ch.has('loadSt'))) this.askDoubled();
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.clearTimeout(this.askTimer);
+  }
+  /** Asks which meters of the formula stand behind another one of it, at any depth. It is a warning only: without an answer nothing is said and nothing waits. */
+  private askDoubled() {
+    const { ast } = parseTokens(this.tokens);
+    const key = ast && meterIdsOf(ast).length > 1 ? JSON.stringify(ast) : '';
+    if (key === this.asked) return;
+    this.asked = key;
+    window.clearTimeout(this.askTimer);
+    if (!key) return;
+    this.askTimer = window.setTimeout(() => void virtualApi().check(null, { formula: { ast } }).then((got) => {
+      if (key === this.asked) this.doubled = got.overlaps;
+    }, () => undefined), 250);
+  }
   private onVirtual = async (e: CustomEvent<{ id: string }>) => {
     const { id } = e.detail;
     const name = virtualStore.get(id)?.name ?? '';
