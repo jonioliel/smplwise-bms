@@ -75,7 +75,7 @@ A business is not changed. The office is asked about its telephone when it is hi
 
 ## Checks
 
-**Partial: the commit with the one rule of the mark (`17e6f7f93`) has not run yet.** Each rule before it had a test that failed on the code
+**Partial: the commit with the one rule of the mark (`17e6f7f93`) ran only in part.** Each rule before it had a test that failed on the code
 before it. On the Linux runner:
 
 | What | `fae1c82de` | `17e6f7f93` |
@@ -89,6 +89,9 @@ before it. On the Linux runner:
 | The tests of the mark on the code before it (must fail) | - | NOT_RUN |
 | `test_a_number_of_somebody_who_went_out_an_hour_ago_does_not_stay` on the rule without the hour (must fail) | NOT_RUN | NOT_RUN |
 | A full gate | NOT_RUN | NOT_RUN |
+
+On the workstation, on `17e6f7f93`: `test_customer_restore_access_review_2800` 35 passed and `test_customer_erase_number_2800` 34 passed. The five that
+failed before are in these two files.
 
 The five that failed on `fae1c82de`:
 
