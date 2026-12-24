@@ -193,6 +193,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
+    "CustomerResidentView": ("wire-customer-resident-view.ts", ("customer_resident_view",)),  # CUSTOMER-CARD-RESIDENT-VIEW-2810: what the app shows his people
     "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves
     "Customers": ("wire-customers.ts", ("customers",)),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents
     "CustomerTurnover": ("wire-customer-turnover.ts", ("customer_turnover",)),  # CUSTOMER-TURNOVER-2780: a unit passes to the next customer

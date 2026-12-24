@@ -28,6 +28,11 @@ export class NewNumberBills extends LitElement {
   @property() name = '';
   /** The card around it says by itself that the number was changed: the row of the watch week. */
   @property({ type: Boolean }) watched = false;
+  /** In the panel of one person: a box of its own, as on the customer's card, without the name that stands over it already. */
+  @property({ type: Boolean, reflect: true }) box = false;
+  /** CUSTOMER-CARD-RESIDENT-VIEW-2810: the server's answer, when whoever draws the row has it already (the customer's card reads all his people at
+   * once): then the row asks nothing by itself. */
+  @property({ attribute: false }) value?: BillsNewNumber | null;
   @state() private n: BillsNewNumber | null = null;
   @state() private failed = false;
   @state() private busy = false;
@@ -50,12 +55,12 @@ export class NewNumberBills extends LitElement {
     .err { flex: none; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); }
     /* on a small screen the card is as tall as the screen: the sentence says by itself that it is about bills, and with the whole width it takes fewer lines */
     @media (max-width: 45em), (max-height: 50em) {
-      :host(:not([name])) .row { padding-block: 0; }
+      :host(:not([name], [box])) .row { padding-block: 0; }
       .row:not([data-new-number='failed'], [data-new-number='changed']) { grid-template-columns: minmax(0, 1fr) auto; }
       .row:not([data-new-number='failed'], [data-new-number='changed']) .k { display: none; }
     }
-    :host([name]) .row { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sw-s-2) var(--sw-s-3); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }
-    :host([name]) .row[data-new-number='waiting'], :host([name]) .row[data-new-number='withdrawn'] { background: var(--sw-warning-soft); }
+    :host(:is([name], [box])) .row { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sw-s-2) var(--sw-s-3); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }
+    :host(:is([name], [box])) .row:is([data-new-number='waiting'], [data-new-number='withdrawn']) { background: var(--sw-warning-soft); }
   `];
 
   protected willUpdate(changed: Map<string, unknown>) {
@@ -64,6 +69,10 @@ export class NewNumberBills extends LitElement {
       this.error = '';
       this.failed = this.reading = false;
       this.turn++;
+    }
+    if (this.value !== undefined) {
+      if (changed.has('value') || changed.has('cardId')) this.n = this.value;
+      return;
     }
     // the answer of a write already has the revision that the card around it reads now
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();
@@ -158,7 +167,7 @@ export class NewNumberBills extends LitElement {
     const act = n.may_confirm ? html`<button type="button" class="pill mini" data-number-confirm ?disabled=${this.busy} @click=${() => void this.answer(n, true)}>${tr('זה אותו דייר')}</button>`
       : n.may_withdraw ? html`<button type="button" class="pill mini" data-number-withdraw ?disabled=${this.busy} @click=${() => void this.answer(n, false)}>${tr('הסרת האישור')}</button>`
         : html`<span></span>`;
-    return html`<div class="row" tabindex="-1" data-new-number=${n.state}>${this.name ? nothing : html`<span class="k">${tr('חשבונות ישנים')}</span>`}
+    return html`<div class="row" tabindex="-1" data-new-number=${n.state}>${this.name || this.box ? nothing : html`<span class="k">${tr('חשבונות ישנים')}</span>`}
       <span class="v">${this.name ? html`<bdi>${this.name}</bdi>: ` : nothing}${words.text}${words.more ? html`<small>${words.more}</small>` : nothing}</span>${act}</div>${error}`;
   }
 }

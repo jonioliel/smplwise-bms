@@ -8,6 +8,7 @@ import { gotoApp } from './helpers/app-ready';
 import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
 
+// CUSTOMER-CARD-RESIDENT-VIEW-2810: on the customer's card the same row stands in the panel of what one person sees (customer-resident-view-2810.spec.ts).
 // RESIDENT-BILLS-PHONE-OK-2800, the office's side: after a phone number was replaced on a resident's card, the card and his customer's card say whether
 // the bills of the days before are shown to the new number, and who may say that it is the same resident. The built app; invented data only.
 // SW_BILLS_OUT=<folder> keeps a picture.
@@ -379,24 +380,6 @@ test('customer: who has the card without the residents\' page does not ask', asy
   expect(s.calls).toEqual([]);
 });
 
-test('customer: the same row stands over his people, with the name of whose number it is', async ({ page }) => {
-  await bills(page);
-  const s = await serveNumber(page);
-  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
-  const card = page.locator('customer-card-view');
-  await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
-  if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
-  const r = card.locator('[data-new-number]').first();
-  await expect(r).toContainText('2 חשבונות מחכים לאישור שזה אותו דייר');
-  await whole(page, r);
-  await picture(page, 'customer-waiting');
-  await r.locator('[data-number-confirm]').click();
-  await page.locator('[data-confirm-ok]').click();
-  await expect(r).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
-  await picture(page, 'customer-confirmed');
-  expect(s.calls.filter((c) => c.startsWith('confirm'))).toHaveLength(1);
-});
-
 // CUSTOMER-NUMBER-CHANGED-2810 (the owner, 24.12): no bill is of the days before the number, and the card still says that it was changed and when
 const NO_BILLS = { bills: { count: 0, first: null, last: null }, number: '77', number_before: '66', changed_at: '2026-11-12T08:00:00Z' };
 const cardWhole = (page: Page) => page.locator('tenants-resident-card').evaluate((el) => { const c = el.shadowRoot!.querySelector('.rcard')!; return c.scrollHeight - c.clientHeight; });
@@ -426,22 +409,6 @@ for (const lang of ['he', 'en'] as const) {
     expect(await cardWhole(page)).toBe(0);
     await picture(page, `changed-week-${lang}`);
   });
-
-  test(`changed: the customer's card says it in the person's own line, ${lang}`, async ({ page }) => {
-    await bills(page, lang);
-    await serveNumber(page, NO_BILLS);
-    await gotoApp(page, at('/infra/electricity/customers/e-c1'));
-    const card = page.locator('customer-card-view');
-    await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
-    if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
-    const r = card.locator('.well', { has: page.locator('[data-number-changed]') }).first();
-    await expect(r).toContainText('ענבר גל');
-    await expect(r.locator('small')).toContainText(says[1]);
-    await expect(r.locator('[data-number-changed]')).not.toContainText(/66|77/);
-    await expect(card.locator('[data-new-number]'), 'it takes no row of its own from the list').toHaveCount(0);
-    expect(await r.evaluate((el) => [el, ...el.querySelectorAll('small')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1)), 'read to its end').toBe(true);
-    await picture(page, `changed-customer-${lang}`);
-  });
 }
 
 for (const lang of ['he', 'en'] as const) {
@@ -453,13 +420,6 @@ for (const lang of ['he', 'en'] as const) {
     await openResident(week, NO_BILLS, BILLS, lang, 'light', () => {});
     await picture(week, `changed-week-${lang}`);
     console.log(`week ${lang} ${test.info().project.name}: cut by ${await cardWhole(week)} px`);
-    const customer = await context.newPage();
-    await bills(customer, lang);
-    await serveNumber(customer, NO_BILLS);
-    await gotoApp(customer, at('/infra/electricity/customers/e-c1'));
-    await expect(customer.locator('customer-card-view').locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
-    if (test.info().project.name === 'mobile') await customer.locator('customer-card-view [data-open="people"]').click();
-    await picture(customer, `changed-customer-${lang}`);
   });
 }
 
