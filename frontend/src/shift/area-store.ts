@@ -22,7 +22,8 @@ function publish(a: ShiftAccess | null) {
 export async function refreshShiftAccess(): Promise<void> {
   if (!running) return;
   try {
-    publish(await shiftArea.access());
+    const a = await shiftArea.access();
+    if (Array.isArray(a.tabs)) publish(a);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) { missing = true; publish(null); stop(); }
   }
