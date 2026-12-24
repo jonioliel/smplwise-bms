@@ -117,17 +117,18 @@ a new number; it does so no more (`new_number.Told` reads when it is asked).
 
 ## Tests
 
-On a Windows computer, SQLite in files. Red first: `25c8343071` has the tests without the answer; that run on the server is NOT_RUN (its line did
-not reach it).
+On the Linux test server and on a Windows computer, SQLite in files. Red first: `25c8343071` has the tests without the answer, and there 78 of
+them fail (Linux, 24.12); with it all 89 pass.
 
 | What | Head | Result |
 |---|---|---|
+| `test_customer_resident_view_2810.py`, Linux | `17fa69453` | 89 passed |
 | `test_customer_resident_view_2810.py`: the tests of the app itself with each answer compared, every reason, every role, one request; `test_resident_bills_new_number_2800.py` | `17fa69453` | 129 passed |
 | `test_resident_bills_2790.py`, `test_resident_first_day_2800.py` | `537db797b` | 136 passed |
 | `test_resident_bills_office_2790.py`, `test_turnover_card_2800.py` | `537db797b` | 67 passed |
 | `test_customer_resident_view_2810.py`, in the run before that | `537db797b` | 88 passed, 1 failed: the test did not name `starts_on` |
 | Ratchets and rules of the routes: SQL in routers, wire models, route coverage, read connections, singletons, documented settings | `fa48a1cde` | 809 passed, then stopped by the time limit of the run, near its end: the rest is NOT_RUN |
-| `test_singletons_registered.py`, `test_docs_settings_2550.py` | `17fa69453` | **open**: the first test (every module-level singleton is registered) failed; the run was then stopped, so its message was not kept and the rest is NOT_RUN. This branch adds no table or object that changes at run time; whether it falls on the train too was not checked. The same file is in the line of the test server |
+| `test_singletons_registered.py`, `test_docs_settings_2550.py` | `17fa69453` | the first test (every module-level singleton is registered) fails here, and not because of this branch: the train of 24.12 07:20 that is merged in it had `services/meter_discovery.py`, `_left_out`, without a reset. The same test failed on that train with that one name, the train put it right in `95c43e8f1`, and it passes there since. The rest of the two files is NOT_RUN |
 | `test_customer_role_2800.py`, `test_page_routes_2770.py` | `537db797b` | 238 passed, then stopped by the time limit of the run: the rest is NOT_RUN |
 | Generated types (`gen_wire_types.py --check`) | `537db797b` | passed |
 | The gate's attack tests, the sweep of page access | `17fa69453` | NOT_RUN: in the line of the test server on 24.12 |
