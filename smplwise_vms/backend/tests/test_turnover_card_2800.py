@@ -7,6 +7,7 @@ and a telephone in a building the caller may not read is answered exactly as one
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 import pytest
@@ -221,7 +222,8 @@ def test_a_telephone_of_a_hidden_building_is_answered_as_one_nobody_has(w):  # n
             finally:
                 conn.set_trace_callback(None)
                 conn.set_progress_handler(None, 0)
-        return w.preview(user=user, **body), said, steps[0]
+        # who is allowed is asked at the second of the clock; two measurements on both sides of a second differ in it and in nothing else
+        return w.preview(user=user, **body), [re.sub(r"(b\.expires_at > )'[^']*'", r"\1<now>", q) for q in said], steps[0]
 
     his = w.g.card("b1", "גל בבניין אחר", "050-000-0188")
     nobody = measured()
