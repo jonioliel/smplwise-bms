@@ -162,9 +162,9 @@ def test_three_months_of_bills_are_what_was_measured(s):
     assert "how_to_pay" not in fixed["snapshot"], "nobody is asked for this money again"
     noam[0] = fixed
     s.sees(NOAM, *noam)
-    # the paper keeps the account it was issued with, and the phone says the one of today; what was issued before there was any has none
+    # the paper keeps the account it was issued with, and the phone says the same one (RESIDENT-BANK-AS-PRINTED-2810); what was issued before there was any has none
     assert noam[1]["snapshot"]["how_to_pay"]["account"] == "123456" and "how_to_pay" not in finals[1]["snapshot"]
-    assert s.resident(NOAM, f"/water/{noam[1]['id']}")["how_to_pay"]["account"] == "654321"
+    assert s.resident(NOAM, f"/water/{noam[1]['id']}")["how_to_pay"]["account"] == "123456"
 
     # ---- 2 December: the bills of November, and the books of the three months.
     s.go(at(12, 2, 9))

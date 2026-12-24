@@ -1,0 +1,54 @@
+import { expect, test, type Page } from '@playwright/test';
+import { EL, open as openElec, screen } from './electricity-ui';
+import { settle } from './helpers/settle';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
+
+// TURNOVER-HOUR-REST-2810: whoever issues a bill beside a turnover sees the hours of a quiet meter that are on nobody's bill, electricity and water. It is said in
+// the issue window and stops nothing (invented bills only).
+//   npx playwright test tests/turnover-hour-rest-2810.spec.ts --workers=2
+
+const dialog = (page: Page) => page.locator('[data-dialog="issue"]');
+/** The sentence is whole, inside the window, and nothing has to be scrolled to the buttons. */
+async function whole(page: Page) {
+  await settle(page);
+  const bad = await dialog(page).evaluate((d) => {
+    const said = d.querySelector('[data-unbilled-hours]')!.getBoundingClientRect();
+    const key = d.querySelector('[data-confirm]')!.getBoundingClientRect();
+    const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
+    return {
+      out: [said, key].filter((b) => b.left < 0 || b.right > innerWidth + 1 || b.top < 0 || b.bottom > innerHeight + 1).length,
+      scrolls: boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).length,
+    };
+  });
+  expect(bad).toEqual({ out: 0, scrolls: 0 });
+}
+
+for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
+  test(`the last bill of an electricity account, while its meter is quiet, ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openElec(page, `${EL}/bills/b101`, { ctl: { sameDays: 'quiet' } });
+    await screen(page, 'bill');
+    await page.locator('[data-act="issue"]').click();
+    await expect(dialog(page).locator('[data-unbilled-hours]')).toContainText('לא דיווח מ־30.09.2026 08:00 עד 14:00. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד.');
+    await whole(page);
+    await expect(dialog(page).locator('[data-confirm]')).toBeEnabled();
+    await expect(dialog(page).locator('[data-issue-reason]')).toHaveCount(0);
+  });
+
+  test(`the first bill of a water account, once it is known, ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installWaterMock(page);
+    await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({
+      json: {
+        billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false,
+        unbilled_hours: [{ meter: { id: 'w2', name: 'משרדים צפון' }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' } }],
+      },
+    }));
+    await page.goto(waterUrl('/infra/water/bills/b4'));
+    await page.locator('[data-act="issue"]').click();
+    await expect(dialog(page).locator('[data-unbilled-hours]')).toContainText(
+      'המונה משרדים צפון מדד 0.120 מ״ק מ־01.10.2026 08:00 עד 10:00, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון W-2026-0031.');
+    await whole(page);
+    await expect(dialog(page).locator('[data-confirm]')).toBeEnabled();
+  });
+}

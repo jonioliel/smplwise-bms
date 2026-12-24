@@ -48,7 +48,8 @@ def card_hook(conn: Any, event: str, before: dict[str, Any], after: dict[str, An
     """registry's card hook. "Receives bills" was given to the person of the number on the card, by whoever keeps the bills; the number may
     be changed without that permission, and the new one may be another person's."""
     if event == "phone_changed" and before.get("phone_key") != (after or {}).get("phone_key"):
-        store.end_marks(conn, before["id"])
+        for customer_id in store.end_marks(conn, before["id"]):
+            store.say_ended(conn, (customer_id, before["id"]), "number")
 
 
 registry.register_card_hook(card_hook)
@@ -86,11 +87,11 @@ def _stay(cards: Sequence[dict[str, Any]], billed: str, held: list[Any], lived: 
     doubted: list[rb.Days] = []
     entries, card_of = set(), {}
     for h in held:
-        there = (h["starts_on"] or rb.EVER, h["ends_on"] or rb.FOREVER)  # nobody said since when: it may be since ever
+        there = _days(h)
         days, mine = places.setdefault((h["unit_id"], h["floor_id"]), ([], {}))
         days.append(there)
         if h["merged"]:  # held beside the unit it became: the card does not tell which of the two it was of
-            doubted += rb.common([there], [(o["starts_on"] or rb.EVER, o["ends_on"] or rb.FOREVER) for o in held if o is not h and o["unit_id"] == h["unit_id"]])
+            doubted += rb.common([there], [_days(o) for o in held if o is not h and o["unit_id"] == h["unit_id"]])
         for card, own in lived.items() if h["starts_on"] else ():
             for unit, first in own["units"].items():
                 if unit == h["unit_id"] or (not h["unit_id"] and floors.get(unit) == h["floor_id"]):
@@ -105,6 +106,12 @@ def _stay(cards: Sequence[dict[str, Any]], billed: str, held: list[Any], lived: 
     kept = tuple(rb.Place(rb.merged(days), {u: own for u in mine if u in units and (own := rb.without(mine[u], doubted))}, unit)
                  for (unit, _floor), (days, mine) in places.items())
     return rb.Stay(billed, kept, units, card["id"], card["unit_id"], card["building_id"], tuple(sorted(entries)))
+
+
+def _days(h: dict[str, Any]) -> rb.Days:
+    """The days a place was the customer's, from the hour he entered and until the hour he left when a turnover split the day; nobody said since
+    when: it may be since ever."""
+    return rb.moment(h["starts_on"] or rb.EVER, h["starts_at"]), rb.moment(h["ends_on"] or rb.FOREVER, h["ends_at"])
 
 
 def people(conn: Any) -> dict[str, list[tuple[rb.Stay, rb.Stay]]]:
@@ -207,7 +214,7 @@ def _log(request: Request, who: Resident, stay: rb.Stay, action: str, kind: rb.K
 @router.get("/api/bills")
 def my_bills(request: Request) -> Response:
     with request.app.state.family.db.connection(mode="read", label="tenants.gate.bills") as conn:
-        return _json(rb.bills(conn, _mine(conn, request)[1], gp.today(conn)))
+        return _json(rb.bills(conn, _mine(conn, request)[1], gp.today(conn), gp.now_iso()))
 
 
 @router.get("/api/bills/usage")
@@ -233,6 +240,17 @@ def my_bill(request: Request, kind: str, bill_id: str) -> Response:
 @router.get("/api/bills/{kind}/{bill_id}/file")
 def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
     """The PDF. A file that cannot be made is a 409 with a code (never a 5xx: nothing is wrong with the gate)."""
+    return _file(request, kind, bill_id, "he")
+
+
+@router.get("/api/bills/{kind}/{bill_id}/file/en")
+def my_bill_file_in_english(request: Request, kind: str, bill_id: str) -> Response:
+    """BILL-PDF-ENGLISH-2810: the English translation of the same file, for the same person and by the same limits (an address of its own: the gate
+    takes no query)."""
+    return _file(request, kind, bill_id, "en")
+
+
+def _file(request: Request, kind: str, bill_id: str, lang: str) -> Response:
     fam, drawing = request.app.state.family, _drawing(request)
     try:
         with fam.db.connection(mode="read", label="tenants.gate.bills.file") as conn:
@@ -240,9 +258,9 @@ def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
             wait, _scope = drawing.files.take(who.device["phone_key"])
             if wait:
                 return _slow_down(wait)
-            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row)
+            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row, lang)
         if content is None:
-            content = rb.draw(drawing, who.device["phone_key"], snapshot, logo)
+            content = rb.draw(drawing, who.device["phone_key"], snapshot, logo, lang)
     except rb.FileRefused as exc:
         return _slow_down(2) if exc.code == "busy" else _json({"code": exc.code}, 409)
     _log(request, who, row["stay"], "bill.file", k, bill_id)

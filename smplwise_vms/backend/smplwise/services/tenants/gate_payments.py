@@ -55,7 +55,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from ...audit import audit
-from ...db import new_id, now_iso
+from ...db import new_id
 from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
@@ -218,6 +218,11 @@ def refused_text(field: str, value: str) -> bool:
 
 def _now() -> float:
     return time.time()
+
+
+def now_iso() -> str:
+    """This instant in UTC, as instants are stored."""
+    return dt.datetime.fromtimestamp(_now(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def today(conn: Any) -> str:

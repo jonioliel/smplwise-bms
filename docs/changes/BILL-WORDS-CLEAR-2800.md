@@ -90,4 +90,33 @@ What ran, and on which commit: at the end of this file.
 
 ## What ran
 
-Nothing yet (NOT_RUN): the code was pushed first, the runs wait in the queue.
+On `4686636b6f` (the head of the code), 2026-12-24:
+
+| What | Result |
+|---|---|
+| Types of the app and of the tests, eslint on the changed files | PASS |
+| `build:addon` | PASS |
+| The unit specs | PASS, 500 |
+| Server: the words, the printed bill, the payment details, the new number, the PDF of electricity and of water | PASS, 195 |
+| Server: the turnover files | PASS, 204 |
+
+On `c5e5f4a55d` (one server test and the place of the names on the paper differ from the head): the design and
+i18n ratchets, `count_forms_check.mjs`, the wire types, `project_status`, the spec lint and ruff: PASS.
+
+On `bad0dbf0ff` (the tests before the code): four server tests failed as expected. The unit spec failed because the
+file it reads was not there yet, so it says nothing about the old words.
+
+Also on `4686636b6f`:
+
+| What | Result |
+|---|---|
+| `test_count_forms_2660` | PASS |
+| Browser, three sizes: `pay-details-confirm-2800`, `bill-paper-how-to-pay-2800`, `how-to-pay-2800` | PASS, 48 |
+| Browser: `bill-gaps-2800`, `resident-bills-desk-2800`, `bills-new-number-2800` | PASS, 96 |
+| Pixels: `pixel-data-rules-2-2550` | PASS, 12 |
+| The residents' page, built, in four languages (`evidence-resident-bills-2800`) | PASS, 52 (4 skipped by the spec itself) |
+| The server tests that scan the package, in four parts | parts 1, 3 and 4 PASS. Part 2: one FAILED |
+
+The one failure is `test_wiskey_m12_s3_maintenance.py::test_an_arx_decision_writer_waits_for_natives_commit_fence`: a thread
+that was given 3 seconds did not answer in time while the runner was full. This branch does not touch that code. It was
+sent to run again alone and had no result yet when this was written, so it stays open here (NOT_RUN again).

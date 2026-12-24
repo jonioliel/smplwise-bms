@@ -22,7 +22,7 @@ import { buildHistory, buildStatus, demoControl, ERROR_TEXT, eventText, PDF_RETR
 import type { BeforeIssue } from '../electricity/before-issue-text';
 import type {
   Account, AccountBody, AccountHistoryWire, AccountRow, AccountStatusWire, AutoMode, Bill, BillAction, BillEvent, BillHistory, BillList, BillPdf, BillSnapshot, BillState, BillSummary, BillsQuery, BillingSettings,
-  CalendarDay, CalendarYear, Customer, ElecBackend, FormulaPreview, HistoryPeriodWire, HistoryPoint, PeriodChoice, PriceMode, SnapshotLine, SnapshotTou, Tariff, TariffVersionBody, TariffVersionPlan, VatRates, StatusMeterWire,
+  CalendarDay, CalendarYear, Customer, ElecBackend, FormulaPreview, HistoryPeriodWire, HistoryPoint, PayMove, PeriodChoice, PriceMode, SnapshotLine, SnapshotTou, Tariff, TariffVersionBody, TariffVersionPlan, VatRates, StatusMeterWire,
 } from './electricity-billing';
 import { astToTokens, coefficients, evaluate, meterIdsOf, sentence, type FormulaAst } from '../electricity/elec-formula';
 import { addDays, baseNumber, daysInclusive, fmtDate, isIsoDate, periodContaining, r2 } from '../electricity/elec-format';
@@ -104,7 +104,7 @@ const meter = (id: string): MM => meters.find((m) => m.id === id) ?? meters[0];
 const STALE_AT = '2026-10-03T18:40:00Z';
 
 
-type MCust = Omit<Customer, 'accounts' | 'bills' | 'account_count'>;
+type MCust = Omit<Customer, 'accounts' | 'bills' | 'account_count' | 'can_edit'>;
 const cust = (id: string, no: string, name: string, address: string, phone: string, email: string, tax_id: string): MCust => ({ id, customer_number: no, name, revision: 1, address, phone, email, tax_id, notes: '' });
 let customers: MCust[] = [
   cust('c1', '0001', 'סטודיו אורן לעיצוב', 'רחוב הדוגמה 12, קומה 1, עיר לדוגמה', '050-0000001', 'studio@example.co.il', ''),
@@ -459,7 +459,7 @@ function buildSnapshot(a: MA, from: string, to: string, number: string | null, s
     const end = building ? building.endReading(id, to) : r2(m.reading - (to === MOCK_TODAY ? 0 : m.month));
     const k = coef[id] ?? 1;
     const stale = m.status === 'stale' && !building; // the mockup's bills end before its silent meters stopped
-    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחיוב הבא.` });
+    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחשבון הבא.` });
     return {
       meter_id: id, name: m.name, coefficient: String(k),
       start: { at: `${from}T00:00:00Z`, reading_kwh: dec(r2(end - use)), kind: 'reading' },
@@ -596,7 +596,7 @@ function seedOpening(s: BillSnapshot): void {
   }
   if (m1) {
     m1.start = { at: `${addDays(s.period.from, -1)}T21:00:00Z`, reading_kwh: null, kind: 'none' };
-    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.` });
+    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.` });
   }
 }
 seedBills();
@@ -611,7 +611,7 @@ async function tick(): Promise<void> {
 const persona = () => demoControl().persona ?? 'full';
 const moneyAllowed = () => persona() !== 'view';
 const guardMoney = (): void => {
-  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחיובים.');
+  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחשבונות.');
 };
 const guardManage = (): void => {
   if (persona() !== 'full') throw err(403, 'forbidden', 'אין הרשאה לניהול.');
@@ -621,7 +621,7 @@ const failIf = (kind: string): void => {
 };
 const fullCust = (c: MCust, deep = false): Customer => {
   const accs = accounts.filter((a) => a.customer_id === c.id);
-  const out: Customer = { ...c, account_count: accs.length };
+  const out: Customer = { ...c, account_count: accs.length, can_edit: true };
   if (!moneyAllowed()) {
     delete out.address;
     delete out.phone;
@@ -653,7 +653,7 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 /** BILL-JUMP-REMOVE-2800: the jump of the demo control `readings` that was taken off, and the bill before that */
 let off: { amount: string; kwh: string; total: string } | null = null;
-const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false };
+const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] };
 /** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
 function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
   const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
@@ -662,12 +662,43 @@ function withJump(b: StoredBill, amount: string | null): { amount: string; total
   if (!(x > 0 && x <= Math.min(412.5, Number(was.kwh)))) throw err(422, 'jump_amount', 'אפשר להוריד יותר מאפס ועד 412.50, גודל הקפיצה.', { fields: ['amount'] });
   return { amount: dec(Number(was.kwh) - x), total: dec((Number(was.total) * (Number(was.kwh) - x)) / Number(was.kwh)) };
 }
+/** BILL-JUMP-MIDNIGHT-2810, demo controls `midnight*`: a jump over the last midnight of August was taken off both bills of a1, and a correction of the first one counts it
+ * again (`counted`). The second one takes over what the first one decided. */
+const counted = new Set<string>();
+const standing = (a: string, from: string): StoredBill | undefined => bills.find((b) => b.account_id === a && b.period.from === from && ['issued', 'sent', 'paid'].includes(b.state));
+const inPair = (b: StoredBill): boolean => b.account_id === 'a1' && (b.period.from === '2026-08-01' || b.period.from === '2026-09-01');
+const named = (b: StoredBill) => ({ id: b.id, number: b.number ?? '', period: b.period });
+const draftOf = (b: StoredBill): string | null => bills.find((x) => x.replaces_bill_id === b.id && x.state === 'draft')?.id ?? null;
+function midnightOf(id: string, ctl: string): BeforeIssue {
+  const b = getBillRaw(id);
+  const other = inPair(b) ? standing('a1', b.period.from === '2026-08-01' ? '2026-09-01' : '2026-08-01') : undefined;
+  if (!other) return { ...NOTHING_TOLD };
+  const [m] = b.snapshot.meters;
+  const meter = { id: m.meter_id, name: ctl === 'midnightWorst' ? 'לוח ראשי קומת קרקע, מזגנים ותאורה של השטחים המשותפים' : m.name };
+  const jump = { kind: 'jump' as const, at: '2026-08-31T22:00:00Z', day: '2026-09-01', last_day: '2026-09-01', amount: '401.80', count: 1, pace: null, take_off: '400.00', partly: true, subtracted: false };
+  const here = counted.has(b.id);
+  const readings: BeforeIssue['readings'] = b.state === 'draft' && here ? [{ meter, ...jump }] : [];
+  const removed: BeforeIssue['removed'] = b.state !== 'draft' || here ? []
+    : [{ meter, at: jump.at, day: jump.day, amount: '200.00', jump: jump.amount, bill: other.number, decided: { ...named(other), correction_id: draftOf(other) } }];
+  const told = { ...NOTHING_TOLD, readings, removed, revision: readings.length ? 'demo-midnight' : null, reason_required: readings.length > 0 };
+  if (here === counted.has(other.id)) return told;
+  const needs = here ? ('other' as const) : ('this' as const); // the correction is the later one
+  const wrong = here ? other : b;
+  const amounts = (taken: boolean) => (taken ? '0.00' : '400.00');
+  const one = { bill: named(other), needs, correction_id: draftOf(wrong), change: '200.00', total: wrong.total ?? null, new_total: dec((Number(wrong.total) * (Number(wrong.kwh) + 200)) / Number(wrong.kwh)),
+    jumps: [{ meter, day: jump.day, here: amounts(here), there: amounts(counted.has(other.id)) }] };
+  if (ctl === 'midnightHidden') return { ...told, also: [{ ...one, bill: null, correction_id: null, change: null, total: null, new_total: null, jumps: one.jumps.map((j) => ({ ...j, there: null })) }] };
+  if (ctl === 'midnightWorst') return { ...told, also: [{ ...one, change: '-12345678.90', total: '1234567.89', new_total: '12345678.90', jumps: [{ ...one.jumps[0], here: '1234567.89', there: '12345678.90' }] }, one, one] };
+  return { ...told, also: [one] };
+}
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
+  if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
   if (!ctl || id !== 'b101' || ctl === 'previous' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
+  if (ctl === 'quiet') return { ...NOTHING_TOLD, unbilled_hours: [{ meter, from: '2026-09-30T05:00:00Z', to: '2026-09-30T11:00:00Z', amount: null, bill: null }] };
   const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
   if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
   const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
@@ -678,7 +709,7 @@ function toldOf(id: string): BeforeIssue {
   const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
     ? [...(off ? [] : [step({ take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
     : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
-  const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null }] : [];
+  const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null, decided: null }] : [];
   return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
@@ -699,12 +730,12 @@ function wireAccount(a: MA): Account {
 }
 const getAccWire = (id: string): MA => {
   const a = accounts.find((x) => x.id === id);
-  if (!a) throw err(404, 'not_found', 'החשבון לא נמצא.');
+  if (!a) throw err(404, 'not_found', 'קבוצת המונים לא נמצאה.');
   return a;
 };
 const getBillRaw = (id: string): StoredBill => {
   const b = bills.find((x) => x.id === id);
-  if (!b) throw err(404, 'not_found', 'החיוב לא נמצא.');
+  if (!b) throw err(404, 'not_found', 'החשבון הזה לא נמצא.');
   return b;
 };
 /** bills whose PDF was produced on request in this session (stored), and the last failed attempt per bill */
@@ -740,7 +771,7 @@ const log = (b: StoredBill, text: string): void => {
 };
 /** `row_version` given and not the bill's: someone changed the bill meanwhile */
 const staleVersion = (b: StoredBill, v: number | undefined): void => {
-  if (v !== undefined && v !== b.row_version) throw err(409, 'revision_conflict', 'החיוב השתנה בינתיים. רעננו ונסו שוב.');
+  if (v !== undefined && v !== b.row_version) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
 };
 const overlaps = (accountId: string, from: string, to: string): StoredBill | undefined =>
   bills.find((b) => b.account_id === accountId && b.state !== 'void' && b.state !== 'draft' && !(to < b.period.from || from > b.period.to));
@@ -824,7 +855,7 @@ export const mockBackend: ElecBackend = {
   async createAccount(body: AccountBody, afterSave) {
     await tick();
     guardManage();
-    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לחשבון.', { fields: { name: 'צריך לתת שם לחשבון' } });
+    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לקבוצת המונים.', { fields: { name: 'צריך לתת שם לקבוצת המונים' } });
     if (!customers.some((x) => x.id === body.customer_id)) throw err(422, 'validation', 'צריך לבחור לקוח.', { fields: { customer_id: 'צריך לבחור לקוח' } });
     const a: MA = {
       id: `a${accounts.length + 10}`, name: body.name.trim(), customer_id: body.customer_id, ast: body.formula.ast, tariff_id: body.tariff_id, months: body.period_months, anchor_day: body.period_anchor_day,
@@ -846,7 +877,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardManage();
     const a = getAccWire(id);
-    if (a.revision !== revision) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
+    if (a.revision !== revision) throw err(409, 'revision_conflict', 'קבוצת המונים השתנתה בינתיים. רעננו ונסו שוב.');
     if (body.name !== undefined) a.name = body.name;
     if (body.customer_id) a.customer_id = body.customer_id;
     if (body.formula) a.ast = body.formula.ast;
@@ -906,7 +937,7 @@ export const mockBackend: ElecBackend = {
   async deleteCustomer(id) {
     await tick();
     guardManage();
-    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש חשבונות פעילים. אי אפשר למחוק אותו.');
+    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש קבוצות מונים פעילות. אי אפשר למחוק אותו.');
     customers = customers.filter((c) => c.id !== id);
   },
   async listTariffs() {
@@ -974,7 +1005,7 @@ export const mockBackend: ElecBackend = {
       applies_from: applyFrom,
       old: { effective_from: target.effective_from, price: target.price, price_mode: target.price_mode },
       new: { effective_from: applyFrom, price: b.definition ? null : b.price, price_mode: b.price_mode },
-      message_he: sealedThrough ? `החשבונות שכבר הופקו לא ישתנו. המחיר המתוקן יחול מ-${applyFrom.split('-').reverse().join('.')}.` : 'המחיר יוחלף. טיוטות, תחזית וחיובים עתידיים יחושבו במחיר החדש.',
+      message_he: sealedThrough ? `החשבונות שכבר הופקו לא ישתנו. המחיר המתוקן יחול מ-${applyFrom.split('-').reverse().join('.')}.` : 'המחיר יוחלף. טיוטות, תחזית וחשבונות עתידיים יחושבו במחיר החדש.',
     };
     if (!o.confirm) return { applied: false, plan };
     t.name = b.name.trim();
@@ -1041,7 +1072,7 @@ export const mockBackend: ElecBackend = {
     guardManage();
     const v = vatItems.find((x) => x.id === id);
     if (!v) throw err(404, 'not_found', 'שיעור המע״מ לא נמצא.');
-    if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.');
+    if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחשבון שהונפק ואינו ניתן למחיקה.');
     vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
   },
@@ -1088,9 +1119,9 @@ export const mockBackend: ElecBackend = {
     if (code === 'tariff_missing') throw err(422, 'tariff_missing', 'אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.');
     if (code === 'vat_missing') throw err(422, 'vat_missing', 'אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.');
     if (!isIsoDate(from) || !isIsoDate(to) || to < from) throw err(422, 'period_invalid', 'תאריך הסיום חייב להיות אחרי תאריך ההתחלה.');
-    if (to > MOCK_TODAY) throw err(422, 'period_invalid', 'אי אפשר להפיק חיוב לתקופה שעוד לא הסתיימה.');
+    if (to > MOCK_TODAY) throw err(422, 'period_invalid', 'אי אפשר להפיק חשבון לתקופה שעוד לא הסתיימה.');
     const o = overlaps(accountId, from, to);
-    if (o || code === 'period_overlap') throw err(409, 'period_overlap', `כבר קיים חיוב ${o?.number ?? '2026-09-0001'} לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.`, { number: o?.number ?? '2026-09-0001', bill_id: o?.id ?? 'b102' });
+    if (o || code === 'period_overlap') throw err(409, 'period_overlap', `כבר קיים חשבון ${o?.number ?? '2026-09-0001'} לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.`, { number: o?.number ?? '2026-09-0001', bill_id: o?.id ?? 'b102' });
     const dup = bills.find((b) => b.account_id === accountId && b.state === 'draft' && b.period.from === from && b.period.to === to);
     if (dup) throw err(409, 'draft_exists', 'כבר קיימת טיוטה לתקופה הזו.', { bill_id: dup.id });
     const b = pushBill({ a: accountId, from, to, kwh: periodKwh(a, from, to), state: 'draft', issued: null, number: null, events: [{ at: `${MOCK_TODAY}T09:30`, text: 'טיוטה נוצרה' }] });
@@ -1185,7 +1216,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state !== 'issued') throw err(409, 'bill_state', 'אפשר לסמן כנשלח רק חיוב שהונפק.', { state: b.state });
+    if (b.state !== 'issued') throw err(409, 'bill_state', 'אפשר לסמן כנשלח רק חשבון שהונפק.', { state: b.state });
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
@@ -1198,7 +1229,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לסמן כשולם רק חיוב שהונפק או נשלח.', { state: b.state });
+    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לסמן כשולם רק חשבון שהונפק או נשלח.', { state: b.state });
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
@@ -1212,11 +1243,12 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state === 'draft' || b.state === 'void') throw err(409, 'bill_state', 'אפשר לתקן רק חיוב שהונפק.', { state: b.state });
+    if (b.state === 'draft' || b.state === 'void') throw err(409, 'bill_state', 'אפשר לתקן רק חשבון שהונפק.', { state: b.state });
     const exists = bills.find((x) => x.replaces_bill_id === b.id && x.state === 'draft');
-    if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחיוב הזה.', { bill_id: exists.id });
+    if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחשבון הזה.', { bill_id: exists.id });
     const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, customer: b.snapshot.customer.id, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
     n.snapshot.history = b.snapshot.history;
+    if (inPair(b) && (b.period.from === '2026-08-01' || counted.has(standing('a1', '2026-08-01')?.id ?? ''))) counted.add(n.id);
     const paid = beforeOf(b, n.snapshot.totals.total);
     if (paid.paid_before) n.snapshot = { ...n.snapshot, how_to_pay: undefined, ...paid };
     bills = [n, ...bills.filter((x) => x !== n)];
@@ -1227,13 +1259,13 @@ export const mockBackend: ElecBackend = {
     guardMoney();
     if (!reason.trim()) throw err(422, 'reason_required', 'צריך לכתוב סיבה.');
     const b = getBillRaw(id);
-    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לבטל רק חיוב שהונפק או נשלח.', { state: b.state });
+    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לבטל רק חשבון שהונפק או נשלח.', { state: b.state });
     b.state = 'void';
     b.void = { at: `${MOCK_TODAY}T09:30:00Z`, reason: reason.trim() };
     log(b, `בוטל: ${reason.trim()}`);
     return full(b);
   },
-  async fetchPdf(id) {
+  async fetchPdf(id, lang) {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
@@ -1241,10 +1273,11 @@ export const mockBackend: ElecBackend = {
     if (code) {
       // the server answers 503 for render_failed / timeout / unavailable, 422 for page_limit / too_large; a failed render of an issued bill is remembered
       const status = ['pdf_page_limit', 'pdf_too_large', 'pdf_no_lines', 'pdf_invalid_snapshot'].includes(code) ? 422 : 503;
-      if (b.state !== 'draft' && code !== 'pdf_unavailable') pdfFailedAt.set(id, { code, at: `${MOCK_TODAY}T09:32:00Z` });
+      if (b.state !== 'draft' && code !== 'pdf_unavailable' && lang !== 'en') pdfFailedAt.set(id, { code, at: `${MOCK_TODAY}T09:32:00Z` });
       throw new ApiError(status, { code, user_message: ERROR_TEXT[code] ?? '', retryable: PDF_RETRYABLE.includes(code), correlation_id: '', details: {} });
     }
     // pdf_failed: the last attempt failed (pdf.state = failed); "create the PDF again" renders and stores it
+    if (lang === 'en') return new Blob(['%PDF-1.4\n%mock in English\n'], { type: 'application/pdf' }); // drawn at every request, never stored
     pdfFailedAt.delete(id);
     if (b.state !== 'draft') pdfStored.add(id);
     return new Blob(['%PDF-1.4\n%mock\n'], { type: 'application/pdf' });
@@ -1267,7 +1300,9 @@ export const mockBackend: ElecBackend = {
     if (b.auto && !(b.auto.delay_hours >= 0 && b.auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
     if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
-    const moves = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
+    const moves: PayMove[] = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
+    const [noteWas, note] = [settings.business.footer_note.trim(), (b.business?.footer_note ?? settings.business.footer_note).trim()];
+    if (note !== noteWas) moves.push({ field: 'footer_note', from: noteWas, to: note });
     const { pay_confirmed, ...sent } = b;
     if (moves.length && settings.pay_confirm !== 'log' && pay_confirmed !== JSON.stringify(moves)) throw err(409, 'pay_details_need_confirm', 'שינוי של פרטי התשלום צריך אישור.', { changes: moves, confirm: JSON.stringify(moves) });
     const how_to_pay = b.how_to_pay ? { ...b.how_to_pay, updated_at: new Date().toISOString(), updated_by: 'מנהל לדוגמה' } : settings.how_to_pay;

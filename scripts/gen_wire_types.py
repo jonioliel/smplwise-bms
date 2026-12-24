@@ -31,7 +31,7 @@ PREFIX = "/api/v1"
 
 # family -> (output file, router modules). One file per family keeps a frontend module's import small and its diff readable.
 FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "Consumption": ("wire-consumption.ts", ("energy_control", "energy_connect", "energy_meters", "energy_billing", "water", "water_billing")),
+    "Consumption": ("wire-consumption.ts", ("energy_control", "energy_virtual", "energy_connect", "energy_meters", "energy_billing", "water", "water_billing")),
     # CR-RESPONSE-MODELS-B-2450: the routers whose SQL moved in CR-ROUTER-SQL-2450, one file per router
     "Events": ("wire-events.ts", ("events",)),
     "Catalog": ("wire-catalog.ts", ("catalog",)),

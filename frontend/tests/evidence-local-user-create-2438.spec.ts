@@ -93,12 +93,36 @@ async function fillCreate(page: Page, username: string, display: string, pw?: st
 async function pickerMatrix(page: Page, tag: string): Promise<{ roles: number; scopes: number; sent: number; refused: string[] }> {
   if (!(await page.locator(`${TAB} [data-local-create]`).count())) await page.locator(`${TAB} [data-local-add]`).click();
   const roles = await page.locator(`${TAB} [data-local-role] option:not([disabled])`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  const scopes = await page.locator(`${TAB} [data-local-create] select`).nth(1).locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  const refused = await page.evaluate(async ({ roles, scopes, tag }) => {
+  // the scopes are read for each role: each offers what the server takes for it
+  const offered: Record<string, string[]> = {};
+  for (const role of roles) {
+    await page.locator(`${TAB} [data-local-role]`).selectOption(role);
+    offered[role] = await page.locator(`${TAB} [data-local-scope] option:not([disabled])`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(offered[role]!.length, role).toBeGreaterThan(0);
+  }
+  // CUSTOMER-ROLE-BUILDING-2810: the role of the customers is given for a building at least, and picking it does not widen the scope
+  const customers = offered['customers_manager'];
+  if (customers) {
+    const types = (scopes: string[]) => [...new Set(scopes.map((s) => s.split(':')[0]))].sort();
+    expect(types(customers)).toEqual(types(offered['viewer']!).filter((t) => t !== 'floor' && t !== 'camera'));
+    const pick = (what: string, value: string) => page.locator(`${TAB} [data-local-${what}]`).selectOption(value);
+    const building = customers.find((s) => s.startsWith('building:'));
+    const floor = offered['viewer']!.find((s) => s.startsWith('floor:'));
+    for (const [scope, after] of [[building, building], [floor, '']] as const) {
+      if (!scope) continue;
+      await pick('role', 'viewer');
+      await pick('scope', scope);
+      await pick('role', 'customers_manager');
+      await expect(page.locator(`${TAB} [data-local-scope]`)).toHaveValue(after ?? '');
+    }
+    await pick('role', 'viewer');
+    await pick('scope', 'installation:*');
+  }
+  const refused = await page.evaluate(async ({ roles, offered, tag }) => {
     const out: string[] = [];
     let n = 0;
     for (const role of roles) {
-      for (const scope of scopes) {
+      for (const scope of offered[role]!) {
         n += 1;
         const i = scope.indexOf(':');
         const r = await fetch('api/v1/identity/local-users', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -108,8 +132,9 @@ async function pickerMatrix(page: Page, tag: string): Promise<{ roles: number; s
       }
     }
     return out;
-  }, { roles, scopes, tag });
-  return { roles: roles.length, scopes: scopes.length, sent: roles.length * scopes.length, refused };
+  }, { roles, offered, tag });
+  const counts = Object.values(offered).map((s) => s.length);
+  return { roles: roles.length, scopes: Math.max(0, ...counts), sent: counts.reduce((a, b) => a + b, 0), refused };
 }
 
 /** A separate device: the Arx-user mode of the remote sign-in page. */

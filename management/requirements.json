@@ -22057,11 +22057,11 @@
     ]
   },
   {
-    "id": "R-METER-CLOCK-JUMP-2800-1",
+    "id": "R-METER-CLOCK-JUMP-2810-1",
     "title": "The count of a meter goes on when the clock of the server is corrected",
     "statement": "After the clock of the server is corrected, forward or back, the count goes on with the next reading; No consumption is lost and none is counted twice; The same in electricity and in water; The change of the hour in summer and in winter changes nothing",
     "task_ids": [
-      "METER-CLOCK-JUMP-2800"
+      "METER-CLOCK-JUMP-2810"
     ],
     "chapters": [],
     "screens": [],
@@ -22069,7 +22069,7 @@
     "priority": "P1",
     "status": "PLANNED",
     "test_ids": [
-      "AT-METER-CLOCK-JUMP-2800-1"
+      "AT-METER-CLOCK-JUMP-2810-1"
     ]
   },
   {
@@ -22358,6 +22358,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-BILL-JUMP-REMOVE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-REPLACE-REFUSED-READING-2810-1",
+    "title": "A final reading of a replaced meter that is not counted is said before it is saved, and on the bill",
+    "statement": "A final reading that is not counted is said before the replacement is saved, with the amount and the reason, and needs a confirmation; The bill of that time says it, on the screen and on the paper, and does not wait for another approval; A replacement from before the upgrade is said in new drafts; An issued bill does not change; The same in electricity and in water",
+    "task_ids": [
+      "METER-REPLACE-REFUSED-READING-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-REPLACE-REFUSED-READING-2810-1"
     ]
   },
   {
@@ -22790,6 +22806,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-ROLLBACK-ORDER-2800-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-RESTORE-ACCESS-2800-1",
+    "title": "What an erased person leaves behind at a customer, also after a backup is merged",
+    "statement": "A resident who is erased also leaves the customers he was in before; a customer that somebody else is in takes the name of who stays; a merge of a backup brings neither back; who may still be asked about a customer is decided in one place, also after a turnover at an hour",
+    "task_ids": [
+      "CUSTOMER-RESTORE-ACCESS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-RESTORE-ACCESS-2800-1"
     ]
   }
 ]

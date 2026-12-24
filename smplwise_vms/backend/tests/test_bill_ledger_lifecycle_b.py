@@ -65,6 +65,7 @@ class FakeComputed:
     m3: str = "10.000"
     end_caps: dict[str, str] | None = None
     readings: Readings = field(default_factory=Readings)  # nothing to tell about them
+    removals: tuple = ()  # and nothing was taken off
 
 
 def snap(revision: int = 1, meter_end: str = "2026-09-30T20:00:00Z") -> dict[str, Any]:

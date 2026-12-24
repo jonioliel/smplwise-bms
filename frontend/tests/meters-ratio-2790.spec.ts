@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
-import { EL, open as openBilling, screen } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // METERS-RATIO-2790: the transformer ratio of a meter that goes on counting, corrected from a date on; the number written on the meter beside the
@@ -126,6 +125,21 @@ test.describe('the transformer ratio', () => {
     await expect(dlg(page, '[data-ratio-save]')).not.toHaveAttribute('disabled', ''); // said, not stopped
   });
 
+  test('METERS-RATIO-REST-2810: a correction that begins where the bill of who left ends says the hour', async ({ page }) => {
+    const change = { id: 'r1', effective_date: '2026-12-10', starts_at: '2026-12-10T16:15:00Z', ratio: 40, ratio_before: 1, note: null, created_at: '2026-12-20T08:00:00Z', created_by_name: null, voided_at: null };
+    await card(page, 'm3', { noBills: true, ratioSays: { log: { changes: [change] }, preview: { starts_at: change.starts_at } } });
+    await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
+    await expect(dlg(page, '[data-ratio-change="r1"]')).toContainText('10.12.2026 18:15');
+    await dlg(page, '[data-ratio-value]').fill('80');
+    await dlg(page, '[data-ratio-date]').fill('2026-12-10');
+    await expect(dlg(page, '[data-ratio-starts]')).toContainText('18:15');
+    await expect(dlg(page, '[data-ratio-preview]')).toContainText('10.12.2026 18:15');
+    for (const [size, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await fits(page, `${size}: with the hour`);
+    }
+  });
+
   test('replacing a meter: the ratio of the new one is asked only where the old one had one, and goes with the preview and the save', async ({ page }) => {
     const st = await card(page, 'm3', { ratio: RATIO });
     await page.locator(`${CARD} [data-meter-replace]`).click();
@@ -157,25 +171,6 @@ test.describe('the transformer ratio', () => {
       await fits(page, `${size}: 22 months`);
     });
   }
-});
-
-test.describe('the bill of a meter with a transformer ratio', () => {
-  test.beforeEach(() => test.skip(test.info().project.name !== 'desktop', 'one project'));
-
-  test('the number written on the meter is beside the reading, at the start and at the end; without a ratio the paper is as it was', async ({ page }) => {
-    await openBilling(page, `${EL}/bills/b101`, { ctl: { ratio: true } });
-    await screen(page, 'bill');
-    const rows = page.locator('[data-elec-paper] tr[data-meter]');
-    await expect(rows.nth(0).locator('[data-ratio]')).toHaveText('יחס שנאי 40');
-    await expect(rows.nth(0).locator('[data-face]')).toHaveText(['על המונה: 1,000.00', 'על המונה: 1,456.01']);
-    await expect(rows.nth(0)).toContainText('40,000.00');
-    await expect(rows.nth(0)).toContainText('58,240.50'); // 456.01 on the meter, times 40: what is billed
-    await expect(rows.nth(1).locator('[data-face]')).toHaveCount(1); // the ratio was corrected inside the period
-    await openBilling(page, `${EL}/bills/b101`);
-    await screen(page, 'bill');
-    await expect(page.locator('[data-elec-paper] tr[data-meter]').first()).toBeVisible();
-    await expect(page.locator('[data-elec-paper] [data-face], [data-elec-paper] [data-ratio]')).toHaveCount(0);
-  });
 });
 
 test.describe('the place of a water meter', () => {

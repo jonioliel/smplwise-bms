@@ -6,7 +6,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Invented bills only: tests/wkwater-mocks.ts. SW_BILLS_OUT=<folder> keeps a picture.
 //   npx playwright test tests/water-bill-words-2800.spec.ts --project=desktop --project=tablet --project=mobile
 const SAID = {
-  he: { title: 'חשבון צריכת מים ודרישת תשלום', note: 'אינו חשבונית מס', draft: 'טיוטה', cancelled: 'בוטל', heading: 'טיוטת חיוב', save: 'הורדת PDF', look: 'תצוגת PDF', many: 'טיוטות', wrong: /טיוט|בהמשך/ },
+  he: { title: 'חשבון צריכת מים ודרישת תשלום', note: 'אינו חשבונית מס', draft: 'טיוטה', cancelled: 'בוטל', heading: 'טיוטת חשבון', save: 'הורדת PDF', look: 'תצוגת PDF', many: 'טיוטות', wrong: /טיוט|בהמשך/ },
   en: { title: 'Water bill and payment request', note: 'Not a tax invoice', draft: 'Draft', cancelled: 'Cancelled', heading: 'Draft bill', save: 'Download PDF', look: 'View PDF', many: 'Drafts', wrong: /draft|later/i },
 } as const;
 const BILLS = [['b1', 'issued', 'W-2026-0031'], ['b3', 'sent', 'W-2026-0033'], ['b2', 'paid', 'W-2026-0032'], ['b5', 'void', 'W-2026-0027'], ['b4', 'draft', null]] as const;

@@ -46,7 +46,8 @@ class CustomerSame(ExactModel):
 
 
 class PlaceCustomer(ExactModel):
-    """Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit)."""
+    """Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit); `turns`: it is
+    the only stay there, and this caller may turn it over."""
     id: str
     kind: str
     name: str
@@ -57,6 +58,7 @@ class PlaceCustomer(ExactModel):
     starts_on: str | None
     ends_on: str | None
     together: bool
+    turns: bool
 
 
 class PlacePerson(ExactModel):

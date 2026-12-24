@@ -51,8 +51,8 @@ def test_each_sees_only_his_part_of_the_day(w):
     w.sign_in(DANA, PHONE_A)
     w.sign_in(PARTNER, PHONE_PARTNER)
     dana, noam = month(w, DANA), month(w, PARTNER)
-    assert (dana["period"], dana["quantity"], dana["complete"]) == ({"start": "2026-12-01", "end": "2026-12-05"}, "110.00", True)
-    assert noam["period"] == {"start": "2026-12-05", "end": "2026-12-10"} and float(noam["quantity"]) == pytest.approx(118, abs=1)
+    assert (dana["period"], dana["quantity"], dana["complete"]) == ({"start": "2026-12-01", "end": "2026-12-05", "end_time": "14:00"}, "110.00", True)
+    assert noam["period"] == {"start": "2026-12-05", "end": "2026-12-10", "start_time": "14:00"} and float(noam["quantity"]) == pytest.approx(118, abs=1)
     assert [m["month"] for m in w.get(PARTNER, "/usage")["items"][0]["months"]] == ["2026-12"], "nothing from before he entered"
 
 

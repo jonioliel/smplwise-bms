@@ -40,6 +40,7 @@ import json
 import re
 import secrets
 import sqlite3
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Iterator
@@ -182,12 +183,16 @@ def cards_token(conn: sqlite3.Connection, building_id: str) -> str:
 
 
 def editor_view(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
-    """{floors: [{id, name, level, cards, units: [unit rows with `cards`]}], revision, units, cards} - the units in their place order; the
-    `cards` of a floor and of the building count a person once (store.people)."""
-    from .store import held, people
+    """{floors: [{id, name, level, cards, units: [unit rows with `cards` and `living`]}], revision, units, cards} - the units in their place order;
+    the `cards` of a floor and of the building count a person once (store.people). Of a unit, `cards` are all that stand in it and `living` who
+    lives there today."""
+    from .store import living, people
 
-    by_floor = units_by_floor(conn, building_id)
-    on_floor, total = people(held(conn, building_id))
+    by_floor, places = units_by_floor(conn, building_id), living(conn, building_id)
+    on_floor, total = people((floor_id, card_id) for floor_id, _, card_id in places)
+    in_unit = Counter(unit_id for _, unit_id, _ in places)
+    for u in (u for units_ in by_floor.values() for u in units_):
+        u["living"] = in_unit[u["id"]]
     floors = [{"id": f["id"], "name": f["name"], "level": f["level"], "cards": on_floor.get(f["id"], 0), "units": by_floor.get(f["id"], [])}
               for f in live_floors(conn, building_id)]
     units = [u for f in floors for u in f["units"]]

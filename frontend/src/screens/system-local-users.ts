@@ -14,6 +14,7 @@ import './system-service-identity'; // USR2 P3: the service-identity card (local
 import type { TableColumn } from '../components/sw-table';
 import { ApiError, apiUrl, del, describeError, get, patch, post, put } from '../api/client';
 import { fmtWhen, type RoleInfo, type ScopeRef } from '../api/access';
+import { forCustomers, keptScope, scopesFor } from '../api/role-scope';
 import { lit, type LocalIdentityKey } from '../i18n/local-identity';
 import { adminRemovePasskey, adminRemovePasskeyCheck, adminSetPasskeyOnly, userPasskeys, type PasskeyView } from '../api/passkeys';
 import type { FactorResetCheck } from '../api/second-factor';
@@ -396,7 +397,7 @@ export class SystemLocalUsers extends LitElement {
     if (this.remote && roleIsAdmin(this.roleOf(f.role_id))) return; // the button is disabled; Enter must not send it either
     const withPw = this.pwMode === 'set';
     const pw = this.pw;
-    this.formError = !f.username.trim() || !f.display_name.trim() ? lit('fillUsernameName') : withPw ? this.pwProblem(pw) : '';
+    this.formError = !f.username.trim() || !f.display_name.trim() ? lit('fillUsernameName') : !f.scope ? lit('chooseScope') : withPw ? this.pwProblem(pw) : '';
     if (this.formError) return;
     this.busy = true;
     this.error = '';
@@ -686,7 +687,7 @@ export class SystemLocalUsers extends LitElement {
 
   private saveRole(u: LocalUser) {
     const edit = this.roleEdit;
-    if (!edit) return;
+    if (!edit?.scope) return;
     void this.run(async () => {
       await put(`/identity/local-users/${encodeURIComponent(u.id)}/role`, { role_id: edit.role_id, ...this.scopeParts(edit.scope) });
       this.roleEdit = null;
@@ -697,6 +698,17 @@ export class SystemLocalUsers extends LitElement {
   private statusBadge(u: LocalUser): TemplateResult {
     const kind = u.status === 'active' ? 'live' : u.status === 'delayed' ? 'stale' : u.status === 'pending_first_login' ? 'neutral' : 'offline';
     return html`<sw-badge kind=${kind} label=${lit(`status_${u.status}` as LocalIdentityKey)}></sw-badge>`;
+  }
+
+  /** The scopes this role can be given for. A scope that is not among them is named as it is, or waits for a choice. */
+  private scopeOptions(roleId: string, scope: string, name = ''): TemplateResult {
+    const own = scopesFor(forCustomers(this.roleOf(roleId)), this.scopes);
+    return html`${own.some((s) => `${s.type}:${s.id}` === scope) ? nothing : html`<option value="" disabled selected>${scope && name ? name : lit('chooseScope')}</option>`}
+      ${own.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === scope}>${s.name}</option>`)}`;
+  }
+
+  private withRole<T extends { role_id: string; scope: string }>(f: T, roleId: string): T {
+    return { ...f, role_id: roleId, scope: keptScope(forCustomers(this.roleOf(roleId)), f.scope) };
   }
 
   private renderCreate(): TemplateResult {
@@ -711,11 +723,11 @@ export class SystemLocalUsers extends LitElement {
         <label>${lit('colUsername')}<sw-field><input class="ltr" .value=${f.username} @input=${up('username')} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required data-local-username /></sw-field>
           <span class="muted">${lit('usernameHint')}</span></label>
         <label>${lit('displayName')}<sw-field><input .value=${f.display_name} @input=${up('display_name')} maxlength="60" required data-local-display /></sw-field></label>
-        <label>${lit('role')}<sw-field><select .value=${f.role_id} @change=${up('role_id')} data-local-role>
+        <label>${lit('role')}<sw-field><select .value=${f.role_id} @change=${(e: Event) => (this.form = this.withRole(this.form, (e.target as HTMLSelectElement).value))} data-local-role>
           ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === f.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
         </select></sw-field></label>
-        <label>${lit('scope')}<sw-field><select .value=${f.scope} @change=${up('scope')}>
-          ${this.scopes.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === f.scope}>${s.name}</option>`)}
+        <label>${lit('scope')}<sw-field><select .value=${f.scope} @change=${up('scope')} data-local-scope>
+          ${this.scopeOptions(f.role_id, f.scope)}
         </select></sw-field></label>
         <label>${lit('email')}<sw-field><input class="ltr" type="email" .value=${f.email} @input=${up('email')} maxlength="254" /></sw-field></label>
         <label>${lit('notes')}<sw-field><input .value=${f.notes} @input=${up('notes')} maxlength="200" /></sw-field></label>
@@ -814,7 +826,7 @@ export class SystemLocalUsers extends LitElement {
                 : html`<sw-button @click=${() => { this.pwEdit = this.pwEdit ? null : { ...PW_EMPTY }; this.pwError = ''; }} ?disabled=${this.busy || !u.active} data-local-pw-set>${lit('pwSet')}</sw-button>`}
               <sw-button @click=${() => this.simple(u, 'sessions/revoke')} ?disabled=${this.busy || !u.sessions}>${lit('endSessions')}</sw-button>
               ${self ? nothing : html`<sw-button @click=${() => void this.setActive(u, !u.active)} ?disabled=${this.busy} data-local-active=${u.active ? 'disable' : 'enable'}>${u.active ? lit('disable') : lit('enable')}</sw-button>`}
-              <sw-button @click=${() => (this.roleEdit = { role_id: u.role_id ?? 'viewer', scope: `${u.scope_type ?? 'installation'}:${u.scope_id ?? '*'}` })} ?disabled=${this.busy}>${lit('changeRole')}</sw-button>
+              <sw-button @click=${() => (this.roleEdit = this.withRole({ role_id: '', scope: `${u.scope_type ?? 'installation'}:${u.scope_id ?? '*'}` }, u.role_id ?? 'viewer'))} ?disabled=${this.busy}>${lit('changeRole')}</sw-button>
               ${self ? html`<span class="muted end" data-local-self-note>${lit('selfNote')}</span>` : html`<sw-button class="end" variant="danger" @click=${() => this.removeUser(u)} ?disabled=${this.busy} data-local-remove>${lit('remove')}</sw-button>`}
             </div>
             ${this.pwEdit && !adminLocked
@@ -843,13 +855,13 @@ export class SystemLocalUsers extends LitElement {
             ${this.renderWhatsapp(u)}
             ${this.renderPasskeys(u, manage)}
             ${edit
-              ? html`<label>${lit('role')}<sw-field><select .value=${edit.role_id} @change=${(e: Event) => (this.roleEdit = { ...edit, role_id: (e.target as HTMLSelectElement).value })}>
+              ? html`<label>${lit('role')}<sw-field><select .value=${edit.role_id} data-local-edit-role @change=${(e: Event) => (this.roleEdit = this.withRole(edit, (e.target as HTMLSelectElement).value))}>
                     ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === edit.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
                   </select></sw-field></label>
-                  <label>${lit('scope')}<sw-field><select .value=${edit.scope} @change=${(e: Event) => (this.roleEdit = { ...edit, scope: (e.target as HTMLSelectElement).value })}>
-                    ${this.scopes.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === edit.scope}>${s.name}</option>`)}
+                  <label>${lit('scope')}<sw-field><select .value=${edit.scope} data-local-edit-scope @change=${(e: Event) => (this.roleEdit = { ...edit, scope: (e.target as HTMLSelectElement).value })}>
+                    ${this.scopeOptions(edit.role_id, edit.scope, u.scope_name ?? '')}
                   </select></sw-field></label>
-                  <div class="actions"><sw-button variant="primary" @click=${() => this.saveRole(u)} ?disabled=${this.busy}>${lit('save')}</sw-button><sw-button variant="ghost" @click=${() => (this.roleEdit = null)}>${lit('cancel')}</sw-button></div>`
+                  <div class="actions"><sw-button variant="primary" @click=${() => this.saveRole(u)} ?disabled=${this.busy || !edit.scope}>${lit('save')}</sw-button><sw-button variant="ghost" @click=${() => (this.roleEdit = null)}>${lit('cancel')}</sw-button></div>`
               : nothing}`
           : nothing}
       </div>

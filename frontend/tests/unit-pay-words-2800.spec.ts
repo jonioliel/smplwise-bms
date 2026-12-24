@@ -7,11 +7,13 @@ import { wt } from '../src/water/i18n';
 //   npx playwright test -c playwright.unit.config.ts tests/unit-pay-words-2800.spec.ts --workers=1
 const said = (o: Partial<Parameters<typeof afterPayChange>[0]>) => afterPayChange({ prints: false, printed: false, app: false, told: false, ...o });
 const KEPT = 'חשבון שכבר הופק נשאר כפי שהודפס, ולכן כדאי להודיע למי שעוד לא שילם.';
+// RESIDENT-BANK-AS-PRINTED-2810: the residents' app shows a bill with the details that were printed on it
+const KEPT_APP = 'חשבון שכבר הופק ממשיך להציג את הפרטים שהודפסו בו, גם באפליקציה, ולכן כדאי להודיע למי שעוד לא שילם.';
 
 test('where the new details appear: only where they are shown', () => {
-  expect(said({ prints: true, printed: true, app: true })).toEqual(['הפרטים החדשים יופיעו בחשבונות שיופקו מעכשיו, ובאפליקציה בכל חשבון שעוד לא שולם.', KEPT]);
+  expect(said({ prints: true, printed: true, app: true })).toEqual(['הפרטים החדשים יופיעו בחשבונות שיופקו מעכשיו, ובאפליקציה גם בחשבון שעוד לא שולם ולא הודפסו בו פרטי תשלום.', KEPT_APP]);
   expect(said({ prints: true, printed: true })).toEqual(['הפרטים החדשים יופיעו בחשבונות שיופקו מעכשיו.', KEPT]);
-  expect(said({ app: true })).toEqual(['הפרטים החדשים יופיעו באפליקציה בכל חשבון שעוד לא שולם.']);
+  expect(said({ app: true })).toEqual(['הפרטים החדשים יופיעו באפליקציה בכל חשבון שעוד לא שולם ולא הודפסו בו פרטי תשלום.']);
   expect(said({})).toEqual([]);
 });
 

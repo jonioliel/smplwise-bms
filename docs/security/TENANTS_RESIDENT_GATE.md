@@ -879,6 +879,10 @@ session see, and on which days. It is answered from the database on every reques
   who wrote the number, nor when that is not known. Taken back, the days stay closed under both settings. It is said of one number: the next
   one and an erasure begin again; a number that a restore brings back stays closed until it is confirmed, and a restore does not bring a
   confirmation that was taken back (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
+* **The hours** (RESIDENT-BILLS-TURNOVER-HOUR-2810): a place that passed on inside a day is the customer's from, or until, the instant that is kept with his
+  stay (`customer_holdings.starts_at` / `ends_at`). A bill is inside the stay by the hours it was sealed with, and consumption is read between the same
+  instants, whatever the account says: only the hours of the stay are in any answer. An account that a turnover closed counts nothing
+  after it, also when its customer comes back. A bill of the whole day, from an account that the turnover did not divide, opens to neither of the two.
 * **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
   one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
   here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.
@@ -907,6 +911,9 @@ session see, and on which days. It is answered from the database on every reques
   A merge adds a contact to a card of today without the mark.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
+* **The file in English** (`/api/bills/{kind}/{bill_id}/file/en`, BILL-PDF-ENGLISH-2810) goes through the same function as the file: the same
+  question, the same refusal to the byte, the same limits counted together, and the same snapshot without the identity number, telephone and
+  e-mail address. The address is one of its own because the gate takes no query.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
 
 `gate_bills.py` imports the application's bills through `services/resident_bills.py` alone, a module without operator identity; the

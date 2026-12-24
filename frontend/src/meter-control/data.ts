@@ -50,7 +50,7 @@ function typeOf(w: Wire.ControlMeter, m: Meter): { type: string; typeName: strin
 
 /** One alert of the server, on the meter of the page. */
 export const alertOn = (meter: ControlMeter, a: Wire.MeterAlert): MeterAlert => ({
-  kind: a.kind, meter, value: a.value, limit: a.limit, slot: (a.slot ?? '') as Slot, missing: a.missing,
+  kind: a.kind, meter, value: a.value, limit: a.limit, slot: (a.slot ?? '') as Slot, missing: a.missing, otherUnit: a.other_unit,
   // a counter that never moved has no beginning: the day the alert was written is not when it stopped
   since: a.kind === 'never' ? null : ms(a.started_at), until: ms(a.ended_at),
 });

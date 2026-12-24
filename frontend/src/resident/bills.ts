@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileLang, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, stepOf, STEPS, todayOf, waitsForBill, whenText, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -56,14 +56,16 @@ const BILL_WORDS = {
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
   andMore: { he: '{names} ועוד {n}', en: '{names} and {n} more' },
   howTo: { he: 'איך משלמים', en: 'How to pay' },
-  payee: { he: 'למי משלמים', en: 'Pay to' },
+  payee: PAY_WORDS.payee,
   bank: { he: 'בנק', en: 'Bank' },
   branch: { he: 'סניף', en: 'Branch' },
   account: { he: 'חשבון בנק', en: 'Bank account' },
-  site: { he: 'קישור לתשלום', en: 'Payment link' },
+  site: PAY_WORDS.link,
   phone: { he: 'טלפון לבירורים', en: 'Phone for questions' },
   sent: { he: 'הדיווח נשלח. ההנהלה תאשר את התשלום.', en: 'Sent. The management will confirm the payment.' },
   file: { he: 'קובץ החשבון', en: 'Bill file' },
+  fileEn: { he: 'הקובץ באנגלית', en: 'File in English' },
+  fileHe: { he: 'הקובץ בעברית', en: 'File in Hebrew' },
   fileBusy: { he: 'מכין את הקובץ…', en: 'Preparing the file…' },
   fileFailed: { he: 'הקובץ לא נפתח. נסו שוב בעוד רגע.', en: 'The file did not open. Try again in a moment.' },
   fileInApp: { he: 'את קובץ החשבון אפשר להוריד כשפותחים את הדף הזה בדפדפן.', en: 'The bill file can be downloaded when you open this page in a browser.' },
@@ -101,10 +103,8 @@ const BILL_WORDS = {
 } satisfies Record<string, Words>;
 type Key = keyof typeof BILL_WORDS;
 
-const BOLT = 'M13 3 5.5 13.5h5.5L10.5 21 18.5 10.5H13z';
-const DROP = 'M12 3.5c3.6 4 5.6 7 5.6 9.9a5.6 5.6 0 0 1-11.2 0c0-2.9 2-5.9 5.6-9.9z';
 const NEXT = 'M9 6l6 6-6 6';
-const KIND_ICON: Record<Kind, string> = { electricity: BOLT, water: DROP };
+const KIND_ICON: Record<Kind, string> = { electricity: ICONS.bolt, water: ICONS.drop };
 const PAGE = 12;
 const FRESH_MS = 60_000;
 
@@ -135,7 +135,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
 .seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
 .bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}
-.bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
+.bl-foot{text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-facts .notice-link{margin-block:-.5625rem;padding-block:.8125rem;font-size:inherit;color:var(--sw-accent-text)}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
@@ -182,7 +182,8 @@ const fresh = (owner = '') => ({
   asking: false,
   means: null as Means | null,
   sending: false,
-  filing: false,
+  /** the language of the file that is on its way */
+  filing: null as FileLang | null,
   said: null as { words: string; ok: boolean } | null,
   place: null as string | null,
   shown: PAGE,
@@ -197,6 +198,8 @@ const ownerOf = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.
 const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === s.owner;
 const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string => fill(ctx.t(BILL_WORDS[key]), vars);
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
+/** The first and the last day of a period, each with its hour when somebody came or left inside it. */
+const edges = (ctx: SectionCtx, p: BillRow['period']) => ({ from: whenText(ctx.lang, p.start, p.start_time), to: whenText(ctx.lang, p.end, p.end_time) });
 const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : moneyOf(minorOf(total), 'ILS', ctx.lang));
 const unitsOf = (ctx: SectionCtx, places: BillPlace[]): string => placeNames(ctx.lang, places, (names, n) => say(ctx, 'andMore', { names, n }));
 /** The units beside a row, for a person of more than one: with one unit the page's own head says it on every screen. */
@@ -299,18 +302,19 @@ function report(ctx: SectionCtx, b: BillRow): void {
   ctx.rerender();
 }
 
-function file(ctx: SectionCtx, b: BillRow): void {
+/** BILL-PDF-ENGLISH-2810: the bill is the Hebrew file, and an English translation stands beside it (an address of its own: the gate takes no query). */
+function file(ctx: SectionCtx, b: BillRow, lang: FileLang): void {
   if (s.filing) return;
-  s.filing = true;
+  s.filing = lang;
   s.said = null;
   const view = s.view;
-  void ctx.api.image(`bills/${b.kind}/${b.id}/file`).then((r) => {
+  void ctx.api.image(lang === 'en' ? `bills/${b.kind}/${b.id}/file/en` : `bills/${b.kind}/${b.id}/file`).then((r) => {
     if (!live(ctx)) return;
-    s.filing = false;
+    s.filing = null;
     if (s.view === view) { // whoever left the bill meanwhile gets no file on his way
       if (r.ok && r.value.type.startsWith('application/pdf')) {
         letFile?.();
-        letFile = saveFile(r.value, fileName(b.number));
+        letFile = saveFile(r.value, fileName(b.number, lang));
       } else s.said = { words: !r.ok && r.failure.status !== 409 ? why(ctx, r.failure) : say(ctx, 'fileFailed'), ok: false };
     }
     ctx.rerender();
@@ -348,7 +352,7 @@ function row(ctx: SectionCtx, b: BillRow, from: 'home' | 'tab' | 'list'): HTMLEl
 
 function unbilled(ctx: SectionCtx, d: Bills): HTMLElement[] {
   return d.unbilled.map((u) => h('p', { class: 'note', attrs: { 'data-note': 'unbilled' } }, icon(ICONS.clock),
-    h('span', null, `${[say(ctx, u.kind), beside(ctx, u.places)].filter(Boolean).join(' · ')}: ${say(ctx, 'days', { from: day(ctx, u.period.start), to: day(ctx, u.period.end) })}`)));
+    h('span', null, `${[say(ctx, u.kind), beside(ctx, u.places)].filter(Boolean).join(' · ')}: ${say(ctx, 'days', edges(ctx, u.period))}`)));
 }
 
 /** Both kinds by one name, a building that bills only one of them by its own. */
@@ -424,7 +428,7 @@ function list(ctx: SectionCtx, d: Bills): (Node | null)[] {
     button('bills-use', say(ctx, 'mine'), () => open(ctx, { at: 'use' }), 'btn soft'),
     rest.length ? card('before', h('h2', null, say(ctx, 'before')), h('div', { class: 'bl-rows' }, ...shown.map((b) => row(ctx, b, 'list'))),
       all ? null : button('bills-more', say(ctx, 'more'), () => { s.shown += PAGE; ctx.rerender(); }, 'btn soft small')) : null,
-    h('p', { class: 'bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
+    h('p', { class: 'hint bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
       d.more && all ? ` ${say(ctx, 'oldest')}` : null),
   ];
 }
@@ -476,10 +480,12 @@ function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
 function actions(ctx: SectionCtx, b: BillRow): Node | null {
   if (!ctx.online) return h('p', { class: 'hint' }, text(ctx.lang, 'needsConnection'));
   const app = ctx.appVersion !== null; // the residents' app keeps no file of the page
+  const mine = fileLang(ctx.lang);
+  const pdf = (lang: FileLang, action: string, words: Key) => button(action, say(ctx, s.filing === lang ? 'fileBusy' : words), () => file(ctx, b, lang), 'btn soft', !!s.filing);
   return h('div', { class: 'stack', attrs: { 'data-key': 'actions' } },
     h('div', { class: 'actions' },
       b.can_report && !isNil(b) ? button('bill-paid', ctx.t(PAY_WORDS.iPaid), () => { s.asking = true; s.means = s.said = null; ctx.rerender(); }) : null,
-      b.file && !app ? button('bill-file', say(ctx, s.filing ? 'fileBusy' : 'file'), () => file(ctx, b), 'btn soft', s.filing) : null),
+      ...(b.file && !app ? [pdf(mine, 'bill-file', 'file'), mine === 'en' ? pdf('he', 'bill-file-other', 'fileHe') : pdf('en', 'bill-file-other', 'fileEn')] : [])),
     b.can_report && !isNil(b) ? h('p', { class: 'hint' }, say(ctx, 'outside')) : null,
     b.file && app ? h('p', { class: 'hint' }, say(ctx, 'fileInApp')) : null);
 }
@@ -500,7 +506,7 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
 /** A name and its value; a number (`num`) stays whole on one line, and the name gives way. Without a value there is no row. */
 const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
 
-/** How to pay, as the management wrote it: the details that were filled, then its own words. The page itself collects nothing. */
+/** How to pay, as it was printed on this bill (the server chooses): the details that were filled, then its own words. The page itself collects nothing. */
 function howOf(ctx: SectionCtx, one: Bill | null): HTMLElement | null {
   const how = one?.how_to_pay;
   const words = how?.text.trim();
@@ -594,10 +600,10 @@ function months(ctx: SectionCtx, d: Bills, k: UsageKind): HTMLElement {
 function saidOf(ctx: SectionCtx, k: UsageKind, at: number, today: string): string {
   const m = k.months[at];
   if (m.quantity === null) return '';
-  if (isRunning(m, today)) return say(ctx, 'running', { date: day(ctx, m.period.end) });
+  if (isRunning(m, today)) return say(ctx, 'running', { date: edges(ctx, m.period).to });
   if (!m.complete) return say(ctx, 'partly');
   const diff = changeOf(k.months, at);
-  if (diff === null) return periodText(ctx.lang, m.period) === monthText(ctx.lang, m.month) ? '' : say(ctx, 'counted', { from: day(ctx, m.period.start), to: day(ctx, m.period.end) });
+  if (diff === null) return periodText(ctx.lang, m.period) === monthText(ctx.lang, m.month) ? '' : say(ctx, 'counted', edges(ctx, m.period));
   const n = amount(ctx, Math.abs(diff), k.unit);
   return Number(numText('en', Math.abs(diff), k.unit === 'kwh' ? 1 : 2).replace(/,/g, '')) === 0 ? say(ctx, 'even') : say(ctx, diff < 0 ? 'less' : 'moreThan', { n });
 }

@@ -13,7 +13,7 @@ test('how to pay: ordered details beside free words, a link only to a named http
   await screen(page, 'settings-business');
   const box = page.locator(how);
   await expect(box).toContainText('איך משלמים');
-  await expect(box).toContainText('הדייר רואה את זה');
+  await expect(box).toContainText('הדייר רואה באפליקציה, בחשבון שעוד לא שולם, את הפרטים שהודפסו בו.');
   for (const k of ['payee', 'bank', 'branch', 'account', 'phone', 'link', 'text']) await expect(page.locator(`#h-${k}`), k).toHaveValue('');
   await expect(page.locator('[data-how-updated]'), 'nobody wrote it yet').toHaveCount(0);
 
@@ -31,6 +31,8 @@ test('how to pay: ordered details beside free words, a link only to a named http
   await page.locator('#h-link').fill('https://pay.example.org/ela');
   await expect(page.locator('[data-field-error="how_to_pay.link"]')).toHaveCount(0);
   await page.locator('[data-save]').click();
+  // RESIDENT-BANK-AS-PRINTED-2810: a bill that went out keeps its details in the app too
+  await expect(page.locator('[data-confirm-dialog]')).toContainText('חשבון שכבר הופק ממשיך להציג את הפרטים שהודפסו בו, גם באפליקציה');
   await page.locator('[data-confirm-dialog] [data-confirm-ok]').click(); // PAY-DETAILS-CONFIRM-2800: where to pay is saved after a question
   await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
   await expect(page.locator('[data-how-updated]')).toHaveText(/^עודכן ב־\d\d\.\d\d\.\d{4} \d\d:\d\d על ידי .+/);

@@ -85,3 +85,19 @@ test('the list of the empty days closes when the keyboard goes on to the next co
   await expect(key).not.toBeFocused();
   await expect(page.locator('[data-uses]'), 'else Escape would close the whole window behind an open list').toBeHidden();
 });
+
+test('a press on the words of the open list of the empty days leaves it open', async ({ page }) => {
+  await preview(page, 'preview', (v) => {
+    const [power] = v.accounts as [TurnoverAccount];
+    return { ...v, accounts: Array.from({ length: 3 }, (_, i) => ({ ...power, id: `${power.id}-${i}`, name: `${power.name} ${i + 1}` })) };
+  });
+  await page.locator('.over [data-use]').click();
+  const list = page.locator('[data-uses]');
+  await expect(list).toBeVisible();
+  await list.locator('[role=listitem] b').first().click();
+  await page.waitForTimeout(300);
+  await expect(list, 'a name can be marked and copied').toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page.locator('.over'), 'the window stays').toBeVisible();
+});
