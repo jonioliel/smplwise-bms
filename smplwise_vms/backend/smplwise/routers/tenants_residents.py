@@ -107,4 +107,4 @@ def search_cards(building_id: str, body: CardSearch, request: Request, principal
         _log_number_search(request, principal, building_id, hit=page["total"] > 0)
     unit_types.add_names(conn, [t[0] for t in page["rows"]])
     extras = card_units.extra_units(conn, [t[0]["id"] for t in page["rows"] if not t[0]["removed_at"]])
-    return {"total": page["total"], "offset": page["offset"], "limit": page["limit"], "rows": [_row(v, *t, extras) for t in page["rows"]]}
+    return {"total": page["total"], "people": page["people"], "offset": page["offset"], "limit": page["limit"], "rows": [_row(v, *t, extras) for t in page["rows"]]}

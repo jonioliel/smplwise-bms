@@ -34,7 +34,7 @@ const TWO = {
 async function building(page: Page, lang: Lang, units: U[]) {
   let kept = [...units];
   const calls: { line: string; query: string }[] = [];
-  const floor = () => ({ id: 'f1', name: 'קומה 1', level: 1, removable: false, units: kept.map(({ who, ...u }) => ({ ...u, kind: 'office', type: 'office', floor_id: 'f1', entrance: '', sort_order: 0, revision: 1, area_centi: null, state: u.cards || who ? 'occupied' : 'empty' })) });
+  const floor = () => ({ id: 'f1', name: 'קומה 1', level: 1, cards: kept.reduce((n, u) => n + u.cards, 0), removable: false, units: kept.map(({ who, ...u }) => ({ ...u, kind: 'office', type: 'office', floor_id: 'f1', entrance: '', sort_order: 0, revision: 1, area_centi: null, state: u.cards || who ? 'occupied' : 'empty' })) });
   const editor = () => ({
     building_id: 'b1', building_name: 'מגדל האלה', site_kind: 'commercial', revision: `r${calls.length}`, can_edit: true, can_manage: true, units: kept.length, cards: kept.reduce((n, u) => n + u.cards, 0), default_type: null, fallback_type: 'office', floors: [floor()],
     limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },

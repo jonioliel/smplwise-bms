@@ -15,10 +15,11 @@ UNMODELLED: frozenset[str] = frozenset()
 
 
 class TenantsEditorFloor(ExactModel):
-    """One floor of the site's tree with its units in their place order."""
+    """One floor of the site's tree with its units in their place order. `cards`: the people on it, each once."""
     id: str
     name: str
     level: int
+    cards: int
     removable: bool  # review F-03: an empty floor this screen added - offered for removal (the removal checks that nothing else uses it)
     units: list[TenantUnit]
     default_type: str | None = None  # UNIT-TYPES-2780: the type a new unit gets on this floor; null = the building's

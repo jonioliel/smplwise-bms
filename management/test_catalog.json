@@ -34341,13 +34341,14 @@
     "task_ids": [
       "A11Y-EXTREME-2800"
     ],
-    "title": "The customer card, the turnover and the residents' bills in five widths, with long names and large sums",
+    "title": "The card and the turnover of a customer with several meters, 17 places and long names; The meter pages with extreme data: a reader, the focus, every size, light and dark, the tab rows",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/A11Y-EXTREME-2800.md when the row is built"
+      "npx playwright test --project=desktop tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts",
+      "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2800.spec.ts tests/unit-meter-now-fit-2790.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34420,7 +34421,9 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/TENANT-COUNT-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_tenants_people_count_2800.py smplwise_vms/backend/tests/test_tenants_residents_2690.py",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-tenants-residents-2690.spec.ts tests/unit-tenants-structure-2690.spec.ts",
+      "npx playwright test tests/evidence-tenants-residents-2690.spec.ts tests/evidence-tenants-structure-2690.spec.ts --project=desktop --project=mobile"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -35176,6 +35179,105 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_paper_how_to_pay_2800.py smplwise_vms/backend/tests/test_bill_pdf_water_2790.py",
       "npx playwright test tests/bill-paper-how-to-pay-2800.spec.ts --project=desktop --project=tablet --project=mobile",
       "npx playwright test -c playwright.unit.config.ts tests/unit-bill-paper-how-to-pay-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-NAME-ORDER-2800-1",
+    "requirement_ids": [
+      "R-METER-NAME-ORDER-2800-1"
+    ],
+    "task_ids": [
+      "METER-NAME-ORDER-2800"
+    ],
+    "title": "Meters are listed in counting order, and an issued bill does not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_name_order_2800.py tests/test_energy_bill_opening_reading.py -q"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-TREE-ONLY-MAIN-2800-1",
+    "requirement_ids": [
+      "R-METER-TREE-ONLY-MAIN-2800-1"
+    ],
+    "task_ids": [
+      "METER-TREE-ONLY-MAIN-2800"
+    ],
+    "title": "The only main meter is proposed only where it can feed the others; weak proposals are asked about before they are taken together",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_tree_only_main_2800.py tests/test_meter_control_server_2780.py",
+      "cd frontend && npx playwright test tests/meter-tree-weak-offers-2800.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-2780.spec.ts"
+    ],
+    "expected": "One read answers every meter with its present values, an absent value with its reason and never 0; The meter tree is saved with a revision and refuses a loop; The history is kept in a file of its own for the periods that are set, and a damaged file takes no page and no backup down; An alert is sent only for a kind that was turned on; The arithmetic of the existing meters and bills does not change",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-CONNECT-MIXED-2800-1",
+    "requirement_ids": [
+      "R-METERS-CONNECT-MIXED-2800-1"
+    ],
+    "task_ids": [
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "title": "Meters found on a device with electricity and water, and beside a device that is not understood",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meters_connect_mixed_2800.py smplwise_vms/backend/tests/test_meters_easy_connect_2780.py"
+    ],
+    "expected": "The wizard finds the meters of the infrastructure, proposes a name, a floor and a unit, and connects them together; one that fails does not stop the others; A transformer ratio is applied once, also to a number a person types from the face of the meter; with ratio 1 nothing changes; A main meter is not counted twice in the totals; A meter that reports in mWh is refused with the reason",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-UI-2800"
+    ],
+    "title": "The row on both cards on three sizes: every state, the question, taking it back, a refusal, a card that changed, who does not see it, English",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test tests/bills-new-number-2800.spec.ts --project=desktop --project=tablet --project=mobile",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-bills-new-number-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

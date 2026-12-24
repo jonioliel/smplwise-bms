@@ -64,6 +64,7 @@ class BoundaryReading:
     value_wh: int | None
     exact: bool
     epoch_id: str | None = None
+    life_from: dt.datetime | None = None
 
 
 @runtime_checkable

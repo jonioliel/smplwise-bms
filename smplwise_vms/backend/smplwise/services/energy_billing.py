@@ -1129,7 +1129,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     # meters and notes
     notes: list[dict[str, Any]] = hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
         held = is_held(provider, mid)
         stale = stale_after(conn, mid, held)
         w = windows[mid]
@@ -1419,7 +1419,6 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
     null - never invented; partial coverage is 'partial'. `sealed`: the sealed bills already read for a list of periods
     (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up. `window`: exactly these instants, and no bill is
     asked (the hours between two customers)."""
-    tz = account["timezone"]
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
     else:

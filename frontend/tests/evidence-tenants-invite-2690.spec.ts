@@ -95,7 +95,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
       return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: manage, committee: !manage,
-        counts: { units: 6, cards: 14, app: 5, wa: 6, none: 3, link_sent: 3, former: 0 },
+        counts: { units: 6, cards: 14, app: 5, wa: 6, none: 3, link_sent: 3, former: 0 }, floors: FLOORS.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
         units: FLOORS.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: 'wa', cards: u.cards, phones: u.cards, former: 0 })) });
     }
     const uc = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
