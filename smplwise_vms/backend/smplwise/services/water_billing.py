@@ -750,6 +750,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.pruned_note(mid, name))
         elif w.start.kind == "first_reading":
             notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
+        notes.extend(eb.false_reading_note(mid, name, w, eb.false_numbers(provider, mid, w)))
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:

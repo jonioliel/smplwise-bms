@@ -1,6 +1,6 @@
 # METER-LEVEL-SPEED-2810 - the level memory of a meter costs nothing on a plain reading, and a bill says what it cannot explain
 
-Follows `METER-LEVEL-MEMORY-2800`, for 2.81. **Partial:** part 1 is written; parts 2 and 3 are not started. No migration.
+Follows `METER-LEVEL-MEMORY-2800`, for 2.81. **Partial:** the three parts are written; most of the tests did not run yet. No migration.
 
 ## 1. The time that a reading takes
 
@@ -14,7 +14,7 @@ Measured for 2.80 on the test server, 300 meters, processor time for five minute
 | All 300 show zero | 41 ms | 106 ms |
 
 **The cause of the ordinary part.** The statements on the database are as many as before. Every reading made three copies of the state of its meter (`dataclasses.replace`) where it made one,
-also when nothing was held and nothing remembered. The smallest change was to leave out the copy that empties a list that is empty already, which takes off about a third of it.
+also when nothing was held and nothing remembered. The smallest change was to leave out the copy that empties a list that is empty already, which by estimate takes off a third of it.
 
 **What changed instead.** `energy_counter.process` has a short way for a plain reading: nothing held, no level and no pace remembered, no new `last_reset`, and a step that the limit allows. It
 makes one new state and says what the rules say. All other readings go to the rules (`_decided`), which did not change. `energy_store._apply_one` reads the two times of the cursor once.
@@ -27,8 +27,22 @@ makes one new state and says what the rules say. All other readings go to the ru
 
 ## 2. A difference that nobody can explain
 
-Not started. Since 2.80 a bill gives a calibration or a manual reading as the cause only when there is one. A consumption that differs from its readings without any known cause is not told at all.
+Since 2.80 an electricity bill gives a calibration or a manual reading as the cause only when there is one, and a consumption that differs from its readings without any known cause was not told
+at all. It is told again, without a cause:
 
-## 3. An opening reading that is a false number
+- "The usage of meter X (1071.00 kWh) differs from the difference of its readings (1050.00 kWh). The bill follows the measured usage."
+- After a false jump was taken off: "Apart from what was taken off because of a false jump, the usage of meter X differs by 21.00 kWh from the difference of its readings. ..."
 
-Not started. A bill that begins among false numbers prints the false number as its opening reading, beside the fixed sentence that the consumption is the end less the beginning. The sum is right.
+It is not said when another note tells why: a ratio that changed inside the bill, what false numbers added too much, or part 3. The water bill never had this sentence, and has none now.
+
+## 3. A reading of the bill that is a false number
+
+A bill that begins or ends among false numbers prints one as its opening or closing reading, beside the fixed sentence that the consumption is the end less the beginning. Once the counter was
+back at its level, the bill of electricity and the one of water say it: "The opening reading of meter X is a false number that the meter showed, so its usage is not the difference of the
+readings. The bill follows the measured usage." The same for the closing reading, and for both. The code of the note is `reading_false`. The sum of the bill does not change.
+
+- A bill that was computed before the counter was back does not say it, because nobody knew it then; computed again it does. An issued bill stays as it is.
+- It is known only while the readings are kept.
+- The readings are asked only when the consumption is not exactly the difference of the two readings, so an ordinary bill does nothing more than before.
+
+`tests/test_bill_unexplained_2810.py`. **NOT_RUN** so far. The register row and the full gate: not yet.
