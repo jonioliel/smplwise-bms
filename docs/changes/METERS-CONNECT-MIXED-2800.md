@@ -12,6 +12,7 @@ Connecting meters (METERS-EASY-CONNECT-2780) looks for meters on every device of
   lists are read again and again. Its sensors can still be connected one by one.
 
 - **A board whose integration says exactly what its sensors are** is read by that layout also when a helper of another kind sits on the same device and its name comes first.
+  Only the meters of the layout are listed then; a counter of another integration on that device, a water counter too, is connected by its sensor.
 - **Readings that carry the transformer ratio already** never get a ratio typed over them, also when their device was left out of the list: the integration of the counter says it.
 
 The same reading is used by the check and the connection of a meter, by its measurements, and by the correction of its transformer ratio, so they are covered by the same rule.
