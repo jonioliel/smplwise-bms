@@ -716,7 +716,6 @@ export const en = {
   'ההפרש לא יחויב, והחשבון של התקופה יגיד את זה.': 'The difference will not be billed, and the bill of that period will say so.',
   'אם הקריאה נכונה, העלו קודם את המגבלה של המונה, ואז היא תיספר.': 'If the reading is right, raise the limit of the meter first, and then it is counted.',
   'הקריאה הסופית לא תיספר. בדקו אותה.': 'The final reading will not be counted. Check it.',
-  'הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.': 'The final reading of the replaced meter was above what the meter can measure. The difference was not counted.',
   'בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.': 'When the meter {meter} was replaced on {day}, {n} {unit} were not counted: the final reading was above what the meter can measure.',
   'בהחלפת המונה {meter} ב־{day} הקריאה הסופית לא נספרה: היא הייתה מעל מה שהמונה יכול למדוד.': 'When the meter {meter} was replaced on {day}, the final reading was not counted: it was above what the meter can measure.',
   'בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.': 'When the meter {meter} was replaced on {day}, {n} {unit} were not counted: the last reading before the replacement was not clear.',
