@@ -6,10 +6,13 @@ not wait for one on the page of the resident. The paper says what the consumptio
 the note about it is never cut. Electricity and water; every name and number is invented."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import re
 import uuid
+from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 import test_water_billing_s3 as tap
@@ -325,3 +328,52 @@ def test_water_keeps_the_note_too_and_the_paper_takes_more_than_forty_of_them(ap
     assert _codes(off) == ["jump_removed"]
     many = {**off["snapshot"], "notes": off["snapshot"]["notes"] * 60}
     assert len(BillSnapshot.from_billing_snapshot(many).notes) == 60
+
+
+# ---------------------------------------------------------------- 6. each cause says only its own part
+
+def _why(b: dict) -> list[tuple[str, str]]:
+    """What the bill says of a consumption that is not what the readings say, in both languages."""
+    notes = [n for n in b["snapshot"]["notes"] if n["code"] in ("jump_removed", "reading_difference")]
+    return list(zip((n["text"] for n in eb.note_texts(notes, "he")), (n["text"] for n in eb.note_texts(notes, "en")), strict=True))
+
+
+def _calibrated(w: W, monkeypatch, factor: str) -> None:
+    counted = w.r.consumption
+
+    def consumption(mid: str, a: dt.datetime, b: dt.datetime):
+        c = counted(mid, a, b)
+        return dataclasses.replace(c, wh=int(c.wh * Decimal(factor))) if mid == "m1" and c.wh is not None else c
+
+    monkeypatch.setattr(w.r, "consumption", consumption)
+
+
+def test_a_difference_that_was_taken_off_has_no_other_cause(w):  # noqa: F811
+    _meter(w)
+    d = _off(w, _draft(w, _account(w)["id"]))
+    for b in (d, _issue(w, d).json()):
+        [(he, en)] = _why(b)
+        assert b["kwh"] == "650.00" and he.startswith("הורדו 400.00 קוט״ש") and en.startswith("400.00 kWh were taken off")
+
+
+@pytest.mark.parametrize("factor,kwh,rest", [("1.02", "671.00", "21.00"), ("0.98", "629.00", "21.00")])
+def test_a_calibration_beside_a_jump_that_was_taken_off_says_its_own_part(w, monkeypatch, factor, kwh, rest):  # noqa: F811
+    _calibrated(w, monkeypatch, factor)
+    _meter(w)
+    d = _draft(w, _account(w)["id"])
+    [(he, en)] = _why(d)
+    whole = str(1050 * Decimal(factor))
+    assert f"({whole} קוט״ש) שונה מהפרש הקריאות (1050.00 קוט״ש) בגלל כיול או קריאה ידנית" in he and f"({whole} kWh) differs" in en, "nothing was taken off yet"
+    d = _off(w, d)
+    said = dict(zip(("other", "off"), _why(d), strict=True))
+    assert d["kwh"] == kwh and said["off"][0].startswith("הורדו 400.00 קוט״ש") and said["off"][1].startswith("400.00 kWh were taken off")
+    he, en = said["other"]
+    assert f"שונה ב-{rest} קוט״ש מהפרש הקריאות" in he and "כיול או קריאה ידנית" in he and "1050" not in he
+    assert f"differs by {rest} kWh from the difference of its readings" in en and "calibration or a manual reading" in en and "1050" not in en
+
+
+def test_a_jump_larger_than_what_was_measured_has_no_other_cause():
+    """A bill is never below zero, and that is no calibration."""
+    off = [(SimpleNamespace(), Decimal(500_000))]
+    window = SimpleNamespace(start=SimpleNamespace(reading_wh=0, at=SEP1), end=SimpleNamespace(reading_wh=499_000, at=OCT1), resets=[], uncounted=[], removed=off)
+    assert eb._opening_notes("m1", "ראשי", window, "reading", Decimal(0), "Asia/Jerusalem") == []
