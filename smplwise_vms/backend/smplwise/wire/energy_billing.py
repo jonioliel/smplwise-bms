@@ -685,6 +685,18 @@ class EnergyOddReading(WireModel):
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
 
 
+class EnergyOtherBill(WireModel):
+    """Another issued bill, by its number and its days."""
+    id: str
+    number: str
+    period: EnergyPeriod
+
+
+class EnergyDecidedBill(EnergyOtherBill):
+    correction_id: str | None
+    """The draft that corrects it, when there is one."""
+
+
 class EnergyRemovedJump(WireModel):
     """BILL-JUMP-REMOVE-2800: a false jump that was taken off this bill. `amount`: off this bill; `jump`: how large the whole jump was."""
     meter: EnergyMeterRef
@@ -694,12 +706,36 @@ class EnergyRemovedJump(WireModel):
     jump: str
     bill: str | None
     """The number of the earlier bill it was decided in; null when it was decided here, and then it can be put back."""
+    decided: EnergyDecidedBill | None
+    """BILL-JUMP-MIDNIGHT-2810: that earlier bill, where the jump is put back; null for whoever may not correct bills."""
 
 
 class EnergyJumpPreview(WireModel):
     """What the bill would be with a jump taken off or put back; nothing is written."""
     amount: str
     total: str
+
+
+class EnergyJumpApart(WireModel):
+    """A jump that is in two bills: what this one takes off, and what the other one does, over the whole of it."""
+    meter: EnergyMeterRef
+    day: str
+    here: str
+    there: str | None
+
+
+class EnergyAlsoCorrect(WireModel):
+    """BILL-JUMP-MIDNIGHT-2810: another issued bill has a part of the same jump and was made with another decision about it. The later decision counts, so
+    `needs` says which of the two is to be corrected. For whoever may not correct bills only `needs` and the jump: there is another bill, and nothing of it."""
+    bill: EnergyOtherBill | None
+    needs: Literal["other", "this"]
+    correction_id: str | None
+    """The draft that corrects the bill that needs it, when there is one."""
+    change: str | None
+    """What the correction adds to that bill, or takes off it (kWh, m3); null when only the correction can say."""
+    total: str | None
+    new_total: str | None
+    jumps: list[EnergyJumpApart]
 
 
 class EnergyBeforeIssue(WireModel):
@@ -714,6 +750,8 @@ class EnergyBeforeIssue(WireModel):
     revision: str | None
     reason_required: bool
     """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
+    also: list[EnergyAlsoCorrect]
+    """Told, and not asked about. An issued bill says only this."""
 
 
 class EnergyAutoRun(WireModel):

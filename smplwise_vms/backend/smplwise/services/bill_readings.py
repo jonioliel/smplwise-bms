@@ -147,7 +147,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         meter, share = {"id": m["meter_id"], "name": m["name"]}, _number(m.get("coefficient", "1"), "1")
         off = [*(m.get("removed") or ()), *(also or {}).get(m["meter_id"], ())]
         removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
-                     "bill": r["bill"]} for r in off]
+                     "bill": r["bill"], "decided": None} for r in off]
         settled = {step for r in off for step in r["steps"]}
         for s in steps(m["meter_id"], quarter(since), quarter(end + QUARTER - dt.timedelta(seconds=1))):  # a quarter that is cut is on two bills, with its steps
             if iso(s.at) in settled:

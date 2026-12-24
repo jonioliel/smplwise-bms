@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_readings, bill_removed, meter_pace
+from . import bill_neighbours, bill_readings, bill_removed, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -45,6 +45,7 @@ class Found:
     billed: list[dict[str, Any]] = field(default_factory=list)
     readings: Readings = field(default_factory=Readings)
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
+    also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
 
     @property
     def why(self) -> list[str]:
@@ -60,7 +61,7 @@ class Found:
 
     def api(self) -> dict[str, Any]:
         return {"billed": self.billed, "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
-                "removed": self.readings.removed, "revision": self.revision, "reason_required": bool(self.readings.odd)}
+                "removed": self.readings.removed, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -99,12 +100,12 @@ def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snap
     return Found(billed, _asked_before(kind, conn, readings), parts)
 
 
-def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> Found:
-    """What the issue dialog says. Nothing about a bill that is not a draft, or that cannot be issued at all: there the click says why."""
+def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool) -> Found:
+    """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`."""
     from . import bill_ledger as bl
 
     if bill["state"] != "draft":
-        return Found()
+        return Found(also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
     try:
         bl.refuse_days(kind, conn, bill)
     except ApiError:
@@ -114,7 +115,8 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     for r in readings.odd:  # what was taken off the same jump in another bill is offered here too
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump.steps) or r["take_off"]) if jump else None
-    return look(kind, conn, bill, snapshot, readings)
+    bill_neighbours.decided(kind, conn, readings.removed, corrects)
+    return replace(look(kind, conn, bill, snapshot, readings), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:

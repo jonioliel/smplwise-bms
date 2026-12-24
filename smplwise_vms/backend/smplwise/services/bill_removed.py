@@ -79,7 +79,7 @@ def _read(meter_id: str, d: Mapping[str, Any], bill: str | None = None) -> Remov
     return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts, tuple(d.get("scale") or ())), d.get("bill") or bill)
 
 
-def _sealed(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
+def sealed_in(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
     """Of an issued bill, each with the time up to which that bill has its meter."""
     if bill is None:
         return []
@@ -104,15 +104,22 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     from . import bill_ledger as bl
 
     prev = bl.prev_bill(kind, conn, account_id, start)
-    return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
+    return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in sealed_in(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
 def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None,
        provider: Any = None) -> list[Removal]:
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
-    own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
+    own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in sealed_in(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
     return own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)]
+
+
+def _put_back(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], have: list[Removal], one: Removal) -> list[Removal]:
+    """What is left when `one` is put back. The bill before may have taken the same jump off, and that is put back only there."""
+    left = [r for r in have if r is not one]
+    gone = {(r.meter_id, step) for r in left for step in r.steps}
+    return left + [r for r in before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])) if not any((r.meter_id, step) in gone for step in r.steps)]
 
 
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -158,7 +165,7 @@ def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sq
     from . import bill_ledger as bl
 
     names = {m["meter_id"]: m.get("name") for m in json.loads(replaces["snapshot_json"]).get("meters") or ()}
-    for r, _end in _sealed(replaces):
+    for r, _end in sealed_in(replaces):
         if r.bill is None:
             bl.event(kind, conn, bill_id, REMOVED, actor, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "from_bill": replaces["number"]})
 
@@ -223,7 +230,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     if amount is None:
         if mine is None:
             raise conflict("jump_not_removed", t("bill_removed.kept"))
-        action, one, have = RESTORED, mine, [r for r in have if r is not mine]
+        action, one, have = RESTORED, mine, _put_back(kind, conn, bill, have, mine)
     else:
         jump = bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot)).jumps.get((meter_id, at))
         if jump is None:

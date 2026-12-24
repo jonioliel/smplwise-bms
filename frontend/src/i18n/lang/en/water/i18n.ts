@@ -334,6 +334,7 @@ export const en = {
   aVoid: 'Void bill',
   aDelete: 'Delete draft',
   dIssueTitle: 'Issue the bill',
+  dIssued: 'The bill was issued',
   dIssueBody: 'The bill gets a number. After issuing it cannot be edited, only voided or corrected.',
   dIssueAnyway: 'Issue anyway',
   dIssueBack: 'Back',
