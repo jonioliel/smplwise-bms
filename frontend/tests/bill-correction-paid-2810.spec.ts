@@ -161,6 +161,7 @@ test('the setting: off by default, says its risk, and rules what is issued from 
   await expect(paper.locator(`${box} .res`)).toContainText(/להחזר|להשלמה/);
   await expect(page.locator('[data-bill-details]')).toContainText('לתשלום עד');
   await expect(page.locator('[data-bill-details] [data-paid-difference]')).toHaveCount(1);
+  await expect(page.locator('[data-dialog="issue"] [data-confirm]'), 'the question is closed before the picture').toBeHidden();
   await noOverflow(page);
   await picture(page, 'to-pay-electricity', info.project.name);
 
