@@ -373,6 +373,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await area.fill('85.5');
     await s.locator('[data-area-save]').click();
     await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);
+    await expect(s.locator('[data-unit-type]')).toBeEnabled(); // the save has ended: its answer writes the field again
     await expect(area).toHaveValue('85.5');
     await noScroll(page);
     await area.fill('');
