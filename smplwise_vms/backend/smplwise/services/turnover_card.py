@@ -30,6 +30,8 @@ register("turnover_card", {
     "card_taken": ("הטלפון הזה כבר רשום במקום הזה, ולכן לא ייפתח כרטיס דייר נוסף.", "This telephone is already registered in this place, so no other resident card is made."),
     "card_full": ("ביחידה אחת אפשר לרשום עד {limit} טלפונים, והמקום מלא. לכן לא ייפתח כרטיס דייר. אפשר להסיר כרטיס ישן ולבדוק שוב.",
                   "Up to {limit} phones can be registered in one unit, and there is no room left, so no resident card is made. Remove an old card and check again."),
+    "card_phones": ("כללי הטלפונים של המקום לא מאפשרים לרשום בו את הכרטיס. מי שרואה את הטלפונים בבניין יכול לבדוק למה.",
+                    "The phone rules of this place do not let this card in. Whoever sees the phones of the building can check why."),
     "card_no_room": ("הכרטיס של {name} ישויך ללקוח, אבל אי אפשר להוסיף לו את המקום הזה: {why}", "The card of {name} is linked to the customer, but this place cannot be added to it: {why}"),
     "card_no_unit": ("בקומה הזו אין יחידות, ולכן אין היכן לרשום דייר.", "This floor has no units, so there is nowhere to register a resident."),
     "card_elsewhere": ("ל{name} יש כרטיס דייר גם ב{building}. כרטיס שייך לבניין אחד, ולכן ייפתח כאן כרטיס נפרד.",
@@ -84,7 +86,7 @@ def plan(reach: Reach, h: Mapping[str, Any], nxt: Mapping[str, Any], first: str,
         return out_card
     if not reach.viewer.holds(TENANTS_MANAGE, h["building_id"]):  # a new resident: only by the residents' manager, whoever else may turn a place over
         return out_card
-    refusal = _said("card_no_unit") if not homes else _no_room(reach.conn, homes, digits, out)
+    refusal = _said("card_no_unit") if not homes else _no_room(reach, homes, digits, out)
     if refusal:
         out_card.missing = [refusal]
         return out_card
@@ -141,17 +143,20 @@ def _here_already(reach: Reach, h: Mapping[str, Any], nxt: Mapping[str, Any], ho
     return any(c is not None and c["building_id"] == h["building_id"] and (blind or c["phone"] == digits or c["name"].split() == name.split()) for c in cards)
 
 
-def _no_room(conn: sqlite3.Connection, homes: Iterable[Mapping[str, Any]], digits: str, out: set[str], card_id: str = "") -> dict[str, Any] | None:
-    """What `store.check_phone_rules` would say after the turnover: once in a unit, and only so many telephones in one."""
+def _no_room(reach: Reach, homes: Iterable[Mapping[str, Any]], digits: str, out: set[str], card_id: str = "") -> dict[str, Any] | None:
+    """What `store.check_phone_rules` would say after the turnover: once in a unit, and only so many telephones in one. Whoever may not see
+    the telephones of the building is told that the rules do not let the card in, and not which one."""
+    conn = reach.conn
     for u in homes if digits else ():
         rows = conn.execute("SELECT id, phone, phone_key FROM tenant_cards WHERE removed_at IS NULL AND phone_key != '' AND "
                             "(unit_id = ? OR id IN (SELECT card_id FROM tenant_card_units WHERE unit_id = ?))", (u["id"], u["id"])).fetchall()
         rows = [r for r in rows if r["id"] not in out and r["id"] != card_id]
-        if any(r["phone"] == digits for r in rows):
-            return _said("card_taken")
         limit = int(tenants_settings.effective(conn, "pairing.phones_per_unit", u["building_id"]))
-        if len({r["phone_key"] for r in rows}) >= limit:
-            return _said("card_full", limit=limit)
+        taken, full = any(r["phone"] == digits for r in rows), len({r["phone_key"] for r in rows}) >= limit
+        if (taken or full) and not reach.viewer.sees_phones(u["building_id"]):
+            return _said("card_phones")
+        if taken or full:
+            return _said("card_taken") if taken else _said("card_full", limit=limit)
     return None
 
 
@@ -169,7 +174,7 @@ def _linked(reach: Reach, h: Mapping[str, Any], card_id: str, homes: list[dict[s
         return plan_
     free = [u for u in homes if u["kind"] != "vacant"]
     why = (_said("card_no_unit") if not homes else {"text": card_units.msg("unit_vacant")} if not free
-           else {"text": card_units.msg("units_full")} if len(held) - 1 + len(free) > card_units.EXTRA_UNITS_MAX else _no_room(reach.conn, free, card["phone"], out, card_id))
+           else {"text": card_units.msg("units_full")} if len(held) - 1 + len(free) > card_units.EXTRA_UNITS_MAX else _no_room(reach, free, card["phone"], out, card_id))
     if why:
         plan_.missing = [_said("card_no_room", card_id, name=card["name"], why=why["text"])]
     else:

@@ -48,7 +48,8 @@ Which accounts move:
 ### 1.4 It is not the same customer: `POST /customers/{id}/separate`
 
 Body: `revision`, `name` (whoever stays in the unit), `kind`. Asks for `energy.manage` and for managing the residents of every building
-he has a place or a person in. Answer: `customer` (the card as it is now) and `billing` (`id`, `customer_number`, `name`).
+he has a place or a person in. Answer: `customer` (the card as it is now), `billing` (`id`, `customer_number`, `name`) and `phone_on_card`
+(CUSTOMER-PHONE-SCOPE-2800).
 
 He keeps the card, the places, the people and the inquiries. The billing customer is by itself again with its number, accounts, bills,
 readings and details. Nothing is deleted. The contacts stop receiving the bills, and the first matching does not propose the same two

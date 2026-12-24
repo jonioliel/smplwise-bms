@@ -415,6 +415,7 @@ export const en = {
   'לחשבון {n}': 'Bill {n}',
   'לטיוטה': 'Open draft',
   'הכרטיסים הופרדו. לקוח {n}, {name}, הוא עכשיו לקוח נפרד עם החשבונות שלו.': 'The two are separate now. Customer {n}, {name}, is a customer of its own, with its bills.',
+  'מספר טלפון, אם נרשם, נשאר בכרטיס הדייר.': 'A phone number, if there is one, stays on the resident card.',
   'ללקוח {n}': 'Open customer {n}',
   'נשאר בכרטיס הזה': 'Stays on this card',
   'בלי אנשי קשר': 'No contacts',

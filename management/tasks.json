@@ -50766,7 +50766,7 @@
   },
   {
     "id": "METER-LEVEL-MEMORY-2800",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -50778,7 +50778,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before"
+      "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit"
     ],
     "requirement_ids": [
       "R-METER-LEVEL-MEMORY-2800-1"
@@ -50786,7 +50786,7 @@
     "test_ids": [
       "AT-METER-LEVEL-MEMORY-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50797,10 +50797,13 @@
     },
     "deliverables": [
       "smplwise_vms/backend/smplwise/services/energy_counter.py",
+      "smplwise_vms/backend/smplwise/services/energy_store.py",
+      "smplwise_vms/backend/smplwise/services/meter_limits.py",
       "docs/changes/METER-LEVEL-MEMORY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/METER-LEVEL-MEMORY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 5bd2f32f6 (branch head f7c471a14)"
     ],
     "owner": null,
     "commit": null,
@@ -51901,6 +51904,266 @@
     ],
     "evidence": [
       "2026-12-24: Registered as BACKLOG for 2.81, by the release lead, from the review of BILL-JUMP-REMOVE-2800"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UNIT-WINDOW-LEAK-2800",
+    "title": "A unit spec leaves the globals as it found them, and a guard fails the file that does not",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "FLAKY-LOAD-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The order of the specs that failed the 2.79 gate fails on the base and passes on the branch; Every unit spec that touches a global calls the guard and leaves nothing behind; No product code is changed and no check is weakened"
+    ],
+    "requirement_ids": [
+      "R-UNIT-WINDOW-LEAK-2800-1"
+    ],
+    "test_ids": [
+      "AT-UNIT-WINDOW-LEAK-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/tests/helpers/page-globals.ts",
+      "frontend/tests/unit-page-globals-2800.spec.ts",
+      "docs/changes/UNIT-WINDOW-LEAK-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/UNIT-WINDOW-LEAK-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e36e49d7c (branch head 5ecc2389f)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-WAITS-2800",
+    "title": "Two unit specs wait for the event and not for the time a loaded machine takes",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "FLAKY-LOAD-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "With a pause of 6 s where a loaded machine pauses, the old specs fail and the new ones pass; The page's own retry after five seconds has a test of its own; No wait time raised, nothing quarantined, no product code changed"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-WAITS-2800-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-WAITS-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/tests/unit-arx-resilience-2540.spec.ts",
+      "frontend/tests/unit-arx-platform-signin-2700.spec.ts",
+      "docs/changes/FLAKY-WAITS-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/FLAKY-WAITS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 51adc1bbd (branch head 4690c1a07)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-PHONE-SCOPE-2800",
+    "title": "Customers: the phone of a resident card goes only to who may see phones in its building",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-FIXUPS-2790",
+      "TURNOVER-HOUR-AND-CARD-2800",
+      "CUSTOMER-ROLE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Separating two customers, the first matching and the card in a turnover ask `sees_phones` for the building of the card; Whoever may see phones gets the answers of before; The answer of a separation says that a phone stays on the card, also when the card has none"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-PHONE-SCOPE-2800-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_corrections.py",
+      "smplwise_vms/backend/smplwise/services/customers.py",
+      "smplwise_vms/backend/smplwise/services/turnover_card.py",
+      "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 1aa8703c0 (branch head c36e1d456)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-LIMIT-FIELD-2800",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one"
+    ],
+    "requirement_ids": [
+      "R-METER-LIMIT-FIELD-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/limit-dialog.ts",
+      "frontend/src/electricity/meter-limit.ts",
+      "docs/changes/METER-LIMIT-FIELD-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-LIMIT-FIELD-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 4460ec9ca (branch head da16a57ab)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-SETTINGS-OLDEST-2800",
+    "title": "The first hour of each meter is read from the disk once",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before"
+    ],
+    "requirement_ids": [
+      "R-METER-SETTINGS-OLDEST-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_history.py",
+      "docs/changes/METER-SETTINGS-OLDEST-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-SETTINGS-OLDEST-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 753883943 (branch head 15d19b59e)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-WHOLE-STORY-2800",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-SAME-DAYS-WARN-2800",
+      "TURNOVER-HOUR-AND-CARD-2800",
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist"
+    ],
+    "requirement_ids": [
+      "R-BILL-WHOLE-STORY-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_bill_whole_story_2800.py",
+      "smplwise_vms/backend/tests/bill_whole_story_world.py",
+      "docs/changes/BILL-WHOLE-STORY-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-WHOLE-STORY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 2a37e48df (branch head dfbd00cb8)"
     ],
     "owner": null,
     "commit": null,

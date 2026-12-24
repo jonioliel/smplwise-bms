@@ -22186,8 +22186,8 @@
   },
   {
     "id": "R-METER-LEVEL-MEMORY-2800-1",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
-    "statement": "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
+    "statement": "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit",
     "task_ids": [
       "METER-LEVEL-MEMORY-2800"
     ],
@@ -22614,6 +22614,102 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-BILL-JUMP-MIDNIGHT-2810-1"
+    ]
+  },
+  {
+    "id": "R-UNIT-WINDOW-LEAK-2800-1",
+    "title": "A unit spec leaves the globals as it found them, and a guard fails the file that does not",
+    "statement": "The order of the specs that failed the 2.79 gate fails on the base and passes on the branch; Every unit spec that touches a global calls the guard and leaves nothing behind; No product code is changed and no check is weakened",
+    "task_ids": [
+      "UNIT-WINDOW-LEAK-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-WINDOW-LEAK-2800-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-WAITS-2800-1",
+    "title": "Two unit specs wait for the event and not for the time a loaded machine takes",
+    "statement": "With a pause of 6 s where a loaded machine pauses, the old specs fail and the new ones pass; The page's own retry after five seconds has a test of its own; No wait time raised, nothing quarantined, no product code changed",
+    "task_ids": [
+      "FLAKY-WAITS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WAITS-2800-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-PHONE-SCOPE-2800-1",
+    "title": "Customers: the phone of a resident card goes only to who may see phones in its building",
+    "statement": "Separating two customers, the first matching and the card in a turnover ask `sees_phones` for the building of the card; Whoever may see phones gets the answers of before; The answer of a separation says that a phone stays on the card, also when the card has none",
+    "task_ids": [
+      "CUSTOMER-PHONE-SCOPE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-LIMIT-FIELD-2800-1",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "statement": "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one",
+    "task_ids": [
+      "METER-LIMIT-FIELD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SETTINGS-OLDEST-2800-1",
+    "title": "The first hour of each meter is read from the disk once",
+    "statement": "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before",
+    "task_ids": [
+      "METER-SETTINGS-OLDEST-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WHOLE-STORY-2800-1",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "statement": "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist",
+    "task_ids": [
+      "BILL-WHOLE-STORY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
     ]
   }
 ]
