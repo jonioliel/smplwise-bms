@@ -939,8 +939,17 @@ documents are these live cards in the audience of, now. A list, one document, a 
 * **"I have read it"** is written once, with the time of the server, and is apart from the opening. During the watch week of a new number on a
   card, what the previous holder opened and confirmed is not shown to the new phone.
 * **Who read** is shown to the management by the rule of read receipts (`messages.receipts`): no names, and no numbers for an audience under three.
-* **The log** (`document.opened`, `document.read`) carries the document's id and version, never a title. Erasing a resident deletes his rows of
-  who read; the copy of his data has a section `documents`.
+  The audience can be edited, so a reader of numbers gets none after an edit until everybody is asked again: the difference between two audiences would
+  tell what one apartment did.
+* **The committee** (without the management of the building) sees the published documents for the whole building or for the committee, their current
+  version, and what the committee published. Any other id is the not-found.
+* **The disk**: the originals and the page pictures are counted together against one ceiling, the pictures of one file have their own, and nothing is
+  taken or drawn when less than 1 GiB is free.
+* **The log** (`document.opened`, `document.read`) carries the document's id and version, never a title. Purging a former resident and erasing
+  one delete his rows of who read; the copy of his data has a section `documents`.
 
 **Residual risks.** (1) A picture can be photographed or kept by whoever may see it, like a printed page. (2) The pages are pictures: a screen
-reader does not read them. (3) Poppler reads a file of the management at the upload; the limits above and the check before it are the control.
+reader does not read them. (3) Poppler reads a file of the management at the upload; the limits above and the check before it are the control. The process is not
+isolated from the files of the add-on's user or from the network, and the limit on the number of processes does not hold when the add-on runs as root
+(`services/docread/pdftext.enforcement`): a flaw in poppler that runs code would run it as the add-on. (4) Whoever sees names of readers sees them also
+after an edit of the audience, as in messages.

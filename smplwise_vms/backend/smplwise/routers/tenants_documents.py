@@ -10,6 +10,7 @@
     POST   /tenants/documents/{id}/versions             a new version
     POST   /tenants/documents/{id}/remind[/preview]     a reminder to whoever did not read
     POST   /tenants/documents/{id}/hide, /show, /restore; DELETE /tenants/documents/{id}
+    DELETE /tenants/documents/{id}/versions/{n}, POST /versions/{n}/restore   one earlier version, the management alone
     GET    /tenants/documents/{id}/versions/{n}/pages/{page}, /versions/{n}/file
 
 The rules are in services/tenants/documents.py. A building the caller may not reach, or one whose documents are off, answers the uniform 404.
@@ -53,11 +54,16 @@ TEXTS: dict[str, tuple[str, str]] = {
                                    "The building's management published this document, and only the management can change it."),
     "document_file_gone": ("הקובץ כבר לא זמין. יש להעלות אותו שוב.", "The file is no longer available. Upload it again."),
     "document_preparing": ("העמודים של המסמך בהכנה. אפשר לנסות שוב בעוד כמה דקות.", "The document's pages are being prepared. Try again in a few minutes."),
+    "document_unreadable": ("אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.", "The file of this version cannot be shown. A new version can be published."),
+    "tenants_document_current_version": ("זו הגרסה שהדיירים רואים עכשיו. אפשר לפרסם גרסה חדשה במקומה, או למחוק את המסמך.",
+                                         "This is the version the residents see now. Publish a new one instead of it, or delete the document."),
+    "pages_too_large": ("עמודי המסמך כבדים מדי. אפשר לשמור את הקובץ באיכות נמוכה יותר ולהעלות שוב.",
+                        "The document's pages are too heavy. Save the file in a lower quality and upload it again."),
     "document_storage_full": ("אין מקום לקבצים נוספים. אפשר למחוק מסמכים ישנים.", "There is no room for more files. Old documents can be deleted."),
     "tenants_receipts_off": ("אישורי קריאה כבויים בהגדרות, ולכן אין תזכורת למי שלא קרא.",
                              "Read receipts are off in the settings, so there is no reminder to those who did not read."),
-    "tenants_receipts_small": ("בקהל של פחות משלושה אנשים ספירות הקריאה מוסתרות, ולכן אין כאן תזכורת למי שלא קרא.",
-                               "Read counts are hidden for an audience under three people, so there is no reminder here to those who did not read."),
+    "tenants_receipts_small": ("ספירות הקריאה מוסתרות: הקהל קטן משלושה אנשים, או השתנה מאז שביקשנו לקרוא. לכן אין כאן תזכורת.",
+                               "Read counts are hidden: the audience is under three people, or changed since they were asked to read. So there is no reminder here."),
     "tenants_remind_limit": ("כבר נשלחו כל התזכורות האפשריות למסמך הזה.", "Every possible reminder was already sent for this document."),
     "tenants_nobody_missing": ("אין למי לשלוח תזכורת: כולם כבר קראו.", "There is nobody to remind: everybody has read it."),
     "too_large": ("הקובץ גדול מדי.", "The file is too large."),
@@ -282,7 +288,7 @@ def list_documents(building_id: str | None = Query(default=None, max_length=64),
             if building_id not in ids:
                 raise docs.NotFound()
             ids = [building_id]
-        rows, kinds = docs.list_for(conn, ids, kind=kind, state=state, offset=offset, limit=limit)
+        rows, kinds = docs.list_for(conn, ids, [b for b in ids if desk.v.committee_bound(b)], kind=kind, state=state, offset=offset, limit=limit)
         return {"documents": [desk.view(d) for d in rows], "total": kinds[kind] if kind else sum(kinds.values()), "offset": offset, "limit": limit,
                 "kinds": kinds}
 
@@ -311,11 +317,11 @@ def missing(document_id: str, offset: int = Query(default=0, ge=0, le=100000), l
 
 def _file_row(conn: sqlite3.Connection, principal: Principal, document_id: str, n: int) -> tuple[dict[str, Any], dict[str, Any]]:
     def do(desk: docs.Desk) -> tuple[dict[str, Any], dict[str, Any]]:
-        d, f = desk.read(document_id), docs.file_of(conn, document_id, n)
-        if f is None:
-            raise docs.NotFound()
+        d = desk.read(document_id)
+        r = desk.version(d, n)
+        f = {**r, "id": r["file_id"]}
         if f["state"] != "ready":
-            raise docs.Refused("document_preparing")
+            raise docs.Refused("document_unreadable" if f["state"] == "failed" else "document_preparing")
         return d, f
 
     return _read(conn, principal, do)
@@ -367,8 +373,10 @@ def change(request: Request, document_id: str, body: PatchIn, principal: Princip
             fields["ask_read"] = int(body.ask_read)
         fields = {k: v for k, v in fields.items() if d[k] != v}
         if fields:
+            if "audience_json" in fields:
+                fields["audience_changed"] = 1
             docs.set_fields(desk.conn, d, **fields)
-            w.audit(desk.conn, "changed", document_id, d["building_id"], fields=sorted(k.removesuffix("_json") for k in fields))
+            w.audit(desk.conn, "changed", document_id, d["building_id"], fields=sorted(k.removesuffix("_json") for k in fields if k != "audience_changed"))
         return document_id
 
     return w.run(do)
@@ -453,3 +461,30 @@ def delete(request: Request, document_id: str, revision: int = Query(ge=1), prin
 def restore(request: Request, document_id: str, body: RevisionIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
     """TENANT-DOCUMENTS-2820: bring a deleted document back, hidden from the residents until it is shown."""
     return _state(request, principal, document_id, body.revision, "restored", ("deleted",), state="hidden", deleted_at=None, deleted_by=None)
+
+
+def _version_state(request: Request, principal: Principal, document_id: str, n: int, revision: int, *, delete: bool) -> dict[str, Any]:
+    w = _Write(request, principal)
+
+    def do(desk: docs.Desk) -> str:
+        d, r = desk.change_version(document_id, n, revision, deleted=not delete)
+        docs.mark_version(desk.conn, d, r["id"], principal.user_id if delete else None)
+        w.audit(desk.conn, "version_deleted" if delete else "version_restored", document_id, d["building_id"], version=n)
+        return document_id
+
+    return w.run(do)
+
+
+@router.delete("/tenants/documents/{document_id}/versions/{n}", **wire(W.TenantDocumentDetail))
+def delete_version(request: Request, document_id: str, n: int, revision: int = Query(ge=1), confirm: int = Query(),
+                   principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """TENANT-DOCUMENTS-2820: delete one earlier version. `confirm` is the number of the version, said again by a second approval on the screen."""
+    if confirm != n:
+        raise _error(FieldInvalid("confirm", "mismatch"))
+    return _version_state(request, principal, document_id, n, revision, delete=True)
+
+
+@router.post("/tenants/documents/{document_id}/versions/{n}/restore", **wire(W.TenantDocumentDetail))
+def restore_version(request: Request, document_id: str, n: int, body: RevisionIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """TENANT-DOCUMENTS-2820: bring a deleted version back."""
+    return _version_state(request, principal, document_id, n, body.revision, delete=False)
