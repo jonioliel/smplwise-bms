@@ -896,6 +896,7 @@ class Computed:
     total: str
     end_caps: dict[str, str]
     readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
+    removals: Sequence[bill_removed.Removal] = ()  # what was taken off in it
 
 
 # test-only: no product caller; the name is read only by tests: tests/test_bill_ledger_lifecycle_b.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -1138,6 +1139,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
         removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+    taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     lines: list[px.Line] = []
     tou_part: TouPart | None = None
@@ -1215,6 +1217,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
+        bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
                  *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
         notes += [*steps, *subtracted_note(mid, name, coef, steps)]
@@ -1269,7 +1272,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
         snapshot["meta"]["tou_engine"] = tou.ENGINE
-    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot))
+    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
 
 # ---------------------------------------------------------------- EL5: time-of-use

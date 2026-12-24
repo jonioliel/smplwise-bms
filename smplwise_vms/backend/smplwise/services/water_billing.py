@@ -51,7 +51,7 @@ from . import water_meters as wm
 from . import water_settings as ws
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
-from .energy_provider import coverage_of, odd_events
+from .energy_provider import Back, backs, coverage_of, odd_events
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water_billing")
@@ -151,6 +151,9 @@ class WaterReadings:
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         limit = self.conn.execute("SELECT max_flow_lph FROM water_meters WHERE id = ?", (meter_id,)).fetchone()
         return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0)
+
+    def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
+        return backs(self.store, meter_id, int(since.timestamp()))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))
@@ -617,6 +620,7 @@ class Computed:
     m3: str
     total: str
     readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
+    removals: Sequence[bill_removed.Removal] = ()  # what was taken off in it
 
 
 def _line(piece: px.Piece, component: str, m3_exact: Decimal, price: Decimal) -> dict[str, Any]:
@@ -706,6 +710,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
         removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+    taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
         try:
@@ -761,6 +766,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
+        bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
                  *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
         notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]
@@ -790,7 +796,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
         **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
     }
-    return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot))
+    return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
 
 # ====================================================================== status and history for the account page

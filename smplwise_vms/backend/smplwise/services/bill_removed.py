@@ -8,7 +8,11 @@ A removal of a draft is in its log (REMOVED, RESTORED), and an issued bill has i
 correction takes it over, and the next bill of the account takes off what lies in its own days.
 
 The false part of a jump is something that the counter showed. So when the calibration of the meter or its transformer ratio is corrected afterwards, what is
-taken off follows it exactly as the energy does (`today`), in all of these, also when the readings are not kept any more. The log of the bill says so."""
+taken off follows it exactly as the energy does (`today`), in all of these, also when the readings are not kept any more. The log of the bill says so.
+
+A jump among false numbers is in the sum that the counter gives when it is back at its level, and is not taken off as well (`settled`,
+METER-LEVEL-MEMORY-2800). The log of the bill says that too. A bill that was issued before stays as it is, and the one that has the time when the counter
+was back asks about it (`elsewhere`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -28,6 +32,7 @@ from .energy_consumption import iso
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
+    from .energy_consumption import MeterWindow
 
 REMOVED, RESTORED = "jump_removed", "jump_restored"
 
@@ -36,6 +41,8 @@ register("bill_removed", {
     "gone": ("הקפיצה הזאת כבר לא מחכה בחשבון. יש לרענן את הדף.", "This jump does not wait in the bill any more. Refresh the page."),
     "kept": ("הקפיצה הזאת לא הורדה מהחשבון. יש לרענן את הדף.", "This jump was not taken off the bill. Refresh the page."),
     "amount": ("אפשר להוריד יותר מאפס ועד {most}, גודל הקפיצה.", "Between zero and {most}, the size of the jump, can be taken off."),
+    "amount_left": ("אפשר להוריד יותר מאפס ועד {most}. השאר כבר קוזז כשהמונה חזר לרמה שלו.",
+                    "Between zero and {most} can be taken off. The rest was taken into account when the meter was back at its level."),
     "below_zero": ("ההורדה הזאת מורידה את החשבון מתחת לאפס.", "This would bring the bill below zero."),
 })
 
@@ -47,6 +54,7 @@ class Removal:
     amount: int
     jump: Jump
     bill: str | None = None  # the number of the bill it was decided in, when that is an earlier one of the account
+    back: tuple[tuple[str, int, int], ...] = ()  # each time the counter was back and less of it stayed: when, how much of `amount` that is, and of the jump
 
     @property
     def steps(self) -> tuple[str, ...]:
@@ -58,7 +66,8 @@ class Removal:
 
     def as_dict(self) -> dict[str, Any]:
         return {"at": self.jump.at, "amount": self.amount, "steps": list(self.jump.steps),
-                "parts": [[iso(a), iso(b), wh] for a, b, wh in self.jump.parts], **({"scale": list(self.jump.scale)} if self.jump.scale else {})}
+                "parts": [[iso(a), iso(b), wh] for a, b, wh in self.jump.parts], **({"scale": list(self.jump.scale)} if self.jump.scale else {}),
+                **({"back": [list(b) for b in self.back]} if self.back else {})}
 
     def today(self, conn: sqlite3.Connection, provider: Any = None) -> Removal:
         """The same on the scale that the meter has now. `provider`: the readings of a computation; without them, what is saved."""
@@ -71,12 +80,14 @@ class Removal:
         now = [p for (a, b, wh), was in zip(self.jump.parts, self.jump.scale) for p in cal.spread(segs, int(a.timestamp()), int(b.timestamp()), Decimal(wh) / Decimal(was))]
         parts = tuple((dt.datetime.fromtimestamp(a, dt.timezone.utc), dt.datetime.fromtimestamp(b, dt.timezone.utc), wh) for a, b, wh in now)
         jump = replace(self.jump, parts=parts, scale=scales(segs, parts))
-        return replace(self, amount=cal.round_int(Decimal(self.amount) * jump.counted / self.jump.counted), jump=jump)
+        new = lambda wh: cal.round_int(Decimal(wh) * jump.counted / self.jump.counted)  # noqa: E731
+        return replace(self, amount=new(self.amount), jump=jump, back=tuple((at, new(kept), new(wh)) for at, kept, wh in self.back))
 
 
 def _read(meter_id: str, d: Mapping[str, Any], bill: str | None = None) -> Removal:
     parts = tuple((at_of(a), at_of(b), int(wh)) for a, b, wh in d["parts"])
-    return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts, tuple(d.get("scale") or ())), d.get("bill") or bill)
+    return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts, tuple(d.get("scale") or ())), d.get("bill") or bill,
+                   tuple((at, int(kept), int(wh)) for at, kept, wh in d.get("back") or ()))
 
 
 def _sealed(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
@@ -107,18 +118,61 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
+def settled(removals: list[Removal], provider: Any) -> list[Removal]:
+    """What of them still stands now that the counter was back at its level: no more than the false numbers added beyond what it measured."""
+    free: dict[tuple[str, dt.datetime], int] = {}
+    out = []
+    for r in removals:
+        less = []
+        for back in bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0]) if r.jump.counted else ():
+            took, wh = bill_readings.among(back, r.amount, r.jump.parts, r.back)
+            keep = min(took, max(0, free.setdefault((r.meter_id, back.at), back.over)))
+            free[(r.meter_id, back.at)] -= keep
+            if keep < took:
+                less.append((iso(back.at), keep, wh, took - keep))
+        amount = r.amount - sum(x[3] for x in less)
+        if amount > 0:
+            at = {x[0] for x in less}
+            out.append(replace(r, amount=amount, back=(*(b for b in r.back if b[0] not in at), *(x[:3] for x in less))) if less else r)
+    return out
+
+
+def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], list[Decimal]]:
+    """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
+    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`)."""
+    def taken(meter_id: str, back: Any, since: dt.datetime) -> list[Decimal]:
+        day = dt.timedelta(days=1)  # whatever the time zone is
+        by: dict[str, list[Decimal]] = {}
+        for bill in conn.execute(f"SELECT id, account_id, snapshot_json FROM {kind.table} WHERE state IN ('issued','sent','paid') AND period_end >= ? AND period_start <= ?",
+                                 ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
+            for m in json.loads(bill["snapshot_json"]).get("meters") or () if bill["id"] not in but else ():
+                if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
+                    mine = bill["account_id"] == account_id
+                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
+        return by[account_id] if account_id in by else max(by.values(), key=sum, default=[])
+    return taken
+
+
+def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime, taken: Callable[[str, Any, dt.datetime], list[Decimal]]) -> None:
+    """The paper says of false numbers only what they added too much and nobody took off. `start`: of the bill; `taken`: `elsewhere`."""
+    if w.over:
+        since, off = min(start, w.start.at) if w.start.kind == "carried" else start, sealed(kind, w.removed)
+        most = {b.at: bill_readings.left(kind, b, off, taken(w.meter_id, b, since)) for b in bill_readings.returns(provider, w.meter_id, since)}
+        w.over = [(at, n) for at, wh in w.over if (n := min(wh, most.get(at, wh))) > 0]
+
+
 def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None,
        provider: Any = None) -> list[Removal]:
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
     own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
-    return own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)]
+    return settled(own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)], provider)
 
 
-def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any = None) -> dict[str, list[dict[str, Any]]]:
     """By meter: what the bill before took off since this draft was computed, as `sealed` says it. The next computation takes it off here."""
     out: dict[str, list[dict[str, Any]]] = {}
-    for r in before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])):
+    for r in settled(before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])), provider):
         for m in snapshot.get("meters") or ():
             wh = r.inside(at_of(m["start"]["at"]), at_of(m["end"]["at"])) if m["meter_id"] == r.meter_id else Decimal(0)
             if wh and not any(set(d["steps"]) & set(r.steps) for d in m.get("removed") or ()):
@@ -143,14 +197,22 @@ def _cover(removals: Iterable[Removal], jumps: Iterable[Iterable[str]]) -> bool:
     return all((meter_id, step) in gone for meter_id, *steps in jumps for step in steps)
 
 
-def follow(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> None:
-    """The draft was computed. When the scale of a meter changed since something was taken off it, the log says how much it is now."""
+def follow(kind: BillKind, conn: sqlite3.Connection, bill_id: str, used: Iterable[Removal] = ()) -> None:
+    """The draft was computed, and `used` was taken off it. When the scale of a meter changed since something was taken off it, or the counter was back at
+    its level, the log says how much it is now."""
     from . import bill_ledger as bl
 
-    moved = [now for r in of_draft(kind, conn, bill_id) if (now := r.today(conn)) is not r]
-    names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()} if moved else {}
+    stands = {(r.meter_id, r.jump.at): r for r in used if r.bill is None}
+    moved, back = [], []
+    for r in of_draft(kind, conn, bill_id):
+        now, kept = r.today(conn), stands.get((r.meter_id, r.jump.at))
+        moved += [now] if now is not r else []
+        back += [(RESTORED, now)] if kept is None else [(REMOVED, kept)] if text(kind, kept.amount) != text(kind, now.amount) else []
+    names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()} if moved or back else {}
     for r in moved:
         bl.event(kind, conn, bill_id, REMOVED, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "rescaled": True})
+    for action, r in back:
+        bl.event(kind, conn, bill_id, action, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "returned": True})
 
 
 def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sqlite3.Row, actor: Any) -> None:
@@ -177,15 +239,20 @@ def sealed(kind: BillKind, removed: Iterable[tuple[Removal, Decimal]]) -> list[d
     return [{**r.as_dict(), "bill": r.bill, kind.quantity: text(kind, wh), "jump": text(kind, r.jump.counted)} for r, wh in removed]
 
 
-def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, steps: Iterable[str]) -> str | None:
+def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, jump: Jump) -> str | None:
     """What was taken off the same jumps in another bill that stands: a meter that two accounts share jumped once."""
-    steps = set(steps)
+    steps = set(jump.steps)
     for row in conn.execute(f"""SELECT DISTINCT e.bill_id FROM {kind.events_table} e JOIN {kind.table} b ON b.id = e.bill_id
                                 WHERE e.action = ? AND e.details_json LIKE ? AND b.state != 'void' ORDER BY e.rowid DESC LIMIT 20""", (REMOVED, f'%"{meter_id}"%')).fetchall():
         for r in of_draft(kind, conn, row["bill_id"]):
             if r.meter_id == meter_id and steps == set(r.steps):
-                return text(kind, r.today(conn).amount)
+                return text(kind, min(r.today(conn).amount, jump.counted if jump.most is None else jump.most))
     return None
+
+
+def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any) -> bill_readings.Readings:
+    """What is unusual in a draft as it is now, with whatever other bills took off."""
+    return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]))
 
 
 # ---------------------------------------------------------------- the act
@@ -199,14 +266,15 @@ class Change:
 
 def _amount(kind: BillKind, value: str, jump: Jump) -> int:
     whole, places = UNITS[kind.quantity]
-    most = text(kind, jump.counted)
+    limit = jump.counted if jump.most is None else jump.most
+    most = text(kind, limit)
     try:
         asked = Decimal(value)
     except InvalidOperation:
         asked = Decimal(0)
     if not asked.is_finite() or asked <= 0 or asked > Decimal(most) or asked != asked.quantize(places):
-        raise ApiError(422, "jump_amount", t("bill_removed.amount", most=most), details={"fields": ["amount"], "most": most})
-    return min(int(asked * whole), jump.counted)
+        raise ApiError(422, "jump_amount", t("bill_removed.amount" if jump.most is None else "bill_removed.amount_left", most=most), details={"fields": ["amount"], "most": most})
+    return min(int(asked * whole), limit)
 
 
 def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, meter_id: str, at: str, amount: str | None, reason: str | None,
@@ -216,7 +284,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     why = (reason or "").strip()
     if reason is not None and not why:
         raise ApiError(422, "reason_required", t("bill_removed.reason"), details={"fields": ["reason"]})
-    have = of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None)
+    have = of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None, provider)
     snapshot = json.loads(bill["snapshot_json"])
     name = next((m["name"] for m in snapshot["meters"] if m["meter_id"] == meter_id), meter_id)
     mine = next((r for r in have if r.bill is None and (r.meter_id, r.jump.at) == (meter_id, at)), None)
@@ -225,7 +293,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
             raise conflict("jump_not_removed", t("bill_removed.kept"))
         action, one, have = RESTORED, mine, [r for r in have if r is not mine]
     else:
-        jump = bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot)).jumps.get((meter_id, at))
+        jump = look(kind, conn, bill, snapshot, provider).jumps.get((meter_id, at))
         if jump is None:
             raise conflict("jump_gone", t("bill_removed.gone"))
         action, one = REMOVED, Removal(meter_id, _amount(kind, amount, jump), jump)

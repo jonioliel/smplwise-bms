@@ -46,6 +46,7 @@ class FakeComputed:
     kwh: str = "10.000"
     m3: str = "10.000"
     readings: Readings = field(default_factory=Readings)  # nothing to tell about them
+    removals: tuple = ()  # and nothing was taken off
 
 
 @pytest.fixture(scope="module")

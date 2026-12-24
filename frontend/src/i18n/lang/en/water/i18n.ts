@@ -370,6 +370,8 @@ export const en = {
   evReason: '{said}. Reason: {reason}',
   evJumpRemoved: '{n} m³ were taken off meter {meter}, a jump of {jump}',
   evJumpRestored: 'The jump of meter {meter} was put back in the bill, {n} m³',
+  evJumpReturned: 'The meter {meter} was back at its level, which took the jump into account. The {n} m³ are not taken off any more',
+  evJumpReturnedPart: 'The meter {meter} was back at its level, which took part of the jump into account. {n} m³ are taken off now',
   evFromBill: '{said}, as in bill {no}',
   evCorrected: 'Correction created',
   evDeleted: 'Deleted',

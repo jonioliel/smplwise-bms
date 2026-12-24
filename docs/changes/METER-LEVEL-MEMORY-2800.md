@@ -56,6 +56,42 @@ Water: `measured_lph` and `measured_at` of the meter; its flow alert (`burst`) i
 
 **A reading that waits** is in the answer of the meter: `held` with its time and number.
 
+## A false jump that somebody took off the bill, and a counter that comes back afterwards
+
+The review of the whole release found it (24.12): the two corrections of a false jump met, and the bill came out low without a word. A meter of 10 kWh an hour shows the
+numbers of another meter, a false jump of 100 kWh happens among them, and somebody takes the 100 off the draft (`BILL-JUMP-REMOVE-2800`). Two days later the meter is back at
+its own level. Its own number says what it measured in between, so only what was not counted yet is added, and the jump is in that sum. The bill had 480 kWh, which is right,
+less the 100: 380.
+
+**Now a jump leaves a bill once.** What stays off is what the false numbers added beyond what the meter measured, and never more than that:
+
+| The counter came back | What happens to what was taken off |
+|---|---|
+| In the days of the draft, and the false numbers added nothing too much | It is cancelled. The history of the bill says so, with the amount and without a name, because nobody did it |
+| The same, and they added a part of it too much | That part stays off, and the history says how much |
+| The same, and they added all of it or more (false numbers that lasted a little) | It stays as it is |
+| After the end of a draft | The same; and a jump that is still in the bill is told as one that cannot be taken off (`offset`) |
+| After the end of a bill that was issued | That bill stays as it is. The bill that has the return asks about what is missing (`taken_twice`), and a correction of the first one begins without it |
+
+- `taken_twice` and `offset` are questions like a jump: above a hundredth of the bill a person has to answer, below it they are only told.
+- What was taken off is not told as counted too much any more, in the dialog and on the paper: `overcounted` has only what nobody took off.
+- The first bill of a new customer asks too, when the one before had the meter and took the jump off. Somebody who shares the meter and paid the jump is not asked.
+- An ordinary false jump, outside of false numbers, is taken off exactly as before.
+- One more statement runs on the main database, and only when a meter of the bill came back: the recorded statements of an ordinary bill are the same.
+- The jumps of one day are one line. When only some of them happened among false numbers, what was taken off is divided between them by their size. Somebody who took off just a
+  part of such a line may have meant one of them: the bill cannot tell.
+- What was decided when the counter was back is kept with the removal, so it holds when the readings are deleted later.
+- When the readings were deleted already nobody can see that a counter came back. The dialog says until which day it could not check.
+
+`tests/test_bill_removed_and_back_2800.py`, electricity and water, with every number counted by hand.
+
+On the test server, on `75265a36a` with this change: its 35 tests pass, and 29 of them fail without it (the other 6 are what has to stay as it was: an ordinary
+removal, a bill before that took nothing off, a neighbour who shares the meter). With
+it, no failure: the counter and this row 270 and 104, the four conditions 311 (2 skipped), 12 and 15, the meters 605 and 154, the bills 127, 89, 85, 88, 105, 96, 219, 40 and 230
+(1 skipped), customers and turnovers 407, 153 and 86, the routes and the wire types 220, the tests that scan the source and the texts 2,072 (10 skipped, 3 expected failures), the 12
+of the review, the two dialog specs in three sizes 78, the unit spec 20, the lint and the type checks of the source and of the tests. **Not run:** the full gate, and the two
+measurements of a look with many meters.
+
 ## The eight meters that 2.79 counted right and the first version of this row did not
 
 The independent check compares case by case since then, and not only totals. Each rule of the row was switched off alone to find the cause of each case:
@@ -147,6 +183,10 @@ are bits that an older version does not look at.
 - An independent check of 320 other healthy meters, with a limit 1, 12, 20 and 50 times too low: none is counted above its use. More than 1% was missing without an alert in 82 of
   them in 2.79, and in none now. 16 are counted less than in 2.79: water meters that announce a restart, where 2.79 counted the whole number of the register as use (5,166 m³ for a
   use of 96 m³). They are right now.
+- **For 2.81, only written here:** when the meter is back, what it measured during the false hours and was not counted yet is counted whole in the last interval, the one in which it
+  came back. When a customer leaves and another one comes in the middle of the false hours, part of what the first one used passes to the bill of the second, and no note says so. A
+  false jump of those hours is the same: it is in the bill of the first one, cannot be taken off there once the meter is back (`offset`), and the bill of the second one is lower by
+  it. Both bills are right together, and the first one is told.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. A row of its own.
 - The screens: the field of the limit on the card of a meter, with a suggestion, is `METER-LIMIT-FIELD-2800`. The button from the alert to it, the mark of a reading that
   waits, and the same for water are not written yet.
