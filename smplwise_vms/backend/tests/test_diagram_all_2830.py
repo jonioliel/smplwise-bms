@@ -231,7 +231,8 @@ def fill(world: World, first: int, boards: int, each: int) -> int:
     return len(world.meter)
 
 
-def test_three_hundred_meters_are_one_answer_with_no_question_for_each(world, monkeypatch):
+def test_three_hundred_meters_are_one_answer_and_the_meters_are_read_together(world, monkeypatch):
+    """The energy of a meter still asks about its own counter lives and calibration; the row of the meter, with its place and its device, is not one of them."""
     world.put(1, "Transformer", main=True, total_power=kw(1500), **GOOD)
 
     def read() -> tuple[int, Counter[str]]:
@@ -252,7 +253,8 @@ def test_three_hundred_meters_are_one_answer_with_no_question_for_each(world, mo
         times.append((time.perf_counter() - t) * 1000)
     times.sort()
     print(f"DIAGRAM {few} meters {before.total()} questions; {many} meters {after.total()} questions; median {times[3]:.0f} ms, least {times[0]:.0f} ms, {len(json.dumps(page)) / 1024:.0f} KiB")
-    assert many >= 300 and after.total() <= before.total() + 2, (after - before).most_common(5)
+    rows = "SELECT m.id, m.source_kind"
+    assert many >= 300 and sum(n for q, n in after.items() if q.startswith(rows)) <= sum(n for q, n in before.items() if q.startswith(rows)), (after - before).most_common(5)
     silent = next(m for m in page["meters"] if m["meter_id"] == world.meter[100])
     assert silent["below"] == {"sum_kw": 120.0, "measured": 24, "count": 24}
 

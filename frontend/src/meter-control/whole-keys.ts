@@ -25,8 +25,9 @@ export function nextSpot(at: Spot, all: readonly Spot[], key: string): number {
   all.forEach((s, i) => {
     const step = sign > 0 ? s[axis].from - at[axis].to : at[axis].from - s[axis].to;
     if (step < -1) return;
-    // straight on before aside; between two that are both straight on, the one nearer to the middle
-    const cost = step + 3 * apart(at[across], s[across]) + Math.abs(mid(s[across]) - mid(at[across])) / 100;
+    // straight on, however far, before aside; between two that are both straight on, the one nearer to the middle
+    const aside = apart(at[across], s[across]);
+    const cost = (aside ? 1e6 : 0) + step + 3 * aside + Math.abs(mid(s[across]) - mid(at[across])) / 100;
     if (cost < least) {
       least = cost;
       best = i;
