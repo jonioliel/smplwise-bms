@@ -53,7 +53,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
 | 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `7c08276ab` | `35632c151`, `c00afed5c`, `7d7d60548` |
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876`, `a723eb3f0` | `e89f0a136`, `baca1322e`, `d979c425d`, `c77c16399` |
-| 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
+| 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55`, `4686636b6` | `410e93cf9`, `2d7f74cbf` |
 | 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
 <!-- end of the rows in the train -->
 
