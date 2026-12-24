@@ -45,6 +45,7 @@ class Found:
     billed: list[dict[str, Any]] = field(default_factory=list)
     readings: Readings = field(default_factory=Readings)
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
+    named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
     @property
     def why(self) -> list[str]:
@@ -59,7 +60,7 @@ class Found:
         return hashlib.sha256(json.dumps(exact).encode()).hexdigest()[:16]
 
     def api(self) -> dict[str, Any]:
-        return {"billed": self.billed, "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
+        return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
                 "removed": self.readings.removed, "revision": self.revision, "reason_required": bool(self.readings.odd)}
 
     def refusal(self) -> ApiError:
@@ -71,6 +72,25 @@ class Found:
             raise self.refusal()
         if self.readings.odd and not (reason or "").strip():
             raise ApiError(422, "issue_reason_required", t("before_issue.reason"), details={"fields": ["reason"]})
+
+
+def _nameless(billed: list[dict[str, Any]], named: frozenset[str] | None) -> list[dict[str, Any]]:
+    """The same days and meters. A bill the caller does not read is told without whose it is, and `bill_id` only tells such bills apart."""
+    if named is None:
+        return billed
+    other = {b: f"other-{n}" for n, b in enumerate(dict.fromkeys(i["bill_id"] for i in billed if i["account_id"] not in named), 1)}
+    return [i if i["bill_id"] not in other else
+            {**i, "bill_id": other[i["bill_id"]], "account_id": "", "account_name": "", "customer": {"id": "", "customer_number": "", "name": ""}, "number": ""} for i in billed]
+
+
+def as_read(kind: BillKind, conn: sqlite3.Connection, action: str, details: dict[str, Any] | None, named: frozenset[str] | None) -> dict[str, Any] | None:
+    """The details of an event of a bill, for a caller who reads the bills of `named` alone (None: every one)."""
+    if named is None or action != same_days.CONFIRMED or not details:
+        return details
+    bills = details.get("bills") or []
+    account = dict(conn.execute(f"SELECT id, account_id FROM {kind.table} WHERE id IN ({','.join('?' * len(bills))})", [b["id"] for b in bills]).fetchall())
+    return {**{k: v for k, v in details.items() if k != "parts"},
+            "bills": [b if account.get(b["id"]) in named else {"id": f"other-{n}", "number": ""} for n, b in enumerate(bills, 1)]}
 
 
 def _why(readings: Readings) -> list[str]:
@@ -93,13 +113,13 @@ def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) 
     return replace(readings, odd=[r for r in readings.odd if r not in settled], small=readings.small + settled)
 
 
-def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings) -> Found:
-    """`readings` are those of the computation (Computed.readings), read before the write lock."""
+def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings, named: frozenset[str] | None = None) -> Found:
+    """`readings` are those of the computation (Computed.readings), read before the write lock. `named`: as in `Found`."""
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
-    return Found(billed, _asked_before(kind, conn, readings), parts)
+    return Found(billed, _asked_before(kind, conn, readings), parts, named)
 
 
-def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> Found:
+def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, named: frozenset[str] | None = None) -> Found:
     """What the issue dialog says. Nothing about a bill that is not a draft, or that cannot be issued at all: there the click says why."""
     from . import bill_ledger as bl
 
@@ -114,7 +134,7 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     for r in readings.odd:  # what was taken off the same jump in another bill is offered here too
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
-    return look(kind, conn, bill, snapshot, readings)
+    return look(kind, conn, bill, snapshot, readings, named)
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:

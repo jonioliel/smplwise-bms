@@ -20,7 +20,8 @@ export const BOTH = 2;
 
 const day = (iso: string) => String(Number(iso.slice(8, 10)));
 const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
-const who = (i: Item) => i.customer.name || i.account_name;
+/** Of a bill of another building, whoever keeps one building is told the days alone (CUSTOMER-ROLE-BUILDING-2810). */
+const who = (i: Item) => i.customer.name || i.account_name || tr('חשבון שאינו בהרשאה שלך');
 const unique = (list: string[]) => [...new Set(list)];
 
 /** The days without their year: the dialog shows the period of the bill, and these days are inside it. */
@@ -51,6 +52,7 @@ export function billedText(items: Item[], medium: Medium, most = ROWS): BilledTe
       : tr('הנוסחה מכפילה את המונה, ולכן אי אפשר לדעת אם זה חלק מהצריכה או כולה.');
   if (items.length === 1 && meters.length === 1) {
     const i = items[0];
+    if (!i.number) return { lead: tr('המונה {meter} כבר חויב {at} בחשבון שאינו בהרשאה שלך.', { meter: meters[0], at: days(i).at }), rows: [], more: '', ratio };
     return { lead: tr('המונה {meter} כבר חויב {at} אצל {who}, חשבון {no}.', { meter: meters[0], at: days(i).at, who: who(i), no: i.number ?? '' }), rows: [], more: '', ratio };
   }
   return {

@@ -14,7 +14,7 @@ from customer_role_world import API, FAMILIES, NOTHING, routes
 from fastapi.testclient import TestClient
 from test_customer_role_2800 import OPENS
 from test_customer_role_building_2800 import BINA, BOTH, OF_B, OREN, hidden, person, two  # noqa: F401 (the world: building A, building B, a customer of both)
-from test_customer_turnover_2780 import NEW, OLD, URL, codes, w, water  # noqa: F401
+from test_customer_turnover_2780 import AUGUST, NEW, OLD, URL, codes, w, water  # noqa: F401
 from test_page_routes_2770 import app_routes
 
 THING = "what the path names is of her building, or is nowhere"
@@ -46,6 +46,7 @@ HOW: dict[str, tuple[str, ...]] = {
     "GET /energy/bills": (PART,), "GET /energy/bills/state": (PART,), "GET /energy/bills/{bid}": (THING,), "GET /energy/bills/{bid}/events": (THING,),
     "GET /energy/bills/{bid}/pdf": (THING,), "POST /energy/bills/{bid}/recalculate": (THING,), "DELETE /energy/bills/{bid}": (THING,),
     "POST /energy/bills/{bid}/issue": (THING,), "POST /energy/bills/{bid}/sent": (THING,),
+    "GET /energy/bills/{bid}/before-issue": (THING, PART), "POST /energy/bills/{bid}/jumps": (THING,), "POST /energy/bills/{bid}/jumps/preview": (THING,),
     "GET /energy/billing-settings/logo": (ALL,),
     # ---------------------------------------------------------------- the water
     "GET /infra/water/status": (ALL,),
@@ -58,6 +59,7 @@ HOW: dict[str, tuple[str, ...]] = {
     "GET /infra/water/bills/{bid}": (THING,), "GET /infra/water/bills/{bid}/events": (THING,), "GET /infra/water/bills/{bid}/pdf": (THING,),
     "POST /infra/water/bills/{bid}/recalculate": (THING,), "DELETE /infra/water/bills/{bid}": (THING,), "POST /infra/water/bills/{bid}/issue": (THING,),
     "POST /infra/water/bills/{bid}/sent": (THING,),
+    "GET /infra/water/bills/{bid}/before-issue": (THING, PART), "POST /infra/water/bills/{bid}/jumps": (THING,), "POST /infra/water/bills/{bid}/jumps/preview": (THING,),
 }
 
 
@@ -134,6 +136,36 @@ def test_no_read_of_the_application_tells_the_role_about_another_building(two, w
     assert not told, "\n".join(map(str, told))
     assert not opened, "\n".join(map(str, opened))
     assert named >= {"/customers", "/energy/bills", "/energy/accounts", "/energy/meters", "/tenants/cards/{card_id}"} and len(named) >= 20, sorted(named)
+
+
+# ================================================================ what is said before a bill is issued
+
+def test_days_billed_in_another_building_are_told_without_whose_they_are(two):  # noqa: F811
+    """A meter of A is also in an account that reaches B. Rona is told that its days were billed, and by which meter; only of the bill that is
+    hers is it said whose it is. So in the list, in the refusal of the issue and in the history of the bill."""
+    w = two  # noqa: F811
+    acc = w.account(w.old, "[מונה 9]", "חשמל 9")
+    bill = w.draft(acc["id"], AUGUST)
+    url, joined = f"/energy/bills/{bill['id']}", w.bs["joined"]
+    marks = [joined["id"], joined["number"], w.accs["joined"]["id"], w.accs["joined"]["name"]]
+    ask = lambda user, method, path, body=None: w.c.request(method, API + path, json=body, headers=as_user(user) if user else {})  # noqa: E731
+    everything, hers = (ask(u, "GET", f"{url}/before-issue") for u in ("", "rona"))
+    assert everything.status_code == hers.status_code == 200 and all(m in everything.text for m in marks)
+    assert [m for m in marks if m in hers.text] == []
+    told, all_of_it = hers.json(), everything.json()
+    assert told["revision"] == all_of_it["revision"], "the same thing is confirmed, whoever looks"
+    days = lambda found: sorted((i["from"], i["to"], i["meters"][0]["id"]) for i in found["billed"])  # noqa: E731
+    assert days(told) == days(all_of_it) and len(told["billed"]) == 2
+    assert {i["number"] for i in told["billed"]} == {w.bs["both_a"]["number"], ""} and len({i["bill_id"] for i in told["billed"]}) == 2
+    body = {"row_version": bill["row_version"], "client_request_id": "k" * 32}
+    refused = ask("rona", "POST", f"{url}/issue", body)
+    assert refused.status_code == 409 and "issue_needs_confirmation" in refused.text and [m for m in marks if m in refused.text] == []
+    done = ask("rona", "POST", f"{url}/issue", {**body, "seen": told["revision"], "reason": "נבדק"})
+    assert done.status_code == 200, done.text
+    kept, read = (ask(u, "GET", f"{url}/events") for u in ("", "rona"))
+    assert joined["number"] in kept.text and read.status_code == 200 and [m for m in marks if m in read.text] == []
+    [confirmed] = [e for e in read.json()["items"] if e["action"] == "issue_confirmed"]
+    assert sorted(b["number"] for b in confirmed["details"]["bills"]) == sorted(["", w.bs["both_a"]["number"]])
 
 
 # ================================================================ a mix of permissions

@@ -497,11 +497,17 @@ def get_bill(bid: str, principal: Principal = Depends(_issuing), conn: sqlite3.C
     return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
+def _named(conn: sqlite3.Connection, principal: Principal) -> frozenset[str] | None:
+    """The accounts whose bills this caller reads (services/before_issue.py); None: every one."""
+    return Span(conn, principal).accounts("water", BILLS)
+
+
 @router.get(f"{API}/bills/{{bid}}/events", **wire(W.WaterBillEvents))
 def bill_events(bid: str, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     wb.get_bill(conn, bid)
+    named = _named(conn, principal)
     return {"items": [{"at": r["at"], "action": r["action"], "actor": {"kind": r["actor_kind"], "display_name": r["actor_name"]},
-                       "details": json.loads(r["details_json"]) if r["details_json"] else None} for r in store.bill_events(conn, bid)]}
+                       "details": before_issue.as_read(wb.KIND, conn, r["action"], json.loads(r["details_json"]) if r["details_json"] else None, named)} for r in store.bill_events(conn, bid)]}
 
 
 def _replaces(conn: sqlite3.Connection, bill: sqlite3.Row) -> sqlite3.Row | None:
@@ -536,7 +542,7 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
 @router.get(f"{API}/bills/{{bid}}/before-issue", **wire(EW.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
-    return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), _provider(conn, request)).api()
+    return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), _provider(conn, request), _named(conn, principal)).api()
 
 
 def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
@@ -605,7 +611,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
         wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
-                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
+                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings, _named(w, principal)), seen=body.seen, reason=body.reason)
         return _bill(w, principal, wb.get_bill(w, bid))
 
 
