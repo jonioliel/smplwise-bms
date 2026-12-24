@@ -217,6 +217,12 @@ export class ElecSettingsMeterTree extends LitElement {
     this.draft = next;
     this.note = null;
   }
+  /** The button goes with the offer it took: the focus stays on the row, at the board that was just written. */
+  private take(id: string, offer: string | null, e: Event): void {
+    const row = (e.currentTarget as HTMLElement).closest('.r');
+    this.feed([id], offer ?? TOP);
+    void this.updateComplete.then(() => focusIfLost(row?.querySelector('sw-dropdown')?.shadowRoot?.querySelector('button')));
+  }
   /** Every proposal at once. What rests only on there being one main meter is asked first: how many meters, which, and under which one. */
   private async takeOffers(): Promise<void> {
     const items = this.data?.items ?? [];
@@ -230,12 +236,6 @@ export class ElecSettingsMeterTree extends LitElement {
     }
     this.draft = takeAll(items, this.draft);
     this.note = null;
-  }
-  /** The button goes with the offer it took: the focus stays on the row, at the board that was just written. */
-  private take(id: string, offer: string | null, e: Event): void {
-    const row = (e.currentTarget as HTMLElement).closest('.r');
-    this.feed([id], offer ?? TOP);
-    void this.updateComplete.then(() => focusIfLost(row?.querySelector('sw-dropdown')?.shadowRoot?.querySelector('button')));
   }
   private pick(id: string, on: boolean): void {
     const next = new Set(this.picked);

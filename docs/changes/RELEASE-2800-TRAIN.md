@@ -26,13 +26,15 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
-| 13 | TURNOVER-HOUR-AND-CARD-2800 | `9ed5818ee` | `2cd738793` |
+| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker) | `9ed5818ee`, `e851be9aa` | `2cd738793`, `ef197a2e0` |
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
-| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb` | `9ead078fe` |
+| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
+| 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
+| 21 | METER-TREE-ONLY-MAIN-2800 | `865753286` | `e23a2a350` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -43,6 +45,7 @@ Checks on the merged tree, on the test server:
 | 2: rows 4 to 10 | `319c31fd2`, then `68513361d` for the texts, the registry and what was corrected | build, types, lint, wire types, ratchets, inventory (2,223 routes): clean. Unit specs: all four parts pass; three specs of the words, the counts and the translations fell and were corrected in `ab5febd6e` and `68513361d`. The specs of the tabs, the 62 server files that scan the code, the bills, water, the paper bill, the turnover, the residents and their security matrix: pass. The screens of the group, 116 files on desktop and phone: 2,059 passed, 6 fell. **What fell once, and what stays:** see below |
 | 3: rows 11 and 12, and the two late corrections of row 4 | `cc123adf0`, `8b80c315e`, `f4cff9fe8`, and `ba940bf85` for the last correction of row 4 | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,573 passed, 1 fell once. The specs of the tabs, the 62 server files that scan the code, 103 files of the roles and the permissions, the restore, the residents and their bills, the turnover, the ratio of a meter: pass. The screens the two rows touch, desktop and phone: 516 passed. Not run again on `ba940bf85`: the screens, which it does not change |
 | 4: row 13, and the two commits that were taken out (`29696372c`) | `13b27beb2`, `b1167ab71`, `cfa39b5f0`, and `85ae0d150` for the text that was corrected | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,580 passed, 6 fell once. The specs of the tabs (37), the files that every gate runs, the role, all the files of the customers, the residents' privacy, the restore and the residents' bills on the server: pass. The screens of the bills, the customers and the turnover, desktop and phone: 581 passed, 3 fell once; the hour of the turnover on the three sizes: 21 passed |
+| 5: rows 14 to 17 | `c0447610f`, `3a300aed3`, `43cc297cb`; the train at `d30c961aa` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Before the last correction, on a trial merge with three more rows: unit specs 7,601 passed and 2 fell (a key that was twice in the English table, and the count of the Hebrew that is kept on purpose); after it both files ran again, 21 passed. The specs of the tabs (37), the role, the files that every gate runs, the customers, the backup and the bills on the server: pass. The one bill that was not the same to the letter was corrected (the style of "how to pay" is on the page only when the bill has it) and its files ran again: pass. The screens on a desktop and a phone: 502 passed, none fell |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -231,6 +234,11 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **`test_count_forms_2660.py`** fails in one case also without rows 8 and 8b, as their author says: on four texts of other rows. The release lead checks it on the head of 2.79.
 * A search for names defined twice, calls with other arguments than the function takes, and texts with one key twice, over the tree of the whole order, found nothing but the `_consumption()` above. It ran on
   the heads of 10:24.
+
+* **Tests that fall only when two rows are together.** `pilot/TRIAL-GATE-2800` has what they need in `9b06d4d39`, in tests only: `test_bill_hours_2800` when METER-REPLACE-START-2800 boards (a replacement is asked for the first reading of the new meter);
+  `test_bill_jump_hour_2800` and `test_bill_note_and_question_2800` only when METER-LEVEL-MEMORY-2800 boards (a jump over fifty times the limit is not counted any more). `GUIDE_ALL_HE.html` is made again at the cut.
+
+* **METERS-CONNECT-MIXED-2800** boards when its reader approves it: a device with a meter of electricity and a meter of water is offered as two meters, and the list of the others stays. It is not in the registry yet.
 
 ## 5. Migrations
 

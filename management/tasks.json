@@ -51667,5 +51667,92 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METER-NAME-ORDER-2800",
+    "title": "Meters are listed in counting order: 1, 2, 3, 10",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every list of meters, electricity and water, is in counting order (1, 2, 3, 10 and not 1, 10, 2): the meters, the diagram, which meter feeds which, the choice of a meter, a customer, the form of a new account, the reports; The meters of a new bill are listed the same way and its sums do not change; A bill that was already issued stays exactly as it was; Paging and choosing several meters work as before"
+    ],
+    "requirement_ids": [
+      "R-METER-NAME-ORDER-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-NAME-ORDER-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/natural_name.py",
+      "smplwise_vms/backend/smplwise/services/energy_formula.py",
+      "docs/changes/METER-NAME-ORDER-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-NAME-ORDER-2800.md",
+      "2026-12-24: Boarded the 2.80 train at cbcb6d4c9 (branch head 41d72877c)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-TREE-ONLY-MAIN-2800",
+    "title": "The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780",
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The main meter is not proposed when another meter stands at the top of the tree in the building, when it is in another building, or when it measured clearly less in the last day than the meters it would feed; Take all suggestions asks first, with the names, when a proposal rests only on there being one main meter; a refusal changes nothing; The other proposals are as they were"
+    ],
+    "requirement_ids": [
+      "R-METER-TREE-ONLY-MAIN-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-TREE-ONLY-MAIN-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_tree.py",
+      "smplwise_vms/backend/smplwise/routers/energy_control.py",
+      "frontend/src/electricity/meter-tree-model.ts",
+      "frontend/src/screens/electricity/settings-tree.ts",
+      "docs/changes/METER-TREE-ONLY-MAIN-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-TREE-ONLY-MAIN-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e23a2a350 (branch head 865753286)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

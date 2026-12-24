@@ -1459,7 +1459,6 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
     null - never invented; partial coverage is 'partial'. `sealed`: the sealed bills already read for a list of periods
     (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up. `window`: exactly these instants, and no bill is
     asked (the hours between two customers)."""
-    tz = account["timezone"]
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
     else:
