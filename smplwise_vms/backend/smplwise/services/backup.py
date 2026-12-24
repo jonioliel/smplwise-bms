@@ -1056,6 +1056,11 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         if legacy_hashes:
             log.warning("restore of an archive from before encrypted backups: %s local password hash(es) were stored in the clear", legacy_hashes)
         restored_hashes = sens.merge_into(data, payload) if payload else legacy_hashes
+        from . import local_privacy
+
+        purged = local_privacy.purged(conn)  # RESTORE-KEEPS-REMOVED-2810: whose personal data was deleted; nobody needs a password for them
+        if sens.HASH_TABLE in data:
+            data[sens.HASH_TABLE] = [r for r in data[sens.HASH_TABLE] if not (isinstance(r, dict) and r.get("user_id") in purged)]
         passwords = _fill_missing_hashes(data, _current_hashes(conn), restored_hashes, legacy_hashes > 0) if sens.HASH_TABLE in data else None
         # a sensitive setting the archive does not bring (omitted / skipped section) keeps its current value
         brought = {r.get("key") for r in data.get("settings") or [] if isinstance(r, dict)}
@@ -1072,7 +1077,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import customer_restore, notify_mail_restore
 
         # RESTORE-KEEPS-REMOVED-2810: whose the addresses of the outgoing mail are and were, before the rows are replaced
-        mail_today = notify_mail_restore.remember(conn, data["users"] if "users" in data else _users_of(z, names)) if "notify_settings" in tables else None
+        mail_today = notify_mail_restore.remember(conn, data["users"] if "users" in data else _users_of(z, names), purged) if "notify_settings" in tables else None
         from .tenants import gate_bills_store
 
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
@@ -1190,6 +1195,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
             allowed_w = {r[0] for r in conn.execute("SELECT id FROM water_meters").fetchall()}
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
+    local_privacy.purge_again(conn, purged)
     if scope == "project+access":
         if process_hooks:
             from . import support_windows

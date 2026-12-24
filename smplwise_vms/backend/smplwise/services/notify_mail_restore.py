@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,12 +28,13 @@ def _own(conn: sqlite3.Connection) -> frozenset[str]:
     return frozenset(key(r[0]) for r in conn.execute("SELECT email FROM users WHERE email IS NOT NULL").fetchall() if key(r[0]))
 
 
-def remember(conn: sqlite3.Connection, users: Iterable[Any]) -> Today:
-    """Before the rows are replaced. `users`: the people of the backup, also when the restore does not bring them; none when it does not say."""
+def remember(conn: sqlite3.Connection, users: Iterable[Any], purged: Collection[str]) -> Today:
+    """Before the rows are replaced. `users`: the people of the backup, also when the restore does not bring them; none when it does not say.
+    `purged`: whose details were deleted (services/local_privacy.purged)."""
     from .notify_email import _raw
 
     raw, had = _raw(conn), dict[str, list[bool]]()
-    erased = {r["id"]: r["purged_at"] is not None for r in conn.execute("SELECT id, purged_at FROM users").fetchall()}
+    erased = {**{r[0]: False for r in conn.execute("SELECT id FROM users").fetchall()}, **dict.fromkeys(purged, True)}
     for u in users:
         if isinstance(u, dict) and key(u.get("email")) and str(u.get("id")) in erased:
             had.setdefault(key(u["email"]), []).append(erased[str(u["id"])])
