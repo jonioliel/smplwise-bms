@@ -98,7 +98,9 @@ export class TenantsResidentCard extends LitElement {
     /* GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the spent warning wraps (two short lines at most, inside the row's height) in a narrow column
        rather than being cut - the phone's card column is narrower than the sentence */
     .kv .v.wrap { white-space: normal; }
-    [data-watch-row] .v { white-space: normal; line-height: 1.2; } /* until when, to its end */
+    /* until when, to its end. With lines this tight the letters reach a pixel or two past the line box, and the value hides what is past its
+       edge: the padding gives them that room */
+    [data-watch-row] .v { white-space: normal; line-height: 1.2; padding-block: calc(var(--sw-s-1) / 2); }
     .kv .v.all { grid-column: 2 / -1; white-space: normal; line-height: 1.2; }
     .kv .v.wrap .tag { flex: 0 1 auto; min-inline-size: 0; white-space: normal; text-wrap: balance; line-height: 1.25; padding-block: calc(var(--sw-s-1) / 2); border-radius: var(--sw-r-md); }
     .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
