@@ -229,7 +229,7 @@ class EnergyProvider:
     def segments(self, meter_id: str) -> list[cal.Segment]:
         segs = self._segs.get(meter_id)
         if segs is None:
-            segs = self._segs[meter_id] = cal.segments(self.conn, meter_id)
+            segs = self._segs[meter_id] = cal.read_segments(self.conn, self.store, self.tz, meter_id)
         return segs
 
     def ratios(self, meter_id: str) -> mr.Line:
@@ -243,7 +243,7 @@ class EnergyProvider:
         """The same readings, one meter read with other ratios than the saved ones (a correction that is only shown)."""
         out = EnergyProvider(self.conn, self.store, tz_name=self.tz_name, now=self.now())
         out._ratios[meter_id] = line
-        out._segs[meter_id] = cal.segments(self.conn, meter_id, line)
+        out._segs[meter_id] = cal.read_segments(self.conn, self.store, self.tz, meter_id, line)
         return out
 
     def _calibrated(self, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:

@@ -466,6 +466,24 @@ class EnergyStore:
         part = round(whole * left / (left + right))
         return part, until + part, True
 
+    def cut_before(self, ext_id: str, at: int, tz: ZoneInfo, swap: tuple[int, int] | None = None) -> tuple[int, int] | None:
+        """METERS-RATIO-REST-2810: what the quarter hour and the local day held until `at`, an instant at which one counter goes on and is read in another
+        way. The quarter hour is split by the time, as the bill that ended there split it (energy_consumption.between). `swap`: (when, what the
+        quarter hour held then), of a meter that was put in earlier in that quarter hour. None: the quarter hours of that day are gone."""
+        lo, hi = day_bounds(local_date(at, tz), tz)
+        q = at - at % BUCKET_S
+        with self.db.connection(mode="read", label="energy.cut_before") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return None
+            day = conn.execute("SELECT wh FROM daily WHERE meter_id = ? AND date = ?", (mid, local_date(at, tz).isoformat())).fetchone()
+            kept = {int(r[0]): int(r[1]) for r in conn.execute("SELECT bucket, wh FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ?", (mid, lo, hi))}
+        if day is None or sum(kept.values()) != int(day[0]):
+            return None
+        since, held = swap if swap is not None and q <= swap[0] < at else (q, 0)
+        part = held + (2 * max(0, kept.get(q, 0) - held) * (at - since) + (q + BUCKET_S - since)) // (2 * (q + BUCKET_S - since))
+        return part, sum(wh for b, wh in kept.items() if b < q) + part
+
     @staticmethod
     def _read_in(conn: sqlite3.Connection, mid: int, q: int, end: int, start: int | None, stop: int | None) -> int:
         """What the readings of one counter life - the one that ends at `stop`, or the one that begins at `start` - put in the quarter hour [q, end)."""

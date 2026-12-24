@@ -220,6 +220,24 @@ def segments(conn: sqlite3.Connection, meter_id: str, line: mr.Line | None = Non
     return cut
 
 
+def read_segments(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter_id: str, line: mr.Line | None = None) -> list[Segment]:
+    """`segments`, with what the quarter hour and the day held where a correction of the ratio begins inside a day (METERS-RATIO-REST-2810). It is
+    worked out from the quarter hours of that day, which are kept (account_span.split_at), so a reading that is corrected later is in it."""
+    segs = segments(conn, meter_id, line)
+    if len(segs) == 1 or not (inside := {at for _meter, at in mr.cuts(conn, meter_id)} | {s.start for s in (line.spans if line is not None else ()) if s.change_id == "new"}):
+        return segs
+    put_in = (line or mr.line(conn, meter_id)).before  # also of a meter that is read as the one before it, whose segment goes on
+    out: list[Segment] = []
+    for s in segs:
+        if s.start in inside and s.before is None:
+            q = s.start - s.start % st.BUCKET_S
+            swap = max(((x, b.quarter_wh) for x, b in put_in.items() if q < x < s.start), default=None)
+            held = store.cut_before(meter_id, s.start, tz, swap)
+            s = s if held is None else replace(s, before=mr.Before(*held))
+        out.append(s)
+    return out
+
+
 def _calibration_line(conn: sqlite3.Connection, meter_id: str, cals: Sequence[sqlite3.Row]) -> list[Segment]:
     """The calibrations alone, adjacent equal ones merged. Without any: one identity segment (and nothing else is read)."""
     if not cals:

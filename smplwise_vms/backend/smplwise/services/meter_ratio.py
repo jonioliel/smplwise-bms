@@ -13,6 +13,7 @@ began (`Before`): a correction from the first day of a new meter does not touch 
 energy_meters.ratio is the ratio of now. Without a correction both are the same and nothing here changes a number."""
 from __future__ import annotations
 
+import datetime as dt
 import sqlite3
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -20,7 +21,7 @@ from decimal import Decimal
 from typing import Any
 
 from ..db import has_table
-from .timeutil import parse_utc
+from .timeutil import parse_utc, site_zone
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,19 @@ def changes(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
     if not has_table(conn, "energy_meter_ratio_changes"):
         return []
     return conn.execute("SELECT * FROM energy_meter_ratio_changes WHERE meter_id = ? AND voided_at IS NULL ORDER BY effective_from, created_at", (meter_id,)).fetchall()
+
+
+def cuts(conn: sqlite3.Connection, meter_id: str | None = None) -> set[tuple[str, int]]:
+    """METERS-RATIO-REST-2810: (meter, instant) of the corrections that begin inside a day, where the bill of who left ended
+    (services/meter_ratio_fix.py). Every other one begins at a midnight."""
+    if not has_table(conn, "energy_meter_ratio_changes"):
+        return set()
+    tz, out = site_zone(conn), set()
+    for r in conn.execute("SELECT meter_id, effective_from FROM energy_meter_ratio_changes WHERE voided_at IS NULL AND (? IS NULL OR meter_id = ?)", (meter_id, meter_id)).fetchall():
+        at = parse_utc(r["effective_from"])
+        if at.astimezone(tz).time() != dt.time():
+            out.add((r["meter_id"], int(at.timestamp())))
+    return out
 
 
 def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None, before: Mapping[int, Before] | None = None) -> Line:

@@ -38,6 +38,7 @@ from ..errors import conflict
 from ..i18n import register, t
 from . import energy_formula as fx
 from . import energy_periods as per
+from . import meter_ratio
 
 KEY = "customers.account."
 HOURS = "customers.account_hours."
@@ -152,8 +153,9 @@ def write(conn: sqlite3.Connection, medium: str, account_id: str, span: Span) ->
 
 
 def split_at(conn: sqlite3.Connection, medium: str, meter_id: str | None = None) -> list[Any]:
-    """The instants inside a day at which a meter passed on to another customer (epoch seconds); without a meter, (meter id, instant) of all."""
-    out = set()
+    """The instants inside a day at which a meter passed on to another customer (epoch seconds); without a meter, (meter id, instant) of all.
+    A correction of the transformer ratio that begins where the bill of who left ended cuts the day too, also after the turnover is undone."""
+    out = meter_ratio.cuts(conn, meter_id) if medium == "energy" else set()
     for r in conn.execute(f"SELECT m.meter_id, s.value FROM {medium}_account_meters m JOIN settings s ON s.key = '{HOURS}{medium}.' || m.account_id "
                           "WHERE ? IS NULL OR m.meter_id = ?", (meter_id, meter_id)).fetchall():
         out |= {(r["meter_id"], int(dt.datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp())) for at in json.loads(r["value"]) if at}

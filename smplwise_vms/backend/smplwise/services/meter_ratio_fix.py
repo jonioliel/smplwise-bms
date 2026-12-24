@@ -1,7 +1,8 @@
 """METERS-RATIO-2790: correcting the transformer ratio of a meter that goes on counting, from a date on (services/meter_ratio.py says how it is read).
 
 The date is a local midnight, not in the future, not before the counter began and not inside an issued bill: the bill is named and the
-correction stops there - a bill that was sent is changed only by cancelling it. A correction holds from its date on, so one from an earlier
+correction stops there - a bill that was sent is changed only by cancelling it. On a day that was split between two customers the bill of who left ends at an
+hour, and a correction from that day begins there (METERS-RATIO-REST-2810). A correction holds from its date on, so one from an earlier
 date takes the place of the ones after it. Setting the ratio back is a correction like any other.
 
 A correction from the day a meter was put in begins at the replacement: what the meter before it counted that day stays as it was. The replacement wrote
@@ -17,6 +18,7 @@ from typing import Any
 from ..db import new_id, now_iso
 from ..error_text import tpl
 from ..errors import ApiError, conflict
+from . import account_span
 from . import energy_billing as billing
 from . import energy_calibration as cal
 from . import energy_meters as em
@@ -35,6 +37,7 @@ class Days:
     start: dt.date  # the first day of the counter
     first: dt.date  # the first day a correction may start on
     before: mr.Before | None = None  # what the day of the replacement held before the meter, where the replacement did not write it down
+    at: int | None = None  # on the first day, the instant inside it at which a correction begins: the end of the bill of who left
     stays: dt.date | None = None  # the day of the replacement, when it cannot be divided between the two meters any more
 
 
@@ -73,7 +76,7 @@ def days_of(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> 
     lives = em.epochs(conn, meter["id"])
     began = cal._ts(lives[-1]["started_at"]) or 0
     start = first = st.local_date(began, p.tz)
-    before = stays = None
+    before = stays = at = None
     if len(lives) == 1:  # an opening reading may be older than the meter
         start = first = min(start, p.store.first_daily(meter["id"]) or start)
     elif began != cal.local_midnight(start, p.tz) and mr.before_of(lives[-1]) is None:
@@ -83,10 +86,13 @@ def days_of(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> 
         else:
             before = mr.Before(*held)
     billed = cal.billed_until(conn, meter["id"])
-    if billed is not None:  # a bill may end at the midnight of another time zone
+    if billed is not None and (len(lives) == 1 or billed > began):  # else nothing that this meter counted is in a bill
         day = st.local_date(billed, p.tz)
-        first = max(first, day if cal.local_midnight(day, p.tz) >= billed else day + dt.timedelta(days=1))
-    return Days(start, first, before, stays)
+        whole = cal.local_midnight(day, p.tz) >= billed
+        split = not whole and billed in account_span.split_at(conn, "energy", meter["id"])  # else a bill that ends at the midnight of another time zone
+        first = max(first, day if whole or split else day + dt.timedelta(days=1))
+        at = billed if split and first == day else None
+    return Days(start, first, before, at, stays)
 
 
 def log(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> dict[str, Any]:
@@ -97,9 +103,10 @@ def log(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> dict
     before = cal.local_midnight(first - dt.timedelta(days=1), p.tz)
     found = md.find_for(conn, [meter["source_ref"]]).get(meter["source_ref"])
     return {
-        "ratio": meter["ratio"], "included": found is not None and found.included, "first_date": first.isoformat(), "bills": issued_bills(conn, meter["id"], before)[:MAX_BILLS] if first > start else [],
+        "ratio": meter["ratio"], "included": found is not None and found.included, "first_date": first.isoformat(), "first_from": None if days.at is None else _iso(days.at),
+        "bills": issued_bills(conn, meter["id"], before)[:MAX_BILLS] if first > start or days.at is not None else [],
         "stays": None if days.stays is None else days.stays.isoformat(),
-        "changes": [{**{k: r[k] for k in ("id", "effective_date", "ratio", "ratio_before", "note", "created_at", "voided_at")},
+        "changes": [{"starts_at": None if cal._ts(r["effective_from"]) == cal.local_midnight(dt.date.fromisoformat(r["effective_date"]), p.tz) else r["effective_from"], **{k: r[k] for k in ("id", "effective_date", "ratio", "ratio_before", "note", "created_at", "voided_at")},
                      "created_by_name": names.get(r["created_by"] or "")} for r in rows],
     }
 
@@ -127,6 +134,10 @@ def plan(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row, *, rat
                    account=bills[0]["account_name"], start=_day(dt.date.fromisoformat(bills[0]["from"])), end=_day(dt.date.fromisoformat(bills[0]["to"])),
                    first=_day(first))
         raise conflict("ratio_billed", said, fields=["effective_date"], first_date=first.isoformat(), bills=bills[:MAX_BILLS])
+    inside = day == first and days.at is not None
+    if inside:
+        assert days.at is not None
+        at = days.at
     now = p.ratios(meter["id"])
     since = max(at, next(s.start for s in now.spans if s.epoch_id == life["id"]))  # the day of a replacement begins with the meter before it
     if all(s.ratio == ratio for s in now.spans if s.end is None or s.end > since):
@@ -136,7 +147,7 @@ def plan(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row, *, rat
     began = cal._ts(life["started_at"]) or 0
     before = days.before if at <= began else None
     q = p.with_ratios(meter["id"], mr.line(conn, meter["id"], rows=[*kept, row], before=None if before is None else {began: before}))
-    return Plan(life["id"], now.spans[-1].began, at, _preview(conn, p, q, meter, row, day), before)
+    return Plan(life["id"], now.spans[-1].began, at, _preview(conn, p, q, meter, row, day, at) | {"starts_at": _iso(at) if inside else None}, before)
 
 
 def _calibration(q: EnergyProvider, meter_id: str, at: int) -> dict[str, Any] | None:
@@ -146,12 +157,12 @@ def _calibration(q: EnergyProvider, meter_id: str, at: int) -> dict[str, Any] | 
     return None if not found else {"factor": cal.factor_text(found[-1].factor), "offset_kwh": _kwh(found[-1].offset_wh), "effective_date": found[-1].effective_date}
 
 
-def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, meter: sqlite3.Row, row: dict[str, Any], day: dt.date) -> dict[str, Any]:
+def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, meter: sqlite3.Row, row: dict[str, Any], day: dt.date, at: int) -> dict[str, Any]:
     until = p.data_until(meter["id"])
     end = min(until, dt.datetime.fromtimestamp(p.now(), UTC)) if until is not None else None
     months: list[dict[str, Any]] = []
     a = day
-    while end is not None and (lo := dt.datetime.fromtimestamp(cal.local_midnight(a, p.tz), UTC)) < end:
+    while end is not None and (lo := dt.datetime.fromtimestamp(max(at, cal.local_midnight(a, p.tz)), UTC)) < end:
         nxt = (a.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
         hi = min(dt.datetime.fromtimestamp(cal.local_midnight(nxt, p.tz), UTC), end)
         was, will = (x.consumption(meter["id"], lo, hi).wh or 0 for x in (p, q))
@@ -167,7 +178,7 @@ def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, met
     return {"ratio": row["ratio"], "ratio_before": row["ratio_before"], "effective_date": row["effective_date"], "until": None if end is None else _iso(int(end.timestamp())),
             "before_kwh": before, "after_kwh": after, "added_kwh": round(after - before, 3), "months": months, "reading": reading,
             "estimated": any(s.before is not None and s.before.estimated for s in q.segments(meter["id"])[1:]),
-            "calibration": _calibration(q, meter["id"], cal.local_midnight(day, p.tz)), "max_kw_before": float(meter["max_kw"]), "max_kw": mc.raised_limit(meter, row["ratio"]), "drafts": len(billing.drafts_of_meter(conn, meter["id"], day))}
+            "calibration": _calibration(q, meter["id"], at), "max_kw_before": float(meter["max_kw"]), "max_kw": mc.raised_limit(meter, row["ratio"]), "drafts": len(billing.drafts_of_meter(conn, meter["id"], day))}
 
 
 def save(conn: sqlite3.Connection, meter: sqlite3.Row, p: Plan, *, note: str | None, actor: str | None) -> str:

@@ -1013,7 +1013,7 @@ def _ratio_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow,
         at = dt.datetime.fromtimestamp(s.start, dt.timezone.utc)
         there = getattr(provider.reading_at(mid, at), "value_wh", None)
         face = _face(provider, mid, Anchor(at, None if there is None else Decimal(int(there)), "reading")).get("face_kwh")
-        words = {"name": name, "day": _fmt_date(per.local_date(at, tz)), "ratio": mr.text(s.ratio), "before": mr.text(s.before or s.began)}
+        words = {"name": name, "day": _fmt_date(day) if per.local_midnight_utc(day := per.local_date(at, tz), tz) == at else _fmt_local(at, tz), "ratio": mr.text(s.ratio), "before": mr.text(s.before or s.began)}
         out.append(bill_note("ratio_changed", note("bill.ratio_changed", **words) if face is None else note("bill.ratio_changed_face", face=face, **words), meter_id=mid,
                              at=_iso(at)))
     return out

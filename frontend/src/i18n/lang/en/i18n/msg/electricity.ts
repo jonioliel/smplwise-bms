@@ -714,6 +714,7 @@ export const en = {
   'נכון מתאריך': 'Right from',
   'הצריכה תחושב מחדש מהתאריך הזה.': 'The consumption is worked out again from this date.',
   'חשבונות שכבר הופקו לא משתנים.': 'Bills that were issued do not change.',
+  'התיקון מתחיל בשעה {time}, בסוף החשבון האחרון שהופק.': 'The correction begins at {time}, where the last issued bill ends.',
   'שמירת התיקון': 'Save the correction',
   'יחס שנאי של המונה החדש': 'Transformer ratio of the new meter',
   'יחס שנאי: מספר, או כמו שכתוב על השנאי: 200/5': 'Transformer ratio: a number, or as printed on the transformer: 200/5',

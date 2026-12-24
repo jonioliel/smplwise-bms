@@ -86,7 +86,8 @@ When the ratio was entered wrong, the meter does not have to be replaced (versio
 3. The screen shows what the consumption will be after the correction, month by month. Nothing is saved before **Save the correction**.
 
 **An issued bill does not change.** When the date falls inside a period that has a bill, the screen names the bill and offers the first date the ratio can be corrected
-from. Drafts are worked out again.
+from. Drafts are worked out again. When the place passed to another customer at an hour of that day, and the final bill
+of who left was already issued, the ratio can be corrected from the same day (from version 2.81). The correction begins exactly where that bill ends, and the screen says the hour.
 
 **A meter that was replaced in the middle of a day.** A correction from the day of the replacement applies only to what the new meter counted; what the old meter counted that
 day stays as it was. When the replacement is old and its readings are not kept any more, the screen and the bill say that the division of that quarter hour is an estimate.
