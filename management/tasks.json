@@ -50203,7 +50203,7 @@
   },
   {
     "id": "A11Y-EXTREME-2800",
-    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
+    "title": "The card of a customer, the turnover and the meter pages with the data of real installations",
     "epic": "UX",
     "phase": "V2",
     "dependencies": [
@@ -50214,7 +50214,7 @@
     "owner_role": "frontend",
     "requires_hardware": false,
     "acceptance": [
-      "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch"
+      "Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is"
     ],
     "requirement_ids": [
       "R-A11Y-EXTREME-2800-1"
@@ -50222,7 +50222,7 @@
     "test_ids": [
       "AT-A11Y-EXTREME-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50232,11 +50232,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/design/evidence/A11Y-EXTREME-2800/",
+      "frontend/src/customer-card/*",
+      "frontend/src/meter-control/*",
+      "frontend/src/electricity/connect-wizard.ts",
       "docs/changes/A11Y-EXTREME-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/A11Y-EXTREME-2800. The amount of a final bill on a tablet (981acc161) is in 2.79, with CUSTOMER-REVIEW-2790"
+      "docs/changes/A11Y-EXTREME-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 070f868d6 (branch head 9c9ef65f1)"
     ],
     "owner": null,
     "commit": null,

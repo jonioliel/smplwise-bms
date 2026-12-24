@@ -34341,13 +34341,14 @@
     "task_ids": [
       "A11Y-EXTREME-2800"
     ],
-    "title": "The customer card, the turnover and the residents' bills in five widths, with long names and large sums",
+    "title": "The card and the turnover of a customer with several meters, 17 places and long names; The meter pages with extreme data: a reader, the focus, every size, light and dark, the tab rows",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/A11Y-EXTREME-2800.md when the row is built"
+      "npx playwright test --project=desktop tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts",
+      "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2800.spec.ts tests/unit-meter-now-fit-2790.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
