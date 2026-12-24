@@ -12,7 +12,7 @@ export interface CustomerBilling {
 
 /**
  * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
- * turnover wrote it); null: no end.
+ * turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage.
  */
 export interface CustomerContact {
   card_id: string;
@@ -22,6 +22,7 @@ export interface CustomerContact {
   left: boolean;
   sees_bills: boolean | null;
   bills_until: string | null;
+  read_only?: boolean;
 }
 
 /**
@@ -188,13 +189,15 @@ export interface TenantFloor {
  * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
  * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
  * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
- * confirmed it is the same person (`same_person_at`).
+ * confirmed it is the same person (`same_person_at`). `closed` (absent otherwise): that was taken back, and only whoever keeps the
+ * bills says it again - not the caller (RESIDENT-BILLS-PHONE-OK-REST-2810).
  */
 export interface TenantNumberWatch {
   changed_at: string;
   until: string;
   changed_by_you: boolean;
   same_person_at: string | null;
+  closed?: boolean;
 }
 
 /**

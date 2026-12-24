@@ -469,7 +469,8 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
             "holdings": [_holding_view(reach.conn, h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if p["card_id"] in told else None,
-                          "bills_until": p["bills_until"] if p["sees_bills"] and p["card_id"] in told else None} for p in seen],
+                          "bills_until": p["bills_until"] if p["sees_bills"] and p["card_id"] in told else None,
+                          **({} if reach.viewer.holds(TENANTS_MANAGE, p["building_id"]) else {"read_only": True})} for p in seen],
             "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not whole else {})}
 
 

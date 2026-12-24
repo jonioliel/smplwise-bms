@@ -192,11 +192,13 @@ class TenantNumberWatch(ExactModel):
     """TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
     `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
     (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
-    confirmed it is the same person (`same_person_at`)."""
+    confirmed it is the same person (`same_person_at`). `closed` (absent otherwise): that was taken back, and only whoever keeps the
+    bills says it again - not the caller (RESIDENT-BILLS-PHONE-OK-REST-2810)."""
     changed_at: str
     until: str
     changed_by_you: bool
     same_person_at: str | None
+    closed: bool = False
 
 
 class TenantCardDetail(TenantCard):
