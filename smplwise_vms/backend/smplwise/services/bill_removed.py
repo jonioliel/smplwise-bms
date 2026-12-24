@@ -139,10 +139,10 @@ def settled(removals: list[Removal], provider: Any) -> list[Removal]:
     return out
 
 
-def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], list[Decimal]]:
+def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., list[Decimal]]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`)."""
-    def taken(meter_id: str, back: Any, since: dt.datetime) -> list[Decimal]:
+    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`). `steps`: without what was taken off these."""
+    def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> list[Decimal]:
         day = dt.timedelta(days=1)  # whatever the time zone is
         by: dict[str, list[Decimal]] = {}
         for bill in conn.execute(f"SELECT id, account_id, snapshot_json FROM {kind.table} WHERE state IN ('issued','sent','paid') AND period_end >= ? AND period_start <= ?",
@@ -150,7 +150,7 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
             for m in json.loads(bill["snapshot_json"]).get("meters") or () if bill["id"] not in but else ():
                 if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
                     mine = bill["account_id"] == account_id
-                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
+                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < since) and not set(steps) & set(d["steps"])]))
         return by[account_id] if account_id in by else max(by.values(), key=sum, default=[])
     return taken
 
@@ -192,6 +192,14 @@ def standing(kind: BillKind, conn: sqlite3.Connection, account_id: str, days: Pe
 def without(removals: Iterable[Removal], meter_id: str, wh: int, start: dt.datetime, end: dt.datetime) -> Decimal:
     """What a meter counted in [start, end), less what was taken off it there. Never below zero, as in a bill."""
     return max(Decimal(0), Decimal(wh) - sum((r.inside(start, end) for r in removals if r.meter_id == meter_id), Decimal(0)))
+
+
+def _put_back(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], have: list[Removal], one: Removal, provider: Any) -> list[Removal]:
+    """What is left when `one` is put back. The bill before may have taken the same jump off, and that is put back only there."""
+    left = [r for r in have if r is not one]
+    gone = {(r.meter_id, step) for r in left for step in r.steps}
+    theirs = before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), provider)
+    return settled(left + [r for r in theirs if not any((r.meter_id, step) in gone for step in r.steps)], provider)
 
 
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any = None) -> dict[str, list[dict[str, Any]]]:
@@ -316,7 +324,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     if amount is None:
         if mine is None:
             raise conflict("jump_not_removed", t("bill_removed.kept"))
-        action, one, have = RESTORED, mine, [r for r in have if r is not mine]
+        action, one, have = RESTORED, mine, _put_back(kind, conn, bill, have, mine, provider)
     else:
         jump = look(kind, conn, bill, snapshot, provider).jumps.get((meter_id, at))
         if jump is None:

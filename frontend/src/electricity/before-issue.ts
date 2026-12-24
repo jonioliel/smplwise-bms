@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, type Also, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -24,8 +24,26 @@ export function reasonField(found: BeforeIssue | null, reason: string, write: (t
     <textarea id="ir" data-issue-reason rows="2" maxlength=${REASON_MAX} aria-required="true" placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${reason} @input=${(e: Event) => write((e.target as HTMLTextAreaElement).value)}></textarea></div>`;
 }
 
-/** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts). */
-export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow): TemplateResult | typeof nothing {
+/** Opens the correction of an issued bill: the draft that is there, or a new one. */
+export interface Correction {
+  id: string;
+  draft: string | null;
+}
+type Fix = (c: Correction) => void;
+
+/** BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump. Of an issued bill (`fix`) each has the key that opens the correction; `id`: this bill. */
+export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id: string; open: Fix; busy: boolean }): TemplateResult | typeof nothing {
+  if (!list?.length) return nothing;
+  const t = alsoText(list, medium, !!fix);
+  return html`<div data-also>${alertBox('warn', html`${t.rows.map((text, i) => {
+    const a = list[i];
+    const id = a.needs === 'this' ? fix?.id : a.bill?.id;
+    return html`<div class="row" data-also-row=${a.needs}><span class="grow">${text}</span>${fix && a.bill && id ? html`<sw-button size="sm" data-correct-also ?disabled=${fix.busy} @click=${() => fix.open({ id, draft: a.correction_id })}>${alsoKey(a)}</sw-button>` : nothing}</div>`;
+  })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
+}
+
+/** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
+export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
   const most = found.billed.length && found.readings.length ? BOTH : undefined;
   // a key under a reading needs the height of a bill's line
@@ -34,6 +52,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
   const gone = removedText(found.removed, medium);
+  const hours = unbilledText(found.unbilled_hours, medium);
   return html`${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
@@ -41,11 +60,21 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     : nothing}${found.readings.length
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${found.readings[i].take_off ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${tr('הורדה מהחשבון')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
-    ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${found.removed[i].bill ? nothing : html`<sw-button size="sm" data-put-back @click=${() => jump.putBack(found.removed[i])}>${tr('החזרה')}</sw-button>`}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
-    : nothing}${found.small.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
+    ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${removedKey(found.removed[i], jump, open)}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
+    : nothing}${found.unbilled_hours.length
+    ? html`<div data-unbilled-hours>${alertBox('warn', html`${hours.rows.map((text) => html`<div>${text}</div>`)}${hours.more ? html`<div class="mut">${hours.more}</div>` : nothing}`)}</div>`
+    : nothing}${alsoNotice(found.also, medium)}${found.small.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
-/** What the server refused the issue with, when that is why it refused. */
-export function beforeIssueOf(e: unknown): BeforeIssue | null {
-  return e instanceof ApiError && e.code === 'issue_needs_confirmation' ? (e.body.details as unknown as BeforeIssue) : null;
+/** Put back here, or in the bill that took it off. */
+function removedKey(r: BeforeIssue['removed'][number], jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
+  if (!r.bill) return html`<sw-button size="sm" data-put-back @click=${() => jump.putBack(r)}>${tr('החזרה')}</sw-button>`;
+  const there = r.decided;
+  if (!there) return nothing;
+  return html`<sw-button size="sm" data-correct-there @click=${() => open({ id: there.id, draft: there.correction_id })}>${tr('תיקון חשבון {no}', { no: there.number })}</sw-button>`;
+}
+
+/** What the server refused the issue with, when that is why it refused. It says there what is to be decided on; the other bills are as they were told (`was`). */
+export function beforeIssueOf(e: unknown, was: BeforeIssue | null): BeforeIssue | null {
+  return e instanceof ApiError && e.code === 'issue_needs_confirmation' ? { ...(e.body.details as unknown as BeforeIssue), also: was?.also ?? [] } : null;
 }

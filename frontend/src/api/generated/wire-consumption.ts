@@ -333,6 +333,20 @@ export interface EnergyAccountTariff {
   price_mode?: "ex_vat" | "inc_vat" | null;
 }
 
+/**
+ * BILL-JUMP-MIDNIGHT-2810: another issued bill has a part of the same jump and was made with another decision about it. The later decision counts, so
+ * `needs` says which of the two is to be corrected. For whoever may not correct bills only `needs` and the jump: there is another bill, and nothing of it.
+ */
+export interface EnergyAlsoCorrect {
+  bill: EnergyOtherBill | null;
+  needs: "other" | "this";
+  correction_id: string | null;
+  change: string | null;
+  total: string | null;
+  new_total: string | null;
+  jumps: EnergyJumpApart[];
+}
+
 export interface EnergyAutoRun {
   account_id: string;
   period: EnergyPeriod;
@@ -370,9 +384,11 @@ export interface EnergyBeforeIssue {
   readings: EnergyOddReading[];
   small: EnergyOddReading[];
   removed: EnergyRemovedJump[];
+  unbilled_hours: EnergyUnbilledHours[];
   unchecked_until: string | null;
   revision: string | null;
   reason_required: boolean;
+  also: EnergyAlsoCorrect[];
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
@@ -395,7 +411,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
@@ -450,6 +466,11 @@ export interface EnergyBillPdf {
   engine: string | null;
 }
 
+export interface EnergyBillRef {
+  id: string;
+  number: string | null;
+}
+
 export interface EnergyBillSent {
   at: string;
   how: "email" | "hand" | "other";
@@ -476,7 +497,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
 }
 
@@ -739,6 +760,13 @@ export interface EnergyDaysGivenUp {
   by: string | null;
 }
 
+export interface EnergyDecidedBill {
+  id: string;
+  number: string;
+  period: EnergyPeriod;
+  correction_id: string | null;
+}
+
 export interface EnergyDraftFailure {
   bill_id: string;
   reason: string;
@@ -829,6 +857,14 @@ export interface EnergyHowToPay {
   phone: string;
   updated_at: string | null;
   updated_by: string | null;
+}
+
+/** A jump that is in two bills: what this one takes off, and what the other one does, over the whole of it. */
+export interface EnergyJumpApart {
+  meter: EnergyMeterRef;
+  day: string;
+  here: string;
+  there: string | null;
 }
 
 /** What the bill would be with a jump taken off or put back; nothing is written. */
@@ -1001,6 +1037,13 @@ export interface EnergyOddReading {
   subtracted: boolean;
 }
 
+/** Another issued bill, by its number and its days. */
+export interface EnergyOtherBill {
+  id: string;
+  number: string;
+  period: EnergyPeriod;
+}
+
 export interface EnergyPaymentTerms {
   mode: "day_of_month" | "net_days";
   days: number;
@@ -1069,10 +1112,14 @@ export interface EnergyRatioBill {
   to: string;
 }
 
-/** From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place. */
+/**
+ * From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place.
+ * `starts_at`: it begins at this instant of that day, where the bill of the customer who left ends.
+ */
 export interface EnergyRatioChange {
   id: string;
   effective_date: string;
+  starts_at: string | null;
   ratio: number;
   ratio_before: number;
   note: string | null;
@@ -1095,11 +1142,13 @@ export interface EnergyRatioDrafts {
  * GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
  * `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1. `stays`: the day the meter was put
  * in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before.
+ * `first_from`: on the first day a correction begins at this instant, where the bill of the customer who left ends.
  */
 export interface EnergyRatioLog {
   ratio: number;
   included: boolean;
   first_date: string;
+  first_from: string | null;
   bills: EnergyRatioBill[];
   changes: EnergyRatioChange[];
   stays: string | null;
@@ -1114,12 +1163,13 @@ export interface EnergyRatioMonth {
 /**
  * What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again.
  * `estimated`: it begins with the meter, and how the quarter hour of the replacement is divided is an estimate. `calibration`: one with a factor that is
- * in force after that date - if it was set because of the wrong ratio, the difference counts twice.
+ * in force after that date - if it was set because of the wrong ratio, the difference counts twice. `starts_at`: as in a correction that is saved.
  */
 export interface EnergyRatioPreview {
   ratio: number;
   ratio_before: number;
   effective_date: string;
+  starts_at: string | null;
   until: string | null;
   before_kwh: number;
   after_kwh: number;
@@ -1182,6 +1232,7 @@ export interface EnergyRemovedJump {
   amount: string;
   jump: string;
   bill: string | null;
+  decided: EnergyDecidedBill | null;
 }
 
 /**
@@ -1515,6 +1566,15 @@ export interface EnergyTouTemplate {
 
 export interface EnergyTouTemplates {
   items: EnergyTouTemplate[];
+}
+
+/** Hours of a meter around a turnover that are on nobody's bill. */
+export interface EnergyUnbilledHours {
+  meter: EnergyMeterRef;
+  from: string;
+  to: string;
+  amount: string | null;
+  bill: EnergyBillRef | null;
 }
 
 export interface EnergyVatRate {
@@ -1897,7 +1957,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
@@ -1963,7 +2023,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
 }
 
@@ -2597,6 +2657,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/auto-runs": EnergyAutoRuns;
   "GET /api/v1/infra/water/status": WaterStatus;
   "GET /api/v1/infra/water/candidates": WaterCandidateList;
+  "GET /api/v1/infra/water/places": ConnectPlaces;
   "GET /api/v1/infra/water/meters": WaterMeterList;
   "GET /api/v1/infra/water/meters/{meter_id}": WaterMeter;
   "POST /api/v1/infra/water/meters": WaterMeter;

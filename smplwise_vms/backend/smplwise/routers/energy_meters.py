@@ -304,7 +304,8 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     # METERS-EASY-CONNECT-2780: both readings are typed off the face of a meter; each is multiplied by the ratio of its own meter
     face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
     # METERS-RATIO-2790: with the ratio it had then - the replacement may be written down after a correction from a later date
-    final_wh = None if face_final is None else ecal.primary_wh(face_final, mr.line(conn, meter_id).at(int(at.timestamp()) - 1).ratio, "old_final_reading_kwh")
+    ratio_was = mr.line(conn, meter_id).at(int(at.timestamp()) - 1).ratio
+    final_wh = None if face_final is None else ecal.primary_wh(face_final, ratio_was, "old_final_reading_kwh")
     ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
     if body.new_start_reading_kwh is None:  # METER-REPLACE-START-2800: without it the first number the source sends is taken, and that may still be the old meter's
         raise ApiError(422, "start_reading_required", "צריך להזין את קריאת ההתחלה של המונה החדש.", details={"fields": ["new_start_reading_kwh"]})
@@ -313,7 +314,7 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
     chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, face_final=face_final,
                                   explicit_at=body.at is not None)
-    chk["ratio"], chk["life"] = ratio, mr.next_life(conn, meter_id, ratio)
+    chk["ratio_was"], chk["ratio"], chk["life"] = ratio_was, ratio, mr.next_life(conn, meter_id, ratio)
     chk["counter_start"] = start_wh if chk["life"][1] is None else ecal.primary_wh(face_start, chk["life"][1], "new_start_reading_kwh")
     # METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: and the start reading is judged by what the source shows now. The number of the old
     # meter is looked for on the scale of its counter, which is not its ratio once that was corrected (METERS-RATIO-2790)
@@ -378,7 +379,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
                 p.store.undo_epoch_final(meter_id, ts=at_s - 1, raw_wh=int(counter_final or 0), epoch_lo=chk["lo"], tz=p.tz)
             raise
     audit(conn, actor=principal, action="energy.meter.replace", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reason": reason, "ratio": meter["ratio"], "ratio_before": old["ratio"], "max_kw": meter["max_kw"], "max_kw_before": old["max_kw"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
+          details={"reason": reason, "ratio": meter["ratio"], "ratio_before": chk["ratio_was"], "max_kw": meter["max_kw"], "max_kw_before": old["max_kw"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
                    "final_reading_id": reading_id, "final_effect": plan.reason if plan is not None else None,
                    "confirmed": [x["code"] for x in preview["warnings"]]})
     return _one(request, conn, principal, meter_id, detail=True)
