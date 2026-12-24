@@ -144,10 +144,10 @@ def let_go(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> None:
     """The draft was computed again. What its log took off on another scale was not taken off any more, and the log says so."""
     from . import bill_ledger as bl
 
-    names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()}
-    for r in of_draft(kind, conn, bill_id):
-        if not r.holds(conn):
-            bl.event(kind, conn, bill_id, RESTORED, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "rescaled": True})
+    gone = [r for r in of_draft(kind, conn, bill_id) if not r.holds(conn)]
+    names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()} if gone else {}
+    for r in gone:
+        bl.event(kind, conn, bill_id, RESTORED, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "rescaled": True})
 
 
 def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sqlite3.Row, actor: Any) -> None:
