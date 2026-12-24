@@ -22,54 +22,54 @@ test.afterEach(() => {
 });
 
 test('the area stands right after security, by its name, and only while the module is on and the person may read it', () => {
-  expect(ids(NAV_A).slice(0, 3)).toEqual(['devices', 'security', 'shifts']);
-  expect(NAV_A.find((a) => a.id === 'shifts')?.label).toBe('משמרת');
-  expect(defaultNavOrder().slice(0, 3)).toEqual(['devices', 'security', 'shifts']);
-  expect(ids(visibleAreas(true, ALL))).not.toContain('shifts');
+  expect(ids(NAV_A).slice(0, 3)).toEqual(['devices', 'security', 'shift']);
+  expect(NAV_A.find((a) => a.id === 'shift')?.label).toBe('משמרת');
+  expect(defaultNavOrder().slice(0, 3)).toEqual(['devices', 'security', 'shift']);
+  expect(ids(visibleAreas(true, ALL))).not.toContain('shift');
   applyShift(true);
-  expect(visibleAreas(true, ALL).find((a) => a.id === 'shifts')?.href).toBe('#/shifts/now');
-  expect(ids(visibleAreas(true, only('video.live')))).not.toContain('shifts');
-  expect(ids(visibleAreas(true, only('reports.shift')))).toContain('shifts');
-  expect(ids(visibleAreas(false)), 'the static demo has no shift to read').not.toContain('shifts');
+  expect(visibleAreas(true, ALL).find((a) => a.id === 'shift')?.href).toBe('#/shift/now');
+  expect(ids(visibleAreas(true, only('video.live')))).not.toContain('shift');
+  expect(ids(visibleAreas(true, only('reports.shift')))).toContain('shift');
+  expect(ids(visibleAreas(false)), 'the static demo has no shift to read').not.toContain('shift');
 });
 
 test('the security area has no shift tab any more, and the new page marks itself', () => {
   applyShift(true);
   expect(ids(SECTION_TABS.live)).not.toContain('shift');
-  expect(ids(visibleTabs(AREA_TABS.shifts, true, ALL))[0]).toBe('now');
-  const r = parseRoute('#/shifts/now');
-  expect([areaOf(r), activeAreaTab(r)]).toEqual(['shifts', 'now']);
-  expect(activeAreaTab(parseRoute('#/shifts'))).toBe('now');
+  expect(ids(visibleTabs(AREA_TABS.shift, true, ALL))[0]).toBe('now');
+  const r = parseRoute('#/shift/now');
+  expect([areaOf(r), activeAreaTab(r)]).toEqual(['shift', 'now']);
+  expect(activeAreaTab(parseRoute('#/shift'))).toBe('now');
   expect(crumbsOf(r)).toEqual(['משמרת', 'עכשיו']);
-  expect([areaRowSection('shifts', null), tabGroupOf('shifts')], 'the row follows the tab settings').toEqual(['shifts', 'area']);
+  expect([areaRowSection('shift', null), tabGroupOf('shift')], 'the row follows the tab settings').toEqual(['shift', 'area']);
 });
 
 test('an old link leads to the new place with its query', () => {
-  expect(SHIFT_HREF).toBe('#/shifts/now');
-  expect(legacyRedirect(parseRoute('#/live/shift'))).toBe('/shifts/now');
-  expect(legacyRedirect(parseRoute('#/live/shift?period=previous&handover=h2'))).toBe('/shifts/now?period=previous&handover=h2');
-  expect(legacyRedirect(parseRoute('#/shifts/now'))).toBeNull();
+  expect(SHIFT_HREF).toBe('#/shift/now');
+  expect(legacyRedirect(parseRoute('#/live/shift'))).toBe('/shift/now');
+  expect(legacyRedirect(parseRoute('#/live/shift?period=previous&handover=h2'))).toBe('/shift/now?period=previous&handover=h2');
+  expect(legacyRedirect(parseRoute('#/shift/now'))).toBeNull();
   expect(legacyRedirect(parseRoute('#/live/wall'))).toBeNull();
 });
 
 test('the page choice of a person holds at both addresses', () => {
   applyShift(true);
   limit(['#/live/wall']);
-  expect([addressOpen('#/shifts/now'), addressOpen('#/live/shift'), addressOpen('#/shifts')]).toEqual([false, false, false]);
-  expect(ids(visibleAreas(true, ALL))).not.toContain('shifts');
-  expect(closedLinkCss()).toContain("a[href='#/shifts/now']");
-  limit(['#/shifts/now']);
-  expect([addressOpen('#/shifts/now'), addressOpen('#/live/shift'), addressOpen('#/shifts'), addressOpen('#/live/wall')]).toEqual([true, true, true, false]);
-  expect(ids(visibleAreas(true, ALL))).toEqual(['shifts']);
-  const area = pageAreas().find((a) => a.id === 'shifts');
-  expect(area?.groups.flatMap((g) => g.pages.map((p) => [p.href, p.also]))).toEqual([['#/shifts/now', ['#/live/shift']]]);
+  expect([addressOpen('#/shift/now'), addressOpen('#/live/shift'), addressOpen('#/shift')]).toEqual([false, false, false]);
+  expect(ids(visibleAreas(true, ALL))).not.toContain('shift');
+  expect(closedLinkCss()).toContain("a[href='#/shift/now']");
+  limit(['#/shift/now']);
+  expect([addressOpen('#/shift/now'), addressOpen('#/live/shift'), addressOpen('#/shift'), addressOpen('#/live/wall')]).toEqual([true, true, true, false]);
+  expect(ids(visibleAreas(true, ALL))).toEqual(['shift']);
+  const area = pageAreas().find((a) => a.id === 'shift');
+  expect(area?.groups.flatMap((g) => g.pages.map((p) => [p.href, p.also]))).toEqual([['#/shift/now', ['#/live/shift']]]);
 });
 
 test('a handover that waits is a dot on the area and on its tab', () => {
   applyShift(true, true);
-  expect([areaDot('shifts'), areaDot('security'), SHIFT_TAB.dot]).toEqual([true, false, 'warn']);
+  expect([areaDot('shift'), areaDot('security'), SHIFT_TAB.dot]).toEqual([true, false, 'warn']);
   applyShift(true, false);
-  expect(areaDot('shifts')).toBe(false);
+  expect(areaDot('shift')).toBe(false);
 });
 
 test('the phone bar: the first areas and the rest behind "more"; one row when the setting says so', () => {

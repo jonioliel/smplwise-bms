@@ -1,4 +1,4 @@
-"""SHIFT-NAV-2820: the shift page moved from `#/live/shift` to `#/shifts/now`. A page choice saved before the move keeps its meaning:
+"""SHIFT-NAV-2820: the shift page moved from `#/live/shift` to `#/shift/now`. A page choice saved before the move keeps its meaning:
 what was open stays open, what was closed stays closed, and the page is not "new". The phone menu has one new option."""
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 from smplwise.db import Database, now_iso
 from smplwise.services import mobile_options, page_access, page_routes, user_prefs
 
-OLD, NEW = "#/live/shift", "#/shifts/now"
+OLD, NEW = "#/live/shift", "#/shift/now"
 
 
 def _save(settings, mode: str, opened: list[str], closed: list[str], home: str, decided: list[str]) -> None:
@@ -25,7 +25,7 @@ def _choice(settings):
 def test_the_catalogue_knows_both_addresses_as_one_page():
     cat = page_routes.catalogue()
     assert cat.canonical(OLD) == NEW and cat.canonical(NEW) == NEW and OLD not in cat.pages
-    assert cat.pages[NEW].area == "shifts" and cat.pages[NEW].needs == ("reports.shift",)
+    assert cat.pages[NEW].area == "shift" and cat.pages[NEW].needs == ("reports.shift",)
     assert page_routes.rule_for("/api/v1/shift-handovers/current").pages == (NEW,)
 
 
@@ -47,6 +47,6 @@ def test_a_page_that_moved_is_not_a_new_page(client, settings):
 
 
 def test_the_menu_order_knows_the_area_and_the_phone_menu_its_option():
-    assert user_prefs.NAV_TAB_IDS[:3] == ("devices", "security", "shifts")
+    assert user_prefs.NAV_TAB_IDS[:3] == ("devices", "security", "shift")
     assert mobile_options.normalize({"hide_structure": False})["menu_one_row"] is False
     assert mobile_options.normalize({"menu_one_row": True})["menu_one_row"] is True
