@@ -43,16 +43,23 @@ name no count ("אין דיירים"), which follow the site.
 
 ## Verification
 
-On the test server; more runs are in its queue and are written here when they end.
+All of it on the test server.
 
 | What | On | Result |
 |---|---|---|
 | `test_count_by_type_2810.py` | the code before (`62ab29e078`, with the test file of `223e455a5b`) | 9 failed, as they should |
 | `test_count_by_type_2810.py`, `test_tickets_naming.py` | `223e455a5b` | passed |
+| the server tests of the tenants, the unit types, the customers and the session | `ff94f9eb70` | 2 failed: `test_tenants_residents_2690.py` compared a whole empty answer, without the new field; corrected |
+| `test_tenants_residents_2690.py`, `test_count_by_type_2810.py` | `345561d1fd` | passed |
+| the server tests that scan the source | `223e455a5b` | passed |
+| `evidence-count-by-type-2810.spec.ts`, three sizes | the code before | 9 failed, as they should |
+| the same | `ff94f9eb70` | 9 passed |
+| `evidence-tenants-residents-2690`, `evidence-tenants-multi-unit-2700`, `evidence-tenants-file-2690`, `customer-card-off-2780`, three sizes | `ff94f9eb70` | 121 passed, 2 skipped |
+| `evidence-tenants-structure-2690`, `evidence-unit-types-2780`, `evidence-tenants-floor-fit-by-height-2750`, `customer-review-structure-2790`, three sizes | `223e455a5b` | 109 passed, 60 skipped, 2 failed: the loading / error states of floor-fit on a phone, over the time limit. Alone on `345561d1fd` one of the two passed; on the base `647109dc58` both fail on the same server |
 | 330 unit specs of the tenants, the unit types, the count forms, the languages and the navigation, with `unit-count-by-type-2810.spec.ts` | `13200233d9` | passed |
-| types (app and tests), eslint, ruff, the wire types, the API inventory, the design and language ratchets, the count forms | `13200233d9` | clean, no rise |
-| `evidence-tenants-structure-2690`, `evidence-unit-types-2780`, `evidence-tenants-floor-fit-by-height-2750`, `customer-review-structure-2790`, three sizes | `223e455a5b` | 109 passed, 60 skipped, 2 failed: the loading / error states of floor-fit on a phone, over the time limit; run again |
-| the new screens, the residents' screens, the other server tests, the tests that scan the source | `223e455a5b` | NOT_RUN yet (in the queue) |
+| types (app and tests), eslint, ruff, the wire types, the API inventory, the design and language ratchets, the count forms | `345561d1fd` | clean, no rise |
+
+`GUIDE_ALL_HE.html` is not built again here; it is built with the other guide pages of the version.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
