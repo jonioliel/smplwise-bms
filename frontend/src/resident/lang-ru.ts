@@ -512,6 +512,7 @@ const RU: Readonly<Record<string, string>> = {
   'This document is no longer available': 'Этот документ больше не доступен',
   'The building management removed it.': 'Управляющая компания удалила его.',
   'The pages are not ready yet. Try again in a few minutes.': 'Страницы ещё не готовы. Попробуйте снова через несколько минут.',
+  'This document cannot be shown. Contact the building management.': 'Этот документ нельзя показать. Обратитесь в управление домом.',
   'The page did not load.': 'Страница не загрузилась.',
   'The document did not load.': 'Документ не загрузился.',
   'More documents': 'Ещё документы',

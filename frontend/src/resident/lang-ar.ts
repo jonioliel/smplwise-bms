@@ -512,6 +512,7 @@ const AR: Readonly<Record<string, string>> = {
   'This document is no longer available': 'هذا المستند لم يعد متاحًا',
   'The building management removed it.': 'أزالته إدارة المبنى.',
   'The pages are not ready yet. Try again in a few minutes.': 'الصفحات ليست جاهزة بعد. حاولوا مرة أخرى بعد بضع دقائق.',
+  'This document cannot be shown. Contact the building management.': 'لا يمكن عرض هذا المستند. تواصلوا مع إدارة المبنى.',
   'The page did not load.': 'لم يتم تحميل الصفحة.',
   'The document did not load.': 'لم يتم تحميل المستند.',
   'More documents': 'المزيد من المستندات',

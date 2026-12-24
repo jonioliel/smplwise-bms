@@ -828,7 +828,7 @@ test('a built resident bundle: index.html names only its own assets, every name 
   // RESIDENT-BILLS-UI-2800: the bills (loaded only for a person who has some) and the download page (loaded only at /<prefix>/d) are parts
   // of their own as well, each with its own ceiling; what the download page left behind in the entry is room for the page's own screens
   // DOCUMENTS-APP-2820: the documents' screens, loaded only for a person who has some
-  const OWN: Record<string, number> = { bills: 10 * 1024, 'download-page': 8 * 1024, documents: 6 * 1024 };
+  const OWN: Record<string, number> = { bills: 10 * 1024, 'download-page': 8 * 1024, documents: 5 * 1024 };
   const ownOf = (f: string) => Object.keys(OWN).find((n) => new RegExp(`^${n}-[A-Za-z0-9_-]{8}\\.js$`).test(f));
   const own = Object.keys(gz).filter((f) => !named.has(f) && ownOf(f));
   expect(new Set(own.map(ownOf)).size, 'one file for each').toBe(own.length);
