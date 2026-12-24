@@ -240,7 +240,7 @@ def test_no_route_or_mode_opens_a_request_and_approval_does(s4):
     assert report(c, code, "other", details="סתם", ua="third").status_code == 200
     assert tickets(s4) == before
     d = next(x for x in drafts(s4) if x["sticker"]["problem"] == "between")
-    assert d["channel"] == "sticker" and d["requester"] is None and d["department_id"] == MAINT
+    assert d["urgency"] == "high" and d["channel"] == "sticker" and d["requester"] is None and d["department_id"] == MAINT
     full = one(s4, d["id"]).json()
     assert full["suggestion"]["title"] == "מעלית 2: נעצרת בין קומות" and full["suggestion"]["place"]["text"] == "מעלית 2, בניין א׳, קומה 3"
     denied = s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/approve", json={"revision": d["revision"]}, headers=s4.h("tom"))

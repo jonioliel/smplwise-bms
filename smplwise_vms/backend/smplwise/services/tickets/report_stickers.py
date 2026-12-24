@@ -63,6 +63,7 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "climate": ("not_working", "too_hot", "too_cold", "leak", "noise", "other"),
     "other": ("broken", "dirty", "danger", "other"),
 }
+SERIOUS = frozenset({"between", "sparks", "danger"})  # at least "high" in the queue, whatever the words say
 WORDS_HE = {
     "no_come": "לא מגיעה", "between": "נעצרת בין קומות", "door": "הדלת לא נסגרת", "noise": "רעש או רעידות", "light": "אין אור", "other": "משהו אחר",
     "no_open": "לא נפתח", "no_close": "לא נסגר", "slow": "נפתח לאט", "hit": "נפגע מרכב", "flicker": "האור מהבהב", "broken": "שבור",
@@ -389,6 +390,8 @@ def _open_draft(conn: sqlite3.Connection, s: Mapping[str, Any], rep: Report, now
     label = WORDS_HE[rep.problem]
     body = f"{label}\n{rep.details}" if rep.details else label
     sug = _suggestion(conn, s, label, body)
+    if rep.problem in SERIOUS and sug["urgency"]["value"] != "urgent":
+        sug["urgency"] = {"value": "high", "confidence": "medium", "evidence": []}
     known = _open_request(conn, s, rep.problem, now)
     did, at = new_id(), iso_s(now)
     conn.execute("INSERT INTO ticket_intake_drafts(id, channel, state, revision, received_at, last_message_at, message_count, text, suggestion_json, edited_json, "
