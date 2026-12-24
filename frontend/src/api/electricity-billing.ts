@@ -77,7 +77,7 @@ export const ERROR_TEXT: Record<string, string> = {
 
 type CustomerRef = Wire.EnergyCustomerRef;
 /** contact fields only with energy.bills or energy.manage; `accounts` and `bills` on GET /customers/{id} */
-export type Customer = Pick<Wire.EnergyCustomer, 'id' | 'customer_number' | 'name' | 'revision' | 'account_count' | 'address' | 'phone' | 'email' | 'tax_id' | 'notes'> & {
+export type Customer = Pick<Wire.EnergyCustomer, 'id' | 'customer_number' | 'name' | 'revision' | 'account_count' | 'address' | 'phone' | 'email' | 'tax_id' | 'notes' | 'notes_hidden' | 'can_edit'> & {
   accounts?: { id: string; name: string; status: string }[];
   bills?: BillSummary[];
 };
