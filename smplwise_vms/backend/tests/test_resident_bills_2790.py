@@ -1007,7 +1007,7 @@ def as_told(w, name=DANA):
 
 def corrected(bill, day="2026-12-09"):
     """How a correction of this paid bill, of the same sum, is told: which bill was marked, its sum, when, and the difference."""
-    was = {"number": bill["number"], "paid_total": bill["snapshot"]["totals"]["total"], "paid_on": day, "difference": "0.00"}
+    was = {"number": bill["number"], "paid_total": bill["snapshot"]["totals"]["total"], "paid_on": day, "difference": "0.00", "settles": None}
     return "corrected_after_payment", None, False, None, None, was
 
 

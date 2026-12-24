@@ -28,5 +28,8 @@ export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (Pai
   return w && sealed && typeof sealed.number === 'string' && typeof sealed.total === 'string' ? { number: sealed.number, total: sealed.total, on: sealed.on ?? '', difference: sealed.difference!, ...w, asks: sealed.to_pay === true } : null;
 }
 
+/** The server's sentence that only the difference is settled; it stands beside the sum and not among the notes at the foot. */
+export const SETTLES = 'paid_before';
+
 /** Is the sum of this bill to pay by a day? Not where the difference to a marked bill is all that is left. */
 export const asksToPay = (sealed: Partial<PaidBefore> | null | undefined): boolean => paidBefore(sealed)?.asks ?? true;
