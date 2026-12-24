@@ -46,3 +46,27 @@ readings. The bill follows the measured usage." The same for the closing reading
 - The readings are asked only when the consumption is not exactly the difference of the two readings, so an ordinary bill does nothing more than before.
 
 `tests/test_bill_unexplained_2810.py`. **NOT_RUN** so far. The register row and the full gate: not yet.
+
+## Register rows
+
+`management/tasks.json`:
+
+```json
+{"id": "METER-LEVEL-SPEED-2810", "title": "The level memory costs nothing on a plain reading, and a bill says what it cannot explain", "epic": "UX",
+ "phase": "V2", "dependencies": ["METER-LEVEL-MEMORY-2800"], "chapters": [], "screens": ["#/infra/electricity/bills", "#/infra/water/bills"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["A plain reading comes to what the rules come to, with one copy of the state", "A consumption that differs from its readings without a known cause is said without a cause",
+  "An opening or closing reading that is a false number is said to be one, on the bill of electricity and on the one of water"],
+ "requirement_ids": ["R-METER-LEVEL-SPEED-2810-1"], "test_ids": ["AT-METER-LEVEL-SPEED-2810-1"], "status": "IN_PROGRESS", "blocker": null, "priority": "P2",
+ "deliverables": ["smplwise_vms/backend/smplwise/services/energy_counter.py", "smplwise_vms/backend/smplwise/services/energy_billing.py", "docs/changes/METER-LEVEL-SPEED-2810.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-METER-LEVEL-SPEED-2810-1", "requirement_ids": ["R-METER-LEVEL-SPEED-2810-1"], "task_ids": ["METER-LEVEL-SPEED-2810"],
+ "title": "The short way of a plain reading, and what a bill says of a difference and of a false reading", "kind": "integration", "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_energy_counter.py tests/test_bill_unexplained_2810.py"], "expected": "All tests pass", "status": "NOT_RUN",
+ "notes": "The branch run is in the change document of the row.", "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
