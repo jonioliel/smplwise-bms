@@ -47,12 +47,15 @@ On the PC, `evidence-tenants-residents-2690`, the tests "LOW-SCREEN-CUTS-2810", 
 |---|---|
 | Base, Hebrew | red as expected: the table of section 1 |
 | 12e9db6f07, the ordinary card in Hebrew at 1280x720 and 1024x700, "hides no line" in three sizes, the width sweep in Hebrew, Russian and Arabic | passed |
-| be30f982fa, all of them, with the card of every line and English | NOT_RUN yet: in the queue of the PC |
+| The tests of be30f982fa over the app of 12e9db6f07 (the same product code), stopped before its end | Hebrew: both cards in three sizes and the width sweep passed. "Hides no line" passed in three sizes. English: the ordinary card passed in three sizes, the card of every line passed at 1024x700 |
+| The same run, **failed, open** | English, the card of every line at 1280x720 and at 390x700: the card does not fit its panel. English, the width sweep: figures cut at 900 px. Russian, the width sweep: the page stayed in Hebrew, so the test says nothing yet |
+| The same run, not reached | the width sweep in Arabic; the pictures of the base in English: NOT_RUN |
 | The neighbours in three sizes | NOT_RUN yet: in the queue of the server |
 | `tsc -p tsconfig.tests.json`, `eslint` | passed on the state before the last change of the test; on be30f982fa NOT_RUN yet |
 
 ## 5. What is left
 
+* **The row is not ready for a train.** The three failures above come first: the English card of every line (1280x720, 390x700) and the English figures at 900 px.
 * On a phone 390 wide the "+" key of the bar above the list falls to a second row and takes about 52 px. Moving it would change the arrangement, so it was not
   touched.
 * The pages of the card's lines (step 4) are new to this card. They use the pager of the lists, and the lead sees them in the pictures.
