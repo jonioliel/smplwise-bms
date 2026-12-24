@@ -50,6 +50,12 @@ an error. The card is drawn first and does not wait for the answer.
 `card-page.ts`.** That screen shows a line on every person, so it asks for everybody who sees the bills (`asksResidentView`), and it uses
 `residentViewOne` and `personOf`; here they would be exports that nobody uses. Git takes this branch's version without a conflict.
 
+## The merge with 2.80 and the other rows
+
+`pilot/CUSTOMERS-MERGE-2810` has it over `962b3f9180` with the three other customers' rows. By hand there: `resident_bills.py` (the hours of a turnover go
+through `_judged`, `span` and `count`; `bills` takes `now` and then `kinds`), `tenants/new_number.py` (the digits only for whoever sees telephones in the
+building), `card-page.ts`, and `customer_resident_view.py` (only whoever reads every bill of the customer: CUSTOMER-ROLE-BUILDING-2810).
+
 ## Tests
 
 | What | Head | Result |
