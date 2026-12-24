@@ -82,7 +82,11 @@ The layout tests compare with the same page of a building without virtual meters
 
 `pilot/TRAIN-2800` was merged in twice (`6f46ee40d5`, `33ae6a8914`), the last time at its `157eec0f02`.
 
-After the merges:
+Then the server branch `pilot/VIRTUAL-METER-2810` was merged in with the train it holds (`36b7b0ebcb`), at `a97b6abb70` and again after its last fixes. Six files were in conflict and both sides are kept. On the
+meters page the numbers above the list follow the settings of `METER-SUM-SETTINGS-2800`, and the list of virtual meters is no area for them. **Nothing of the frontend ran on this merge yet: types, ESLint,
+unit tests, pages, build and pictures are NOT_RUN.** They run on the test server after the full gate of 2.80, with the wide runs of the server.
+
+Before that merge:
 
 | Check | At | Where | Result |
 | --- | --- | --- | --- |
