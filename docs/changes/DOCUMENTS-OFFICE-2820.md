@@ -1,0 +1,39 @@
+# DOCUMENTS-OFFICE-2820 - documents for residents: the office's screen (version 2.82)
+
+| | |
+|---|---|
+| Branch | `pilot/DOCUMENTS-OFFICE-2820`, cut from the contract `pilot/TENANT-DOCUMENTS-2820` at `5bd3dabd98` |
+| Server | `docs/changes/TENANT-DOCUMENTS-2820.md`; built here against answers written from that contract, not against the server |
+| Status | the owner approved the mockup |
+| Data | every document, name and building in the tests and pictures is invented |
+
+## What the office sees
+
+A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send messages or see who read them (no new permission).
+
+* **The list** of a building, by kind, with how many read each document. "Opened" is said in place of "read" when a document asks for no
+  confirmation. Hidden documents are marked; "Deleted" is a list of its own.
+* **The chosen document**, beside the list (on a phone in place of it): who sees it, how many read it, who did not yet, and its versions. What is
+  told about readers follows the setting "who read" of the messages: names, counts, or nothing, with a line that says why.
+* **A reminder** goes only to those who did not read. Before it is sent the screen says how many get it in the app, by WhatsApp, and who will
+  not, and how many reminders are left.
+* **A new document**: the file goes up when it is chosen, and the row of the file says that its pages are being converted. Every refusal has its
+  own words and what to do about it; the same file is offered again only when it may pass. The kind, who sees it, whether to ask for a
+  confirmation and whether to send a message. "Publish" waits for the server's count, and a count that changed asks for another press.
+  A dialog closed by mistake keeps what was filled in.
+* **A new version** needs "what changed", may ask everybody to read again, and keeps the versions before it.
+* **Hiding, correcting the details, deleting.** The undo right after a deletion puts the document back as it was; from "Deleted" it comes back
+  hidden, as the server decides, and the screen says so. A deleted document says until when it can be brought back.
+* **Opening** shows the pages as the residents see them; the original file can only be downloaded.
+
+## Rules
+
+* Every change carries the document's revision. One that somebody else changed meanwhile is read again and the screen says so; one that is gone
+  leaves the list.
+* Nothing scrolls: lists show the rows their box holds and turn by pages, the list is asked in parts of 50.
+* An audience with single units (it can be made only through the API) is kept when a document is corrected, and can be cleared.
+
+## Shared files
+
+`tenants/shell.ts` (the tab), `i18n/tenants.ts` (its word), `i18n/tenants-screens.ts` and `tenants/logic.ts` (the labels of the `documents.*` settings, in the
+group of messages and inquiries), `page_catalogue.json` (one line; the server row adds the identical one).
