@@ -24,8 +24,11 @@
 * The press names the version that is on the screen. When there is a newer one the gate refuses, the new version is shown from its first page,
   the screen says so, and it waits for its own press.
 * A document that was removed while it is open closes its page and says that it is no longer available.
+* A file that cannot be shown at all says so, offers nothing to try and nothing to confirm. Home asks for the list once a minute at most, in one
+  request, and is drawn without waiting for it.
 * Pages that are being prepared after a restore, a page that did not load and a document that did not load are told apart, with "Try again".
-* Without a connection what is open stays, and "I have read it" waits for the connection. Nothing of a document is saved on the phone.
+* When the connection is lost what is open stays, and a press on "I have read it" says that it did not go. It can be pressed only once a page was
+  shown. Nothing of a document is saved on the phone.
 * A picture is made only of bytes the page read through the gate client. One is held at a time, and none after home is left or the person signed out.
 
 ## Files

@@ -35730,6 +35730,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-DOCUMENTS-APP-2820-1",
+    "requirement_ids": [
+      "R-DOCUMENTS-APP-2820-1"
+    ],
+    "task_ids": [
+      "DOCUMENTS-APP-2820"
+    ],
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "kind": "unit/ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-documents-2820.spec.ts",
+      "npm run build:resident && npx playwright test -c playwright.resident-documents.config.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-TENANT-DOCUMENTS-2820-1",
     "requirement_ids": [
       "R-TENANT-DOCUMENTS-2820-1"

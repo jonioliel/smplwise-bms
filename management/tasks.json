@@ -52558,6 +52558,46 @@
     "actual_cost_usd": null
   },
   {
+    "id": "DOCUMENTS-APP-2820",
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A resident finds a document that waits on home and all of them under Building documents, without a tab; opening is not reading, and 'I have read it' is said only after the gate has answered; a new version, a removed document, no connection and pages that are not ready each have their own words; nothing of a document is saved on the phone"
+    ],
+    "requirement_ids": [
+      "R-DOCUMENTS-APP-2820-1"
+    ],
+    "test_ids": [
+      "AT-DOCUMENTS-APP-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/resident/section-documents.ts",
+      "frontend/src/resident/documents.ts",
+      "docs/changes/DOCUMENTS-APP-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/DOCUMENTS-APP-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "TENANT-DOCUMENTS-2820",
     "title": "Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server)",
     "epic": "TENANTS",

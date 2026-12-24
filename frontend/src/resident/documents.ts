@@ -38,6 +38,7 @@ const DOC_WORDS = {
   others: { he: 'מסמכים נוספים לקריאה: {n}', en: 'More documents to read: {n}' },
   reminder: { he: 'תזכורת', en: 'Reminder' },
   open: { he: 'לקריאה', en: 'To read' },
+  openIt: { he: 'לקריאה', en: 'Read it' },
   all: { he: 'מסמכי הבניין', en: 'Building documents' },
   one: { he: 'מסמך אחד', en: 'One document' },
   count: { he: '{n} מסמכים', en: '{n} documents' },
@@ -57,6 +58,7 @@ const DOC_WORDS = {
   gone: { he: 'המסמך הזה כבר לא זמין', en: 'This document is no longer available' },
   goneBody: { he: 'הנהלת הבניין הסירה אותו.', en: 'The building management removed it.' },
   preparing: { he: 'העמודים עוד לא מוכנים. נסו שוב בעוד כמה דקות.', en: 'The pages are not ready yet. Try again in a few minutes.' },
+  unreadable: { he: 'אי אפשר להציג את המסמך הזה. פנו להנהלת הבניין.', en: 'This document cannot be shown. Contact the building management.' },
   noPage: { he: 'העמוד לא נטען.', en: 'The page did not load.' },
   noDocument: { he: 'המסמך לא נטען.', en: 'The document did not load.' },
   more: { he: 'עוד מסמכים', en: 'More documents' },
@@ -105,7 +107,7 @@ function adopt(): void {
 
 // ---------------------------------------------------------------- one person's state
 
-type Trouble = 'preparing' | 'failed' | null;
+type Trouble = 'preparing' | 'unreadable' | 'failed' | null;
 const closed = () => ({
   /** '' home, 'all' the list, else a document's id */
   at: '',
@@ -209,7 +211,7 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
       // the version was replaced or the document was removed: the document itself tells which
       if (s.was !== d.version) return renew(ctx, d);
       s.trouble = 'failed';
-    } else s.trouble = !r.ok && r.failure.code === 'document_preparing' ? 'preparing' : 'failed';
+    } else s.trouble = r.ok ? 'failed' : r.failure.code === 'document_preparing' ? 'preparing' : r.failure.code === 'document_unreadable' ? 'unreadable' : 'failed';
     ctx.rerender();
   });
 }
@@ -268,7 +270,7 @@ export function drawCard(ctx: SectionCtx): Node | null {
     h('p', null, h('b', null, h('bdi', null, d.title)), d.version > 1 ? `, ${say(ctx, 'version', { n: d.version })}` : ''),
     h('p', null, say(ctx, 'ask')),
     waiting.length > 1 ? h('p', { class: 'hint' }, say(ctx, 'others', { n: waiting.length - 1 })) : null,
-    h('div', { class: 'actions' }, button('doc-open', () => show(ctx, d.id), {}, 'btn', say(ctx, 'open'))));
+    h('div', { class: 'actions' }, button('doc-open', () => show(ctx, d.id), {}, 'btn', say(ctx, 'openIt'))));
 }
 
 export function drawRow(ctx: SectionCtx): Node | null {
@@ -319,11 +321,11 @@ function one(ctx: SectionCtx, d: ResidentDocument): (Node | null)[] {
 }
 
 function paper(ctx: SectionCtx, d: ResidentDocument): HTMLElement {
-  const retry = (words: Key, trouble: string, run: () => void) => h('div', { class: 'stack', attrs: { 'data-page-trouble': trouble, 'data-key': 'trouble' } }, h('p', { attrs: { role: 'alert' } }, say(ctx, words)),
-    button('retry', () => { run(); ctx.rerender(); }, {}, 'btn soft small', text(ctx.lang, 'retry')));
+  const retry = (words: Key, trouble: string, run: (() => void) | null) => h('div', { class: 'stack', attrs: { 'data-page-trouble': trouble, 'data-key': 'trouble' } }, h('p', { attrs: { role: 'alert' } }, say(ctx, words)),
+    run && button('retry', () => { run(); ctx.rerender(); }, {}, 'btn soft small', text(ctx.lang, 'retry')));
   let inside: HTMLElement;
   if (s.failed) inside = retry('noDocument', 'document', () => read(ctx));
-  else if (s.trouble) inside = retry(s.trouble === 'preparing' ? 'preparing' : 'noPage', s.trouble, () => picture(ctx, d));
+  else if (s.trouble) inside = retry(s.trouble === 'failed' ? 'noPage' : s.trouble, s.trouble, s.trouble === 'unreadable' ? null : () => picture(ctx, d)); // unreadable: asking again cannot help
   else if (s.src) {
     const img = document.createElement('img');
     img.src = s.src;
@@ -343,5 +345,5 @@ function confirmBar(ctx: SectionCtx, d: ResidentDocument): HTMLElement | null {
   }
   return h('div', { class: 'confirm-bar', attrs: { 'data-key': 'confirm' } },
     s.refusal ? h('p', { class: 'refusal', attrs: { role: 'alert' } }, s.refusal) : ctx.online ? null : h('p', { class: 'hint' }, text(ctx.lang, 'needsConnection')),
-    button('doc-read', () => confirmRead(ctx, d), { disabled: s.sending || !ctx.online || s.failed }, 'btn', icon(ICONS.check), say(ctx, s.sending ? 'sending' : 'iRead')));
+    button('doc-read', () => confirmRead(ctx, d), { disabled: s.sending || !ctx.online || !s.drawn || s.trouble === 'unreadable' }, 'btn', icon(ICONS.check), say(ctx, s.sending ? 'sending' : 'iRead')));
 }

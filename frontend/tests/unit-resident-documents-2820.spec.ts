@@ -29,7 +29,7 @@ const gateOf = (d: ResidentDocument = ASKED): Record<string, Answer> => ({ docum
 
 let generation = 9000;
 
-async function world(gate: Record<string, Answer>, over: { online?: boolean; features?: string[] } = {}) {
+async function world(gate: Record<string, Answer>, over: { online?: boolean; features?: string[]; slow?: boolean } = {}) {
   const dom = installMiniDom();
   await import('../src/resident/sections');
   const reg = await import('../src/resident/registry');
@@ -42,7 +42,7 @@ async function world(gate: Record<string, Answer>, over: { online?: boolean; fea
   URL.createObjectURL = (() => { const u = `blob:test/${++made}`; open.add(u); return u; }) as typeof URL.createObjectURL;
   URL.revokeObjectURL = ((u: string) => { open.delete(u); }) as typeof URL.revokeObjectURL;
   const held: (() => void)[] = [];
-  let hold = false;
+  let hold = over.slow ?? false;
   const answer = (name: string): Promise<Answer> => {
     asked.push(name);
     const a = gate[name] ?? no(404);
@@ -93,6 +93,20 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.end();
     w = await world({ documents: listOf() });
     expect(w.all('.doc-row, [data-card="to-read"]')).toHaveLength(0);
+    w.end();
+  });
+
+  test('a slow connection does not hold home: it is drawn at once, one request goes out, and the documents join when they come', async () => {
+    const w = await world(gateOf(), { slow: true });
+    expect(w.all('.doc-row, [data-card="to-read"]')).toHaveLength(0);
+    expect(w.all('[data-screen="home"]'), 'home itself is there').toHaveLength(1);
+    w.draw();
+    w.draw();
+    await w.settle();
+    expect(w.asked).toEqual(['documents']);
+    await w.letGo();
+    expect(w.all('[data-card="to-read"]')).toHaveLength(1);
+    expect(w.asked).toEqual(['documents']);
     w.end();
   });
 
@@ -182,6 +196,12 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.gate['documents/d1/versions/3/pages/1'] = picture();
     await w.press('[data-action="retry"]');
     expect(w.all('.paper img')).toHaveLength(1);
+    w.gate['documents/d1/versions/3/pages/2'] = no(409, 'document_unreadable'); // it cannot be shown at all: nothing to try, nothing to confirm
+    await w.press('[data-action="doc-next"]');
+    expect(w.all('[data-page-trouble="unreadable"]')).toHaveLength(1);
+    expect(w.all('[data-action="retry"]')).toHaveLength(0);
+    expect(w.all('[data-action="doc-read"]')[0].getAttribute('disabled')).not.toBeNull();
+    await w.press('[data-action="doc-prev"]');
     w.ctx.online = false;
     w.draw();
     expect(w.all('.paper img')).toHaveLength(1);
