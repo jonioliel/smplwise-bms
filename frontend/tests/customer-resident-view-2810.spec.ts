@@ -256,6 +256,9 @@ for (const lang of ['he', 'en'] as const) {
     for (const id of ['w1', 'w2', 'w3']) {
       const panel = await watch(page, id);
       if (id === 'w1') await expect(panel.locator('[data-bill]').first()).toContainText('1,284,310.55');
+      const title = page.locator('sw-drawer[data-watched] #dh');
+      if (id === 'w1') await expect(title).toHaveText(lang === 'he' ? /^מה אלכסנדרה-מרגריטה .*… רואה$/ : /^What אלכסנדרה-מרגריטה .*… sees$/);
+      expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth), `the title of ${id} is whole`).toBeLessThanOrEqual(1);
       await picture(page, `worst-${id}-${lang}`);
       expect(await whole(page), id).toEqual([]);
       if (lang === 'en') expect((await panel.locator('.note-box, h3, .since').allTextContents()).join(' ').replace(LONG, '')).not.toMatch(/[א-ת]{2}/);

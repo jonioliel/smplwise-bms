@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, hiddenText, seeing, seesLine, sinceText, waitingText, whyText } from '../src/customer-card/resident-view-words';
+import { billState, hiddenText, seeing, seesLine, shortName, sinceText, waitingText, whyText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -26,6 +26,12 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ app: true, why: ['no_bills'] })).toBe('calm: אין עדיין חשבונות');
   expect(said({ why: ['left'] })).toBe('calm: עזב, ולא רואה חשבונות');
   expect(said({ why: ['not_yet', 'not_marked'], starts_on: '2027-01-01' })).toBe('calm: נכנס ב־01.01.2027, ועוד לא רואה חשבונות');
+});
+
+test('a long name in the title of the panel keeps its beginning', () => {
+  expect(shortName('נועה ברקת')).toBe('נועה ברקת');
+  expect(shortName('אלכסנדרה-מרגריטה ויסנייבסקה-קובלצ׳יק (משמרת לילה)')).toBe('אלכסנדרה-מרגריטה ויסנ…');
+  expect(shortName('Bartholomew Fitzgerald Montgomery')).toBe('Bartholomew Fitzgeral…');
 });
 
 test('every reason has a sentence of its own, and the mark says what it would open', () => {

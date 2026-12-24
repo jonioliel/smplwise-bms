@@ -15,7 +15,7 @@ import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { personOf, type CustomerResidentView } from './resident-view';
-import { seeing, seesLine } from './resident-view-words';
+import { seeing, seesLine, shortName } from './resident-view-words';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
@@ -191,7 +191,7 @@ export class CustomerCardView extends CustomerScreen {
     const seen = p && personOf(this.view, p.id);
     if (!p || !seen) return nothing;
     const shut = () => (this.watching = '');
-    return html`<sw-drawer modal open heading=${tr('מה {name} רואה', { name: p.name })} subheading=${tr('באפליקציית הדיירים')} data-watched=${p.id} @close=${shut} @card-add-person=${shut} @card-entry=${shut}>
+    return html`<sw-drawer modal open heading=${tr('מה {name} רואה', { name: shortName(p.name) })} subheading=${tr('באפליקציית הדיירים')} data-watched=${p.id} @close=${shut} @card-add-person=${shut} @card-entry=${shut}>
       <customer-resident-view .customerId=${c.id} .billing=${this.billing} .contact=${p} .person=${seen} .card=${this.view} .can=${{ mark: this.can.mark ?? this.can.places, entry: this.can.entry ?? false }} .layout=${this.layout} today=${this.today}></customer-resident-view></sw-drawer>`;
   }
 

@@ -14,6 +14,12 @@ export type Tone = 'ok' | 'warn' | 'calm';
 
 const bills = (n: number): string => (n === 1 ? tr('חשבון אחד') : tr('{n} חשבונות', { n }));
 
+/** A name inside a title of one line: its beginning, also where the title is in a language of the other direction and its own cut would leave the end. */
+export const shortName = (name: string, most = 22): string => {
+  const letters = [...name];
+  return letters.length > most ? `${letters.slice(0, most - 1).join('').trimEnd()}…` : name;
+};
+
 /** The one thing that decides, when more than one is in the way. `until`: the last day that the mark itself opens, when a turnover set one. */
 export function seesLine(p: ResidentViewPerson, until = ''): { text: string; tone: Tone } {
   const has = (w: Why) => p.why.includes(w);
