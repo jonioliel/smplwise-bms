@@ -72,8 +72,6 @@ that is named beside it.
 | the neighbours: replacing a meter, meter control, ratio, calibration | `007670444` | passed, but two tests that look for files of the repository that were not on the server (`contracts/examples`, a change document) |
 | a correction on the day of a final bill (`test_ratio_same_day_2810`) | on a trial merge with `TURNOVER-HOUR-AND-CARD-2800` | 10 passed; before: 10 failed |
 | the system's number beside a typed reading (`test_reading_near_replacement_2810`) | on the same trial merge | 4 passed; before: 1 failed, a number between the two meters |
-| on the head with the train of 2.80, on the workstation: a correction on the day of a final bill, the system's number beside a typed reading | `574ad18b4` | 10 and 4 passed |
-| on the same head: `test_meters_ratio_rest_2810` and the beginning of `test_meter_history_ratio_2810` | `574ad18b4` | 31 passed, none failed, and then the ten minutes of the lane were over |
 | the static check of the server code (ruff); eslint of the 11 files of the screens | `574ad18b4` | clean |
 | browser, on the workstation: the dialog of the ratio with the hour, the place of a water meter on three sizes in two languages, the row of 2.79 | `b3fa1d065` | 25 passed |
 | types of the source and of the tests; design, request and wire ratchets; English of the refusals; wire types | `b3fa1d065` | clean, no count above a baseline |
@@ -81,12 +79,18 @@ that is named beside it.
 What failed on the way: `water-meter-place-2810.spec.ts:36` ran out of its minute once, in its third round of three, on the workstation under load with a server that had just
 started. It passed before that and in the full round, and three times in a row after it, about half a minute each.
 
-NOT_RUN on the head with the train of 2.80 (`574ad18b4`):
+On the head with the train of 2.80 (`574ad18b4`, the last one with product code), on the test server, 24.12.2026:
 
-- `test_meter_merge_lives_2810`, `test_water_meter_place_2810`, and the end of `test_meter_history_ratio_2810`. They passed on the heads above, and the work on 2.81 was paused before their turn.
-- the neighbours: water, the customers role, the routes of the pages, alerts, bills, backups, the turnover at an hour, the ratio of 2.78 and 2.79. They wait in the line of the
-  test server, and nothing of them is known yet.
-- the wide round of the server, which waits for 2.80; the full gate; the pictures on a real phone.
+| What | Result |
+| --- | --- |
+| this row and a reading beside a replacement (`test_ratio_same_day_2810`, `test_meters_ratio_rest_2810`, `test_reading_near_replacement_2810`) | 41 passed |
+| water: meters, alerts, bills, the place, data rules; the customers role; the routes of the pages (10 files) | 163 passed |
+| alerts, bills, the readings store, backups, meter control, replacing a meter with a ratio (10 files) | 215 passed |
+| the turnover at an hour (7 files), the ratio of 2.78 and 2.79, power and current, a merge of a backup | 195 passed; 3 skipped, which wait for rows that are not in this tree |
+| `test_ratio_same_day_2810` on the merge with the train without its fix | 10 failed, as they should: the correction is refused with the number of the final bill |
+
+NOT_RUN: the 30 random stories on this head against the train without the row (they wait in the line of the test server); the wide round of the server, which waits for 2.80; the
+full gate; the pictures on a real phone.
 
 ## For the merge
 
