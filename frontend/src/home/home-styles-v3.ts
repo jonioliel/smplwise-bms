@@ -180,6 +180,8 @@ textarea.inp { padding-block: 12px; resize: none; line-height: 1.4; } .inp::plac
 .door-pages { display: grid; justify-items: center; align-items: center; min-block-size: var(--hit); inline-size: 100%; }
 .stp { display: inline-flex; align-items: center; gap: 6px; flex: none; } .stp b { min-inline-size: 66px; text-align: center; font-size: 20px; color: var(--hs-heading); }
 .setrow .sname.mid-l { flex: none; margin-inline-start: 10px; }
+/* GUEST-UNTIL-HOUR-2820: a title and its hour move to the next line together; on a phone each pair has a line of its own */
+.hpair { display: flex; align-items: center; gap: inherit; flex: 1 1 auto; min-inline-size: 0; } .hpair + .hpair { flex: none; }
 .dlg-acts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sheet.v3 .dlg-acts .hbtn { padding: 0 12px; }
 /* HOME-V3-FOLLOWUP-B-2431: the new ticket's photos - a picker label styled as a button (its file input hidden) and small previews */
 .tkpick { position: relative; cursor: pointer; } .tkpick input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
@@ -237,7 +239,7 @@ textarea.inp { padding-block: 12px; resize: none; line-height: 1.4; } .inp::plac
   .alm-main { flex: 1.25 1 0; gap: 6px; } .alm-ic { inline-size: 56px; block-size: 56px; } .alm-ic .hi { inline-size: 28px; block-size: 28px; } .alm-w { font-size: 26px; } .alm .pane:last-child { flex: 1 1 0; } .alm-acts { margin-block-start: 6px; }
   .nf-body { gap: 10px; }
   .sheet.dialog.v3 { padding: 18px 16px; gap: 8px; } .sheet.v3 .mh-t b { font-size: 19px; } .dlg-acts.three { gap: 8px; } .dlg-acts.three .hbtn .hi { display: none; } .sheet.v3 .dlg-acts .hbtn { padding: 0 8px; font-size: 15px; }
-  .stp b { min-inline-size: 58px; font-size: 18px; } .setrow .sname.mid-l { margin-inline-start: 0; } .sheet.v3 .setrow.flat { min-block-size: 56px; } .door-rows { grid-template-columns: minmax(0, 1fr); }
+  .stp b { min-inline-size: 58px; font-size: 18px; } .setrow .sname.mid-l { margin-inline-start: 0; } .hpair + .hpair { flex: 1 1 auto; } .setrow .hpair .sname.mid-l { flex: 1; } .sheet.v3 .setrow.flat { min-block-size: 56px; } .door-rows { grid-template-columns: minmax(0, 1fr); }
   .chipset .chip2 { min-block-size: 44px; padding: 0 12px !important; font-size: 15px; } .chipset.tight { justify-content: flex-start; inline-size: 100%; }
   .code { font-size: 36px; } .keys { grid-template-columns: repeat(3, 72px); } .ovl .keys .rb { inline-size: 72px; block-size: 56px; }
   .rm { gap: 6px; } .dpad { gap: 6px; } .ovl .dpad .rb.xl { inline-size: 68px; block-size: 68px; }
