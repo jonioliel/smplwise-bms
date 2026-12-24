@@ -81,6 +81,12 @@ export class TenantsResidentCard extends LitElement {
     .rcard.close new-number-bills { display: block; flex: none; } /* with a height that the line of the customer above counts */
     .rcard.close [data-watch-row] { grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr); }
     .rcard.close [data-watch-row] > span:empty { display: none; }
+    /* the row of the week is taller with its two dates, and on a small screen the card is as tall as the screen */
+    @media (max-width: 45em), (max-height: 50em) {
+      .rcard.week { gap: 0; padding-block: var(--sw-s-2); }
+      .rcard.week h3 { margin: 0; }
+      .rcard.week .kv:not(:has(button)) { min-block-size: calc(var(--sw-ctl-h-lg) * 2 / 3); }
+    }
     h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
     h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
@@ -92,6 +98,9 @@ export class TenantsResidentCard extends LitElement {
     /* GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the spent warning wraps (two short lines at most, inside the row's height) in a narrow column
        rather than being cut - the phone's card column is narrower than the sentence */
     .kv .v.wrap { white-space: normal; }
+    /* until when, to its end. With lines this tight the letters reach a pixel or two past the line box, and the value hides what is past its
+       edge: the padding gives them that room */
+    [data-watch-row] .v { white-space: normal; line-height: 1.2; padding-block: calc(var(--sw-s-1) / 2); }
     .kv .v.all { grid-column: 2 / -1; white-space: normal; line-height: 1.2; }
     .kv .v.wrap .tag { flex: 0 1 auto; min-inline-size: 0; white-space: normal; text-wrap: balance; line-height: 1.25; padding-block: calc(var(--sw-s-1) / 2); border-radius: var(--sw-r-md); }
     .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
@@ -178,7 +187,8 @@ export class TenantsResidentCard extends LitElement {
 
   /** TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changed the card's number (the management's view only) - until
    * when it runs and, for another manager than the one who changed it, "the same resident" (the new number's phone then sees the
-   * card's earlier inquiries; the privacy requests keep their wait). */
+   * card's earlier inquiries; the privacy requests keep their wait). The day of the change is said here while no bill waits for the word, and
+   * after the week by the row below (CUSTOMER-NUMBER-CHANGED-2810). */
   private watchRow(c: TenantCardDetail) {
     const w = c.number_watch;
     const st = numberWatchState(w, this.canManage);
@@ -190,7 +200,7 @@ export class TenantsResidentCard extends LitElement {
     const action = this.wordBelow ? html`<span></span>` : closed ? nothing : st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
       : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
         : html`<span></span>`;
-    return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>
+    return html`<div class="kv" data-watch-row><span class="k">${this.wordBelow ? tr('המספר שונה') : tr('המספר שונה ב־{d}', { d: instantDay(w.changed_at) })}</span>${value}${action}</div>
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
@@ -508,7 +518,7 @@ export class TenantsResidentCard extends LitElement {
     if (!c) return nothing;
     const status = statusOf(c, isoToday());
     const dates = c.lives_from || c.lives_until;
-    return html`<div class="rcard ${this.numberRow ? 'close' : ''}" data-tenants-card=${c.id}>
+    return html`<div class="rcard ${this.numberRow ? 'close' : numberWatchState(c.number_watch, this.canManage) !== 'none' ? 'week' : ''}" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
         ${this.contextUnitId && this.contextUnitId !== c.unit_id ? html`<span class="tag" data-extra-here>${tr('יחידה נוספת')}</span>` : nothing}
@@ -521,7 +531,7 @@ export class TenantsResidentCard extends LitElement {
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
       ${this.watchRow(c)}
-      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
+      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} ?watched=${!!c.number_watch} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
       ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}

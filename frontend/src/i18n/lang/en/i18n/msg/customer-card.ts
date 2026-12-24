@@ -501,5 +501,10 @@ export const en = {
   'להסיר את האישור?': 'Withdraw the confirmation?',
   'חשבון אחד מלפני ההחלפה ייסגר למספר החדש, עד שיאושר שוב.': 'One bill from before the change closes to the new number, until it is confirmed again.',
   '{n} חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.': '{n} bills from before the change close to the new number, until it is confirmed again.',
+  'המספר שונה': 'Number changed',
+  'המספר שונה ב־{d}': 'Number changed on {d}',
+  'מספר חדש': 'New number',
+  'מספר חדש נרשם ב־{d}': 'A new number was written on {d}',
+  'לא ידוע מתי': 'date not known',
   'גם הפניות הקודמות של הכרטיס ייסגרו לו, עד {d}.': 'The card’s earlier inquiries close to it too, until {d}.',
 };

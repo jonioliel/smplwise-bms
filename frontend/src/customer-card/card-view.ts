@@ -4,7 +4,6 @@ import '../components/sw-avatar';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import './meter-use';
-import './new-number';
 import './use-bars';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { IconName } from '../components/sw-icon';
@@ -13,6 +12,9 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import './new-number';
+import type { NewNumberSaid } from './new-number';
+import { changedWords } from './new-number-words';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
@@ -58,6 +60,8 @@ export class CustomerCardView extends CustomerScreen {
   /** A phone's open part ('' : the hub); a tablet's pair follows it. */
   @property() open: Part | '' = '';
   @state() private utility: 'power' | 'water' = 'power';
+  /** CUSTOMER-NUMBER-CHANGED-2810: by the id of the person, that his number was changed and when; '' where there is nothing to say, or a bill says it. */
+  @state() private numbers: Readonly<Record<string, string>> = {};
 
   static styles = [residentsCss, customerCss];
 
@@ -158,11 +162,15 @@ export class CustomerCardView extends CustomerScreen {
       }, tr('יחידות')) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
+  private numberSaid(id: string, { read }: NewNumberSaid) {
+    this.numbers = { ...this.numbers, [id]: (read && changedWords(read)?.text) ?? '' };
+  }
+
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
-      ${c.contacts.filter((p) => p.bills && !p.left && !p.readOnly).map((p) => html`<new-number-bills card-id=${p.id} name=${p.name} @new-number=${() => this.requestUpdate()}></new-number-bills>`)}
+      ${c.contacts.filter((p) => p.bills && !p.left && !p.readOnly).map((p) => html`<new-number-bills card-id=${p.id} name=${p.name} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(p.id, e.detail)}></new-number-bills>`)}
       ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
+        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}${this.numbers[p.id] ? html` · <span data-number-changed>${this.numbers[p.id]}</span>` : nothing}</small></div>
         <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''), tr('אנשי קשר'))
         : this.nothingHere('users', tr('אין עדיין אנשי קשר.'))}`;
   }
