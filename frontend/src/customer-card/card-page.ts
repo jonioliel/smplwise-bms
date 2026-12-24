@@ -24,7 +24,8 @@ import type { CardChange } from './card-changes';
 import type { CardCorrection } from './card-corrections';
 import type { Customer } from './model';
 import { billHref } from './routes';
-import { asksResidentView, residentView, type CustomerResidentView } from './resident-view';
+import { asksNewNumbers } from './new-number';
+import { receivesBills, residentView, type CustomerResidentView } from './resident-view';
 import { customerFrom } from './source';
 import type { TurnStep } from './turned-row';
 
@@ -108,6 +109,7 @@ export class CustomerCardPage extends LitElement {
       this.turns = [];
       this.view = null;
       this.viewLost = false;
+      this.viewSeq++;
       void this.load();
     } else if (changed.has('version')) void this.load();
   }
@@ -117,7 +119,6 @@ export class CustomerCardPage extends LitElement {
     this.error = '';
     this.gone = false;
     if (!this.customerId) return;
-    void this.readView();
     try {
       const [c, parts, turns] = await Promise.all([card ?? customerCard(this.customerId), customerParts(this.customerId), turnovers().list(this.customerId).catch(() => [])]);
       if (mine !== this.seq) return;
@@ -126,6 +127,7 @@ export class CustomerCardPage extends LitElement {
       this.parts = parts;
       this.turns = turns;
       this.customer = customerFrom(c, parts);
+      void this.readView();
       if (this.add === 'unit' && first && parts.can.places) this.change = 'unit';
     } catch (e) {
       if (mine !== this.seq) return;
@@ -134,12 +136,15 @@ export class CustomerCardPage extends LitElement {
     }
   }
 
+  /** The new numbers of all his people. Asked only where a row could stand: somebody of his receives bills, and this caller would be answered. */
   private async readView() {
     const mine = ++this.viewSeq;
-    const id = this.customerId;
-    if (!id || !asksResidentView()) return;
+    if (!asksNewNumbers() || !this.customer?.contacts.some(receivesBills)) {
+      [this.view, this.viewLost] = [null, false];
+      return;
+    }
     try {
-      const v = await residentView(id);
+      const v = await residentView(this.customerId);
       if (mine === this.viewSeq) [this.view, this.viewLost] = [v, false];
     } catch (e) {
       // 403, 404: he may not see it, or residents get no bills here - the card is as it was

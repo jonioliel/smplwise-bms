@@ -30,8 +30,9 @@ The same rows, words, buttons and order. Two things behave differently:
 2. After a number was confirmed or the word was withdrawn, also when the word was refused because the card changed in the meantime, the whole card
    is read again, not one row.
 
-Whoever may not see bills, or has no residents' page, gets the card as it was: 403 and 404 are not an error, and nothing is asked where residents
-get no bills. The card does not wait for this answer to be drawn.
+It is asked where a row was asked before, and nowhere else: when somebody of the customer receives bills, and by whoever manages residents, has
+their page and keeps bills (`asksNewNumbers`, one condition for the row and for the card). Everybody else asks nothing, as before; 403 and 404 are not
+an error. The card is drawn first and does not wait for the answer.
 
 ## Where to look
 
@@ -40,12 +41,14 @@ get no bills. The card does not wait for this answer to be drawn.
 | When it is asked, and what a failure is | `frontend/src/customer-card/card-page.ts`, `readView` |
 | Which rows are drawn | `frontend/src/customer-card/card-view.ts`, `newNumbers` |
 | A row that is given its answer asks nothing | `frontend/src/customer-card/new-number.ts`, `value`. On the card of a resident it is not given, and asks as before |
-| Whoever may ask | `frontend/src/customer-card/resident-view.ts`, `asksResidentView`; the server decides again by itself |
+| Whoever may ask | `frontend/src/customer-card/new-number.ts`, `asksNewNumbers`; the server decides again by itself |
 | The server | `docs/changes/CUSTOMER-CARD-RESIDENT-VIEW-2810.md` |
 
 `GET /customers/{id}/resident-view/{card_id}` (one person's bills as his app lists them) has no caller here; the screen of the next step calls it.
-Its two helpers, `residentViewOne` and `personOf`, are in that branch only: here they were exports that nobody uses. **Whoever merges this branch into
-`pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` puts them back in `resident-view.ts`** (the type check says so when they are missing).
+
+**Whoever merges this branch into `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` keeps that branch's own `resident-view.ts` and its own `readView` in
+`card-page.ts`.** That screen shows a line on every person, so it asks for everybody who sees the bills (`asksResidentView`), and it uses
+`residentViewOne` and `personOf`; here they would be exports that nobody uses. Git takes this branch's version without a conflict.
 
 ## Tests
 
@@ -54,11 +57,12 @@ Its two helpers, `residentViewOne` and `personOf`, are in that branch only: here
 | `bills-new-number-2800.spec.ts` (one request for all; a refused word reads the card again) and six specs of the card that were there before, three sizes | `2ba6dd504` | 228 passed, 63 skipped by the specs themselves |
 | `unit-bills-new-number-2800.spec.ts` | `2ba6dd504` | 4 passed |
 | Type check, build, eslint of the changed files | `2ba6dd504` | passed |
-| Type check, build, eslint, unused exports, size of the bundle and the lints that read the sources, after the two helpers left | this head | NOT_RUN: in the line of the PC on 24.12 |
+| Red first: `bills-new-number-2800.spec.ts`, "does not ask" and "nothing is asked", on the build of `2ba6dd504` | tests of `1e3723a29` | NOT_RUN: in the line of the PC on 24.12 |
+| `bills-new-number-2800.spec.ts` and three specs of the card; type check, build, eslint, unused exports, size of the bundle, the lints that read the sources | this head | NOT_RUN: in the line of the PC on 24.12 |
 | The server | see `CUSTOMER-CARD-RESIDENT-VIEW-2810.md` | 89 passed on Linux, and what is listed there |
 | The full gate | - | NOT_RUN |
 
-After `2ba6dd504` the screens changed only by the two unused helpers.
+After `2ba6dd504` the card asks less: only where a row could stand.
 
 ## Registry lines
 
