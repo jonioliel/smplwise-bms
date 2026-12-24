@@ -1,8 +1,8 @@
-# METER-LEVEL-MEMORY-2800 — A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low
+# METER-LEVEL-MEMORY-2800 — A false number that goes on adds nothing, and a meter whose limit is too low says so once
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P1 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P1 | **Status:** REVIEW
 
 **Owner role:** backend | **Hardware:** False
 
@@ -23,10 +23,12 @@
 ```
 
 ## Acceptance
-- **R-METER-LEVEL-MEMORY-2800-1 / AT-METER-LEVEL-MEMORY-2800-1:** After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before
+- **R-METER-LEVEL-MEMORY-2800-1 / AT-METER-LEVEL-MEMORY-2800-1:** A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit
 
 ## Deliverables
 - smplwise_vms/backend/smplwise/services/energy_counter.py
+- smplwise_vms/backend/smplwise/services/energy_store.py
+- smplwise_vms/backend/smplwise/services/meter_limits.py
 - docs/changes/METER-LEVEL-MEMORY-2800.md
 
 ## Guardrails

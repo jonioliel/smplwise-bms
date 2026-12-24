@@ -22186,8 +22186,8 @@
   },
   {
     "id": "R-METER-LEVEL-MEMORY-2800-1",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
-    "statement": "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
+    "statement": "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit",
     "task_ids": [
       "METER-LEVEL-MEMORY-2800"
     ],
@@ -22662,6 +22662,38 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-LIMIT-FIELD-2800-1",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "statement": "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one",
+    "task_ids": [
+      "METER-LIMIT-FIELD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SETTINGS-OLDEST-2800-1",
+    "title": "The first hour of each meter is read from the disk once",
+    "statement": "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before",
+    "task_ids": [
+      "METER-SETTINGS-OLDEST-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
     ]
   }
 ]
