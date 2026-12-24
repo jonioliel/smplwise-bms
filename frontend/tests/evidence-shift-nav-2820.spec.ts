@@ -14,17 +14,16 @@ const AREAS = ['devices', 'security', 'shift', 'explore', 'multimedia', 'wiskey'
 interface Opts { en?: boolean; dark?: boolean; oneRow?: boolean; pending?: boolean; perms?: string[]; order?: string[] }
 async function install(page: Page, o: Opts = {}) {
   await page.emulateMedia({ colorScheme: o.dark ? 'dark' : 'light', reducedMotion: 'reduce' });
-  await page.addInitScript(([en, dark]) => {
+  await page.addInitScript((en) => {
     if (en) localStorage.setItem('sw.ui.lang', 'en');
-    localStorage.setItem('sw.theme', dark ? 'dark' : 'light');
-  }, [!!o.en, !!o.dark]);
+  }, !!o.en);
   await installGeneratorMock(page, { perms: o.perms ?? PERMS, count: 1, modules: { tickets: true, shift: true } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': o.order ?? [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: [], updated_at: null }));
   await page.route('**/api/v1/settings', (r) => json(r, { settings: { 'ui.design': 'a', 'tickets.enabled': 'true', 'ui.mobile': { menu_one_row: !!o.oneRow } }, can_edit: false }));
   await page.route('**/api/v1/shift-handovers/pending', (r) => json(r, { enabled: true, pending: !!o.pending, latest_id: 'h1' }));
 }
-async function open(page: Page, at: string) {
-  await page.goto(url(at));
+async function open(page: Page, at: string, dark = false) {
+  await page.goto(url(at, 'classic', dark ? 'dark' : 'light'));
   await expect(page.locator('sw-app main')).toBeVisible({ timeout: 30_000 });
   await settle(page);
 }
@@ -42,7 +41,7 @@ const sheet = (page: Page) => page.locator('sw-app nav.moreareas');
 for (const v of [{ name: 'he-light' }, { name: 'he-dark', dark: true }, { name: 'en-light', en: true }, { name: 'en-dark', en: true, dark: true }] as (Opts & { name: string })[]) {
   test(`the shift area in the menu: ${v.name}`, async ({ page }) => {
     await install(page, { ...v, pending: true });
-    await open(page, '/shift/now');
+    await open(page, '/shift/now', v.dark);
     await expect(page.locator('sw-app live-shift')).toBeVisible();
     const link = menu(page).locator('a[data-nav="shift"]').first();
     await expect(link).toHaveAttribute('aria-current', 'page');
