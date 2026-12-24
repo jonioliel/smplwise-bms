@@ -66,7 +66,7 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
     if (stopped >= end and cut == stopped) or known is None or known < end:
         return []
     # a false jump that was taken off this bill was not used in these hours either (BILL-JUMP-REMOVE-2800)
-    off = bill_removed.of(kind, conn, bill["account_id"], _days(bill).start, bill["id"], None, provider)
+    off = bill_removed.of(kind, conn, bill["account_id"], _days(bill), bill["id"], None, provider)
     since = at_of(sealed["start"]["at"] if sealed["start"]["kind"] == "carried" else period["start_utc"])
     try:
         used = (between(provider, meter_id, stopped, end).wh or 0) if stopped < end else 0
