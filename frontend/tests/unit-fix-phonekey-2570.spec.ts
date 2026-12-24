@@ -3,6 +3,7 @@ import { setStepUpHandler } from '../src/api/client';
 import { signedPromptText } from '../src/api/device-key-prompt';
 import { DEVICE_KEY_CHANGED, DeviceKeyCancelled, DeviceKeyNotKept, DeviceKeyOutcomeUnknown, deviceKeyEnrolment, deviceKeyStepUp, registerDeviceKey } from '../src/api/factor-screens';
 import { approvePushApproval } from '../src/api/push-approval';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-PHONEKEY-2570 (second deep review 2.57, SA2-01 and SA2-02), Node only: a stubbed fetch, a stubbed `window` with a FAKE Android
 // bridge (mobile/android-shell BridgeScript.kt `ArxApp.deviceKey`). Invented ids and payloads only - no key, no secret.
@@ -366,3 +367,5 @@ test('M4: a create the app answers busy (another registration runs) registers no
   expect(log.sign).toEqual([]);
   expect(log.setKeyId).toEqual([]);
 });
+
+leavesNoGlobals();

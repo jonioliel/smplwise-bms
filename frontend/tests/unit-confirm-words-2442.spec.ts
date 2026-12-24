@@ -6,6 +6,7 @@ import {
 } from '../src/i18n/confirm-words';
 import { phraseMatches } from '../src/api/wiskey-managed';
 import { codeFormProblem, phraseFor, shownPhraseFor } from '../src/api/door-tech';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-CONFIRM-WORDS-2442 (owner decision 17.11): the words an operator types before a dangerous action. The server accepts the
 // Hebrew word or its one fixed English counterpart; each interface language shows its own word and the screen sends what was typed.
@@ -165,3 +166,5 @@ test('no screen keeps its own copy of a word: the five words of the api layer co
   expect(read('components/nvr-connection-form.ts')).toContain('confirm_text: this.word.trim()');
   expect(read('screens/access-external.ts')).toContain('revokeAll(this.word.trim())');
 });
+
+leavesNoGlobals();

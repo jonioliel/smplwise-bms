@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // PERF-2490: the heaviest on-demand parts the entry chunk still carried load as chunks of their own (docs/changes/PERF-2490.md).
 // Node only: the import graph is read from the source (scripts/lazy-tags-check.mjs NOT_IN_ENTRY checks the whole eager closure).
@@ -49,7 +50,7 @@ test('the cast route is a lazy screen', async () => {
 test('lazy-overlays: an event before the chunk is held and sent again, in order, once the element is defined', async () => {
   test.setTimeout(180_000); // the first import of the module graph is transpiled on the fly (slow on a busy workstation)
   const w = globalThis as unknown as { window?: EventTarget; customElements?: unknown };
-  const hadWindow = 'window' in w;
+  const back = keepGlobals('window', 'customElements');
   const defined = new Set<string>();
   w.window = new EventTarget();
   w.customElements = { get: (t: string) => (defined.has(t) ? class {} : undefined) };
@@ -72,7 +73,8 @@ test('lazy-overlays: an event before the chunk is held and sent again, in order,
     w.window!.dispatchEvent(new CustomEvent(o.event, { detail: { id: 'c' } })); // defined now: the element alone hears it, once
     expect(seen).toEqual(['a', 'b', 'c']);
   } finally {
-    if (!hadWindow) delete w.window;
-    delete w.customElements;
+    back();
   }
 });
+
+leavesNoGlobals();

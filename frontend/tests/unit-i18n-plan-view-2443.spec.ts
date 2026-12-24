@@ -10,6 +10,7 @@ import { tr as systemATr } from '../src/i18n/msg/system-a';
 import { tr as systemBTr } from '../src/i18n/msg/system-b';
 import { HINT_HE, KIOSK_HE, MAP3D_ROWS } from '../src/screens/plan-view-dials';
 import { hasHebrew, hebrewOutsideTr, trCalls, trModule } from './helpers/i18n-source-scan';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-UI-POLISH-2443: the "3D map" settings card of owner round 32 (screens/system-plan-view.ts, screens/plan-view-dials.ts and
 // the names in api/plan-view.ts) was written after the translation rows and stayed Hebrew in the English interface. Its texts now
@@ -131,3 +132,5 @@ test('the words shared with the neighbouring tables carry the same English', () 
   expect(differs).toEqual([]);
   expect([...seen].sort()).toEqual(Object.keys(OTHER_MEANING).sort());
 });
+
+leavesNoGlobals();

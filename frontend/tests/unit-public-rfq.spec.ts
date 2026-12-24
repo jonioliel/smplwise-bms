@@ -14,6 +14,7 @@ import { mockRfq, resetDemoRfq } from '../src/api/tickets-rfq-mock';
 import { ApiError } from '../src/api/client';
 import { refusalKey } from '../src/tickets/rfq-model';
 import { RFQ_TEXT_KEYS } from '../src/tickets/rfq-text';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // TKRFQVP (2.6.0): the request-for-quotation mode of the public vendor page - its pure logic (node only): the `#q.<token>` fragment, the
 // screen of an answer, the refusals, the quote's wire body (inputs only, never a total; base_version; valid_until = the end of the day in
@@ -90,7 +91,8 @@ test('refusals: 404 is the uniform unavailable, 403 the code gate, 409s reload w
 });
 
 test('the client reads a refusal\'s fields and version wherever the envelope puts them (top level or details)', async () => {
-  const real = globalThis.fetch;
+  const back = keepGlobals('window', 'fetch');
+  (globalThis as { window?: unknown }).window = { location: { pathname: '/t/' } }; // UNIT-WINDOW-LEAK-2800: the client reads the page's own path
   try {
     const answer = (status: number, body: unknown) => {
       globalThis.fetch = (async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch;
@@ -111,7 +113,7 @@ test('the client reads a refusal\'s fields and version wherever the envelope put
     expect(JSON.parse(String(seen?.body))).toEqual({ quote_id: 'q1', client_request_id: '00000000-0000-4000-8000-000000000001' });
     expect(seen?.credentials).toBe('omit');
   } finally {
-    globalThis.fetch = real;
+    back();
   }
 });
 
@@ -304,3 +306,5 @@ test('the vendor page labels an automatic message "System" in all four languages
   expect(page).toContain("'data-rfq-msg': sys ? 'system'");
   expect(readFileSync(path.resolve(HERE, '../src/public-ticket/styles.css'), 'utf8')).toContain('.timeline li.system');
 });
+
+leavesNoGlobals();

@@ -6,6 +6,7 @@ import { patch } from '../src/resident/patch';
 import '../src/resident/sections';
 import { SavedState } from '../src/resident/store';
 import { installMiniDom, type MiniDocument, type MiniElement } from './helpers/mini-dom';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESIDENT-FRAME-REDRAW-2760: the residents' page draws the frame (header, banner, bottom bar) and every tab other than committee mode
 // again INTO what it drew before - an answer of `me`, a language, a tab change and a tab's own answer change only what their data
@@ -355,3 +356,5 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     expect(old.childNodes[1] === kept, 'the p after the span stays (a focus in it would stay)').toBe(true);
   });
 });
+
+leavesNoGlobals();

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PageLookController } from '../src/design/page-look';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // SW-TOGGLE-LTR-2640 (theme / skin rules): PageLookController mirrors <html>'s data-theme / data-skin onto its host as
 // data-page-theme / data-page-skin, so the calendars, sw-plan-3d and sw-wall key on :host([data-page-...]) instead of
@@ -155,3 +156,5 @@ test('a host that reconnects reads the page as it is now', () => {
   expect(observers.size).toBe(1);
   a.disconnect();
 });
+
+leavesNoGlobals();

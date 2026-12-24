@@ -4,6 +4,7 @@ import {
   setStepUpHandler, setUnauthorizedHandler,
 } from '../src/api/client';
 import { LiveController, STALL_MIN_MS, type LiveEnv } from '../src/api/live-refresh';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CLIENT-RESILIENCE-2540 (review FC-05, FC-03, SCR-23): the API client's plumbing that is not the happy path, with a stubbed fetch
 // (no browser page) - a request that never answers, a sign-in service that cannot be reached, a step-up confirmation that came too
@@ -303,3 +304,5 @@ test.describe('FC-05: a live source whose read never settles', () => {
     c.stop();
   });
 });
+
+leavesNoGlobals();
