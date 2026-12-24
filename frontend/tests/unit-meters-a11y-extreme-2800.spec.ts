@@ -173,7 +173,7 @@ test('the wizard: the focus follows the step, a wrong name is said once and besi
   const whose = await dialog.locator('[data-connect-row]').evaluateAll((l) => l.map((e) => `${e.getAttribute('role')} ${e.getAttribute('aria-label')}`));
   expect.soft(new Set(whose).size).toBe(2);
   expect.soft(whose.every((w) => w.startsWith('group '))).toBe(true);
-  // the second meter still waits for its transformer ratio: what is read out does not change with every letter of its name
+  // the first meter has the name of one that is connected already: what is read out does not change with every letter of the second
   const loud = () => dialog.locator('[role=alert], [role=status], [aria-live]').allTextContents();
   await names.nth(1).fill('a');
   const once = await loud();
@@ -188,6 +188,31 @@ test('the wizard: the focus follows the step, a wrong name is said once and besi
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(add.locator('button').or(add), 'back on the key that opened it').toBeFocused();
+});
+
+test('the wizard: a meter that needs a correction on another page of the list is said out loud, and beside its own row it is not said twice', async ({ page }) => {
+  await open(page, 'meters');
+  await page.setViewportSize({ width: 1366, height: 420 });
+  await page.locator('elec-meters-page').getByRole('button', { name: /הוספ|חיבור/ }).first().click();
+  const dialog = page.locator('elec-connect-wizard');
+  await expect(dialog.locator('[data-connect-row]').first()).toBeVisible();
+  await dialog.locator('[data-connect-all] input, [data-connect-all] [role=checkbox]').first().click({ force: true });
+  await dialog.locator('[data-connect-next] button').click();
+  await expect(dialog.locator('[data-connect-step="2"]')).toBeVisible();
+  await settled(page);
+  await expect(dialog.locator('[data-connect-row]'), 'one row on a page').toHaveCount(1);
+  // the first meter has the name of one that is connected already, and "next" is locked for it
+  const wrong = dialog.locator('[data-connect-row] [aria-invalid=true]');
+  const why = dialog.locator('[data-connect-bad]');
+  await expect(wrong).toHaveCount(1);
+  await expect(why).toHaveText(/צריך תיקון: /);
+  await expect(why).not.toHaveAttribute('role', /./);
+  await expect(why).not.toContainText('עמוד');
+  await dialog.locator('sw-pager button').last().click();
+  await expect(wrong).toHaveCount(0);
+  await expect(dialog.locator('[data-connect-next] button')).toBeDisabled();
+  await expect(why).toHaveAttribute('role', 'alert');
+  await expect(why, 'why, and on which page').toHaveText(/צריך תיקון: .+ · עמוד 1 ברשימה/);
 });
 
 test('which meter feeds which: taking an offer and saving leave the focus on the row, and each button says its meter', async ({ page }) => {
