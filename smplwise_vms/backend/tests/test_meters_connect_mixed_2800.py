@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 
 import pytest
-from test_meters_easy_connect_2780 import API, KW, KWH, M3, connect, device, found, pick, rows, turn_on, w  # noqa: F401 - `w` is a fixture
+from test_meters_easy_connect_2780 import API, KW, KWH, M3, connect, device, found, modbus, pick, rows, turn_on, w  # noqa: F401 - `w` is a fixture
 
+from smplwise.services import ha_sync
 from smplwise.services import meter_discovery as md
 
 LPM = {"unit_of_measurement": "L/min", "device_class": "volume_flow_rate"}
@@ -67,3 +68,32 @@ def test_a_device_that_is_not_understood_leaves_the_others_in_the_list(w, monkey
     assert sorted(r.args[0] for r in caplog.records if "was not understood" in r.getMessage()) == ["d1", "sensor.loose_energy"], "each of them once"
     # a sensor is still a counter: whoever knows it can connect it, and what is beside it in the request too
     assert connect(w, [pick("sensor.odd_energy", "מוזר"), pick("sensor.flat5_energy", "חשמל 5")])["created"] == 2
+
+
+@pytest.mark.parametrize("own, state, attrs", [("Daily energy", "3", KWH), ("Average power", "1", KW)], ids=["energy", "power"])
+def test_a_helper_on_the_device_of_a_known_layout_does_not_hide_the_meter(w, own, state, attrs):  # noqa: F811
+    """The layout is of the device, whichever of its sensors comes first; the ratio is in its readings, and is not typed over them."""
+    ref = modbus(w, 3, "Board")
+    with w["db"].connection(durable=False) as conn:
+        ha_sync.upsert_state(conn, {"entity_id": "sensor.a_helper", "state": state, "attributes": {"friendly_name": own, **attrs}})
+        conn.execute("UPDATE ha_entities SET device_id = 'mb3', original_name = ?, platform = 'utility_meter' WHERE entity_id = 'sensor.a_helper'", (own,))
+    [item] = found(w)["items"]
+    assert (item["counter"]["ref"], item["ratio_included"], item["counter"]["value"]) == (ref, True, 1500.0)
+    assert connect(w, [pick(ref, "לוח", ratio=80)])["items"][0]["problem"] == "ratio_included"
+    assert connect(w, [pick(ref, "לוח")])["created"] == 1
+
+
+def test_a_ratio_is_not_typed_over_readings_that_carry_it_also_when_the_device_was_left_out(w, monkeypatch):  # noqa: F811
+    ref = modbus(w, 3, "Board")
+
+    def odd(*_a):
+        raise KeyError("something new")
+
+    monkeypatch.setattr(md, "_layout_meters", odd)
+    assert found(w)["items"] == []
+    assert connect(w, [pick(ref, "לוח", ratio=80)])["items"][0]["problem"] == "ratio_included"
+    [made] = connect(w, [pick(ref, "לוח")])["items"]
+    path = f"{API}/energy/meters/{made['meter_id']}"
+    meter = w["c"].get(path).json()
+    r = w["c"].post(f"{path}/ratio", json={"revision": meter["revision"], "effective_date": meter["created_at"][:10], "ratio": 80})
+    assert (r.status_code, r.json()["code"]) == (422, "ratio_included"), r.text

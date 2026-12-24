@@ -422,9 +422,9 @@ def _of_device(did: str, rows: list[sqlite3.Row]) -> list[Found]:
         return []
     first = sensors[0].row
     device = {"id": did, "name": first["device_name"], "model": first["device_model"]}
-    layout = LAYOUTS.get(first["platform"] or "")
-    if layout is not None:
-        return _by_role(_layout_meters([s for s in sensors if s.row["platform"] == first["platform"]], layout, device))
+    known = next((s.row["platform"] for s in sensors if s.row["platform"] in LAYOUTS), None)  # a helper of another kind may sit on the same device
+    if known is not None:
+        return _by_role(_layout_meters([s for s in sensors if s.row["platform"] == known], LAYOUTS[known], device))
     return _by_role(_electric_meters(sensors, device) + _water_meters(sensors, device))
 
 
@@ -465,6 +465,15 @@ def _group(rows: list[sqlite3.Row]) -> list[Found]:
     for sensors in groups.values():
         out += _one(sensors[0].ref, partial(_of_no_device, sensors), [])
     return out
+
+
+def included(conn: sqlite3.Connection, ref: str, found: Found | None) -> bool:
+    """The readings of this counter carry the transformer ratio already: a ratio typed over them would multiply every bill. Of a counter that is not
+    among the meters found, its integration says it."""
+    if found is not None:
+        return found.included
+    row = conn.execute("SELECT platform FROM ha_entities WHERE entity_id = ?", (ref,)).fetchone()
+    return row is not None and row["platform"] in LAYOUTS and bool(LAYOUTS[row["platform"]]["included"])
 
 
 def find(conn: sqlite3.Connection) -> list[Found]:
