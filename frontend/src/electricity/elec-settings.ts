@@ -339,7 +339,7 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
     period: { from: '2026-09-01', to: '2026-09-30', days: 30 },
     business: { ...b, logo: hasLogo ? { sha256: 'x', mime: 'image/png' } : null },
     customer: { id: 'c', customer_number: '0001', name: 'לקוח לדוגמה', address: 'רחוב הדוגמה 12, עיר לדוגמה', phone: '', email: '', tax_id: '' },
-    account: { id: 'a', name: 'חשבון לדוגמה', tariff: { id: 't', name: 'תעריף' }, formula: { text: '[מונה]', sentence_he: 'מונה לדוגמה' } },
+    account: { id: 'a', name: 'קבוצה לדוגמה', tariff: { id: 't', name: 'תעריף' }, formula: { text: '[מונה]', sentence_he: 'מונה לדוגמה' } },
     meters: [{ meter_id: 'm', name: 'מונה לדוגמה', coefficient: '1', start: { at: '2026-09-01T00:00:00Z', reading_kwh: '1000.00', kind: 'reading' }, end: { at: '2026-09-30T23:59:00Z', reading_kwh: '1776.20', kind: 'reading' }, consumption_kwh: '776.20', contribution_kwh: '776.20' }],
     // i18n-keep-end
     lines: [{ from: '2026-09-01', to: '2026-09-30', kwh: '776.20', price_entered: '0.5430', price_mode: 'ex_vat', unit_price_ex_vat: '0.5430', amount_ex_vat: '421.48', vat_rate_percent: '18', vat_amount: '75.87', total: '497.35' }],
