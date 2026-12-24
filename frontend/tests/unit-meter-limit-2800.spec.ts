@@ -39,7 +39,7 @@ const server = (other: Partial<M>) => {
   let mine = now;
   now = { ...now, ...other, revision: 2 };
   const save = (n: number) => storeLimit(mine, () => Promise.resolve((mine = now)), (m) => m.limit, (m) => {
-    if (m.revision !== now.revision) return Promise.reject(new ApiError(409, { code: 'revision_conflict', user_message: '' }));
+    if (m.revision !== now.revision) return Promise.reject(new ApiError(409, { code: 'revision_conflict', user_message: '', retryable: false, correlation_id: '', details: {} }));
     now = { ...now, limit: n, revision: now.revision + 1 };
     return Promise.resolve();
   });
@@ -58,6 +58,6 @@ test('another thing of the meter that was changed meanwhile is kept, and nobody 
 });
 
 test('a refusal is not a change by somebody else', async () => {
-  const no = new ApiError(403, { code: 'forbidden', user_message: '' });
+  const no = new ApiError(403, { code: 'forbidden', user_message: '', retryable: false, correlation_id: '', details: {} });
   await expect(storeLimit({ limit: 100 }, () => Promise.reject(new Error('read again')), (m) => m.limit, () => Promise.reject(no))).rejects.toBe(no);
 });
