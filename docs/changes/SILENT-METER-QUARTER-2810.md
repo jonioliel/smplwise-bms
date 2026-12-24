@@ -32,6 +32,11 @@ of that quarter hour. Neither of them divides it, so nothing is lost and nothing
 - The final bill of somebody who leaves while the meter is silent still has only a part of the quarter hour of the last reading, and nobody is billed for the rest. To take all of that quarter
   hour would be billed twice if the turnover is undone and the account goes on. At most a quarter of an hour of use.
 - A turnover inside a quarter hour whose final bill is issued before that quarter hour is over has the same division, and is not of this row.
+- **The last bill of somebody who leaves without a customer turnover** is an ordinary bill for the program: it does not know that no bill goes on from it. When the meter is silent it stops at the
+  beginning of the quarter hour of the last reading too, and what was used in that quarter hour before the reading is on no bill: less than a quarter of an hour of use, up to about 2.3 kWh at
+  10 kWh an hour. A turnover makes the final bill, which has it.
+- **The note of a jump can move to the paper of the second bill.** A jump in the quarter hour of the last reading is counted in the bill that has that quarter hour, which is now the next one, and so
+  is what the paper and the issue dialog say about it.
 
 ## 4. Tests
 
