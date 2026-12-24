@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // I18N-EN-SWITCH-2438 (owner round 32, Q-SYS-7 b): the interface language - Hebrew by default, English by the user's own choice,
 // stored on the server (`ui.lang`); the page starts in this browser's copy of it, the server's value wins with ONE reload, and a
@@ -145,3 +146,5 @@ test('wiring: the boot module is the first import of main.ts and imports nothing
   expect(menu).toContain('<sw-lang-prefs></sw-lang-prefs>');
   expect(menu).toContain('data-my-lang');
 });
+
+leavesNoGlobals();

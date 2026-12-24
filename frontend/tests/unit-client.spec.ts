@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError, api, del, get, inflightGetCount, post } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-API-BLOB-2436 (docs/changes/CR-API-BLOB-2436.md, review 07:F16): the JSON client's answers that are not the happy path.
 // A JSON error body that is not the error model (FastAPI's 422 `{detail}`) is normalised field by field instead of cast. No browser page.
@@ -99,3 +100,5 @@ test.describe('client error model', () => {
     });
   });
 });
+
+leavesNoGlobals();

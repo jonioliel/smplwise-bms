@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { RowFit, roomBetween } from '../src/incidents/row-fit';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // ALARM-STATS-2670 review T1 (node-only): the rules of the measured pages (incidents/row-fit.ts) on a fake box - take rows away while
 // the content runs past the box, give the free room back once, never alternate, never fewer than one row, keep the page's first row.
@@ -8,8 +9,12 @@ import { RowFit, roomBetween } from '../src/incidents/row-fit';
 
 const ROW = 40;
 let frames: FrameRequestCallback[] = [];
-globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => frames.push(cb);
-globalThis.cancelAnimationFrame = () => void (frames = []);
+const back = keepGlobals('requestAnimationFrame', 'cancelAnimationFrame');
+test.beforeAll(() => {
+  globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => frames.push(cb);
+  globalThis.cancelAnimationFrame = () => void (frames = []);
+});
+test.afterAll(back);
 
 /** A list of `total` rows of ROW px in a box `height` px high, under `extra` px of lines around it; `guess` rows asked for. */
 function world(o: { total: number; height: number; extra: number; guess: number; paged?: boolean; page?: number }) {
@@ -115,3 +120,5 @@ test('the room between two boxes', () => {
   expect(roomBetween(at(0, 200), at(260, 300), 8)).toBe(52);
   expect(roomBetween(at(0, 200), null)).toBe(0);
 });
+
+leavesNoGlobals();

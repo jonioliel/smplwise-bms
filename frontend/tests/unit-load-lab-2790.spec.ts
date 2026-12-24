@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { delayFetches, delaySizes, loadRules } from './helpers/load-lab';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // FLAKY-LOAD-2790: the harness side. No browser.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts
@@ -27,7 +28,7 @@ test('the rules of a late answer: a pattern and its delay; a rule that cannot be
 
 test('a matching request leaves late, any other at once', async () => {
   const g = globalThis as unknown as { window?: unknown };
-  const had = g.window;
+  const back = keepGlobals('window');
   const left: string[] = [];
   const win = { fetch: async (u: string) => { left.push(u); return new Response('ok'); }, setTimeout: (f: () => void, ms: number) => setTimeout(f, ms) } as unknown as Window & typeof globalThis;
   g.window = win;
@@ -39,13 +40,13 @@ test('a matching request leaves late, any other at once', async () => {
     await slow;
     expect(left).toEqual(['/api/quick', '/api/slow']);
   } finally {
-    g.window = had;
+    back();
   }
 });
 
 test('a new size is told late, in order, and not to an observer that let go', async () => {
   const g = globalThis as unknown as { window?: unknown };
-  const had = g.window;
+  const back = keepGlobals('window');
   const tell: Array<() => void> = [];
   const told: string[] = [];
   class Observer {
@@ -66,6 +67,8 @@ test('a new size is told late, in order, and not to an observer that let go', as
     expect(told, 'not at once').toEqual([]);
     await expect.poll(() => told).toEqual(['first', 'last']);
   } finally {
-    g.window = had;
+    back();
   }
 });
+
+leavesNoGlobals();

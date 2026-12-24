@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { joinCodeHeldUntil } from '../src/tenants/residents-logic';
 import { makeJoinCode } from '../src/tenants/residents-api';
 import { en } from '../src/i18n/lang/en/i18n/msg/tenants-residents';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // GATE-JOIN-CODE-EDGES: the system administrator is told when the number of a join code is on hold - the join-code dialog's sentence
 // (until when, the code gets past the pause, the resident starts over) and the answer's `held_until` (UTC; the same time as the card's
@@ -50,3 +51,5 @@ test('the join-code call is the existing route, once, and passes the hold throug
     }
   }
 });
+
+leavesNoGlobals();

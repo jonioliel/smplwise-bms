@@ -6,6 +6,7 @@ import { h, icon } from '../src/public-ticket/dom';
 import { bannerEl, centerScreen, codeCard, langPicker, messageContent, themeToggle, type FrameText } from '../src/public-ticket/page-frame';
 import { LANG_SELF, LANGS, type Lang } from '../src/public-ticket/strings';
 import type { ThemeChoice, ThemeMode } from '../src/public-ticket/theme';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-PUBLIC-FRAME-2440 (review 08:F16; docs/changes/CR-PUBLIC-FRAME-2440.md): the frame the ticket page and the RFQ page share
 // (public-ticket/page-frame.ts). Node only: a small stand-in document records what dom.ts `h` builds, and each builder is held to
@@ -235,3 +236,5 @@ test('the frame module keeps the public bundle\'s rules: text nodes only, no lin
   // the RFQ chunk reaches the frame through the entry chunk's module: the ticket page still never imports the RFQ folder
   expect(read('main.ts')).not.toMatch(/from '\.\/rfq\//);
 });
+
+leavesNoGlobals();

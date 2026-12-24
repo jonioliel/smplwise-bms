@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { SectionCtx } from '../src/resident/registry';
 import { fakeDocument, type FakeEl } from './helpers/fake-document';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760: the committee's schedule values on the residents' page act in the building the member
 // picked, like every other committee screen:
@@ -387,3 +388,5 @@ test.describe('the value on the screen stays the same value when the list change
     expect(await why('not_approved')).toContain('לא אושרה בתוך 24 שעות');
   });
 });
+
+leavesNoGlobals();

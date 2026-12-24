@@ -9,6 +9,7 @@ import {
 import { CATEGORY_LABEL, CATEGORY_ORDER, MAINTENANCE_SOURCES } from '../src/api/notifications';
 import { TAB_PERMISSIONS, TICKETS_MAINTENANCE_HREF, TICKETS_MAINTENANCE_PAGE_HREF, TICKETS_MAINTENANCE_PAGES, TICKETS_TABS, applyMaintenanceOn, legacyRedirect, maintenanceModuleOn, ticketsPageOf, ticketsSectionOf, visibleTabs } from '../src/shell/nav';
 import { parseRoute } from '../src/router';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-MAINT215 slice 2: the pure part of the maintenance section (src/maintenance/model.ts), the run's answer shape, the notification
 // category and the navigation entry. No browser:
@@ -269,3 +270,5 @@ test('the module answer: one without `can` reads as off (never a TypeError), a f
   const on: ModuleState = { enabled: true, can: { view: true, perform: false, manage: false, open_request: true }, tickets_on: false, round_view: 'list' };
   expect(accessOf(on)).toEqual({ enabled: true, view: true, perform: false, manage: false, request: true, ticketsOn: false, roundView: 'list' });
 });
+
+leavesNoGlobals();
