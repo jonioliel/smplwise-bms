@@ -57,9 +57,11 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   };
   if (!list.length) return { reason: 'no_meters', main_ids: [], unit_ids: [], now: null, today: NONE, yesterday: NONE, month: NONE };
   const today = period((m) => m.today_kwh);
-  const last = tops.filter((m) => m.status !== 'reporting').map((m) => m.last_report_at);
+  // main meters nobody placed are not named: nobody knows what each of them feeds
+  const known = several ? [] : tops;
+  const last = known.filter((m) => m.status !== 'reporting').map((m) => m.last_report_at);
   return {
-    reason: several ? 'several_mains' : null, main_ids: tops.map((m) => m.id), unit_ids: units.map((m) => m.id), now: null,
+    reason: several ? 'several_mains' : null, main_ids: known.map((m) => m.id), unit_ids: units.map((m) => m.id), now: null,
     today, yesterday: period((m) => yesterday(m.id), today.of ?? undefined), month: period((m) => m.month_kwh),
     main_silent_since: last.every((t) => t) ? (last.sort()[0] ?? null) : null,
   };

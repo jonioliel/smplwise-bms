@@ -102,6 +102,22 @@ test('several main meters nobody placed, when a dash was chosen for them: the re
   expect(saidOf(none, none.today)).toMatchObject({ value: 98, virtual: null });
 });
 
+test('main meters nobody placed, as the server answers of them: it names none, and the dash that was chosen is shown all the same', () => {
+  // tests/test_meter_sum_settings_2800.py holds the server to this answer: a main meter is named only when it is known what it feeds
+  const some = (total: number, to: 'main' | 'units' = 'units') => ({ total, of: to, main: null, units: total, gap: null, missing: 0, units_missing: 0, behind: 0, late: false });
+  const page: EnergyTotals = { reason: 'several_mains', main_ids: [], unit_ids: ['a'], now: some(216.7), today: some(70), yesterday: some(60), month: some(700), main_silent_since: null, unplaced_dash: true };
+  for (const t of [page.today, page.month]) expect(saidOf(page, t)).toMatchObject({ value: null, below: 'כמה מונים ראשיים שלא סודרו', virtual: { name: 'מונה וירטואלי', short: 'לא סודר' } });
+  expect(plain(virtualLoad(page, '216.7')?.text ?? '').replace(/[\u2066\u2069]/g, '')).toBe('מונה וירטואלי · סכום היחידות 216.7 kW');
+  const units = { ...page, unplaced_dash: false };
+  expect(saidOf(units, units.today)).toMatchObject({ value: 70, below: 'סכום היחידות', virtual: null });
+  expect(virtualLoad(units, '216.7')).toBeNull();
+  // the main meters of one building are not placed, and the one of another building measures: the number is measured, and stays
+  const two = { ...page, main_ids: ['other'], now: some(300, 'main'), today: some(300, 'main') };
+  expect([saidOf(two, two.today).value, saidOf(two, two.today).virtual, virtualLoad(two, '300')]).toEqual([300, null, null]);
+  // the demo answers of them as the server does
+  expect(of([m('one', 300, true), m('two', 180, true), m('a', 60)])).toMatchObject({ reason: 'several_mains', main_ids: [], main_silent_since: null });
+});
+
 test('the load now is a virtual meter only when a main meter should have given it', () => {
   const load = (t: EnergyTotals) => plain(virtualLoad(t, '216.7')?.text ?? '').replace(/[\u2066\u2069]/g, '');
   expect(load(of([m('top', null, true), m('a', 60)]))).toBe('מונה וירטואלי · סכום היחידות 216.7 kW');

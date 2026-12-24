@@ -211,7 +211,7 @@ const he = {
   // METER-SUM-SETTINGS-2800: how a sum is shown, in the settings
   sumsTitle: 'סכומים במסכים',
   sums_unplaced_mains: 'כמה מונים ראשיים שלא סודרו',
-  sums_unplaced_mainsHint: 'מה מוצג עד שיסודר מי מזין את מי',
+  sums_unplaced_mainsHint: 'מה מוצג עד שיסודר מי מזין את מי, גם בדוח החודשי',
   sums_units: 'סכום היחידות',
   sums_dash: 'קו, ומתחתיו מונה וירטואלי',
   sums_place_sums: 'המספרים שמעל רשימת המונים',

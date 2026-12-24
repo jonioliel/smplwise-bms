@@ -198,7 +198,7 @@ export const en = {
   arrange: 'Arrange the meters',
   sumsTitle: 'Sums on the screens',
   sums_unplaced_mains: 'Several main meters not arranged',
-  sums_unplaced_mainsHint: 'What is shown until it is set which meter feeds which',
+  sums_unplaced_mainsHint: 'What is shown until it is set which meter feeds which, in the monthly report too',
   sums_units: 'The sum of the units',
   sums_dash: 'A dash, and a virtual meter under it',
   sums_place_sums: 'The numbers above the list of meters',

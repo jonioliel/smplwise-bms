@@ -762,7 +762,7 @@ export class McOverview extends LitElement {
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
       ${phone && below && !(s.several && s.said?.today.of === 'units' && !virtual) ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}${virtual ? html`<br /><span data-virtual>${virtual}</span>` : nothing}${summed ? (virtual ? html`<span data-virtual-load>, ${mt('nowIs', { v: summed.kw })}</span>` : html`<br /><span data-virtual-load>${mt('loadNow')}: ${summed.text}</span>`) : nothing}</span></p>` : nothing}
-      ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt(s.said?.unplaced_dash ? 'severalMainsDash' : 'severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
+      ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt(s.said?.unplaced_dash && s.today === null ? 'severalMainsDash' : 'severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
     </section>`;
   }
   /** When the server last answered: the page says it instead of promising a pace. */

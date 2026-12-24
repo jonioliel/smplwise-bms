@@ -42,6 +42,19 @@ def test_the_answer_says_that_the_units_of_unplaced_mains_are_a_virtual_meter(wo
     assert world.control()["summary"]["totals"]["unplaced_dash"] is True
 
 
+def test_main_meters_nobody_placed_are_named_to_no_screen(world):  # noqa: F811
+    ids = house(world)
+    world.put(5, "ראשי ב", main=True, total_power="9000", place={"floor_id": ids["f2"]})
+    run(world, 3, {**USE, 5: 9.0})
+    choose(world, unplaced_mains="dash")
+    said = world.get(TOTALS)
+    assert (said["reason"], said["main_ids"], said["main_silent_since"], said["unplaced_dash"]) == ("several_mains", [], None, True)
+    assert len(said["unit_ids"]) == 3, "the screens show the dash by the reason and not by a main meter: frontend/tests/unit-energy-totals-2790.spec.ts"
+    for t in (said["now"], said["today"], said["month"]):
+        assert (t["of"], t["main"], t["gap"], t["total"]) == ("units", None, None, t["units"]) and t["total"] > 0
+    assert world.control()["summary"]["totals"]["main_ids"] == []
+
+
 def test_the_meters_page_can_stay_of_the_whole_building(world):  # noqa: F811
     ids = house(world)
     run(world, 3, USE)
