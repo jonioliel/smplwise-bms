@@ -201,11 +201,11 @@ def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, cust
         base, seq = root["number_base"], int(root["number_seq"])
     else:
         base = f"{last.year:04d}-{last.month:02d}-{customer_number}"
-        seq = 1 + max(int(conn.execute(f"SELECT MAX(number_seq) FROM {t} WHERE number_base = ?", (base,)).fetchone()[0] or 0)
-                      for t in kind.number_tables)
+        seq = 1 + max(int(conn.execute(f"SELECT MAX(number_seq) FROM {table} WHERE number_base = ?", (base,)).fetchone()[0] or 0)
+                      for table in kind.number_tables)
     number = base + (f"/{seq}" if seq > 1 else "") + (f"-{rev}" if rev > 1 else "")
-    for t in kind.number_tables:
-        if conn.execute(f"SELECT 1 FROM {t} WHERE number = ?", (number,)).fetchone():
+    for table in kind.number_tables:
+        if conn.execute(f"SELECT 1 FROM {table} WHERE number = ?", (number,)).fetchone():
             raise conflict("number_taken", "מספר החשבון כבר נוצל. יש לנסות שוב.", number=number)
     return number, base, seq
 
