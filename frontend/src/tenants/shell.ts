@@ -75,18 +75,23 @@ export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>,
 
 let ON = false;
 let KIND: TenantsKind = 'residential';
+/** COUNT-BY-TYPE-2810: one word for everybody in a count of people (the setting `count.words`) */
+let ONE_WORD = false;
 const listeners = new Set<() => void>();
 
 /** The session's switch and site kind (the static demo: off). Returns true when something changed (the shell redraws). */
-export function applyTenants(on: boolean, kind?: unknown): boolean {
+export function applyTenants(on: boolean, kind?: unknown, count?: unknown): boolean {
   const k = tenantsKindOf(kind);
-  const changed = on !== ON || k !== KIND;
+  const one = count === 'one_word';
+  const changed = on !== ON || k !== KIND || one !== ONE_WORD;
   ON = on;
   KIND = k;
+  ONE_WORD = one;
   if (changed) for (const l of [...listeners]) l();
   return changed;
 }
 export const tenantsModuleOn = (): boolean => ON;
+export const tenantsCountOneWord = (): boolean => ONE_WORD;
 export const tenantsKind = (): TenantsKind => KIND;
 export function onTenants(fn: () => void): () => void {
   listeners.add(fn);

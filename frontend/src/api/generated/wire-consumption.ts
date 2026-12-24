@@ -374,6 +374,7 @@ export interface EnergyAutoRuns {
 
 export interface EnergyAutoSettings {
   delay_hours: number;
+  hold_climb: boolean;
 }
 
 export interface EnergyAutoState {
@@ -415,7 +416,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -502,7 +503,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }

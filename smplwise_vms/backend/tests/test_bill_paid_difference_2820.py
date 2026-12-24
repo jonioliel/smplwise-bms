@@ -227,7 +227,7 @@ def test_the_log_says_what_the_setting_became(w):
 def test_the_log_keeps_the_words_of_the_business_out(w):
     was = len(logged(w))
     w.api("PUT", SETTINGS, {"business": {"name": "ניהול מבנים לדוגמה"}, "auto": {"delay_hours": 7}})
-    assert logged(w)[was:] == [{"sections": ["business", "auto"], "values": {"auto": {"delay_hours": 7}}}]
+    assert logged(w)[was:] == [{"sections": ["business", "auto"], "values": {"auto": {"delay_hours": 7, "hold_climb": True}}}]
 
 
 @pytest.mark.parametrize("body", [{"business": {}}, {"payment_terms": {}}, {}], ids=["business", "terms", "nothing"])

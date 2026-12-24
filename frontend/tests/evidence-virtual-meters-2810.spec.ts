@@ -66,6 +66,11 @@ const SHOTS: readonly Shot[] = [
     await page.locator('[data-virtual-option="vm-offices"]').click();
     await page.locator('[data-virtual-copied]').waitFor();
   } },
+  { name: 'account-twice', hash: '/infra/electricity/accounts/new', act: async (page) => {
+    for (const id of ['main', 'sh1']) await page.locator(`[data-picker-item="${id}"]`).click();
+    await page.locator('[data-next]').click();
+    await page.locator('[data-virtual-doubled]').waitFor();
+  } },
   { name: 'worst', hash: `${CONTROL}?meter=vm-shops`, q: '&virtual=some&data=worst' },
   { name: 'worst-list', hash: CONTROL, q: '&virtual=some&data=worst' },
   { name: 'en-shops', hash: `${CONTROL}?meter=vm-shops`, en: true },

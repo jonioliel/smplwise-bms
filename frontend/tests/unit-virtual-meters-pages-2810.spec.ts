@@ -90,6 +90,7 @@ test.describe('the meters page', () => {
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     expect(await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first())).toBe(all);
+    await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
     const heads = page.locator('sw-table tr.group');
     expect(await heads.allTextContents()).toEqual(['מונים וירטואליים, 5', 'מונים, 107']);
     const first = page.locator('sw-table tbody').first();
@@ -108,6 +109,7 @@ test.describe('the meters page', () => {
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
     const tiles = await flat(page.locator('[data-tiles]'));
     await go(page, 'meters?area=_virtual');
+    await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
     expect(await page.locator('sw-table tr.group').allTextContents()).toEqual(['מונים וירטואליים, 5']);
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     // the search finds one by its name and all of them by the word
@@ -380,6 +382,19 @@ test.describe('making one', () => {
     await expect(d.locator('[data-counted]')).toHaveAttribute('data-counted', '7/8');
   });
 
+  test('two chosen by hand in one that exists: the main meter over offices that are two levels under it; it is said, and it can be saved', async ({ page }) => {
+    await open(page, 'control?meter=vm-offices');
+    await page.locator('[data-vm-edit]').click();
+    const d = page.locator('vm-dialog');
+    await expect(d.locator('[data-vm-name]')).not.toHaveValue('');
+    await pick(page, 'add', 'לוח ראשי');
+    await checked(page);
+    await expect(d.locator('[data-vm-twice]').first()).toContainText('פעמיים');
+    await d.locator('[data-vm-save]').click();
+    await expect(d).toHaveCount(0);
+    await expect(page.locator('vm-page [data-vm-is-twice]')).toContainText('פעמיים');
+  });
+
   test('a building nobody drew yet: the double count is said as a guess', async ({ page }) => {
     await open(page, 'control?dlg=virtual', { q: '&data=notree' });
     const d = page.locator('vm-dialog');
@@ -429,8 +444,8 @@ test.describe('meter control', () => {
     expect(await flat(page.locator('[data-mc-band]'))).toBe(band);
     const o = page.locator('mc-overview');
     const table = o.locator('sw-table');
-    expect(await flat(table.locator('tr.group').first())).toMatch(/^מונים וירטואליים ?5 מונים/);
     await expect(table.locator('[data-virtual-mark]')).toHaveCount(5);
+    expect(await flat(table.locator('tr.group').first())).toMatch(/^מונים וירטואליים ?5 מונים/);
     await expect(table.locator('tr', { hasText: 'כל החנויות' }).locator('svg')).toBeVisible();
     await expect(table.locator('tr', { hasText: 'כל החנויות' }).locator('[data-counted]')).toHaveAttribute('data-counted', '7/8');
     await expect(o.locator('.foot')).toContainText('107');
@@ -557,6 +572,34 @@ test.describe('an account', () => {
     await e.locator('[data-virtual-option="vm-offices"]').click();
     await expect(warning).toHaveCount(0);
   });
+
+  for (const size of Object.keys(SIZES) as Size[]) {
+    for (const lang of ['he', 'en'] as const) {
+      test(`meters chosen by hand, one behind the other at any depth, warn and block nothing: ${size}, ${lang}`, async ({ page }) => {
+        await open(page, 'accounts/new', { size, lang });
+        // the shop is two levels under the main meter; the board between them is not in the formula
+        for (const id of ['main', 'sh1']) await page.locator(`[data-picker-item="${id}"]`).click();
+        await page.locator('[data-next]').click();
+        const warning = page.locator('[data-virtual-doubled]');
+        await expect(warning).toContainText(lang === 'he' ? 'תחויב פעמיים' : 'charged twice');
+        await expect(warning).toHaveCount(1);
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => (document.scrollingElement as HTMLElement).scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        expect(await warning.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+        if (lang === 'en') expect(await hebrew(page, '[data-virtual-doubled] .alert')).toEqual([]);
+        // the main meter less the shop is no double count
+        await page.locator('[data-preset-btn="mainsub"]').click();
+        await expect(warning).toHaveCount(0);
+        await page.locator('[data-preset-btn="sum"]').click();
+        await expect(warning).toHaveCount(1);
+        // after a change the step is closed until the formula was tried on the last month; the warning does not keep it closed
+        await expect(page.locator('sw-button[data-next]')).not.toHaveAttribute('disabled');
+        await expect(warning).toHaveCount(1);
+        await page.locator('[data-next]').click();
+        await expect(page.locator('elec-formula-editor')).toHaveCount(0);
+      });
+    }
+  }
 
   test('the last choice wins, also when the answer about the one before it comes later', async ({ page }) => {
     await open(page, 'accounts/new');

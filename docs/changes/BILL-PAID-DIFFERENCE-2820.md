@@ -1,6 +1,6 @@
 # BILL-PAID-DIFFERENCE-2820 - a corrected bill of a paid bill is a debt of the difference, not of its whole sum
 
-Release 2.82, on `pilot/BILL-CORRECTION-PAID-2810` (`039465f9c8`). Electricity and water. No migration, no new setting. It closes the three points that `BILL-CORRECTION-PAID-2810` left for
+Release 2.82, on the 2.81 trial tree (`79c2a7c468`, with `BILL-CORRECTION-PAID-2810` `039465f9c8`). Electricity and water. No migration, no new setting. It closes the three points that `BILL-CORRECTION-PAID-2810` left for
 2.82, and the two remarks of its review (section 5).
 
 ## 1. What was wrong
@@ -55,6 +55,7 @@ it. Both bill pages load that draft; before, they kept the old one, and a second
 
 `test_water_billing_s3.py`, `test_issue_numbers_in_the_shared_space_then_sent_paid_correct`: the water bill of 649.95 was marked as paid and corrected without a change. `sums.open` was 649.95 and is 0.00: 649.95 - 649.95.
 
+`test_elec_climb_hold_2810.py`, the log of two saves: it had `hold_climb` beside the sections when the choice changed. Now `values` has the whole section `auto` as it became, at each save.
 
 `test_bill_correction_paid_2810.py`, two tests, no sum changes. `test_a_draft_takes_the_setting_of_the_day_it_is_issued` and `test_a_bill_that_was_marked_while_its_correction_was_a_draft` pressed "issue" once
 on a draft whose form had moved. By section 3 the first press shows it and the second issues it. What is issued in the end is the same.
