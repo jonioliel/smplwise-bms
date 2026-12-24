@@ -222,9 +222,9 @@ def separate_customer(customer_id: str, body: Separation, request: Request, prin
                       conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """It was not the same customer after all."""
     reach = svc.Reach(conn, principal)
-    billing = corrections.separate(reach, reach.customer(customer_id), body.revision, body.name, body.kind)
+    billing, phone_on_card = corrections.separate(reach, reach.customer(customer_id), body.revision, body.name, body.kind)
     _log(reach, request, "separate", customer_id, billing=billing["id"])
-    return {"customer": svc.view(reach, customer_id), "billing": billing}
+    return {"customer": svc.view(reach, customer_id), "billing": billing, "phone_on_card": phone_on_card}
 
 
 @router.post("/customers/{customer_id}/contacts", **wire(W.CustomerCard))
