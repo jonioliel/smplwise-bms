@@ -21,9 +21,10 @@ const form = (page: Page) => page.locator('sw-home').locator('[data-home-guest-n
 /** A few doors are keys in the form; many doors are one key that opens a list. The name of the first is long on purpose. */
 const doors = (stations: number) => Array.from({ length: stations }, (_, i) => ({ station_id: `s${i + 1}`, relay: 1, name: i ? `כניסה ${i + 1}` : 'הכניסה הראשית של הבניין מכיוון החניון התחתון', station_name: 'לובי' }));
 
-async function open(page: Page, lang: Lang, size: { width: number; height: number }, stations = 20) {
+async function open(page: Page, lang: Lang, size: { width: number; height: number }, stations = 20, scheme: 'dark' | 'light' = 'dark') {
   await page.setViewportSize(size);
   await mockHome(page, { perms: ['access.visitor.invite', 'access.read', 'access.events.read', 'devices.read', 'video.live'], policy: { guests: true } });
+  await page.route('**/api/v1/home/prefs', (r) => r.fulfill(json({ favourites: {}, layout: { welcomed: true, theme: scheme === 'dark' ? 'midnight' : 'classic', scheme }, seed: {} })));
   if (lang === 'en') {
     await page.addInitScript((k) => localStorage.setItem(k, 'en'), UI_LANG_MIRROR);
     await page.route('**/api/v1/me/prefs', (r) => r.fulfill(json({ prefs: { 'ui.lang': 'en' } })));
@@ -71,7 +72,7 @@ test.describe('a phone', () => {
         if (scheme === 'light' && lang !== 'he') continue;
         test(`each title is beside its own hour: ${width}, ${lang}, ${scheme}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: scheme });
-          await open(page, lang, { width, height });
+          await open(page, lang, { width, height }, 20, scheme);
           if (OUT) { fs.mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: path.join(OUT, `guest-hours-${lang}-${width}-${scheme}.png`) }); }
           const m = await measure(page);
           expect([m.from.title, m.to.title]).toEqual(TITLES[lang]);
