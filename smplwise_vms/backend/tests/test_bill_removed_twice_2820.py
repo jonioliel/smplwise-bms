@@ -126,5 +126,5 @@ def test_what_a_bill_rounds_is_no_difference(over, stays):
     back = SimpleNamespace(then=at - hour, at=at + 9 * hour, over=over, has=lambda x: at - hour <= x < at + 9 * hour)
     provider = SimpleNamespace(returns=lambda _mid, _since: [back])
     off = Removal("m", 1003, Jump("x", ("x",), ((at, at + hour, 1003),)))
-    [now] = settled(eb.KIND, [off], provider, lambda *_a: [Decimal(1000)])
+    [now] = settled(eb.KIND, [off], provider, SimpleNamespace(took=lambda *_a: [Decimal(1000)]))
     assert now.amount == stays
