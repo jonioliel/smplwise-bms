@@ -227,8 +227,9 @@ export class CustomerCreateDialog extends LitElement {
       if (mine !== this.seq || !this.open) return true;
       const first = JSON.stringify(this.said());
       this.preview = p;
+      if (this.timer) return true; // something else was chosen or typed meanwhile: it is asked about on its own turn, in both steps
       if (again && JSON.stringify(this.said()) !== first) return await this.look(false); // the first answer says which meters and people there are; the second what they make
-      if (!this.timer) this.stale = false; // else something else was typed meanwhile
+      this.stale = false;
       return true;
     } catch (e) {
       if (mine !== this.seq) return true;
