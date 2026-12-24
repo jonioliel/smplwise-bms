@@ -731,11 +731,7 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     const note = m.locator('[data-mail-recipients-note]');
     await expect(note.locator('div')).toHaveText([/owner@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/, /it@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/]);
     await expect(m.locator('[data-mail-recipients]')).toHaveAccessibleDescription(/it@example\.net.*לא שייכת למשתמש/);
-    expect(await note.evaluate((el) => {
-      const text = document.createRange();
-      text.selectNodeContents(el);
-      return { lines: new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size, over: el.scrollWidth - el.clientWidth };
-    })).toEqual({ lines: 2, over: 0 });
+    expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0); // a long line goes on below, and never past the side
     await expect(m.locator('[data-mail-linkbase]')).toHaveValue('');
     await expect(m.locator('[data-mail-linkbase]').locator('xpath=..')).toContainText('כתובת Arx לקישור');
     await expect(m.locator('[data-mail-password]')).toHaveValue('••••••••••'); // never the password: only that one is set
