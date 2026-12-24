@@ -101,6 +101,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'shift.swap_asked': ('You are asked to take a shift', '{team}: {when}. Agree or decline on the shift screen.', 'Ended'),
     'shift.swap_agreed': ('The swap was agreed', '{team}: {when}.', 'Ended'),
     'shift.swap_declined': ('The swap was declined', '{team}: {when}. The shift stays yours.', 'Ended'),
+    'shift.alert_passed': ('An alert was passed to you', 'Team {team}. See the shift screen.', 'Ended'),
     'shift.whatsapp_asked': ('Connect WhatsApp', 'The team {team} asks to send you alerts on WhatsApp. You can agree in Settings > Notifications.', 'Ended'),
     'security.new_signin': ('New sign-in to your account', 'Sign-in from a new device. If this was not you, sign out that session.', 'Ended'),
     'notify.whatsapp_number': ('Your WhatsApp number changed', 'WhatsApp notifications are paused until you confirm the number in Settings › Notifications. If you did not request this change, contact the system administrator.', 'Ended'),

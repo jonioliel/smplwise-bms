@@ -21,7 +21,7 @@
   {"href": "#/investigate/exports", "also": [], "area": "security", "tags": ["recordings"], "needs": ["video.export"], "installation_only": false, "uses": ["video.playback"]},
   {"href": "#/investigate/health", "also": [], "area": "security", "tags": [], "needs": ["video.live"], "installation_only": false, "uses": ["map.read", "sources.configure"]},
   {"href": "#/security/alarm", "also": [], "area": "security", "tags": [], "needs": ["alarm.view", "alarm.arm", "alarm.disarm", "alarm.bypass", "system.configure"], "installation_only": false, "uses": ["entity.state.read"]},
-  {"href": "#/shift/now", "also": ["#/live/shift"], "area": "shift", "tags": [], "needs": [], "installation_only": false, "uses": ["access.read", "alarm.view", "devices.read", "events.read", "generator.view", "reports.shift", "shift.manage", "shift.view", "tickets.configure", "tickets.view"]},
+  {"href": "#/shift/now", "also": ["#/live/shift"], "area": "shift", "tags": [], "needs": [], "installation_only": false, "uses": ["access.read", "alarm.view", "devices.read", "events.read", "generator.view", "maintenance.manage", "maintenance.view", "reports.shift", "shift.manage", "shift.view", "tickets.configure", "tickets.view"]},
   {"href": "#/shift/board", "also": [], "area": "shift", "tags": [], "needs": [], "installation_only": false, "uses": ["shift.manage", "shift.view"]},
   {"href": "#/shift/team", "also": [], "area": "shift", "tags": [], "needs": [], "installation_only": false, "uses": ["shift.manage", "shift.view", "tickets.configure"]},
   {"href": "#/explore/sites", "also": [], "area": "explore", "tags": [], "needs": ["map.read"], "installation_only": false, "uses": ["devices.read", "entity.state.read", "site.content.configure"]},

@@ -645,7 +645,10 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
     except ValueError:
         on = False
     if not on:
-        return "category_off"
+        from .shifts.alerts import was_told
+
+        if job.mode != "escalate" or not was_told(conn, job.nid, job.user_id):  # SHIFT-ALERT-2820: the people of a shift get it on a confirmed WhatsApp
+            return "category_off"
     p = principal_of(conn, job.user_id)
     if p is None or not Reach(conn, p).can_see(n):
         return "no_reach"

@@ -20,10 +20,11 @@ from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import shift_handover as handover
 from ..services.shift_handover import clean_notes
+from ..services.shifts import alerts as al
 from ..services.shifts import changes as ch
 from ..services.shifts import events as ev
 from ..services.shifts import people as pp
-from ..services.shifts import rotation
+from ..services.shifts import planned, rotation
 from ..services.shifts import settings as ss
 from ..services.shifts import tell as tl
 from ..services.shifts.board import PART_KEYS, Board, Slot, day_of, part_name
@@ -35,7 +36,7 @@ from ._common import rid as _rid
 
 router = APIRouter()
 
-KINDS = ("break_in", "doors", "cameras", "smoke_gas", "leaks", "elevators", "generator", "temperature", "recorders", "devices")
+Kind = Literal["break_in", "doors", "cameras", "smoke_gas", "leaks", "elevators", "generator", "temperature", "recorders", "devices"]
 BAD = "ערך לא תקין."
 CONFLICTS = {
     "shift_slot_changed": "המשמרת השתנתה בינתיים. יש לרענן ולנסות שוב.",
@@ -193,6 +194,7 @@ def access(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
     area = member or VIEW in held or MANAGE in held
     waiting = [r for r in _swap_rows(ctx, [t["id"] for t in teams], None) if r["to_user_id"] == ctx.me and ch.swap_state(r, ctx.board) == "waiting"]
     return {**out, "enabled": True, "show": area or old, "tabs": ["now", "board", "team"] if area else out["tabs"], "can_create_team": MANAGE in held, "teams": len(teams),
+            "open_alerts": len(al.Viewer(conn, ctx.board, ctx.rights).rows(True)),
             "on_shift": any(ctx.me in ctx.board.on_now(t["id"]) for t in teams), "waiting_swaps": len(waiting), "whatsapp_waiting": member and pp.waiting_consent(conn, ctx.me)}
 
 
@@ -201,19 +203,22 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     """SHIFT-ROSTER-2820: who is on now in every team the person reads, who comes next, the own shift, the open events."""
     ctx = Ctx(conn, principal)
     b, teams, mine, out = ctx.board, ctx.rights.readable(), None, []
+    own, running = None, []
     for t in teams:
         slot, nxt = b.around(t["id"])
+        running += [slot] if slot else []
         out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me)})
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
-            h = b.slot_head(slot)
+            h, own = b.slot_head(slot), slot
             mine = {"team_id": t["id"], "role": role, **{k: h[k] for k in ("part_name", "start", "end", "from", "to")}, "remaining_min": int((slot.b - b.now).total_seconds() // 60),
                     "next_people": [b.person(u, ctx.me)["name"] for u in nxt.people if u in b.active] if nxt else []}  # type: ignore[index]
     seen = ev.Viewer(conn, b, ctx.rights)
     ids = [t["id"] for t in teams]
     count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
     return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine,
-            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]}}
+            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]},
+            "planned": planned.view(conn, principal, b, planned.window(b, own, running))}
 
 
 def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str] | None) -> list[dict[str, Any]]:
@@ -337,7 +342,7 @@ class PlaceIn(_In):
     id: Annotated[str, StringConstraints(max_length=64)]
 
 
-Kinds = Annotated[list[Literal["break_in", "doors", "cameras", "smoke_gas", "leaks", "elevators", "generator", "temperature", "recorders", "devices"]], Field(max_length=len(KINDS))]
+Kinds = Annotated[list[Kind], Field(max_length=10)]
 Minutes = Annotated[StrictInt, Field(ge=1, le=60)]
 
 
@@ -889,7 +894,7 @@ class RestRules(_In):
 class AlertRules(_In):
     take_minutes: Minutes | None = None
     severities: Literal["critical", "alert"] | None = None
-    others: Literal["inbox", "push"] | None = None
+    ring_everyone: list[Annotated[str, StringConstraints(max_length=128)]] | None = Field(None, max_length=ss.RING_MAX)
 
 
 class SettingsIn(_In):
@@ -907,7 +912,7 @@ def _settings(conn: sqlite3.Connection) -> dict[str, Any]:
     b = Board(conn, b.today, b.today + dt.timedelta(days=14))
     short = sum(1 for t in b.teams for s in b.slots(t, b.today, b.today + dt.timedelta(days=13)) if s.b > b.now for u in s.people
                 if (h := b.rest(u, s)[0]) is not None and h < v["rest"]["hours"]) if v["enabled"] else 0
-    return {**v, "ranges": ss.RANGES, "short_rest_next_14_days": short}
+    return {**v, "ranges": ss.RANGES, "short_rest_next_14_days": short, "alert_choices": al.choices(conn)}
 
 
 @router.get("/shift/settings", **wire(W.ShiftSettings))
@@ -921,6 +926,11 @@ def get_settings(principal: Principal = Depends(current_principal_ro), conn: sql
 def put_settings(request: Request, body: SettingsIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: a partial change of the settings (system.configure; audited with the names of what changed)."""
     require(conn, principal, CONFIGURE, INSTALLATION)
+    if body.alerts and body.alerts.ring_everyone is not None:
+        body.alerts.ring_everyone = sorted(set(body.alerts.ring_everyone))
+        known = {c["key"] for c in al.choices(conn)} | set(ss.load(conn)["alerts"]["ring_everyone"])  # one that was marked and is off or gone may stay
+        if set(body.alerts.ring_everyone) - known:
+            raise bad("alerts.ring_everyone")
     try:
         changed = ss.save(conn, body.model_dump(exclude_none=True, exclude={"revision"}), body.revision)
     except ss.Conflict:

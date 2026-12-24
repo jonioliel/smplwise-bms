@@ -247,6 +247,7 @@ SOURCES: tuple[Source, ...] = (
     _s("shift.swap_asked", "בקשה להחלפת משמרת", "automations", "info", "מבקשים ממך להחליף משמרת", "{team}: {when}. אפשר לאשר או לסרב במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("shift.swap_agreed", "החלפת משמרת אושרה", "automations", "info", "ההחלפה אושרה", "{team}: {when}.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("shift.swap_declined", "החלפת משמרת נדחתה", "automations", "info", "ההחלפה לא אושרה", "{team}: {when}. המשמרת נשארת שלך.", window_s=60, who="initiator", subject="session", resolves=False),
+    _s("shift.alert_passed", "התראה הועברה לטיפולך", "automations", "alert", "התראה הועברה לטיפולך", "צוות {team}. הפרטים במסך המשמרת.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("shift.whatsapp_asked", "בקשה לחבר וואטסאפ", "automations", "info", "בקשה לחבר וואטסאפ", "צוות {team} מבקש לשלוח לך התראות בוואטסאפ. אפשר לאשר בהגדרות › התראות.", window_s=60, who="initiator", subject="session", resolves=False),
     _s("security.new_signin", "כניסה חדשה / גישה מרחוק", "security", "alert", "כניסה חדשה לחשבון", "כניסה ממכשיר חדש. אם זה לא אתה - נתק את הכניסה.", window_s=3600, who="initiator", subject="session", resolves=False),
     # NOTIFWA re-review R2: the number behind the user's own WhatsApp opt-in changed - told in the app (and by push / the phone app),
