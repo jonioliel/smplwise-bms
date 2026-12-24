@@ -32,6 +32,11 @@ export function payAsk(err: unknown): { changes: PayMove[]; confirm: string } | 
   return Array.isArray(changes) && changes.length && typeof confirm === 'string' && confirm ? { changes, confirm } : null;
 }
 
+// i18n-keep-start: the bill document is issued in Hebrew (the names on it, as on the PDF)
+/** The names on the paper of an electricity bill, as the settings and the page of the resident name them (pay-change-words.ts, resident/bills.ts). */
+export const PAPER_NAMES: Record<HowField, string> = { payee: 'למי משלמים', bank: 'בנק', branch: 'סניף', account: 'חשבון בנק', link: 'קישור לתשלום', phone: 'טלפון לבירורים', text: '' };
+// i18n-keep-end
+
 /** BILL-PAPER-HOW-TO-PAY-2800: what a bill says about how to pay, from what was sealed into it on the day it was issued: where to transfer, then the
  *  payment site and whom to ask, then the free words. An empty field is not named; null: the bill was issued without any. */
 export function paperPay(sealed: Partial<HowForm> | null | undefined): { rows: [HowField, string][][]; text: string } | null {

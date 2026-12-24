@@ -12,7 +12,7 @@ import './elec-chart';
 import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText, usageRule } from './elec-format';
 import { factorLabel } from './elec-formula';
-import { type HowField, paperPay } from './how-to-pay';
+import { type HowField, PAPER_NAMES, paperPay } from './how-to-pay';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
@@ -22,9 +22,6 @@ const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bd
 /** The hour of a bill that begins, or ends, inside a day. */
 const hour = (at?: string) => (at ? html` בשעה ${n(at)}` : nothing); // i18n-keep: the bill is printed in Hebrew, as its PDF
 
-// i18n-keep-start: the bill document is issued in Hebrew (the names on it, as on the PDF)
-const PAY_HE: Record<HowField, string> = { payee: 'לזכות', bank: 'בנק', branch: 'סניף', account: 'חשבון', link: 'קישור לתשלום', phone: 'לבירורים', text: '' };
-// i18n-keep-end
 /** Read from left to right whatever stands around them. */
 const PAY_LTR: readonly HowField[] = ['branch', 'account', 'link', 'phone'];
 
@@ -315,7 +312,7 @@ export class ElecBillPaper extends LitElement {
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>
           ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
-            ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
+            ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAPER_NAMES[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
             ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}
           <table>
             <thead><tr><th>מונה</th><th class="r">קריאה בתחילת התקופה</th><th class="r">קריאה בסוף התקופה</th><th class="r">צריכה (קוט״ש)</th><th class="r">חלק</th><th class="r">לחיוב (קוט״ש)</th></tr></thead>
