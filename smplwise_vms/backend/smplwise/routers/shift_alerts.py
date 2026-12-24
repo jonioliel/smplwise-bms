@@ -72,12 +72,18 @@ def alert(notification_id: str, principal: Principal = Depends(current_principal
 
 
 @router.post("/shift/alerts/{notification_id}/take", **wire(W.ShiftAlertTake))
-def take(notification_id: str, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def take(notification_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ALERT-2820: take it. Exactly one person gets `taken`; everybody else is told who has it."""
     ctx = Ctx(conn, principal)
     seen, a, n = _seen(ctx, notification_id)
-    if not seen.may_take(a, n):
+    may, state = seen.may_take(a, n), al.state_of(a, n)
+    if not may and state == "waiting":
         ctx.rights.refuse(ctx.board.teams.get(a["teams"][0]))
+    if may and state == "taken" and a["taken_by"] != ctx.me:  # it was left by a shift that ended
+        got = al.take_over(conn, a, ctx.me, notify.now_utc())
+        if got:
+            ctx.done(request, "shift.alert.take_over", "notification", notification_id, from_user_id=a["taken_by"])
+        return {"outcome": "taken" if got else "taken_by_other", "alert": _again(ctx, notification_id)}
     return {"outcome": al.take(conn, a, ctx.me), "alert": _again(ctx, notification_id)}
 
 
@@ -87,7 +93,7 @@ class PassIn(_In):
 
 @router.post("/shift/alerts/{notification_id}/pass", **wire(W.ShiftAlert))
 def pass_on(notification_id: str, request: Request, body: PassIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """SHIFT-ALERT-2820: give it to somebody on the shift or to the backup, who is told (the holder, or a team manager)."""
+    """SHIFT-ALERT-2820: give it to somebody on the shift or to the backup, who is woken like the shift and has to open it within the team's time, or the steps begin again (the holder, or a team manager)."""
     from ..services.shifts import tell
 
     ctx = Ctx(conn, principal)
@@ -96,7 +102,7 @@ def pass_on(notification_id: str, request: Request, body: PassIn, principal: Pri
         raise changed()
     if body.to_user_id not in seen.pass_to(a, n):
         raise bad("to_user_id")
-    if not al.pass_on(conn, a, body.to_user_id, notify.now_utc()):
+    if not al.pass_on(conn, a, n, body.to_user_id, ctx.me, ctx.board, notify.now_utc()):
         raise changed()
     team = next((ctx.board.teams[t] for t in a["teams"] if t in ctx.board.teams), None)
     if team and body.to_user_id != ctx.me:

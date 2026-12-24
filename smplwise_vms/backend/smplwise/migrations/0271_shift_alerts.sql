@@ -4,10 +4,11 @@ CREATE TABLE IF NOT EXISTS shift_alerts (
   notification_id TEXT PRIMARY KEY REFERENCES notifications(id) ON DELETE CASCADE,
   kind            TEXT NOT NULL,
   teams_json      TEXT NOT NULL,               -- the ids of the teams that receive it together
-  began_at        TEXT NOT NULL,               -- both times count from here
+  began_at        TEXT NOT NULL,               -- both times count from here; moves when the steps begin again
+  after_row       INTEGER NOT NULL DEFAULT 0,  -- the last row of notification_deliveries before that
   take_minutes    INTEGER NOT NULL,
   sends           INTEGER NOT NULL DEFAULT 0,  -- how many times somebody was told
-  next_step       TEXT CHECK (next_step IN ('backup', 'managers')),
+  next_step       TEXT CHECK (next_step IN ('backup', 'managers', 'holder')),  -- 'holder': it was passed on, and the new holder has not opened it yet
   next_at         TEXT,
   backup_told_at  TEXT,
   as_today        INTEGER NOT NULL DEFAULT 0,  -- 1 = neither the shift nor the backup could be reached: everybody is told as without a team

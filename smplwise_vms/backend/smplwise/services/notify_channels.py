@@ -425,7 +425,7 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
         n = notify._row_note(row)
         if mode in ("new", "renotify", "escalate") and n["state"] == "resolved":
             return  # the condition already ended: the inbox row says so
-        if mode == "escalate" and n["state"] != "open":
+        if mode == "escalate" and n["state"] != "open" and not item.get("held"):  # `held`: SHIFT-ALERT-2820, the next holder or the next shift
             return  # acknowledged: escalation stops at once
         try:
             if (now - parse_utc(item.get("queued_at") or iso_utc(now))).total_seconds() > SENT_STALE_S:

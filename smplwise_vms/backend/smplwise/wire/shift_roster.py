@@ -32,10 +32,12 @@ class ShiftAccess(ExactModel):
 
 
 class ShiftPerson(ExactModel):
+    """`unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself."""
     user_id: str
     name: str
     me: bool
     active: bool
+    unlinked: bool
 
 
 class ShiftSlotPerson(ShiftPerson):
@@ -92,8 +94,10 @@ class ShiftWarning(ExactModel):
 
 
 class ShiftNowTeam(ExactModel):
+    """`also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too."""
     team: ShiftTeamHead
     slot: ShiftSlot | None
+    also: list[ShiftSlot]
     next: ShiftSlot | None
     backup: ShiftPerson | None
 
@@ -117,7 +121,8 @@ class ShiftPlace(ExactModel):
 
 
 class ShiftEvent(ExactModel):
-    """An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended."""
+    """An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended.
+    `updated_by`: the last person who changed what it says. A closed event changes only after it is opened again, or by a team manager: `can_edit` says so."""
     id: str
     title: str
     place: ShiftPlace | None
@@ -135,6 +140,8 @@ class ShiftEvent(ExactModel):
     created_at: str
     closed_by: ShiftPerson | None
     closed_at: str | None
+    updated_by: ShiftPerson | None
+    updated_at: str | None
     can_edit: bool
     can_close: bool
 
@@ -231,6 +238,7 @@ class ShiftSwap(ExactModel):
     start: str
     from_user: ShiftPerson
     to_user: ShiftPerson
+    asked_by: ShiftPerson
     state: Literal["waiting", "agreed", "declined", "cancelled", "expired"]
     note: str | None
     can_answer: bool
@@ -280,7 +288,8 @@ class ShiftPattern(ExactModel):
 
 
 class ShiftTeam(ExactModel):
-    """`administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later."""
+    """`administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
+    `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team."""
     id: str
     name: str
     place: ShiftTeamPlace
@@ -295,6 +304,7 @@ class ShiftTeam(ExactModel):
     pattern: ShiftPattern | None
     next_pattern: ShiftPattern | None
     members: list[ShiftPerson]
+    covers: bool
 
 
 class ShiftTeams(ExactModel):

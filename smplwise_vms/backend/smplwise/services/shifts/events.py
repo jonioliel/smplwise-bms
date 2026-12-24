@@ -117,6 +117,8 @@ def update(conn: sqlite3.Connection, board: Board, team: dict[str, Any], row: di
         sets["handler_user_id"] = body["handler_user_id"] if body["handler_user_id"] == row["handler_user_id"] else handler_of(board, team, body["handler_user_id"])
     if "ticket_id" in body:
         sets["ticket_id"] = body["ticket_id"]
+    if set(body) & {"title", "place", "at", "handler_user_id"}:
+        sets |= {"updated_at": iso_utc(board.now), "updated_by": actor}
     if body.get("state") and body["state"] != row["state"]:
         done = body["state"] == "done"
         sets |= {"state": body["state"], "closed_at": iso_utc(board.now) if done else None, "closed_by": actor if done else None}
@@ -170,7 +172,8 @@ class Viewer:
                 "from_earlier_shift": row["state"] == "open" and row["slot_to"] is not None and row["slot_to"] <= iso_utc(self.board.now),
                 "photo": bool(row["photo"]), "ticket_id": row["ticket_id"] if self.tickets else None, "revision": row["revision"], "created_by": person(row["created_by"], me),
                 "created_at": row["created_at"], "closed_by": person(row["closed_by"], me), "closed_at": row["closed_at"],
-                "can_edit": self.may(team, "record"), "can_close": self.may(team, "close")}
+                "updated_by": person(row["updated_by"], me), "updated_at": row["updated_at"],
+                "can_edit": self.may(team, "record") and (row["state"] == "open" or self.rights.manages(team)), "can_close": self.may(team, "close")}
 
 
 # ---------------------------------------------------------------- photos: one re-encoded JPEG for an event

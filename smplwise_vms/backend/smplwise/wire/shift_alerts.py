@@ -29,7 +29,8 @@ class ShiftAlertStep(ExactModel):
 
 
 class ShiftAlert(ExactModel):
-    """`ended`: the condition ended by itself."""
+    """`ended`: the condition ended by itself. `open_by`: it was passed to `taken_by`, who has not opened it; after this time the steps begin again. `can_take` is also
+    true for that person (taking it says "I have it"), and for the running shift when the shift of the holder has ended."""
     notification_id: str
     title: str
     place_name: str | None
@@ -47,6 +48,7 @@ class ShiftAlert(ExactModel):
     done_by: ShiftPerson | None
     done_at: str | None
     can_take: bool
+    open_by: str | None
     can_pass: bool
     can_done: bool
     pass_to: list[ShiftPerson]

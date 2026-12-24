@@ -754,6 +754,10 @@ def _ack_state(conn: sqlite3.Connection, row: sqlite3.Row, user_id: str | None, 
     stamp = iso_utc(now_utc())
     if user_id:  # acknowledging also marks the row read for the one who did it
         conn.execute("UPDATE notification_recipients SET read_at = COALESCE(read_at, ?) WHERE notification_id = ? AND user_id = ?", (stamp, nid, user_id))
+    if not _shift().may_stop(conn, nid, user_id):  # SHIFT-ALERT-2820: it is a shift's, and this person was not woken: read, and the steps go on
+        if user_id:
+            _summary_frame(conn, user_id, nid)
+        return
     src = policies.BY_KEY.get(row["source"])
     in_care = _shift().claim(conn, nid, user_id, stamp)  # SHIFT-ALERT-2820: an alert of a shift stays in a person's care until it is done
     resolves_itself = in_care or bool(src and src.resolves)
