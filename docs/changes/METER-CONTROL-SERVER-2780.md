@@ -70,7 +70,9 @@ as a whole after the change. Answers: 200 with the tree; 409 `revision_conflict`
 
 `role`: `main` = the top of the building; `board` = feeds other meters; `unit` = stands in a unit; `shared` = the rest. `address` = the address of the
 meter on its gateway, when it says one. `yesterday_kwh` = yesterday until this hour. `gap` = the load of a meter against the meters it feeds, null when
-it feeds none or has no value now. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
+it feeds none or has no value now. From 2.83 (`METERS-DIAGRAM-ALL-2830`) a meter under it that has no value stands for the meters under that one, and is
+`missing` only when not all of them are known; `below` = the meters under a meter: `sum_kw` of those right under it by the same rule, and how many of them, on
+every level, are `measured`. Null when it feeds none. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
 
 `summary.source`: `main` = the total is read from the main meter (or from several main meters that nothing feeds); `meters` = there is no one main meter,
 so it is the sum of the meters that nothing feeds; it may hold the main meter of one building and the meters of another that has none. `power_kw` is null when
@@ -96,7 +98,8 @@ meter of a building is marked as main and the tree does not say how they stand t
  "meters": [
    {"meter_id": "m-main", "name": "Main meter", "role": "main", "parent_id": null, "placed": true, "feeds": 1, "model": "PM335", "address": 1,
     "customer": null, "accounts": [], "yesterday_kwh": 1874.0,
-    "gap": {"own_kw": 186.4, "sum_kw": 171.0, "gap_kw": 15.4, "gap_pct": 8.3, "missing": 1, "count": 7}, "alerts": ["gap"]},
+    "gap": {"own_kw": 186.4, "sum_kw": 171.0, "gap_kw": 15.4, "gap_pct": 8.3, "missing": 1, "count": 7}, "alerts": ["gap"],
+    "below": {"sum_kw": 171.0, "measured": 38, "count": 41}},
    {"meter_id": "m-shop3", "name": "Shop 3", "role": "unit", "parent_id": "m-shops", "placed": true, "feeds": 0, "model": "BFM136", "address": 14,
     "customer": {"id": "c-3", "name": "Example bakery"}, "accounts": [{"id": "a-3", "name": "Shop 3"}], "yesterday_kwh": 21.7, "gap": null,
     "alerts": ["voltage"]}],
@@ -179,7 +182,7 @@ asked.
 | `voltage` | a phase outside nominal ± percent; the phase that is furthest off |
 | `spread` | a phase current further than the percent from the mean of the three, when a phase carries at least the least current |
 | `pf` | the power factor, by its size, under the limit, when the load is at least the least apparent power |
-| `gap` | the load of a meter against the sum of the meters it feeds, in either direction, when the load is at least the least power |
+| `gap` | the load of a meter against the sum of the meters it feeds, in either direction, when the load is at least the least power. From 2.83 a silent meter under it stands for the meters under that one |
 | `never` | the counter is 0 and no power flows, on a meter that answers: a check of the wiring, not a fault of today |
 
 A reading that is late or old decides nothing: it neither begins an alert nor ends one. When a meter stops reporting, its other alerts end with `silent`,

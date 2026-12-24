@@ -13,7 +13,7 @@ import { mt } from '../i18n/meter-control';
 import './overview';
 import './meter-page';
 import './compare';
-import './diagram';
+import './whole';
 import './alerts';
 import type { Control } from './data';
 import type { GoDetail } from './parts';
@@ -32,7 +32,7 @@ const PATH = '/infra/electricity/control';
  * METER-CONTROL-2780: "meter control", the page of the electricity area beside "meters", "accounts", "bills" and "customers". It shows the
  * meters of the meters page with what they measure now: all of them, the electrical diagram, a comparison, and the alerts; and the page of one
  * meter, which every other page of the area opens too. Everything on the screen is in its address: view, meter, part, from, values, by, place,
- * only, q, dense, metric, range, board, kind, ids. A control screen: it takes the height it is given and never scrolls (only the readings and the
+ * only, q, dense, metric, range, board, tree, open, kind, ids. A control screen: it takes the height it is given and never scrolls (only the readings and the
  * management of one meter are a document).
  */
 @customElement('elec-control-page')
@@ -201,7 +201,7 @@ export class ElecControlPage extends LitElement {
     const { params, layout } = this;
     const { lines } = controlStore;
     const { manage } = this.access;
-    if (view === 'diagram') return html`<mc-diagram layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-diagram>`;
+    if (view === 'diagram') return html`<mc-whole layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-whole>`;
     if (view === 'compare') return html`<mc-compare layout=${layout} .data=${data} .params=${params}></mc-compare>`;
     if (view === 'alerts') return html`<mc-alerts layout=${layout} .data=${data} .params=${params} ?canManage=${manage}></mc-alerts>`;
     return html`<mc-overview layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-overview>`;

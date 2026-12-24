@@ -2,7 +2,7 @@
  * METER-CONTROL-2780: the rules of the alerts and of the difference of a board, for the invented building of the demo only. In the product
  * the server judges (services of METER-CONTROL-SERVER-2780) and the page draws its answer; these follow the same table of kinds and limits.
  */
-import { PHASES, num, read, spread, type AlertKind, type ControlMeter, type Gap, type Limits, type Slot } from './model';
+import { PHASES, num, read, spread, type AlertKind, type Below, type ControlMeter, type Gap, type Limits, type Slot } from './model';
 
 /** What a meter is judged by. */
 export type Judged = Pick<ControlMeter, 'id' | 'status' | 'parent' | 'values'>;
@@ -25,14 +25,34 @@ export const clockState = (ageS: number, a: { fresh_for_seconds: number; not_rep
 /** The counter never moved and nothing flows now: the wiring is worth a look. */
 export const neverCounted = (m: Judged): boolean => m.status !== 'paused' && read(m, 'power').state === 'ok' && num(m, 'energy_import') === 0 && num(m, 'power') === 0;
 
-/** The load of a meter against the meters it feeds; null when it does not answer or feeds no meter. */
+/** METERS-DIAGRAM-ALL-2830: what passes through a meter: its own load, or - when it does not answer - what passes through the meters under it. `whole`: nothing
+ * in it is missing. */
+function carried(m: Judged, all: readonly Judged[]): { kw: number | null; whole: boolean } {
+  const own = num(m, 'power');
+  if (own !== null) return { kw: own, whole: true };
+  const under = all.filter((x) => x.parent === m.id).map((x) => carried(x, all));
+  const known = under.flatMap((u) => (u.kw === null ? [] : [u.kw]));
+  return { kw: known.length ? known.reduce((a, v) => a + v, 0) : null, whole: known.length > 0 && under.every((u) => u.whole) };
+}
+/** The meters under a meter: their load now, and how many of them, on every level, have a value. */
+export function belowOf(m: Judged, all: readonly Judged[]): Below | null {
+  const kids = all.filter((x) => x.parent === m.id);
+  if (!kids.length) return null;
+  const every = (list: readonly Judged[]): Judged[] => list.flatMap((k) => [k, ...every(all.filter((x) => x.parent === k.id))]);
+  const under = every(kids);
+  const known = kids.flatMap((k) => carried(k, all).kw ?? []);
+  return { sum: known.length ? known.reduce((a, v) => a + v, 0) : null, measured: under.filter((k) => num(k, 'power') !== null).length, count: under.length };
+}
+
+/** The load of a meter against the meters it feeds; null when it does not answer or feeds no meter. A board among them that does not answer stands for the
+ * meters under it, and is missing only as far as they are. */
 export function gapOf(m: Judged, all: readonly Judged[]): Gap | null {
   const kids = all.filter((x) => x.parent === m.id);
   const own = num(m, 'power');
   if (!kids.length || own === null) return null;
-  const vals = kids.map((k) => num(k, 'power'));
-  const sum = vals.reduce<number>((a, v) => a + (v ?? 0), 0);
-  return { own, sum, gap: own - sum, pct: own > 0 ? ((own - sum) / own) * 100 : null, missing: vals.filter((v) => v === null).length, count: kids.length };
+  const vals = kids.map((k) => carried(k, all));
+  const sum = vals.reduce((a, v) => a + (v.kw ?? 0), 0);
+  return { own, sum, gap: own - sum, pct: own > 0 ? ((own - sum) / own) * 100 : null, missing: vals.filter((v) => !v.whole).length, count: kids.length };
 }
 
 /** Every alert of a meter, the heaviest first. */

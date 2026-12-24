@@ -18,7 +18,14 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
 2. **Open a meter:** press its row. The page of a meter has five parts: now, charts, consumption, readings and calibration, management. The same page opens from the
    side window of the meters page ("All values"), from the account and from the customer card, and Back returns to where you came from.
 3. **See what feeds what:** **Line diagram**. Each board shows the difference between what it measures and the sum of the meters under it. A difference is marked
-   "computed".
+   "computed". From version 2.83 there are two views:
+   - **Whole tree:** every meter on one screen, without scrolling. A meter that feeds others spans all it feeds, and its line is as thick as its load. Each board shows its load, the percent of the
+     board above it, how many meters are under it and how many of them to check. A board that does not report is marked, and its number is the sum of the meters under it ("computed"). When there are too many meters for
+     one screen the tree goes in pages, whole floors on each. When there are more levels than the screen has room for, a low board is one tile with the number of meters under it, and a press opens
+     it. Press a meter to open its page; the arrow keys go from meter to meter.
+   - **One board:** a single board with what is under it. The button "This board only" on every board opens it too. The device remembers your choice.
+   - **Not placed yet:** the meters nobody said what feeds them stand outside the tree. **Place them** (`energy.manage`) opens the setting.
+   - **On a phone:** the boards stand one under the other, and a press opens the meters of a board in its place.
 4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
 5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
 6. **Set the limit of a meter** (`energy.manage`, for a water meter `water.manage`, from version 2.80): the page of the meter > Management > **Power limit**, for a water meter **Flow limit**. It is
@@ -191,5 +198,5 @@ Version 2.77 has no mark of a main meter, so its totals count it once more, toge
 | "No history was collected yet" | The charts begin when version 2.78 is installed |
 | "There are several main meters" | Several meters are marked as main and nobody set which feeds which. Until they are arranged in **Which meter feeds which** the use is the sum of the units, and the load now is a dash |
 | A dash in the place of the use, "Main meter not reporting since..." | There is no number from the main meter. Under the dash stands a **virtual meter**: the sum of the units, not a measurement, until the main meter reports again |
-| A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read |
+| A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read. From version 2.83 a board that does not report makes no difference in the board above it, as long as the meters under it report |
 | "No connection to the infrastructure now" | The values are the last ones received, with their time |

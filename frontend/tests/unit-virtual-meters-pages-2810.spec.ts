@@ -498,6 +498,9 @@ test.describe('meter control', () => {
 
   test('the diagram and the alerts know nothing of them', async ({ page }) => {
     await open(page, 'control?view=diagram');
+    await expect(page.locator('mc-whole [data-stage] > *').first()).toBeVisible(); // METERS-DIAGRAM-ALL-2830: the whole tree is what opens
+    await expect(page.locator('mc-whole a[href*="vm-"]')).toHaveCount(0);
+    await open(page, 'control?view=diagram&tree=one');
     await expect(page.locator('mc-diagram')).toBeVisible();
     await expect(page.locator('mc-diagram a[href*="vm-"]')).toHaveCount(0);
     await go(page, 'control?view=alerts');

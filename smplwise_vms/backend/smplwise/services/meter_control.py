@@ -126,7 +126,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     states = p.statuses(scope.ids)
     items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=now)
     shown = {i["meter_id"]: ma.Shown(i, now) for i in items}
-    beyond = _below_elsewhere(conn, scope, tree, limits, now)
+    loads = ma.loads_of({**_below_elsewhere(conn, scope, tree, limits, now), **shown}, tree)
     names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
     accounts, customers = _accounts(conn, names)
     facts, connected = _facts(conn), ha_sync.connected()
@@ -141,7 +141,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
         meters.append({"meter_id": mid, "name": r["display_name"], "role": role_of(r, tree), "parent_id": tree.above(mid), "placed": mid in tree.parent, "feeds": len(below),
                        "model": facts[mid][0], "address": facts[mid][1], "customer": customers.get(mid), "accounts": accounts.get(mid, []),
                        "yesterday_kwh": _kwh(read.wh["yesterday"][mid]),
-                       "gap": ma.gap_of(shown[mid].power, [(shown.get(c) or beyond[c]).power for c in below]) if below else None,
+                       "gap": ma.gap_of(shown[mid].power, loads.right_under(mid)) if below else None, "below": loads.under(mid),
                        "alerts": [k for k in ma.SHOWN if k in kinds.get(mid, ())], **({"buildings": scope.buildings[mid]} if mid in scope.buildings else {})})
     more = any(s.has - {("energy_import", None), ("energy_export", None)} for s in shown.values())
     reason = "no_meters" if not scope.rows else "disconnected" if not connected else None if more else "no_measurements"
@@ -161,9 +161,14 @@ def em_ids(conn: sqlite3.Connection) -> list[str]:
 
 
 def _below_elsewhere(conn: sqlite3.Connection, scope: Scope, tree: meter_tree.Tree, limits: ma.Limits, now: float) -> dict[str, ma.Shown]:
-    """What the meters of another building show that are fed by a meter of this one: they belong to its sum."""
+    """What the meters of another building show that are fed by a meter of this one, itself or through another: they belong to its sum."""
     here = set(scope.ids)
-    away = {c for i in here for c in tree.children.get(i, []) if c not in here}
+    away: set[str] = set()
+    ask = list(here)
+    while ask:
+        new = [c for c in tree.children.get(ask.pop(), ()) if c not in here and c not in away]
+        away.update(new)
+        ask += new
     if not away:
         return {}
     rows = [r for r in em.list_rows(conn) if r["id"] in away]

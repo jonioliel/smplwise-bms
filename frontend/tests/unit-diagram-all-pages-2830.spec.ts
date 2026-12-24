@@ -1,0 +1,205 @@
+/**
+ * METERS-DIAGRAM-ALL-2830, in the page itself. `@unit-page-spec`: it runs against the development server (the invented buildings are in it only):
+ *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-diagram-all-pages-2830.spec.ts
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { cut } from './helpers/diagram-all';
+
+const PC = { width: 1440, height: 900 };
+const LOW = { width: 1366, height: 768 };
+const PHONE = { width: 390, height: 844 };
+test.setTimeout(120_000);
+
+async function open(page: Page, data: string, words = '', size = PC, en = false): Promise<void> {
+  await page.setViewportSize(size);
+  await page.goto('about:blank');
+  await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank keeps nothing */ } }, en ? 'en' : 'he');
+  await page.goto(`/?mockup=meters&data=${data}#/infra/electricity/control?view=diagram${words}`);
+  await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 60_000 });
+  await expect(page.locator(size === PHONE ? 'mc-whole-phone, mc-diagram' : 'mc-whole [data-stage] > *, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
+}
+const ids = (page: Page): Promise<string[]> => page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-board], [data-leaf]')].map((e) => e.dataset.board ?? e.dataset.leaf ?? ''));
+const form = (page: Page, words: string) => page.locator('mc-whole [data-form] button', { hasText: words });
+const at = (page: Page): Promise<string> => page.evaluate(() => {
+  let e: Element | null = document.activeElement;
+  while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+  return (e as HTMLElement)?.dataset.leaf ?? e?.closest<HTMLElement>('[data-board]')?.dataset.board ?? e?.closest<HTMLElement>('[data-row]')?.dataset.row ?? e?.textContent?.trim() ?? '';
+});
+
+for (const size of [PC, LOW]) {
+  for (const en of [false, true]) {
+    test(`the tower of 118 meters is one screen at ${size.width}x${size.height}, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
+      await open(page, 'tower', '', size, en);
+      const all = await ids(page);
+      expect([all.length, new Set(all).size]).toEqual([89, 89]);
+      await expect(page.locator('mc-whole [data-loose] h2 .n')).toHaveText('29');
+      await expect(page.locator('mc-whole [data-loose] [data-leaf]')).toHaveCount(29);
+      await expect(page.locator('mc-whole sw-pager')).toHaveCount(0);
+      expect(await cut(page)).toEqual([]);
+    });
+  }
+  test(`every size of building fits ${size.width}x${size.height}: pages, never a scroll`, async ({ page }) => {
+    for (const [data, meters] of [['tower300', 271], ['crowd', 129], ['deep', 58], ['deeper', 53], ['mains', 102], ['names', 89]] as const) {
+      await open(page, data, '', size);
+      const seen = new Set(await ids(page));
+      const pages = await page.locator('mc-whole .top sw-pager').count() ? await page.locator('mc-whole .top sw-pager').evaluate((p) => (p as unknown as { pages: number }).pages) : 1;
+      expect.soft(await cut(page), data).toEqual([]);
+      for (let p = 2; p <= pages; p += 1) {
+        await open(page, data, `&page=${p}`, size);
+        (await ids(page)).forEach((id) => seen.add(id));
+        expect.soft(await cut(page), `${data}, page ${p}`).toEqual([]);
+      }
+      if (data === 'deeper') expect.soft(await page.locator('mc-whole [data-folded]').count(), 'a tree too deep is folded').toBeGreaterThan(0);
+      else expect.soft(seen.size, `${data}: every meter of the tree is on one of the ${pages} pages`).toBe(meters);
+    }
+  });
+}
+
+test('whole tree and one board: the switch, the address, the device that remembers, and no question to the server', async ({ page }) => {
+  await open(page, 'tower');
+  await expect(form(page, 'כל העץ')).toHaveAttribute('aria-pressed', 'true');
+  const asked: string[] = [];
+  page.on('request', (r) => ['fetch', 'xhr'].includes(r.resourceType()) && asked.push(r.url()));
+  await form(page, 'לוח אחד').click();
+  await expect(page.locator('mc-whole mc-diagram')).toBeVisible();
+  await expect(page.locator('mc-whole [data-stage]')).toHaveCount(0);
+  await expect(page).toHaveURL(/tree=one/);
+  await form(page, 'כל העץ').click();
+  await expect(page.locator('mc-whole [data-stage]')).toBeVisible();
+  expect(asked).toEqual([]);
+  await form(page, 'לוח אחד').click();
+  await page.goto('/?mockup=meters&data=tower#/infra/electricity/control?view=diagram');
+  await expect(page.locator('mc-whole mc-diagram'), 'the device remembers').toBeVisible();
+  await open(page, 'tower', '&board=fl1');
+  await expect(page.locator('mc-whole mc-diagram'), 'an address of a board opens that board').toBeVisible();
+});
+
+test('one board out of the tree, and back to the same place', async ({ page }) => {
+  await open(page, 'tower');
+  await page.locator('mc-whole [data-board="fl1"] .solo').click();
+  await expect(page).toHaveURL(/board=fl1/);
+  await expect(page.locator('mc-whole mc-diagram')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('mc-whole [data-stage]')).toBeVisible();
+  await expect.poll(() => at(page)).toBe('fl1');
+});
+
+test('a board that does not report: its number is of the meters under it, and the one above it misses nothing', async ({ page }) => {
+  await open(page, 'tower');
+  const board = page.locator('mc-whole [data-board="fl2"] > .hd');
+  await expect(board).toHaveAttribute('data-s', 'silent');
+  await expect(board).toContainText('לא מדווח');
+  await expect(board).toContainText('kW');
+  await expect(board.locator('.nm')).toHaveAttribute('aria-label', /כל 18 המונים שתחתיו נמדדים/);
+  expect(await page.locator('mc-whole [data-board="rent"] > .hd .nm').getAttribute('aria-label')).not.toMatch(/בלי ערך|חסר/);
+});
+
+test('the tree and one board say the same numbers', async ({ page }) => {
+  await open(page, 'tower');
+  const load = (await page.locator('mc-whole [data-board="fl1"] > .hd b.num').first().textContent())?.replace('kW', '').trim() ?? '?';
+  const leaf = (await page.locator('mc-whole [data-leaf="office101"] b').first().textContent())?.replace('kW', '').trim() ?? '?';
+  await open(page, 'tower', '&board=fl1');
+  await expect(page.locator('mc-whole mc-diagram')).toContainText(load);
+  await expect(page.locator('mc-whole mc-diagram .kid', { has: page.locator('[href*="meter=office101"]') }).first()).toContainText(leaf);
+});
+
+test('the keys: Tab stops on the boards, the arrows go between the meters, Enter opens one', async ({ page }) => {
+  await open(page, 'tower');
+  expect(await page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('a, button')].filter((e) => e.tabIndex >= 0).length)).toBeLessThanOrEqual(12);
+  await page.locator('mc-whole [data-board="top"] > .hd .nm').focus();
+  await page.keyboard.press('ArrowDown');
+  expect(['rent', 'sys']).toContain(await at(page));
+  await page.locator('mc-whole [data-board="fl1"] > .hd .nm').focus();
+  await page.keyboard.press('ArrowDown');
+  const first = await at(page);
+  expect(first).toMatch(/^office1/);
+  await page.keyboard.press('ArrowLeft');
+  expect(await at(page)).not.toBe(first);
+  await page.keyboard.press('Home');
+  expect(await at(page)).toBe('top');
+  await page.locator('mc-whole [data-leaf="office101"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/meter=office101/);
+});
+
+test('who may only look sees the meters nobody placed, and no way to place them', async ({ page }) => {
+  await open(page, 'tower');
+  await expect(page.locator('mc-whole [data-place]')).toHaveAttribute('href', /meter-tree/);
+  await open(page, 'tower', '&perm=view');
+  await expect(page.locator('mc-whole [data-loose] h2 .n')).toHaveText('29');
+  await expect(page.locator('mc-whole [data-place]')).toHaveCount(0);
+});
+
+test('more meters nobody placed than the box has room for: the list opens over the tree, in pages, and Escape closes it', async ({ page }) => {
+  await open(page, 'crowd');
+  await page.locator('mc-whole [data-more]').click();
+  const over = page.locator('mc-whole [data-over]');
+  await expect(over).toBeVisible();
+  expect(await cut(page)).toEqual([]);
+  const seen = new Set<string>();
+  const pager = over.locator('sw-pager');
+  const pages = (await pager.count()) ? await pager.evaluate((p) => (p as unknown as { pages: number }).pages) : 1;
+  for (let p = 1; p <= pages; p += 1) {
+    if (p > 1) await pager.evaluate((el, n) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: n } })), p);
+    await expect.poll(async () => { (await over.locator('[data-leaf]').evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.leaf ?? ''))).forEach((id) => seen.add(id)); return seen.size; }).toBeGreaterThan(0);
+    await page.waitForTimeout(100);
+    (await over.locator('[data-leaf]').evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.leaf ?? ''))).forEach((id) => seen.add(id));
+  }
+  expect(seen.size).toBe(200);
+  await over.locator('[data-leaf]').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(over).toHaveCount(0);
+  await expect.poll(() => at(page)).toMatch(/^ועוד \d+$/);
+});
+
+test('nobody said what feeds what, and no meter at all', async ({ page }) => {
+  await open(page, 'unplaced');
+  await expect(page.locator('mc-whole [data-no-tree]')).toBeVisible();
+  expect(await cut(page)).toEqual([]);
+  await open(page, 'none');
+  expect(await cut(page)).toEqual([]);
+});
+
+test('a phone: the boards are on one screen, a floor opens in its place, and nothing scrolls', async ({ page }) => {
+  await open(page, 'tower', '', PHONE);
+  await expect(page.locator('mc-whole-phone [data-board]')).toHaveCount(6);
+  expect(await cut(page)).toEqual([]);
+  const floor = page.locator('mc-whole-phone [data-board="fl3"]');
+  await floor.click();
+  await expect(floor).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('mc-whole-phone [data-open-list] [data-leaf]')).toHaveCount(22);
+  await expect.poll(() => at(page)).toBe('fl3');
+  expect(await cut(page)).toEqual([]);
+  await floor.click();
+  await expect(page.locator('mc-whole-phone [data-open-list]')).toHaveCount(0);
+  await page.locator('mc-whole-phone [data-loose]').click();
+  await expect(page.locator('mc-whole-phone [data-open-list] [data-place]')).toBeVisible();
+  for (const data of ['tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'unplaced', 'none']) {
+    await open(page, data, '', PHONE);
+    expect.soft(await cut(page), data).toEqual([]);
+  }
+  for (const [data, id] of [['tower300', 'fl2'], ['deep', 'k2'], ['deeper', 'd9'], ['names', 'fl2'], ['crowd', '_loose']] as const) {
+    await open(page, data, `&open=${id}`, PHONE);
+    expect.soft(await cut(page), `${data}, ${id} open`).toEqual([]);
+  }
+});
+
+test('three hundred meters: the whole tree is on the screen quickly', async ({ page }) => {
+  await open(page, 'tower300', '&tree=one');
+  const ms = await page.evaluate(async () => {
+    const find = (sel: string, r: ParentNode = document): HTMLElement | null => {
+      for (const e of r.querySelectorAll('*')) {
+        if (e.matches(sel)) return e as HTMLElement;
+        const x = e.shadowRoot && find(sel, e.shadowRoot);
+        if (x) return x;
+      }
+      return null;
+    };
+    const t = performance.now();
+    location.hash = location.hash.replace('tree=one', 'tree=whole');
+    while (!find('.forest')) await new Promise((r) => requestAnimationFrame(r));
+    return performance.now() - t;
+  });
+  console.log(`DIAGRAM 300 meters drawn in ${Math.round(ms)} ms`);
+  expect(ms).toBeLessThan(5000);
+});
