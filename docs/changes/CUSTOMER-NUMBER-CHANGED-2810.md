@@ -27,15 +27,22 @@
 
 ## Tests
 
-State: **partial**, 24.12.2026.
+State: **partial**, 24.12.2026, on the PC.
 
 | what | result |
 |---|---|
-| unit `unit-bills-new-number-2800.spec.ts`, on `40a27f30a` | 5 passed (PC) |
-| `bills-new-number-2800.spec.ts`, the tests that begin with "changed", three sizes, Hebrew and English, on `40a27f30a` | 19 passed, 2 failed (PC): the card of the week in English was cut, 26 px on the tablet and 7 px on the phone |
-| the same tests after the fix | NOT_RUN |
-| the rest of that file, types, eslint, words, build, pictures | NOT_RUN |
+| unit `unit-bills-new-number-2800.spec.ts`, on `61ba960b1` | 5 passed |
+| `bills-new-number-2800.spec.ts`, the tests of "changed", of the watch week and "card is whole", three sizes, on `61ba960b1` | the day the watch ends was a pixel or two short of its line box: desktop in English, tablet in both languages, phone in Hebrew |
+| the same tests after the fix, on `9287669f9` | 54 passed (18 on each size) |
+| the other tests of that file, three sizes, on `61ba960b1` | 42 passed (14 on each size) |
+| the screen tests of "changed" on the build of before | failed as expected (the red run) |
+| types of the changed files, eslint, words, lazy tags, design ratchet, unused exports, backend lint, on `61ba960b1` | passed; after the fix (one line of style) only the build and the tests above ran |
+| pictures, today and after, three places, Hebrew and English, three sizes | taken and looked at |
+| the whole types run, the full unit run | NOT_RUN, on the test server after the gate of 2.80 |
 | the full gate | NOT_RUN |
+
+On a desktop the people's list of the customer's card holds two people on a page and not four when two of them carry the new words (their lines take a
+second row); the pager shows the rest.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
