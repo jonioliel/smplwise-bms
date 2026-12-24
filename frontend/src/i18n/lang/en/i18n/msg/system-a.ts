@@ -1612,7 +1612,7 @@ export const en = {
   'עותק של הנתונים נכתב לפני שהגרסה החדשה נוגעת במסד; נשמרים {v} האחרונים': 'A copy of the data is written before the new version touches the database; the last {v} are kept',
   'יומי': 'Daily',
   'עותק אחד ביום, נשמרים {v} האחרונים': 'One copy a day, the last {v} are kept',
-  'חוזרים לגרסה קודמת דרך Home Assistant ואז משחזרים את הגיבוי "לפני עדכון" (החלפה)': 'Go back to a previous version through Home Assistant, then restore the "before update" backup (Replace)',
+  'קודם משחזרים כאן את הגיבוי "לפני עדכון" (החלפה), ורק אחר כך מתקינים את הגרסה הקודמת': 'First restore the "before update" backup here (Replace), and only then install the previous version',
   'גיבוי Home Assistant': 'Home Assistant backup',
   'ה־Add-on מוגדר backup: hot, ולכן /data (כולל הגיבויים האלה) נכלל גם בגיבוי המלא של HA': 'The add-on is set to backup: hot, so /data (including these backups) is also in HA\'s full backup',
   'כוללת logs עם request/session/job id, מדדים, capability matrix, גרסאות. לא כוללת וידאו, תוכניות, סודות או כתובות מלאות ללא הסכמה.': 'Includes logs with request/session/job id, metrics, the capability matrix and versions. Does not include video, plans, secrets or full addresses without consent.',

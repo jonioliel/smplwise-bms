@@ -189,14 +189,18 @@ export const needsRollbackGuidance = (run: Pick<RunView, 'kind' | 'state' | 'err
 
 /** The rollback guidance (CR-021 section 3.3 / design section 6): text only, no restore button (owner decision). */
 const GUIDE_PLATFORM_BACKUP = tr('בדפי הגיבויים של תשתית המערכת, בחרו את הגיבוי "לפני העדכון" ושחזרו ממנו את התוסף SmplWise Arx. השחזור מחזיר יחד את הגרסה והנתונים.');
-const GUIDE_ARX_COPY = tr('התקינו מחדש את הגרסה הקודמת ושחזרו ב-Arx, בהגדרות ‹ גיבוי, את הקובץ "auto-pre-upgrade" שההערה שלו היא "before upgrade <הגרסה הקודמת> -> <הגרסה שממנה חוזרים>" - הגיבוי שנוצר כשעודכנתם לגרסה הזו. לא את האחרון: הפעלת הגרסה הקודמת יוצרת עותק "auto-pre-upgrade" חדש, ובו הנתונים של הגרסה החדשה.');
+// ROLLBACK-ORDER-2800: the data first, inside the version that runs now, and only then the previous version. The other way round the previous version
+// counts for a few minutes on data it does not understand (a corrected ratio of a meter), and what it counted wrongly stays after the restore.
+const GUIDE_COPY_FIRST = tr('לפני שמחליפים גרסה, שחזרו ב-Arx, בהגדרות ‹ גיבוי, את הקובץ "auto-pre-upgrade" שההערה שלו היא "before upgrade <הגרסה הקודמת> -> <הגרסה שממנה חוזרים>". בחרו "החלפה".');
+const GUIDE_THEN_INSTALL = tr('רק אחרי שהשחזור הסתיים, התקינו את הגרסה הקודמת.');
 const GUIDE_NOT_UP = tr('אם Arx אינו עולה: בדפי התוספים של תשתית המערכת הפעילו אותו.');
+const GUIDE_STILL_DOWN = tr('אם גם אז אינו עולה: התקינו את הגרסה הקודמת ושחזרו בה מיד את אותו הקובץ, לפי ההערה ולא את האחרון.');
 
 /** Restoring from the infrastructure's backup is offered only when that backup was CONFIRMED (`backup_state: 'confirmed'`); a backup that was only asked for is said so. */
 export function rollbackSteps(backupState: BackupState | null | undefined): { note: string | null; steps: string[] } {
-  if (backupState === 'confirmed') return { note: null, steps: [GUIDE_PLATFORM_BACKUP, tr('לחלופין: {GUIDE_ARX_COPY}', { GUIDE_ARX_COPY }), tr('{GUIDE_NOT_UP} או שחזרו את הגיבוי.', { GUIDE_NOT_UP })] };
+  if (backupState === 'confirmed') return { note: null, steps: [GUIDE_PLATFORM_BACKUP, tr('אם אי אפשר לשחזר את הגיבוי הזה: {GUIDE_COPY_FIRST} {GUIDE_THEN_INSTALL}', { GUIDE_COPY_FIRST, GUIDE_THEN_INSTALL }), tr('{GUIDE_NOT_UP} או שחזרו את הגיבוי.', { GUIDE_NOT_UP })] };
   return {
     note: backupState === 'requested' ? tr('ביקשתם גיבוי, אך תשתית המערכת לא אישרה שהוא נוצר. אל תסתמכו עליו.') : null,
-    steps: [GUIDE_ARX_COPY, GUIDE_NOT_UP],
+    steps: [GUIDE_COPY_FIRST, GUIDE_THEN_INSTALL, `${GUIDE_NOT_UP} ${GUIDE_STILL_DOWN}`],
   };
 }
