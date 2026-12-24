@@ -69,3 +69,14 @@ the notice; the drill; the log; the decisions of electricity and of water. `fron
 ```
 
 ## 5. What ran
+
+As of 2026-12-24 09:25, on the base `410e93cf92`. The row rests until 2.80 is published.
+
+| Run | Where | Result |
+|---|---|---|
+| `test_restore_keeps_removed_2810.py` | this code on the earlier base `2a40271d3e` | 25 passed |
+| Types of the screens (`tsc -p tsconfig.json`) | `f6c58e2ae0` | passed |
+| `test_restore_keeps_removed_2810.py` on the base without the change (must fail) | `2a40271d3e` | NOT_RUN, in the queue |
+| `test_restore_keeps_removed_2810`, `test_notify_mail_people_2800`, `test_notify_email`, `test_i18n_sysnotes_2630`, `test_customer_restore_merge_2790`, `test_backup`, `test_offbox_restore`, `test_backup_drill`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_router_sql_ratchet_2620`, `test_setting_callers_2440` | this branch | NOT_RUN, in the queue |
+| Types of the tests, lint, unused exports, build, `unit-restore-mail-2810`, `unit-notify-center`, `unit-wiskey-notif-2443`, `unit-i18n*`, `evidence-notifications` | this branch | NOT_RUN, in the queue |
+| `test_customer_restore_removed_2800`, `test_restore_erased_2790`, `test_bill_draft_cleanup_2800`, `gen_wire_types.py --check` | this branch | NOT_RUN, not submitted yet |
