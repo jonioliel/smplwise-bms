@@ -30,7 +30,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
-| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb` | `9ead078fe` |
+| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
 <!-- end of the rows in the train -->
@@ -234,6 +234,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 * **Tests that fall only when two rows are together.** `pilot/TRIAL-GATE-2800` has what they need in `9b06d4d39`, in tests only: `test_bill_hours_2800` when METER-REPLACE-START-2800 boards (a replacement is asked for the first reading of the new meter);
   `test_bill_jump_hour_2800` and `test_bill_note_and_question_2800` only when METER-LEVEL-MEMORY-2800 boards (a jump over fifty times the limit is not counted any more). `GUIDE_ALL_HE.html` is made again at the cut.
+
+* **METERS-CONNECT-MIXED-2800** boards when its reader approves it: a device with a meter of electricity and a meter of water is offered as two meters, and the list of the others stays. It is not in the registry yet.
 
 ## 5. Migrations
 
