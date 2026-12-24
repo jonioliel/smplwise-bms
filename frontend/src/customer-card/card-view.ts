@@ -160,7 +160,7 @@ export class CustomerCardView extends CustomerScreen {
 
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
-      ${c.contacts.filter((p) => p.bills && !p.left).map((p) => html`<new-number-bills card-id=${p.id} name=${p.name} @new-number=${() => this.requestUpdate()}></new-number-bills>`)}
+      ${c.contacts.filter((p) => p.bills && !p.left && !p.readOnly).map((p) => html`<new-number-bills card-id=${p.id} name=${p.name} @new-number=${() => this.requestUpdate()}></new-number-bills>`)}
       ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
         <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
         <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''), tr('אנשי קשר'))

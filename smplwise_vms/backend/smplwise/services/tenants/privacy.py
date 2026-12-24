@@ -743,14 +743,15 @@ def _number_outcome(db: Any, card_id: str, outcome: Any) -> None:
         log.warning("tenants privacy number notice outcome was not stored")
 
 
-def watch_view(card: Mapping[str, Any], me: str | None) -> dict[str, Any] | None:
+def watch_view(card: Mapping[str, Any], me: str | None, *, may_say: bool = True) -> dict[str, Any] | None:
     """The card's watch week for the management's card view (None when none runs): when the number was changed, until when, whether the
-    caller changed it, and when another manager confirmed it is the same person."""
+    caller changed it, and when another manager confirmed it is the same person. `may_say`: services/tenants/new_number.may_say_on_card; when
+    it is not the caller's to say, the answer has `closed` (RESIDENT-BILLS-PHONE-OK-REST-2810)."""
     if not gate_number_watch.open_now(card):
         return None
     by = card.get("phone_changed_by") or ""
     return {"changed_at": card["phone_changed_at"], "until": gate_number_watch.until(card["phone_changed_at"]) or "",
-            "changed_by_you": bool(me) and by == me, "same_person_at": card.get("same_person_at")}
+            "changed_by_you": bool(me) and by == me, "same_person_at": card.get("same_person_at"), **({} if may_say else {"closed": True})}
 
 
 def confirm_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revision: Any, actor: activity.Actor, *,

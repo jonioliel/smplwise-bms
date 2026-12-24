@@ -494,4 +494,5 @@ export const en = {
   'להסיר את האישור?': 'Withdraw the confirmation?',
   'חשבון אחד מלפני ההחלפה ייסגר למספר החדש, עד שיאושר שוב.': 'One bill from before the change closes to the new number, until it is confirmed again.',
   '{n} חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.': '{n} bills from before the change close to the new number, until it is confirmed again.',
+  'גם הפניות הקודמות של הכרטיס ייסגרו לו, עד {d}.': 'The card’s earlier inquiries close to it too, until {d}.',
 };

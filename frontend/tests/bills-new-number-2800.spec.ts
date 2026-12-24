@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
+import { cardWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
@@ -35,7 +37,7 @@ const whole = async (page: Page, r: Locator) => {
  *  watch week of its new number. */
 async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light', set?: (s: NumberServer) => void) {
   let s: NumberServer | undefined;
-  await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now) } : {}) } : {}));
+  await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now, s.closed) } : {}) } : {}));
   s = await serveNumber(page, number);
   set?.(s);
   await gotoApp(page, at(RESIDENT, scheme));
@@ -231,6 +233,110 @@ test('resident, in the watch week: who keeps no bills has the word of the week a
   await page.locator(OLD_WORD).click();
   await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
   expect(s.calls).toEqual(['same-person']);
+});
+
+// ---------------------------------------------------------------- RESIDENT-BILLS-PHONE-OK-REST-2810
+
+const pressed = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { (el as HTMLElement).click(); (el as HTMLElement).click(); });
+
+test('rest: two presses at once ask one question', async ({ page }) => {
+  await openResident(page);
+  await expect(page.locator('[data-number-confirm]')).toBeVisible();
+  await pressed(page, '[data-number-confirm]');
+  await expect(page.locator(dlg)).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(page.locator(dlg)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(dlg), 'and nothing waits behind it').toHaveCount(0);
+  await page.locator('[data-number-confirm]').click();
+  await expect(page.locator(dlg), 'after it was closed the button asks again').toHaveCount(1);
+});
+
+test('rest: the word was written and its answer was lost: the row says so, and no error stays under it', async ({ page }) => {
+  const s = await openResident(page);
+  s.lost = true;
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator('new-number-bills [role="alert"]')).toHaveCount(0);
+  await expect(page.locator('[data-number-withdraw]')).toBeFocused();
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  await page.locator('[data-number-withdraw]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator('new-number-bills [role="alert"]'), 'what was asked for is not there: it is said').toHaveText('הכרטיס השתנה בינתיים.');
+});
+
+test('rest: after a reading that failed, "try again" keeps the row and the place of the keyboard', async ({ page }) => {
+  const s = await openResident(page, {}, BILLS, 'he', 'light', (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
+  const again = page.locator(`${row} button`);
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  let go = () => {};
+  s.hold = new Promise<void>((ok) => { go = ok; });
+  delete s.refuse;
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await expect(again, 'while it reads').toBeFocused();
+  go();
+  await expect(page.locator('[data-number-confirm]')).toBeFocused();
+});
+
+test('rest: an answer of a write that comes after a newer reading does not cover it', async ({ page }) => {
+  const s = await watched(page);
+  let go = () => {};
+  s.slowWrite = new Promise<void>((ok) => { go = ok; });
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.some((c) => c.startsWith('confirm'))).toBe(true);
+  // another screen took it back before the answer came
+  s.now = { ...s.now, state: 'withdrawn', said_at: null, said_by: 'מנהלת אחרת', may_confirm: true, may_withdraw: false, revision: 9 };
+  await readAgain(page);
+  await expect(page.locator(row)).toContainText('2 חשבונות סגורים, האישור הוסר');
+  go();
+  await page.waitForTimeout(600);
+  await expect(page.locator(row), 'the write was of revision 8, the reading of 9').toContainText('2 חשבונות סגורים, האישור הוסר');
+});
+
+test('rest, in the watch week: a refusal on the row of the week reads the card again', async ({ page }) => {
+  const s = await watched(page, undefined, {}, []);
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  s.now = { ...s.now, revision: 9 };
+  await page.locator(OLD_WORD).click();
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveText('הכרטיס השתנה בינתיים.');
+  const sent = page.waitForRequest('**/same-person');
+  await page.locator(OLD_WORD).click();
+  expect((await sent).postDataJSON(), 'with the revision that was read again').toMatchObject({ revision: 9 });
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveCount(0);
+});
+
+test('rest, in the watch week: somebody else said it first, and the row of the week says it without an error', async ({ page }) => {
+  const s = await watched(page, undefined, {}, []);
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  s.now = { ...s.now, ...SAID, revision: 9 };
+  await page.locator(OLD_WORD).click();
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveCount(0);
+});
+
+test('rest, in the watch week: who may not open what was closed reads who confirms, and has no button', async ({ page }) => {
+  await openResident(page, { state: 'withdrawn', said_by: 'מנהלת אחרת' }, [], 'he', 'light', (s) => { s.closed = true; });
+  await expect(page.locator(WATCH)).toContainText('הנהלת החשבונות מאשרת');
+  await expect(page.locator(OLD_WORD)).toHaveCount(0);
+  await whole(page, page.locator(WATCH));
+  await picture(page, 'resident-watch-closed');
+});
+
+test('rest, on the customer\'s card: a person whose residents he only reads is not asked about', async ({ page }) => {
+  await bills(page);
+  const card = cardWire(CUSTOMERS.find((c) => c.id === 'c1')!);
+  await page.route(/\/api\/v1\/customers\/c1$/, (route) => route.fulfill({ json: { ...card, contacts: card.contacts.map((p) => ({ ...p, read_only: true })) } }));
+  const s = await serveNumber(page);
+  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(600);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect(s.calls).toEqual([]);
 });
 
 test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {
