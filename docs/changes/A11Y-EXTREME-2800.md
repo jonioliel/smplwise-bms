@@ -52,10 +52,17 @@ before its change, by a red test, a picture or the automatic accessibility check
 | 17 | The table of all the meters was wider than its card: on an upright tablet the words of an alert were cut at its edge, and in English at 1366 x 768 and 1024 x 768 the hour of the reading was out of sight | The table is measured, and what gives way goes one step at a time: the words of an alert (its mark stays, and says them as a hint and to a reader), then the line of the day and the hour. `overview.ts` |
 | 18 | Long names, areas and states were cut without their whole text: the alerts, the diagram of a phone, the tiles | The whole text is a hint; a state that does not fit in its tile ends with dots. `alerts.ts`, `diagram.ts`, `overview.ts` |
 | 19 | On a phone, two headings of the comparison touched each other | They are as small as the unit beside them. `compare.ts` |
-| 20 | On a phone (360 x 740) the frequency and the counters of a meter hung out of the bottom of their card | The rows come closer, and the card holds what is in it. `meter-now.ts` |
+| 20 | On a phone (360 x 740) the frequency and the counters of a meter hung out of the bottom of their card | The rows and the paddings come closer, also under the large menu of the capsule look, and the card holds what is in it. `meter-now.ts` |
 | 21 | On an upright tablet, with the tabs shown as a menu, the menu of a meter was pressed to its arrow without a word; the large menu of the capsule look lay on the two keys beside it and made the page wider than the screen | The menu keeps its words and the name of the meter gives way; where there is no room for both, the menu goes to a second line. `meter-page.ts` |
 | 22 | The kvar beside the triangle of the powers was cut for a meter of thousands of kW | The triangle leaves the number its room, and keeps its true angle. `meter-now.ts` |
 | 23 | "No readings" was written over the whole month of a meter that is read once a day | A reading that stands alone ends one gap and starts the next. `chart.ts` |
+
+### After the review of `9c9ef65f1`
+
+| # | What was found | The change |
+|---|---|---|
+| 24 | In the wizard, a meter that needs a correction and stands on another page of the list was not said out loud any more, and "next" was locked without a word | The line under the list is read out when none of the meters it speaks of is on the page, and it says on which page the first of them is. `connect-wizard.ts` |
+| 25 | The list of the empty days stayed open when the keyboard went on to the keys of the window, and Escape there closed the whole window | It closes when the focus leaves it. `turnover-dialog.ts` |
 
 ## The sum of the empty days
 
@@ -63,10 +70,7 @@ It was a commit apart until the owner saw it. It was approved on 2026-12-23 and 
 
 ## Tests
 
-**The head of this branch has not been run as a whole.** The work was stopped on 2026-12-23 at 12:57 before the queue of the test server reached it. What is
-written here ran on earlier steps of the same code; what has not run is under "What is left".
-
-All of 2026-12-23, on the test server.
+All of 2026-12-23, on the test server, in the hour of the workstation.
 
 | Hour | What ran, on which code | Result |
 |---|---|---|
@@ -83,17 +87,28 @@ All of 2026-12-23, on the test server.
 | 11:43 | `unit-meter-now-fit-2790` at 360 x 740, two languages, before change 20 | 2 failed |
 | 11:15 - 11:26 | A survey of the card and the turnover with extreme data: English, dark, keyboard only and the automatic accessibility check, at 1366, 1024, 768 and 360, with the changes 1 to 3 and 5 to 10 | No stop of the keyboard without a name or out of sight, no pale word in the card or in the turnover. It led to change 4 |
 | 10:47 (workstation) | Types of the application and of the tests, lint, on the working tree of that hour | passed |
+| evening | The meter pages for the first time as a whole, on `f911ba69c` | `unit-meter-now-fit-2790` 2 failed, 12 passed; `unit-meters-a11y-extreme-2800` 10 failed, 15 passed; the pages, tabs and settings 36 passed; the unit specs 69 passed. The faults were real and led to the changes 17, 21, 22 and 23 and to the last part of 20; the one of the dark look was of the test, which did not ask for dark |
+| 22:39 - 22:52 | The same on `a689cda33`: `unit-meter-now-fit-2790`; `unit-meters-a11y-extreme-2800` with the dark look; the pages, tabs and settings; the unit specs; the pictures | 14 passed; 25 passed; 36 passed; 69 passed; 17 taken |
+| 22:52 | Types of the application and of the tests, lint of the changed files, on the same code | clean |
+| 23:34 | The card, the turnover and the amounts on a desktop, on `9c9ef65f1` | 47 passed, 3 failed: `customer-amounts-2790` and `customer-figures-2800` at 360, `customer-approval-2790` at 1366. In all three the first content of the page did not come in five seconds, before the test itself began; the same files passed on `51f31c43d` |
+| 23:45 | The neighbours of the card and the wizard in three projects, on `9c9ef65f1` | 347 passed, 175 skipped |
+| 23:48 - 24.12 00:06 | The meter pages again, with the second group of the train (`9c9ef65f1`): the same five | 14, 25, 36 and 69 passed; 17 taken |
+| 24.12 00:17 | Types of the application and lint, on `9c9ef65f1`; the types of the tests | clean; the types of the tests were killed for want of memory (137) and did not finish |
+| 24.12 06:28 (workstation) | The test of change 25, `customer-turnover-room-2800` (the list of the empty days and the next control), before and after the change | 1 failed; 1 passed |
 
 ## What is left
 
-Nothing below has run on this head (NOT_RUN):
+NOT_RUN yet, and waiting in the queues:
 
-1. **The changes 4 and 16 to 20 have no green run.** The test of change 4 has not been run before the change either.
-2. `unit-meters-a11y-extreme-2800` as it is now: its rules for cut words and for words over each other were made more exact, so other places may still show.
-3. The neighbours again on this head, which also holds the train of 2.79: the specs of the card, of the customers and of the turnover in three projects,
-   the pages, the tabs and the settings of the meters, `meters-easy-connect-2780` (the wizard had a conflict in the merge, solved by hand: both sides are kept).
-4. Types and lint on this head.
-5. The full gate, the pixel comparison, a real phone and tablet, a real screen reader, Arabic and Russian.
+- The test of change 24 (`unit-meters-a11y-extreme-2800`, a meter on another page of the list). Its first version looked for the fault on the wrong page and failed for
+  that reason, so there is no valid red and no green run of it yet.
+- Types and lint with the changes 24 and 25.
+- The meter pages, the unit specs, the neighbours, types and lint on `da37211f3`, the head before these two changes.
+
+NOT_RUN: the full gate and the pixel comparison (they run on the train), a real phone and tablet, a real screen reader, Arabic and Russian. The test of change 4 was not
+run before the change, so it was never seen red.
+
+In the tiles of an upright tablet in English the names of the kinds of alerts end with dots; the whole name is a hint.
 
 The commands, on a copy of this branch with a development server:
 
@@ -116,7 +131,7 @@ Seen by the survey and not changed here, since it is outside the row: the keys o
 ## Evidence
 
 `docs/design/evidence/A11Y-EXTREME-2800/`: the turnover on a phone and on a tablet, the card on a phone and on a laptop, before and after the changes 1 to 3 and 5 to 10.
-Pictures of the meter pages after the changes 11 to 20 were not taken. All the data is invented. The files are stored with 256 colours, so they are not a
+The pictures 05 to 10 are the meter pages after the changes 11 to 23, with extreme data, on a phone, a tablet and a laptop; there are none of them from before. All the data is invented. The files are stored with 256 colours, so they are not a
 baseline for a pixel comparison.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)

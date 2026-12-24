@@ -31,8 +31,8 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
-| 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
-| 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
+| 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c` | `6f5304588`, `cda5dc9a4` |
+| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
@@ -51,6 +51,9 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
+| 38 | WATER-BILL-WORDS-2800 | `c0e59d808` | `35632c151` |
+| 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9` | `e89f0a136` |
+| 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
@@ -64,6 +67,11 @@ Row 36 is tests and a document only: every bill row of 2.80 on the same meters, 
 Row 37 was read by somebody else, who found one thing and approved its correction (`66582f78a`). In `api/electricity-control.ts` and `electricity/control-mock.ts` both sides are kept: the two settings of row 37, and the messages of the alerts
 that have times of row 33. The guide in one page is made again.
 
+Row 39 comes from the review of the money of the whole version. Its bills and its notice about the mail were read by two others. In `services/energy_billing.py` the notes of rows 33 and 39 stand beside each other
+(`subtracted_note`, `kept_notes`).
+
+Row 40 is words only. The sentence about the days without a bill has other words now, so the list of the reviewed counts does not name the old ones any more (`contracts/count_bare_reviewed.json`).
+
 Checks on the merged tree, on the test server:
 
 | Group | On | Result |
@@ -75,6 +83,9 @@ Checks on the merged tree, on the test server:
 | 5: rows 14 to 17 | `c0447610f`, `3a300aed3`, `43cc297cb`; the train at `d30c961aa` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Before the last correction, on a trial merge with three more rows: unit specs 7,601 passed and 2 fell (a key that was twice in the English table, and the count of the Hebrew that is kept on purpose); after it both files ran again, 21 passed. The specs of the tabs (37), the role, the files that every gate runs, the customers, the backup and the bills on the server: pass. The one bill that was not the same to the letter was corrected (the style of "how to pay" is on the page only when the bill has it) and its files ran again: pass. The screens on a desktop and a phone: 502 passed, none fell |
 | 6: rows 18 to 22, and the late corrections of rows 13 and 17 | a trial merge with two more rows (`7ff80201f`), the train at `26cd99dc7`, and row 22 with the last correction of row 21 on a copy of the server part (`387ee30b3`) | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Unit specs, on the trial merge: all four parts pass (7,613). The specs of the tabs (37), the files that every gate runs, the customers, the residents, the bills, the meters and the 63 server files that scan the code: pass. The screens of the turnover and the empty days: 170 passed. The tree of the meters and the connection of meters on the server: pass |
 | 7: row 23 | the train at `5abd46cbc` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. The new number of a resident, the card of the customer, its figures and its amounts on three sizes: 198 passed, none fell. The specs of the tabs (37): pass. The unit specs ran on a trial merge with the head of row 23 from before its last correction (`898383a79`): 7,617 passed, and one fell on a text of a row that was not in the train |
+| 8: row 24 | `f311fef91` | build, types, lint, wire types, ratchets, inventory: clean. Unit specs: 7,608 passed; three of `unit-read-back-2780` waited for the bundle inside the time of the first test, and it is made before the tests now (`71edcdb0d`). The doors, the calls, the entry log, the stations and the home screens on three sizes: 680 passed; two recorded pictures of the intercom said "Door 1" and were recorded again after a look at them (`0090f5e8e`). The server files of the doors, the calls and the signed path: pass. |
+| 9: rows 25 to 29 | `340cb8ecb` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. Unit specs: 7,632 passed, none fell. The specs of the tabs (37): pass. Bills, meters, customers, notifications, doors and the files that every gate runs, on the server: pass, but one: a store of row 22 was not in the list of what a test resets (`95c43e8f1`). Bills, meters, turnovers and mail on the screen: 367 passed. |
+| 10: rows 30 to 32 | `0090f5e8e` | build, types, lint, wire types, ratchets, inventory (2,230 routes), count forms: clean. The customers and the intercom on three sizes: 92 passed. The server files of row 32: one fell, the test that counts the sentences of a turnover card; there are eight since row 32 (`615657ab4`). The recorded pictures: half of them ran, 301 passed; eight show "Door N" where the screen says "Lock N" since row 24 and are recorded again. The other half: NOT_RUN yet. |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -104,6 +115,9 @@ What fell in group 6, and why:
 * `customer-figures-2800`: eight tests on the development server, in the minutes in which the nightly run installed the shared `node_modules` again. It passed on `5abd46cbc` with group 7. No browser runs from the sources in the
   first five minutes of the nightly run.
 * `evidence-tenants-inbox-2690`, `evidence-door-automation` and `home-v3-p1` fell at a load of 40 and passed when they ran again.
+
+What fell in groups 8 to 10 and is not in the code of a row: `test_turnover_card_2800` ("a telephone of a hidden building") compared two statements that carry the second of the clock (`5804b42eb`), and
+`pixel-time-correct-2540` (phone, dark) waited 5 seconds for the home screen at a load of 30; it runs again with the pictures.
 
 `test_page_access_sweep_2770` (an open event socket closes within ten seconds) took 10.2 seconds once, on the trial merge `898383a79` beside eleven other jobs; the whole file passed on `5abd46cbc`.
 

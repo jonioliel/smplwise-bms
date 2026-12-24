@@ -22727,5 +22727,53 @@
     "test_ids": [
       "AT-METER-SUM-SETTINGS-2800-1"
     ]
+  },
+  {
+    "id": "R-WATER-BILL-WORDS-2800-1",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "statement": "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English",
+    "task_ids": [
+      "WATER-BILL-WORDS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REVIEW-FIXES-2800-1",
+    "title": "Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes",
+    "statement": "A correction is computed and issued after its account was deleted, and a deleted account gets no new bill; What was taken off an issued bill is not counted either in the months of a resident, the periods of the account and the empty days of a turnover, each jump once; Days that need no bill are not said to wait for one; The paper says that the consumption is less what was taken off, and the note about it is never cut; What was taken off is not explained by a calibration too, and a calibration beside it says its own part; An issued bill stays as it was; Electricity and water alike; The notice after the upgrade says how many addresses of the outgoing mail get less and how many are nobody's, and names none, in Hebrew and in English; The settings of the outgoing mail say which addresses belong to no user",
+    "task_ids": [
+      "BILL-REVIEW-FIXES-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REVIEW-FIXES-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WORDS-CLEAR-2800-1",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "statement": "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right",
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ]
   }
 ]

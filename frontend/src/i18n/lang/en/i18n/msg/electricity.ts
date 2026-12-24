@@ -763,6 +763,7 @@ export const en = {
   'אישור {n} ההצעות': 'Accept {n} suggestions',
   'ההצעות אושרו. אפשר לשנות כל מונה ברשימה.': 'The suggestions were accepted. Every meter in the list can still be changed.',
   'מונה אחד צריך תיקון: {name}': '1 meter needs a correction: {name}',
+  'עמוד {page} ברשימה': 'page {page} of the list',
   '{n} מונים צריכים תיקון': '{n} meters need a correction',
   'מונה ראשי מודד גם את המונים שאחריו, ולכן לא נספר בסך הכול. מונה בלי יחידה הוא משותף.': 'A main meter also measures the meters behind it, so it is not part of the total. A meter without a unit is shared.',
   'מיקום של {name}': 'Place of {name}',
