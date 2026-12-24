@@ -14,4 +14,6 @@ Tests: `tests/test_price_moved_back_2810.py`.
 | What | Result |
 | --- | --- |
 | The plan and its application on a database in memory, before and after the change | before: the old price came back on its own day, or 409 `version_exists` when that is the day after the bill; after: one price |
-| `test_price_moved_back_2810.py`, before and after the change | NOT_RUN, in the queue |
+| `test_price_moved_back_2810.py` on the code before the change (`db304a7818`), a workstation | 2 failed, 2 passed: the old price came back on its own day, and 409 `version_exists` |
+| The same with it (`7b77cee4a4`), a workstation | 4 passed |
+| Wide rounds and the full gate | NOT_RUN |
