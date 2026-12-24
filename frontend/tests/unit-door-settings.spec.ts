@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { DoorGrantSubject, DoorMap, DoorMapLock, DoorPathInventory, DoorPathItem } from '../src/api/doors';
 import {
   GRANT_ALSO, builtinAnswer, doorsText, filterInventory, filterSubjects, grantQuestion, guardTone, inventorySummary, itemMeta, lastRunText, mappingState, otherGrants, parsePlacement, parseRelay,
-  peopleLine, placementOptions, placementValue, relayOptions, roleQuestion,
+  peopleLine, placementOptions, placementValue, relayOptions, roleQuestion, sameNameLines,
 } from '../src/screens/system-doors-logic';
 
 // CR-033 wave 1: the pure helpers behind the "פתיחת דלתות" grant card and the station placement / door map cards. Node only;
@@ -12,8 +12,8 @@ const MAP: DoorMap = {
   state: 'ready',
   has_copy: true,
   stations: [
-    { id: 'ST-A', name: 'כניסה ראשית', online: true, relays: [{ physical_index: 1, name: null }], placement: null },
-    { id: 'ST-C', name: 'רציף', online: true, relays: [{ physical_index: 1, name: 'שער' }, { physical_index: 2, name: null }], placement: { site_id: 's1', building_id: 'b1' } },
+    { id: 'ST-A', name: 'כניסה ראשית', same_name: false, online: true, relays: [{ physical_index: 1, name: null }], placement: null },
+    { id: 'ST-C', name: 'רציף', same_name: false, online: true, relays: [{ physical_index: 1, name: 'שער' }, { physical_index: 2, name: null }], placement: { site_id: 's1', building_id: 'b1' } },
   ],
   locks: [],
   sites: [{ id: 's1', name: 'אתר' }],
@@ -21,6 +21,15 @@ const MAP: DoorMap = {
 };
 
 const lock = (over: Partial<DoorMapLock>): DoorMapLock => ({ entity_id: 'lock.x', name: 'x', removed: false, disabled: false, station_id: null, mapping: null, suggestion: null, ...over });
+
+test('STATION-SAME-NAME-2810: a line for each name that stays alike; another name is asked for when the building is the same too', () => {
+  expect(sameNameLines(MAP)).toEqual([]);
+  const of = (id: string, name: string, building_id: string | null) => ({ ...MAP.stations[0], id, name, same_name: true, placement: building_id ? { site_id: 's1', building_id } : null });
+  expect(sameNameLines({ ...MAP, stations: [of('a', 'כניסה (מבנה א)', 'b1'), of('b', 'כניסה (מבנה א)', 'b1'), of('c', 'Gate', null), of('d', 'gate ', 'b1'), ...MAP.stations] })).toEqual([
+    'כמה תחנות נקראות "כניסה (מבנה א)", וגם המבנה שלהן זהה. כדי להבחין ביניהן, שנו ב־WisKey את השם של אחת מהן.',
+    'כמה תחנות נקראות "Gate". שייכו כל אחת למבנה שלה, או שנו ב־WisKey את השם של אחת מהן.',
+  ]);
+});
 
 test('built-in roles are read-only answers; questions name the subject', () => {
   expect(builtinAnswer({ id: 'viewer', name: 'צופה', custom: false, includes: false, editable: false, answer: 'never' })).toBe('לעולם לא');
