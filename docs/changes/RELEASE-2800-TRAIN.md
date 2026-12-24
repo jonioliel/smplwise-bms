@@ -44,7 +44,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 28 | METER-REPLACE-START-2800 | `d69befb3e` | `afcd711ef` |
 | 29 | MAIL-BY-PERSON-2800 | `d69befb3e` | `afcd711ef` |
 | 30 | UNIT-WINDOW-LEAK-2800 | `5ecc2389f` | `e36e49d7c` |
-| 31 | FLAKY-WAITS-2800 | `4690c1a07` | `51adc1bbd` |
+| 31 | FLAKY-WAITS-2800 | `4690c1a07`, `5533425ad` | `51adc1bbd`, `57b1a679d` |
 | 32 | CUSTOMER-PHONE-SCOPE-2800 | `c36e1d456` | `1aa8703c0` |
 | 33 | METER-LEVEL-MEMORY-2800 | `f7c471a14` | `5bd2f32f6` |
 | 34 | METER-LIMIT-FIELD-2800 | `da16a57ab` | `4460ec9ca` |
