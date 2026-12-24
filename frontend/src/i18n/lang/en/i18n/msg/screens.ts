@@ -68,7 +68,7 @@ export const en = {
   'אזור': 'Area',
   'קריאה נוכחית (קוט״ש)': 'Current reading (kWh)',
   'מצב': 'Status',
-  'בחשבונות': 'In accounts',
+  'בקבוצות': 'In accounts',
   'קוט״ש היום': 'kWh today',
   'שם המונה {n}': 'Meter name {n}',
   'שם המונה': 'Meter name',
