@@ -84,8 +84,8 @@ const CSS = `.card.to-read{border-color:var(--sw-accent);background:var(--sw-acc
 .paper img{display:block;inline-size:100%;block-size:auto}.paper img.old{opacity:.45}
 .paper.large{display:block;overflow-x:auto;overscroll-behavior-inline:contain}.paper.large img{inline-size:200%;max-inline-size:none}
 .paper .stack{padding:1rem;text-align:center;justify-items:center}
-.doc-pages{display:flex;align-items:center;justify-content:center;gap:.5rem}
-.doc-pages .btn{inline-size:2.75rem;padding:0}.doc-pages span{min-inline-size:6.5rem;text-align:center;font-variant-numeric:tabular-nums}
+.doc-pages{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem}
+.doc-pages .btn{flex:none;inline-size:2.75rem;padding:0}.doc-pages span{min-inline-size:6.5rem;text-align:center;font-variant-numeric:tabular-nums}
 .doc-pages .btn.size{inline-size:auto;padding:0 .875rem}
 .confirm-bar{position:sticky;inset-block-end:calc(4.75rem + env(safe-area-inset-bottom,0rem));z-index:1;display:grid;gap:.375rem;padding:.625rem;border-radius:1.875rem;background:var(--sw-surface);border:var(--sw-hair) solid var(--sw-border);box-shadow:var(--sw-shadow);text-align:center}
 .confirm-bar p{font-size:.9375rem}.confirm-bar .btn{inline-size:100%}
