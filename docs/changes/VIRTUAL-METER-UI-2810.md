@@ -78,20 +78,21 @@ The three approved pictures (the meters page at three sizes) beside the built pa
 
 The layout tests compare with the same page of a building without virtual meters: what is cut there too belongs to the page, and is not counted here.
 
-## What ran (2026-12-24, on the PC)
+## What ran (2026-12-24)
 
-The work was paused on 2026-12-24 at 09:25, before a run of the head. **Nothing ran on the head after the two merges of `pilot/TRAIN-2800`** (`6f46ee40d5`, `33ae6a8914`).
+`pilot/TRAIN-2800` was merged in twice (`6f46ee40d5`, `33ae6a8914`), the last time at its `157eec0f02`.
 
-| Check | At | Result |
-| --- | --- | --- |
-| Types of the product and of the tests; ESLint on the 34 changed files | `6fe55452f4` | clean |
-| `unit-virtual-meters-2810`, `unit-i18n-cal-elec-lint` | `6fe55452f4` | 21 passed |
-| 334 unit tests that scan the sources | `6fe55452f4` | 332 passed, 2 failed: Hebrew outside a catalogue (corrected in `b2582d5c15`, the report then counts 0; the test did not run again), and a local file of the PC that is not in the repository |
-| `unit-virtual-meters-pages-2810`, all 36 | before `c0fea99a9b` | 34 passed, 2 failed; both were corrected and passed later |
-| the same, the dialog and the account, 9 tests | `6fe55452f4` to `b2582d5c15` | 9 passed |
-| `evidence-virtual-meters-2810` (pictures, three sizes) | `b2582d5c15` | 64 passed, the others are not for their size |
-| the pages of meter control and of the meters that were there before | before `c0fea99a9b` | 45 passed, 1 failed: the first page did not load in 90 s |
-| Types, ESLint, unit and page tests after the merges, and of `833f114004`, `c82e7db870`, `8122187f29` | head | NOT_RUN: paused in the queue. Only the syntax of the five changed files was read |
-| The build, its first load against the budget, the existing electricity specs on it | head | NOT_RUN: paused in the queue |
-| The tests of the server after the merges | head | NOT_RUN: paused in the queue. Two files of the server were in conflict, and both sides are kept |
-| The whole round and the baseline images, on the runner | head | NOT_RUN: after 2.80 |
+After the merges:
+
+| Check | At | Where | Result |
+| --- | --- | --- | --- |
+| 103 files of unit tests: the virtual meters, meters, electricity, i18n, and all that scan the sources | `ea254eb735` | runner | 930 passed, 1 skipped |
+| Types of the product and of the tests, ESLint on the changed files, the generated types | `ea254eb735` | runner | NOT_RUN: in the queue |
+| `unit-virtual-meters-pages-2810` and the page tests of meter control | `ea254eb735` | runner, PC | NOT_RUN: in the queue |
+| The existing screens of the meters, the accounts and the dropdowns | `ea254eb735` | runner | NOT_RUN: in the queue |
+| The build and its first load against the budget | head | PC | NOT_RUN: in the queue |
+| The tests of the server: energy, meters, migrations | `ea254eb735` | runner | NOT_RUN: in the queue. Two files of the server were in conflict, and both sides are kept |
+| The whole round, and the baseline images of the screens that changed | | runner | NOT_RUN: after 2.80 |
+
+Before the merges, on the PC: types and ESLint clean and 21 unit tests at `6fe55452f4`; the 36 page tests in two rounds; 64 pictures at three sizes at `b2582d5c15`; the pages of meter control that were there before, 45 passed and 1 failed because the
+first page did not load in 90 s.
