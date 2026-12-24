@@ -63,14 +63,17 @@ What ran, on the server, only the files this change can reach:
 |---|---|---|
 | The new file, before the code | `1d8777919c` | FAIL as intended: 15 of 19 red, 4 guards green |
 | 34 backend files (the new one, bills, automatic pass, notices, wire, texts, source scans) | `2fe666208d` | 3 red, 2 skipped, the rest green |
-| 17 backend files of the automatic pass, again | `95798cf7e0` | NOT_RUN: waits in the server queue behind the 2.80 rows |
-| `gen_wire_types.py --check` and the two type checks | `95798cf7e0` | NOT_RUN, same reason |
-| `unit-bill-same-days-2800.spec.ts` and the `unit-i18n*` specs | `95798cf7e0` | NOT_RUN, same reason |
+| The three tests that the review asked for, before their code | `02908d282d` | NOT_RUN: waits in the server queue behind the 2.80 rows |
+| 17 backend files of the automatic pass, again | `eb4abebf86` | NOT_RUN, the same job |
+| `gen_wire_types.py --check` and the two type checks | `eb4abebf86` (the frontend is as in `2fe666208d`) | NOT_RUN, same reason |
+| `unit-bill-same-days-2800.spec.ts` and the `unit-i18n*` specs | `eb4abebf86` (the frontend is as in `2fe666208d`) | NOT_RUN, same reason |
 | Browser tests, full gate | | NOT_RUN: they belong to the train |
 
 - The 3 red tests are the crash tests that were there before (`test_a_crash_after_the_draft_write_leaves_nothing_and_concurrent_passes_make_one_draft`,
   energy and water, and `test_auto_restart_in_the_middle_leaves_nothing_and_concurrent_passes_make_one_draft`). They were right: the pass hid the crash.
   `95798cf7e0` changes the code and not those tests, and **no run has confirmed it yet**.
+- `eb4abebf86` is findings 1 and 2 of the review (an approval is looked for by the meter; an error of the database in the middle of an issue ends the
+  pass). **No run has confirmed it yet** either.
 - `test_a_reading_that_was_deleted_with_the_old_ones_was_not_settled` and `test_an_unusual_reading_is_said_before_the_failure` were written together with
   their code, after the red run, so they were never seen red.
 
