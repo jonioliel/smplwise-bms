@@ -46,6 +46,7 @@ import { qwt } from '../i18n/quiet-windows';
 import { ltrIsolate } from '../i18n/bidi';
 import { tr } from '../i18n/msg/system-b';
 import '../components/sw-field';
+import '../shift/ring-mark'; // SHIFT-SCREENS-2820
 
 type SecId = NotifySectionId; // CR-WISKEY-NOTIF-2443: the ids live in components/notify-logic.ts (with the guard `notifySection`)
 const SECTIONS: { id: SecId; label: string; icon: string }[] = [
@@ -1167,12 +1168,13 @@ export class SystemNotifications extends LitElement {
           <td class="keep"><span class="nm"><span class="ring">${nIcon(info.icon)}</span><b>${info.label}</b></span></td>
           <td class="c keep">${this.polToggle(p)}</td>
           <td>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</td>
-          <td>${this.whoSel(p)}</td><td>${this.chans(p)}</td></tr>`)}`)}</tbody></table></div>`;
+          <td>${this.whoSel(p)}<shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark></td><td>${this.chans(p)}</td></tr>`)}`)}</tbody></table></div>`;
     } else {
       body = html`<div class="scards">${groups.flatMap((g) => g.rows).map(({ info, policy: p }) => html`<section class="glass scard ${p.enabled ? '' : 'off'}" data-pol-row=${p.source}>
         <div class="top"><span class="nm"><span class="ring">${nIcon(info.icon)}</span></span><b>${info.label}</b>${this.polToggle(p)}</div>
         <div class="ln"><small>${tr('חומרה')}</small>${ruleOnly(p.source) ? html`<span class="tag">${tr('לפי החוק')}</span>` : this.sevSeg(p.source, p.severity)}</div>
         <div class="ln"><small>${tr('מי מקבל')}</small>${this.whoSel(p)}</div>
+        <shift-ring-mark key=${p.source} name=${info.label}></shift-ring-mark>
         <div class="ln"><small>${tr('ערוצים')}</small>${this.chans(p)}</div></section>`)}</div>`;
     }
     return html`<section class="glass sec" data-set-section="sources" id="sec-sources"><header><h2>${nIcon('list')}${SECTIONS[0].label}</h2><div class="sp"><span class="tag soon">${nIcon('phone')}${tr('Companion – בקרוב')}</span><span class="tag" data-pol-count>${tr('{n} מתוך {total} פעילים', { n: enabledCount(this.policies), total })}</span></div></header>

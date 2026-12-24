@@ -13,6 +13,12 @@ import { writeHandover, type ShiftHandoverCurrent, type ShiftHandoverDetail } fr
 import { FORM_ROWS, ITEMS_MAX, ITEM_MAX, NOTES_MAX, cleanItem, defaultStart, draftProblem, minutesBetween, openItems, pageCount, startChoices, startClamped, startOf, startParam, type StartChoice } from '../api/shift-handover-logic';
 import { docLang } from '../i18n/core';
 import { sh, shortDuration } from '../i18n/shift-handover';
+import { endShift, type ShiftEnd } from '../api/shift-area';
+import { tr } from '../i18n/msg/shift-area';
+import { clockIn } from './area-text';
+
+/** The row of an event: its id cannot be the text of an item. */
+const EVENT = '\u0000event:';
 
 /**
  * SHIFT-HANDOVER-2640: "סיום משמרת" - the outgoing operator hands the shift over: when it began (since the previous handover, or N hours
@@ -26,6 +32,11 @@ import { sh, shortDuration } from '../i18n/shift-handover';
 export class ShiftEndSheet extends LitElement {
   @property({ type: Boolean, reflect: true }) open = false;
   @property({ attribute: false }) current: ShiftHandoverCurrent | null = null;
+  /** SHIFT-SCREENS-2820: with teams, the shift's open events stand in the list: one that is marked is closed with the handover, the others
+   * go on to the next shift by themselves (the server keeps them with the handover; they are not written into its items). */
+  @property({ attribute: false }) area: ShiftEnd | null = null;
+  /** What was planned for the shift and is not done: proposed as open items when the sheet opens; each can be taken off. */
+  @property({ attribute: false }) tasks: readonly string[] = [];
   @state() private start: StartChoice = 12;
   @state() private notes = '';
   @state() private carried: string[] = [];
@@ -90,9 +101,12 @@ export class ShiftEndSheet extends LitElement {
       const first = this.drawnFrom === undefined;
       this.drawnFrom = this.current.draft.previous_id;
       this.carried = [...this.current.draft.items];
-      this.done = new Set([...this.done].filter((d) => this.carried.includes(d)));
+      this.done = new Set([...this.done].filter((d) => this.carried.includes(d) || d.startsWith(EVENT)));
       this.start = defaultStart(this.current);
-      if (first) this.error = '';
+      if (first) {
+        this.error = '';
+        this.added = [...new Set(this.tasks.map((t) => cleanItem(t).slice(0, ITEM_MAX)))].filter((t) => t && !this.carried.includes(t));
+      }
     }
     if (changed.has('open') && !this.open) {
       this.drawnFrom = undefined;
@@ -121,7 +135,7 @@ export class ShiftEndSheet extends LitElement {
     }
     if (!this.added.includes(s) && !this.carried.includes(s)) {
       this.added = [...this.added, s];
-      this.rowPage = pageCount(this.carried.length + this.added.length, FORM_ROWS); // the new row in sight
+      this.rowPage = pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, FORM_ROWS); // the new row in sight
     }
     this.newItem = '';
     this.error = '';
@@ -129,7 +143,7 @@ export class ShiftEndSheet extends LitElement {
 
   private removeAdded(item: string) {
     this.added = this.added.filter((x) => x !== item);
-    this.rowPage = Math.min(this.rowPage, pageCount(this.carried.length + this.added.length, FORM_ROWS));
+    this.rowPage = Math.min(this.rowPage, pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, FORM_ROWS));
   }
 
   private items(): string[] {
@@ -149,11 +163,14 @@ export class ShiftEndSheet extends LitElement {
     this.sending = true;
     this.error = '';
     try {
-      const r: ShiftHandoverDetail = await writeHandover({ start: startParam(this.start), notes: this.notes, items, closed: [...this.done], previous_id: cur.draft.previous_id });
+      const r: ShiftHandoverDetail = await (async () => {
+        const body = { start: startParam(this.start), notes: this.notes, items, closed: [...this.done].filter((d) => this.carried.includes(d)), previous_id: cur.draft.previous_id };
+        return this.area ? endShift({ ...body, closed_events: this.area.events.filter((e) => this.done.has(EVENT + e.id)).map((e) => ({ id: e.id, revision: e.revision })) }) : writeHandover(body);
+      })();
       this.dispatchEvent(new CustomEvent<ShiftHandoverDetail>('sent', { detail: r, bubbles: true, composed: true }));
     } catch (err) {
-      if (err instanceof ApiError && err.body.code === 'shift_handover_moved') {
-        this.error = sh('esMoved');
+      if (err instanceof ApiError && ['shift_handover_moved', 'shift_event_changed'].includes(err.body.code)) {
+        this.error = err.body.code === 'shift_event_changed' ? tr('אירוע השתנה בינתיים. הרשימה נטענה מחדש.') : sh('esMoved');
         this.dispatchEvent(new CustomEvent('moved', { bubbles: true, composed: true }));
       } else this.error = describeError(err) || sh('esError');
     } finally {
@@ -174,7 +191,8 @@ export class ShiftEndSheet extends LitElement {
     const items = this.items();
     const over = this.notes.length > NOTES_MAX;
     const tooMany = items.length > ITEMS_MAX;
-    const rows = [...this.carried.map((t) => ({ t, carried: true })), ...this.added.map((t) => ({ t, carried: false }))];
+    const events = (this.area?.events ?? []).map((e) => ({ id: EVENT + e.id, t: [e.title, e.place_name].filter(Boolean).join(', '), carried: true, from: e.from_earlier_shift ? tr('מהמשמרת הקודמת') : tr('אירוע {t}', { t: clockIn(cur.zone, e.at) }) }));
+    const rows = [...events, ...this.carried.map((t) => ({ id: t, t, carried: true, from: '' })), ...this.added.map((t) => ({ id: t, t, carried: false, from: '' }))];
     const pages = pageCount(rows.length, FORM_ROWS);
     const at = Math.min(this.rowPage, pages);
     const shown = rows.slice((at - 1) * FORM_ROWS, at * FORM_ROWS);
@@ -202,10 +220,10 @@ export class ShiftEndSheet extends LitElement {
           </div>
           ${shown.length
             ? html`<ul data-shift-rows>${shown.map((r) => r.carried
-              ? html`<li data-carried ?data-done=${this.done.has(r.t)} title=${r.t}>
-                  <sw-checkbox .checked=${this.done.has(r.t)} label=${r.t} data-item=${r.t}
-                    @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggleDone(r.t, e.detail.checked)}></sw-checkbox>
-                  ${this.done.has(r.t) ? html`<span class="tag">${sh('esDone')}</span>` : nothing}</li>`
+              ? html`<li data-carried ?data-done=${this.done.has(r.id)} title=${r.t}>
+                  <sw-checkbox .checked=${this.done.has(r.id)} label=${r.t} data-item=${r.id}
+                    @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggleDone(r.id, e.detail.checked)}></sw-checkbox>
+                  ${this.done.has(r.id) ? html`<span class="tag">${sh('esDone')}</span>` : r.from ? html`<span class="tag">${r.from}</span>` : nothing}</li>`
               : html`<li data-added title=${r.t}><span class="t" dir="auto">${r.t}</span>
                   <sw-button size="sm" variant="ghost" icon="trash" iconOnly label=${sh('esRemove', { t: r.t })} data-remove=${r.t}
                     @click=${() => this.removeAdded(r.t)}></sw-button></li>`)}</ul>`
@@ -217,6 +235,7 @@ export class ShiftEndSheet extends LitElement {
             <sw-button icon="plus" ?disabled=${!cleanItem(this.newItem) || tooMany} data-shift-add @click=${() => this.addItem()}>${sh('esAdd')}</sw-button>
           </div>
         </div>
+        ${this.area?.next_people.length ? html`<p class="when" data-shift-next>${tr('המשמרת הבאה: {n}', { n: this.area.next_people.join(', ') })}</p>` : nothing}
       </form>
       <div class="foot" slot="footer">
         <span class="msg" role="alert">${this.error || (tooMany ? sh('esTooMany', { n: ITEMS_MAX }) : '')}</span>

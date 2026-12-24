@@ -1,0 +1,46 @@
+# SHIFT-SCREENS-2820 - the pages of the shift area
+
+Built from the mockup the owner approved on 2026-12-24, on SHIFT-NAV-2820 and against the wire contract of SHIFT-AREA-2820. The tests use
+fake answers of that contract (`tests/shift-area-mocks.ts`).
+
+## What changed
+
+- **Now** (`#/shift/now`): who is on shift and until when, the backup, what comes next, the events of this shift, the summary, the alert that
+  waits. A phone splits it into three parts. Without a team, and on a server without the area, the page is the summary as before 2.82; the
+  full summary stays at `?view=full`. "Planned for this shift" (`shift/planned-row.ts`) shows the maintenance's rounds and tasks of `planned`; what
+  is not done is proposed as an open item at the end of the shift.
+- **Board** (`#/shift/board`): one week on a desktop and a tablet, one day on a phone; missing workers and swaps. One slot opens a dialog:
+  assign, replace, change the number needed, once or from here on, or ask for a swap.
+- **Team** (`#/shift/team`): the people, how alerts reach them, days off, leaving, WhatsApp; the page of a team (hours, team, alerts); the
+  setup of a new team in three steps (five on a phone). Its last step names who stops and who starts being woken.
+- **End of the shift**: the open events are listed, the marked ones are closed by the same request as the handover.
+- **Settings** (Settings > Security > Shift): the area, who records and who closes events, rest hours and their switch, telling workers about
+  changes, which alerts go to a shift, the times until the backup.
+- **Who has the area** (`shift/area-store.ts`): `GET /shift/access`, read once a minute while the page is visible. A 404 means a server without
+  the area. The three pages need no permission of their own; until the server answered, the summary is for holders of `reports.shift`.
+- Rows of parts are sections of `ui.tabs` (`shift.now`, `shift.board`, `shift.team`). Nothing scrolls: lists turn pages by the room they have.
+
+## Rules worth knowing
+
+- A 409 reads the slot, the team or the settings again and keeps what the person typed; the next save goes on the new version.
+- New hours begin tomorrow at the earliest. They cancel one-time changes and waiting swaps from their first day; a change of one slot
+  "from here on" leaves slots that were already changed by hand.
+
+## Not here
+
+- The hour of a planned task: the maintenance keeps a day only, so the place of the hour stays empty.
+- Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
+
+## Tests
+
+`unit-shift-screens-2820.spec.ts`, `evidence-shift-screens-2820.spec.ts`. The tests were written after the screens. `unit-shift-nav-2820`
+compares the pages with `page_catalogue.json`; the rows of the board and the team are on SHIFT-ROSTER-2820, so that comparison passes only
+together with it. No migration.
+
+## An alert that goes on waking everybody (owner, 2026-12-24)
+
+Whoever receives a critical alert today and is not on shift sees it in the app without a sound. One alert, or one alert rule, can be marked
+to go on waking everybody. The mark (`shift/ring-mark.ts`) stands beside the alert in Settings > Notifications and beside the rule in the
+list of rules, off by default, for holders of `system.configure`, and only when a team exists. It is `alerts.ring_everyone` of the shift's
+settings; a 412 is read again and the one mark is added to what stands there. The last step of a new team and the alerts page of a team name
+the marked alerts, each a link to its row (`?mark=<key>`); a new team that was left through such a link is kept until the setup is opened again.
