@@ -418,7 +418,8 @@ def test_an_account_nobody_placed_is_closed_with_any_building_of_its_customer(tw
     """It stands in one of his buildings, and nobody knows in which: a block of one of them is a block of it."""
     w = two  # noqa: F811
     loose = w.account(w.both, "[מונה בלי מקום] * 0.5", "חשמל לא ידוע")
-    bill = w.issue(w.draft(loose["id"], AUGUST))
+    draft = w.draft(loose["id"], AUGUST)  # its meter is on the bill of another customer as well, and that is told before the issue
+    bill = w.issue(draft, seen=w.ask("GET", f"{API}/energy/bills/{draft['id']}/before-issue")["revision"])
     for name, blocked, sees in (("noa", (), 200), ("lea", ("building_b",), 404), ("gil", ("building", "building_b"), 404)):
         person(w, name, ("installation", ""))
         person(w, name, *(("building", b) for b in blocked), effect="deny")
