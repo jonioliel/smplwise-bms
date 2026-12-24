@@ -25,7 +25,7 @@ from ...errors import ApiError, field_error
 from ...rbac import INSTALLATION
 from ...test_reset import register_reset
 from ..maintenance import access as maint
-from . import access, contacts, create, danger_words, hours, image_intake, intake, intake_rules, links, model, store
+from . import access, contacts, create, danger_words, hours, image_intake, intake, intake_rules, links, model, store, store_stickers
 from .channel import keyed_hash
 from .public_ports import StoredImage
 from .timeutil import iso_s
@@ -148,7 +148,7 @@ def _out(conn: sqlite3.Connection, r: Mapping[str, Any]) -> dict[str, Any]:
     zone = maint.zone(conn)
     month = iso_s(now.astimezone(zone).replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(UTC))
     n = conn.execute("SELECT COUNT(*) FROM report_sticker_reports WHERE sticker_id = ? AND at >= ?", (r["id"], month)).fetchone()[0]
-    dept = conn.execute("SELECT name, active FROM ticket_departments WHERE id = ?", (r["department_id"],)).fetchone()
+    dept = store_stickers.department(conn, r["department_id"])
     today = now.astimezone(zone).date().isoformat()
     refused = (int(r["refused"]) if r["refused_day"] == today else 0) + REFUSALS.pending(r["id"])
     return {"id": r["id"], "name": r["name"], "place": r["place"], "kind": r["kind"], "url": url_of(conn, r["code"]), "on": r["disabled_at"] is None,
@@ -171,7 +171,7 @@ def overview(viewer: maint.Viewer) -> dict[str, Any]:
     if "tickets_off" in why:  # with the requests module off there is nobody to report to: no sticker, no choice of one
         return {"available": False, "missing": why, "items": [], "departments": [], "kinds": []}
     items = [_out(conn, r) for r in conn.execute("SELECT * FROM report_stickers WHERE removed_at IS NULL ORDER BY created_at DESC, id LIMIT ?", (STICKERS_MAX,))]
-    depts = [{"id": r["id"], "name": r["name"]} for r in conn.execute("SELECT id, name FROM ticket_departments WHERE active = 1 ORDER BY sort_order, name")]
+    depts = store_stickers.active_departments(conn)
     return {"available": not why, "missing": why, "items": items, "departments": depts, "kinds": list(PROBLEMS)}
 
 
@@ -190,13 +190,14 @@ def make(viewer: maint.Viewer, body: Mapping[str, Any], rid: str | None) -> dict
     dept, cat, entity, loc = body.get("department_id"), body.get("category_id"), body.get("entity_id"), body.get("location_id")
     if body.get("kind") not in PROBLEMS:
         raise _invalid("kind", "choice")
-    if conn.execute("SELECT 1 FROM ticket_departments WHERE id = ? AND active = 1", (dept,)).fetchone() is None:
+    found = store_stickers.department(conn, dept)
+    if found is None or not found["active"]:
         raise _invalid("department_id", "unknown")
-    if cat and conn.execute("SELECT 1 FROM ticket_categories WHERE id = ? AND department_id = ? AND active = 1", (cat, dept)).fetchone() is None:
+    if cat and not store_stickers.category_fits(conn, cat, dept):
         raise _invalid("category_id", "unknown")
     if entity and device_context.readable_entity(conn, viewer.principal, entity) is None:
         raise _invalid("entity_id", "unknown")  # an unreadable device is unknown, never forbidden
-    if loc and conn.execute("SELECT 1 FROM ticket_org_locations WHERE id = ? AND active = 1", (loc,)).fetchone() is None:
+    if loc and not store_stickers.location_active(conn, loc):
         raise _invalid("location_id", "unknown")
     if conn.execute("SELECT COUNT(*) FROM report_stickers WHERE removed_at IS NULL").fetchone()[0] >= STICKERS_MAX:
         raise ApiError(409, "too_many_stickers", "הגעתם למספר המדבקות המרבי.")
@@ -304,8 +305,7 @@ register_reset(__name__, ("REFUSALS",), REFUSALS.clear)
 def lookup(conn: sqlite3.Connection, code_hash: str) -> dict[str, Any] | None:
     """The live sticker of a code, or None - the same reads for an unknown code, a dead one and a switch that is off."""
     on = is_on(conn)
-    r = conn.execute("SELECT s.*, d.active AS dept_active FROM report_stickers s LEFT JOIN ticket_departments d ON d.id = s.department_id "
-                     "WHERE s.code_hash = ?", (code_hash,)).fetchone()
+    r = store_stickers.sticker_by_code(conn, code_hash)
     if r is None or not on or r["disabled_at"] or r["removed_at"] or not r["dept_active"]:
         return None
     return dict(r)
@@ -329,23 +329,14 @@ def problem_ok(s: Mapping[str, Any], problem: str) -> bool:
 def _open_same(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str) -> sqlite3.Row | None:
     if problem == "other":
         return None
-    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND problem_key = ? AND state = 'open' ORDER BY received_at LIMIT 1",
-                        (s["id"], problem)).fetchone()
-
-
-def _open_any(conn: sqlite3.Connection, sticker_id: str) -> sqlite3.Row | None:
-    """The draft that carries a danger when nothing else can: the most urgent, then the newest."""
-    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND state = 'open' ORDER BY urgency_key = 'urgent' DESC, received_at DESC LIMIT 1",
-                        (sticker_id,)).fetchone()
+    return store_stickers.open_draft(conn, s["id"], problem)
 
 
 def _open_request(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str, now: dt.datetime) -> sqlite3.Row | None:
     """A request a person already opened from this sticker and problem in the last KNOWN_DAYS, still being handled."""
     if problem == "other":
         return None
-    return conn.execute("SELECT d.received_at, d.ticket_id FROM ticket_intake_drafts d JOIN tickets t ON t.id = d.ticket_id WHERE d.sticker_id = ? AND d.problem_key = ? "
-                        "AND d.state IN ('approved', 'merged') AND d.decided_at >= ? AND t.status NOT IN ('done', 'closed', 'cancelled') "
-                        "ORDER BY d.received_at LIMIT 1", (s["id"], problem, iso_s(now - dt.timedelta(days=KNOWN_DAYS)))).fetchone()
+    return store_stickers.handled_request(conn, s["id"], problem, iso_s(now - dt.timedelta(days=KNOWN_DAYS)))
 
 
 def first_at(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str, now: dt.datetime) -> str | None:
@@ -384,7 +375,7 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     serious = danger or rep.problem in SERIOUS
     draft = _open_same(conn, s, rep.problem) if rep.mode == "join" else None
     if draft is None and _no_room(conn, s["id"], day, hour, serious):
-        draft = (_open_same(conn, s, rep.problem) or _open_any(conn, s["id"])) if serious else None  # no danger is refused while a draft can carry it
+        draft = (_open_same(conn, s, rep.problem) or store_stickers.any_open_draft(conn, s["id"])) if serious else None  # no danger is refused while a draft can carry it
         if draft is None:
             raise Full(1200)
         danger = danger or draft["problem_key"] != rep.problem  # a serious problem beside another one: the handler must see it
@@ -419,8 +410,8 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
 def _no_room(conn: sqlite3.Connection, sticker_id: str, day: str, hour: str, serious: bool) -> bool:
     a, b, c = (DANGER_DRAFTS_DAY, DANGER_OPEN, DANGER_INSTALLATION) if serious else (0, 0, 0)
     return (_count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 1 AND at >= ?", sticker_id, day) >= DRAFTS_PER_STICKER_DAY + a
-            or _count(conn, "ticket_intake_drafts WHERE sticker_id = ? AND state = 'open'", sticker_id) >= OPEN_PER_STICKER + b
-            or _count(conn, "ticket_intake_drafts WHERE channel = 'sticker' AND state = 'open'") >= INSTALLATION_OPEN + c
+            or store_stickers.open_drafts(conn, sticker_id) >= OPEN_PER_STICKER + b
+            or store_stickers.open_drafts(conn) >= INSTALLATION_OPEN + c
             or _count(conn, "report_sticker_reports WHERE opened = 1 AND at >= ?", hour) >= INSTALLATION_PER_HOUR + c
             or _count(conn, "report_sticker_reports WHERE opened = 1 AND at >= ?", day) >= INSTALLATION_PER_DAY + c)
 
@@ -436,10 +427,8 @@ def _open_draft(conn: sqlite3.Connection, s: Mapping[str, Any], rep: Report, now
         sug["urgency"] = {"value": "high", "confidence": "medium", "evidence": []}
     known = _open_request(conn, s, rep.problem, now)
     did, at = new_id(), iso_s(now)
-    conn.execute("INSERT INTO ticket_intake_drafts(id, channel, state, revision, received_at, last_message_at, message_count, text, suggestion_json, edited_json, "
-                 "urgency_key, flags, sticker_id, problem_key, report_count, related_ticket_id) VALUES (?, 'sticker', 'open', 1, ?, ?, 1, ?, ?, '{}', ?, ?, ?, ?, 1, ?)",
-                 (did, at, at, body, intake._dumps(sug), sug["urgency"]["value"], intake._dumps(sug["flags"]), s["id"], rep.problem,
-                  known["ticket_id"] if known else None))
+    store_stickers.insert_draft(conn, draft_id=did, at=at, text=body, suggestion=intake._dumps(sug), urgency=sug["urgency"]["value"], flags=intake._dumps(sug["flags"]),
+                                sticker_id=s["id"], problem=rep.problem, related_ticket_id=known["ticket_id"] if known else None)
     intake._notify_new(conn, did, sug)
     return did
 
@@ -454,7 +443,7 @@ def _suggestion(conn: sqlite3.Connection, s: Mapping[str, Any], label: str, body
         sug["category"] = {"value": s["category_id"] if fits else None, "confidence": "high" if fits else "none", "evidence": [], "candidates": []}
     where = ", ".join(x for x in (s["name"], s["place"]) if x)
     sug["place"] = {"text": where[: create.PLACE_OTHER_MAX], "confidence": "high", "evidence": [], "parts": []}
-    active = s["location_id"] and conn.execute("SELECT 1 FROM ticket_org_locations WHERE id = ? AND active = 1", (s["location_id"],)).fetchone()
+    active = s["location_id"] and store_stickers.location_active(conn, s["location_id"])
     sug["location"] = {"value": s["location_id"] if active else None, "confidence": "high" if active else "none", "evidence": []}
     sug["department_id"] = s["department_id"]
     sug["title"], sug["title_short"] = f"{s['name']}: {label}"[: model.TITLE_MAX], False
@@ -464,12 +453,12 @@ def _suggestion(conn: sqlite3.Connection, s: Mapping[str, Any], label: str, body
 def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, rang: bool, at: str) -> None:
     """Count, time - and danger. The draft's text and `revision` stay: otherwise a flood of joins would refuse every decision a handler makes,
     and he would approve words he never saw. The joined words are listed beside the draft."""
-    conn.execute("UPDATE ticket_intake_drafts SET report_count = report_count + 1, last_message_at = ? WHERE id = ?", (at, draft["id"]))
+    store_stickers.count_join(conn, draft["id"], at)
     if not danger:
         return
     flags = json.loads(draft["flags"] or "[]")
     if "safety" not in flags:
-        conn.execute("UPDATE ticket_intake_drafts SET urgency_key = 'urgent', flags = ? WHERE id = ?", (intake._dumps([*flags, "safety"]), draft["id"]))
+        store_stickers.mark_urgent(conn, draft["id"], intake._dumps([*flags, "safety"]))
     if rang:
         intake.notify_danger(conn, draft["id"])  # its own alert: the "new draft" one is still open and would swallow it
 
@@ -566,12 +555,12 @@ def tell_reporters(conn: sqlite3.Connection, r: Mapping[str, Any], number: int, 
     phones = list(dict.fromkeys(x["phone"] for x in reports_of(conn, r["id"]) if x["phone"]))
     lang = {x["phone"]: x["lang"] for x in reversed(reports_of(conn, r["id"]))}
     for phone in phones if every else phones[:REPLIES_PER_DRAFT]:
-        if sum(_count(conn, "ticket_outbox WHERE idempotency_key LIKE ?", f"{p}{day}:%") for p in _REPLY_KEYS) >= REPLIES_PER_DAY:
+        if store_stickers.messages_starting(conn, *(f"{p}{day}:" for p in _REPLY_KEYS)) >= REPLIES_PER_DAY:
             break
         try:
             _kid, key = KEYS.current(create=False)
             tail = f"{day}:{keyed_hash(key, phone)}"
-            if _count(conn, "ticket_outbox WHERE idempotency_key IN (?, ?)", *(p + tail for p in _REPLY_KEYS)):
+            if store_stickers.message_exists(conn, *(p + tail for p in _REPLY_KEYS)):
                 continue  # written to today, perhaps under the other setting
             rt.enqueue(conn, purpose="intake_reply", channel="whatsapp", test_target=phone, template_id=f"starter:intake_approved:{lang[phone]}",
                        params={"number": str(number)}, idempotency_key=_REPLY_KEYS[every] + tail)
@@ -594,9 +583,9 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime, data_dir: Path | None) -
     """Hourly, right after intake.janitor (it expires drafts and drops their text): the numbers of drafts nobody decided, then - with the
     draft's text - the words, the digits and the photos, then the rows of deleted drafts."""
     REFUSALS.flush(conn)
-    n = conn.execute("UPDATE report_sticker_reports SET phone = NULL WHERE phone IS NOT NULL AND NOT EXISTS "
-                     "(SELECT 1 FROM ticket_intake_drafts d WHERE d.id = draft_id AND d.state = 'open')").rowcount
-    over = "NOT EXISTS (SELECT 1 FROM ticket_intake_drafts d WHERE d.id = draft_id AND d.text IS NOT NULL)"
+    n = conn.execute("UPDATE report_sticker_reports SET phone = NULL WHERE phone IS NOT NULL AND "
+                     f"NOT {store_stickers.DRAFT_OPEN}").rowcount
+    over = f"NOT {store_stickers.DRAFT_HAS_TEXT}"
     if data_dir is not None:
         for r in conn.execute(f"SELECT id, photo_path FROM report_sticker_reports WHERE photo_path IS NOT NULL AND {over}").fetchall():
             try:
@@ -606,7 +595,7 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime, data_dir: Path | None) -
                 continue
             n += conn.execute("UPDATE report_sticker_reports SET photo_path = NULL, photo_sha256 = NULL WHERE id = ?", (r["id"],)).rowcount
     n += conn.execute(f"UPDATE report_sticker_reports SET details = NULL, last4 = NULL WHERE (details IS NOT NULL OR last4 IS NOT NULL) AND {over}").rowcount
-    n += conn.execute("DELETE FROM report_sticker_reports WHERE photo_path IS NULL AND NOT EXISTS (SELECT 1 FROM ticket_intake_drafts d WHERE d.id = draft_id)").rowcount
+    n += conn.execute(f"DELETE FROM report_sticker_reports WHERE photo_path IS NULL AND NOT {store_stickers.DRAFT_EXISTS}").rowcount
     return n
 
 
