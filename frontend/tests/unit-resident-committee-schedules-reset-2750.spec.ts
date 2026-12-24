@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { SectionCtx } from '../src/resident/registry';
 import { fakeDocument, type FakeEl } from './helpers/fake-document';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-COMMITTEE-SCHEDULES-RESET-2750 (review R10 of TENANTS-COMMITTEE-SCHEDULES-UI-2750): committee mode's reset must reach the
 // schedule-values part, so after a sign-out, an ended device or another building nothing of the previous one stays in the part's
@@ -112,3 +113,5 @@ test('resetSchedules (the one function committee mode calls) drops the list and 
   await flush();
   expect(counter.n).toBeGreaterThan(before);
 });
+
+leavesNoGlobals();

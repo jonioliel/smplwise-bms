@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { registeredCatalogues } from '../src/i18n/core';
 import { tr } from '../src/i18n/msg/home';
 import { hasHebrew, hebrewOutsideTr, trCalls, trModule } from './helpers/i18n-source-scan';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-HOME-2441 (MASTER_PLAN row CR-I18N-HOME, code review 08:F11): the home interface's texts.
 // Lint: a Hebrew string or template text in src/home/* is the first argument of `tr(...)`, whose English lives in
@@ -110,3 +111,5 @@ test('home: the table is registered for the missing-keys report', () => {
   expect(entry).toBeTruthy();
   expect(Object.keys(entry!.tables.en ?? {}).length).toBe(Object.keys(tr.en).length);
 });
+
+leavesNoGlobals();

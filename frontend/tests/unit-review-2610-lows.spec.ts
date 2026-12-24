@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETTINGS_GROUPS, searchSettings } from '../src/screens/system-index';
 import { chunkLoader } from '../src/components/chunk-loader';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // REVIEW-2610-LOWS (docs/changes/REVIEW-2610-LOWS.md): the low findings of the 2.61 general review.
 // - L4: the rows that left "מערכת ותשתית" (SETTINGS-NAV-ROOM-2610) are still found by the old group's words.
@@ -154,3 +155,5 @@ test('L2: lazy-tags-check keeps the notice line out of the entry chunk', () => {
   const check = readFileSync(path.join(ROOT, 'frontend/scripts/lazy-tags-check.mjs'), 'utf8');
   expect(check).toContain("'components/sw-bridge-key-banner.ts'");
 });
+
+leavesNoGlobals();

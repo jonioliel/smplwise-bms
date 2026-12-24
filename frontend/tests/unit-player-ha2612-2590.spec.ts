@@ -27,6 +27,7 @@ import { pipActive, pipAvailable, togglePip } from '../src/components/player-pip
 import { arrivalFacts, arrivalLabel, arrivalMode, arrivalTone, stillCountdown } from '../src/components/player-arrival';
 import { installLangPack } from '../src/i18n/lang-packs';
 import { PACK as EN_PACK } from '../src/i18n/lang/en';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // PLAYER-HA2612-2590 (owner decisions 08.12, item 1 of the HA 2026.12 plan; the approved mockup mockup_player_shades_2026-12-08.html):
 // the camera player's digital zoom arithmetic (x1..x6, pan bounds with edge resistance, the mini-map frame, the keys), the screen kept on
@@ -455,3 +456,5 @@ test.describe('the screens', () => {
     expect(z).toContain(':host([page-rtl]) .minimap');
   });
 });
+
+leavesNoGlobals();

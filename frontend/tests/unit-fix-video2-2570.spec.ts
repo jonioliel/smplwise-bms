@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { markReviewed, type ReviewList } from '../src/api/frigate';
 import * as logic from '../src/screens/reviews-logic';
 import { REVIEW_ITEMS, reviewList } from '../src/fixtures/frigate';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-VIDEO2-2570 (second deep review VD2-11): a Frigate "reviewed" mark across two recorders that half fails keeps what was saved and
 // reverts only the items of the recorder that failed - never over a list that was reloaded meanwhile. Node only: a stubbed fetch.
@@ -66,3 +67,5 @@ test('only the failed items go back, and never over a list reloaded meanwhile', 
   const reloaded = { ...optimistic, items: optimistic.items.map((i) => ({ ...i })) };
   expect(settleMark(reloaded, optimistic, before, [failedId], true)).toBe(reloaded); // a newer list is the truth: no revert over it
 });
+
+leavesNoGlobals();

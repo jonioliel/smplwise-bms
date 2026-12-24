@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installLangPack } from '../src/i18n/lang-packs';
 import { PACK as EN_PACK } from '../src/i18n/lang/en';
 import { tr } from '../src/i18n/msg/system-b';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // I18N-NAMES-KEYWORDS-2600 (owner Q15 = translate at creation): the name the look editor's "save as" stores for a copied colour set
 // (src/screens/system-palette-editor.ts saveAs) is made in the creating person's interface language - "<name> (עותק)" in Hebrew,
@@ -40,3 +41,5 @@ test('the look editor makes the copy name through the catalogue, not a fixed Heb
   expect(saveAs).toContain("tr('{name} (עותק)'");
   expect(saveAs).not.toMatch(/`[^`]*\(עותק\)[^`]*`/); // the old template literal that ignored the interface language
 });
+
+leavesNoGlobals();

@@ -7,6 +7,7 @@ import * as L from '../src/resident/bills-logic';
 import type { HomePart, Section, SectionCtx } from '../src/resident/registry';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
 import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESIDENT-BILLS-UI-2800: the electricity and water bills in the residents' page (docs/changes/RESIDENT-BILLS-UI-2800.md). Node only: the
 // sections are drawn into a small document (tests/helpers/mini-dom.ts) and the gate answers from memory.
@@ -698,3 +699,5 @@ test.describe('RESIDENT-BILLS-UI-2800 what the page loads', () => {
     expect([...new Set(paths)].sort()).toEqual(['bills', 'bills/${b.kind}/${b.id}/file', 'bills/${b.kind}/${b.id}/report', 'bills/${view.kind}/${view.id}', 'bills/usage']);
   });
 });
+
+leavesNoGlobals();
