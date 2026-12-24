@@ -87,10 +87,11 @@ def test_a_difference_without_a_cause_is_said_without_a_cause(w, monkeypatch):  
     [(he, en)] = _says(d)
     assert d["kwh"] == "1071.00" and "(1071.00 קוט״ש) שונה מהפרש הקריאות (1050.00 קוט״ש). החיוב לפי הצריכה שנמדדה." in he and "בגלל" not in he
     assert "(1071.00 kWh) differs from the difference of its readings (1050.00 kWh). The bill" in en and "because" not in en
-    assert all("שונה מהפרש הקריאות" in text and "כיול" not in text for text in _papers(d["snapshot"], monkeypatch))
     [(he, en)] = _says(_off(w, d))
     assert "שונה ב-21.00 קוט״ש מהפרש הקריאות. החיוב" in he and "differs by 21.00 kWh from the difference of its readings. The bill" in en
     assert he.startswith("מלבד מה שהורד בגלל קפיצה שגויה") and "כיול" not in he and "calibration" not in en
+    # `_papers` takes every patch back, so it is the last
+    assert all("שונה מהפרש הקריאות" in text and "כיול" not in text for text in _papers(d["snapshot"], monkeypatch))
 
 
 def test_an_ordinary_bill_does_not_look_for_false_numbers(monkeypatch):
