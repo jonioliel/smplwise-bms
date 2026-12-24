@@ -34,10 +34,17 @@ only, and could open while the card was already tight.
 
 The same card stands in the resident's file, and fits there the same way.
 
+The head of the card has a name, the role, the state and up to five keys. The name keeps at least 80 px; when less is left for it, the keys take a second row. In English the
+name used to vanish and the last key, the removal, was cut at the side of the card. A name that is written in another direction than the page loses its end now, and not the
+first name. "Paused until" may take two short lines, so the hour is never cut.
+
+On a phone whose window is at most 760 px high, the search is narrower and the "+" key stays in its row. That gives the card about 52 px. A higher phone is as it was.
+
 ## 3. The row of figures
 
-The figures stand in one row at every width, whatever their number. Under 1100 px each takes the width of its words, with less space around them. Before,
-every figure had the same width of at least 140 px, and one that found no room went to a second row. The payments screen has the same row and the same fix.
+The figures stand in one row at every width, whatever their number. Under 1200 px each takes the width of its words, with less space around them, and words that still have no
+room stand in two lines. Before, every figure had the same width of at least 140 px, long words were cut, and a figure that found no room went to a second row. The payments
+screen has the same row and the same fix.
 
 ## 4. Runs
 
@@ -45,20 +52,20 @@ On the PC, `evidence-tenants-residents-2690`, the tests "LOW-SCREEN-CUTS-2810", 
 
 | What | Result |
 |---|---|
-| Base, Hebrew | red as expected: the table of section 1 |
-| 12e9db6f07, the ordinary card in Hebrew at 1280x720 and 1024x700, "hides no line" in three sizes, the width sweep in Hebrew, Russian and Arabic | passed |
-| The tests of be30f982fa over the app of 12e9db6f07 (the same product code), stopped before its end | Hebrew: both cards in three sizes and the width sweep passed. "Hides no line" passed in three sizes. English: the ordinary card passed in three sizes, the card of every line passed at 1024x700 |
-| The same run, **failed, open** | English, the card of every line at 1280x720 and at 390x700: the card does not fit its panel. English, the width sweep: figures cut at 900 px. Russian, the width sweep: the page stayed in Hebrew, so the test says nothing yet |
-| The same run, not reached | the width sweep in Arabic; the pictures of the base in English: NOT_RUN |
-| The neighbours in three sizes | NOT_RUN yet: in the queue of the server |
-| `tsc -p tsconfig.tests.json`, `eslint` | passed on the state before the last change of the test; on be30f982fa NOT_RUN yet |
+| The base (`38fd56f7c1`) with these tests | 23 failed, 2 passed, as they should: section 1, and in English the name with no width, the last key and the hour of the pairing cut |
+| `ac68d5288f`: an ordinary card and a card of every line in Hebrew, English and Arabic at 1280x720, 1024x700 and 390x700; "hides no line" in three sizes; the widths 900 to 1440 in Hebrew, English, Russian and Arabic | 25 passed, 8 skipped (the widths are swept once, on the computer) |
+
+**Arabic and Russian.** The language switch offers Hebrew and English only, and the residents screen has no words in Arabic or Russian: such a page shows it in Hebrew. So the earlier
+"the page stayed in Hebrew" was not a fault of the page. The tests ask for the language on the open page, as `evidence-i18n-arru-2550` does, and check that the screen is as whole there; the
+Arabic card has an Arabic name and an Arabic note.
 
 ## 5. What is left
 
-* **The row is not ready for a train.** The three failures above come first: the English card of every line (1280x720, 390x700) and the English figures at 900 px.
-* On a phone 390 wide the "+" key of the bar above the list falls to a second row and takes about 52 px. Moving it would change the arrangement, so it was not
-  touched.
-* The pages of the card's lines (step 4) are new to this card. They use the pager of the lists, and the lead sees them in the pictures.
+* The neighbours in three sizes (also the rest of `evidence-tenants-residents-2690`), `tsc` and `eslint` on the last code: NOT_RUN, on the test server after the 2.80 gate.
+* The pages of the card's lines (step 4), the second row of the keys and the narrower search of a low phone are new. The owner sees them in the pictures.
+* Merging with 2.80 (`962b3f9180`): one place stops, the class of the card in `residents-card.ts`. Both stay:
+  `class="rcard scrollable ${this.split ? 'split' : ''} ${this.numberRow ? 'close' : ''}"`. The bills of a changed number (`new-number-bills`) are one more line of the card there, so the tests of
+  this row and `RESIDENT-BILLS` run again on the merged tree.
 
 ## 6. Registry lines
 
