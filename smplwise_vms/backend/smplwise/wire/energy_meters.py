@@ -105,6 +105,12 @@ class EnergyMeterUse(WireModel):
     name: str
 
 
+class EnergyHeld(WireModel):
+    """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
+    at: str
+    value_kwh: float
+
+
 class EnergyMeter(WireModel):
     """A meter as the list and the detail answer it; `epochs` and `used_in` only on the detail, `warning` only on create."""
     id: str
@@ -142,6 +148,10 @@ class EnergyMeter(WireModel):
     place: MeterPlace | None
     # METER-SETTINGS-2790: this meter's own time until it is not reporting; null = the installation's (`stale_after_minutes` of the list)
     stale_after_minutes: int | None
+    # METER-LEVEL-MEMORY-2800: the highest pace that was measured above `max_kw`, since when; null = none since the limit was set
+    measured_kw: float | None
+    measured_at: str | None
+    held: EnergyHeld | None
     # MULTI-BUILDING-NEXT-2500: the buildings the meter's area serves - only in a list answer that carries `building_filter`
     buildings: list[str] | None = None
 

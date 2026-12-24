@@ -14,13 +14,13 @@ import '../../electricity/silent-dialog';
 import { silentText } from '../../electricity/silent-time';
 import { elecCss } from '../../electricity/styles';
 import { mt, type MeterControlKey } from '../../i18n/meter-control';
-import { ALERT_KINDS, type AlertKind } from '../../meter-control/model';
+import { TIMED_KINDS, type TimedKind } from '../../meter-control/model';
 import { ALERT_ICON, alertName } from '../../meter-control/parts';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { tr } from '../../i18n/msg/screens';
 
 /** The limits of a kind. Never counted has none: it is a fact. */
-const FIELDS: Record<AlertKind, readonly LimitKey[]> = {
+const FIELDS: Record<TimedKind, readonly LimitKey[]> = {
   silent: ['stale_after_minutes'], voltage: ['alert_voltage_nominal', 'alert_voltage_pct'], spread: ['alert_spread_pct', 'alert_spread_min_a'], pf: ['alert_pf_min_pct', 'alert_pf_min_kva'], gap: ['alert_gap_pct', 'alert_gap_min_kw'], never: [],
 };
 const COMMON: readonly LimitKey[] = ['alert_start_minutes', 'alert_end_minutes', 'alert_keep_months'];
@@ -51,7 +51,7 @@ export class ElecSettingsMeterAlerts extends LitElement {
   @state() private phase: 'loading' | 'ready' | 'off' | 'error' = 'loading';
   @state() private error = '';
   @state() private values: Partial<Record<LimitKey, string>> = {};
-  @state() private sends: Partial<Record<AlertKind, boolean>> = {};
+  @state() private sends: Partial<Record<TimedKind, boolean>> = {};
   @state() private saving = false;
   @state() private saveError = '';
   @state() private saved = false;
@@ -198,8 +198,8 @@ export class ElecSettingsMeterAlerts extends LitElement {
     return out;
   }
   /** The kinds whose message was turned on or off here. */
-  private turned(): AlertKind[] {
-    return ALERT_KINDS.filter((k) => this.sends[k] !== undefined && this.messages?.[k] && this.sends[k] !== this.messages[k]?.enabled);
+  private turned(): TimedKind[] {
+    return TIMED_KINDS.filter((k) => this.sends[k] !== undefined && this.messages?.[k] && this.sends[k] !== this.messages[k]?.enabled);
   }
 
   private async save(): Promise<void> {
@@ -244,7 +244,7 @@ export class ElecSettingsMeterAlerts extends LitElement {
       ${own.length > shownNow.length ? html`<button class="btn sm ghost" data-own-more @click=${() => (this.all = true)}>${tr('עוד {n} מונים', { n: own.length - shownNow.length })}</button>` : nothing}
       <button class="btn sm ghost" data-own-add @click=${() => (this.asked = this.meters)}><sw-icon name="plus" size="16"></sw-icon>${tr('זמן אחר למונה')}</button></div>`;
   }
-  private kind(k: AlertKind): TemplateResult {
+  private kind(k: TimedKind): TemplateResult {
     const message = this.messages?.[k];
     const small = k === 'voltage' ? this.volts() : mt(`set_${k}` as MeterControlKey);
     return html`<div class="r" role="group" aria-label=${alertName(k)} data-alert-kind=${k}><sw-icon name=${ALERT_ICON[k]} size="20"></sw-icon><div class="who"><b>${alertName(k)}</b><small>${small}</small></div>
@@ -260,7 +260,7 @@ export class ElecSettingsMeterAlerts extends LitElement {
     const bad = LIMIT_KEYS.some((k) => this.problem(k));
     const dirty = Object.keys(this.changed()).length > 0 || this.turned().length > 0;
     return html`<div class="card" data-elec="meter-alerts" data-state="ready"><h3>${mt('alertsTitle')}</h3>
-      ${ALERT_KINDS.map((k) => this.kind(k))}
+      ${TIMED_KINDS.map((k) => this.kind(k))}
       <div class="r" role="group" aria-label=${mt('timing')} data-alert-kind="common"><sw-icon name="clock" size="20"></sw-icon><div class="who"><b>${mt('timing')}</b><small>${mt('timingHint')}</small></div><div class="fields">${COMMON.map((f) => this.field(f))}</div><span class="send"></span></div>
       ${this.saveError ? html`<div class="alert err" role="alert" data-save-error>${this.saveError}</div>` : nothing}
       <div class="foot">${this.messages ? html`<a class="btn sm ghost" href="#/system/notifications">${mt('whoGets')}</a>` : nothing}<span class="sp"></span>${this.saved ? html`<span class="ok" role="status" data-saved>${mt('saved')}</span>` : nothing}

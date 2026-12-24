@@ -62,10 +62,17 @@ def test_a_load_that_comes_twice_a_month_is_known_from_the_second_month_on(over)
 @pytest.mark.parametrize("over", [0.9, 3, 12, 50])
 @pytest.mark.parametrize("how", ["steady", "home", "office", "pump"])
 def test_one_wrong_value_that_stays_is_found_with_its_amount(how, over):
+    """The wrong part is a twentieth of the month: 36 hours of the peak of a load that never stops, and 7, 12 and 6 of the others.
+
+    By hand: fifty times what the peak allows in a quarter of an hour is 50 x 1.5 x 0.25 = 18.75 hours of it. So the wrong value of the steady load is not
+    counted (METER-LEVEL-MEMORY-2800; it was until 2.79), and those of the others are. It is found with its amount in all of them."""
     _rows, true, _counted = _month(how, over)
     extra = true // 20
     rows, _true, counted = _month(how, over, lambda t, v: v + (extra if t >= NOON else 0))
-    assert counted > true + extra * 0.9
+    if how == "steady":
+        assert 0.99 * true < counted <= true and any(flags & ec.F_REBASE for _ts, _value, flags in rows)
+    else:
+        assert counted > true + extra * 0.9 and not any(flags & ec.F_REBASE for _ts, _value, flags in rows)
     assert extra <= _beyond(rows) <= extra * 1.2
 
 

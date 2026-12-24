@@ -110,14 +110,19 @@ export const shown = (m: Values, key: ValueKey, slot: Slot = ''): number | null 
   const r = read(m, key, slot);
   return stands(r) ? r.last : r.value;
 };
-export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'never';
+export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'limit' | 'never';
 /** In order of weight; the first three groups need a person today, a meter that never counted is a check for the next visit. */
-export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'never'];
+export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'limit', 'never'];
+/** METER-LEVEL-MEMORY-2800: a limit that is too low stands until a person sets it: it has no times and no message, and is in the list only when there is one. */
+export type TimedKind = Exclude<AlertKind, 'limit'>;
+export const TIMED_KINDS = ALERT_KINDS.filter((k): k is TimedKind => k !== 'limit');
 export interface MeterAlert {
   kind: AlertKind;
   meter: ControlMeter;
   /** The measured (or computed) value and the phase it belongs to. */
   value: number | null;
+  /** What it was held against. */
+  limit?: number | null;
   slot: Slot;
   /** Since when (ms); null = since the meter was added. */
   since: number | null;
