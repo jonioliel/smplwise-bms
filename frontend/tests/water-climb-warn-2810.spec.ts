@@ -14,7 +14,7 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.screenshot({ path: path.join(DIR, `${name}-${info.project.name}.png`) });
 };
 const line = (o: object = {}) => ({ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'climbed', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '21.932', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
-const none = { billed: [], readings: [], small: [] as object[], removed: [], unchecked_until: null, revision: null, reason_required: false };
+const none = { billed: [], readings: [], small: [] as object[], removed: [], unbilled_hours: [], also: [], unchecked_until: null, revision: null, reason_required: false };
 
 async function dialog(page: Page, small: object[], lang?: 'en') {
   const sent: Record<string, unknown>[] = [];
