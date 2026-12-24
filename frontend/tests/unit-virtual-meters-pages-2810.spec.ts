@@ -512,7 +512,9 @@ test.describe('an account', () => {
     await e.locator('[data-virtual-option="vm-offices"]').click();
     await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לחשבון');
     await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את החשבון');
-    await expect(e.locator('[data-tok="meter"]')).not.toHaveCount(0);
+    // the nine offices, one chain as the server makes it: pluses and no brackets
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(9);
+    expect(new Set(await e.locator('[data-tok="op"]').allInnerTexts())).toEqual(new Set(['+']));
     await expect(e.locator('[data-elec="formula-editor"]')).toHaveAttribute('data-formula-state', 'ok');
     // more meters than an account holds: it is refused with the reason, and the formula stays
     const kept = await e.locator('[data-tok]').count();

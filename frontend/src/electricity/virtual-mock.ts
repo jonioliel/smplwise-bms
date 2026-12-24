@@ -41,6 +41,7 @@ export interface Seed {
 type Missing = Wire.VirtualMissing;
 const MOST = 200;
 const ACCOUNT = 64;
+const CHAIN = 24; // the longest chain the server makes of a sum
 const DAY = 86_400_000;
 const iso = (t: number): string => new Date(t).toISOString();
 const wait = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 40));
@@ -196,16 +197,23 @@ const itemOf = (v: Kept, s: Site): Wire.VirtualMeterItem => ({
   ...sums(v.terms, s), id: v.id, name: v.name, place: placed(v.place, s), add: v.terms.filter((t) => t.k > 0).map((t) => t.id), subtract: v.terms.filter((t) => t.k < 0).map((t) => t.id), plain: plain(v), new_meters: newOnes(v, s),
   revision: v.revision, created_at: iso(v.made), updated_at: iso(v.changed ?? v.made), formula_changed_at: v.changed === null ? null : iso(v.changed),
 });
-/** The formula as an account holds it, in pairs, so that a long sum stays shallow. */
-function chain(list: readonly FormulaAst[]): FormulaAst {
-  if (list.length === 1) return list[0] as FormulaAst;
-  const half = Math.ceil(list.length / 2);
-  return { op: '+', args: [chain(list.slice(0, half)), chain(list.slice(half))] } as FormulaAst;
+/** The formula as an account holds it, as the server makes it: one chain, and a long one is chains that are added in pairs, so that it stays shallow. */
+function chain(terms: Kept['terms']): FormulaAst {
+  const signed = [...terms.filter((t) => t.k > 0), ...terms.filter((t) => t.k < 0)];
+  let parts: FormulaAst[] = [];
+  for (let i = 0; i < signed.length; i += CHAIN)
+    parts.push(signed.slice(i, i + CHAIN).reduce<FormulaAst | null>((sum, t) => {
+      const m: FormulaAst = { m: t.id };
+      return sum ? { op: t.k < 0 ? '-' : '+', args: [sum, m] } : t.k < 0 ? { neg: m } : m;
+    }, null) as FormulaAst);
+  while (parts.length > 1) parts = Array.from({ length: Math.ceil(parts.length / 2) }, (_, i): FormulaAst => {
+    const [a, b] = [parts[2 * i] as FormulaAst, parts[2 * i + 1]];
+    return b ? { op: '+', args: [a, b] } : a;
+  });
+  return parts[0] as FormulaAst;
 }
 function formulaOf(v: Kept, s: Site): Wire.VirtualAccountFormula {
-  const of = (sign: number) => v.terms.filter((t) => Math.sign(t.k) === sign).map((t): FormulaAst => ({ m: t.id }));
-  const [plus, minus] = [of(1), of(-1)];
-  const ast = v.ast ?? (minus.length ? ({ op: '-', args: [chain(plus), chain(minus)] } as FormulaAst) : chain(plus));
+  const ast = v.ast ?? chain(v.terms);
   return {
     ast: ast as unknown as Record<string, unknown>, sentence_he: sentence(astToTokens(ast), (id) => s.meters.get(id)?.name ?? ''), meter_ids: v.terms.map((t) => t.id),
     refused: v.terms.some((t) => gone(s, t.id)) ? 'meter_removed' : v.terms.length > ACCOUNT ? 'too_many_meters' : null,
