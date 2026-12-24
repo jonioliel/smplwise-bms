@@ -73,7 +73,7 @@ What ran, and on which commit: at the end of this file.
  "requires_hardware": false,
  "acceptance": ["The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too", "Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident", "The branch, the bank account and the telephone on the PDF are read from left to right"],
  "requirement_ids": ["R-BILL-WORDS-CLEAR-2800-1", "R-BILL-WORDS-CLEAR-2800-2"], "test_ids": ["AT-BILL-WORDS-CLEAR-2800-1"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/electricity/pay-change-words.ts", "frontend/src/electricity/how-to-pay.ts", "frontend/src/resident/bills.ts", "smplwise_vms/backend/smplwise/services/bill_pdf_model.py", "smplwise_vms/backend/smplwise/services/bill_pdf_html.py", "docs/changes/BILL-WORDS-CLEAR-2800.md"],
+ "priority": "P1", "deliverables": ["frontend/src/electricity/pay-change-words.ts", "frontend/src/electricity/elec-bill-paper.ts", "frontend/src/resident/bills.ts", "smplwise_vms/backend/smplwise/services/bill_pdf_model.py", "smplwise_vms/backend/smplwise/services/bill_pdf_html.py", "docs/changes/BILL-WORDS-CLEAR-2800.md"],
  "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
