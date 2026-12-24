@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T00:04:31.304273+00:00
+Generated: 2026-12-24T00:37:46.014249+00:00
 
-Tasks: 1228 | Requirements: 1344 | Tests: 1361 | Screens: 32
+Tasks: 1230 | Requirements: 1346 | Tests: 1363 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 591
+- REVIEW: 593
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 259
+- V2: 261
 - V3: 3
 
 ## Blockers
@@ -1283,3 +1283,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-ROLE-MIXED-RIGHTS-2810](tasks/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md) | V2 | BACKLOG | The button of a turnover for whoever holds a mix of permissions | CUSTOMER-ROLE-2800 |
 | [PAY-DETAILS-CONFIRM-2800](tasks/PAY-DETAILS-CONFIRM-2800.md) | V2 | REVIEW | A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
 | [BILL-PAPER-HOW-TO-PAY-2800](tasks/BILL-PAPER-HOW-TO-PAY-2800.md) | V2 | REVIEW | The printed electricity and water bill says how to pay, as on the day it was issued | RESIDENT-BILLS-UI-2800, PAY-DETAILS-CONFIRM-2800, BILL-PAPER-2790 |
+| [METER-NAME-ORDER-2800](tasks/METER-NAME-ORDER-2800.md) | V2 | REVIEW | Meters are listed in counting order: 1, 2, 3, 10 | — |
+| [METER-TREE-ONLY-MAIN-2800](tasks/METER-TREE-ONLY-MAIN-2800.md) | V2 | REVIEW | The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first | METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |

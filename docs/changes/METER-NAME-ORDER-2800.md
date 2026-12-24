@@ -41,3 +41,45 @@ One helper decides it, `services/natural_name.py`, and the server uses it when i
 `smplwise_vms/backend/tests/test_meter_name_order_2800.py`: the order itself (one and two digits, a number in the middle, floors under the ground, spaces, a hidden
 direction mark, a name with no number, no name), each of the lists above through its route, the cut of the sensor search, new bills of electricity and water
 (a sum, and a main meter less others), and a bill issued in the old order that stays the same to the last byte while its correction comes in the new one.
+
+## Rows for the register
+
+`management/tasks.json`:
+
+```json
+{
+ "id": "METER-NAME-ORDER-2800",
+ "title": "Meters are listed in counting order: 1, 2, 3, 10",
+ "epic": "ENERGY",
+ "phase": "V2",
+ "dependencies": [],
+ "owner_role": "backend",
+ "priority": "P2",
+ "acceptance": [
+  "Every list of meters, electricity and water, is in counting order (1, 2, 3, 10 and not 1, 10, 2): the meters, the diagram, which meter feeds which, the choice of a meter, a customer, the form of a new account, the reports; The meters of a new bill are listed the same way and its sums do not change; A bill that was already issued stays exactly as it was; Paging and choosing several meters work as before"
+ ],
+ "requirement_ids": [
+  "R-METER-NAME-ORDER-2800-1"
+ ],
+ "test_ids": [
+  "AT-METER-NAME-ORDER-2800-1"
+ ],
+ "deliverables": [
+  "smplwise_vms/backend/smplwise/services/natural_name.py",
+  "smplwise_vms/backend/smplwise/services/energy_formula.py",
+  "docs/changes/METER-NAME-ORDER-2800.md"
+ ]
+}
+```
+
+`management/test_catalog.json`:
+
+```json
+{
+ "id": "AT-METER-NAME-ORDER-2800-1",
+ "title": "Meters are listed in counting order, and an issued bill does not change",
+ "procedure": [
+  "cd smplwise_vms/backend && python -m pytest tests/test_meter_name_order_2800.py tests/test_energy_bill_opening_reading.py -q"
+ ]
+}
+```

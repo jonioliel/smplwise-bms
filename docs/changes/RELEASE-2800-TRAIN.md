@@ -33,6 +33,8 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
+| 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
+| 21 | METER-TREE-ONLY-MAIN-2800 | `865753286` | `e23a2a350` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
