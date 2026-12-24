@@ -639,14 +639,12 @@ def test_danger_alerts_again_on_a_draft_that_was_already_urgent_and_with_the_cla
     assert {a["state"] for a in alerts(s4)} == {"resolved"}
 
 
-@pytest.mark.parametrize("words", [*DANGER, "رائحة غاز قوية", "هناك رَائِحَة غاز", "НА ЭТАЖЕ ПОЖАР", "והאנשים כלואים", "can’t breathe", "המעלית נתקעה"])
-def test_the_list_of_danger_words(words):
-    assert rs.is_danger("elevator", words) is True
-
-
-@pytest.mark.parametrize("kind,words", [("gate", "השער תקוע"), ("light", "магазин закрыт, газон сухой"), ("water", "the gate is stuck"), ("elevator", "רעש חזק")])
-def test_ordinary_words_are_not_danger(s4, kind, words):
-    assert rs.is_danger(kind, words) is False
+def test_which_words_are_danger_is_decided_in_one_place(s4):
+    """The words themselves: tests/test_danger_words_2820.py. Here: the sticker's kind reaches them, and the installation's own words count too."""
+    with s4.db.connection() as conn:
+        assert rs._danger(conn, "elevator", "תקוע") and not rs._danger(conn, "gate", "השער תקוע")
+        assert rs._danger(conn, "elevator", "המעלית לא עובדת, אש בפיר") and not rs._danger(conn, "elevator", "אסור לעשן")
+        assert not rs._danger(conn, "gate", "fire door does not close") and not rs._danger(conn, "elevator", "")
 
 
 def test_words_of_danger_come_first_in_the_note_of_the_request(s4):

@@ -12,11 +12,9 @@ import collections
 import datetime as dt
 import json
 import logging
-import re
 import secrets
 import sqlite3
 import threading
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -27,7 +25,7 @@ from ...errors import ApiError, field_error
 from ...rbac import INSTALLATION
 from ...test_reset import register_reset
 from ..maintenance import access as maint
-from . import access, contacts, create, hours, image_intake, intake, intake_rules, links, model, store
+from . import access, contacts, create, danger_words, hours, image_intake, intake, intake_rules, links, model, store
 from .channel import keyed_hash
 from .public_ports import StoredImage
 from .timeutil import iso_s
@@ -84,42 +82,9 @@ WORDS_HE = {
 }
 
 
-# Words of danger in the page's four languages, matched at the start of a word (after the letters Hebrew and Arabic attach to it). They add to
-# the queue's own lexicon, which is Hebrew and may be switched off. A false alarm costs one look; a missed one may cost a life, so a negation is
-# not looked for.
-_DANGER = ("לכוד", "נלכד", "כלוא", "שריפה", "שרפה", "עשן", "בוער", "ניצוצות", "פצוע", "נפצע", "התחשמל", "מתחשמל", "נחנק", "עילפון", "התעלף", "דליפת גז", "ריח גז", "הצילו",
-           "trapped", "fire", "smoke", "burning", "injured", "bleeding", "unconscious", "electrocut", "gas leak", "smell of gas", "smell gas", "suffocat", "cant breathe",
-           "can't breathe", "help me", "застрял", "заперт", "пожар", "дым", "возгоран", "ранен", "пострадал", "без сознания", "запах газа", "пахнет газом", "утечка газа",
-           "искрит", "искры", "ударило током", "задыха", "помогите",
-           "محاصر", "محبوس", "عالق", "حريق", "دخان", "مصاب", "جريح", "فاقد الوعي", "تسرب غاز", "رائحه غاز", "شراره", "يختنق", "النجده", "ساعدوني")
-# a stuck elevator may have somebody in it; a stuck gate has not
-_DANGER_ELEVATOR = ("תקוע", "נתקע", "stuck", "застрев", "عالق")
-
-
-_ARABIC = str.maketrans({"ة": "ه", "ى": "ي", "ـ": None, "’": "'"})
-
-
-def _plain(text: str) -> str:
-    """One spelling of a word: no vowel points, accents or hamzas, small letters, single spaces."""
-    text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
-    return " ".join(text.casefold().translate(_ARABIC).split())
-
-
-def _starts(words: tuple[str, ...]) -> re.Pattern[str]:
-    return re.compile(r"(?<!\w)(?:[והבשלכמ]{1,3}|[وفبلك]?ال|[وفبلك])?(?:" + "|".join(re.escape(_plain(w)) for w in words) + ")")
-
-
-_DANGER_RE, _ELEVATOR_RE = _starts(_DANGER), _starts(_DANGER_ELEVATOR)
-
-
-def is_danger(kind: str, words: str) -> bool:
-    """The stickers' own list only (`_danger` adds the queue's lexicon)."""
-    plain = _plain(words)
-    return bool(_DANGER_RE.search(plain) or (kind == "elevator" and _ELEVATOR_RE.search(plain)))
-
-
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
-    return bool(words) and (is_danger(kind, words) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+    """The shared words of danger (danger_words, also while the classifier is off) and the installation's own urgent words."""
+    return bool(words) and (danger_words.is_danger(kind, words) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
 
 
 class Gone(Exception):

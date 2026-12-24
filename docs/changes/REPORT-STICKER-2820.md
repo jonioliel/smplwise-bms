@@ -120,10 +120,10 @@ The key is sticker + problem. `other` never matches by itself.
 4. `separate` makes a new draft, within the sticker's limits.
 
 A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
-are always checked, always kept and always alert the team**: the queue's Hebrew lexicon plus a list in the page's four languages, also when
-the classifier is off. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
+are always checked, always kept and always alert the team**: the shared list in the page's four languages (`DANGER-WORDS-2820.md`), also when
+the classifier is off, and the installation's own urgent words. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
 a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings. Its words
-come first in the internal note of the request. The list ignores negation: a false alarm costs one look. A join never changes the
+come first in the internal note of the request. In doubt it is a danger: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
 draft's urgency. After an approval the further reports' words become one internal note of the request.
 
