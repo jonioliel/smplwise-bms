@@ -7,18 +7,21 @@ import { balanceParts, correctedParts } from '../src/water/billing-format';
 // BILL-CORRECTED-LIST-2820: the lists say what was paid, the sum after the correction, and what is to refund or to add - each side by itself.
 // By hand: 743.40 paid and 460.20 now: 283.20 to refund. 100.00 paid and 150.00 now: 50.00 to add.
 
+/** Without the unbreakable space, which later versions put before the sign of the currency. */
+const plain = (words: string[]) => words.map((x) => x.replace(/\u00a0/g, ' '));
+
 test('the tile of the water bills', () => {
   expect(correctedParts(undefined), 'nothing while no such bill waits').toEqual([]);
-  expect(correctedParts({ paid: '460.20', to_refund: '283.20' })).toEqual(['לאחר תיקון 460.20 ₪', 'להחזר 283.20 ₪']);
-  expect(correctedParts({ paid: '743.40', to_add: '283.20' })).toEqual(['לאחר תיקון 743.40 ₪', 'להשלמה 283.20 ₪']);
-  expect(correctedParts({ paid: '610.20', to_refund: '283.20', to_add: '50.00' }), 'two numbers, never one').toEqual(['לאחר תיקון 610.20 ₪', 'להחזר 283.20 ₪', 'להשלמה 50.00 ₪']);
+  expect(plain(correctedParts({ paid: '460.20', to_refund: '283.20' }))).toEqual(['לאחר תיקון 460.20 ₪', 'להחזר 283.20 ₪']);
+  expect(plain(correctedParts({ paid: '743.40', to_add: '283.20' }))).toEqual(['לאחר תיקון 743.40 ₪', 'להשלמה 283.20 ₪']);
+  expect(plain(correctedParts({ paid: '610.20', to_refund: '283.20', to_add: '50.00' })), 'two numbers, never one').toEqual(['לאחר תיקון 610.20 ₪', 'להחזר 283.20 ₪', 'להשלמה 50.00 ₪']);
 });
 
 test('the customers: what is to add is a part of what is to pay', () => {
   const both = { to_refund: '283.20', to_add: '50.00' };
   expect(balanceParts({})).toEqual([]);
-  expect(balanceParts(both)).toEqual(['להחזר 283.20 ₪', 'מתוכם להשלמה 50.00 ₪']);
-  expect(sidesText(sidesOf(both))).toEqual(balanceParts(both));
+  expect(plain(balanceParts(both))).toEqual(['להחזר 283.20 ₪', 'מתוכם להשלמה 50.00 ₪']);
+  expect(plain(sidesText(sidesOf(both)))).toEqual(plain(balanceParts(both)));
   expect([sidesOf({}), sidesText({})]).toEqual([{}, []]);
 });
 
