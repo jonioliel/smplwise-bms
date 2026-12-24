@@ -10,13 +10,19 @@ from typing import Any
 _NUMBER = re.compile(r"((?<!\S)[-\u2212]\d+|\d+)")
 _MARKS = dict.fromkeys((0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)))  # the marks of direction, which nobody sees
 _DIGITS = re.compile(r"(\d+)")
-_RARE = re.compile("[-\u2212\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # a minus or a mark: without one, the digits are all there is to look for
+# a floor under the ground is also written "(-1)" and, with the minus on the word, "קומה-1"; after any other word a minus is a dash ("דירה-5")
+_BELOW = re.compile(r"[(\[]\s*[-\u2010-\u2013\u2212](\d+)\s*[)\]]|(?<!\w)([בהלמ]?(?:קומה|קומת|מפלס))\s*[-\u2010-\u2013\u2212](?=\d)")
+_RARE = re.compile("[-\u2010-\u2013\u2212\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # a minus or a mark: without one, the digits are all there is to look for
 
 
 def name_key(name: str | None) -> tuple[Any, ...]:
     """The numbers of a name by their value, before the letters; the case of a letter and the spaces do not count."""
     text = (name or "").casefold()
-    parts = _NUMBER.split(text.translate(_MARKS)) if _RARE.search(text) else _DIGITS.split(text)
+    if _RARE.search(text):
+        text = _BELOW.sub(lambda m: f" -{m[1]} " if m[1] else f"{m[2]} -", text.translate(_MARKS))
+        parts = _NUMBER.split(text)
+    else:
+        parts = _DIGITS.split(text)
     key: list[tuple[int, int, str]] = []
     number = False  # the text and the numbers take turns
     for part in parts:
