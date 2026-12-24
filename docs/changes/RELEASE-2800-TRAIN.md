@@ -27,6 +27,10 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
 | 13 | TURNOVER-HOUR-AND-CARD-2800 | `9ed5818ee` | `2cd738793` |
+| 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
+| 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
+| 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
+| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb` | `9ead078fe` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -67,7 +71,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | clean |
 | 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
 | 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
-| 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
+| 4 | HISTORY-DELETE-2800 | `04730dba2`; moved to 2.81 by the release lead on 24 December | `db.py`. It changes how a database is locked, and was not measured on its last head |
 | 5 | METERS-RATIO-2790, migration 0266 | `2b901cd75`; approved | in the train, clean |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
 | 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | in the train, with 8b |
@@ -75,7 +79,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | in the train; it holds 7 and 8. Only `API_INVENTORY.md`, made again |
 | 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | in the train. `API_INVENTORY.md`, made again, and the three files of its pair with 5 in section 2 |
 | 10 | CUSTOMER-ROLE-2800 | `f96c4047f`; approved | in the train. The files of its pairs in section 2, and three decisions on the merged tree: see 4 |
-| free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
+| free | DOOR-NAMES-AND-STALE-2800 | `06beb1e0b`; not approved, does not board as it is | clean; of the files of the others it touches only `error_text_en.json`. `IntercomSync._session` of this branch has the name of the session of its base class (`FeedSession._session`) and takes its place: it needs a name of its own, and then `test_intercom.py` and `test_feed_session_pin_2450.py` |
 
 Why this order:
 
@@ -98,7 +102,7 @@ After them, each on a head that holds what it stands on:
 | ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |
-| BILL-HOW-TO-PAY-2800 | 9 | the PDF files of 5 and 9 |
+| PAY-DETAILS-CONFIRM-2800 and BILL-PAPER-HOW-TO-PAY-2800 (`3a300aed3`, which holds both; approved). With them all of BILL-HOW-TO-PAY-2800 is in | 9 | in the train. `bill_ledger.py` and `bill_pdf_model.py`: both sides. `routers/energy_billing.py`: the imports of the train, without `how_to_pay`, whose row in the log is written by `energy_notify.pay_details_saved` now. `wkwater-mocks.ts`: the answers of the PDF stay, and the bill in them takes `opts.pay`. `wire-consumption.ts`: made again. Two rows brought the same English key (`'עכשיו'`), and git kept both: one is left. The Hebrew kept on purpose goes from 1005 to 1012, for the printed bill |
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
@@ -107,7 +111,7 @@ After them, each on a head that holds what it stands on:
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
-| EMPTY-DAYS-SUM-2800 (`83fd3ae6d`; its tests are running and its review is open) | 7, 8, 8b, 10 | the customer's card. It holds the corrections of A11Y-EXTREME-2800 for the card of a large customer. No migration. One file conflicts, already with 2.79 (section 2) |
+| EMPTY-DAYS-SUM-2800 (`43cc297cb`; approved, in the train) | 7, 8, 8b, 10 | the customer's card. It holds the corrections of A11Y-EXTREME-2800 for the card of a large customer. No migration. One file conflicts, already with 2.79 (section 2) |
 | MAIL-BY-PERSON-2800 | any | no branch to read yet |
 
 ## 2. The conflicts and how each is solved
