@@ -64,7 +64,7 @@ screen is in `frontend/tests/customer-fixups-2790.spec.ts`. What ran is in secti
 
 | | |
 |---|---|
-| `test_customer_phone_scope_2800.py` | 15 passed on `2e1accabe7` (workstation, 2026-12-24 05:18). The callers without telephones fail on the code before it. |
+| `test_customer_phone_scope_2800.py` | 15 passed on `2e1accabe7` (workstation, 2026-12-24 05:18). |
 | `scripts/gen_wire_types.py --check` | passed |
 | `test_customer_corrections_2790.py`, `test_turnover_card_2800.py`, `test_customer_role_2800.py` | NOT_RUN yet, waiting for the workstation |
 | Types, lint, `unit-i18n-en-ratchet-2490.spec.ts`, `customer-fixups-2790.spec.ts` | NOT_RUN yet, waiting for the workstation |

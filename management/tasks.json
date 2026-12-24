@@ -51991,5 +51991,51 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-PHONE-SCOPE-2800",
+    "title": "Customers: the phone of a resident card goes only to who may see phones in its building",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-FIXUPS-2790",
+      "TURNOVER-HOUR-AND-CARD-2800",
+      "CUSTOMER-ROLE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Separating two customers, the first matching and the card in a turnover ask `sees_phones` for the building of the card; Whoever may see phones gets the answers of before; The answer of a separation says that a phone stays on the card, also when the card has none"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-PHONE-SCOPE-2800-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_corrections.py",
+      "smplwise_vms/backend/smplwise/services/customers.py",
+      "smplwise_vms/backend/smplwise/services/turnover_card.py",
+      "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 1aa8703c0 (branch head c36e1d456)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

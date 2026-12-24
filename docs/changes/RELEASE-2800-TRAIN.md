@@ -45,6 +45,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 29 | MAIL-BY-PERSON-2800 | `d69befb3e` | `afcd711ef` |
 | 30 | UNIT-WINDOW-LEAK-2800 | `5ecc2389f` | `e36e49d7c` |
 | 31 | FLAKY-WAITS-2800 | `4690c1a07` | `51adc1bbd` |
+| 32 | CUSTOMER-PHONE-SCOPE-2800 | `c36e1d456` | `1aa8703c0` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
