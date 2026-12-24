@@ -343,6 +343,7 @@ const he = {
   paidOn: 'שולם',
   pdfView: 'תצוגת PDF',
   pdfDownload: 'הורדת PDF',
+  pdfEnglish: 'PDF באנגלית',
   pdfAgain: 'הפקת PDF מחדש',
   pdfUnavailable: 'יצירת PDF אינה זמינה בהתקנה הזו.',
   aRecalc: 'חישוב מחדש',

@@ -128,5 +128,8 @@ export function stepOf(quantity: string | null, max: number): number {
   return q > 0 && max > 0 ? Math.max(1, Math.round((q / max) * STEPS)) : 0;
 }
 
+export type FileLang = 'he' | 'en';
+/** The file that is offered first: the one of the page's language, and where there is none the one of the language the page itself falls back to. */
+export const fileLang = (lang: Lang): FileLang => (lang === 'en' || lang === 'ru' ? 'en' : 'he');
 /** The file's name: the bill's own number, in the characters every phone keeps. */
-export const fileName = (number: string): string => `bill-${number.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.pdf`;
+export const fileName = (number: string, lang: FileLang = 'he'): string => `bill-${number.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}${lang === 'en' ? '-en' : ''}.pdf`;

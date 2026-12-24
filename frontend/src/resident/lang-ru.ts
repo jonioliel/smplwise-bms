@@ -452,6 +452,8 @@ const RU: Readonly<Record<string, string>> = {
   'Phone for questions': 'Телефон для вопросов',
   'Sent. The management will confirm the payment.': 'Отправлено. Управляющая компания подтвердит оплату.',
   'Bill file': 'Файл счёта',
+  'File in English': 'Файл на английском',
+  'File in Hebrew': 'Файл на иврите',
   'Preparing the file…': 'Готовим файл…',
   'The file did not open. Try again in a moment.': 'Файл не открылся. Попробуйте чуть позже.',
   'The bill file can be downloaded when you open this page in a browser.': 'Файл счёта можно скачать, если открыть эту страницу в браузере.',

@@ -11,7 +11,7 @@ import '../components/sw-button';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
-import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, type Bill, type BillAction, type BillEvent, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
+import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, pdfName, type Bill, type BillAction, type BillEvent, type BillPdfLang, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
@@ -42,7 +42,7 @@ export class ElecBillPage extends ElecBase {
   @state() private busy = false;
   @state() private error = '';
   /** the last PDF request of this page failed: the code and the text */
-  @state() private pdfFail: { code: string; text: string } | null = null;
+  @state() private pdfFail: { code: string; text: string; lang?: BillPdfLang } | null = null;
   @state() private reason = '';
   @state() private reasonTouched = false;
   @state() private date = '';
@@ -147,25 +147,26 @@ export class ElecBillPage extends ElecBase {
       void this.pdf('check');
     });
   }
-  private async pdf(mode: 'download' | 'view' | 'check') {
+  /** `lang` 'en': the English translation, which the server draws at every request and never stores, so nothing about the bill moves on. */
+  private async pdf(mode: 'download' | 'view' | 'check', lang: BillPdfLang = 'he') {
     const b = this.bill as Bill;
     this.pdfFail = null;
     try {
-      const blob = await elec().fetchPdf(b.id);
+      const blob = await elec().fetchPdf(b.id, lang);
       // the server stores the PDF of an issued bill on the first good render: the bill's pdf state moves on (failed -> stored)
-      if (b.state !== 'draft' && b.pdf && b.pdf.state !== 'stored') this.bill = await elec().getBill(b.id).catch(() => this.bill);
+      if (lang === 'he' && b.state !== 'draft' && b.pdf && b.pdf.state !== 'stored') this.bill = await elec().getBill(b.id).catch(() => this.bill);
       if (mode === 'check') return;
       const url = URL.createObjectURL(blob);
       if (mode === 'view') window.open(url, '_blank', 'noopener');
       else {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${b.number ?? `draft-${b.id}`}.pdf`;
+        a.download = pdfName(b.number ?? `draft-${b.id}`, lang);
         a.click();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (e) {
-      this.pdfFail = { code: elecErrorCode(e), text: elecErrorText(e) };
+      this.pdfFail = { code: elecErrorCode(e), text: elecErrorText(e), lang };
     }
   }
 
@@ -177,7 +178,7 @@ export class ElecBillPage extends ElecBase {
       case 'recalculate': return html`<sw-button data-act="recalculate" ?disabled=${this.busy} @click=${() => void this.act(() => elec().recalcBill(b))}>${tr('חישוב מחדש')}</sw-button>`;
       case 'pdf': return b.state === 'draft'
         ? html`<sw-button data-act="pdf" @click=${() => void this.pdf('view')}>${tr('תצוגת PDF')}</sw-button>`
-        : html`<sw-button data-act="pdf" @click=${() => void this.pdf('download')}>${tr('הורדת PDF')}</sw-button>`;
+        : html`<sw-button data-act="pdf" @click=${() => void this.pdf('download')}>${tr('הורדת PDF')}</sw-button><sw-button data-act="pdf-en" @click=${() => void this.pdf('download', 'en')}>${tr('PDF באנגלית')}</sw-button>`;
       case 'correct': return html`<sw-button data-act="correct" @click=${() => this.open('correct')}>${tr('תיקון')}</sw-button>`;
       case 'void': return html`<sw-button variant="danger" data-act="void" @click=${() => this.open('void')}>${tr('ביטול')}</sw-button>`;
       case 'delete': return html`<sw-button variant="danger" data-act="delete" @click=${() => this.open('delete')}>${tr('מחיקת טיוטה')}</sw-button>`;
@@ -331,11 +332,11 @@ export class ElecBillPage extends ElecBase {
   private pdfNotice(b: Bill) {
     const st = b.pdf?.state;
     const code = b.pdf?.error_code || 'pdf_render_failed';
-    const fail = this.pdfFail ?? (st === 'failed' ? { code, text: ERROR_TEXT[code] ?? ERROR_TEXT.pdf_render_failed } : st === 'unavailable' ? { code: 'pdf_unavailable', text: ERROR_TEXT.pdf_unavailable } : null);
+    const fail: { code: string; text: string; lang?: BillPdfLang } | null = this.pdfFail ?? (st === 'failed' ? { code, text: ERROR_TEXT[code] ?? ERROR_TEXT.pdf_render_failed } : st === 'unavailable' ? { code: 'pdf_unavailable', text: ERROR_TEXT.pdf_unavailable } : null);
     if (!fail) return nothing;
     const retry = PDF_RETRYABLE.includes(fail.code); // only a failure that can pass on its own: a bill without lines or a full-size PDF stays the same
     const shown = fail.code === 'pdf_unavailable' ? 'unavailable' : 'failed';
-    return html`<div class="alert ${retry ? 'err' : 'warn'}" role="alert" data-pdf-error data-pdf-state=${shown} data-pdf-code=${fail.code}><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${retry ? html`<sw-button size="sm" data-pdf-retry @click=${() => void this.pdf(b.state === 'draft' ? 'view' : 'download')}>${tr('הפקת PDF מחדש')}</sw-button>` : nothing}</div>`;
+    return html`<div class="alert ${retry ? 'err' : 'warn'}" role="alert" data-pdf-error data-pdf-state=${shown} data-pdf-code=${fail.code}><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${retry ? html`<sw-button size="sm" data-pdf-retry @click=${() => void this.pdf(b.state === 'draft' ? 'view' : 'download', fail.lang)}>${tr('הפקת PDF מחדש')}</sw-button>` : nothing}</div>`;
   }
 
   private logoSrc(): string {

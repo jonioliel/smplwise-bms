@@ -145,13 +145,14 @@ test.describe('bill page: every state', () => {
     await shot(page, info, 'bill-paid-state');
   });
 
-  test('cancelled bill: watermark and the reason, only the PDF; a corrected revision links to the original', async ({ page }, info) => {
+  test('cancelled bill: watermark and the reason, only the PDF (the bill's, and its English translation); a corrected revision links to the original', async ({ page }, info) => {
     await open(page, bill('b105'));
     await screen(page, 'bill');
     await expect(page.locator('[data-watermark]')).toHaveText('בוטל');
     await expect(state(page).locator('.alert.err')).toContainText('קריאת סוף תקופה שגויה');
-    await expect(page.locator('[data-act]')).toHaveCount(1);
+    await expect(page.locator('[data-act]')).toHaveCount(2);
     await expect(page.locator('[data-act="pdf"]')).toBeVisible();
+    await expect(page.locator('[data-act="pdf-en"]')).toBeVisible();
     await shot(page, info, 'bill-void-state');
     await open(page, bill('b106'));
     await screen(page, 'bill');
@@ -179,6 +180,22 @@ test.describe('bill page: every state', () => {
     expect((await dl).suggestedFilename()).toMatch(/\.pdf$/);
     await expect(page.locator('[data-pdf-error]')).toHaveCount(0); // stored now
     await expect(state(page)).toHaveAttribute('data-bill-state', 'issued');
+  });
+
+  test('BILL-PDF-ENGLISH-2810: the PDF in English beside the bill, saved by a name of its own; it says nothing about the bill\'s own file; a draft has none', async ({ page }) => {
+    const english = page.locator('[data-act="pdf-en"]');
+    await open(page, bill('b104'), { ctl: { pdf_failed: true } });
+    await screen(page, 'bill');
+    await expect(english).toHaveText('PDF באנגלית');
+    const [saved] = await Promise.all([page.waitForEvent('download'), english.click()]);
+    expect(saved.suggestedFilename()).toBe(`${await page.locator('[data-bill-number]').innerText()}-en.pdf`);
+    await expect(page.locator('[data-pdf-error]'), 'the file of the bill is still missing').toHaveAttribute('data-pdf-state', 'failed');
+    await page.locator('[data-pdf-retry]').click();
+    await expect(page.locator('[data-pdf-error]')).toHaveCount(0);
+    await open(page, bill('b101'));
+    await screen(page, 'bill');
+    await expect(page.locator('[data-act="pdf"]')).toBeVisible();
+    await expect(english).toHaveCount(0);
   });
 
   test('PDF errors of the server: a time-out offers a retry, a page limit says why, no engine has no retry', async ({ page }) => {

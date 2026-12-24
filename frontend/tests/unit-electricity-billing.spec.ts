@@ -262,6 +262,8 @@ test.describe('bill sent / paid and the PDF state', () => {
       ctl({ pdf_failed: true });
       expect((await mockBackend.getBill('b102')).pdf).toMatchObject({ state: 'failed', error_code: 'pdf_render_failed' });
       expect((await mockBackend.getBill('b102')).pdf?.failed_at).toMatch(/Z$/);
+      await mockBackend.fetchPdf('b102', 'en');
+      expect((await mockBackend.getBill('b102')).pdf?.state, 'the translation is not the file of the bill').toBe('failed');
       await mockBackend.fetchPdf('b102');
       expect((await mockBackend.getBill('b102')).pdf?.state).toBe('stored');
       ctl({ pdf_error: 'pdf_page_limit' });

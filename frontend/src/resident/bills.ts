@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileLang, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, type FileLang, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -60,6 +60,8 @@ const BILL_WORDS = {
   phone: { he: 'טלפון לבירורים', en: 'Phone for questions' },
   sent: { he: 'הדיווח נשלח. ההנהלה תאשר את התשלום.', en: 'Sent. The management will confirm the payment.' },
   file: { he: 'קובץ החשבון', en: 'Bill file' },
+  fileEn: { he: 'הקובץ באנגלית', en: 'File in English' },
+  fileHe: { he: 'הקובץ בעברית', en: 'File in Hebrew' },
   fileBusy: { he: 'מכין את הקובץ…', en: 'Preparing the file…' },
   fileFailed: { he: 'הקובץ לא נפתח. נסו שוב בעוד רגע.', en: 'The file did not open. Try again in a moment.' },
   fileInApp: { he: 'את קובץ החשבון אפשר להוריד כשפותחים את הדף הזה בדפדפן.', en: 'The bill file can be downloaded when you open this page in a browser.' },
@@ -178,7 +180,8 @@ const fresh = (owner = '') => ({
   asking: false,
   means: null as Means | null,
   sending: false,
-  filing: false,
+  /** the language of the file that is on its way */
+  filing: null as FileLang | null,
   said: null as { words: string; ok: boolean } | null,
   place: null as string | null,
   shown: PAGE,
@@ -295,18 +298,19 @@ function report(ctx: SectionCtx, b: BillRow): void {
   ctx.rerender();
 }
 
-function file(ctx: SectionCtx, b: BillRow): void {
+/** BILL-PDF-ENGLISH-2810: the bill is the Hebrew file, and an English translation stands beside it (an address of its own: the gate takes no query). */
+function file(ctx: SectionCtx, b: BillRow, lang: FileLang): void {
   if (s.filing) return;
-  s.filing = true;
+  s.filing = lang;
   s.said = null;
   const view = s.view;
-  void ctx.api.image(`bills/${b.kind}/${b.id}/file`).then((r) => {
+  void ctx.api.image(`bills/${b.kind}/${b.id}/file${lang === 'en' ? '/en' : ''}`).then((r) => {
     if (!live(ctx)) return;
-    s.filing = false;
+    s.filing = null;
     if (s.view === view) { // whoever left the bill meanwhile gets no file on his way
       if (r.ok && r.value.type.startsWith('application/pdf')) {
         letFile?.();
-        letFile = saveFile(r.value, fileName(b.number));
+        letFile = saveFile(r.value, fileName(b.number, lang));
       } else s.said = { words: !r.ok && r.failure.status !== 409 ? why(ctx, r.failure) : say(ctx, 'fileFailed'), ok: false };
     }
     ctx.rerender();
@@ -470,10 +474,12 @@ function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
 function actions(ctx: SectionCtx, b: BillRow): Node | null {
   if (!ctx.online) return h('p', { class: 'hint' }, text(ctx.lang, 'needsConnection'));
   const app = ctx.appVersion !== null; // the residents' app keeps no file of the page
+  const mine = fileLang(ctx.lang);
+  const pdf = (lang: FileLang, action: string, words: Key) => button(action, say(ctx, s.filing === lang ? 'fileBusy' : words), () => file(ctx, b, lang), 'btn soft', !!s.filing);
   return h('div', { class: 'stack', attrs: { 'data-key': 'actions' } },
     h('div', { class: 'actions' },
       b.can_report && !isNil(b) ? button('bill-paid', ctx.t(PAY_WORDS.iPaid), () => { s.asking = true; s.means = s.said = null; ctx.rerender(); }) : null,
-      b.file && !app ? button('bill-file', say(ctx, s.filing ? 'fileBusy' : 'file'), () => file(ctx, b), 'btn soft', s.filing) : null),
+      ...(b.file && !app ? [pdf(mine, 'bill-file', 'file'), mine === 'en' ? pdf('he', 'bill-file-other', 'fileHe') : pdf('en', 'bill-file-other', 'fileEn')] : [])),
     b.can_report && !isNil(b) ? h('p', { class: 'hint' }, say(ctx, 'outside')) : null,
     b.file && app ? h('p', { class: 'hint' }, say(ctx, 'fileInApp')) : null);
 }

@@ -452,6 +452,8 @@ const AR: Readonly<Record<string, string>> = {
   'Phone for questions': 'هاتف للاستفسار',
   'Sent. The management will confirm the payment.': 'أُرسل الإشعار. ستؤكد الإدارة الدفع.',
   'Bill file': 'ملف الفاتورة',
+  'File in English': 'الملف بالإنجليزية',
+  'File in Hebrew': 'الملف بالعبرية',
   'Preparing the file…': 'جارٍ تجهيز الملف…',
   'The file did not open. Try again in a moment.': 'لم يُفتح الملف. يُرجى المحاولة بعد لحظة.',
   'The bill file can be downloaded when you open this page in a browser.': 'يمكن تنزيل ملف الفاتورة عند فتح هذه الصفحة في المتصفح.',
