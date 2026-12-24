@@ -1,0 +1,146 @@
+"""SILENT-METER-QUARTER-2810: a bill that ends at the last reading of a silent meter, in the middle of a quarter of an hour, and the bill after it.
+
+Everything is counted in hours of use, by hand: the meter uses 1 an hour (10 kWh, or 50 L). The first bill has the hours 0 to 240, October 1st to 10th, and
+the second 240 to 480. The last reading before the first bill is at 239:35, so the quarter hour 239:30 to 239:45 has only its first five minutes then.
+A bill is rounded to a litre: these hours are whole litres, so the sums are compared as they are."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+from decimal import Decimal
+
+import pytest
+from bill_ratio_story_2790 import E, account, ok
+from test_bill_removed_and_back_2800 import SECOND, TZ, Energy, World, energy_app, water_app, world  # noqa: F401 - fixtures
+from test_energy_tou_billing import definition
+
+from smplwise.services import energy_store as st
+
+LAST = 239 + 35 / 60
+THIRD = {"from": "2026-10-21", "to": "2026-10-24"}  # before the clock changes
+
+
+class Feed:
+    """Readings at the minute they are asked for: 1 an hour, and `extra` hours of use that came at a moment."""
+
+    def __init__(self, world: World) -> None:  # noqa: F811
+        self.world, self.extra = world, []
+
+    def at(self, *hours: float) -> None:
+        w = self.world
+        for h in hours:
+            used = Decimal(str(h)) + sum((Decimal(str(n)) for at, n in self.extra if at <= h), Decimal(0))
+            w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(used * w.hour)), 100 * w.limit)], TZ)
+
+    def hourly(self, first: int, last: int) -> None:
+        self.at(*range(first, last + 1))
+
+
+@pytest.fixture()
+def feed(world) -> Feed:  # noqa: F811
+    f = Feed(world)
+    f.hourly(world.at + 1, 239)
+    f.at(LAST)
+    return f
+
+
+def _sum(world: World, *bills: dict) -> Decimal:  # noqa: F811
+    return sum((Decimal(b[world.q]) for b in bills), Decimal(0))
+
+
+@pytest.mark.parametrize("burst", [0, 3], ids=["steady", "most of it after the last reading"])
+def test_two_bills_have_all_of_it_and_nothing_twice(feed, world, burst):  # noqa: F811
+    """By hand: 480 hours. Until now the first bill took 5 of the 15 minutes of what the quarter hour had then (1/12 of an hour: 1/36), and the second one 10 of the 15
+    of what it had in the end (1/4: 1/6). 1/4 - 1/36 - 1/6 = 1/18 of an hour was on no bill, 0.56 kWh; and with a load of 3 hours after the last reading more."""
+    first = world.issue(world.draft())
+    assert first["snapshot"]["meters"][0]["end"]["kind"] == "last_report"
+    assert first[world.q] == world.text(239.5)
+    feed.extra = [(239.7, burst)] if burst else []
+    feed.at(239.7)
+    feed.hourly(240, 504)
+    second = world.draft(SECOND)
+    assert second[world.q] == world.text(240.5 + burst)
+    assert _sum(world, first, world.issue(second)) == Decimal(world.text(480 + burst))
+    assert "reading_difference" not in [n["code"] for b in (first, second) for n in b["snapshot"]["notes"]]
+
+
+def test_a_correction_after_the_next_bill_stays_where_the_two_met(feed, world):  # noqa: F811
+    first = world.issue(world.draft())
+    feed.hourly(240, 504)
+    second = world.issue(world.draft(SECOND))
+    fixed = world.issue(world.correct(first))
+    assert (fixed[world.q], _sum(world, fixed, second)) == (world.text(239.5), Decimal(world.text(480)))
+
+
+def test_a_correction_before_the_next_bill_has_all_of_its_days(feed, world):  # noqa: F811
+    first = world.issue(world.draft())
+    feed.hourly(240, 504)
+    fixed = world.issue(world.correct(first))
+    assert (fixed[world.q], _sum(world, fixed, world.issue(world.draft(SECOND)))) == (world.text(240), Decimal(world.text(480)))
+
+
+def test_a_bill_in_which_the_meter_said_nothing_moves_nothing(feed, world, monkeypatch):  # noqa: F811
+    from smplwise.services import energy_billing, water_billing
+
+    later = dt.datetime(2026, 11, 2, 9, tzinfo=dt.timezone.utc)
+    for module in (energy_billing, water_billing):
+        monkeypatch.setattr(module, "now_utc", lambda: later)
+    water_billing.set_now(later.timestamp())
+    bills = [world.issue(world.draft()), world.issue(world.draft(SECOND))]
+    assert bills[1][world.q] == world.text(0)
+    feed.hourly(500, 600)
+    bills.append(world.issue(world.draft(THIRD)))
+    assert _sum(world, *bills) == Decimal(world.text(576))
+
+
+def test_after_a_bill_of_an_earlier_version_nothing_is_billed_twice(feed, world):  # noqa: F811
+    """Such a bill is sealed with its end at 239:35 and has a part of that quarter hour. The next one goes on from there, as it did."""
+    first = world.issue(world.draft())
+    table = "energy_bills" if world.q == "kwh" else "water_bills"
+    old = world.start + 239 * 3600 + 2100
+    with world.db.connection() as conn:
+        sealed = json.loads(conn.execute(f"SELECT snapshot_json FROM {table} WHERE id = ?", (first["id"],)).fetchone()[0])
+        sealed["meters"][0]["end"]["at"] = dt.datetime.fromtimestamp(old, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        conn.execute(f"UPDATE {table} SET snapshot_json = ? WHERE id = ?", (json.dumps(sealed, ensure_ascii=False), first["id"]))
+    feed.hourly(240, 504)
+    second = world.draft(SECOND)
+    assert second["snapshot"]["meters"][0]["start"]["at"] == sealed["meters"][0]["end"]["at"]
+    by_hand = Decimal(world.text(240.25 + 1 / 6))
+    assert abs(Decimal(second[world.q]) - by_hand) <= Decimal(1).scaleb(by_hand.as_tuple().exponent), "one of the last digit: a quarter hour that is divided is rounded"
+
+
+def test_a_meter_that_reports_ends_at_midnight(feed, world):  # noqa: F811
+    feed.hourly(240, 264)
+    bill = world.draft()
+    assert (bill[world.q], bill["snapshot"]["meters"][0]["end"]["kind"]) == (world.text(240), "reading")
+
+
+def test_prices_by_the_hour_too(energy_app):  # noqa: F811
+    world = Energy(energy_app)  # noqa: F811
+    tou = ok(world.c.post(f"{E}/tariffs", json={"name": "hours", "kind": "tou", "definition": definition(), "price_mode": "ex_vat", "effective_from": "2026-01-01"}), 201)["id"]
+    world.aid = account(world.c, "hours", "[feeder]", tou)
+    f = Feed(world)
+    f.hourly(world.at + 1, 239)
+    f.at(LAST)
+    first = world.issue(world.draft())
+    f.hourly(240, 504)
+    second = world.issue(world.draft(SECOND))
+    assert [b["kwh"] for b in (first, second)] == [world.text(239.5), world.text(240.5)]
+
+
+def test_the_last_bill_of_an_account_stays_as_it_was(feed, world, settings):  # noqa: F811
+    """Nothing goes on from it, so it does not leave a quarter of an hour behind."""
+    from smplwise.services import energy_billing as eb
+    from smplwise.services import energy_periods as per
+    from smplwise.services import water_billing as wb
+    from smplwise.services.energy_billing_provider import get_provider
+
+    with world.db.connection(mode="read") as conn:
+        period = per.Period(dt.date(2026, 10, 1), dt.date(2026, 10, 11))
+        if world.q == "kwh":
+            acc = conn.execute("SELECT * FROM energy_accounts WHERE id = ?", (world.aid,)).fetchone()
+            snapshot = eb.compute(conn, get_provider(conn, settings), acc, period, final=True).snapshot
+        else:
+            acc = conn.execute("SELECT * FROM water_accounts WHERE id = ?", (world.aid,)).fetchone()
+            snapshot = wb.compute(conn, wb.provider_for(conn, settings), acc, period, final=True).snapshot
+    assert snapshot["meters"][0]["end"]["at"] == "2026-10-10T20:35:00Z"

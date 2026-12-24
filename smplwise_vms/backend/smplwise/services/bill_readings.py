@@ -209,6 +209,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh)))
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
+            if s.parts and min(p[0] for p in s.parts) >= at_of(m["end"]["at"]):
+                continue  # SILENT-METER-QUARTER-2810: counted after this bill stopped, so all of it is in the next one, which asks
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
             if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)

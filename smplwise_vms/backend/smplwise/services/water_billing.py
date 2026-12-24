@@ -707,7 +707,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
         try:
-            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals)
+            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals, next_goes_on=not final)
         except ValueError:
             raise eb.edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
     lines: list[dict[str, Any]] = []
