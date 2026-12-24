@@ -33,13 +33,18 @@ No migration, no new route and no new field of the API; permissions are unchange
 - `water_billing.account_status` takes off what the bill before took off, as the electricity account does through `compute`.
 - `resident_bills._never_billed` leaves out `bill_gaps.given_up_days`.
 - `energy_billing.kept_notes`, for both media. The renderer of the PDF accepts 400 notes in place of 40, as it accepts 400 meters: it refuses what is beyond, and never cuts.
-- `sysnote_text.py` `bill.pdf_readings_removed`; `elec-format.ts` `usageRule` has the same words, and a test compares them.
+- `sysnote_text.py` `bill.pdf_readings_removed`; `elec-format.ts` `usageRule` has the same words, and a test compares them. It is printed on the bill, which is issued in Hebrew, so
+  `docs/i18n/EN_RATCHET.json` `keptTotal` goes from 1012 to 1013 (`--allow-raise`): the few words that are added when something was taken off.
+- `energy_billing._opening_notes` compares after what was taken off (`bill.reading_difference_rest` is the sentence beside it). A bill without a removal has the condition and the words it had.
+- `notify_mail_people.tell_after_upgrade` and the notes `mail.less`, `mail.nobodys`, `mail.both`; `notify-logic.ts` `mailGetsLines` marks a saved address that belongs to no user.
 
 ## 3. Limits
 
 - A line of the history that is older than every bill in the list: a jump over the midnight at which the list begins is not looked for in the bill before it.
 - A meter that two accounts divide: each account follows its own bills, so a jump that was taken off one of them only is still in the months of the other, as it is in its bill.
 - A jump that lies whole in the empty days of a turnover is on no bill, so nobody took it off, and the sum of these days has it.
+- A period that is cut by a change of price is never below zero in each of its parts. When the readings of one part changed after the jump was taken off it, so that the part comes to
+  zero, the sentence about a calibration can still be there. The sum of the bill is right.
 
 ## Release notes
 
