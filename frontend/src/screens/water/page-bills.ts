@@ -28,6 +28,11 @@ import { canOpen } from '../../shell/can-open';
 const BASE = '/infra/water/bills';
 const STATES: BillState[] = ['draft', 'issued', 'sent', 'paid', 'void'];
 const range = (p: { from: string; to: string }) => `${fmtDate(p.from)} - ${fmtDate(p.to)}`;
+/** The days of a bill, with the hour when a turnover cut its first or its last day (TURNOVER-HOUR-AND-CARD-2800): only the document of the bill has it. */
+const billed = (b: Bill) => {
+  const at = (day: string, time?: string) => (time ? `${fmtDate(day)} ${time}` : fmtDate(day));
+  return `${at(b.period.from, b.snapshot.period?.from_time)} - ${at(b.period.to, b.snapshot.period?.to_time)}`;
+};
 const today = () => waterToday(); // FIX-FE3-2571 (FE3-12): the installation's date, not the browser's
 const csvCell = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
 const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.from({ length: n }, () => html`<div class="row skrow"><div class="skl" style="inline-size:30%"></div><span class="sp"></span><div class="skl" style="inline-size:14%"></div><div class="skl" style="inline-size:10%"></div></div>`)}</div>`;
@@ -265,7 +270,7 @@ export class WaterBillsPage extends LitElement {
   }
 
   private paper(b: Bill) {
-    const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string }; period?: { from: string; to: string } };
+    const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string } };
     const parts = linesByComponent(s.lines ?? []);
     const row = (l: BillLine, label: string) => html`<tr data-line=${l.component}><td>${label}${(s.lines ?? []).filter((x) => x.component === l.component).length > 1 ? html` <span class="mut num">${range(l)}</span>` : nothing}</td>
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
@@ -278,7 +283,7 @@ export class WaterBillsPage extends LitElement {
       <dl class="kv">
         <dt>${wt('colCustomer')}</dt><dd>${s.customer?.name ?? ''} · <span class="num">${s.customer?.customer_number ?? ''}</span>${s.customer?.address ? ` · ${s.customer.address}` : ''}</dd>
         <dt>${wt('colAccount')}</dt><dd>${s.account?.name ?? b.account_name}</dd>
-        <dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd>
+        <dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd>
         <dt>${wt('pFormula')}</dt><dd>${s.account?.formula?.sentence_he ?? ''}</dd>
         ${b.issue_date ? html`<dt>${wt('pIssued')}</dt><dd class="num">${fmtDate(b.issue_date)}</dd>` : nothing}
         <dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>
@@ -314,7 +319,7 @@ export class WaterBillsPage extends LitElement {
     const side = html`<div class="col">
       <div class="card"><div class="hd"><b>${wt('details')}</b></div><dl class="kv" data-bill-details>
         <dt>${wt('colAccount')}</dt><dd><a data-content class="lnk" href=${`#/infra/water/accounts/${b.account_id}`}>${b.account_name}</a></dd><dt>${wt('colCustomer')}</dt><dd>${b.customer.name ?? '-'}</dd>
-        <dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('colM3')}</dt><dd class="num">${fmtM3(b.m3)}</dd>
+        <dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${wt('colM3')}</dt><dd class="num">${fmtM3(b.m3)}</dd>
         ${b.sent ? html`<dt>${wt('sentOn')}</dt><dd><span class="num">${fmtDate(b.sent.at)}</span> · ${wt(HOW_KEY[b.sent.how as How] ?? 'howOther')}</dd>` : nothing}
         ${b.paid ? html`<dt>${wt('paidOn')}</dt><dd><span class="num">${fmtDate(b.paid.at)}</span>${b.paid.reference ? html` · <span class="num">${b.paid.reference}</span>` : nothing}</dd>` : nothing}
         <dt>${wt('source')}</dt><dd>${b.origin === 'auto' ? wt('originAuto') : wt('originManual')}</dd></dl></div>
@@ -343,7 +348,7 @@ export class WaterBillsPage extends LitElement {
     const empty = !this.reason.trim();
     return html`
       <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd></dl>${beforeIssueNotice(this.told, 'water', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd></dl>${beforeIssueNotice(this.told, 'water', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : void this.act(() => waterBilling.issue(b, this.told?.revision ?? undefined, this.reason.trim() || undefined)))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       ${this.jump.dialog({ amount: b.m3, total: b.total })}
