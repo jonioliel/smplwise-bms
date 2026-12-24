@@ -12,10 +12,9 @@
 
 import { FALLBACK_LANG, isLazyLang, langPack, type LazyLang } from './lang-packs';
 import { countOne } from '../format/count-one';
+import type { Lang } from './langs';
 
-export type Lang = 'he' | 'en' | 'ar' | 'ru';
-export const LANGS: readonly Lang[] = ['he', 'en', 'ar', 'ru'];
-export const RTL: ReadonlySet<Lang> = new Set<Lang>(['he', 'ar']);
+export { isLang, LANG_SELF, LANGS, preferredLang, RTL, type Lang } from './langs'; // REPORT-STICKER-2820: a page of its own reads them without the words below
 export interface Labels { one: string; many: string; gender: string; module?: string }
 
 const he = {
@@ -341,14 +340,6 @@ export const CATALOGUES: Readonly<Record<'he' | 'en', Catalogue> & Partial<Recor
   },
 };
 
-/** Each language's own name and the picker's label, always in the bundle (the picker lists all four before any chunk arrives). */
-export const LANG_SELF: Readonly<Record<Lang, { langName: string; language: string }>> = {
-  he: { langName: he.langName, language: he.language },
-  en: { langName: en.langName, language: en.language },
-  ar: { langName: 'العربية', language: 'اللغة' },
-  ru: { langName: 'Русский', language: 'Язык' },
-};
-
 /** The catalogue a language reads now: its own, or (a lazy language not in yet / failed) the fallback of the same direction. */
 function catalogueOf(lang: Lang): Catalogue {
   return CATALOGUES[lang] ?? (isLazyLang(lang) ? CATALOGUES[FALLBACK_LANG[lang]] : undefined) ?? he;
@@ -385,19 +376,4 @@ export function text(lang: Lang, key: Key, vars: Record<string, string | number>
   const raw = catalogueOf(lang)[key] ?? he[key] ?? '';
   const named = renderName(raw, labels);
   return countOne(named, vars).replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
-}
-
-export function isLang(value: unknown): value is Lang {
-  return typeof value === 'string' && (LANGS as readonly string[]).includes(value);
-}
-
-/** The browser's first language the page speaks (`navigator.languages`), for the screens shown before any ticket answered - the
- * "unavailable" screen of an expired link, the e-mail redeem screen. A ticket's answer (the contact's language) wins over it. */
-export function preferredLang(tags: readonly string[] | null | undefined): Lang | null {
-  for (const tag of tags ?? []) {
-    const primary = String(tag).toLowerCase().split(/[-_]/)[0];
-    const lang = primary === 'iw' ? 'he' : primary;
-    if (isLang(lang)) return lang;
-  }
-  return null;
 }

@@ -311,13 +311,4 @@ export async function rawCall(c: Credentials, method: 'GET' | 'POST', path: stri
   return { status: r.error.offline ? 0 : r.error.status, body: { code: r.error.code, retry_after_s: r.error.retryAfter } };
 }
 
-/** A client request id (spec 10.3: a UUID; the server lower-cases it). */
-export function newRequestId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const b = new Uint8Array(16);
-  crypto.getRandomValues(b);
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
+export { newRequestId } from './request-id';

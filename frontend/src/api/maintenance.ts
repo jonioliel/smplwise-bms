@@ -164,6 +164,28 @@ export interface Tag {
   target_task_kind?: TaskKind | null;
 }
 
+/** REPORT-STICKER-2820: a sticker anybody may scan - it only reports a fault. `url` is the printed address (null: no public address yet). */
+export type StickerKind = 'elevator' | 'gate' | 'light' | 'power' | 'water' | 'waste' | 'climate' | 'other';
+export interface PublicSticker {
+  id: string;
+  name: string;
+  place: string;
+  kind: StickerKind;
+  url: string | null;
+  on: boolean;
+  department_id: string;
+  department: string;
+  department_active: boolean;
+  entity_id: string | null;
+  created_at: string;
+  replaced_at: string | null;
+  last_scan_at: string | null;
+  reports_month: number;
+  /** refused today (the limits) */
+  refused: number;
+}
+export interface StickerList { available: boolean; missing: string[]; items: PublicSticker[]; departments: { id: string; name: string }[]; kinds: StickerKind[] }
+
 export type ScanAnswer =
   | { kind: 'task'; label: string; task: TaskDetail; route: string }
   | { kind: 'entity'; label: string; entity_id: string; route: string; tasks: Task[]; open_requests: number | null; can: { open_request: boolean } };
@@ -224,6 +246,11 @@ export const maintApi = {
   tags: () => get<{ items: Tag[]; base_url: string }>(`${B}/tags`),
   createTag: (body: { target_kind: 'task' | 'entity'; target_id: string; label?: string; medium?: TagMedium }) => post<Tag>(`${B}/tags`, body),
   revokeTag: (id: string) => del(`${B}/tags/${enc(id)}`),
+  stickers: () => get<StickerList>(`${B}/stickers`),
+  createSticker: (body: { name: string; place: string; kind: StickerKind; department_id: string; entity_id?: string }) => post<PublicSticker>(`${B}/stickers`, body),
+  replaceSticker: (id: string) => post<PublicSticker>(`${B}/stickers/${enc(id)}/replace`),
+  switchSticker: (id: string, on: boolean) => post<PublicSticker>(`${B}/stickers/${enc(id)}/state`, { on }),
+  removeSticker: (id: string) => del(`${B}/stickers/${enc(id)}`),
   scan: (token: string) => get<ScanAnswer>(`${B}/scan/${enc(token)}`),
   bySubject: (kind: 'elevator' | 'generator' | 'entity' | 'vendor', id: string) => get<{ kind: string; id: string; state: DueState; items: Task[] }>(`${B}/by-subject/${kind}/${enc(id)}`),
   reminderLog: (q: { event?: LogEvent; limit?: number } = {}) => {

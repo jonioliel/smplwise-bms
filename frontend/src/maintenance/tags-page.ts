@@ -11,11 +11,13 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { liftRef } from '../components/top-layer';
 import { describeError } from '../api/client';
-import { maintApi, type Tag, type TagMedium, type Task } from '../api/maintenance';
+import { maintApi, type StickerList, type Tag, type TagMedium, type Task } from '../api/maintenance';
 import { mt } from '../i18n/maintenance';
 import type { MaintAccess } from './access';
 import { fmtDate, fmtInstant, kindText, stickerUrl } from './model';
 import { maintCss } from './styles';
+import { stickersOn } from './stickers-model';
+import './stickers-page';
 import { ToastController } from '../components/toast-controller';
 
 /** A sticker's QR code as one inline SVG path (no data: URL - the strict remote CSP stays untouched), like the second-factor enrolment. */
@@ -57,6 +59,8 @@ function setPrinting(on: boolean): void {
 export class MaintTagsPage extends LitElement {
   @property({ attribute: false }) access!: MaintAccess;
   @state() private tags: Tag[] | null = null;
+  /** REPORT-STICKER-2820: the public stickers, when they are on: the page is then the shared one of tags and stickers */
+  @state() private stickers: StickerList | null = null;
   @state() private base = '';
   @state() private error = '';
   @state() private tasks: Task[] = [];
@@ -110,6 +114,13 @@ export class MaintTagsPage extends LitElement {
 
   private async load() {
     try {
+      if (this.access.manage && this.access.ticketsOn && !this.tags) {
+        const s = await maintApi.stickers().catch(() => null); // not allowed, or an older server: the page as before
+        if (stickersOn(s)) {
+          this.stickers = s;
+          return;
+        }
+      }
       const [t, list] = await Promise.all([maintApi.tags(), maintApi.tasks({ include_inactive: false }).catch(() => ({ items: [] as Task[] }))]);
       this.tags = t.items;
       this.base = t.base_url;
@@ -218,6 +229,7 @@ export class MaintTagsPage extends LitElement {
 
   render() {
     if (!this.access.manage) return html`<sw-state-panel state="forbidden" heading=${mt('forbiddenTitle')} hint=${mt('forbiddenTags')} data-state="forbidden"></sw-state-panel>`;
+    if (this.stickers) return html`<maint-stickers-page .first=${this.stickers}></maint-stickers-page>`;
     if (!this.tags) {
       return this.error
         ? html`<sw-state-panel state="error" heading=${mt('errTags')} hint=${mt('errHint')} actionLabel=${mt('retry')} data-state="error" @action=${() => { this.error = ''; void this.load(); }}></sw-state-panel>`

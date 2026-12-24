@@ -9,6 +9,8 @@ import { ticketsApi, type IntakeSettings, type Meta, type SettingsDoc } from '..
 import { intakeApi, type KnownNumber } from '../api/tickets-intake';
 import { itx } from '../i18n/intake';
 import { ticketSettingsCss } from './settings-styles';
+import { emergencyOk } from './sticker-words';
+import { tr as st } from '../i18n/msg/stickers';
 import { INTAKE_LIMITS, intakeOf, limitedInt, numberPatch, plausiblePhone, subControlsEnabled, type IntakeLimitKey } from './intake-model';
 
 const NUMBER_ROWS: Array<{ key: IntakeLimitKey; label: Parameters<typeof itx>[0] }> = [
@@ -106,6 +108,22 @@ export class TicketsIntakeSettings extends LitElement {
         @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ [key]: e.detail.checked })}></sw-toggle></div>`;
   }
 
+  /** REPORT-STICKER-2820: the stickers' own switch (OFF by default) and the number the report page may call. A server without them shows nothing. */
+  private stickerRows(off: boolean) {
+    const raw = this.doc?.intake;
+    if (typeof raw?.stickers !== 'boolean') return nothing;
+    const now = raw.sticker_emergency_phone ?? '';
+    const draft = this.drafts['sticker_emergency_phone'] ?? now;
+    const ok = emergencyOk(draft);
+    return html`<div class="row"><span class="lbl">${st('מדבקות לדיווח תקלה')}</span>
+      <sw-toggle controlled label=${st('מדבקות לדיווח תקלה')} labelHidden .checked=${raw.stickers} ?disabled=${this.busy || off} data-intake="stickers"
+        @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ stickers: e.detail.checked })}></sw-toggle></div>
+      <div class="row"><span class="lbl">${st('טלפון לחיוג במקרה דחוף')}</span>
+        <span class="end"><input class="in" type="tel" inputmode="tel" dir="ltr" maxlength="24" size="14" placeholder=${st('למשל 03-5550100')} .value=${draft} ?disabled=${this.busy || off || !raw.stickers} data-intake="sticker_emergency_phone"
+          aria-invalid=${String(!ok)} aria-label=${st('טלפון לחיוג במקרה דחוף')} @input=${(e: Event) => (this.drafts = { ...this.drafts, sticker_emergency_phone: (e.target as HTMLInputElement).value })} />
+          <sw-button size="sm" ?disabled=${this.busy || off || !raw.stickers || !ok || draft.trim() === now} data-intake-save="sticker_emergency_phone" @click=${() => void this.save({ sticker_emergency_phone: draft.trim() })}>${itx('saveSetting')}</sw-button></span></div>`;
+  }
+
   private numberRow(key: IntakeLimitKey, label: Parameters<typeof itx>[0], s: IntakeSettings, off: boolean) {
     const draft = this.drafts[key] ?? String(s[key]);
     const ok = limitedInt(draft, key) !== null;
@@ -176,6 +194,7 @@ export class TicketsIntakeSettings extends LitElement {
     return html`<sw-card heading=${itx('setTitle')} data-card="intake-settings">
       ${this.toggle('enabled', 'enabled', s.enabled)}
       ${this.toggle('whatsapp', 'whatsapp', s.whatsapp, off)}
+      ${this.stickerRows(off)}
       <div class="row"><span class="lbl">${itx('defaultDept')}</span>
         <select class="in" data-intake="default_department" aria-label=${itx('defaultDept')} ?disabled=${this.busy || off}
           @change=${(e: Event) => void this.save({ default_department: (e.target as HTMLSelectElement).value })}>

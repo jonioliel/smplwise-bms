@@ -9,7 +9,7 @@
  * what to do on a press, and stays the owner of its language, theme, code session and requests.
  */
 import { h, icon } from './dom';
-import { LANG_SELF, isLang, LANGS, type Lang } from './strings';
+import { LANG_SELF, isLang, LANGS, type Lang } from './langs';
 import { nextChoice, prefersDark, saveChoice, type ThemeChoice, type ThemeMode } from './theme';
 
 /** A page's own text function (each page reads its own catalogues behind it). */

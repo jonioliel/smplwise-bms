@@ -1,0 +1,120 @@
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-dialog';
+import '../components/sw-icon';
+import '../components/sw-pager';
+import { intakeApi, type IntakeDraft, type IntakeReport } from '../api/tickets-intake';
+import { tr } from '../i18n/msg/stickers';
+import { fmtInstant } from '../maintenance/model';
+import { kindIcon } from '../maintenance/stickers-model';
+import { byDanger, stickerProblem } from './sticker-words';
+
+/**
+ * REPORT-STICKER-2820 (approved mockup, picture 6): the head of a draft that came from a sticker, in the approval queue - what and where as
+ * facts the manager typed, how many people reported it, and what they added, one report at a time (no scrolling). Their words are text nodes,
+ * the telephone is its last digits, and a photo is fetched as this person's own request and shown from memory.
+ */
+@customElement('tickets-sticker-report')
+export class TicketsStickerReport extends LitElement {
+  @property({ attribute: false }) draft!: IntakeDraft;
+  @state() private at = 1;
+  @state() private photo: { id: string; url: string } | null = null;
+  @state() private failed = '';
+  @state() private large = false;
+
+  static styles = css`
+    :host { display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
+    .from { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px var(--sw-s-3); align-items: center; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); }
+    .ic { grid-row: 1 / 3; inline-size: 44px; block-size: 44px; border-radius: var(--sw-r-md); background: var(--sw-surface); color: var(--sw-accent-text); display: grid; place-items: center; }
+    b { font-size: var(--sw-fs-lg); color: var(--sw-heading); align-self: end; overflow-wrap: anywhere; }
+    .pl { color: var(--sw-text-2); align-self: start; overflow-wrap: anywhere; }
+    .side { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: end; gap: 4px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; text-align: end; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--sw-fs-xs); padding: 1px 8px; border-radius: var(--sw-r-pill); border: 1px solid var(--sw-accent); color: var(--sw-accent-text); background: var(--sw-surface); white-space: nowrap; }
+    .rep { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-3); align-items: start; padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border); border-radius: var(--sw-r-sm); }
+    .rep .meta { display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
+    .rep[data-danger] { border-color: var(--sw-danger-text); background: var(--sw-danger-soft); }
+    .danger { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-danger-text); }
+    .words { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .pic { inline-size: 7.5rem; block-size: 5.5rem; padding: 0; border: 1px solid var(--sw-border); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); color: var(--sw-text-3); display: grid; place-items: center; overflow: hidden; font: inherit; font-size: var(--sw-fs-xs); }
+    button.pic { cursor: zoom-in; }
+    button.pic:focus-visible { outline: 2px solid var(--sw-focus); outline-offset: 2px; }
+    .pic img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+    .full { display: block; margin-inline: auto; max-inline-size: 100%; max-block-size: 70vh; object-fit: contain; }
+    @media (max-width: 560px) { .side { grid-row: 3; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; } }
+  `;
+
+  private get reports(): IntakeReport[] {
+    return byDanger(this.draft.reports ?? []);
+  }
+
+  private get report(): IntakeReport | undefined {
+    return this.reports[Math.min(this.at, this.reports.length) - 1];
+  }
+
+  protected willUpdate(changed: PropertyValues<this>) {
+    if (changed.has('draft') && changed.get('draft')?.id !== this.draft.id) this.at = 1;
+    const r = this.report;
+    if (this.photo && this.photo.id !== r?.id) this.drop();
+  }
+
+  protected updated() {
+    const r = this.report;
+    if (r?.has_photo && this.photo?.id !== r.id && this.failed !== r.id && this.loading !== r.id) void this.fetchPhoto(r.id);
+  }
+
+  disconnectedCallback() {
+    this.drop();
+    super.disconnectedCallback();
+  }
+
+  private loading = '';
+  private async fetchPhoto(id: string): Promise<void> {
+    this.loading = id;
+    try {
+      const url = URL.createObjectURL(await intakeApi.photo(this.draft.id, id));
+      if (this.isConnected && this.report?.id === id) {
+        this.drop();
+        this.photo = { id, url };
+      } else URL.revokeObjectURL(url);
+    } catch {
+      this.failed = id;
+    } finally {
+      if (this.loading === id) this.loading = '';
+    }
+  }
+
+  private drop() {
+    if (this.photo) URL.revokeObjectURL(this.photo.url);
+    this.photo = null;
+    this.large = false;
+  }
+
+  private one(r: IntakeReport) {
+    const pic = !r.has_photo ? nothing : this.photo?.id === r.id
+      ? html`<button type="button" class="pic" aria-label=${tr('הגדלת התמונה')} data-sticker-photo @click=${() => { this.large = true; }}><img src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></button>`
+      : html`<div class="pic" role="status">${this.failed === r.id ? tr('התמונה לא נטענה') : html`<sw-icon name="image" size="24"></sw-icon>`}</div>`;
+    return html`<div class="rep" ?data-danger=${!!r.danger} data-sticker-one=${r.id}><div><div class="meta">${r.danger ? html`<strong class="danger"><sw-icon name="warning" size="14"></sw-icon>${tr('ייתכן שיש סכנה')}</strong>` : nothing}<span>${fmtInstant(r.at)}</span>${r.phone_masked ? html`<span>${tr('טלפון')} <bdi dir="ltr">${r.phone_masked}</bdi></span>` : nothing}</div>
+      ${r.details ? html`<p class="words" dir="auto">${r.details}</p>` : nothing}</div>${pic}</div>`;
+  }
+
+  render() {
+    const s = this.draft.sticker;
+    if (!s) return nothing;
+    const n = this.draft.report_count ?? 1;
+    const r = this.report;
+    const all = this.reports.length;
+    return html`<div class="from" data-intake-sticker><span class="ic"><sw-icon name=${kindIcon(s.kind)} size="24"></sw-icon></span>
+        <b dir="auto">${[s.name, stickerProblem(s.problem)].filter(Boolean).join(' · ')}</b><span class="pl" dir="auto">${s.place}</span>
+        <span class="side"><span class="tag"><sw-icon name="qr" size="12"></sw-icon>${tr('ממדבקה')}</span>
+          <span>${n > 1 ? tr('{n} דיווחים, האחרון {t}', { n, t: fmtInstant(this.draft.last_message_at) }) : fmtInstant(this.draft.received_at)}</span></span></div>
+      ${r ? this.one(r) : nothing}
+      ${all > 1 ? html`<sw-pager label=${tr('פרטים מהמדווחים')} .page=${Math.min(this.at, all)} .pages=${all} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = e.detail.page; }}></sw-pager>` : nothing}
+      ${this.large && this.photo ? html`<sw-dialog open wide heading=${tr('תמונה מהדיווח')} @close=${(e: Event) => { e.stopPropagation(); this.large = false; }}><img class="full" src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></sw-dialog>` : nothing}`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tickets-sticker-report': TicketsStickerReport;
+  }
+}

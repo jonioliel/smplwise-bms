@@ -300,6 +300,7 @@ test('a built bundle is outside www, script- and style-file only, and within the
   let claimPrefill = 0;
   let arrival = 0;
   let evidence = 0;
+  let report = 0;
   const lang: Record<string, number> = { ar: 0, ru: 0 };
   for (const f of readdirSync(path.join(out, 'assets'))) {
     const p = path.join(out, 'assets', f);
@@ -327,6 +328,9 @@ test('a built bundle is outside www, script- and style-file only, and within the
       // EVIDENCE-LINK-2680: the evidence page (`#e.<token>`, a file handed over by the investigation team) - a lazy chunk + its own
       // stylesheet, fetched only on an evidence link; its own cap, so the ticket page grows by the loader only
       else if (/^evidence-(page|text|logic)[-.]/.test(f)) evidence += n;
+      // REPORT-STICKER-2820: a fault sticker's page (`#s.<code>`, boot.ts) - a lazy chunk with its four languages and its own stylesheet; a ticket link never
+      // fetches it, and a sticker's phone never fetches the ticket page (its own chunk, `main-*`)
+      else if (/^report-page[-.]/.test(f)) report += n;
       // LAZYLANG-295: the Arabic / Russian words (page + claim + quote) - one lazy chunk per language, fetched only when the page
       // speaks it (src/public-ticket/lang-packs.ts); each its own 6 KB cap, so the ticket page carries Hebrew and English only
       else if (/^lang-(ar|ru)[-.]/.test(f)) lang[f.slice(5, 7)] += n;
@@ -360,6 +364,7 @@ test('a built bundle is outside www, script- and style-file only, and within the
   // EVIDENCE-LINK-2680 (measured with this test's method on a build of the row): evidence-page js + css 13,205 B (cap 14 KB, headroom 1,131 B; four
   // languages, the incremental SHA-256 and the part-by-part download); the ticket page 56,123 B with the loader (cap 63,488 B)
   expect(evidence).toBeLessThanOrEqual(14 * 1024);
+  expect(report).toBeLessThanOrEqual(12 * 1024);
   // LAZYLANG-295 (2.10.1, owner 2026-10-21: ar / ru are optional languages, he / en stay synchronous): measured on the runner with this
   // test's method (vite build -c vite.public.config.ts on release/2100 @ f3f29b7bf + the change): the ticket page 62,708 -> 52,087 B
   // (headroom 780 -> 11,401 B under the unchanged 62 KB cap); lang-ar 5,239 B, lang-ru 5,717 B (6 KB caps: headroom 905 / 427 B).

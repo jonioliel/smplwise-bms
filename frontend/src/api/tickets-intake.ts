@@ -8,7 +8,7 @@
  *   GET|POST tickets/intake/known, DELETE tickets/intake/known/{id}?revision=   the managed list of numbers (masked, never the full number)
  * Without a backend (static preview): empty answers.
  */
-import { del, get, post, put } from './client';
+import { apiBlob, del, get, post, put } from './client';
 import { isApi } from './session';
 
 export type IntakeUrgency = 'urgent' | 'high' | 'normal' | 'low';
@@ -16,10 +16,15 @@ type IntakeConfidence = 'high' | 'medium' | 'low' | 'none';
 export type RejectReason = 'not_a_request' | 'duplicate' | 'spam' | 'abusive' | 'out_of_scope' | 'test';
 
 export interface IntakeSummary { open: number; can: boolean; enabled: boolean; list?: boolean }
+export interface IntakeSticker { name: string; place: string; kind: string; problem: string }
+/** One report of a sticker's draft that carries more than the problem itself. */
+export interface IntakeReport { id: string; at: string; details: string; lang: string; phone_masked: string | null; has_photo: boolean; /** the words speak of danger: a trapped person, fire, smoke, gas */ danger?: boolean }
 export interface IntakeDraftRow {
   id: string; state: 'open' | 'approved' | 'merged' | 'rejected' | 'expired'; revision: number; received_at: string; last_message_at: string;
   message_count: number; urgency: IntakeUrgency; flags: string[]; first_line: string; ticket_id: string | null; reject_reason: RejectReason | null;
   requester: { name: string; org: string; phone_masked: string } | null; department_id: string | null; category_id: string | null;
+  /** REPORT-STICKER-2820: where it came from; a sticker's draft names the equipment and counts its reports (an older server sends none of these) */
+  channel?: 'whatsapp' | 'sticker'; sticker?: IntakeSticker | null; report_count?: number;
 }
 /** [start, end, rule id] offsets into the ORIGINAL text of the draft */
 export type Evidence = [number, number, string];
@@ -34,6 +39,7 @@ interface IntakeSuggestion {
 export interface IntakeDraft extends IntakeDraftRow {
   text: string; suggestion: IntakeSuggestion; edited: Partial<Record<IntakeEditKey, string | null>>;
   duplicates: { drafts: string[]; ticket_numbers: number[] };
+  reports?: IntakeReport[];
 }
 export type IntakeEditKey = 'department_id' | 'category_id' | 'priority_key' | 'location_id' | 'place_other' | 'title' | 'description';
 export interface KnownNumber { id: string; display_name: string; org: string; phone_masked: string; lang: string; active: boolean; revision: number; created_at: string }
@@ -55,6 +61,8 @@ export const intakeApi = {
     post(`${T}/drafts/${enc(d.id)}/merge`, { revision: d.revision, number }),
   reject: (d: { id: string; revision: number }, reason: RejectReason, block: boolean): Promise<{ ok: boolean; blocked: boolean }> =>
     post(`${T}/drafts/${enc(d.id)}/reject`, { revision: d.revision, reason, block }),
+  /** The photo of a report, as an image of the page's own (never an address in the page). */
+  photo: async (draftId: string, reportId: string): Promise<Blob> => (await apiBlob(`${T}/drafts/${enc(draftId)}/photos/${enc(reportId)}`)).blob,
   known: (): Promise<{ known: KnownNumber[] }> => (isApi() ? get(`${T}/known`) : Promise.resolve({ known: [] })),
   addKnown: (body: { display_name: string; phone: string; org: string }): Promise<KnownNumber> => post(`${T}/known`, body),
   removeKnown: (k: KnownNumber): Promise<void> => del(`${T}/known/${enc(k.id)}?revision=${k.revision}`),
