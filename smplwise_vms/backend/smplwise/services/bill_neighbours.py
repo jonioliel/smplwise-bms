@@ -118,6 +118,12 @@ def _open(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str | None:
     return row["id"] if row is not None else None
 
 
+def _issued(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> tuple[str, int]:
+    """When it was issued, to compare with another one: two that were issued in the same second are told apart by the order in the record of the bills."""
+    n = conn.execute(f"SELECT max(rowid) FROM {kind.events_table} WHERE bill_id = ? AND action IN ('issue', 'auto_issue')", (bill["id"],)).fetchone()[0]
+    return bill["issued_at"] or "", n or 0
+
+
 def also(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: Compute, corrects: bool) -> list[dict[str, Any]]:
     """The other issued bills that were made with another decision about a jump of this one. `needs`: which of the two is to be corrected. `corrects`: this
     person may do it. Nothing is computed while the bills agree."""
@@ -130,7 +136,7 @@ def also(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: 
         jumps = _apart(kind, mine, other)
         if not jumps:
             continue
-        later = bill["state"] == "draft" or (bill["issued_at"] or "") >= (row["issued_at"] or "")
+        later = bill["state"] == "draft" or _issued(kind, conn, bill) > _issued(kind, conn, row)
         wrong = other if later else mine
         said: dict[str, Any] = {"bill": None, "needs": "other" if later else "this", "correction_id": None, "change": None, "total": None, "new_total": None,
                                 "jumps": [_said(kind, j, mine, corrects) for j in jumps]}
