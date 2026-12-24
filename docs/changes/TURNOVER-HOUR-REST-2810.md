@@ -47,4 +47,25 @@ The check of days that were billed already compared the hours as the clock shows
 
 `tests/test_turnover_hour_rest_2810.py`, `frontend/tests/turnover-hour-rest-2810.spec.ts`, `unit-bill-same-days-2800.spec.ts`.
 
-The results are below, once everything that is on the list ran.
+Before the merge of the 2.80 train (`9145ea3609`):
+
+| What | Result |
+| --- | --- |
+| `test_turnover_hour_rest_2810.py` on the code before the change | 15 failed, 5 passed |
+| The same with it | 20 passed |
+| The tests of the bills, the meters and the customers, 7 parts of 16 | 1598 passed, 1 skipped; two parts were stopped by their time limit after their last test had passed |
+| `turnover-hour-rest-2810.spec.ts`: three sizes, in the three projects | 18 passed |
+| `bill-same-days-2800.spec.ts`, `bill-jump-remove-2800.spec.ts`, desktop and phone | 48 passed |
+| Unit tests of the texts | 69 passed |
+| Types, lint, wire types, route inventory, texts | no finding |
+
+After it (`c5e2c1b3d6`):
+
+| What | Result |
+| --- | --- |
+| The same tests of the bills, one more part | 157 passed, 1 skipped |
+| A corrected price by the hours of the day (added after the merge) | 1 passed |
+| The other 8 parts | NOT_RUN, in the queue |
+| `test_turnover_hour_rest_2810.py`, types, lint, unit and browser tests on the merged tree | NOT_RUN, in the queue |
+| The backend tests that run in every gate | NOT_RUN, in the queue |
+| The full gate | NOT_RUN |
