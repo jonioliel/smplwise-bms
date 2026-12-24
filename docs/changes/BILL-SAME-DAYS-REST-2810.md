@@ -44,7 +44,8 @@ what it found in the history of the draft (`reading_waits`) when it is something
 - In the check or in the issue itself: everything of the issue is taken back, the number too. The bill stays a draft and waits with a reason of its own, `auto_failed`,
   in the list, on its page and in the notice. An unusual reading is said first, because it has to be approved in any case. The log of the bill has `auto_held`, and the audit log has `energy.bill.auto_failed` /
   `infra.water.bill.auto_failed` with the bill. A person issues it.
-- When even the draft could not be stored: a failure like that of a computation, in the audit log, tried again after 6 hours.
+- When even the draft could not be stored: nothing of it is left, the others go on, and the pass fails at its end. The next pass, five minutes later, tries
+  that bill again. This is what a crash in the middle always left, and the tests of it are as they were.
 - An error of the database itself (locked, a full disk) still ends the pass, and the next one goes on five minutes later.
 
 `waits_for` of a bill has one more value, `auto_failed`.

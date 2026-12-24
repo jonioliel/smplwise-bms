@@ -650,7 +650,8 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
     runs before the write lock, on a read connection; an account changed meanwhile is left for the next pass. Something unexpected in one bill
-    is the end of that bill only: a draft that a person issues, or, when even the draft could not be stored, a failure that is tried again."""
+    is the end of that bill only: a draft that a person issues. When even the draft could not be stored nothing of it is left, and the pass
+    fails after the other bills, so that it is known and the next one tries again."""
     out = AutoOutcome()
     with db.connection(mode="read", label=f"{kind.name}.auto.scan") as rconn:
         if hooks.enabled is not None and not hooks.enabled(rconn):
@@ -659,6 +660,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         accounts = rconn.execute(f"SELECT * FROM {kind.accounts_table} WHERE deleted_at IS NULL AND status = 'active' AND auto_mode != 'off' ORDER BY created_at").fetchall()
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
     before_issue.settle(kind, db, hooks.provider, hooks.log)
+    broken: Exception | None = None
     for acc, periods in work:
         for p in periods:
             try:
@@ -678,10 +680,11 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                     _auto_store(kind, conn, acc, p, comp, error, now, hooks, out)
             except sqlite3.OperationalError:
                 raise  # the database itself, not this bill: everything waits for the next pass
-            except Exception:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
+            except Exception as e:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
                 hooks.log.warning(f"automatic {kind.log_word}bill could not be stored", exc_info=True)
-                with db.connection(label=f"{kind.name}.auto.write") as conn:
-                    _auto_store(kind, conn, acc, p, None, "internal", now, hooks, out)
+                broken = broken or e
+    if broken is not None:
+        raise broken
     return out
 
 

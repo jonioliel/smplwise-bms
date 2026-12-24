@@ -279,12 +279,13 @@ def test_a_draft_that_cannot_be_stored_is_tried_again_and_the_others_go_on(w, mo
     a = _one(w)
     b = _more(w, a, "[מזגן לובי]")
     _breaks(monkeypatch, eb, "insert_draft", lambda args: args[1]["id"] == a["id"])
-    out = _auto(w, a["id"], b["id"])
+    with pytest.raises(RuntimeError):  # said at the end of the pass
+        _auto(w, a["id"], b["id"])
     monkeypatch.undo()
-    assert (out.created, out.issued, out.failed) == (1, 1, 1) and _bill(w, b["id"])["state"] == "issued"
+    assert _bill(w, b["id"])["state"] == "issued"
     assert w.c.get(f"{API}/bills", params={"account_id": a["id"]}).json()["items"] == []
-    assert [r["error"] for r in _failed_rows(w.db, "energy.")] == ["internal"]
-    assert eb.auto_generate(w.db, now=utc(2026, 10, 2, 16)).issued == 1  # six hours later, as after any failure
+    out = eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))  # the next pass makes it
+    assert (out.created, out.issued) == (1, 1) and _bill(w, a["id"])["state"] == "issued"
 
 
 def test_an_issue_that_is_refused_is_a_draft_as_before(w, monkeypatch):
