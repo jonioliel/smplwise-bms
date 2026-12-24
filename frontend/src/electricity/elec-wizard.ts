@@ -22,7 +22,13 @@ import { ElecBase, alertBox, n, setFlash, skeleton, stateBox } from './elec-ui';
 import './elec-formula-editor';
 import './meter-picker';
 import type { ElecFormulaEditor, FormulaChange } from './elec-formula-editor';
-import { astToTokens, parseTokens, presetTokens, type Tok } from './elec-formula';
+import { astToTokens, parseTokens, presetTokens, type FormulaAst, type Tok } from './elec-formula';
+import { virtualApi, type VirtualOverlap } from '../api/electricity-virtual';
+import { describeError } from '../api/client';
+import { vt, type VirtualKey } from '../i18n/virtual-meters';
+import { VirtualData, virtualStore } from '../virtual-meters/store';
+import { stillTwice } from '../virtual-meters/model';
+import { twiceText } from '../virtual-meters/words';
 import { MONTH_NAMES, NO_VALUE, addDays, billNumber, customerName, f2, f4, fmtDate, fmtRange, isIsoDate, monthName, nextPeriods, periodContaining, r2, ratePct } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { meterNames } from './meter-name';
@@ -185,6 +191,7 @@ export class ElecAccountWizard extends ElecBase {
   }
   private goStep(s: number) {
     if (s < 1 || s > 6 || s > this.reached) return;
+    this.leaveCopy();
     this.step = s;
   }
   private next() {
@@ -194,6 +201,12 @@ export class ElecAccountWizard extends ElecBase {
     this.step += 1;
     this.reached = Math.max(this.reached, this.step);
     if (this.step === 2) this.formulaChecked = false;
+    this.leaveCopy();
+  }
+  /** A copy that is still on its way does not change the formula of a step that was left. */
+  private leaveCopy() {
+    this.picks += 1;
+    this.copied = null;
   }
   /** entering step 2 from step 1: a formula that mentions a meter that is no longer chosen starts again from the sum preset */
   private enterFormula() {
@@ -286,6 +299,7 @@ export class ElecAccountWizard extends ElecBase {
   }
 
   private onFormula = (e: CustomEvent<FormulaChange>) => {
+    if (this.copied?.wait) this.leaveCopy(); // what a person writes meanwhile stays
     this.tokens = e.detail.tokens;
     this.formulaValid = e.detail.valid;
     this.formulaChecked = false;
@@ -294,8 +308,43 @@ export class ElecAccountWizard extends ElecBase {
     this.formulaChecked = e.detail.ok && this.formulaValid;
     this.sampleResult = e.detail.result;
   };
+  // ---- VIRTUAL-METER-UI-2810: a virtual meter gives the account its formula as it is now, and nothing ties the two after that
+  protected readonly virtualData = new VirtualData(this);
+  @state() private copied: { text: string; bad: boolean; wait?: boolean } | null = null;
+  /** The meters that the copied formula counts twice, as the server said. */
+  @state() private doubled: readonly VirtualOverlap[] = [];
+  private picks = 0;
+  private onVirtual = async (e: CustomEvent<{ id: string }>) => {
+    const { id } = e.detail;
+    const name = virtualStore.get(id)?.name ?? '';
+    const pick = (this.picks += 1);
+    this.copied = { text: vt('copying', { name }), bad: false, wait: true };
+    try {
+      const one = await virtualApi().one(id);
+      if (pick !== this.picks) return; // another one was chosen since, the formula was changed by hand, or the step was left
+      const { refused, ast, meter_ids } = one.formula;
+      if (refused) {
+        this.copied = { text: vt(`refused_${refused}` as VirtualKey, { name: one.name }), bad: true };
+        return;
+      }
+      // the meters of step 1 stay in the menu of the formula, with those that came
+      this.meterIds = [...new Set([...this.meterIds, ...meter_ids])];
+      this.tokens = astToTokens(ast as FormulaAst);
+      this.formulaValid = true;
+      this.formulaChecked = false;
+      this.doubled = one.overlaps;
+      this.copied = { text: vt('copied', { name: one.name }), bad: false };
+    } catch (err) {
+      if (pick === this.picks) this.copied = { text: describeError(err), bad: true };
+    }
+  };
+  /** What would be charged twice, for as long as the formula says so. */
+  private renderDoubled() {
+    const twice = twiceText(stillTwice(this.doubled, this.tokens));
+    return twice.map((t) => html`<div data-virtual-doubled ?data-maybe=${!t.sure}>${alertBox('warn', `${t.text} ${vt(t.sure ? 'twiceInAccount' : 'maybeInAccount')}`)}</div>`);
+  }
   private renderStep2() {
-    return html`<elec-formula-editor .meters=${this.chosen()} .tokens=${this.tokens} @change=${this.onFormula} @checked=${this.onChecked} @number-request=${() => { this.numOpen = true; this.numErr = ''; }}></elec-formula-editor>`;
+    return html`${this.renderDoubled()}${this.copied ? html`<div role="status" data-virtual-copied>${alertBox(this.copied.bad ? 'err' : 'info', this.copied.text)}</div>` : nothing}<elec-formula-editor .virtuals=${virtualStore.list} @virtual-pick=${this.onVirtual} .meters=${this.chosen()} .tokens=${this.tokens} @change=${this.onFormula} @checked=${this.onChecked} @number-request=${() => { this.numOpen = true; this.numErr = ''; }}></elec-formula-editor>`;
   }
   private confirmNumber() {
     const raw = this.numVal.trim().replace(',', '.');
@@ -488,7 +537,7 @@ export class ElecAccountWizard extends ElecBase {
           <div class="pstep"><b>${tr('שלב {n} מתוך 6', { n: s })}</b><span class="mut">${STEPS[s - 1]}</span><div class="bar"><i style="inline-size:${(s / 6) * 100}%"></i></div></div>
           <b class="h2 hide-phone" data-step-title>${STEPS[s - 1]}</b>
           ${body}
-          <div class="wfoot">${s > 1 ? html`<sw-button data-prev @click=${() => (this.step = s - 1)}>${tr('הקודם')}</sw-button>` : html`<span></span>`}
+          <div class="wfoot">${s > 1 ? html`<sw-button data-prev @click=${() => this.goStep(s - 1)}>${tr('הקודם')}</sw-button>` : html`<span></span>`}
             ${s < 6 ? html`<sw-button variant="primary" data-next ?disabled=${!can} @click=${() => this.next()}>${tr('הבא')}</sw-button>`
               : html`<sw-button variant="primary" data-save ?disabled=${this.saving || !this.accName.trim()} @click=${() => void this.save()}>${this.edit ? tr('שמירת שינויים') : this.afterSave === 'draft' && this.draftPossible() ? tr('שמירה והפקת טיוטה') : tr('שמירה')}</sw-button>`}</div>
         </div>

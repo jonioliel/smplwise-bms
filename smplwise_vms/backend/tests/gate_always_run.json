@@ -92,7 +92,8 @@
   "test_akuvox_readonly_round3_2610.py": "package walk: every real module calling an intercom write builder has a read-only decision, and only the reviewed modules name the Akuvox writes switch key (AKUVOX-READONLY-2610 round 3 L4 / L6; listed by RELEASE-2610-ALL)",
   "test_cookie_host_prefix_public_2740.py": "package walk (rglob over smplwise/): every module that writes a Set-Cookie builds it with a reviewed builder or relays one, only from the listed places, and every product cookie name is in smplwise/cookie_names.py (COOKIE-HOST-PREFIX-PUBLIC-2740; listed by RELEASE-2740-TRAIN)",
   "test_tenants_wiskey_contract_2740.py": "package walk (rglob over smplwise/ and services/tenants/): no Tenant Relations module imports WisKey or the grant engine, and no runtime module names the door-grants contract (TENANTS-WISKEY-GRANTS-CONTRACT-2740; listed by RELEASE-2740-TRAIN)",
-  "test_stepup_no_mfa_warning_2750.py": "package walk (rglob over smplwise/): every permission a module passes to step_up.guard itself is counted by the step-up health warning (services/step_up_coverage.DIRECT_ASKED), so a new guarded route anywhere fails it (TENANTS-STEPUP-NO-MFA-WARNING-2750; listed by RELEASE-2750-TRAIN)"
+  "test_stepup_no_mfa_warning_2750.py": "package walk (rglob over smplwise/): every permission a module passes to step_up.guard itself is counted by the step-up health warning (services/step_up_coverage.DIRECT_ASKED), so a new guarded route anywhere fails it (TENANTS-STEPUP-NO-MFA-WARNING-2750; listed by RELEASE-2750-TRAIN)",
+  "test_virtual_meters_2810.py": "package walk (rglob over services/): no module of the sums, of the bills or of the counts names a virtual meter (VIRTUAL-METER-2810)"
  },
  "not_scanners": {
   "test_gate2_select.py": "names 'ls-files' inside a unit-test string; a gate-2 core file anyway",
