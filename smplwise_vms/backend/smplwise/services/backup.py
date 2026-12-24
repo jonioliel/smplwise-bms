@@ -296,6 +296,8 @@ RESTORABLE_ROOTS = ("plans/", "ui_backgrounds/") + _energy_backup.RESTORABLE_ROO
 # its own, disjoint from every other module's. The ticket tables are operational data and are not in PROJECT_TABLES, so a project
 # archive references no ticket file today: the root is what the spec asks, and it lets a later archive kind carry the photos.
 RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tickets/",)
+FILE_COLUMNS["tenant_document_files"] = ["path"]  # TENANT-DOCUMENTS-2820: the originals travel; the page pictures are made again
+RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tenants/documents/",)
 # RECORDING-CERT-2650: recording_certificates/ is NOT a restorable root - the stored certificate PDFs are export only (N1, above)
 _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|-shm$|-journal$|\.key$)", re.IGNORECASE)
 # CR-020 S2C security review finding 4: runtime state of the multi-camera batches (the batch record with who started it and

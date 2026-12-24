@@ -205,6 +205,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
+    "TenantsDocuments": ("wire-tenants-documents.ts", ("tenants_documents",)),  # TENANT-DOCUMENTS-2820: documents for the residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link
     "TenantsInquiries": ("wire-tenants-inquiries.ts", ("tenants_inquiries",)),  # TENANTS-INBOX-2690: residents' inquiries, conversation, canned replies
     "TenantsPayments": ("wire-tenants-payments.ts", ("tenants_payments",)),  # TENANTS-PAY-2690: payment demands, unit rows, the building picture

@@ -35728,5 +35728,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANT-DOCUMENTS-2820-1",
+    "requirement_ids": [
+      "R-TENANT-DOCUMENTS-2820-1"
+    ],
+    "task_ids": [
+      "TENANT-DOCUMENTS-2820"
+    ],
+    "title": "Documents for residents: files, versions, audience, confirmations, reminders, access, backup",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "poppler (pdfinfo, pdftoppm) is installed"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_tenant_documents_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

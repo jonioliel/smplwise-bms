@@ -52556,5 +52556,47 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANT-DOCUMENTS-2820",
+    "title": "Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A resident sees only the published documents whose audience he is in now, as page pictures; opening and the dated confirmation are apart; a new version may ask to read again; a reminder goes only to whoever did not read; files are judged by their content, travel in a backup and are checked again after a restore"
+    ],
+    "requirement_ids": [
+      "R-TENANT-DOCUMENTS-2820-1"
+    ],
+    "test_ids": [
+      "AT-TENANT-DOCUMENTS-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/tenants/documents.py",
+      "smplwise_vms/backend/smplwise/services/tenants/document_files.py",
+      "smplwise_vms/backend/smplwise/services/tenants/gate_documents.py",
+      "smplwise_vms/backend/smplwise/routers/tenants_documents.py",
+      "docs/changes/TENANT-DOCUMENTS-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/TENANT-DOCUMENTS-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

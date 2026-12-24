@@ -22823,5 +22823,21 @@
     "test_ids": [
       "AT-CUSTOMER-RESTORE-ACCESS-2800-1"
     ]
+  },
+  {
+    "id": "R-TENANT-DOCUMENTS-2820-1",
+    "title": "Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server)",
+    "statement": "A resident sees only the published documents whose audience he is in now, as page pictures; opening and the dated confirmation are apart; a new version may ask to read again; a reminder goes only to whoever did not read; files are judged by their content, travel in a backup and are checked again after a restore",
+    "task_ids": [
+      "TENANT-DOCUMENTS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANT-DOCUMENTS-2820-1"
+    ]
   }
 ]

@@ -43,6 +43,7 @@ PROJECT: tuple[str, ...] = (
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
+    "tenant_document_files", "tenant_documents", "tenant_document_versions", "tenant_document_reads",  # TENANT-DOCUMENTS-2820 (0275)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0256): committee memberships, restored with the cards
@@ -129,6 +130,10 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, people: Any = 
     for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
+    if "tenant_document_files" in tables:
+        from . import document_files
+
+        document_files.after_restore(conn)  # TENANT-DOCUMENTS-2820: the originals are checked again and their pages made again before anybody sees them
     from . import gate_bills_store, gate_number_watch, privacy
 
     said, later = gate_bills_store.new_numbers_after_restore(conn, numbers) if numbers else (0, {})  # before the erased are erased again

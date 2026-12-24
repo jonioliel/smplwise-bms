@@ -356,6 +356,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_residents", "tenants"),  # TENANTS-RESIDENTS-2690: the residents screen's building picture and card list (404 while off)
     Mount("tenants_devices", "tenants"),  # TENANTS-GATE-2690: residents' paired phones, the pairing pause, the building's residents' link
     Mount("tenants_messages", "tenants"),  # TENANTS-MSG-2690: messages to residents (preview, send, receipts, reminder, withdraw)
+    Mount("tenants_documents", "tenants"),  # TENANT-DOCUMENTS-2820: the building's documents for its residents, versions, who read
     Mount("tenants_link", "tenants"),  # TENANTS-LINK-2690: the building's app link, its replacement, sending it (preview + send)
     Mount("tenants_inquiries", "tenants"),  # TENANTS-INBOX-2690: residents' inquiries - the inbox, replies, canned replies, "open a service ticket"
     Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export
