@@ -278,6 +278,7 @@ class MeterReplace(_Body):
     note: str | None = Field(None, max_length=500)
     # FIX-UTIL3-2571 (review CU3-03): the replacement goes through although the preview warned (outlier / recent counter reset)
     confirm: bool = False
+    seen: list[str] | None = Field(None, max_length=10)  # METER-REPLACE-REFUSED-READING-2810: the warnings that were shown; the confirmation is for them only
 
 
 def _new_meter_kwh(p: EnergyProvider, conn: sqlite3.Connection, row: sqlite3.Row, now: int) -> float | None:
@@ -345,7 +346,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     at, final_wh, start_wh, chk, p = _replace_prepare(request, conn, meter_id, body)
     at_s = int(at.timestamp())
     preview = ecal.replacement_preview(chk, at=at_s)
-    if preview["needs_confirm"] and not body.confirm:
+    if preview["needs_confirm"] and not ecal.confirmed(body, preview):
         if chk["plan"] is not None and chk["plan"].warnings == st.NOT_COUNTED:  # METER-REPLACE-REFUSED-READING-2810
             raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית לא תיספר. בדקו אותה ואשרו את ההחלפה במפורש.", details={"preview": preview})
         if chk["plan"] is None or not chk["plan"].warnings:

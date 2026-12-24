@@ -68,6 +68,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do, and the explicit confirmation of an outlier */
   @state() private replacePv: Wire.WaterReplacePreview | null = null;
   @state() private replaceOk = false;
+  /** METER-REPLACE-REFUSED-READING-2810: counts the changes of the numbers, so an answer about older ones is not shown beside the new. */
+  private replaceAsk = 0;
   /** CU3-37: the last refresh of the alerts / readings failed - the last lists stay on screen, marked */
   @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
@@ -207,6 +209,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.f3 = '';
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
     this.kind = d?.kind ?? 'other';
     this.unit = 'm3';
     this.dlg = k;
@@ -230,11 +233,17 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
       const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
       const pv = this.replacePv;
-      if (!pv) return void this.act(async () => { this.replacePv = await water.previewReplace(d, body); });
+      const ask = this.replaceAsk;
+      if (!pv) {
+        return void this.act(async () => {
+          const got = await water.previewReplace(d, body);
+          if (ask === this.replaceAsk) this.replacePv = got;
+        });
+      }
       if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
-      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
+      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk, seen: pv.warnings.map((w) => w.code) }).catch((err: unknown) => {
         const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
-        if (again) {
+        if (again && ask === this.replaceAsk) {
           this.replacePv = again;
           this.replaceOk = false;
         }
@@ -335,6 +344,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     set();
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
   }
 
   /** METER-REPLACE-START-2800: what the source shows now, once it is not a number of the old meter: one press takes it. */

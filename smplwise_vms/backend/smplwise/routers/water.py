@@ -382,6 +382,7 @@ class MeterReplace(_Body):
     note: str | None = Field(None, max_length=500)
     # FIX-UTIL3-2571 (review CU3-03): the replacement goes through although the preview warned (outlier / recent counter reset)
     confirm: bool = False
+    seen: list[str] | None = Field(None, max_length=10)  # METER-REPLACE-REFUSED-READING-2810: the warnings that were shown; the confirmation is for them only
 
 
 START_SLACK_ML = 100_000  # METER-REPLACE-START-2800: a new meter without a history to judge by may have counted this much before it was registered
@@ -464,13 +465,14 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     c = _replace_prepare(request, conn, meter_id, body)
     at, final_ml, start_ml, plan = c["at"], c["final_ml"], c["start_ml"], c["plan"]
     preview = _replace_preview_out(c)
-    if c["start"]["jump"] and not (plan is not None and plan.warnings) and not body.confirm:
+    confirmed = ecal.confirmed(body, preview)
+    if c["start"]["jump"] and not (plan is not None and plan.warnings) and not confirmed:
         raise _err(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.",
                    "The start reading is far from what the meter shows now. Check it and confirm the replacement explicitly.", preview=preview)
-    if plan is not None and plan.warnings == st.NOT_COUNTED and not body.confirm:  # METER-REPLACE-REFUSED-READING-2810
+    if plan is not None and plan.warnings == st.NOT_COUNTED and not confirmed:  # METER-REPLACE-REFUSED-READING-2810
         raise _err(409, "replacement_needs_confirm", "הקריאה הסופית לא תיספר. בדקו אותה ואשרו את ההחלפה במפורש.",
                    "The final reading will not be counted. Check it and confirm the replacement explicitly.", preview=preview)
-    if plan is not None and plan.warnings and not body.confirm:
+    if plan is not None and plan.warnings and not confirmed:
         raise _err(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
                    "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=preview)
     epoch_id, reason = wm.replace(conn, meter_id, body.revision, at=_iso(at) or "", final_ml=final_ml, start_ml=start_ml, new_ref=body.new_source_ref,

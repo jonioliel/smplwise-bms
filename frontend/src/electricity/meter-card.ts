@@ -93,6 +93,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do (shown before it is saved), and the explicit confirmation of an outlier */
   @state() private replacePv: ReplacePreview | null = null;
   @state() private replaceOk = false;
+  /** METER-REPLACE-REFUSED-READING-2810: counts the changes of the numbers, so an answer about older ones is not shown beside the new. */
+  private replaceAsk = 0;
 
   static styles = [
     elecCss,
@@ -342,6 +344,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.replaceError = '';
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
     this.dlg = 'replace';
   }
 
@@ -351,6 +354,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (k !== 'note') {
       this.replacePv = null;
       this.replaceOk = false;
+      this.replaceAsk++;
     }
   }
 
@@ -375,17 +379,20 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (this.replacePv?.needs_confirm && !this.replaceOk) return void (this.replaceError = tr('צריך לאשר שבדקתם את הקריאה הסופית'));
     this.busy = true;
     this.replaceError = '';
+    const ask = this.replaceAsk;
     try {
       if (!this.replacePv) {
-        this.replacePv = await previewReplaceMeter(d, body);
+        const pv = await previewReplaceMeter(d, body);
+        if (ask === this.replaceAsk) this.replacePv = pv;
         return;
       }
-      this.detail = await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
+      const shown = this.replacePv;
+      this.detail = await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: shown.needs_confirm && this.replaceOk, seen: shown.warnings.map((w) => w.code) });
       this.dlg = '';
       this.fire('changed');
     } catch (err) {
       const pv = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as ReplacePreview | undefined) : undefined;
-      if (pv) {
+      if (pv && ask === this.replaceAsk) {
         this.replacePv = pv;
         this.replaceOk = false;
       }

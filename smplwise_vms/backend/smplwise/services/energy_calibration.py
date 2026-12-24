@@ -649,6 +649,12 @@ def start_check(*, start_wh: int, shown_wh: int | None, slack: int, plan: st.Fin
     return {"jump": jump, "start": start_wh, "shown": shown_wh, "added": added}
 
 
+def confirmed(body: Any, preview: dict[str, Any]) -> bool:
+    """METER-REPLACE-REFUSED-READING-2810: the confirmation of a replacement is for the warnings that the dialog showed (`seen`), and not for one that came
+    up since, while the meter went on. None: a client that does not say what it showed. Electricity and water."""
+    return bool(body.confirm) and (body.seen is None or {w["code"] for w in preview["warnings"]} <= set(body.seen))
+
+
 def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
     """The preview's answer: what the final reading adds (physical kWh, through the calibration in force before the replacement), the
     recent daily use it was judged against, and the warnings that need an explicit confirmation."""

@@ -127,6 +127,14 @@ const elecAnswer = (s: Sent): Answer | undefined => {
 };
 const posts = (sent: Sent[], p: string) => sent.filter((s) => s.method === 'POST' && s.path === p);
 
+async function openWaterReplace(page: Page) {
+  await mount(page, 'water-meter-card', { meterId: 'w1', canManage: true, canAck: true });
+  await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
+  await call(page, 'water-meter-card', 'openDlg', 'replace');
+  await page.locator('water-meter-card #wfr').fill('54.3');
+  await page.locator('water-meter-card #wsr').fill('0');
+}
+
 async function openElecReplace(page: Page, final = '9350') {
   await mount(page, 'elec-meter-card', { meterId: 'm1', canManage: true });
   await expect(page.locator('elec-meter-card [data-meter-card="m1"]')).toBeVisible();
@@ -231,8 +239,36 @@ test.describe('METER-REPLACE-REFUSED-READING-2810: a final reading that is not c
     await pv.locator('[data-replace-confirm]').click();
     await page.locator('elec-meter-card [data-replace-save]').click();
     await expect.poll(() => posts(sent, 'energy/meters/m1/replace').length).toBe(1);
-    expect((posts(sent, 'energy/meters/m1/replace')[0].body as { confirm?: boolean }).confirm).toBe(true);
+    expect(posts(sent, 'energy/meters/m1/replace')[0].body).toMatchObject({ confirm: true, seen: ['final_not_counted'] });
   });
+
+  for (const [tag, path, final, open] of [
+    ['elec-meter-card', 'energy/meters/m1/replace', '[data-replace-final]', (page: Page) => openElecReplace(page)],
+    ['water-meter-card', 'infra/water/meters/w1/replace', '#wfr', openWaterReplace],
+  ] as const) {
+    test(`${tag}: the answer about a number that was changed meanwhile is not shown beside the new one`, async ({ page }) => {
+      const sent = await setup(page, (s) => elecAnswer(s) ?? waterAnswer({ alertsDown: false })(s));
+      let answer = () => {};
+      const held = new Promise<void>((done) => { answer = done; });
+      await open(page);
+      await page.route(`**/${path}/preview`, async (r) => {
+        await held;
+        await r.fulfill({ contentType: 'application/json', body: JSON.stringify(tag === 'elec-meter-card' ? ELEC_PV : WATER_PV) });
+      }, { times: 1 });
+      const save = page.locator(`${tag} ${tag === 'elec-meter-card' ? '[data-replace-save]' : '[data-meter-replace-dialog] [data-dialog-save]'}`);
+      await save.click();
+      await page.locator(`${tag} ${final}`).fill('9999');
+      const late = page.waitForResponse((r) => r.url().endsWith(`${path}/preview`));
+      answer();
+      await late;
+      await expect(save).not.toHaveAttribute('disabled', '');
+      await expect(page.locator(`${tag} [data-replace-preview]`)).toHaveCount(0);
+      await save.click(); // asks again, about the new number
+      await expect(page.locator(`${tag} [data-replace-preview]`)).toBeVisible();
+      expect(posts(sent, `${path}/preview`)).toHaveLength(1);
+      expect(posts(sent, path)).toHaveLength(0);
+    });
+  }
 
   test('electricity: after an unclear reading the amount is said, and a lower one has none', async ({ page }) => {
     let final: Record<string, unknown> = { ...ELEC_PV.final, ...kept, reason: 'counter_events', not_counted_kwh: 400.5, possible_kwh: null };

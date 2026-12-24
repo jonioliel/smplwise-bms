@@ -168,6 +168,8 @@ interface ReplaceMeterBody {
   ratio?: number;
   /** FIX-UTIL3-2571 (CU3-03): the replacement goes through although the preview warned (an outlier / a recent counter reset). */
   confirm?: boolean;
+  /** METER-REPLACE-REFUSED-READING-2810: the warnings that were shown; the confirmation is for them only. */
+  seen?: string[];
 }
 
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
@@ -389,7 +391,7 @@ const http: MeterAdapter = {
   },
   async replace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
+    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true, seen: body.seen } : {}) });
     return wireDetail(w, new Map());
   },
   async previewReplace(id, body) {

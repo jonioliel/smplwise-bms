@@ -118,6 +118,16 @@ def test_nothing_is_saved_without_a_yes(swap):
     assert rows(swap.w, "SELECT id FROM energy_meter_manual_readings WHERE meter_id = ?", swap.mid) == []
 
 
+def test_a_yes_is_only_for_what_was_shown(swap):
+    """The dialog showed that the reading is far from the usual, and was confirmed; meanwhile it became one that is not counted."""
+    swap.six_hours()
+    r = swap.ask(1500, expect=409, confirm=True, seen=["outlier"])
+    assert r["code"] == "replacement_needs_confirm" and [x["code"] for x in r["details"]["preview"]["warnings"]] == ["final_not_counted"]
+    assert rows(swap.w, "SELECT id FROM energy_meter_manual_readings WHERE meter_id = ?", swap.mid) == []
+    swap.ask(1500, confirm=True, seen=["outlier", "final_not_counted"])
+    assert len(rows(swap.w, "SELECT id FROM energy_meter_manual_readings WHERE meter_id = ?", swap.mid)) == 1
+
+
 def test_a_final_reading_that_can_be_counted_is_counted_as_before(swap):
     swap.six_hours()
     pv = swap.preview(1090)
@@ -355,6 +365,12 @@ def test_water_above_the_limit_is_said_and_is_on_the_bill(tap):
     assert said["revision"] is None and [(s["kind"], s["day"], s["amount"]) for s in said["small"]] == [("final_above_limit", "2026-10-10", "5.000")]
     issued = _water_issue(tap.c, bill)
     assert issued.status_code == 200 and told(issued.json()) == [n]
+
+
+def test_a_yes_for_water_is_only_for_what_was_shown(tap):
+    r = tap.ask(tap.litres + 5000, expect=409, confirm=True, seen=["outlier"])
+    assert "לא תיספר" in r["user_message"] and tap.c.get(f"{WATER}/meters/{tap.mid}/manual-readings").json()["items"] == []
+    tap.ask(tap.litres + 5000, confirm=True, seen=["final_not_counted"])
 
 
 def test_water_below_the_last_reading_needs_a_yes_and_is_no_note(tap):

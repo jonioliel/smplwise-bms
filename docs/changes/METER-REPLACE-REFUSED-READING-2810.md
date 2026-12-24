@@ -24,6 +24,9 @@ So up to the whole difference was missing from a bill, and nobody who read the b
 6. A final reading that equals the last one leaves nothing out, and needs nothing.
 7. A replacement from before the upgrade is said in every draft that is computed from now on. An issued bill never changes.
 8. A final reading that was taken back (within 24 hours, as before) is not said any more.
+9. The confirmation is for what the dialog showed. If something else came up since, because the meter went on, nothing is saved and the dialog shows it. An answer about a number
+   that was changed while the server worked it out is not shown beside the new number; the next press asks again. (The dialog of 2.80 showed it, and a confirmation of the old number
+   saved the new one.)
 
 ## 3. By hand, against the system
 
@@ -53,6 +56,8 @@ and the note, 588.00 kWh. Water: a limit of 100 litres an hour and six silent ho
 - `energy_billing.final_notes`, one function for both bills: the note `final_not_counted`. `bill_readings.read` puts the same into what the issue dialog tells and does not ask about.
 - The reading that is printed at the end of a period which falls between the last reading and the replacement is the last one that was counted, not a part of the way to the typed one. The hours
   in between are not told as a gap whose energy was divided by time, because there is none.
+- `seen` in the body of the replacement (both): the codes of the warnings that were shown. `energy_calibration.confirmed`: a warning that is not among them asks again (409, with the new
+  preview). Without `seen`, as an older client sends it, `confirm` is for everything, as before.
 
 ## 5. Tests
 
@@ -65,6 +70,7 @@ What ran (24.12, on the PC, one process):
 - `tests/test_util3_replace_2571.py`: 12 pass.
 - `unit-fix-util3-2571-ui.spec.ts` and `unit-bill-same-days-2800.spec.ts` in a browser: 34 pass, 4 skipped (pictures that are made on request).
 - Types of the app and of the tests, and eslint of the 47 files that differ from the train: clean.
+- The confirmation of what was shown (2 server tests, 2 screen tests, added after the runs above): NOT_RUN, red and green are in the queues.
 - The neighbours (ratio, jumps, bills, water, wire types, texts), and the red run under pytest: NOT_RUN, they wait in the queue of the test server.
 
 Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
