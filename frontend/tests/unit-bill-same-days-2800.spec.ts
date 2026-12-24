@@ -67,6 +67,9 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'maybe_reset', amount: '63.47' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים 63.47 קוט״ש ממה שהוא מדד.']);
   expect(readingsText([step({ kind: 'overcounted', amount: '9.00' })], 'water').rows).toEqual(['המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב־10 בספטמבר. נספרו בו עד 9.00 מ״ק יותר ממה שהוא מדד.']);
   expect(smallSteps([step({ kind: 'overcounted', amount: '0.30' })], 'energy').rows[0]).toContain('נספרו בו עד 0.30 קוט״ש יותר');
+  // a jump that the meter took into account itself when it was back, and one that an earlier bill took off as well
+  expect(readingsText([step({ kind: 'offset' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־412.50 קוט״ש, ואחרי סוף התקופה חזר לרמה שלו. הקפיצה מקוזזת בחשבון הבא, ולכן אי אפשר להוריד אותה כאן.']);
+  expect(readingsText([step({ kind: 'taken_twice', amount: '20.00' })], 'water').rows).toEqual(['המונה לוח ראשי חזר לרמה שלו ב־10 בספטמבר, וקפיצה שכבר הורדה בחשבון קודם קוזזה שוב. חסרים 20.00 מ״ק ממה שהוא מדד. תיקון של החשבון הקודם מחזיר אותם.']);
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
   expect(readingsText([step({ kind: 'level_down', amount: '900.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד ב־10 בספטמבר ב־900.00 מ״ק. אם המספר שלפני כן היה שגוי, נספרו בו עד 900.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
 });
@@ -76,12 +79,14 @@ test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between whi
   expect(readingsText([step({ ...many, kind: 'maybe_reset' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספר נמוך וחזר לרמה שלו (10 עד 14 בספטמבר). אם הוא התאפס אז, חסרים עד 90.00 קוט״ש ממה שהוא מדד.']);
   expect(smallSteps([step({ ...many, kind: 'overcounted' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספרים שגויים וחזר לרמה שלו (10 עד 14 בספטמבר). נספרו בו עד 90.00 מ״ק יותר ממה שהוא מדד.']);
   expect(readingsText([step({ ...many, kind: 'overcounted', last_day: '2026-09-10' })], 'energy').rows[0]).toContain('(10 בספטמבר)');
+  expect(readingsText([step({ ...many, kind: 'offset', last_day: '2026-09-10' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר 3 פעמים, 90.00 קוט״ש בסך הכול, ואחרי סוף התקופה חזר לרמה שלו. הקפיצות מקוזזות בחשבון הבא, ולכן אי אפשר להוריד אותן כאן.']);
+  expect(smallSteps([step({ ...many, kind: 'taken_twice' })], 'water').rows[0]).toContain('חזר לרמה שלו 3 פעמים (10 עד 14 בספטמבר)');
   expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם המספרים שלפני כן היו שגויים, נספרו בו עד 3500.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
 });
 
 test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every line, and its limit is as of any meter', () => {
   const said = 'המונה הזה מוחסר בחשבון.';
-  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted'] as const)
+  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted', 'offset', 'taken_twice'] as const)
     for (const count of [1, 3]) {
       expect(readingsText([step({ kind, count, subtracted: true })], 'energy').rows[0]).toMatch(new RegExp(`\\. ${said}$`));
       expect(readingsText([step({ kind, count })], 'energy').rows[0]).not.toContain('מוחסר');
@@ -155,5 +160,7 @@ test('the history: who took a jump off is beside the line, how much and why are 
   expect(eventText({ ...at, action: 'jump_removed', details })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה. הסיבה: תקלה');
   expect(eventText({ ...at, action: 'jump_restored', details })).toBe('הקפיצה של המונה לוח ראשי הוחזרה לחשבון, 400.00 קוט״ש, דנה. הסיבה: תקלה');
   expect(eventText({ ...at, action: 'jump_removed', details: { ...details, rescaled: true } })).toBe('תוקן היחס או הכיול של המונה לוח ראשי, ולכן גם מה שהורד בגלל הקפיצה: עכשיו 400.00 קוט״ש');
+  expect(eventText({ ...at, action: 'jump_restored', details: { ...details, returned: true } })).toBe('המונה לוח ראשי חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של 400.00 קוט״ש');
+  expect(eventText({ ...at, action: 'jump_removed', details: { ...details, returned: true } })).toBe('המונה לוח ראשי חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים 400.00 קוט״ש');
   expect(eventText({ ...at, action: 'jump_removed', details: { ...details, reason: undefined, from_bill: '2026-09-0007' } })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה, כמו בחשבון 2026-09-0007');
 });

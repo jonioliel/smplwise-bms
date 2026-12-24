@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_readings, bill_removed, meter_pace
+from . import bill_removed, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -110,10 +110,10 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     except ApiError:
         return Found()
     snapshot = json.loads(bill["snapshot_json"])
-    readings = bill_readings.read(kind, provider, snapshot, bill_removed.pending(kind, conn, bill, snapshot))
+    readings = bill_removed.look(kind, conn, bill, snapshot, provider)
     for r in readings.odd:  # what was taken off the same jump in another bill is offered here too
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
-        r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump.steps) or r["take_off"]) if jump else None
+        r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
     return look(kind, conn, bill, snapshot, readings)
 
 

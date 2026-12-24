@@ -45,9 +45,10 @@ const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCo
 const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', resident_reported: 'evReported', resident_report_declined: 'evDeclined', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', reading_waits: 'evReadingWaits', jump_removed: 'evJumpRemoved', jump_restored: 'evJumpRestored', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
 /** BILL-JUMP-HOLD-2800: an approval says its reason, and so does a jump that was taken off; a draft that is computed again may have nothing unusual any more */
 const eventWords = (e: BillEvent): string => {
-  const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string };
+  const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean };
   if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
-  const said = EVENT_KEY[e.action] ? wt(EVENT_KEY[e.action], { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '' }) : e.action;
+  const key = !d.returned ? EVENT_KEY[e.action] : e.action === 'jump_restored' ? 'evJumpReturned' : 'evJumpReturnedPart';
+  const said = key ? wt(key, { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '' }) : e.action;
   if (d.from_bill) return wt('evFromBill', { said, no: d.from_bill });
   return e.action !== 'void' && d.reason ? wt('evReason', { said, reason: d.reason }) : said;
 };

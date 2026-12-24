@@ -349,6 +349,7 @@ def _calibrated(w: W, monkeypatch, factor: str) -> None:
         return dataclasses.replace(c, wh=int(c.wh * Decimal(factor))) if mid == "m1" and c.wh is not None else c
 
     monkeypatch.setattr(w.r, "consumption", consumption)
+    monkeypatch.setattr(w.r, "calibrations", lambda mid, _a, _b: [SimpleNamespace(effective_date="2026-09-01", factor=Decimal(factor), offset_wh=0)] if mid == "m1" else [], raising=False)
 
 
 def test_a_difference_that_was_taken_off_has_no_other_cause(w):  # noqa: F811
