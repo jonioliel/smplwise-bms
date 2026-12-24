@@ -13,12 +13,13 @@ from decimal import Decimal as D
 import pytest
 from bill_ratio_story_2790 import E, account, draft, issue, ok, tariffs
 from conftest import as_user, bind
-from smplwise.db import Database
+from smplwise.db import Database, set_setting
 from smplwise.services import energy_store as st
 from smplwise.services import water_meters as wm
 from test_energy_store import add_meter, feed, local, ts
 from test_meters_ratio_2790 import app  # noqa: F401 - the fixture
 from test_water_billing_s3 import API as WAPI
+from test_water_billing_s3 import TZ
 from test_water_billing_s3 import account as water_account
 from test_water_billing_s3 import app as water_app  # noqa: F401 - the fixture
 from test_water_billing_s3 import setup_billing as water_world
@@ -225,8 +226,6 @@ def test_who_may_not_correct_is_told_that_there_is_another_bill_and_nothing_of_i
     sept, octo = made(c, aid, SEPT, "300.00"), made(c, aid, OCT, "300.00")
     d = off(c, correct(c, sept), None)
     sept = issue(c, d, told(c, d))
-    from smplwise.services.settings_store import set_setting
-
     with db.connection() as conn:
         set_setting(conn, "customers.enabled", "true")
     maya = {"headers": as_user("maya")}
@@ -253,7 +252,9 @@ def test_a_new_scale_of_the_meter_is_not_another_decision(place):
     c, db, aid = place
     sept, octo = made(c, aid, SEPT, "300.00"), made(c, aid, OCT, "300.00")
     mid = sept["snapshot"]["meters"][0]["meter_id"]
-    ok(c.post(f"{E}/meters/{mid}/calibrations", json={"effective_date": "2026-09-10", "factor": "1.5"}))
+    with db.connection() as conn:  # as test_bill_jump_ratio_2800: today a calibration of days that were billed is refused, and older data has it
+        conn.execute("""INSERT INTO energy_meter_calibrations(id, meter_id, epoch_id, effective_date, effective_from, factor, created_at)
+                        SELECT 'cal', meter_id, id, '2026-09-10', '2026-09-09T21:00:00Z', '1.5', '2026-11-02T00:00:00Z' FROM energy_meter_epochs WHERE meter_id = ?""", (mid,))
     assert told(c, octo)["also"] == []
     d = correct(c, sept)
     assert told(c, d)["also"] == []
@@ -295,7 +296,7 @@ def test_water(water_app):  # noqa: F811
     first, last, start = (int(local(2026, *at).timestamp()) for at in ((10, 5, 23), (10, 6, 1), (9, 1)))
     for t in range(int(local(2026, 10, 1).timestamp()) + 3600, int(local(2026, 10, 12).timestamp()) + 1, 3600):
         if not first < t < last:
-            wm.store_for(settings).apply([st.Sample(ids["apt"], t, 1_000_000 + (t - start) // 3600 * 50_000 + (2_000_000 if t >= last else 0), 20.0)], "Asia/Jerusalem")
+            wm.store_for(settings).apply([st.Sample(ids["apt"], t, 1_000_000 + (t - start) // 3600 * 50_000 + (2_000_000 if t >= last else 0), 20.0)], TZ)
 
     def ask(method: str, path: str, body: dict | None = None, code: int = 200) -> dict:
         return ok(c.request(method, f"{WAPI}/{path}", json=body), code)

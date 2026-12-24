@@ -83,11 +83,15 @@ What one row does for the other, once both are in:
 
 ## 6. Tests
 
-`test_bill_jump_midnight_2810.py` on a workstation, at `eb9b1cc41f`, stopped by the time limit after 12 cases: 9 passed and 3 failed. The three had one cause, two bills that were issued in the
-same second; corrected in `0192b4b332` and not run since.
+| What | Where, and on which code | Result |
+|---|---|---|
+| `test_bill_jump_midnight_2810.py`, stopped by a time limit after 12 of its 16 cases | a workstation, `eb9b1cc41f` | 9 passed, 3 failed for one cause, two bills that were issued in the same second; corrected in `0192b4b332` |
+| The same file, all of it | the test server, the merge with TURNOVER-HOUR-REST-2810 (`3acbbf272e`, the code of `c31d7cc426`) | 13 passed, 3 failed, each because of the case itself (a wrong import, a calibration of days that were billed, a time zone as text). The three cases were corrected and NOT_RUN since |
+| `test_bill_jump_hour_turnover_2810.py`, a turnover inside a day | the same | 1 passed |
+| `test_bill_jump_remove_2800.py`, `test_wire_consumption_2450.py`, `test_bill_hours_2800.py` | the same | passed |
 
-NOT_RUN: that file on the code before and on the code as it is now, `test_bill_jump_hour_turnover_2810.py` (a turnover inside a day), the neighbouring tests of the server with the recorded statements of the ledger, the types, the unit and the screen tests in three
-sizes, the full gate and a real installation. All but the last two wait in the queue of the test server.
+NOT_RUN: the new files on the code before this row, on this branch by itself, the other tests of bills with the recorded statements of the ledger, the types, the unit and the screen tests in three
+sizes, the full gate and a real installation. All but the last two wait in a queue.
 
 ## 7. For the register
 
