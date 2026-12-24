@@ -17,7 +17,7 @@ The copy that is read from WisKey stays as it was sent. `services/station_names.
 shown names, so every reader says the same: the stations screen, the home interface, the doors and their settings, an incoming call, the call
 log, notifications, schedules, access and the capacity pages. An answer in which WisKey repeats a station's own name is read the same way.
 
-On the stations screen a name may take a second line, so the building at its end is not cut.
+On the stations screen the building has a line of its own on a card, and is the first of the small line of a row, so a long name does not cut it.
 
 ## Left as it is
 

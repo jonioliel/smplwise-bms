@@ -273,17 +273,21 @@ export const stationsCss = css`
   .scrim .name {
     min-inline-size: 0;
     overflow: hidden;
-    /* STATION-SAME-NAME-2810: a second line before the end is cut - the building of two stations of one name stands there */
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
-    line-height: var(--sw-lh-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
     /* R5-SECURITY: the station's name is the card's display line - 20/800 */
     font-size: var(--sw-fs-2xl);
     font-weight: 800;
     letter-spacing: -0.02em;
+  }
+  /* STATION-SAME-NAME-2810: the building of a station whose name another one has, on a line of its own - a long name does not cut it */
+  .scrim .name small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--sw-fs-sm);
+    font-weight: var(--sw-fw-semibold);
+    letter-spacing: 0;
   }
   .scrim .place {
     min-inline-size: 0;
@@ -594,12 +598,8 @@ export const stationsCss = css`
   .rowtext .t b {
     min-inline-size: 0;
     overflow: hidden;
-    /* STATION-SAME-NAME-2810: a second line before the end is cut - the building of two stations of one name stands there */
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .rowtext .s {
     color: var(--sw-text-3);

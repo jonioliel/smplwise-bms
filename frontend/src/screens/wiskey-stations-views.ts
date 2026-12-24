@@ -42,6 +42,7 @@ import {
   stationDoors,
   stationEventsHref,
   stationSchedulesHref,
+  nameParts,
   stillTime,
   syncKind,
   syncWord,
@@ -175,6 +176,7 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
   const t = v.text;
   const st = stillStateOf(v, s);
   const label = placeLabelOf(s.id, v.places);
+  const named = nameParts(s.name);
   const bust = bustOf(v, s);
   const stamp = s.online ? `${t.still.tag} · ${stillTime(bust)}` : seenOf(v, s);
   // STATION-LIVE-TOGGLE-2770: the still shimmers (with a word) until its first picture is here; the live layer draws its own tag
@@ -195,7 +197,7 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
       : nothing}
     ${callBadge(v, s)}
     <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} title=${s.name} @click=${() => v.open(s.id)}></button>
-    <div class="scrim"><span class="name">${s.name}</span>${label ? html`<span class="place">${label}</span>` : nothing}</div>
+    <div class="scrim"><span class="name">${named.own}${named.building ? html`<small data-wk-building>${named.building}</small>` : nothing}</span>${label ? html`<span class="place">${label}</span>` : nothing}</div>
   </div>`;
 }
 
@@ -349,12 +351,13 @@ export function row(v0: ViewCtx, s: AccessStation): TemplateResult {
   const v = scoped(v0, s);
   const t = v.text;
   const place = placeLabelOf(s.id, v.places);
-  const sub = [place, s.technical ? syncWord(s.sync_state, t) : ''].filter(Boolean).join(' · ');
+  const named = nameParts(s.name);
+  const sub = [named.building, place, s.technical ? syncWord(s.sync_state, t) : ''].filter(Boolean).join(' · ');
   const answer = v.rights.call && s.online && s.call_state === 'ringing' && showCallHint(v.policy, v.rights);
   return html`<div class="row" data-wk-station=${s.id} data-status=${statusOf(s)}>
     <button type="button" class="rowmain" data-wk-open=${s.id} title=${s.name} @click=${() => v.open(s.id)}>
       ${thumb(v, s)}
-      <span class="rowtext"><span class="t"><span class="sdot ${s.online ? '' : 'off'}" aria-hidden="true"></span><b>${s.name}</b></span>${sub ? html`<span class="s">${sub}</span>` : nothing}</span>
+      <span class="rowtext"><span class="t"><span class="sdot ${s.online ? '' : 'off'}" aria-hidden="true"></span><b>${named.own}</b></span>${sub ? html`<span class="s">${sub}</span>` : nothing}</span>
     </button>
     <div class="rowside">
       ${callPill(v, s)}

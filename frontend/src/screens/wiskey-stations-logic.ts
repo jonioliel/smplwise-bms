@@ -631,3 +631,14 @@ export function syncKind(state: string): 'live' | 'stale' | 'error' | 'offline' 
       return 'unknown';
   }
 }
+
+/** STATION-SAME-NAME-2810: the server ends the name of a station that shares it with its building, in brackets ("כניסה (בניין א)",
+ * services/station_names.py). A card and a row say the two apart, so a long name never cuts what tells the stations apart. */
+export function nameParts(name: string): { own: string; building: string } {
+  let open = 0;
+  for (let i = name.length - 1; i > 1 && name.endsWith(')'); i -= 1) {
+    open += name[i] === ')' ? 1 : name[i] === '(' ? -1 : 0;
+    if (!open) return name[i - 1] === ' ' ? { own: name.slice(0, i - 1), building: name.slice(i + 1, -1) } : { own: name, building: '' };
+  }
+  return { own: name, building: '' };
+}

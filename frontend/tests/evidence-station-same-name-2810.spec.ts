@@ -25,22 +25,34 @@ async function shot(page: Page, info: TestInfo, name: string, target?: string) {
 test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
 
 const LONG = 'הכניסה הראשית מכיוון החניון התחתון';
-for (const view of ['tiles', 'list'] as const) {
+for (const view of ['cards', 'list'] as const) {
   test(`stations, ${view}: the building of a long name is not cut`, async ({ page }, info) => {
     const names = [`${LONG} (בניין הדקל)`, `${LONG} (בניין האלון)`];
     await installStationsMock(page, newMock({ stations: STATIONS.map((s, i) => (i < 2 ? { ...s, name: names[i], call_state: 'idle' } : s)) }));
-    await page.addInitScript((v) => { try { localStorage.setItem('sw.wiskey.stations.view', v); } catch { /* no storage */ } }, view === 'list' ? 'list' : 'cards');
     await openStations(page);
-    const shown = page.locator('wiskey-stations [data-wk-station] .name, wiskey-stations [data-wk-station] .rowtext .t b').filter({ hasText: LONG });
-    await expect(shown.first()).toBeVisible({ timeout: 30_000 });
-    await expect(shown).toHaveCount(2);
+    const screen = page.locator('wiskey-stations');
+    await expect(screen.locator('[data-wk-open="gate"]').first()).toBeVisible({ timeout: 30_000 });
+    if (view === 'list') await screen.locator('[data-wk-views] button').nth(1).click();
+    const line = view === 'list' ? '.rowtext .s' : '.scrim .name';
     await shot(page, info, `station-${view}`);
-    // half a line and more below the box is a line that is cut (a tight line lets the letters reach a few pixels past it)
-    const cut = (e: Element) => [e.scrollWidth - e.clientWidth, (e.scrollHeight - e.clientHeight) / parseFloat(getComputedStyle(e).fontSize)];
-    for (const el of await shown.all()) {
-      const [x, lines] = await el.evaluate(cut);
-      expect(x, 'across').toBeLessThanOrEqual(1);
-      expect(lines, 'below').toBeLessThan(0.5);
+    for (const [id, building] of [['gate', 'בניין הדקל'], ['lobby', 'בניין האלון']]) {
+      const text = screen.locator(`[data-wk-station="${id}"] ${line}`);
+      await expect(text).toContainText(building);
+      // where the building's letters really stand, against the box that may cut them
+      const inside = await text.evaluate((el, word) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const at = (n.textContent ?? '').indexOf(word);
+          if (at < 0) continue;
+          const r = document.createRange();
+          r.setStart(n, at);
+          r.setEnd(n, at + word.length);
+          const [w, box] = [r.getBoundingClientRect(), (n.parentElement as Element).getBoundingClientRect()];
+          return w.left >= box.left - 1 && w.right <= box.right + 1 && w.bottom <= box.bottom + 6;
+        }
+        return false;
+      }, building);
+      expect(inside, building).toBe(true);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
