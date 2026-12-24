@@ -978,7 +978,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(rconn, principal, BILLS, bill)
-    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
+    acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
         comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
@@ -1006,7 +1006,7 @@ def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid:
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(conn, principal, BILLS, bill)
     bl.check_version(bill, body.row_version)
-    acc, provider = bl.owned(eb.get_account(conn, bill["account_id"]), bill), get_provider(conn, settings_of(request))
+    acc, provider = bl.owned(eb.get_account_any(conn, bill["account_id"]), bill), get_provider(conn, settings_of(request))
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     return bill, bill_removed.change(eb.KIND, conn, bill, provider, body.meter_id, body.at, body.amount, None if preview else body.reason, lambda off: eb.compute(
         conn, provider, acc, p, origin=bill["origin"], replaces=_replaces(conn, bill), bill_id=bid, removals=off))
@@ -1043,7 +1043,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
+    acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     today = _today(acc["timezone"])
     if today < p.end:

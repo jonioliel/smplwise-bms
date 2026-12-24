@@ -25,6 +25,7 @@ from . import energy_settings as es
 from . import meter_tree
 from .meter_parts import Parts, parts
 from .meter_places import Reader
+from .natural_name import by_name
 from .tenants import gate_unit_names as gun
 
 log = logging.getLogger("smplwise.energy")
@@ -128,7 +129,7 @@ class Site:
 
     def virtuals(self) -> list[Virtual]:
         """The virtual meters this person may see, by name."""
-        rows = self.conn.execute("SELECT * FROM energy_virtual_meters ORDER BY name, id").fetchall()
+        rows = by_name(self.conn.execute("SELECT * FROM energy_virtual_meters").fetchall(), "name")
         return [v for r in rows if (v := _virtual(r)) is not None and self.sees(v)]
 
     def one(self, virtual_id: str) -> Virtual:
@@ -230,19 +231,30 @@ def offers(site: Site, building: str | None) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- a meter that is counted twice
 
+def _behind(p: Parts, tree: meter_tree.Tree) -> dict[str, tuple[str, ...]]:
+    """{meter: the main meters of which one feeds it}, of the units and of every board between a unit and its main meter. The diagram may not say it: a board
+    nobody joined to the main meter of its building stands behind it, with all it feeds (meter_parts)."""
+    out: dict[str, tuple[str, ...]] = {}
+    for mains, units in (*((g.mains, g.units) for g in p.groups), (p.mains, p.adrift)):
+        for i in (i for u in units for i in (u, *tree.over(u))):
+            if i not in mains:
+                out[i] = mains
+    return out
+
+
 def overlaps(site: Site, factors: Factors) -> list[dict[str, Any]]:
-    """`VirtualOverlap`: the meters whose nearest meter above them inside the sum is on the same side. A meter nobody placed in the tree stands under the
-    main meter it is behind (meter_parts), when that is known."""
+    """`VirtualOverlap`: the meters whose nearest meter above them inside the sum is on the same side. Where the diagram has none above it in the sum, it is
+    the main meter it stands behind; one of several main meters only when all of them are in the sum on that side."""
     rows = site.living()
     tree = meter_tree.load(site.conn, [r["id"] for r in rows])
-    behind = {u: g.mains[0] for g in _parts(site.conn, rows).groups if g.sure and len(g.mains) == 1 for u in g.units}
+    behind = _behind(parts(rows, tree, meter_tree.buildings_of(site.conn)), tree)
     out = []
     for m, f in factors.items():
         if m not in site.meters:
             continue
         above, sure = next((a for a in tree.over(m) if a in factors), None), True
-        if above is None and m not in tree.parent and behind.get(m) in factors:
-            above, sure = behind[m], False
+        if above is None and (mains := behind.get(m)) and all(a in factors and (factors[a] > 0) == (f > 0) for a in mains):
+            above, sure = mains[0], False
         if above is not None and (factors[above] > 0) == (f > 0):
             out.append({"meter_id": m, "name": site.meters[m]["display_name"], "side": side(f), "above_id": above, "above_name": site.meters[above]["display_name"], "sure": sure})
     return out

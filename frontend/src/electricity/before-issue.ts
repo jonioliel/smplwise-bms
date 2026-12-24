@@ -30,7 +30,8 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   const most = found.billed.length && found.readings.length ? BOTH : undefined;
   // a key under a reading needs the height of a bill's line
   const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some((x) => x.take_off) ? 1 : most);
-  const r = readingsText(found.readings, medium, most);
+  // both that a fall can mean take the height of two readings
+  const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
   const gone = removedText(found.removed, medium);
   return html`${found.billed.length

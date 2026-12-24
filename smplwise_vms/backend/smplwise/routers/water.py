@@ -199,6 +199,9 @@ def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s
         "value_l": wm.litres(value), "value": wm.display(value),
         "today_l": wm.litres(today), "today": wm.display(today), "month_l": wm.litres(month), "month": wm.display(month),
         "place": places.out(row["place_floor_id"], row["place_unit_id"]),  # METERS-EASY-CONNECT-2780
+        # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
+        "measured_lph": row["measured_lph"], "measured_at": row["measured_at"],
+        "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh)},
     }
     if manage:
         out["source_ref"] = row["source_ref"]
@@ -344,7 +347,8 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     _manage_check(conn, principal)
     fields = body.model_dump(exclude_unset=True)
     revision = fields.pop("revision")
-    fields = mp.patch(conn, principal, fields, wm.require_row(conn, meter_id))
+    before = wm.require_row(conn, meter_id)
+    fields = mp.patch(conn, principal, fields, before)
     if "rules" in fields:
         try:
             fields["rules"] = wa.validate_overrides(fields["rules"])
@@ -353,7 +357,7 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     changed = wm.update(conn, meter_id, revision, fields)
     if changed:
         audit(conn, actor=principal, action="infra.water.meter.update", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
-              details={"fields": changed})
+              details={"fields": changed, **({"limit_from": before["max_flow_lph"], "limit_to": fields["max_flow_lph"]} if "max_flow_lph" in changed else {})})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
 
 

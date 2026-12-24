@@ -5,7 +5,8 @@ when; the log of the bill has the name and the reason too. The amount leaves the
 the hours that had it, and a jump over the last midnight of a period leaves both periods, each its own part.
 
 A removal of a draft is in its log (REMOVED, RESTORED), and an issued bill has it sealed in its document (`removed` of the meter). From there a
-correction takes it over, and the next bill of the account takes off what lies in its own days.
+correction takes it over, and the next bill of the account takes off what lies in its own days. Whoever counts days of the account from the readings
+(a month of a resident, a line of the account's history, the empty days of a turnover) takes it off too (`standing`, BILL-REVIEW-FIXES-2800).
 
 The false part of a jump is something that the counter showed. So when the calibration of the meter or its transformer ratio is corrected afterwards, what is
 taken off follows it exactly as the energy does (`today`), in all of these, also when the readings are not kept any more. The log of the bill says so."""
@@ -28,6 +29,7 @@ from .energy_consumption import iso
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
+    from .energy_periods import Period
 
 REMOVED, RESTORED = "jump_removed", "jump_restored"
 
@@ -113,6 +115,29 @@ def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date
     own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
     return own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)]
+
+
+def of_issued(conn: sqlite3.Connection, bills: Iterable[sqlite3.Row], provider: Any = None) -> list[Removal]:
+    """Everything that these issued bills took off, a jump once: as the bill that decided it says, before one that only took off its own part."""
+    found = [r for b in bills if '"removed"' in b["snapshot_json"] for r, _end in _sealed(b)]
+    out: dict[tuple[str, tuple[str, ...]], Removal] = {}
+    for r in sorted(found, key=lambda r: r.bill is not None):
+        if not any(r.meter_id == mid and set(r.steps) & set(steps) for mid, steps in out):
+            out[r.meter_id, r.steps] = r.today(conn, provider)
+    return list(out.values())
+
+
+def standing(kind: BillKind, conn: sqlite3.Connection, account_id: str, days: Period, provider: Any = None) -> list[Removal]:
+    """What the issued bills of the account took off, for whoever counts these days from the readings. The bill that ends where they begin is
+    asked too: a jump may go on after it."""
+    return of_issued(conn, conn.execute(f"SELECT snapshot_json FROM {kind.table} WHERE account_id = ? AND state IN ({','.join('?' * len(kind.issued_states))}) "
+                                        "AND period_start < ? AND period_end >= ? AND instr(snapshot_json, '\"removed\"') > 0 ORDER BY period_start, revision DESC",
+                                        (account_id, *kind.issued_states, days.end.isoformat(), days.start.isoformat())).fetchall(), provider)
+
+
+def without(removals: Iterable[Removal], meter_id: str, wh: int, start: dt.datetime, end: dt.datetime) -> Decimal:
+    """What a meter counted in [start, end), less what was taken off it there. Never below zero, as in a bill."""
+    return max(Decimal(0), Decimal(wh) - sum((r.inside(start, end) for r in removals if r.meter_id == meter_id), Decimal(0)))
 
 
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_VALUES, ALERT_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid, timesOf, feederOf,
+  ALL_VALUES, TIMED_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid, timesOf, feederOf,
   type ControlMeter, type Reading,
 } from '../src/meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, clockState, gapOf, neverCounted } from '../src/meter-control/rules';
@@ -253,7 +253,7 @@ test('the sample shows every state of a value and of a meter, and every value is
     expect(m.parent === null, m.id).toBe(m.role === 'main');
     if (m.status === 'paused') expect([m.values, alerts.get(m.id)]).toEqual([{}, []]);
   }
-  expect(new Set([...alerts.values()].flat().map((a) => a.kind)), 'the sample shows every kind of alert').toEqual(new Set(ALERT_KINDS));
+  expect(new Set([...alerts.values()].flat().map((a) => a.kind)), 'the sample shows every kind of alert; a limit that is too low is in the list only when there is one').toEqual(new Set(TIMED_KINDS));
 });
 
 test('the physics of the sample holds: S² = P² + Q², the phases add up, a board carries its meters', async () => {
@@ -451,7 +451,7 @@ test('the settings of what feeds what: proposals count for nothing until taken, 
 test('the messages of the alerts are off until somebody turns one on, each kind by itself', async () => {
   const api = controlApi();
   const before = await api.messages();
-  expect(Object.keys(before ?? {}).sort()).toEqual([...ALERT_KINDS].sort());
+  expect(Object.keys(before ?? {}).sort(), 'a limit that is too low has no message').toEqual([...TIMED_KINDS].sort());
   expect(Object.values(before ?? {}).every((m) => !m.enabled)).toBe(true);
   await api.saveMessage('voltage', true, before?.voltage?.revision ?? 0);
   expect([(await api.messages())?.voltage?.enabled, (await api.messages())?.pf?.enabled]).toEqual([true, false]);

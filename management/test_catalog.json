@@ -34662,13 +34662,13 @@
     "task_ids": [
       "METER-LEVEL-MEMORY-2800"
     ],
-    "title": "Invented meters whose truth is known: a drop, a jump, a pace that stays wrong and a limit that is too low",
+    "title": "False numbers that go on, loads above the limit, restarts in doubt, the alert of the limit, and the upgrade",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-LEVEL-MEMORY-2800.md when the row is built"
+      "cd smplwise_vms/backend && python -m pytest -q tests/test_meter_level_memory_2800.py tests/test_meter_false_reading_2790.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -35379,6 +35379,206 @@
     "procedure": [
       "python -m pytest smplwise_vms/backend/tests/test_customer_phone_scope_2800.py",
       "npx playwright test tests/customer-fixups-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-LIMIT-FIELD-2800-1",
+    "requirement_ids": [
+      "R-METER-LIMIT-FIELD-2800-1"
+    ],
+    "task_ids": [
+      "METER-LIMIT-FIELD-2800"
+    ],
+    "title": "The limit of a meter: the field, the offer of the transformer, the range, the permission and the audit trail",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -q tests/test_meter_limit_field_2800.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meter-limit-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-SETTINGS-OLDEST-2800-1",
+    "requirement_ids": [
+      "R-METER-SETTINGS-OLDEST-2800-1"
+    ],
+    "task_ids": [
+      "METER-SETTINGS-OLDEST-2800"
+    ],
+    "title": "The first hour of each meter: read once, after a deletion, a new meter, an import, and a deletion in the middle",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -q tests/test_meter_oldest_2800.py tests/test_meter_history_server_2780.py tests/test_meter_settings_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-WHOLE-STORY-2800-1",
+    "requirement_ids": [
+      "R-BILL-WHOLE-STORY-2800-1"
+    ],
+    "task_ids": [
+      "BILL-WHOLE-STORY-2800"
+    ],
+    "title": "Three months of bills with every change of 2.80 on the same meters",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_whole_story_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-SUM-SETTINGS-2800-1",
+    "requirement_ids": [
+      "R-METER-SUM-SETTINGS-2800-1"
+    ],
+    "task_ids": [
+      "METER-SUM-SETTINGS-2800"
+    ],
+    "title": "The two choices of how a sum is shown, and the virtual meter in the load and in the report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/meter-sum-settings-2800.spec.ts tests/unit-energy-totals-2790.spec.ts",
+      "cd smplwise_vms/backend && pytest tests/test_meter_sum_settings_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WATER-BILL-WORDS-2800-1",
+    "requirement_ids": [
+      "R-WATER-BILL-WORDS-2800-1"
+    ],
+    "task_ids": [
+      "WATER-BILL-WORDS-2800"
+    ],
+    "title": "The page of a water bill in each of its five states, in Hebrew and in English, on three sizes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test tests/water-bill-words-2800.spec.ts --project=desktop --project=tablet --project=mobile",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-water-billing.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-REVIEW-FIXES-2800-1",
+    "requirement_ids": [
+      "R-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "task_ids": [
+      "BILL-REVIEW-FIXES-2800"
+    ],
+    "title": "A correction of a deleted account, a jump that was taken off counted nowhere, days that need no bill, the sentence of the paper and the forty notes, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_review_fixes_2800.py smplwise_vms/backend/tests/test_notify_mail_people_2800.py",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-bill-review-fixes-2800.spec.ts tests/unit-notify-center.spec.ts",
+      "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/evidence-notifications.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-WORDS-CLEAR-2800-1",
+    "requirement_ids": [
+      "R-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "title": "The words of the bills: what a change of the payment details does, one name for each detail, the page a turnover sends to, and the numbers on the PDF",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-pay-words-2800.spec.ts tests/unit-resident-bills-2800.spec.ts",
+      "python -m pytest smplwise_vms/backend/tests/test_bill_words_clear_2800.py smplwise_vms/backend/tests/test_bill_paper_how_to_pay_2800.py smplwise_vms/backend/tests/test_pay_details_confirm_2800.py",
+      "npx playwright test tests/pay-details-confirm-2800.spec.ts tests/bill-paper-how-to-pay-2800.spec.ts tests/bill-gaps-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ROLLBACK-ORDER-2800-1",
+    "requirement_ids": [
+      "R-ROLLBACK-ORDER-2800-1"
+    ],
+    "task_ids": [
+      "ROLLBACK-ORDER-2800"
+    ],
+    "title": "The way back to the previous version says: restore the copy in the current version first, and only then install the previous one",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-rollback-order-2800.spec.ts",
+      "npx playwright test tests/evidence-system-update-apply.spec.ts --project=desktop --project=mobile"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

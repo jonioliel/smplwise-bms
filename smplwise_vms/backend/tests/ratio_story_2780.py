@@ -12,6 +12,7 @@ E = "/api/v1/energy"
 UTC = dt.timezone.utc
 NEW_KEYS = ("ratio", "main", "place")          # what this row adds to the answer of a meter
 NO_OWN_TIME = ("stale_after_minutes", None)     # METER-SETTINGS-2790 adds it to a meter: none of its own. The time of all the meters (60) is compared
+NO_LOAD_ABOVE_THE_LIMIT = (("measured_kw", None), ("measured_at", None), ("held", None))  # METER-LEVEL-MEMORY-2800 adds them; empty on this meter
 OF_THE_RUN = ("today_kwh", "month_kwh", "correlation_id")  # what depends on the hour the test runs at, and the name of a request
 
 
@@ -21,7 +22,8 @@ def _z(at: dt.datetime) -> str:
 
 def _plain(v):
     if isinstance(v, dict):
-        return {k: _plain(x) for k, x in v.items() if k not in (*NEW_KEYS, *OF_THE_RUN) and (k, x) != NO_OWN_TIME}
+        return {k: _plain(x) for k, x in v.items() if k not in (*NEW_KEYS, *OF_THE_RUN) and (k, x) != NO_OWN_TIME
+                and (k, x) not in NO_LOAD_ABOVE_THE_LIMIT}
     if isinstance(v, list):
         return [_plain(x) for x in v]
     if isinstance(v, str):

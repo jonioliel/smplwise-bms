@@ -141,9 +141,14 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    # services/notify_mail_people.py (notify.mail_people): how many addresses, never which. With the end of the sentence at most 180 characters
+    "mail.less": ("כתובת של משתמש מקבלת מעכשיו רק מה שפתוח לו. מספר הכתובות שיקבלו פחות: {less}.",
+                  "The address of a user now gets only what is open to that user. Addresses that get less: {less}."),
+    "mail.nobodys": ("מספר הכתובות שלא שייכות לאף משתמש, וממשיכות לקבל את כל ההתראות: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                     "Addresses of no user, which still get every notification: {nobodys}. Check that they are still right."),
+    "mail.both": ("כתובת של משתמש מקבלת רק מה שפתוח לו. יקבלו פחות: {less}. לא שייכות לאף משתמש, וממשיכות לקבל הכול: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
+                  "A user's address now gets only what is open to the user. Getting less: {less}. Of no user, still getting everything: {nobodys}. Check them."),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
-    # services/notify_mail_people.py (notify.mail_people): the addresses the notification names, and how many more there are
-    "mail.more": ("{names} ועוד {n}", "{names} and {n} more"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
@@ -214,10 +219,10 @@ NOTES: dict[str, tuple[str, str]] = {
 
     # ---------------------------------------------------------------- PAY-DETAILS-CONFIRM-2800: what changed (services/energy_notify.pay_details_changed)
     "pay.changed": ("השתנה: {what}", "Changed: {what}"),
-    "pay.payee": ("שם המוטב", "beneficiary name"),
+    "pay.payee": ("למי משלמים", "whom to pay"),
     "pay.bank": ("הבנק", "bank"),
     "pay.branch": ("הסניף", "branch"),
-    "pay.account": ("מספר החשבון", "account number"),
+    "pay.account": ("חשבון הבנק", "bank account"),
     "pay.link": ("הקישור לתשלום", "payment link"),
     "pay.text": ("ההסבר החופשי", "free text"),
     "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),
@@ -348,6 +353,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
                                 "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
                                 "calibration or a manual reading. The bill follows the measured usage."),
+    # beside "bill.jump_removed_kwh": only what the false jump does not explain
+    "bill.reading_difference_rest": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות, בגלל כיול או קריאה ידנית.",
+                                     "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the difference of "
+                                     "its readings, because of a calibration or a manual reading."),
     # the English is the `text_en` CAL-BILL-2580 already stored beside it
     "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
                              "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
@@ -386,6 +395,23 @@ NOTES: dict[str, tuple[str, str]] = {
                            "Includes {amount} m³ of {name} from an earlier period that were reported late."),
     "bill.meter_reset": ("כולל איפוס מונה {name} ב-{at}.", "Includes a reset of meter {name} on {at}."),
     "bill.meter_reset_or_replaced": ("כולל איפוס או החלפה של המונה {name} ב-{at}.", "Includes a reset or a replacement of meter {name} on {at}."),
+    "bill.meter_reset_counted_kwh": ("כולל איפוס של המונה {name} ב-{at}. נספרו {amount} קוט״ש שהוא הראה אחריו.",
+                                     "Includes a reset of meter {name} on {at}. The {amount} kWh that it showed after it were counted."),
+    "bill.level_down_kwh": ("המונה {name} ירד ב-{at} ב-{amount} קוט״ש, והספירה ממשיכה מהמספר הנמוך.",
+                            "Meter {name} went down by {amount} kWh on {at}, and is counted on from the lower number."),
+    "bill.meter_reset_counted_m3": ("כולל איפוס של המונה {name} ב-{at}. נספרו {amount} מ״ק שהוא הראה אחריו.",
+                                     "Includes a reset of meter {name} on {at}. The {amount} m³ that it showed after it were counted."),
+    "bill.level_down_m3": ("המונה {name} ירד ב-{at} ב-{amount} מ״ק, והספירה ממשיכה מהמספר הנמוך.",
+                            "Meter {name} went down by {amount} m³ on {at}, and is counted on from the lower number."),
+    "bill.overcounted_kwh": ("המונה {name} הראה מספרים שגויים וחזר לרמה שלו ב-{at}. עד אז נספרו עד {amount} קוט״ש יותר ממה שהוא מדד.",
+                              "Meter {name} showed false numbers and was back at its level on {at}. Until then up to {amount} kWh more than it measured were counted."),
+    "bill.overcounted_many_kwh": ("המונה {name} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו, בין {start} ל-{end}. נספרו עד {amount} קוט״ש יותר ממה שהוא מדד.",
+                                   "Meter {name} showed false numbers {count} times and was back at its level, between {start} and {end}. Up to {amount} kWh more than it measured were counted."),
+    "bill.overcounted_m3": ("המונה {name} הראה מספרים שגויים וחזר לרמה שלו ב-{at}. עד אז נספרו עד {amount} מ״ק יותר ממה שהוא מדד.",
+                              "Meter {name} showed false numbers and was back at its level on {at}. Until then up to {amount} m³ more than it measured were counted."),
+    "bill.overcounted_many_m3": ("המונה {name} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו, בין {start} ל-{end}. נספרו עד {amount} מ״ק יותר ממה שהוא מדד.",
+                                   "Meter {name} showed false numbers {count} times and was back at its level, between {start} and {end}. Up to {amount} m³ more than it measured were counted."),
+    "bill.meter_subtracted": ("המונה {name} מוחסר בחשבון הזה.", "Meter {name} is subtracted in this bill."),
     "bill.jump_counted_kwh": ("הצריכה כוללת קפיצה של {amount} קוט״ש במונה {name} ב-{at}.",
                               "The usage includes a jump of {amount} kWh of meter {name} on {at}."),
     "bill.jump_counted_many_kwh": ("הצריכה כוללת {count} קפיצות של המונה {name} בין {start} ל-{end}, יחד {amount} קוט״ש.",
@@ -394,6 +420,10 @@ NOTES: dict[str, tuple[str, str]] = {
                                   "Meter {name} jumped by {amount} kWh on {at}. The difference was not counted and not billed."),
     "bill.jump_not_counted_many_kwh": ("המונה {name} קפץ {count} פעמים בין {start} ל-{end}, יחד {amount} קוט״ש. ההפרש לא נספר ולא חויב.",
                                        "Meter {name} jumped {count} times between {start} and {end}, {amount} kWh together. The difference was not counted and not billed."),
+    "bill.reset_in_doubt_kwh": ("המונה {name} הראה ב-{at} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, {amount} קוט״ש לא נספרו.",
+                                "Meter {name} showed a low number on {at} and was back at its level after it. If it began again then, {amount} kWh were not counted."),
+    "bill.reset_in_doubt_many_kwh": ("המונה {name} הראה {count} פעמים בין {start} ל-{end} מספר נמוך וחזר לרמה שלו. אם הוא התאפס בהן, {amount} קוט״ש לא נספרו.",
+                                     "Meter {name} showed a low number {count} times between {start} and {end} and was back at its level after each. If it began again then, {amount} kWh were not counted."),
     "bill.jump_counted_m3": ("הצריכה כוללת קפיצה של {amount} מ״ק במונה {name} ב-{at}.",
                               "The usage includes a jump of {amount} m³ of meter {name} on {at}."),
     "bill.jump_counted_many_m3": ("הצריכה כוללת {count} קפיצות של המונה {name} בין {start} ל-{end}, יחד {amount} מ״ק.",
@@ -402,6 +432,10 @@ NOTES: dict[str, tuple[str, str]] = {
                                   "Meter {name} jumped by {amount} m³ on {at}. The difference was not counted and not billed."),
     "bill.jump_not_counted_many_m3": ("המונה {name} קפץ {count} פעמים בין {start} ל-{end}, יחד {amount} מ״ק. ההפרש לא נספר ולא חויב.",
                                        "Meter {name} jumped {count} times between {start} and {end}, {amount} m³ together. The difference was not counted and not billed."),
+    "bill.reset_in_doubt_m3": ("המונה {name} הראה ב-{at} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, {amount} מ״ק לא נספרו.",
+                                "Meter {name} showed a low number on {at} and was back at its level after it. If it began again then, {amount} m³ were not counted."),
+    "bill.reset_in_doubt_many_m3": ("המונה {name} הראה {count} פעמים בין {start} ל-{end} מספר נמוך וחזר לרמה שלו. אם הוא התאפס בהן, {amount} מ״ק לא נספרו.",
+                                     "Meter {name} showed a low number {count} times between {start} and {end} and was back at its level after each. If it began again then, {amount} m³ were not counted."),
     "bill.jump_removed_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: קפיצה שגויה של {jump} קוט״ש ב-{at}.",
                               "{amount} kWh were taken off the usage of meter {name}: a false jump of {jump} kWh on {at}."),
     "bill.jump_removed_part_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: החלק של התקופה הזאת בקפיצה שגויה של {jump} קוט״ש ב-{at}.",
@@ -424,11 +458,15 @@ NOTES: dict[str, tuple[str, str]] = {
                             "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
                             "tariff bands."),
     "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
-    # services/bill_pdf_engine.py: two fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
+    # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
                           "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                           "opening reading."),
+    "bill.pdf_readings_removed": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה "
+                                  "בגלל קפיצה שגויה.",
+                                  "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
+                                  "opening reading, and minus what was taken off it because of a false jump."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
 
     # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)

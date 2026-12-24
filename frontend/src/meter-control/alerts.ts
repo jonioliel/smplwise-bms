@@ -10,7 +10,7 @@ import { describeError } from '../api/client';
 import { controlApi } from '../api/electricity-control';
 import { href } from '../electricity/elec-routes';
 import { alertOn, type Control } from './data';
-import { ALERT_KINDS, type AlertKind, type MeterAlert } from './model';
+import { ALERT_KINDS, TIMED_KINDS, type AlertKind, type MeterAlert } from './model';
 import { ALERT_ICON, BoxController, alertName, alertText, alertWhy, go, lasted, meterHref } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
 import { sinceText } from './when';
@@ -292,7 +292,7 @@ export class McAlerts extends LitElement {
         : list.length ? (this.box.h ? list.slice((page - 1) * per, page * per).map((a) => this.row(a)) : nothing) : html`<sw-state-panel state="empty" icon="check" heading=${mt(ended ? 'noPast' : 'noAlerts')}></sw-state-panel>`;
     const more = ended && page >= pages ? (this.past?.next ?? null) : null;
     return html`<div class="kinds" role="group" aria-label=${mt('alerts')}>${phone ? nothing : card(null, faults.length, mt('allFaults'), mt('lim_all'))}
-        ${ALERT_KINDS.map((k) => card(k, all.filter((a) => a.kind === k).length, phone ? mt(`ph_${k}`) : alertName(k), limit(k)))}
+        ${(ended || !all.some((a) => a.kind === 'limit') ? TIMED_KINDS : ALERT_KINDS).map((k) => card(k, all.filter((a) => a.kind === k).length, phone ? mt(`ph_${k}`) : alertName(k), limit(k)))}
         ${this.canManage && !phone ? html`<a class="set" href=${href.settings('meter-alerts')}><sw-icon name="edit" size="15"></sw-icon>${mt('changeLimits')}</a>` : nothing}</div>
       <div class="main"><div class="bar"><sw-segmented size="sm" ?block=${phone} label=${mt('alerts')} .value=${ended ? 'ended' : 'open'} .options=${[{ value: 'open', label: mt('openNow') }, { value: 'ended', label: mt('endedOnes') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => go(this, { ended: e.detail.value === 'ended' ? '1' : null })}></sw-segmented></div>

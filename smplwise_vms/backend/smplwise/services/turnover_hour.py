@@ -31,14 +31,14 @@ register("turnover_hour", {
     "not_reported": ("\"{name}\" לא דיווח עד {day}. החשבון הסופי יסתיים בדיווח האחרון של המונה.", "\"{name}\" did not report until {day}. The final bill will end at its last report."),
     "hour_not_kept": ("המדידות של {day} כבר נשמרות רק לפי יום, ולכן אי אפשר לחלק אותו בין שני הלקוחות. אפשר לרשום את ההחלפה בלי שעה, לפי חצות.",
                       "The measurements of {day} are kept only by day by now, so it cannot be split between the two customers. The turnover can be registered without an hour, by midnight."),
-    "billed_whole_day": ("חשבון {number} של הלקוח שעוזב כבר הופק, והוא כולל את כל {last}. יש לבטל אותו במסך החשבונות ולבדוק שוב: החלק של הלקוח שעוזב מהיום הזה ייכנס לחשבון הסופי. "
+    "billed_whole_day": ("חשבון {number} של הלקוח שעוזב כבר הופק, והוא כולל את כל {last}. יש לבטל אותו במסך החיובים ולבדוק שוב: החלק של הלקוח שעוזב מהיום הזה ייכנס לחשבון הסופי. "
                          "אפשר גם לרשום את ההחלפה בלי שעה.",
                          "Bill {number} of the leaving customer was issued, and it covers all of {last}. Cancel it on the bills screen and check again: the part of that day until the hour "
                          "goes into the final bill. The turnover can also be registered without an hour."),
     "paid_whole_day": ("חשבון {number} של הלקוח שעוזב כבר שולם, והוא כולל את כל {last}. אפשר לרשום את ההחלפה בלי שעה, והמקום יעבור ללקוח הבא מ־{next}. התשלום על שאר היום מוסדר בין הלקוחות.",
                        "Bill {number} of the leaving customer is already paid, and it covers all of {last}. The turnover can be registered without an hour, and the place passes to the next customer "
                        "from {next}. The payment for the rest of that day is settled between the customers."),
-    "correction_whole_day": ("טיוטת התיקון לחשבון {number} כוללת את כל {last}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לרשום את ההחלפה בלי שעה.",
+    "correction_whole_day": ("טיוטת התיקון לחשבון {number} כוללת את כל {last}. יש למחוק אותה במסך החיובים ולבדוק שוב. אפשר גם לרשום את ההחלפה בלי שעה.",
                              "The correction draft of bill {number} covers all of {last}. Delete it on the bills screen and check again. The turnover can also be registered without an hour."),
     "reading_compared": ("על המונה \"{name}\" הוקלד {typed}, והמדידה ל־{day} היא {measured}. ההפרש הוא {difference} {unit}, והחשבון הוא לפי המדידה.",
                          "{typed} was typed for the meter \"{name}\", and the measurement for {day} is {measured}. The difference is {difference} {unit}, and the bill follows the measurement."),

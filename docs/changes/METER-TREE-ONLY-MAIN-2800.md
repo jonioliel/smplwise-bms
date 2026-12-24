@@ -58,6 +58,12 @@ The contract is the same: no new field, no new route, no migration.
 | 17 unit specs: this model, the texts in all languages, their numbers and their style | PASS, 176 of 176 |
 | `tsc`; `eslint` on the changed files | PASS |
 
+Pictures, from invented meters: `docs/design/evidence/METER-TREE-ONLY-MAIN-2800/` - the page before the press, and the question on a desktop, a
+tablet and a phone, in Hebrew and in English with long names. With twelve long names the question still fits a phone without scrolling.
+
+NOT_RUN on the last code of this branch: the wide set of server tests (it waits in the queue of the test server). The page and unit specs ran on
+the first commit; the frontend did not change after it.
+
 ## Rows for the register (the lead adds them; `management/*.json` is not edited on this branch)
 
 `management/tasks.json`:

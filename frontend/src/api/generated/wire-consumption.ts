@@ -10,6 +10,7 @@ export interface AlertCounts {
   pf: number;
   gap: number;
   never: number;
+  limit: number;
 }
 
 /** The limits in force (settings `energy.alert_*`), with the two voltages they give. */
@@ -140,7 +141,7 @@ export interface ControlMeter {
   accounts: ControlAccount[];
   yesterday_kwh: number | null;
   gap: MeterGap | null;
-  alerts: ("gap" | "never" | "pf" | "silent" | "spread" | "voltage")[];
+  alerts: ("gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage")[];
   buildings?: string[] | null;
 }
 
@@ -789,6 +790,12 @@ export interface EnergyFormulaPreview {
   negative: boolean;
 }
 
+/** METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real. */
+export interface EnergyHeld {
+  at: string;
+  value_kwh: number;
+}
+
 export interface EnergyHistoryPeriod {
   from: string;
   to: string;
@@ -914,6 +921,9 @@ export interface EnergyMeter {
   main: boolean;
   place: MeterPlace | null;
   stale_after_minutes: number | null;
+  measured_kw: number | null;
+  measured_at: string | null;
+  held: EnergyHeld | null;
   buildings?: string[] | null;
 }
 
@@ -979,7 +989,7 @@ export interface EnergyNumbering {
  */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "held" | "jump" | "low_limit" | "reset" | "uncounted";
+  kind: "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "overcounted" | "reset" | "uncounted";
   at: string;
   day: string;
   last_day: string;
@@ -988,6 +998,7 @@ export interface EnergyOddReading {
   pace: number | null;
   take_off: string | null;
   partly: boolean;
+  subtracted: boolean;
 }
 
 export interface EnergyPaymentTerms {
@@ -1246,7 +1257,7 @@ export interface EnergySettingRange {
  * storage in use with the estimate.
  */
 export interface EnergySettings {
-  values: Record<string, number | boolean>;
+  values: Record<string, number | boolean | string>;
   editable: Record<string, boolean>;
   ranges: Record<string, EnergySettingRange>;
   storage: EnergyStorage;
@@ -1398,7 +1409,8 @@ export interface EnergyTotalPoint {
  * `now` = the load (kW), null when no meter measures power. `today`, `month` = since midnight and since the first of the month (kWh), each by
  * what is known in it. `yesterday` = yesterday until this time of day, of the same meters that made `today`. `main_ids`, `unit_ids` = the
  * meters in use behind `main` and `units`. `main_silent_since` = the last report of a main meter that ceased to report (the first to cease, when
- * there are several); null when they all report, or when one of them never did.
+ * there are several); null when they all report, or when one of them never did. `unplaced_dash` = the installation asked for a dash instead of the
+ * sum of the units while `reason` is `several_mains`: a screen shows that sum under the dash, as a virtual meter.
  */
 export interface EnergyTotals {
   reason: "no_meters" | "several_mains" | null;
@@ -1409,9 +1421,13 @@ export interface EnergyTotals {
   yesterday: EnergyTotal;
   month: EnergyTotal;
   main_silent_since?: string | null;
+  unplaced_dash?: boolean;
 }
 
-/** `area` = the place that was asked for. `range` and `points` only when a time and a step were asked for. */
+/**
+ * `area` = the place that was asked for. `whole_building` = the installation shows the whole building also when a place is chosen, so `area` was
+ * left out. `range` and `points` only when a time and a step were asked for.
+ */
 export interface EnergyTotalsPage {
   reason: "no_meters" | "several_mains" | null;
   main_ids: string[];
@@ -1421,7 +1437,9 @@ export interface EnergyTotalsPage {
   yesterday: EnergyTotal;
   month: EnergyTotal;
   main_silent_since?: string | null;
+  unplaced_dash?: boolean;
   area: string | null;
+  whole_building?: boolean;
   range: EnergyRangeTotal | null;
   points: EnergyTotalPoint[] | null;
   areas: EnergyTotalArea[];
@@ -1611,14 +1629,14 @@ export interface MeasurementList {
 }
 
 /**
- * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf); null for silent. `limit` = what it was held against when it
+ * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
  * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
  */
 export interface MeterAlert {
   id: string;
   meter_id: string;
   meter_name: string;
-  kind: "gap" | "never" | "pf" | "silent" | "spread" | "voltage";
+  kind: "gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage";
   slot: string | null;
   value: number | null;
   limit: number | null;
@@ -2390,6 +2408,12 @@ export interface WaterEventsSummary {
   home_tile: WaterHomeTile;
 }
 
+/** METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real. */
+export interface WaterHeld {
+  at: string;
+  value_l: number;
+}
+
 /** m3 of one period (null = no data), from an issued bill or the readings; the open period is `open`. */
 export interface WaterHistoryPeriod {
   from: string;
@@ -2464,6 +2488,9 @@ export interface WaterMeter {
   month_l: number | null;
   month: WaterDisplay | null;
   place: MeterPlace | null;
+  measured_lph: number | null;
+  measured_at: string | null;
+  held: WaterHeld | null;
   source_ref?: string;
   rules?: WaterMeterRules;
   epochs?: WaterEpoch[];

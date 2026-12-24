@@ -22186,8 +22186,8 @@
   },
   {
     "id": "R-METER-LEVEL-MEMORY-2800-1",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
-    "statement": "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
+    "statement": "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit",
     "task_ids": [
       "METER-LEVEL-MEMORY-2800"
     ],
@@ -22662,6 +22662,134 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-LIMIT-FIELD-2800-1",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "statement": "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one",
+    "task_ids": [
+      "METER-LIMIT-FIELD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SETTINGS-OLDEST-2800-1",
+    "title": "The first hour of each meter is read from the disk once",
+    "statement": "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before",
+    "task_ids": [
+      "METER-SETTINGS-OLDEST-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WHOLE-STORY-2800-1",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "statement": "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist",
+    "task_ids": [
+      "BILL-WHOLE-STORY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SUM-SETTINGS-2800-1",
+    "title": "How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report",
+    "statement": "The sum of several main meters nobody placed is the units or a dash, as chosen in the settings; The numbers of the meters page are of the chosen place or of the whole building, as chosen in the settings; The defaults are what 2.79 shows; The load now and the monthly report show a dash and a virtual meter when the main meter has no number",
+    "task_ids": [
+      "METER-SUM-SETTINGS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SUM-SETTINGS-2800-1"
+    ]
+  },
+  {
+    "id": "R-WATER-BILL-WORDS-2800-1",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "statement": "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English",
+    "task_ids": [
+      "WATER-BILL-WORDS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REVIEW-FIXES-2800-1",
+    "title": "Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes",
+    "statement": "A correction is computed and issued after its account was deleted, and a deleted account gets no new bill; What was taken off an issued bill is not counted either in the months of a resident, the periods of the account and the empty days of a turnover, each jump once; Days that need no bill are not said to wait for one; The paper says that the consumption is less what was taken off, and the note about it is never cut; What was taken off is not explained by a calibration too, and a calibration beside it says its own part; An issued bill stays as it was; Electricity and water alike; The notice after the upgrade says how many addresses of the outgoing mail get less and how many are nobody's, and names none, in Hebrew and in English; The settings of the outgoing mail say which addresses belong to no user",
+    "task_ids": [
+      "BILL-REVIEW-FIXES-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REVIEW-FIXES-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WORDS-CLEAR-2800-1",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "statement": "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right",
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ]
+  },
+  {
+    "id": "R-ROLLBACK-ORDER-2800-1",
+    "title": "Going back to the previous version: restore the copy first, and install the previous version after it",
+    "statement": "The screen after a failed update, the page of the backups, the guides and the runbook say: the backup of the home system first; without one, the copy from before the update is restored in the version that runs, and only then is the previous version installed; when the new version does not start, the previous one is installed and the same copy is restored in it at once; both languages say the same",
+    "task_ids": [
+      "ROLLBACK-ORDER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROLLBACK-ORDER-2800-1"
     ]
   }
 ]

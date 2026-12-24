@@ -2,7 +2,9 @@
 
 Every five minutes services/meter_watch.py hands over what every meter shows (services/meter_measurements.of_meters) and the tree
 (services/meter_tree.py). Six kinds: the meter is silent; a phase voltage is out of its limits; the phases carry very different currents;
-the power factor is low; the load of a meter is not the sum of the meters it feeds; the counter never moved.
+the power factor is low; the load of a meter is not the sum of the meters it feeds; the counter never moved. A seventh kind is not judged here and
+not stored: `limit`, the meter measured more than its limit allows (METER-LEVEL-MEMORY-2800). It is read from the meter itself (services/meter_limits.py)
+and stands until a person sets the limit; it has no message of its own.
 
 A kind begins only after it has lasted `energy.alert_start_minutes`, counted between READINGS, and ends only after it was good again for
 `energy.alert_end_minutes`; `started_at` and `ended_at` are the first reading of each. A value that is missing, late or old decides nothing.
@@ -24,7 +26,7 @@ from .. import sysnote
 from ..db import Database, new_id
 from ..errors import ApiError
 from ..test_reset import register_reset
-from . import notify
+from . import meter_limits, notify
 from .meter_tree import Tree
 from .timeutil import parse_utc
 
@@ -32,6 +34,7 @@ log = logging.getLogger("smplwise.energy")
 
 KINDS = ("silent", "voltage", "spread", "pf", "gap", "never")
 JUDGED = KINDS[1:]
+SHOWN = (*KINDS, "limit")
 PHASES = ("1", "2", "3")
 TOGETHER = 3  # more meters than this that begin one kind in the same look are one message
 NAMES_SHOWN = 3
@@ -374,11 +377,21 @@ _LIST = "SELECT a.*, m.display_name FROM energy_meter_alerts a JOIN energy_meter
 def open_alerts(conn: sqlite3.Connection, only: set[str] | None = None) -> list[dict[str, Any]]:
     """The alerts that stand, the newest first; `only`: of these meters."""
     rows = conn.execute(f"{_LIST} AND a.ended_at IS NULL ORDER BY a.started_at DESC, a.id DESC").fetchall()
-    return [out(r) for r in rows if only is None or r["meter_id"] in only]
+    return _by_time([out(r) for r in rows if only is None or r["meter_id"] in only] + limits_too_low(conn, only))
+
+
+def limits_too_low(conn: sqlite3.Connection, only: set[str] | None = None) -> list[dict[str, Any]]:
+    """One alert for each meter that measured more than its limit: `value` and `limit` in kW, since the first time."""
+    return [{"id": f"limit:{r['id']}", "meter_id": r["id"], "meter_name": r["display_name"], "kind": "limit", "slot": None, "value": r["measured_kw"], "limit": r["max_kw"],
+             "missing": 0, "started_at": r["measured_at"], "ended_at": None, "end_reason": None} for r in meter_limits.too_low(conn) if only is None or r["id"] in only]
+
+
+def _by_time(alerts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(alerts, key=lambda a: (a["started_at"], a["id"]), reverse=True)
 
 
 def counts(alerts: Iterable[Mapping[str, Any]]) -> dict[str, int]:
-    n = dict.fromkeys(KINDS, 0)
+    n = dict.fromkeys(SHOWN, 0)
     for a in alerts:
         n[a["kind"]] += 1
     return n
@@ -387,6 +400,7 @@ def counts(alerts: Iterable[Mapping[str, Any]]) -> dict[str, int]:
 def page(conn: sqlite3.Connection, *, state: str, kind: str | None, only: set[str] | None, limit: int, before: str | None) -> dict[str, Any]:
     """The alerts, the newest first, a page at a time."""
     sql, args = _LIST, []
+    more_of = limits_too_low(conn, only) if state != "ended" and kind in (None, "limit") else []
     if state != "all":
         sql += " AND a.ended_at IS " + ("NULL" if state == "open" else "NOT NULL")
     if kind:
@@ -398,12 +412,14 @@ def page(conn: sqlite3.Connection, *, state: str, kind: str | None, only: set[st
             raise ApiError(422, "validation", "הבקשה אינה תקינה: before", details={"fields": ["before"], "message_en": "The request is not valid: before"})
         sql += " AND (a.started_at, a.id) < (?, ?)"
         args += [at, last]
+        more_of = [a for a in more_of if (a["started_at"], a["id"]) < (at, last)]
     items: list[dict[str, Any]] = []
     for r in conn.execute(f"{sql} ORDER BY a.started_at DESC, a.id DESC", args):
         if only is None or r["meter_id"] in only:
             items.append(out(r))
             if len(items) > limit:
                 break
+    items = _by_time(items + more_of)
     more = len(items) > limit
     items = items[:limit]
     return {"items": items, "counts": counts(open_alerts(conn, only)), "next_before": f"{items[-1]['started_at']}|{items[-1]['id']}" if more else None}

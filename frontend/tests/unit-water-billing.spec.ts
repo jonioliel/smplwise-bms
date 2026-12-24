@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
-import { accountChip, fmtIls, fmtM3, fmtVolume, linesByComponent, priceIncVat, snoozeLabel, snoozeProblem, snoozeUntil, toMinutes } from '../src/water/billing-format';
-import type { BillLine } from '../src/api/water-billing';
+import { accountChip, billHead, fmtIls, fmtM3, fmtVolume, linesByComponent, priceIncVat, snoozeLabel, snoozeProblem, snoozeUntil, toMinutes } from '../src/water/billing-format';
+import { wt } from '../src/water/i18n';
+import type { BillLine, BillState } from '../src/api/water-billing';
 
 // CR-WATER78 slice 3 (section 16): the water billing screens' pure helpers - node only, no browser, no network.
 
@@ -58,4 +62,21 @@ test('the formula editor: signed terms to the AST and back (the losses account),
   expect(isLate({ state: 'sent', due_date: '2026-10-01' }, '2026-10-23')).toBe(true);
   expect(isLate({ state: 'paid', due_date: '2026-10-01' }, '2026-10-23')).toBe(false);
   expect(isLate({ state: 'issued', due_date: '2026-10-30' }, '2026-10-23')).toBe(false);
+});
+
+// WATER-BILL-WORDS-2800
+test('the head of a bill on the screen follows its state, also when the server sent no title', () => {
+  const head = (state: BillState, number: string | null, doc?: { title_he?: string; subtitle_he?: string }) => billHead({ state, number }, doc);
+  expect(head('issued', 'W-1', { title_he: 'חשבון צריכת מים ודרישת תשלום', subtitle_he: 'אינו חשבונית מס' })).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: 'אינו חשבונית מס', number: 'W-1', state: '' });
+  expect(head('paid', 'W-1', { title_he: 'חשבון סופי לצריכת מים ודרישת תשלום' })).toEqual({ title: 'חשבון סופי לצריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
+  for (const state of ['issued', 'sent', 'paid'] as const) expect(head(state, 'W-1'), state).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
+  expect(head('void', 'W-1')).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: 'בוטל' });
+  expect(head('draft', null)).toEqual({ title: 'טיוטת חיוב', note: '', number: '', state: 'טיוטה' });
+  expect(head('issued', 'W-1', { title_he: 'כותרת של גרסה אחרת' }).title, 'a title this version does not know stays as it was sealed').toBe('כותרת של גרסה אחרת');
+});
+
+test('the words of the head are the words the server seals (services/water_billing.py): another wording there would leave an English screen in Hebrew', () => {
+  const py = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../smplwise_vms/backend/smplwise/services/water_billing.py'), 'utf-8');
+  const sealed = /"title_he": "([^"]+)" if final else "([^"]+)", "subtitle_he": "([^"]+)"/.exec(py)?.slice(1);
+  expect(sealed).toEqual([wt('docFinal', undefined, 'he'), wt('docBill', undefined, 'he'), wt('docNote', undefined, 'he')]);
 });

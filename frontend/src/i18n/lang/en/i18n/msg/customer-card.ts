@@ -449,7 +449,7 @@ export const en = {
   'דווח ב־{date}': 'Reported on {date}',
   'חשבון אחד לא מוצג לדייר': 'One bill is not shown to its resident',
   '{n} חשבונות לא מוצגים לדיירים': '{n} bills are not shown to residents',
-  'חשבון מוצג באפליקציה רק כשידוע לאיזו יחידה של הדייר הוא שייך. שיוך המונה ליחידה פותח אותו.': 'A bill is shown in the app only when it is known which of the resident’s units it is of. Giving the meter its unit opens it.',
+  'חשבון מוצג באפליקציה רק כשידוע לאיזו יחידה של הדייר הוא שייך. אם המונה לא משויך, או משויך ליחידה הלא נכונה, תקנו את השיוך והחשבון ייפתח.': 'A bill is shown in the app only when it is known which of the resident’s units it is of. If the meter has no unit, or the wrong one, correct it and the bill opens.',
   'חשבון אחד': 'One bill',
   '{n} חשבונות': '{n} bills',
   'למונה אין יחידה': 'The meter has no unit',

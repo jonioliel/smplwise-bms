@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -21,7 +21,7 @@ from . import meter_control as mc
 from . import meter_history as mh
 from . import meter_measurements as mm
 from . import virtual_meters as vm
-from .energy_provider import EnergyProvider
+from .energy_provider import EnergyProvider, MeterStatus
 from .energy_store import BUCKET_S, day_bounds, local_date
 from .meter_totals import DAYS_MAX, HOURS_MAX, iso, measured, until, until_this_hour
 from .timeutil import parse_utc
@@ -203,10 +203,11 @@ def check(site: Site, p: EnergyProvider, wanted: vm.Wanted, virtual_id: str | No
 
 # ---------------------------------------------------------------- the lines of the last hours
 
-def _settled(known: Sequence[set[str]]) -> int:
-    """How many steps can be told when the last one still runs: all, or one less while a meter that was read in the step before it was not read in it yet."""
+def _settled(known: Sequence[set[str]], silent: Collection[str] = ()) -> int:
+    """How many steps can be told when the last one still runs: all, or one less while a meter that was read in the step before it was not read in it yet.
+    `silent`: the meters nobody waits for. One that stopped yesterday would hide today until midnight."""
     n = len(known)
-    return n - 1 if n and (not known[-1] or (n > 1 and known[-2] - known[-1])) else n
+    return n - 1 if n and (not known[-1] or (n > 1 and (known[-2] - known[-1]).difference(silent))) else n
 
 
 def lines(site: Site, store: mh.MeasureStore | None, building: str | None, hours: int, now: float) -> dict[str, Any]:
@@ -240,6 +241,7 @@ class Line:
     part: list[set[str]]
     until: list[int]
     runs: bool
+    silent: Collection[str] = ()  # when it runs: the meters it does not wait for
 
 
 def history(site: Site, p: EnergyProvider, store: mh.MeasureStore | None, v: Virtual, *, key: str, span: str, frm: str | None, to: str | None, by: str | None, now: float) -> dict[str, Any]:
@@ -263,7 +265,7 @@ def history(site: Site, p: EnergyProvider, store: mh.MeasureStore | None, v: Vir
 def _told(site: Site, factors: Factors, line: Line, end: int, *, total: bool) -> dict[str, Any]:
     """The line of the sum with who was missing from it, from the first step in which anything is known."""
     first = next((i for i, one in enumerate(line.value) if one), len(line.value))
-    told = _settled([set(one) for one in line.value]) if line.runs else len(line.value)
+    told = _settled([set(one) for one in line.value], line.silent) if line.runs else len(line.value)
     value, t = line.value[first:told], line.t[first:told]
     ever = {m for one in value for m in one}
     whole = [m for m in factors if m not in ever] if value else []
@@ -306,7 +308,8 @@ def _power(site: Site, store: mh.MeasureStore | None, v: Virtual, start: int, en
             b = bins.setdefault(mh._step_start(x, step, p.tz), {}).setdefault(m, [0.0, 0])
             b[0], b[1] = b[0] + av * n, b[1] + n
     scale = mh.SCALE["power"]
-    return Line(start, step, t, [{m: b[0] / b[1] / scale for m, b in bins[x].items()} for x in t], [set() for _ in t], [*t[1:], at], at > now), kept
+    return Line(start, step, t, [{m: b[0] / b[1] / scale for m, b in bins[x].items()} for x in t], [set() for _ in t], [*t[1:], at], at > now,
+                _silent(p, p.statuses(ids), t[-1]) if at > now else ()), kept
 
 
 def _held(found: Mapping[tuple[str, str], Sequence[tuple[int, int]]], col: str, ids: Sequence[str], start: int, end: int) -> Line:
@@ -327,13 +330,44 @@ def _too_long() -> ApiError:
     return ApiError(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.")
 
 
+def _silent(p: EnergyProvider, told: Mapping[str, MeterStatus], began: int | None = None) -> set[str]:
+    """The meters that do not report now: what is known of the step that still runs is not all of it. `began`: when that step began; a meter had its time
+    to be read in it, also when only its counter reports."""
+    now = p.now()
+    return {m for m, s in told.items() if s.state in ("paused", "retired") or s.last_report_at is None
+            or now - min(s.last_report_at.timestamp(), now if began is None else began) > 60 * s.stale_after_minutes}
+
+
+def _began(p: EnergyProvider, ids: Sequence[str], day: dt.date) -> bool:
+    """Whether none of the meters was read before this day. What it lacks is not held against anybody: they were being connected."""
+    return all((first := p.store.first_daily(m)) is None or first >= day for m in ids)
+
+
 def _hours(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     start = start // mh.HOUR_S * mh.HOUR_S
     t = list(range(start, end, mh.HOUR_S))
     if len(t) > HOURS_MAX + 1:  # ten days back from the middle of an hour touch one hour more
         raise _too_long()
-    got = p.hours(ids, start, until(end))
-    return Line(start, mh.HOUR_S, t, [{m: wh / 1000 for m in ids if (wh := got[m].get(x)) is not None} for x in t], [set() for _ in t], [x + mh.HOUR_S for x in t], t[-1] + mh.HOUR_S > p.now())
+    got, last, runs = p.hours(ids, start, until(end)), t[-1], t[-1] + mh.HOUR_S > p.now()
+    before, after = (p.hours(ids, x, x + mh.HOUR_S) for x in (start - mh.HOUR_S, last + mh.HOUR_S))
+    known = {x: {m for m in ids if x in got[m]} for x in t} | {start - mh.HOUR_S: {m for m in ids if before[m]}, last + mh.HOUR_S: {m for m in ids if after[m]}}
+    first = next((x for x in t if known[x]), None)
+    began = first is not None and not known[start - mh.HOUR_S] and _began(p, ids, local_date(first, p.tz))
+    now_hour = int(p.now()) // mh.HOUR_S * mh.HOUR_S  # the hour that runs now
+    silent = _silent(p, p.statuses(ids)) if last + mh.HOUR_S >= now_hour else set()
+    covered = p.store.hours_covered(ids, start, until(end))
+
+    def partly(m: str, x: int) -> bool:
+        """It was read in a part of the hour only."""
+        if x == last and runs:
+            return m in silent
+        after = x + mh.HOUR_S
+        waits = after == now_hour and m not in known[after] and m not in silent  # its next reading, that is not late yet, tells the rest of this hour
+        if (waits and m in known[x - mh.HOUR_S]) or (began and x == first and (waits or m in known[after])):
+            return False
+        return covered[m].get(x, 0) < min(after, until(end)) - x - BUCKET_S
+
+    return Line(start, mh.HOUR_S, t, [{m: got[m][x] / 1000 for m in ids if x in got[m]} for x in t], [{m for m in known[x] if partly(m, x)} for x in t], [x + mh.HOUR_S for x in t], runs, silent)
 
 
 def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
@@ -344,17 +378,21 @@ def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     at = {d: day_bounds(d, p.tz) for d in days}
     rows = {m: {d: r for d, r in p.daily_rows(m, d0, d1).items() if r[1] > 0} for m in ids}
     first = min((d for r in rows.values() for d in r), default=None)
-    told = p.statuses(ids)
+    began = first is not None and _began(p, ids, first)
     today = local_date(p.now(), p.tz)
+    told = p.statuses(ids) if today in at else {}
+    silent = _silent(p, told)
 
     def partly(m: str, d: dt.date) -> bool:
-        """What is known of the day is not all of it. The day everything began is not held against anybody."""
-        if d not in rows[m] or d == first:
+        """What is known of the day is not all of it."""
+        if d not in rows[m]:
             return False
-        if d == today:
-            s = told[m]
-            return s.state in ("paused", "retired") or s.last_report_at is None or p.now() - s.last_report_at.timestamp() > 60 * s.stale_after_minutes
-        return rows[m][d][1] < rows[m][d][2] - BUCKET_S
+        if d == today and m in silent:
+            return True
+        _wh, covered, whole = rows[m][d]
+        if d == today and (seen := told[m].last_report_at) is not None:  # today is as long as the time until its last reading
+            whole = int(min(seen.timestamp(), p.now())) - at[d][0]
+        return not (began and d == first) and covered < whole - BUCKET_S
 
     return Line(at[d0][0], 86400, [at[d][0] for d in days], [{m: rows[m][d][0] / 1000 for m in ids if d in rows[m]} for d in days], [{m for m in ids if partly(m, d)} for d in days],
-                [at[d][1] for d in days], at[days[-1]][1] > p.now())
+                [at[d][1] for d in days], at[days[-1]][1] > p.now(), silent)

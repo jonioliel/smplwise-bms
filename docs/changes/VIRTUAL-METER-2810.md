@@ -3,9 +3,21 @@
 Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.79.0 (`274dab673`). Migration `0269` (provisional: 0266 to 0268 are of 2.80).
 
 ## State and next step
-- **State:** the server is built: the table, the routes, the backup and the tests. The contract below is what the routes answer.
-- **Next step:** read the wide run (section "Tests"), then the merge into 2.81 after 2.80 (section "After `pilot/METERS-RATIO-2790` is merged"), with the final number of the
-  migration. New target of the code: 2026-12-28 12:00.
+- **State (2026-12-24):** the server is built, and the branch holds the train of 2.80 (`36b7b0ebcb`, section "The merge with 2.80"). `10e3a23ac4` passed the tests of its own that are listed under
+  "Tests"; the answer to the review and the merge have **NOT_RUN** yet.
+- **What the review found (at `312a883cc6`), and where it stands:**
+  1. A board nobody joined to the main meter, or a meter under it, was counted twice without a warning. Fixed in `virtual_meters.overlaps` with two tests.
+  2. A chart by the day did not mark the day in which a meter stopped when it was the first day of the chart. Fixed in `virtual_meter_sums._days` with a test.
+  3. The same for the hour in which a meter stopped, in a chart by the hour. Fixed in `_hours`, same test.
+  4. `test_a_replaced_meter_goes_on_in_the_sum` was red on 2.80, where a replacement asks for the start reading. The test sends it now.
+  5. The four conflicts with the train are solved here, and the nine routes are on the closed list of `test_customer_role_2800`.
+- **The second reading (2026-12-24, at `6335659f89`):** nothing that blocks. It was a reading only, so it depends on the runs that say NOT_RUN. Three low findings are open, none needed for 2.81:
+  1. `_hours`: when an hour has just begun, a meter that reports slowly (every half hour) is marked as missing from the hour before, until its next reading. Idea: while the next hour still runs and the
+     meter was not read in it, let `silent` decide.
+  2. `_days`: a meter connected in the middle of today is not marked in today's column, and tomorrow it is; the card says `connected_later` already today. Idea: compare what was read today with the
+     time until the last reading.
+  3. `_hours`: a counter that began again without energy leaves a hole between two known hours. The day marks it when it is longer than a quarter of an hour, the hour does not.
+- **Next step:** the runs of the table under "Tests" that say NOT_RUN, then the three low findings if there is time.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
@@ -173,7 +185,8 @@ The body has the meters as in the create, and `id` when an existing one is being
 ```
 
 `overlaps` is a warning and refuses nothing. The nearest meter above it that is in the sum decides: on the same side the meter is counted twice, on the other side it is right (a board less a
-meter under it). `sure: false` = the diagram does not have the meter, and it stands behind a main meter of its building.
+meter under it). `sure: false` = the diagram does not say it, and the meter stands behind a main meter of its building. So does a board that nobody joined to the main meter, with all
+it feeds. A meter that stands behind one of several main meters is named only when all of them are in the sum; `above` is then the first of them.
 
 ### `GET /energy/virtual-meters/offers`
 
@@ -242,6 +255,9 @@ first time anything is known there are no gaps. The whole past is computed by th
  "meters": [], "gaps": [], "reason": null}
 ```
 
+In the energy the hour and the day in which a meter stopped or came back belong to its gap: what it did measure is in `v`, and the step is not whole. It is the same wherever the chart begins or
+ends. Only the hour and the day in which the first of the meters was connected are not held against anybody.
+
 `reason`: `not_measured` = none of its meters measures power, `no_history` = nothing is known of this time. Then `t` and `v` are empty.
 
 ### Refusals
@@ -272,16 +288,16 @@ row of the screen adds it to `page_catalogue.json` and here.
 ### An example of the texts for a screen
 `counted` and `of`: "נספרו 7 מתוך 8". `missing` + `actual`: "חנות 3 לא מדווחת מאז 07:40. בפועל המספר גבוה יותר". `part`: "מה שנמדד עד אז נכלל".
 
-## After `pilot/METERS-RATIO-2790` is merged (2.80)
-Read at `2b901cd75d`. It changes how a counter is turned into energy, below the calls this row uses, so nothing here computes a ratio. What has to be done at the merge:
+## The merge with 2.80
+`pilot/TRAIN-2800` at `36b7b0ebcb` is merged into this branch. It changes how a counter is turned into energy (`METERS-RATIO-2790`), below the calls this row uses, so nothing here computes a ratio.
 
-1. `db.GUARDED_MIGRATIONS`: both add a number at the end of the one line, and git reports a conflict. Keep both ("0266" and the number of this row).
-2. `services/energy_backup.MAIN_TABLES`: both add a table to the one list. Git merges it by itself; see that both are there.
-3. The number of the migration: 0269, or the first free one. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
-4. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`. Their signatures are the same there; their numbers follow a corrected ratio, and so does every virtual meter.
-   It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
-5. `ELECTRICITY_INTERFACES.md`: a conflict in the change log, keep both entries. `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated
-   again (`python scripts/gen_wire_types.py`).
+- Solved as "keep both": `db.GUARDED_MIGRATIONS` (0266 to 0268 of the train, 0269 here), `energy_formula.listed(...)` of the train beside `compile_formula(ast, known, limits)` of this row, the change log of
+  `ELECTRICITY_INTERFACES.md`. `contracts/API_INVENTORY.md` and `wire-consumption.ts` were generated again.
+- `test_customer_role_2800`: the nine routes of `/energy/virtual-meters` are closed to the role of the customers.
+- The virtual meters are listed in the order a person counts (`natural_name.by_name`), as the meters are since `METER-NAME-ORDER-2800`.
+- `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`, and of its store `intervals` (only for how much of an hour was read) and `first_daily`. The numbers follow a
+  corrected ratio, and so does every virtual meter. It must not call `_calibrated_by`, `segments` or `physical_at`.
+- The number of the migration is provisional. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
 
 The history of the load (`measure.db`) is what was measured at the time in both, so a corrected ratio changes the energy of the past and not the load of the past, for a meter and for a virtual meter alike.
 
@@ -314,7 +330,10 @@ All on the test server on 2026-12-23, with `SW_WIRE_STRICT=1`.
 | `ruff` on the server code and on the test file | clean |
 | Time of an answer with 12 virtual meters over 121 meters (median of five) | the list 149 ms, one 113 ms, the lines 62 ms, the offers 26 ms, a month by the day 115 ms; `GET /energy/control` beside them 115 ms |
 | The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN: in the queue of the server |
-| This branch merged in memory with `METERS-RATIO-2790` (`2b901cd75d`), with the tests of both | NOT_RUN: in the queue of the server |
+| The answer to the review, called directly with made-up meters and without a server: who stands behind whom, the hours and the days in which a meter stopped | right on this head; on `312a883cc6` the hour is never marked and the day only when the chart begins earlier |
+| The answer to the review (the four tests of the double count, the charts and the replaced meter) | NOT_RUN |
+| `run_review.sh` of the reviewer on `6335659f89` merged with the train: his attacks, his example site, `test_formula_text_2810`, `test_customer_role_2800` | no failure |
+| `test_virtual_meters_2810` in that run | 2 failed: the examples, because the copy had no change note, and the chart that begins where a meter stopped. That one was a fault in the code: the column of today was hidden all day while a meter that stopped yesterday was awaited. Fixed in `_settled` |
 | TypeScript, a browser | NOT_RUN: there is no screen here |
 
 The code was written before its tests, except the examples of the contract; the second and the third row show that the tests see what they are for.

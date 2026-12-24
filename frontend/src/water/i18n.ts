@@ -125,6 +125,7 @@ const he = {
   effAllocation: 'הושלם פער דיווח',
   effRecorded: 'נשמרה להשוואה',
   rename: 'שינוי שם',
+  limit: 'מגבלת ספיקה',
   renameTitle: 'שינוי שם המונה',
   replace: 'החלפת מונה',
   replaceFinal: 'קריאה סופית של המונה הישן',
@@ -306,6 +307,9 @@ const he = {
   bills: 'חיובים',
   billNo: 'חיוב {no}',
   billDraft: 'טיוטת חיוב',
+  docBill: 'חשבון צריכת מים ודרישת תשלום',
+  docFinal: 'חשבון סופי לצריכת מים ודרישת תשלום',
+  docNote: 'אינו חשבונית מס',
   loadBillError: 'לא ניתן לטעון את החיוב',
   pItem: 'פריט',
   pQty: 'כמות',
@@ -321,12 +325,12 @@ const he = {
   pIssued: 'תאריך הנפקה',
   pDue: 'לתשלום עד',
   payHow: 'איך משלמים',
-  payPayee: 'לזכות',
+  payPayee: 'למי משלמים',
   payBank: 'בנק',
   payBranch: 'סניף',
-  payAccount: 'חשבון',
+  payAccount: 'חשבון בנק',
   payLink: 'קישור לתשלום',
-  payPhone: 'לבירורים',
+  payPhone: 'טלפון לבירורים',
   pFormula: 'מונים',
   details: 'פרטים',
   log: 'יומן',
@@ -497,6 +501,12 @@ export function wtLang(): WtLang {
 }
 
 const TABLES: Record<WtLang, Partial<Record<Key, string>>> = { he, en };
+
+/** A sealed Hebrew phrase in the language of the interface; one that is none of these stays as it was sealed. */
+export function wtSealed(text: string, ...keys: Key[]): string {
+  const key = keys.find((k) => he[k] === text);
+  return key ? wt(key) : text;
+}
 
 export function wt(key: Key, vars?: Record<string, string | number>, lang: WtLang = wtLang()): string {
   const raw = TABLES[lang][key] ?? he[key] ?? key;

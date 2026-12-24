@@ -246,9 +246,22 @@ def _water(app, limit: float, extra: dict[int, int]) -> tuple:
 
 
 def test_water_waits_for_a_false_jump_also_when_the_limit_is_too_low(app):
+    # By hand: in that hour the meter showed 2 m3 more than it measured, and it measured 0.05 m3, so the step is 2.050 m3. A limit of 20 L an hour allows
+    # 20 x 1.5 + 20 = 50 L in an hour, and fifty times that is 2.5 m3: a step of 3.050 m3, which this test had until 2.79, is not counted any more.
+    c, d = _water(app, 20.0, {local(10, 5, 8): 2_000_000})
+    seen = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()
+    assert d["waits_for"] == "meter_reading" and [(r["kind"], r["day"], r["amount"]) for r in seen["readings"]] == [("jump", "2026-10-05", "2.050")]
+    assert _water_issue(c, d, seen["revision"]).json()["code"] == "issue_reason_required"
+    assert _water_issue(c, d, seen["revision"], WHY).status_code == 200
+
+
+def test_a_jump_above_fifty_times_the_limit_is_not_counted_and_waits_all_the_same(app):
+    """METER-LEVEL-MEMORY-2800. By hand: 240 h x 50 L = 12.000 m3 were used. The step of that hour is 3 + 0.050 = 3.050 m3, more than the 2.5 m3 above, so
+    it is not counted, with the 0.050 that is in it: 11.950. Until 2.79 it was 15.000."""
     c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
     seen = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()
-    assert d["waits_for"] == "meter_reading" and [(r["kind"], r["day"], r["amount"]) for r in seen["readings"]] == [("jump", "2026-10-05", "3.050")]
+    assert (d["m3"], d["waits_for"]) == ("11.950", "meter_reading")
+    assert [(r["kind"], r["day"], r["amount"], r["take_off"]) for r in seen["readings"]] == [("uncounted", "2026-10-05", "3.050", None)]
     assert _water_issue(c, d, seen["revision"]).json()["code"] == "issue_reason_required"
     assert _water_issue(c, d, seen["revision"], WHY).status_code == 200
 
@@ -281,7 +294,10 @@ def test_the_automatic_water_bill_waits_and_says_why(app):
 @pytest.mark.parametrize("load,extra,waits", [
     (120_000, 0, []),                  # 120 kW all day, a limit of 10: every reading is a jump, and none of them is unusual
     (120_000, 5_000_000, ["jump"]),    # the same meter with one false reading
-    (5_000, 5_000_000, ["jump"]),
+    # By hand: the limit of 10 kW allows 10 x 1.5 + 0.05 = 15.05 kWh in an hour, and fifty times that is 752.5 kWh. The step is 5,005 kWh and the meter never
+    # measured above its limit, so it is not counted since METER-LEVEL-MEMORY-2800, and waits all the same. In the case above the meter proved 120 kW:
+    # (120 x 1.5 + 0.05) x 50 = 9,002.5 kWh, and the step of 5,120 kWh is counted.
+    (5_000, 5_000_000, ["uncounted"]),
     (5_000, 0, []),
 ])
 def test_the_real_store_of_electricity_tells_a_false_jump_from_a_low_limit(app, load, extra, waits):

@@ -1,12 +1,14 @@
 """BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800: the steps of a bill's meters that were not an ordinary reading: a jump, counted or not, a
-counter that restarted, a reading that is still held and was not counted. Every meter of the formula, a meter that is taken off too.
+counter that restarted, a reading that is still held and was not counted, what is missing if a counter began again, and what false numbers added
+before the counter was back at its level. Every meter of the formula, a meter that is taken off too.
 
 What such a step is, is decided where the readings are counted (services/energy_counter.py); here it is only told, with its day and amount.
 A restart that the source of the meter announces, and a meter that was replaced, are ordinary.
 
 Most jumps are real: a load above the limit of the meter. So a jump waits for a person only when it rose faster than the meter ordinarily does
-(services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. A restart, and
-a held reading that is lower than the one before it, have no pace to judge by, and always wait.
+(services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. The last two
+kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
+have no pace to judge by, and always wait.
 
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
@@ -129,6 +131,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     small: dict[tuple[str, str], _Line] = {}
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
+    minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     beyond = counted = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
@@ -153,14 +156,14 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if iso(s.at) in settled:
                 continue
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
-            if s.kind == "reset" or s.detail_wh is None:
+            if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
             if fast:
                 put(jumps, day, meter, s, fast)
                 beyond += share * fast
-                counted += share * fast if s.kind == "jump" else 0
+                counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
@@ -182,7 +185,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         amount = None if line.amount is None else str((Decimal(line.amount) / whole).quantize(places))
         return {"meter": line.meter, "kind": line.kind, "at": iso(line.first),
                 "day": line.first.astimezone(tz).date().isoformat(), "last_day": line.last.astimezone(tz).date().isoformat(),
-                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False}
+                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False, "subtracted": line.meter["id"] in minus}
 
     def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
         m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)

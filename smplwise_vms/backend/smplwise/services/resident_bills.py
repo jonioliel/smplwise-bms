@@ -26,7 +26,7 @@ from typing import Any
 from ..db import get_setting
 from ..errors import conflict, not_found
 from ..i18n import register, t
-from . import account_span, bill_pdf_model, how_to_pay
+from . import account_span, bill_gaps, bill_pdf_model, how_to_pay
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
@@ -342,9 +342,12 @@ def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> lis
 
 
 def _never_billed(conn: sqlite3.Connection, kind: Kind, account: Any, today: str) -> list[Days]:
+    """Without the days that the office said need no bill (services/bill_gaps.py): nobody waits for those."""
     opened = per.local_date(eb._parse_iso(account["created_at"]), account["timezone"])
-    return [(p.start.isoformat(), _last(p.end.isoformat())) for p in per.regular_periods(eb.cycle_of(account), min(opened, dt.date.fromisoformat(today)))
+    days = [(p.start.isoformat(), _last(p.end.isoformat())) for p in per.regular_periods(eb.cycle_of(account), min(opened, dt.date.fromisoformat(today)))
             if bl.overlapping(kind.ledger, conn, account["id"], p) is None]
+    no_bill = [(p.start.isoformat(), p.last_day.isoformat()) for p in bill_gaps.given_up_days(kind.ledger, conn, account["id"])]
+    return [left for d in days for left in without([d], no_bill)]
 
 
 def find(conn: sqlite3.Connection, stays: Sequence[Stay], kind_name: str, bill_id: str) -> tuple[Kind, dict[str, Any]] | None:

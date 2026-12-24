@@ -24,15 +24,11 @@ MEDIA = {"electricity": (mo.ELECTRICITY, ec.ENERGY), "water": (mo.WATER, WATER_P
 # nothing is wrong with the readings: a meter that stops reporting for a while, a program that starts again, a counter that really began again
 HEALTHY = ("none", "gap_hour", "gap_week", "restart", "reset", "reset_declared")
 
-LEVEL = "a wrong level that goes on counting is believed, and the step to it or back from it is counted (the bill says so)"
-KNOWN: dict[str, tuple[int, int, str]] = {   # kind: (electricity, water, why)
-    "drop_hour": (7, 6, LEVEL),
-    "raise_hour": (8, 6, LEVEL),
-    "swapped_hour": (10, 11, LEVEL),
-    "swapped": (4, 5, LEVEL),
-    "digit_hour": (1, 0, LEVEL),
-    "x0.001_hour": (7, 8, LEVEL),
-    "two in a row": (11, 7, "one of the two is a kind of this list, or a number x1000 on a register that has only just begun"),
+LIKE = "the false number is as plausible as a true one: the meter can have measured it, or it had almost nothing on it"
+KNOWN: dict[str, tuple[int, int, str]] = {   # kind: (electricity, water, why); METER-LEVEL-MEMORY-2800 lowered them
+    "raise_hour": (2, 1, LIKE),
+    "swapped": (1, 2, LIKE),
+    "two in a row": (1, 0, LIKE),
 }
 
 
@@ -98,16 +94,16 @@ def missing(medium: str, times: float, every: int, start: int, restart: int | No
 @pytest.mark.parametrize("medium", MEDIA)
 @pytest.mark.parametrize("times", [3, 12, 50])
 def test_a_load_above_the_limit_is_counted_all_the_same(medium, times):
-    """A new number every minute, or every five; a register that has just begun, or an old one. At most two readings wait for the next one."""
+    """A new number every minute, or every five; a register that has just begun, or an old one. The pace is proven by then, and no reading waits for the next one."""
     late = {(every, start): round(missing(medium, times, every, start), 1) for every in (60, 300) for start in (0, 20_000, 5_000_000)}
-    assert max(late.values()) <= 2.1, late
+    assert max(late.values()) <= 0.1, late
 
 
 @pytest.mark.parametrize("times", [2, 12, 50])
-def test_a_restart_under_such_a_load_loses_a_few_readings_and_no_more(times):
-    """The restart falls on each of ten following minutes: what waited at that moment is gone, what comes after it is counted."""
+def test_a_restart_under_such_a_load_loses_one_reading_and_no_more(times):
+    """The restart falls on each of ten following minutes: what was used between the last reading and it is known to nobody."""
     lost = {(every, m): round(missing("electricity", times, every, 5_000_000, restart=200 + m), 1) for every in (60, 300) for m in range(10)}
-    assert max(lost.values()) <= 4.1, lost
+    assert max(lost.values()) <= 1.0, lost
 
 
 # ---------------------------------------------------------------- the oracle itself

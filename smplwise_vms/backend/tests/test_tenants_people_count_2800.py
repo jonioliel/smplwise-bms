@@ -49,3 +49,15 @@ def test_the_search_says_how_many_people_and_pages_by_rows(g):  # noqa: F811
     assert found(floor_id=g.ids["floor2"]) == (2, 1, 2)
     assert found(q="דנה", limit=1) == (3, 1, 1), "the people of all the pages, not of this one"
     assert found(q="אין כזה") == (0, 0, 0)
+
+
+def test_a_former_resident_with_several_units_is_one_former_resident(g):  # noqa: F811
+    """Her last day has passed and nobody has removed her card yet: she is a former resident of each of her units, and one person."""
+    link(g, "דנה לוי", "a6")
+    link(g, "דנה לוי", "a9")
+    card = g.card_now("דנה לוי")
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "lives_until": "2020-01-31"})
+    assert r.status_code == 200, r.text
+    view = get(g, f"buildings/{g.ids['building']}/residents")
+    assert view["counts"]["former"] == 1 and view["counts"]["cards"] == 1
+    assert {u["id"]: u["former"] for u in view["units"] if u["former"]} == {g.ids[x]: 1 for x in ("a5", "a6", "a9")}

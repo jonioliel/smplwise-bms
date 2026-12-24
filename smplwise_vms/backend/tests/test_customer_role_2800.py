@@ -69,7 +69,11 @@ OPENS: dict[str, set[str]] = {
         "POST /energy/connect/clocks", "GET /energy/measurements", "GET /energy/meter-tree", "PUT /energy/meter-tree", "GET /energy/control",
         "GET /energy/totals", "GET /energy/control/lines", "GET /energy/control/history", "GET /energy/control/alerts",
         "GET /energy/meters/{meter_id}/ratio", "POST /energy/meters/{meter_id}/ratio",
-        "POST /energy/accounts/{aid}/days-without-bill", "DELETE /energy/accounts/{aid}/days-without-bill")},
+        "POST /energy/accounts/{aid}/days-without-bill", "DELETE /energy/accounts/{aid}/days-without-bill",
+        # VIRTUAL-METER-2810: a sum of meters tells of every meter in it
+        "GET /energy/virtual-meters", "POST /energy/virtual-meters", "GET /energy/virtual-meters/offers", "POST /energy/virtual-meters/check", "GET /energy/virtual-meters/lines",
+        "GET /energy/virtual-meters/{virtual_id}", "PATCH /energy/virtual-meters/{virtual_id}", "DELETE /energy/virtual-meters/{virtual_id}",
+        "GET /energy/virtual-meters/{virtual_id}/history")},
     # ---------------------------------------------------------------- the water
     "GET /infra/water/status": ANY,
     "GET /infra/water/customers": BOTH, "GET /infra/water/customers/{cid}": BOTH, "GET /infra/water/customers/next-number": {MANAGE},

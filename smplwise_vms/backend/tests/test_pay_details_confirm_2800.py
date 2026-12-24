@@ -172,7 +172,7 @@ def test_by_the_setting_the_main_administrator_is_told_who_changed_what_without_
         assert w.g.rows("SELECT user_id FROM notification_recipients WHERE notification_id = ?", r["id"]), "whoever made it is told too"
         assert not [x for x in ("000123456", "000999888", "pay.example.com") if x in json.dumps(r, ensure_ascii=False)]
         assert "joni" in r["body"], "who changed it (the user of tests/conftest.py)"
-    assert "מספר החשבון" in rows[1]["body"] and "הקישור" not in rows[1]["body"]
+    assert "חשבון הבנק" in rows[1]["body"] and "הקישור" not in rows[1]["body"]
     assert [r.get("told") for r in log(w, HOW)] == ["created", "created", None]
 
 
@@ -218,7 +218,7 @@ def test_an_english_reader_is_told_in_english(w):
     save(w, account="000999888")
     row = notices(w)[0]
     title, body = notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")
-    assert "Payment details" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
+    assert "Payment details" in title and "bank account" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
 
 
 # ---------------------------------------------------------------- a backup that is restored
@@ -248,7 +248,7 @@ def test_a_restore_that_brings_other_details_is_logged_and_told(w):
     assert {k: log(w, POLICY)[-1][k] for k in ("from", "to", "via")} == {"from": "ask_and_tell", "to": "ask", "via": "restore"}
     assert w.g.rows("SELECT actor_user_id FROM audit_log WHERE action = ? ORDER BY rowid DESC", HOW)[0]["actor_user_id"]
     row = notices(w)[-1]
-    assert "שחזור של גיבוי" in row["body"] and "מספר החשבון" in row["body"] and "joni" in row["body"]
+    assert "שחזור של גיבוי" in row["body"] and "חשבון הבנק" in row["body"] and "joni" in row["body"]
     assert "000123456" not in json.dumps(row, ensure_ascii=False)
 
 

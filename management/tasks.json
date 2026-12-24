@@ -50766,7 +50766,7 @@
   },
   {
     "id": "METER-LEVEL-MEMORY-2800",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
@@ -50778,7 +50778,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before"
+      "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit"
     ],
     "requirement_ids": [
       "R-METER-LEVEL-MEMORY-2800-1"
@@ -50786,7 +50786,7 @@
     "test_ids": [
       "AT-METER-LEVEL-MEMORY-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50797,10 +50797,13 @@
     },
     "deliverables": [
       "smplwise_vms/backend/smplwise/services/energy_counter.py",
+      "smplwise_vms/backend/smplwise/services/energy_store.py",
+      "smplwise_vms/backend/smplwise/services/meter_limits.py",
       "docs/changes/METER-LEVEL-MEMORY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/METER-LEVEL-MEMORY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 5bd2f32f6 (branch head f7c471a14)"
     ],
     "owner": null,
     "commit": null,
@@ -52033,6 +52036,360 @@
     "evidence": [
       "docs/changes/CUSTOMER-PHONE-SCOPE-2800.md",
       "2026-12-24: Boarded the 2.80 train at 1aa8703c0 (branch head c36e1d456)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-LIMIT-FIELD-2800",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one"
+    ],
+    "requirement_ids": [
+      "R-METER-LIMIT-FIELD-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/limit-dialog.ts",
+      "frontend/src/electricity/meter-limit.ts",
+      "docs/changes/METER-LIMIT-FIELD-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-LIMIT-FIELD-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 4460ec9ca (branch head da16a57ab)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-SETTINGS-OLDEST-2800",
+    "title": "The first hour of each meter is read from the disk once",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before"
+    ],
+    "requirement_ids": [
+      "R-METER-SETTINGS-OLDEST-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_history.py",
+      "docs/changes/METER-SETTINGS-OLDEST-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-SETTINGS-OLDEST-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 753883943 (branch head 15d19b59e)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-WHOLE-STORY-2800",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-SAME-DAYS-WARN-2800",
+      "TURNOVER-HOUR-AND-CARD-2800",
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist"
+    ],
+    "requirement_ids": [
+      "R-BILL-WHOLE-STORY-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_bill_whole_story_2800.py",
+      "smplwise_vms/backend/tests/bill_whole_story_world.py",
+      "docs/changes/BILL-WHOLE-STORY-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-WHOLE-STORY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 2a37e48df (branch head dfbd00cb8)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-SUM-SETTINGS-2800",
+    "title": "How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "ELEC-VIRTUAL-METER-2790",
+      "METER-TOTALS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The sum of several main meters nobody placed is the units or a dash, as chosen in the settings; The numbers of the meters page are of the chosen place or of the whole building, as chosen in the settings; The defaults are what 2.79 shows; The load now and the monthly report show a dash and a virtual meter when the main meter has no number"
+    ],
+    "requirement_ids": [
+      "R-METER-SUM-SETTINGS-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-SUM-SETTINGS-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/electricity/settings-sums.ts",
+      "smplwise_vms/backend/smplwise/services/meter_totals.py",
+      "docs/changes/METER-SUM-SETTINGS-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-SUM-SETTINGS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 47fea780a (branch head 0a154ead4)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WATER-BILL-WORDS-2800",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-PAPER-WATER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English"
+    ],
+    "requirement_ids": [
+      "R-WATER-BILL-WORDS-2800-1"
+    ],
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/water/billing-format.ts",
+      "frontend/src/screens/water/page-bills.ts",
+      "docs/changes/WATER-BILL-WORDS-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/WATER-BILL-WORDS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 35632c151 (branch head c0e59d808)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-REVIEW-FIXES-2800",
+    "title": "Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-JUMP-REMOVE-2800",
+      "BILL-DRAFT-CLEANUP-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A correction is computed and issued after its account was deleted, and a deleted account gets no new bill; What was taken off an issued bill is not counted either in the months of a resident, the periods of the account and the empty days of a turnover, each jump once; Days that need no bill are not said to wait for one; The paper says that the consumption is less what was taken off, and the note about it is never cut; What was taken off is not explained by a calibration too, and a calibration beside it says its own part; An issued bill stays as it was; Electricity and water alike; The notice after the upgrade says how many addresses of the outgoing mail get less and how many are nobody's, and names none, in Hebrew and in English; The settings of the outgoing mail say which addresses belong to no user"
+    ],
+    "requirement_ids": [
+      "R-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_removed.py",
+      "smplwise_vms/backend/smplwise/services/energy_billing.py",
+      "smplwise_vms/backend/smplwise/services/water_billing.py",
+      "smplwise_vms/backend/smplwise/services/resident_bills.py",
+      "frontend/src/electricity/elec-format.ts",
+      "docs/changes/BILL-REVIEW-FIXES-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-REVIEW-FIXES-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e89f0a136 (branch head 533cf5eb9)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-WORDS-CLEAR-2800",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "PAY-DETAILS-CONFIRM-2800",
+      "BILL-PAPER-HOW-TO-PAY-2800",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right"
+    ],
+    "requirement_ids": [
+      "R-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/pay-change-words.ts",
+      "frontend/src/electricity/how-to-pay.ts",
+      "frontend/src/resident/bills.ts",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_model.py",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_html.py",
+      "docs/changes/BILL-WORDS-CLEAR-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-WORDS-CLEAR-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 410e93cf9 (branch head c5e5f4a55)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ROLLBACK-ORDER-2800",
+    "title": "Going back to the previous version: restore the copy first, and install the previous version after it",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-RATIO-2790",
+      "PRE-UPGRADE-COPY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The screen after a failed update, the page of the backups, the guides and the runbook say: the backup of the home system first; without one, the copy from before the update is restored in the version that runs, and only then is the previous version installed; when the new version does not start, the previous one is installed and the same copy is restored in it at once; both languages say the same"
+    ],
+    "requirement_ids": [
+      "R-ROLLBACK-ORDER-2800-1"
+    ],
+    "test_ids": [
+      "AT-ROLLBACK-ORDER-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/api/system-update-runs.ts",
+      "docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md",
+      "docs/changes/ROLLBACK-ORDER-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/ROLLBACK-ORDER-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 037781bdf (branch head 8b224663d)"
     ],
     "owner": null,
     "commit": null,
