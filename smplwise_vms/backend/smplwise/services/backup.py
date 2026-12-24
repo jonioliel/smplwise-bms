@@ -18,7 +18,7 @@ import shutil
 import sqlite3
 import time
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -741,13 +741,14 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
     return items
 
 
-def prune(settings: Settings) -> list[str]:
+def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
     """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
-    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
+    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays.
+    PRE-UPGRADE-COPY-KEEP-2810: the files named in `held` count among the N before all the others (`_way_back`)."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
-        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
+        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: (p.name in held, (m := p.stat().st_mtime) <= ahead, m), reverse=True)
         for p in rows[keep:]:
             try:
                 p.unlink()
@@ -1502,11 +1503,31 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | 
         finally:
             conn.close()
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
-            prune(settings)
+            prune(settings, {out.name} | _way_back(settings, stored))
         return out, None
     except Exception as exc:  # noqa: BLE001 - never block start-up because of the safety copy
         log.warning("pre-upgrade backup skipped: %s", exc)
         return None, {"to": __version__, "at": now_iso(), "reason": _why(exc)}
+
+
+def _way_back(settings: Settings, stored: str | None) -> set[str]:
+    """PRE-UPGRADE-COPY-KEEP-2810: the copies that the version of the data (`stored`) can go back with. While a new version does not start to
+    its end, every start of it writes one more copy, and once the tables were migrated the older version refuses them on data of its own. So of
+    the copies of this upgrade with the lowest schema the first and the last stay; and the same for the upgrade that is being undone, when
+    this start goes back to an older version. At most four, and the one just made: never more than are kept."""
+    held: set[str] = set()
+    for was, to in ((stored or "unknown", __version__), (__version__, stored)):
+        found: list[tuple[int, float, str]] = []
+        for p in backups_dir(settings).glob("auto-pre-upgrade-*.zip"):
+            try:
+                m = read_manifest(p)
+                if m.get("note") == f"before upgrade {was} -> {to}" and isinstance(m.get("schema_version"), int):
+                    found.append((m["schema_version"], p.stat().st_mtime, p.name))
+            except Exception:  # noqa: BLE001 - a damaged file is not a way back, and the copy of this start was made whatever is found here
+                continue
+        low = sorted(f for f in found if f[0] == min(found)[0])
+        held |= {f[2] for f in (*low[:1], *low[-1:])}
+    return held
 
 
 def _why(exc: Exception) -> str:
