@@ -590,7 +590,7 @@ def _auto_failed(kind: BillKind, conn: sqlite3.Connection, account_id: str, p: p
 
 def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, bill: sqlite3.Row, comp: Any, now: dt.datetime,
                 hooks: AutoHooks) -> tuple[str, str | None]:
-    """(the status of the run, what the draft waits for). Whatever goes wrong here costs this bill only: it stays the draft that it was."""
+    """(the status of the run, what the draft waits for). Whatever goes wrong in this bill costs this bill only: it stays the draft that it was."""
     conn.execute("SAVEPOINT auto_issue")
     try:
         found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings)
@@ -603,6 +603,8 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
         conn.execute("ROLLBACK TO SAVEPOINT auto_issue")
         hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
         out = "created", None
+    except sqlite3.OperationalError:
+        raise  # the database itself, not this bill: nothing of it is kept, and the next pass makes it
     except Exception:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
         conn.execute("ROLLBACK TO SAVEPOINT auto_issue")
         hooks.log.warning(f"automatic {kind.log_word}issue failed, the bill stays a draft", exc_info=True)

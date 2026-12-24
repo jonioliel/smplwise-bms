@@ -16,7 +16,8 @@ A share of a meter that a formula multiplies cannot be told from a whole, so it 
 coefficient had to be above 1. A ratio of 10 that is divided 95 % and 5 % gives 9.5 and 0.5, so one coefficient above 1 is enough now.
 
 - The approval names the accounts and their coefficients. Some of them alone are known from it too: after 9, 0.7 and 0.4 were approved, 0.7 with 0.4
-  is not asked, although neither is above 1.
+  is not asked, although neither is above 1. It is looked for by the meter, so the order of the bills does not matter: the approval of all three can be on
+  the bill of the 9.
 - A changed coefficient and another account are asked, as before.
 - Without any coefficient above 1 it is asked every month, as before: 60 % and 60 %, or a whole meter twice. A ratio so small that every part
   comes out as 1 or less looks the same, and is asked every month too. A ratio that is kept in the settings of the meter, where it belongs since 2.78, is never
@@ -46,7 +47,8 @@ what it found in the history of the draft (`reading_waits`) when it is something
   `infra.water.bill.auto_failed` with the bill. A person issues it.
 - When even the draft could not be stored: nothing of it is left, the others go on, and the pass fails at its end. The next pass, five minutes later, tries
   that bill again. This is what a crash in the middle always left, and the tests of it are as they were.
-- An error of the database itself (locked, a full disk) still ends the pass, and the next one goes on five minutes later.
+- An error of the database itself (locked, a full disk) still ends the pass, also in the middle of an issue, and the next one goes on five minutes
+  later. It says nothing about the bill, so it leaves no draft that a person has to issue.
 
 `waits_for` of a bill has one more value, `auto_failed`.
 

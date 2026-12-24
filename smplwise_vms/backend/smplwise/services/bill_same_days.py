@@ -89,9 +89,9 @@ def _multiplied(parts: Mapping[str, str]) -> bool:
 
 
 def _confirmed(kind: BillKind, conn: sqlite3.Connection, meter: str, parts: dict[str, str]) -> bool:
-    """These accounts with these coefficients were confirmed on this multiplied meter before (alone or with more accounts), on a bill in force."""
-    rows = conn.execute(f"SELECT e.bill_id, e.details_json FROM {kind.events_table} e JOIN {kind.table} b ON b.id = e.bill_id "
-                        f"WHERE e.action = ? AND b.account_id IN ({','.join('?' * len(parts))})", (CONFIRMED, *parts)).fetchall()
+    """These accounts with these coefficients were confirmed on this multiplied meter before (alone or with more accounts), on a bill in force.
+    It is found by the meter: the confirmed bill can be of an account that is not one of these."""
+    rows = conn.execute(f"SELECT bill_id, details_json FROM {kind.events_table} WHERE action = ? AND details_json LIKE ?", (CONFIRMED, f'%"{meter}"%')).fetchall()
     return any(p["meter_id"] == meter and parts.items() <= p["parts"].items() and _multiplied(p["parts"]) and in_force(kind, conn, r["bill_id"])
                for r in rows for p in json.loads(r["details_json"] or "{}").get("parts", ()))
 
