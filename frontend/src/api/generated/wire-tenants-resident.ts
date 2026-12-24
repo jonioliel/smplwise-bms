@@ -5,8 +5,8 @@
 
 /**
  * `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
- * `readings`: one for each meter of the bill, without its name. `how_to_pay`: only on a bill that is to pay, and null while the
- * management wrote nothing.
+ * `readings`: one for each meter of the bill, without its name. `how_to_pay`: only on a bill that is to pay, and null when
+ * neither the bill nor the management says it.
  */
 export interface ResidentBill {
   bill: ResidentBillRow;
@@ -194,7 +194,7 @@ export interface ResidentDevice {
   paired_at: string;
 }
 
-/** How to pay, as the management wrote it, always the newest text; an empty field is `""`. `link`: https only. `text` keeps its lines. */
+/** How to pay, as it was printed on this bill; of a bill without printed details, as the management has it today. An empty field is `""`. `link`: https only. `text` keeps its lines. */
 export interface ResidentHowToPay {
   text: string;
   payee: string;
