@@ -129,6 +129,7 @@ the same in seven years.
     {"code": "reset_in_doubt", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה ב-12.10.2026 08:19 מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, 3.90 קוט״ש לא נספרו ולא חויבו."},
     {"code": "overcounted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב-12.10.2026 09:19. עד אז נספרו 9.00 קוט״ש יותר ממה שהוא מדד."},
                                              // one of each kind when there are more than five: how many, between which times, and their sum
+    {"code": "final_not_counted", "meter_id": "...", "at": "...", "text_he": "בהחלפת המונה לוח ראשי ב-12.10.2026 לא נספרו ולא חויבו 500.00 קוט״ש: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד."},
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],
   "history": {                               // owner round 3: the consumption chart; computed at generation, never invented

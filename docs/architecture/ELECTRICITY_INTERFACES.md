@@ -356,6 +356,8 @@ the server multiplies it by the ratio of that meter, and every reading it answer
 preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh, old_meter_shown}`) and may have the warning `start_jump`, and the
 dry run of a manual reading has `ratio`. `new_meter_kwh` of one meter is a number on the face too: what the source shows once it is not a number of
 the registered meter any more, to be offered as the start reading of the new one (METER-REPLACE-START-2800; water has `new_meter_l`).
+A replacement whose preview has warnings needs `confirm: true` (409 `replacement_needs_confirm` with the preview), and `seen`, the codes of the warnings
+that were shown: one that is not among them asks again. Without `seen` the confirmation is for all of them (METER-REPLACE-REFUSED-READING-2810, water too).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
@@ -420,8 +422,11 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
   readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`, `reset_in_doubt`, `overcounted`). A reset has the time of
   the reading that showed it too, and not of the one that confirmed it. `EnergyStore.odd_steps` gives the same steps to the dialog before a bill is issued, as `jump`, `uncounted`,
   `reset`, `held`, `level_down` (by how much it fell; it always waits, as a reset), `maybe_reset` and `overcounted`. The last two have no pace to be compared with, so their whole amount counts towards what makes a bill wait for a person.
-- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
+- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0 and within the cap) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
+- A final reading that is not counted (above the cap, below P, or while P is not one clean reading) needs a confirmation (warning `final_not_counted` with
+  `not_counted_kwh`, and `possible_kwh` above the cap) and is kept as a manual reading with the effect `record`. What it shows above P is told by the bill
+  (`final_not_counted`) and by the issue dialog, in electricity and in water (METER-REPLACE-REFUSED-READING-2810, `services/final_reading.py`).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
   reading. A constant value of a fresh reading is a sample like any other. A reading sensor that was disabled or removed is ignored
   (METERS-EASY-CONNECT-2780).

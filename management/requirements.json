@@ -22361,6 +22361,22 @@
     ]
   },
   {
+    "id": "R-METER-REPLACE-REFUSED-READING-2810-1",
+    "title": "A final reading of a replaced meter that is not counted is said before it is saved, and on the bill",
+    "statement": "A final reading that is not counted is said before the replacement is saved, with the amount and the reason, and needs a confirmation; The bill of that time says it, on the screen and on the paper, and does not wait for another approval; A replacement from before the upgrade is said in new drafts; An issued bill does not change; The same in electricity and in water",
+    "task_ids": [
+      "METER-REPLACE-REFUSED-READING-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-REPLACE-REFUSED-READING-2810-1"
+    ]
+  },
+  {
     "id": "R-RESIDENT-BILLS-PHONE-OK-2800-1",
     "title": "The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server)",
     "statement": "The bills of the days before a new number are closed to it until the office confirms the same resident, or after a week when the system administrator set it so; Whoever wrote the number never confirms it; it may be taken back, and neither a restore nor the next number brings it back",

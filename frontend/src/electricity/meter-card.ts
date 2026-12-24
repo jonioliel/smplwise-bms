@@ -95,6 +95,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do (shown before it is saved), and the explicit confirmation of an outlier */
   @state() private replacePv: ReplacePreview | null = null;
   @state() private replaceOk = false;
+  /** METER-REPLACE-REFUSED-READING-2810: counts the changes of the numbers, so an answer about older ones is not shown beside the new. */
+  private replaceAsk = 0;
 
   static styles = [
     elecCss,
@@ -350,6 +352,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.replaceError = '';
     this.replacePv = null;
     this.replaceOk = false;
+    this.replaceAsk++;
     this.dlg = 'replace';
   }
 
@@ -359,6 +362,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (k !== 'note') {
       this.replacePv = null;
       this.replaceOk = false;
+      this.replaceAsk++;
     }
   }
 
@@ -383,19 +387,21 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (this.replacePv?.needs_confirm && !this.replaceOk) return void (this.replaceError = tr('צריך לאשר שבדקתם את הקריאה הסופית'));
     this.busy = true;
     this.replaceError = '';
+    const ask = this.replaceAsk;
     try {
       if (!this.replacePv) {
         const pv = await previewReplaceMeter(d, body);
-        if (this.isOn(d)) this.replacePv = pv;
+        if (this.isOn(d) && ask === this.replaceAsk) this.replacePv = pv;
         return;
       }
-      this.show(await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk }));
+      const shown = this.replacePv;
+      this.show(await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: shown.needs_confirm && this.replaceOk, seen: shown.warnings.map((w) => w.code) }));
       this.closeDialog(d);
       this.fire('changed');
     } catch (err) {
       if (!this.isOn(d)) return;
       const pv = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as ReplacePreview | undefined) : undefined;
-      if (pv) {
+      if (pv && ask === this.replaceAsk) {
         this.replacePv = pv;
         this.replaceOk = false;
       }
@@ -413,6 +419,13 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       : tr('המונה מראה עכשיו {shown}, וקריאת ההתחלה היא {start}. ההפרש יתווסף לצריכה: {kwh} קוט״ש.', { shown: face(s?.shown_kwh), start: face(s?.reading_kwh), kwh: fmtKwh(s?.added_kwh) });
   }
 
+  /** METER-REPLACE-REFUSED-READING-2810: what happens with a final reading that is not counted, and what to do when it is right. */
+  private finalLeftOut(f: ReplacePreview['final']): string {
+    if (f?.not_counted_kwh == null) return tr('הקריאה הסופית לא תיספר. בדקו אותה.');
+    const said = tr('ההפרש לא יחויב, והחשבון של התקופה יגיד את זה.');
+    return f.possible_kwh == null ? said : `${said} ${tr('אם הקריאה נכונה, העלו קודם את המגבלה של המונה, ואז היא תיספר.')}`;
+  }
+
   /** FIX-UTIL3-2571 (CU3-03): the preview - the consumption the final reading adds, the recent daily use, the warnings, the undo window. */
   private replacePreview() {
     const p = this.replacePv;
@@ -424,7 +437,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ? tr('הקריאה הסופית תוסיף {kwh} קוט״ש למונה הישן, מהדיווח האחרון ({from}) ועד ההחלפה.', { kwh: fmtKwh(f.added_kwh), from: fmtDateTime(f.from) })
         : f.reason === 'below_counter'
           ? tr('הקריאה הסופית נמוכה מהקריאה האחרונה במערכת ({kwh} קוט״ש). היא תישמר להשוואה בלבד ולא תתווסף צריכה.', { kwh: fmtKwh(f.last_reading_kwh) })
-          : tr('הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).');
+          : f.not_counted_kwh == null
+            ? tr('הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).')
+            : f.possible_kwh == null
+              ? tr('הקריאה הסופית לא תיספר, כי הקריאה האחרונה של המונה במערכת לא ברורה. היא גבוהה ממנה ב־{kwh} קוט״ש.', { kwh: fmtKwh(f.not_counted_kwh) })
+              : tr('הקריאה הסופית לא תיספר: היא גבוהה ב־{kwh} קוט״ש מהקריאה האחרונה ({from}), והמונה יכול למדוד מאז עד {most} קוט״ש.', { kwh: fmtKwh(f.not_counted_kwh), from: fmtDateTime(f.from), most: fmtKwh(f.possible_kwh) });
     return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
       <div>
         <div data-replace-preview-main>${main}</div>
@@ -434,6 +451,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
           ? tr('הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.')
           : w.code === 'start_jump'
             ? this.startJump(p.start)
+          : w.code === 'final_not_counted'
+            ? this.finalLeftOut(f)
           : tr('המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.', { at: fmtDateTime(w.at) })}</b></div>`)}
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${tr('בדקתי את הקריאה, להחליף בכל זאת')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.replaceError = ''; }}></sw-checkbox>`

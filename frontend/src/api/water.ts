@@ -78,7 +78,7 @@ export const water = {
   patchMeter: (m: Pick<Meter, 'id' | 'revision'>, body: Partial<Pick<Meter, 'display_name' | 'kind' | 'area_id' | 'max_flow_lph'>> & { status?: 'active' | 'paused'; floor_id?: string | null; unit_id?: string | null }) =>
     patch<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}`, { revision: m.revision, ...body }),
   retireMeter: (m: Pick<Meter, 'id' | 'revision'>) => del(`${W}meters/${encodeURIComponent(m.id)}${qs({ revision: m.revision })}`),
-  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string; confirm?: boolean }) =>
+  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string; confirm?: boolean; seen?: string[] }) =>
     post<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}/replace`, { revision: m.revision, ...body }),
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do - the volume the final reading adds, the warnings - nothing is saved. */
   previewReplace: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number }) =>

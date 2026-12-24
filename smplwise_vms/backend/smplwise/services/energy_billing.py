@@ -1136,6 +1136,19 @@ def kept_notes(notes: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
     return out
 
 
+def final_notes(provider: Any, mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+    """METER-REPLACE-REFUSED-READING-2810: the meter was replaced, and what its final reading showed above the last one is not in the bill (both bills)."""
+    finals = getattr(provider, "finals_not_counted", None)
+    out: list[dict[str, Any]] = []
+    for f in finals(mid, w.start.at, w.end.at) if finals is not None else ():
+        text = {"name": name, "day": _fmt_date(per.local_date(f.at, tz))}
+        if f.wh is None:
+            out.append(bill_note("final_not_counted", note("bill.final_above_limit", **text), meter_id=mid, at=_iso(f.at)))
+        elif Decimal(n := amount(f.wh)):
+            out.append(bill_note("final_not_counted", note(f"bill.{f.kind}_{unit}", **text, amount=n), meter_id=mid, at=_iso(f.at)))
+    return out
+
+
 def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
     """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
     out = []
@@ -1258,7 +1271,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
-                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
+                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))),
+                 *final_notes(provider, mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
         notes += [*steps, *subtracted_note(mid, name, coef, steps)]
         notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:

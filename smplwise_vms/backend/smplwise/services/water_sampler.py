@@ -24,6 +24,7 @@ from ..config import Settings
 from ..db import Database
 from . import account_span
 from . import energy_store as st
+from . import final_reading
 from . import meter_limits
 from . import meter_unit
 from . import water_meters as wm
@@ -172,7 +173,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         vals = ws.values(conn)
         tz = wm.tz_of(conn)
         keeps = _draft_keeps(conn, tz) + account_span.split_days(conn, "water", tz)
-        manual = st.undo_keeps(conn, "water_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
+        manual = st.undo_keeps(conn, "water_meter_manual_readings", t) + final_reading.keeps(conn)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
     if wm.store_for(settings).clock_ahead(t):  # METER-CLOCK-JUMP-2810: the age of what is kept is not known
         return {"skipped": "clock"}
     raw_before = t - int(vals["water.raw_retention_days"]) * 86400

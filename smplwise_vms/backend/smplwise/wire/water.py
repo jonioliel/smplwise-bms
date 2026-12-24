@@ -135,7 +135,7 @@ class WaterMeter(WireModel):
 
 class WaterReplaceFinal(WireModel):
     """FIX-UTIL3-2571 (CU3-03): what the typed final reading does (litres). effect `allocation` adds `added_l` over [from, to]; `record`
-    keeps the reading only (reason no_counter_data | reported | counter_events | below_counter)."""
+    keeps the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible)."""
     effect: Literal["allocation", "record"]
     reason: str
     from_: str | None = Field(alias="from")
@@ -144,10 +144,12 @@ class WaterReplaceFinal(WireModel):
     added_l: float | None
     typical_daily_l: float | None
     expected_l: float | None
+    not_counted_l: float | None = Field(description="How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know.")
+    possible_l: float | None = Field(description="Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one.")
 
 
 class WaterReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen", "start_jump"]
+    code: Literal["outlier", "reset_seen", "start_jump", "final_not_counted"]
     at: str | None
 
 

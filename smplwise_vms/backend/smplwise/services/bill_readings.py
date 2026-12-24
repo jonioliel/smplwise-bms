@@ -253,6 +253,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         seconds = (b - a).total_seconds() - sum(max(0.0, (min(q, b) - max(p, a)).total_seconds()) for p, q, _wh in parts)
         return max(Decimal(0), used / Decimal(seconds)) if seconds > 0 else Decimal(0)
 
+    # METER-REPLACE-REFUSED-READING-2810: approved by whoever replaced the meter, so it is only told, before the others
+    finals = getattr(provider, "finals_not_counted", None)
+    left_out = [_Line({"id": m["meter_id"], "name": m["name"]}, f.kind, f.at, f.at, f.wh) for m in {m["meter_id"]: m for m in snapshot.get("meters") or ()}.values()
+                for f in (finals(m["meter_id"], at_of(m["start"]["at"]), at_of(m["end"]["at"])) if finals is not None else ())]
     until = max((g for g in gone if g is not None), default=None)
     order = lambda r: (r["at"], r["meter"]["id"], r["kind"])  # noqa: E731
     odd: list[dict[str, Any]] = []
@@ -273,5 +277,5 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)
-    return Readings(sorted(odd, key=order), sorted(map(said, small.values()), key=order),
+    return Readings(sorted(odd, key=order), sorted(map(said, left_out), key=order) + sorted(map(said, small.values()), key=order),
                     (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can)
