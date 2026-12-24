@@ -66,8 +66,9 @@ export type ReleaseMode = 'ok' | 'unknown' | 'not_sent' | 'in_progress' | 'slow'
 export interface StationsMock {
   persona: Persona;
   stations: MockStation[];
-  /** `ready` (live), `stale` (a last-known copy: `ha_unavailable`, not fresh), or a feed state with no stations. */
-  feed: 'ready' | 'stale' | 'ha_not_configured' | 'connecting' | 'ha_unavailable' | 'not_installed' | 'forbidden' | 'error';
+  /** `ready` (live), `waiting` (live, and the copy waits for an announcement to end: not fresh), `stale` (a last-known copy: `ha_unavailable`, not fresh),
+   * or a feed state with no stations. */
+  feed: 'ready' | 'waiting' | 'stale' | 'ha_not_configured' | 'connecting' | 'ha_unavailable' | 'not_installed' | 'forbidden' | 'error';
   /** An HTTP status for GET stations (403, 500 ...) instead of an answer. */
   stationsStatus: number | null;
   /** A delay (ms) before GET stations answers (a loading state to look at). */
