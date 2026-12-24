@@ -106,10 +106,17 @@ i18n ratchets, `count_forms_check.mjs`, the wire types, `project_status`, the sp
 On `bad0dbf0ff` (the tests before the code): four server tests failed as expected. The unit spec failed because the
 file it reads was not there yet, so it says nothing about the old words.
 
-NOT_RUN on this branch, they wait in the queue of the runner:
+Also on `4686636b6f`:
 
-- `test_count_forms_2660`
-- the wide server scan: one run was cut at its own 40 minute limit, after 28% with no failure. It counts as not run.
-- the browser specs `pay-details-confirm-2800`, `bill-paper-how-to-pay-2800`, `how-to-pay-2800`, `bill-gaps-2800`,
-  `resident-bills-desk-2800`, `bills-new-number-2800`, and the pixel spec `pixel-data-rules-2-2550`
-- the pictures of the residents' page in four languages
+| What | Result |
+|---|---|
+| `test_count_forms_2660` | PASS |
+| Browser, three sizes: `pay-details-confirm-2800`, `bill-paper-how-to-pay-2800`, `how-to-pay-2800` | PASS, 48 |
+| Browser: `bill-gaps-2800`, `resident-bills-desk-2800`, `bills-new-number-2800` | PASS, 96 |
+| Pixels: `pixel-data-rules-2-2550` | PASS, 12 |
+| The residents' page, built, in four languages (`evidence-resident-bills-2800`) | PASS, 52 (4 skipped by the spec itself) |
+| The server tests that scan the package, in four parts | parts 1, 3 and 4 PASS. Part 2: one FAILED |
+
+The one failure is `test_wiskey_m12_s3_maintenance.py::test_an_arx_decision_writer_waits_for_natives_commit_fence`: a thread
+that was given 3 seconds did not answer in time while the runner was full. This branch does not touch that code. It was
+sent to run again alone and had no result yet when this was written, so it stays open here (NOT_RUN again).
