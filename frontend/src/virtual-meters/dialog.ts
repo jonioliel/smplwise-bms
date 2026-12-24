@@ -29,7 +29,7 @@ import { TabRows } from '../meter-control/tabs';
 import { countedMark } from './marks';
 import { choose, groupsOf, isOffer, isPart, putOn, takeOff, type Sides } from './model';
 import { virtualStore } from './store';
-import { lackNow, named, twiceText } from './words';
+import { lackNow, named, outOf, twiceText } from './words';
 
 /** The formula of an account that is shown as a virtual meter. */
 export interface FromFormula {
