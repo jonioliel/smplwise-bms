@@ -548,10 +548,16 @@ export class CustomerTurnoverDialog extends LitElement {
     const use = emptyUse(v.accounts);
     const sum = use.sums.map((s) => amount(s.quantity, s.unit).replace(' ', '\u00a0')).join(', ');
     const text = sum ? tr('{amount}, בלי חיוב', { amount: sum }) : tr('בלי חיוב');
-    if (!use.many) return html`<span>${text}</span>`;
+    if (!use.many) {
+      // one meter of a kind: what has no reading is said here, by its kind when the other one was read. Before the days are over nothing is missing
+      const lacks = use.rows.filter((r) => r.quantity === null);
+      const part = lacks.length > 0 && lacks.length < use.rows.length;
+      if (!lacks.length || !(part || (v.empty?.to ?? '') < turnovers().today())) return html`<span>${text}</span>`;
+      return html`<span>${text} · ${part ? `${mediumText(lacks[0]?.unit === 'm3' ? 'water' : 'energy')}: ` : ''}${tr('אין קריאה')}</span>`;
+    }
     const list = this.page('uses', use.rows, 8);
     return html`<button type="button" class="use" data-use aria-expanded=${this.using ? 'true' : 'false'} aria-controls="uses" @click=${() => (this.using = !this.using)}><span>${text}${use.silent ? html` · ${tr('חסרה קריאה')}` : nothing}</span><sw-icon name=${this.using ? 'chevronUp' : 'chevronDown'} size="16"></sw-icon></button>
-      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${tr('הצריכה בימים הריקים')}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list)}</div>`;
+      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : tr('הצריכה בימים הריקים')}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list)}</div>`;
   }
 
   /** The list of the empty days closes with Escape (the window stays) and with a press elsewhere. */
