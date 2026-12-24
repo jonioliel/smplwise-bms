@@ -106,6 +106,7 @@ export const residentsCss = css`
     .panel { padding: var(--sw-s-3); }
     .kpis { gap: var(--sw-s-2); grid-auto-columns: minmax(0, auto); } /* by its words: a long one takes from a short one, and the row never leaves its place */
     .kpi { gap: var(--sw-s-2); padding-inline: var(--sw-s-2); }
+    .kpi span.l { white-space: normal; line-height: 1.2; } /* words that do not fit beside each other stand in two lines, so none of them is cut */
   }
   @media (max-width: 56.1875em) { /* 899px */
     :host { gap: var(--sw-s-2); }
@@ -120,6 +121,10 @@ export const residentsCss = css`
     .pill.mini { min-block-size: var(--sw-ctl-h-lg); }
     .bar .filters-lb { display: none; }
     .form { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* LOW-SCREEN-CUTS-2810: a low phone gives the lines of the card the row that the last key of the bar used to take alone */
+  @media (max-width: 56.1875em) and (max-height: 47.5em) {
+    .bar sw-field[type='search'] { flex-basis: calc(var(--sw-tree-w) * 0.5); }
   }
   @media (prefers-reduced-motion: no-preference) {
     .panel { animation: rs-in var(--sw-t-slow, 280ms) var(--sw-ease-out) both; }

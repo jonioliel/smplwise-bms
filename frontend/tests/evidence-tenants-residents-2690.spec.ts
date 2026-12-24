@@ -657,9 +657,22 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
 // ---------------------------------------------------------------- LOW-SCREEN-CUTS-2810: a low window
 
 type Lang = 'he' | 'en' | 'ru' | 'ar';
+/** Hebrew and English are the user's choice, kept before the page starts. Arabic and Russian are not in the switch: `<html lang>` asks for them on the open page
+ *  (as in evidence-i18n-arru-2550), and `words` waits for them. */
 async function speak(page: Page, lang: Lang) {
+  if (lang === 'ru' || lang === 'ar') return;
   await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank has no storage */ } }, lang);
   await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'ui.lang': lang }, stored: ['ui.lang'], updated_at: null }));
+}
+
+async function words(page: Page, lang: Lang) {
+  if (lang === 'ru' || lang === 'ar') {
+    await page.evaluate((l) => { document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr'; }, lang);
+  }
+  await page.locator(`html[data-lang-words="${lang}"]`).waitFor({ state: 'attached', timeout: 30_000 });
+  await settle(page);
+  const said = await scr(page).locator('.kpis .kpi span.l').first().textContent();
+  expect(said, 'the screen speaks the language').toMatch({ he: /[\u05d0-\u05ea]/, en: /^[A-Za-z ]+$/, ru: /[\u0400-\u04ff]/, ar: /[\u0600-\u06ff]/ }[lang]);
 }
 
 /** What of the card and of the row of figures is outside its box, in px: every line of the card stands inside it, and the figures stand in one row with their words whole. */
@@ -671,11 +684,16 @@ async function lowCuts(page: Page) {
     const rcard = root.querySelector('tenants-resident-card')?.shadowRoot?.querySelector('.rcard') ?? null;
     const lines = rcard ? [...rcard.querySelectorAll('h3, .kv, .dev, .dpager, .err')].filter((l) => box(l).height > 0) : [];
     const end = rcard ? box(rcard).bottom : 0;
+    // sideways: a key or a tag that stands over the end of the card, or of the value that holds it
+    const past = (el: Element, of: Element) => box(el).left < box(of).left - 0.5 || box(el).right > box(of).right + 0.5;
+    const aside = rcard ? [...rcard.querySelectorAll('h3 > *, h3 button, .kv > *, .kv .tag, .dev > *')].filter((el) => box(el).width > 0 && past(el, el.closest('.kv .v') ?? rcard))
+      .map((el) => el.getAttribute('aria-label') ?? el.textContent!.trim()) : [];
     const kpis = [...root.querySelectorAll('.kpis .kpi')].filter((k) => box(k).height > 0);
     const words = kpis.map((k) => k.querySelector<HTMLElement>('span.l')!);
     return {
       lines: lines.length,
       under: lines.filter((l) => box(l).bottom > end + 0.5).map((l) => l.getAttribute('data-device') ?? l.querySelector('.k')?.textContent ?? l.className),
+      aside, name: rcard ? Math.round(box(rcard.querySelector('h3 .nm')!).width) : 0,
       over: rcard ? Math.max(0, rcard.scrollHeight - rcard.clientHeight) : 0,
       kpis: kpis.length,
       rows: new Set(kpis.map((k) => Math.round(box(k).top))).size,
@@ -687,7 +705,7 @@ async function lowCuts(page: Page) {
 const LOW: Record<string, { width: number; height: number }[]> = { desktop: [{ width: 1280, height: 720 }], tablet: [{ width: 1024, height: 700 }], mobile: [{ width: 390, height: 700 }] };
 
 test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in a low window', () => {
-  for (const lang of ['he', 'en'] as const) {
+  for (const lang of ['he', 'en', 'ar'] as const) {
     for (const kind of ['usual', 'full'] as const) {
       test(`${lang}: ${kind === 'full' ? 'a card with every line it can have' : 'an ordinary card with two paired phones'} is whole, and the figures stand in one row`, async ({ page }, info) => {
         for (const size of LOW[info.project.name] ?? []) {
@@ -696,11 +714,13 @@ test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in 
           const s = scr(page);
           await toUnitIn(page);
           await expect(s.locator('tenants-resident-card [data-device]').first()).toBeAttached(); // its phones are here; in pages they may stand on the second
-          expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+          await words(page, lang);
           const m = await lowCuts(page);
           if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/residents-${kind}-${size.width}x${size.height}-${lang}.png` });
           console.log(`LOW ${lang} ${kind} ${size.width}x${size.height} ${JSON.stringify(m)}`);
           expect(m.under, 'lines of the card under its end').toEqual([]);
+          expect(m.aside, 'what stands over the end of the card or of its line').toEqual([]);
+          expect(m.name, 'the name of the resident can be read').toBeGreaterThanOrEqual(60);
           expect(m.over, 'the card holds more than it shows').toBeLessThanOrEqual(1);
           if (m.kpis) expect(m.rows, 'the figures stand in one row').toBe(1);
           expect(m.cutWords, 'words of a figure that are cut').toEqual([]);
@@ -757,7 +777,7 @@ for (const lang of ['he', 'en', 'ru', 'ar'] as const) {
     test.skip(info.project.name !== 'desktop', 'one run sweeps the widths');
     await open(page, { lang });
     await expect(scr(page).locator('.kpis .kpi')).toHaveCount(6); // the counts of the building are here
-    expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+    await words(page, lang);
     for (let width = 900; width <= 1440; width += 60) {
       await page.setViewportSize({ width, height: 800 });
       const m = await lowCuts(page);
@@ -765,7 +785,8 @@ for (const lang of ['he', 'en', 'ru', 'ar'] as const) {
       expect(m.rows, String(width)).toBe(1);
       expect(await scr(page).evaluate((h) => { const k = h.shadowRoot!.querySelector('.kpis')!; return k.scrollWidth - k.clientWidth; }), `${width}: the row is wider than its place`).toBeLessThanOrEqual(0);
       if (m.cutWords.length) console.log(`WORDS ${lang} ${width} ${m.cutWords.join(' | ')}`);
-      if (lang === 'he' || lang === 'en') expect(m.cutWords, String(width)).toEqual([]); // the longest words of the other two end in an ellipsis
+      expect(m.cutWords, String(width)).toEqual([]);
+      if (process.env.SW_SHOTS && width === 900) await page.screenshot({ path: `${process.env.SW_SHOTS}/figures-900-${lang}.png` });
     }
   });
 }

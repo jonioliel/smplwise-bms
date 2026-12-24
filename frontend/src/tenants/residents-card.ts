@@ -104,6 +104,11 @@ export class TenantsResidentCard extends LitElement {
     /* LOW-SCREEN-CUTS-2810: a line never gives its height away (the phones used to shrink under the note); a card that is too low draws its
        lines lower (data-fit, set by the measured height), and pages them when that is not enough. A phone keeps its touch keys. */
     .kv, .dev, .err { flex: none; }
+    /* the name keeps a readable width: where the role, the state and the keys leave less, the keys take a second row (they used to be cut at the end of the card) */
+    h3 { flex-wrap: wrap; row-gap: var(--sw-s-1); }
+    h3 .nm { flex: 1 1 calc(var(--sw-s-10) * 2); }
+    h3 .acts { margin-inline-start: auto; }
+    .kv .v.held .tag { white-space: normal; line-height: 1.2; border-radius: var(--sw-r-md); padding-block: 0; } /* until when the pairing is held: two short lines, never a cut hour */
     .devs { flex: none; }
     :host([data-long-lists='scroll']) .devs { flex: 0 1 auto; min-block-size: calc(var(--sw-ctl-h-lg) * 1.25); }
     :host([data-fit='1']) .rcard, :host([data-fit='2']) .rcard { gap: 0; padding-block: var(--sw-s-2); }
@@ -327,7 +332,7 @@ export class TenantsResidentCard extends LitElement {
     if (!until) return nothing;
     const text = tr('מושהה עד {time}', { time: instantDayTime(until) });
     return html`<div class="kv" data-pairing-held><span class="k">${tr('צימוד')}</span>
-        <span class="v"><span class="tag warn" data-pairing-held-until title=${text}>${text}</span></span>
+        <span class="v held"><span class="tag warn" data-pairing-held-until title=${text}>${text}</span></span>
         <button type="button" class="pill mini" data-pairing-resume ?disabled=${this.resumeBusy} @click=${() => void this.resumeHold(c)}>${tr('חידוש צימוד')}</button></div>
       ${this.resumeError ? html`<div class="err" role="alert">${this.resumeError}</div>` : nothing}`;
   }
