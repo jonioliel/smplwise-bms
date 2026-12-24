@@ -357,6 +357,37 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-tenants-building]')).toBeVisible();
   });
 
+  test('SEARCH-FILTER-COUNT-2810: the badge of the filters key counts the filters - a search text alone shows none, and takes none away', async ({ page }, info) => {
+    const calls = await open(page);
+    const s = scr(page);
+    const badge = s.locator('[data-filter-count]');
+    const key = s.locator('[data-open-filters]');
+    const shot = async (state: string) => {
+      if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/filter-count-${state}-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
+    };
+    await expect(badge).toHaveCount(0);
+    await s.locator('[data-search]').locator('input').fill('כהן');
+    await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
+    await expect(s.locator('[data-results-count]')).toBeVisible();
+    await shot('text');
+    await expect.soft(badge, 'a search text alone: no filter is on').toHaveCount(0);
+    await expect.soft(key, 'the key says no number').toHaveAttribute('aria-label', 'סינון');
+    // one filter beside the text
+    await key.click();
+    await s.locator('[data-filter="channel"]').getByText('ללא ערוץ').click();
+    await expect.poll(() => calls.lists.at(-1)?.get('channel')).toBe('none');
+    await s.locator('sw-dialog .foot .primary').click();
+    await settle(page);
+    await shot('text-and-filter');
+    await expect.soft(badge, 'a search text and one filter').toHaveText('1');
+    await expect.soft(key).toHaveAttribute('aria-label', 'סינון 1');
+    // the text away, the filter stays
+    await s.locator('[data-search]').locator('input').fill('');
+    await expect.poll(() => calls.lists.at(-1)?.has('q')).toBe(false);
+    await expect(badge, 'one filter alone').toHaveText('1');
+    await noScroll(page);
+  });
+
   test('the editor: a new number warns that the paired phones end; the edit sends only what changed; a refusal sits at its field', async ({ page }) => {
     const calls = await open(page, { refuse: 'tenants_phone_taken' });
     await toUnit(page);
