@@ -10,7 +10,7 @@ import { ApiError, describeError, fieldsOf } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { CATEGORIES, DOC_TYPES, INTERVAL_UNITS, maintApi, type Options, type TaskDetail, type TaskKind } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
-import { bodyOf, categoryText, docTypeText, draftOf, newDraft, newItem, placeOptions, validate, vendorMark, type Draft } from './model';
+import { bodyOf, categoryText, docTypeText, draftOf, newDraft, newItem, placeOptions, teamFits, validate, vendorMark, type Draft } from './model';
 import { maintCss } from './styles';
 
 const TITLE: Record<TaskKind, MtKey> = { certificate: 'formNewCert', vendor_document: 'formNewDoc', preventive: 'formNewPlan', round: 'formNewRound' };
@@ -64,7 +64,7 @@ export class MaintTaskForm extends LitElement {
   }
 
   private async save() {
-    const errs = validate(this.d);
+    const errs = { ...validate(this.d), ...this.teamError() };
     this.errors = errs;
     if (Object.keys(errs).length) return;
     this.busy = true;
@@ -75,7 +75,7 @@ export class MaintTaskForm extends LitElement {
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) {
         const f = fieldsOf(e)[0]; // ADR-019 Step 1: the shared field reader
-        if (f) this.errors = { ...this.errors, [f === 'interval' ? 'every' : f]: 'fRequired' };
+        if (f) this.errors = { ...this.errors, [f === 'interval' ? 'every' : f]: f === 'owner_team_id' ? 'fTeamPlace' : f === 'due_time' ? 'fBadTime' : 'fRequired' };
       }
       if (e instanceof ApiError && e.code === 'revision_conflict') {
         this.error = mt('conflict');
@@ -102,6 +102,34 @@ export class MaintTaskForm extends LitElement {
   private date(k: 'due_date' | 'anchor_date', label: MtKey): TemplateResult {
     return html`<div class="fld"><label for=${`f-${k}`}>${mt(label)}</label><sw-field><input id=${`f-${k}`} class="num" type="date" lang=${dateInputLang()} .value=${this.d[k]} aria-invalid=${String(!!this.errors[k])}
       data-maint-field=${k} @input=${(e: Event) => this.set(k, (e.target as HTMLInputElement).value)}></sw-field>${this.err(k)}</div>`;
+  }
+
+  /** A team of one building, for a task that is somewhere else. */
+  private teamError(): Record<string, MtKey> {
+    const team = this.opts?.teams?.find((x) => x.id === this.d.owner_team_id);
+    return team && !teamFits(team, this.d.place, this.opts?.places ?? []) ? { owner_team_id: 'fTeamPlace' } : {};
+  }
+
+  /** SHIFT-MAINTENANCE-2820: one person, or whoever of a team is on shift; a round and a plan may also have an hour. */
+  private ownerField(o: Options, plan: boolean): TemplateResult {
+    const d = this.d;
+    const teams = plan ? (o.teams ?? []).filter((x) => x.id === d.owner_team_id || teamFits(x, d.place, o.places)) : [];
+    const was = this.prev?.owner_team;
+    if (plan && was && was.id === d.owner_team_id && !teams.some((x) => x.id === was.id)) teams.push({ id: was.id, name: was.name || mt('teamGone'), building_id: null });
+    const people = o.people.map((p) => html`<option value=${`u:${p.id}`} ?selected=${p.id === d.owner_user_id}>${p.name}</option>`);
+    const pick = (v: string) => {
+      this.set('owner_team_id', v.startsWith('t:') ? v.slice(2) : '');
+      this.set('owner_user_id', v.startsWith('u:') ? v.slice(2) : '');
+    };
+    const owner = html`<div class="fld"><label for="f-owner">${mt('fOwner')}</label><sw-field><select id="f-owner" data-maint-field="owner" aria-invalid=${String(!!this.errors.owner_team_id)}
+        aria-describedby=${this.errors.owner_team_id ? 'e-owner_team_id' : nothing} @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
+        <option value="" ?selected=${!d.owner_user_id && !d.owner_team_id}>${mt('fOwnerNone')}</option>
+        ${teams.length ? html`<optgroup label=${mt('fOwnerTeams')}>${teams.map((x) => html`<option value=${`t:${x.id}`} ?selected=${x.id === d.owner_team_id}>${mt('teamWhoever', { t: x.name })}</option>`)}</optgroup>
+          <optgroup label=${mt('fOwnerPeople')}>${people}</optgroup>` : people}</select></sw-field>${this.err('owner_team_id')}</div>`;
+    if (!plan) return owner;
+    return html`<div class="row">${owner}<div class="fld"><label for="f-time">${mt('fTime')}</label><sw-field><input id="f-time" class="num" type="time" .value=${d.due_time} data-maint-field="due_time"
+        aria-describedby="f-time-h" aria-invalid=${String(!!this.errors.due_time)} @input=${(e: Event) => this.set('due_time', (e.target as HTMLInputElement).value)}></sw-field>
+        <span class="mut" id="f-time-h">${mt('fTimeHint')}</span>${this.err('due_time')}</div></div>`;
   }
 
   private vendorField(o: Options): TemplateResult {
@@ -190,8 +218,7 @@ export class MaintTaskForm extends LitElement {
           aria-describedby="f-lead-h" aria-invalid=${String(!!this.errors.lead)} data-maint-field="lead" @input=${(e: Event) => this.set('lead', (e.target as HTMLInputElement).value.replace(/[^0-9]/g, '').slice(0, 3))}></sw-field>
           <span class="mut" id="f-lead-h">${mt('fLeadHint', { n: leadDefault })}</span>${this.err('lead')}</div></div>
       ${this.intervalField()}
-      <div class="fld"><label for="f-owner">${mt('fOwner')}</label><sw-field><select id="f-owner" @change=${(e: Event) => this.set('owner_user_id', (e.target as HTMLSelectElement).value)}>
-        <option value="" ?selected=${!this.d.owner_user_id}>${mt('fOwnerNone')}</option>${o.people.map((p) => html`<option value=${p.id} ?selected=${p.id === this.d.owner_user_id}>${p.name}</option>`)}</select></sw-field></div>
+      ${this.ownerField(o, plan)}
       ${plan ? this.checklist() : nothing}
       ${this.ticketsOn && o.tickets_on && k !== 'vendor_document' ? html`<div class="fld" data-maint-auto-ticket>
         <label class="check"><sw-toggle size="sm" labelHidden in-label label=${mt('fAutoTicket')} .checked=${this.d.auto_ticket} @change=${(e: Event) => this.set('auto_ticket', toggled(e))}></sw-toggle>${mt('fAutoTicket')}</label>

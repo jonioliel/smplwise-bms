@@ -29,7 +29,7 @@ export const hoursText = (h: number): string => String(Math.round(h * 10) / 10);
 /** A first name is enough in a narrow slot; two people with the same one also get the first letter of the family name. */
 export function shortNames(names: readonly string[]): (name: string) => string {
   const first = (n: string) => n.split(' ')[0] ?? n;
-  return (name) => (names.some((n) => n !== name && first(n) === first(name)) ? `${first(name)} ${(name.split(' ')[1] ?? '').slice(0, 1)}׳` : first(name));
+  return (name) => (names.some((n) => n !== name && first(n) === first(name)) ? `${first(name)} ${(name.split(' ')[1] ?? '').slice(0, 1)}.` : first(name));
 }
 
 export const KINDS: readonly { id: AlertKind; name: string; icon: IconName }[] = [

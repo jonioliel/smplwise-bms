@@ -10,7 +10,7 @@ import { ApiError } from '../api/client';
 import { acknowledgeHandover, shiftCurrent, shiftSummary, type ShiftHandoverCurrent, type ShiftSummary } from '../api/shift-handover';
 import { leadFigures } from '../api/shift-handover-logic';
 import { canNav, onMeEvent } from '../api/session';
-import { shiftArea, type ShiftAlert, type ShiftEnd, type ShiftEvent, type ShiftNow, type SlotPerson, type TeamNow } from '../api/shift-area';
+import { shiftArea, type ShiftAlert, type ShiftEnd, type ShiftEvent, type PlannedTask, type ShiftNow, type SlotPerson, type TeamNow } from '../api/shift-area';
 import { ControlScreen } from '../components/control-screen';
 import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/shift-area';
@@ -26,6 +26,7 @@ import '../shift/end-shift-sheet';
 import '../shift/event-dialog';
 import '../shift/history-sheet';
 import '../shift/shift-alert';
+import '../shift/task-steps';
 
 const POLL_MS = 30_000;
 const MAINTENANCE_HREF = '#/tickets/maintenance';
@@ -52,6 +53,7 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private end: ShiftEnd | null = null;
   @state() private history = false;
   @state() private calling = false;
+  @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
   private timer = 0;
@@ -73,6 +75,8 @@ export class ShiftNowScreen extends ControlScreen {
     .item .open { all: unset; display: grid; min-inline-size: 0; cursor: pointer; }
     .item .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
     .item .open:focus-visible::after { outline: 2px solid var(--sw-accent); outline-offset: -2px; }
+    .late { color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); }
+    .nobody { color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
     .marks { position: relative; display: flex; align-items: center; gap: var(--sw-s-2); color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
     :host([data-layout='phone']) .item { grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: var(--sw-s-2); }
     .strip { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sw-s-2) var(--sw-s-6); padding: var(--sw-s-3) var(--sw-s-4); border-radius: var(--sw-r-lg); background: var(--sw-surface); border: thin solid var(--sw-border); font-size: var(--sw-fs-sm); min-inline-size: 0; }
@@ -207,13 +211,14 @@ export class ShiftNowScreen extends ControlScreen {
   private planned(d: ShiftNow) {
     return d.planned?.available ? d.planned : null;
   }
+  private readonly showSteps = (t: PlannedTask) => { this.steps = t; };
   private plannedCard(d: ShiftNow) {
     const p = this.planned(d);
     if (!p) return nothing;
     const today = todayIn(d.zone, Date.parse(d.at));
     return html`<section class="card grow" data-planned><h2>${tr('מתוכנן למשמרת')}<small></small>${p.can_add && this.layout !== 'phone' ? html`<sw-button size="sm" variant="ghost" icon="plus" data-add-task @click=${() => { window.location.hash = MAINTENANCE_HREF; }}>${tr('משימה')}</sw-button>` : nothing}</h2>
-      ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
-      ${p.more ? html`<p class="note"><a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a></p>` : nothing}</section>`;
+      ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today, this.showSteps)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
+      ${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} בתחזוקה', { n: p.more })}</p>` : nothing}</section>`;
   }
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;
@@ -245,7 +250,7 @@ export class ShiftNowScreen extends ControlScreen {
     const team = d.teams.find((t) => t.team.id === m?.team_id)?.team.name ?? '';
     const box = this.alertBox(d);
     const today = todayIn(d.zone, Date.parse(d.at));
-    const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && t.can_do).map((t) => () => plannedRow(t, d.zone, today)),
+    const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && (t.can_do || (!t.link && (m?.role === 'shift' || t.unassigned)))).map((t) => () => plannedRow(t, d.zone, today, this.showSteps)),
       ...d.events.items.filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me)).map((e) => () => this.eventRow(d, e, true))];
     return html`<div class="col">${box}
       <section class="card mine" data-mine><span class="tx"><strong class="cut">${!m ? tr('אין לך משמרת עכשיו') : m.role === 'backup' ? tr('גיבוי של {t}', { t: team }) : `${m.part_name}, ${m.start}–${m.end}`}</strong><small class="cut">${m ? [this.left(m.remaining_min), m.next_people.length ? tr('הבאים: {n}', { n: m.next_people.join(', ') }) : ''].filter(Boolean).join('. ') : tr('המשמרות הבאות נמצאות בלוח')}</small></span></section>
@@ -275,6 +280,7 @@ export class ShiftNowScreen extends ControlScreen {
       ${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
       <div class="body" ?data-planned=${!!this.planned(d)}>${parts}</div></sw-page>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>
+      ${this.steps ? html`<shift-task-steps .task=${this.steps} @close=${() => { this.steps = null; }}></shift-task-steps>` : nothing}
       ${site ? html`<shift-end-sheet .open=${!!this.end} .current=${this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => t.title)} @close=${() => { this.end = null; }} @moved=${() => void this.endShift()} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>
         <shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
   }

@@ -1,6 +1,7 @@
 /**
- * SHIFT-SCREENS-2820: one line of "מתוכנן למשמרת" - a round or a preventive task of the maintenance (`planned` of GET /shift/now). The row
- * leads to the maintenance's own page, which has its own rights; nothing is done to the task from here.
+ * SHIFT-SCREENS-2820, SHIFT-MAINTENANCE-2820: one line of "מתוכנן למשמרת" - a round or a preventive task of the maintenance (`planned` of GET
+ * /shift/now): its hour, what is late, and a team's task that nobody is on shift for. With a right to the maintenance the row leads to the
+ * maintenance's own page; a person who sees it only as one of the shift (`link` null) opens its checklist here.
  */
 import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
@@ -19,12 +20,22 @@ function about(t: PlannedTask, zone: string, today: string): string {
   return [t.points === 1 ? tr('נקודה אחת') : t.points ? tr('{n} נקודות', { n: t.points }) : '', t.place_name ?? ''].filter(Boolean).join(' · ');
 }
 
-export function plannedRow(t: PlannedTask, zone: string, today: string): TemplateResult {
-  // the maintenance keeps a day and no hour: only another day than today is worth a word here
-  const day = t.due_day && t.due_day !== today ? dm(t.due_day) : '';
-  return html`<div class="item" role="listitem" data-task=${t.id} data-state=${t.state}><time>${t.state === 'planned' ? day : ''}</time>
-    <span class="tx"><strong class="cut" dir="auto">${t.title}</strong><small class="cut">${about(t, zone, today)}</small></span>
-    <span class="marks">${t.state === 'done' ? html`<span class="tag" data-tone="ok">${tr('בוצע')}</span>` : t.can_do
-      ? html`<sw-button size="sm" variant="primary" data-start @click=${() => { window.location.hash = t.link; }}>${t.state === 'started' ? tr('המשך') : tr('התחלה')}</sw-button>`
+/** The first column: the hour; a task of another day shows the day, and its hour goes to the second line. */
+function when(t: PlannedTask, today: string): { lead: string; hour: string } {
+  const other = t.state === 'planned' && t.due_day && t.due_day !== today;
+  return other ? { lead: dm(t.due_day ?? ''), hour: t.time ?? '' } : { lead: t.time ?? '', hour: '' };
+}
+
+export function plannedRow(t: PlannedTask, zone: string, today: string, open?: (t: PlannedTask) => void): TemplateResult {
+  const { lead, hour } = when(t, today);
+  const { link } = t;
+  const text = [hour, about(t, zone, today)].filter(Boolean).join(' · ');
+  const small = html`<small class="cut">${t.overdue ? html`<span class="late" data-late>${tr('באיחור')}</span>${text || t.unassigned ? ' · ' : ''}` : nothing}${t.unassigned
+    ? html`<span class="nobody" data-nobody>${tr('אין אף אחד במשמרת')}</span>${text ? ' · ' : ''}` : nothing}${text}</small>`;
+  const name = html`<span class="tx"><strong class="cut" dir="auto">${t.title}</strong>${small}</span>`;
+  return html`<div class="item" role="listitem" data-task=${t.id} data-state=${t.state}><time>${lead}</time>
+    ${!link && t.steps.length && open ? html`<button type="button" class="open" data-steps @click=${() => open(t)}>${name}</button>` : name}
+    <span class="marks">${t.state === 'done' ? html`<span class="tag" data-tone="ok">${tr('בוצע')}</span>` : t.can_do && link
+      ? html`<sw-button size="sm" variant="primary" data-start @click=${() => { window.location.hash = link; }}>${t.state === 'started' ? tr('המשך') : tr('התחלה')}</sw-button>`
       : t.state === 'started' ? html`<span class="tag" data-tone="warn">${tr('בביצוע')}</span>` : nothing}</span></div>`;
 }

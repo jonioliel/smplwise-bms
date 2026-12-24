@@ -1,13 +1,15 @@
 import type { Page, Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import type {
-  AlertKind, AlertPerson, BoardTeam, Candidate, PartHours, PatternIn, Person, Reach, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamPerson,
+  AlertKind, AlertPerson, BoardTeam, Candidate, PartHours, PatternIn, Person, PlannedTask, Reach, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamPerson,
 } from '../src/api/shift-area';
 
 // SHIFT-SCREENS-2820: the wire contract of the shift area (docs/changes/SHIFT-AREA-2820.md) with fake people, for the screens' tests. It
 // keeps what was saved: a slot, a swap, an event, an alert and the settings change here as the contract says, with its 409 answers.
 export const NOW = '2026-12-29T12:05:00Z';
 const ZONE = 'Asia/Jerusalem';
+/** SHIFT-MAINTENANCE-2820: a task as it was before it could have an hour or a team. */
+export const NO_HOUR = { time: null, overdue: false, team: null, unassigned: false, steps: [] as string[] };
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const err = (route: Route, status: number, code: string) => json(route, { code, user_message: code, retryable: false, correlation_id: 'mock', details: {} }, status);
 
@@ -37,7 +39,7 @@ export interface AreaOpts {
   /** one alert already goes on waking everybody */
   marked?: boolean;
   /** the maintenance module is on: what it planned for the shift */
-  planned?: boolean;
+  planned?: boolean | PlannedTask[];
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 export interface AreaMock { calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
@@ -111,9 +113,9 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const mine = list.find((t) => t.slot?.people.some((p) => p.me));
     return { zone: ZONE, at: NOW, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
       planned: o.planned ? { available: true, can_add: manage, more: 0, items: [
-        { id: 'm1', kind: 'round', title: 'סיור בוקר', place_name: null, due_day: null, points: 4, state: 'done', by_name: name('u-shay'), at: '2026-12-29T06:35:00Z', can_do: false, link: '#/tickets/maintenance?task=m1' },
-        { id: 'm2', kind: 'round', title: 'סיור חניון', place_name: 'חניון', due_day: today, points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: '#/tickets/maintenance?task=m2' },
-      ] } : { available: false, can_add: false, more: 0, items: [] },
+        { id: 'm1', kind: 'round', title: 'סיור בוקר', place_name: null, due_day: null, points: 4, state: 'done', by_name: name('u-shay'), at: '2026-12-29T06:35:00Z', can_do: false, link: '#/tickets/maintenance?task=m1', ...NO_HOUR },
+        { id: 'm2', kind: 'round', title: 'סיור חניון', place_name: 'חניון', due_day: today, points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: '#/tickets/maintenance?task=m2', ...NO_HOUR },
+      ], ...(typeof o.planned === 'object' ? { items: o.planned } : {}) } : { available: false, can_add: false, more: 0, items: [] },
       mine: mine?.slot ? { team_id: mine.team.id, role: 'shift', part_name: mine.slot.part_name, start: mine.slot.start, end: mine.slot.end, from: mine.slot.from, to: mine.slot.to, remaining_min: 55, next_people: (mine.next?.people ?? []).map((p) => p.name) } : null };
   };
   const candidates = (skip: readonly string[]): Candidate[] => [['u-lior', 'free', null], ['u-yael', 'free', 24], ['u-oren', 'free', 16], ['u-noa', 'no_rest', 8], ['u-tamar', 'busy', 0], ['u-rotem', 'absent', null], ['u-omer', 'free', 13.5], ['u-ido', 'free', 12]]

@@ -2240,9 +2240,9 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('security.live', () => tst('securityLiveLabel'), () => tst('securityLiveWhere'), () => plain(SECTION_TABS.live), 2),
   tabSection('security.investigate', () => tst('securityInvestigateLabel'), () => tst('securityInvestigateWhere'), () => plain(SECTION_TABS.investigate), 2),
   tabSection('shift', () => tr('משמרת'), () => tst('ticketsWhere', { name: tr('משמרת') }), () => plain(SHIFT_TABS), 1, { available: () => shiftModuleOn() }), // SHIFT-NAV-2820
-  tabSection('shift.now', () => tr('חלקי המסך עכשיו'), () => tr('משמרת › עכשיו, בטלפון'), () => plain(SHIFT_NOW_VIEWS), 2, { available: () => shiftModuleOn() }), // SHIFT-SCREENS-2820
-  tabSection('shift.board', () => tr('חלקי הלוח'), () => tr('משמרת › לוח, בטאבלט ובטלפון'), () => plain(SHIFT_BOARD_VIEWS), 2, { available: () => shiftModuleOn() }),
-  tabSection('shift.team', () => tr('חלקי דף הצוות'), () => tr('משמרת › צוות'), () => plain(SHIFT_TEAM_VIEWS), 2, { available: () => shiftModuleOn() }),
+  tabSection('shift.now', () => tr('חלקי המסך עכשיו'), () => tr('משמרת ‹ עכשיו, בטלפון'), () => plain(SHIFT_NOW_VIEWS), 2, { available: () => shiftModuleOn() }), // SHIFT-SCREENS-2820
+  tabSection('shift.board', () => tr('חלקי הלוח'), () => tr('משמרת ‹ לוח, בטאבלט ובטלפון'), () => plain(SHIFT_BOARD_VIEWS), 2, { available: () => shiftModuleOn() }),
+  tabSection('shift.team', () => tr('חלקי דף הצוות'), () => tr('משמרת ‹ צוות'), () => plain(SHIFT_TEAM_VIEWS), 2, { available: () => shiftModuleOn() }),
   tabSection('explore', () => tst('exploreLabel'), () => tst('exploreWhere'), () => plain(EXPLORE_TABS), 1),
   tabSection('multimedia', () => tst('multimediaLabel'), () => tst('multimediaWhere'), () => plain(MULTIMEDIA_TABS), 1, { offered: true }),
   tabSection('wiskey', () => tst('wiskeyLabel'), () => tst('wiskeyWhere'), () => plain(WISKEY_TABS), 1),

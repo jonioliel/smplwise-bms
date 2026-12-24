@@ -35,6 +35,9 @@ export interface MaintMockOptions {
   longLog?: number;
   /** the closed request belongs to a plan (the close question is shown); default true */
   closeAsks?: boolean;
+  /** SHIFT-MAINTENANCE-2820: the teams the form offers, and more fields for a fixture task (by its id) */
+  teams?: { id: string; name: string; building_id: string | null }[];
+  extra?: Record<string, Record<string, unknown>>;
 }
 export interface MaintMock {
   calls: { method: string; path: string; body: unknown }[];
@@ -91,7 +94,7 @@ export async function installMaintenanceMock(page: Page, o: MaintMockOptions = {
   const enabled = o.enabled !== false;
   await installGeneratorMock(page, { perms, count: 0, modules: ticketsOn ? { tickets: true } : undefined });
   const st: MaintMock = { calls: [] };
-  let tasks = o.empty ? [] : fixtureTasks();
+  let tasks = o.empty ? [] : fixtureTasks().map((t) => ({ ...t, ...(o.extra?.[String(t.id)] ?? {}) }));
   type MockTag = { id: string; token: string; path: string; target_kind: string; target_id: string; label: string; medium: string; created_at: string; revoked_at: string | null; last_scan_at: string | null; target_name: string; target_task_kind: string | null };
   let tags: MockTag[] = o.empty ? [] : [
     { id: 'g1', token: 'TokRoundPumps000000001', path: '#/m/TokRoundPumps000000001', target_kind: 'task', target_id: 'r1', label: 'חדר משאבות', medium: 'qr', created_at: '2027-01-02T08:00:00Z', revoked_at: null, last_scan_at: '2027-01-18T05:42:00Z', target_name: 'סבב בוקר - חדר משאבות', target_task_kind: 'round' },
@@ -233,7 +236,7 @@ export async function installMaintenanceMock(page: Page, o: MaintMockOptions = {
       if (!can.manage) return err(route, 403, 'forbidden');
       return json(route, { places: [{ kind: 'building', id: 'b1', name: 'מבנה א', parent_id: 's1' }, { kind: 'floor', id: 'f-roof', name: 'גג', parent_id: 'b1' }], placeless: true, vendors: VENDORS,
         elevators: [{ id: 'e1', name: 'מעלית צפונית' }], generators: [{ id: 'g1', name: 'גנרטור ראשי' }],
-        departments: [{ id: 'dept-maint', name: 'אחזקה' }], people: [{ id: 'u1', name: 'דני כהן' }], categories: ['elevator', 'other'], doc_types: ['insurance', 'other'],
+        departments: [{ id: 'dept-maint', name: 'אחזקה' }], people: [{ id: 'u1', name: 'דני כהן' }], teams: o.teams ?? [], categories: ['elevator', 'other'], doc_types: ['insurance', 'other'],
         defaults: { lead_days: { certificate: 30, preventive: 7, round: 0, vendor_document: 30 }, tag_base_url: '', tag_effective_url: 'https://arx.example.test',
           reminders_enabled: o.remindersOn === true, round_phone_view: o.roundView ?? 'step', close_request_mode: 'ask', file_max_per_task: 3 }, tickets_on: ticketsOn });
     }

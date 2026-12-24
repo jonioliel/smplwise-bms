@@ -29,10 +29,11 @@ export interface ShiftEvent {
 }
 export interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
 export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null; backup: Person | null }
-/** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done; the maintenance keeps a day and no hour. */
+/** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done. `time`: the hour it is planned for, null = by the day.
+ * `team`: whoever of it is on shift is responsible, `unassigned`: nobody is. `link` null: seen as a person of the team, with the checklist in `steps`, and not through the maintenance. */
 export interface PlannedTask {
   id: string; kind: 'round' | 'preventive'; title: string; place_name: string | null; due_day: string | null; points: number; state: 'planned' | 'started' | 'done';
-  by_name: string | null; at: string | null; can_do: boolean; link: string;
+  by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null } | null; unassigned: boolean; steps: string[];
 }
 export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] }; planned?: { available: boolean; can_add: boolean; more: number; items: PlannedTask[] } }
 

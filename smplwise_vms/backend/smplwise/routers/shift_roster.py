@@ -218,7 +218,7 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
     return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine,
             "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]},
-            "planned": planned.view(conn, principal, b, planned.window(b, own, running))}
+            "planned": planned.view(conn, principal, b, ctx.rights, planned.window(b, own, running))}
 
 
 def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str] | None) -> list[dict[str, Any]]:
