@@ -14,6 +14,9 @@ belongs to a person gets only the notifications that are open to that person, an
 - **An address that is nobody's** gets all the notifications of the installation, as before.
 - **An address of several people** gets what is open to all of them.
 - **An address of a person who is blocked** gets nothing. The settings say so beside the address.
+- **An address that is a person's no more** leaves the list of addresses: when the person has another one or none, and when their details are deleted. With the setting off it
+  leaves only with the deleted details. An address that somebody else has too stays. The new address of the person is not put in its place, because who gets the mail
+  of the installation is decided in the settings of the mail.
 - **It is asked again** before a mail that waited for the limit of mails in a minute, and before every repeated attempt. A digest is made again without what was closed since.
 - **It only narrows.** The rule of the installation's addresses stays: at least one administrator of the notifications has the notification too, and a personal one (a
   sign-in, somebody's own job) is never mailed.
@@ -28,6 +31,9 @@ belongs to a person gets only the notifications that are open to that person, an
   address", also when it was closed while the mail waited. System health shows an orange line with how many there were in the last week, and a key to the
   addresses. It is not in the top banner. The line goes when one of the addresses would get such a notification, and after a week. A personal notification is not
   counted: it is never mailed.
+- **When the last address leaves the list,** the administrators get a notification that the outgoing mail has no address. It ends when the settings are saved with one. The audit
+  row of the user, or of the deletion, says that an address left the list, without the address.
+- A mail that waited is not sent to an address that is not in the list any more.
 - The delivery log says "not open to this address" for a mail that was not sent to a person; it used to say "no registered device".
 
 The test mail goes to every address: it has no data. Reports, tickets and other mails that name their own recipients are not part of this.
@@ -43,16 +49,18 @@ The test mail goes to every address: it has no data. Reports, tickets and other 
 
 ## 4. Release notes
 
-- **עברית:** כתובת מייל של משתמש ב־Arx מקבלת מעכשיו רק התראות שפתוחות לו. כתובת שאינה של אף משתמש מקבלת הכול, כמו קודם. אפשר לכבות: הגדרות › התראות › דואר יוצא. אם יש כתובות שיקבלו פחות, מנהלי
+- **עברית:** כתובת מייל של משתמש ב־Arx מקבלת מעכשיו רק התראות שפתוחות לו. כתובת שאינה של אף משתמש מקבלת הכול, כמו קודם. כשמחליפים למשתמש כתובת, או כשפרטיו נמחקים, הכתובת הקודמת
+  יוצאת מרשימת הנמענים. אפשר לכבות: הגדרות › התראות › דואר יוצא. אם יש כתובות שיקבלו פחות, מנהלי
   המערכת מקבלים על כך הודעה אחת אחרי השדרוג. התראה קריטית שאף כתובת לא מורשית לקבל נרשמת ביומן השליחה ומופיעה כאזהרה בבריאות המערכת.
 - **English:** The mail address of an Arx user now gets only the notifications that are open to that user. An address that belongs to no user gets all of them, as
-  before. To turn this off: Settings › Notifications › Outgoing mail. If some addresses will get less, the administrators get one notification about it after the
+  before. When the address of a user is changed, or the user's details are deleted, the former address leaves the list of recipients. To turn this off: Settings › Notifications › Outgoing mail. If some addresses will get less, the administrators get one notification about it after the
   upgrade. A critical notification that no address may get is written in the delivery log and shown as a warning in system health.
 
 ## 5. Tests
 
 On the test server, all pass: the mail and its neighbours 117, the texts, the health report and the routes 120, the ledger 25; the types of the app and of the tests; 98 screen tests in
 three sizes (10 skipped by their size). On the workstation: 73 unit tests, lint. Of the 22 new tests of the rule 11 failed before it.
+An address that is a person's no more: 9 tests more.
 
 `bill_ledger_b_sql_golden.json` has two statements more: the ordinary policy of the new notification source, written at the start.
 

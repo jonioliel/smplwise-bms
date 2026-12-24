@@ -537,6 +537,7 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
     if by_person != mail_people.on(raw):
         changed.append("by_person")
     conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(new, ensure_ascii=False),))
+    mail_people.addressed(conn)
     pw_changed = False
     if not user:
         if nsettings.password_set(data_dir):
@@ -1218,8 +1219,12 @@ def _users_of(conn: Any, nid: str) -> list[str]:
 
 
 def _open_to(conn: Any, nid: str, address: str) -> bool:
-    """The notification is still open to the person whose own address this is; True for an address that is nobody's, and when `by_person` is off."""
-    if not mail_people.on(_raw(conn)):
+    """The address is still one of the outgoing mail, and the notification is still open to the person whose own it is; an address that is nobody's
+    gets it, and with `by_person` off every address does."""
+    raw = _raw(conn)
+    if address.strip().lower() not in {str(a).strip().lower() for a in raw.get("recipients") or ()}:
+        return False
+    if not mail_people.on(raw):
         return True
     people = mail_people.of(conn, [address]).get(address)
     row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone() if people is not None else None

@@ -54,10 +54,11 @@ def draft(c, aid: str, frm: str, to: str) -> dict:
     return ok(c.post(f"{E}/accounts/{aid}/bills", json={"period": {"from": frm, "to": to}, "client_request_id": uuid.uuid4().hex}), 201)
 
 
-def issue(c, bill: dict, said: dict) -> dict:
-    """`said`: what is told before the issue; somebody saw it, and an unusual reading has a reason (BILL-JUMP-HOLD-2800)."""
-    why = {"reason": "checked"} if said["reason_required"] else {}
-    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": said["revision"], **why}))
+def issue(c, bill: dict, said: dict | None = None) -> dict:
+    """`said`: what is told before the issue; somebody saw it, and an unusual reading has a reason (BILL-JUMP-HOLD-2800). None: there is nothing to
+    tell, and the bill is refused when there is."""
+    seen = {} if said is None else {"seen": said["revision"], **({"reason": "checked"} if said["reason_required"] else {})}
+    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, **seen}))
 
 
 def page(snapshot: dict) -> str:

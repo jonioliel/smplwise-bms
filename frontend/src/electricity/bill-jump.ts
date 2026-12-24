@@ -137,6 +137,7 @@ export class JumpWindow implements ReactiveController {
             <div class="fld"><label for="jr">${tr('הסיבה')}</label>
               <textarea id="jr" data-jump-reason rows="2" maxlength=${REASON_MAX} aria-required="true" placeholder=${tr('חובה, נשמר בהיסטוריה של החשבון')} .value=${this.reason} @input=${(e: Event) => { this.reason = (e.target as HTMLTextAreaElement).value; this.host.requestUpdate(); }}></textarea></div>
             <dl class="kv" data-jump-after aria-live="polite"><dt>${tr('צריכה ({unit})', { unit })}</dt><dd>${change(num(now.amount), this.after ? num(this.after.amount) : undefined)}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${change(ilsOr(now.total), this.after ? ilsOr(this.after.total) : undefined)}</dd></dl>
+            ${back ? nothing : html`<div data-jump-real>${tr('צריכה אמיתית לא מורידים, גם אם היא חריגה: חוזרים ומנפיקים עם סיבה.')}</div>`}
             <div class="mut">${this.line?.partly ? tr('חלק מהקפיצה נספר בתקופה הסמוכה, והוא יורד שם. הקריאה עצמה נשארת כפי שנמדדה.') : tr('הקריאה עצמה והגרפים של המונה נשארים כפי שנמדדו.')}</div>
             ${this.error ? alertBox('err', this.error) : nothing}`
         : nothing}

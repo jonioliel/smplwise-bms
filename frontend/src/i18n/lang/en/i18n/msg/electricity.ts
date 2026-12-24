@@ -986,6 +986,7 @@ export const en = {
   'הסיבה': 'Reason',
   'צריכה ({unit})': 'Consumption ({unit})',
   'חלק מהקפיצה נספר בתקופה הסמוכה, והוא יורד שם. הקריאה עצמה נשארת כפי שנמדדה.': 'A part of the jump is counted in the period beside this one, and leaves it there. The reading itself stays as it was measured.',
+  'צריכה אמיתית לא מורידים, גם אם היא חריגה: חוזרים ומנפיקים עם סיבה.': 'Real consumption is not taken off, even when it is unusual: go back and issue the bill with a reason.',
   'הקריאה עצמה והגרפים של המונה נשארים כפי שנמדדו.': 'The reading itself and the charts of the meter stay as they were measured.',
   'הורדו {n} {unit} בגלל קפיצה של המונה {meter} ב־{day}. אחרי ההחזרה החשבון שוב יחכה לאישור.': '{n} {unit} were taken off because of a jump of the meter {meter} on {day}. Once it is put back, the bill waits for approval again.',
   'הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.': '{n} {unit} were taken off: a jump of {jump} of the meter {meter} on {day}.',

@@ -197,9 +197,10 @@ def window_from_daily(rows: dict[dt.date, tuple[int, int, int]], start: dt.date,
 NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
 
 
-def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, scale: Callable[[int, int], int] | None = None) -> list[MeterEvent]:
+def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
     """`steps` of a provider, electricity and water: every step of the store with how much of it is beyond the ordinary pace of the meter
-    (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. The readings are read again only when a jump is among the steps."""
+    (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. `segs`: what the counter stands for, when that is not its own number. The readings are
+    read again only when a jump is among the steps."""
     found = store.odd_steps(meter_id, start, end)
     rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
     out = []
@@ -207,9 +208,10 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
         # a jump is told a second before the reading that waited, and at its own time when none did
         rise = None if kind in NO_PACE else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
         beyond, over, parts = (rise.beyond, rise.over(limit), rise.parts) if rise is not None else (None, None, ())
-        if scale is not None:
-            wh, beyond, over = (None if x is None else scale(ts, x) for x in (wh, beyond, over))
-            parts = tuple((a, b, scale(ts, up)) for a, b, up in parts)
+        if segs is not None:
+            wh, beyond, over = (None if x is None else cal.round_int(cal.segment_at(segs, ts).energy(x)) for x in (wh, beyond, over))
+            parts = tuple(p for part in parts for p in cal.spread(segs, *part))
+            beyond = sum(up for _a, _b, up in parts) if parts else beyond
         out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts)))  # type: ignore[arg-type,misc]
     return out
 
@@ -549,7 +551,11 @@ class EnergyProvider:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
         limit = self.conn.execute("SELECT max_kw FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
         return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
-                          lambda ts, wh: cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh)))
+                          self.segments(meter_id))
+
+    def scale(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> str:
+        """BILL-JUMP-REMOVE-2800: what the counter stands for in [start, end); another calibration or ratio is another text."""
+        return cal.scale(self.segments(meter_id), _ts(start), _ts(end))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
