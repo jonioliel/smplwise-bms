@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import has_table, new_id
 from ..errors import ApiError, conflict
+from . import energy_counter as ec
 from . import energy_store as st
 from . import meter_ratio as mr
 from .timeutil import iso_from_epoch_or_none, parse_utc
@@ -388,18 +389,10 @@ def epoch_of(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sqlite3.
     return None, 0, None
 
 
-def raw_reading_at(store: st.EnergyStore, meter_id: str, ts: int) -> tuple[int | None, bool]:
-    """The system counter (its own scale) at ts, interpolated by time between the accepted readings around it - the provider's
-    reading_at rule - and whether a reading lies within 15 minutes."""
-    before, after = store.reading_around(meter_id, ts)
-    exact = (before is not None and ts - before[0] <= 900) or (after is not None and after[0] - ts <= 900)
-    if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-        return before[1] + round_int(Decimal(after[1] - before[1]) * (ts - before[0]) / (after[0] - before[0])), exact
-    if before is not None and ts - before[0] <= 900:
-        return before[1], exact
-    if after is not None and before is None and after[0] - ts <= 900:
-        return after[1], exact
-    return None, exact
+def raw_reading_at(conn: sqlite3.Connection, store: st.EnergyStore, meter_id: str, ts: int) -> tuple[int | None, bool]:
+    """The system counter (its own scale) at ts and whether a reading lies within 15 minutes, by the rule of every bill (energy_counter.reading_between)."""
+    lives = [int(_ts(e["started_at"]) or 0) for e in conn.execute("SELECT started_at FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()]
+    return ec.reading_between(*store.reading_around(meter_id, ts), ts, lives[1:])[:2]
 
 
 _iso = iso_from_epoch_or_none  # CR-TIMEUTIL-2436 (04:F14): the shared helper under this module's name, same text
@@ -479,7 +472,7 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     segs = segments(conn, meter["id"])
     seg = segment_at(segs, read_at)
     counter_wh = seg.counter(value_wh)
-    sys_raw, exact = raw_reading_at(store, meter["id"], read_at)
+    sys_raw, exact = raw_reading_at(conn, store, meter["id"], read_at)
     billed = billed_until(conn, meter["id"])
     if before_meter:
         # BILL-start-reading: before the meter was added only an opening reading (before the counter's first reading) is accepted
