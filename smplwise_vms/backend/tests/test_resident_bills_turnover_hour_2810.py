@@ -333,6 +333,45 @@ def test_a_bill_of_a_whole_day_that_two_shared_is_nobodys_to_see(w):
         w.get(name, f"/electricity/{bill['id']}/file", 404)
 
 
+@pytest.mark.parametrize("period", [("2026-12-01", "2026-12-05"), ("2026-12-05", "2026-12-05"), ("2026-11-05", "2026-12-08")],
+                         ids=["until the day", "the day alone", "over the day"])
+@pytest.mark.parametrize("kind", ["electricity", "water"])
+def test_a_bill_with_the_whole_day_opens_to_neither(w, monkeypatch, kind, period):
+    """The accounts of the home stayed out of the turnover, so they know no hour, and a bill of them has all of 5 December in it: 14 hours of דנה
+    and 10 of נועם. It is not listed, and neither its lines, nor its file, nor the "I paid" of it answer."""
+    residents(w, NOAM)
+    uses(w, (local(12, 5, 14), 10_000))
+    w.turn_water_on(monkeypatch)
+    turn(w, DANA, NOAM, when("2026-12-05", "14:00", accounts=[]))
+    before = ("2026-11-01", "2026-11-04")
+    make = w.water_bill if kind == "water" else w.bill
+    hers, bill = make(DANA, before)["id"], make(DANA, period)["id"]
+    sign_in(w, DANA, NOAM)
+    assert (w.ids(DANA), w.ids(NOAM)) == ([hers], [])
+    for name in (DANA, NOAM):
+        w.get(name, f"/{kind}/{bill}", 404)
+        w.get(name, f"/{kind}/{bill}/file", 404)
+        assert w.report(name, bill, kind).status_code == 404
+    w.get(DANA, f"/{kind}/{hers}")
+
+
+def test_an_account_opened_by_hand_from_the_day_shows_only_whole_days_of_its_own(w):
+    """The other side: the office opened an account for נועם from 5 December by itself. The bill that begins with that day has 14 hours of דנה in
+    it and opens to neither; the next one, from 6 December, is his."""
+    residents(w, NOAM)
+    uses(w, (local(12, 5, 14), 10_000))
+    turn(w, DANA, NOAM, when("2026-12-05", "14:00", accounts=[]))
+    card = w.api("GET", f"/customers/{w.customers[NOAM]['id']}")
+    billing = card["billing"] or w.api("POST", f"/customers/{card['id']}/billing", {"revision": card["revision"]})["billing"]
+    w.account(NOAM, "מונה 5", "2026-12-05", billing["id"])
+    shared, his = w.bill(NOAM, ("2026-12-05", "2026-12-06"))["id"], w.bill(NOAM, ("2026-12-07", "2026-12-08"))["id"]
+    sign_in(w, DANA, NOAM)
+    assert (w.ids(DANA), w.ids(NOAM)) == ([], [his])
+    for name in (DANA, NOAM):
+        w.get(name, f"/electricity/{shared}", 404)
+        w.get(name, f"/electricity/{shared}/file", 404)
+
+
 # ================================================================ two homes, and the days around it
 
 def test_a_move_inside_a_day_keeps_the_last_bill(w):
