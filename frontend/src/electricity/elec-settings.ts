@@ -500,7 +500,7 @@ export class ElecSettingsBusiness extends ElecBase {
     const name = payNames();
     return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:thin solid var(--sw-border);padding-block-start:var(--sw-s-4);margin-block-start:var(--sw-s-1)">
       <b class="h3" id="hp">${tr('איך משלמים')}</b>
-      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.') : tr('הפרטים לחשבונות החשמל והמים המודפסים. שדה ריק לא מוצג.')}</div>
+      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה באפליקציה, בחשבון שעוד לא שולם, את הפרטים שהודפסו בו. אם לא הודפסו, הוא רואה את אלה. שדה ריק לא מוצג.') : tr('הפרטים לחשבונות החשמל והמים המודפסים. שדה ריק לא מוצג.')}</div>
       <div class="form">${this.howFld('payee', name.payee)}${this.howFld('bank', name.bank)}${this.howFld('branch', name.branch, { ltr: true })}${this.howFld('account', name.account, { ltr: true })}
         ${this.howFld('phone', name.phone, { ltr: true })}${this.howFld('link', name.link, { ltr: true })}${this.howFld('text', name.text, { wide: true })}
         ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>

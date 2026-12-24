@@ -393,6 +393,37 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   });
 }
 
+// RESIDENT-BANK-AS-PRINTED-2810: the water bill went out before the management moved to another bank account, and the electricity bill after it; the server
+// sends each its own details
+for (const lang of ['he', 'en'] as const) {
+  test(`${lang}: how to pay, two bills around a change of the bank account`, async ({ page }, info) => {
+    const [fresh, older] = STORY.items.filter((b) => b.state === 'to_pay');
+    const moved = { ...HOW, bank: 'בנק אחר לדוגמה', branch: '111', account: '34-1111111' };
+    await open(page, newGate({ lang, lines: { [fresh.id]: billOf(fresh, { how_to_pay: moved }), [older.id]: billOf(older, { how_to_pay: HOW }) } }));
+    const how = page.locator('[data-card="how"]');
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${older.id}"]`);
+    await expect(how).toContainText('12-0000000');
+    await expect(how).not.toContainText('34-1111111');
+    await shot(page, info, `${lang}-bank-older-bill`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, `[data-bill="${fresh.id}"]`);
+    await expect(how).toContainText('34-1111111');
+    await expect(how).not.toContainText('12-0000000');
+    await shot(page, info, `${lang}-bank-newer-bill`);
+  });
+
+  test(`${lang}: today: the older of the two bills as the server answered it before, with the details of now`, async ({ page }, info) => {
+    test.skip(!process.env.SW_BANK_TODAY, 'a picture for comparison only: SW_BANK_TODAY=1');
+    const older = STORY.items.filter((b) => b.state === 'to_pay')[1];
+    await open(page, newGate({ lang, lines: { [older.id]: billOf(older, { how_to_pay: { ...HOW, bank: 'בנק אחר לדוגמה', branch: '111', account: '34-1111111' } }) } }));
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${older.id}"]`);
+    await expect(page.locator('[data-card="how"]')).toContainText('34-1111111');
+    await shot(page, info, `${lang}-bank-older-bill-today`);
+  });
+}
+
 for (const lang of ['ar', 'ru'] as const) {
   test(`${lang}: the bill and the consumption in the resident's language`, async ({ page }, info) => {
     await open(page, newGate({ lang }));

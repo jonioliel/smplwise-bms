@@ -508,7 +508,7 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
 /** A name and its value; a number (`num`) stays whole on one line, and the name gives way. Without a value there is no row. */
 const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
 
-/** How to pay, as the management wrote it: the details that were filled, then its own words. The page itself collects nothing. */
+/** How to pay, as it was printed on this bill (the server chooses): the details that were filled, then its own words. The page itself collects nothing. */
 function howOf(ctx: SectionCtx, one: Bill | null): HTMLElement | null {
   const how = one?.how_to_pay;
   const words = how?.text.trim();
