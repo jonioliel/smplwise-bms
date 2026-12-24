@@ -22647,5 +22647,21 @@
     "test_ids": [
       "AT-FLAKY-WAITS-2800-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-PHONE-SCOPE-2800-1",
+    "title": "Customers: the phone of a resident card goes only to who may see phones in its building",
+    "statement": "Separating two customers, the first matching and the card in a turnover ask `sees_phones` for the building of the card; Whoever may see phones gets the answers of before; The answer of a separation says that a phone stays on the card, also when the card has none",
+    "task_ids": [
+      "CUSTOMER-PHONE-SCOPE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ]
   }
 ]

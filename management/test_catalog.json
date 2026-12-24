@@ -35362,5 +35362,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-PHONE-SCOPE-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-PHONE-SCOPE-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-PHONE-SCOPE-2800"
+    ],
+    "title": "The phone of a resident card on the customers' side, for callers with and without phones in its building",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_phone_scope_2800.py",
+      "npx playwright test tests/customer-fixups-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
