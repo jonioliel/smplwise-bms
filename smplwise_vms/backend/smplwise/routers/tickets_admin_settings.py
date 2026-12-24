@@ -240,6 +240,8 @@ class IntakePatch(BaseModel):
     draft_ttl_days: StrictInt | None = None
     rejected_keep_days: StrictInt | None = None
     block_days: StrictInt | None = None
+    stickers: StrictBool | None = None  # REPORT-STICKER-2820 (default OFF)
+    sticker_emergency_phone: str | None = Field(default=None, max_length=24)
 
 
 class NotifyPatch(BaseModel):

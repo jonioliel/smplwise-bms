@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Path, Query, Request, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
@@ -21,6 +21,7 @@ from ..errors import ApiError, field_error
 from ..rbac import Principal
 from ..services.maintenance import access, files as mfiles, model, service
 from ..services.maintenance.access import Viewer
+from ..services.tickets import report_stickers
 from ._common import rid as _rid
 
 ID = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
@@ -333,6 +334,52 @@ def revoke_tag(request: Request, tag_id: str = Path(..., pattern=ID), principal:
                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Revoke a tag: a scan of it then finds nothing."""
     return service.revoke_tag(Viewer(conn, principal), tag_id, _rid(request))
+
+
+# ---------------------------------------------------------------- REPORT-STICKER-2820: stickers anybody may scan to report a fault
+
+class StickerBody(_Body):
+    name: str = Field(min_length=1, max_length=200)
+    place: str = Field(default="", max_length=200)
+    kind: str = Field(max_length=16)
+    department_id: str = Field(min_length=1, max_length=64)
+    category_id: str | None = Field(default=None, max_length=64)
+    entity_id: str | None = Field(default=None, max_length=255)
+    location_id: str | None = Field(default=None, max_length=64)
+
+
+class StickerState(_Body):
+    on: StrictBool
+
+
+@router.get("/maintenance/stickers")
+def list_stickers(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The public stickers with what is missing for them to work (services/tickets/report_stickers.py)."""
+    return report_stickers.overview(Viewer(conn, principal))
+
+
+@router.post("/maintenance/stickers", status_code=201)
+def create_sticker(body: StickerBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    return report_stickers.make(Viewer(conn, principal), body.model_dump(), _rid(request))
+
+
+@router.post("/maintenance/stickers/{sticker_id}/replace")
+def replace_sticker(request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """A new code; the printed sticker stops working at once."""
+    return report_stickers.replace(Viewer(conn, principal), sticker_id, _rid(request))
+
+
+@router.post("/maintenance/stickers/{sticker_id}/state")
+def switch_sticker(body: StickerState, request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    return report_stickers.switch(Viewer(conn, principal), sticker_id, body.on, _rid(request))
+
+
+@router.delete("/maintenance/stickers/{sticker_id}")
+def remove_sticker(request: Request, sticker_id: str = Path(..., pattern=ID), principal: Principal = Depends(current_principal),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    return report_stickers.remove(Viewer(conn, principal), sticker_id, _rid(request))
 
 
 @router.get("/maintenance/scan/{token}")

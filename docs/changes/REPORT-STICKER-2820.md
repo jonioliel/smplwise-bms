@@ -1,6 +1,6 @@
 # REPORT-STICKER-2820 - a fault-report sticker anybody may scan: contract and threat model
 
-**Status:** stage 1 (contract). Branch `pilot/REPORT-STICKER-2820`, base `origin/release/2800-all` (2.80.0).
+**Status:** stage 2 (server half; the screens are on `pilot/STICKER-SCREENS-2820`). Branch `pilot/REPORT-STICKER-2820`, base `origin/release/2800-all` (2.80.0).
 **Approval:** the owner approved the mockup on 2026-12-23, with the recommendation: the sticker is open to everyone, and every report
 waits for a person. This supersedes, for stickers only, two earlier answers of CR-INTAKE99 (requests only from numbers on the managed
 list; no public form). WhatsApp intake keeps both rules unchanged.
@@ -31,8 +31,8 @@ change kind: the printed address differs, so a new sticker is made.
 ## 2. The code
 
 - 24 random bytes (`secrets.token_urlsafe(24)`, 192 bits, 32 characters). Not derived from the equipment, a number or a key.
-- It sits in the URL **fragment**, so no server, proxy or access log receives it with the page. The page removes it from the address bar
-  and sends it only in the `X-Ticket-Token` header, as the other links do. It is kept in memory only.
+- It sits in the URL **fragment**, so no server, proxy or access log receives it with the page. The page
+  sends it only in the `X-Ticket-Token` header, as the other links do. It is kept in memory only.
 - The lookup is by SHA-256 (`code_hash`, unique index). The code itself is stored too, because a sticker must be printable again. This is
   acceptable: the code is printed on a wall, and it grants nothing but "suggest a draft". It is never written to an audit row or a log.
 - **Replace:** a new code in the same row, at once. The old code is dead from that moment, and no old codes are kept.
@@ -58,7 +58,7 @@ All under the public prefix; `POST` bodies are strict (an unknown field is 422, 
 `lang` (`he`, `en`, `ar`, `ru`), `client_request_id` (UUID, required), `website` (a trap no person sees), `file` (one photo, optional).
 
 **Returned by the card, and nothing else:** the organisation's public name, logo and look (as on the existing public pages); the name and
-place **as the manager typed them for the sticker**; the equipment type; the list of problem keys; for an elevator, the emergency number
+place **as the manager typed them for the sticker**; the equipment type; the list of problem keys; the installation's emergency number
 if one is set. The words are in the page, in Hebrew, English, Arabic and Russian.
 
 **Never returned, by any route:** a person's name or number; a request or its number, status, text or handler; how many reports exist;
@@ -84,7 +84,7 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 
 | By | Limit |
 |---|---|
-| Phone (network + browser family, keyed hash), per sticker | 3 reports an hour |
+| Phone (network + browser string, keyed hash, in memory only), per sticker | 3 reports an hour |
 | Client network (/24 or /64), all stickers | 10 in 10 minutes, 30 an hour |
 | Sticker | 30 attempts an hour; 20 new drafts a day; 5 open drafts; 100 joined reports a day |
 | Installation, stickers only | 60 new drafts an hour, 200 a day, 200 open |
@@ -95,8 +95,12 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
   browser share it, which is why it counts per sticker. The network, sticker and installation limits do not depend on it.
+- The windows of a sticker, its phones and its network are judged **after** the code proved live. Otherwise a code that ran out and was then
+  replaced would answer 429 where a guess answers 404. For the same reason a dead code is never treated as "known good" by the edge.
 - The typed number never refuses a report. Otherwise anyone could lock out another person's number, or learn that it had reported.
-- A number a handler blocked, and a filled trap field, get the ordinary "received" answer and nothing is stored.
+- A filled trap field gets the ordinary "received" answer and nothing is stored.
+- A handler cannot block a number from a sticker's report. The number was typed at a wall and proves nothing; blocking it would let anyone
+  shut another person out of WhatsApp intake. Against abuse: turn the sticker off or replace it.
 
 ## 6. Joining duplicates
 
@@ -110,7 +114,9 @@ The key is sticker + problem. `other` never matches by itself.
    reports join that draft. Nothing a person wrote is lost, and the request is not changed until the handler merges it.
 4. `separate` makes a new draft, within the sticker's limits.
 
-A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move.
+A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move. A join never changes the
+draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
+draft's urgency. After an approval the further reports' words become one internal note of the request.
 
 ## 7. Photos
 
@@ -119,7 +125,7 @@ limits, one decode at a time, and a **fresh** JPEG. The original is never stored
 are gone, and so is anything appended to the file. Stored under a random name in the tickets folder, inside the existing storage cap.
 
 The public listener has **no** route that serves a sticker photo. A handler sees it through the signed-in API, under the draft's own
-scope check, as an image that cannot be sniffed as anything else. On approval the photos move to the request. On rejection or expiry they
+scope check, as an image that cannot be sniffed as anything else. On approval the photos are copied to the request, as internal photos. On rejection or expiry they
 are deleted with the text.
 
 ## 8. Text
@@ -140,9 +146,9 @@ Optional. The page says what it is for: one message.
 | Data | Kept |
 |---|---|
 | Full phone number | until the decision, at most `draft_ttl_days` (14) |
-| Text, photo, last digits, keyed hashes | rejected or expired: `rejected_keep_days` (7); approved or merged: 30 days |
+| Text, photo, last digits | rejected or expired: `rejected_keep_days` (7); approved or merged: 30 days |
 | The row (times and counts) | 90 days |
-| Network address | never stored; only a keyed hash with the browser family |
+| Network address, browser | never stored; only a keyed hash in memory, for the limits |
 
 Reports are outside the project backup, like all drafts. The stickers are inside it, like the team tags, because they are on the walls.
 
@@ -178,7 +184,7 @@ Reports are outside the project backup, like all drafts. The stickers are inside
   / disabled / removed stamps, last_scan_at, refused counter by day.
 - **0279** `ticket_intake_drafts` rebuilt with the same columns and indexes plus channel `sticker`, `sticker_id`, `problem_key`,
   `report_count` and `related_ticket_id`.
-- **0280** `report_sticker_reports` (one row a report) and `report_sticker_photos`.
+- **0280** `report_sticker_reports` (one row a report, with its one photo).
 
 ## 13. Tests that must exist
 

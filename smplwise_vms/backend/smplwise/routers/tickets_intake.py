@@ -8,9 +8,11 @@ import sqlite3
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
+from ..errors import ApiError
 from ..rbac import Principal
 from ..services.tickets import intake
 from ..services.tickets.access import Viewer
@@ -76,6 +78,20 @@ def read_draft(draft_id: DraftId, request: Request, principal: Principal = Depen
     return intake.get_draft(conn, Viewer(conn, principal), draft_id, _rid(request))
 
 
+@router.get("/tickets/intake/drafts/{draft_id}/photos/{report_id}")
+def read_photo(draft_id: DraftId, report_id: DraftId, request: Request, principal: Principal = Depends(current_principal_ro),
+               conn: sqlite3.Connection = Depends(get_read_conn)) -> FileResponse:
+    """REPORT-STICKER-2820: the re-encoded photo of one report, under the draft's own scope check (a foreign draft is the draft's 404)."""
+    from ..services.tickets import report_stickers
+
+    intake.get_draft(conn, Viewer(conn, principal), draft_id, _rid(request))
+    path = report_stickers.photo(conn, draft_id, report_id, settings_of(request).data_dir)
+    if path is None:
+        raise ApiError(404, "photo_not_found", "התמונה לא נמצאה.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                                                                "Content-Disposition": 'inline; filename="report.jpg"'})
+
+
 @router.put("/tickets/intake/drafts/{draft_id}")
 def edit_draft(draft_id: DraftId, body: EditBody, request: Request, principal: Principal = Depends(current_principal),
                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
@@ -87,13 +103,13 @@ def approve_draft(draft_id: DraftId, body: RevisionBody, request: Request, princ
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     from ..services.tickets import messaging
 
-    return intake.approve(conn, Viewer(conn, principal), draft_id, body.revision, _rid(request), rt=messaging.RUNTIME)
+    return intake.approve(conn, Viewer(conn, principal), draft_id, body.revision, _rid(request), rt=messaging.RUNTIME, data_dir=settings_of(request).data_dir)
 
 
 @router.post("/tickets/intake/drafts/{draft_id}/merge")
 def merge_draft(draft_id: DraftId, body: MergeBody, request: Request, principal: Principal = Depends(current_principal),
                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    return intake.merge(conn, Viewer(conn, principal), draft_id, body.revision, body.ticket_id, _rid(request), number=body.number)
+    return intake.merge(conn, Viewer(conn, principal), draft_id, body.revision, body.ticket_id, _rid(request), number=body.number, data_dir=settings_of(request).data_dir)
 
 
 @router.post("/tickets/intake/drafts/{draft_id}/reject")

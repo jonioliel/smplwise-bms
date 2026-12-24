@@ -856,6 +856,9 @@ class MessagingRuntime:
             from . import intake  # CR-INTAKE99: expire / purge drafts, the daily summary of unlisted attempts
 
             n += intake.janitor(conn, now)
+            from . import report_stickers  # REPORT-STICKER-2820: the numbers, words and photos of decided and expired reports
+
+            n += report_stickers.janitor(conn, now, self.data_dir)
             n += wa_pacing.SqlitePacerStore(lambda: contextlib.nullcontext(conn), lambda: conn).prune(now - wa_pacing.COUNTER_KEEP)  # CR-WA-PACING-295
         if n:
             log.info("tickets messaging retention rows=%d", n)

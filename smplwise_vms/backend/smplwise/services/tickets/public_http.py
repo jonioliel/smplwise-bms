@@ -232,6 +232,12 @@ ROUTES: tuple[RouteRule, ...] = (
     _json("/t/api/evidence/part", "evidence_part", 256),
     _json("/t/api/evidence/receipt", "token_read", 256),
     _json("/t/api/evidence/leave", "token_read", 64),
+    # REPORT-STICKER-2820 (services/tickets/report_stickers.py, public_sticker.py): a fault-report sticker anybody may scan (`#s.<code>`). The
+    # report is one upload (a photo is optional) and only ever a DRAFT for a person. The uniform 404 for every code that is not live, and for
+    # all of them while `intake.stickers` is off (the default)
+    RouteRule("GET", r"/t/api/sticker", "/t/api/sticker", "sticker_read"),
+    _json("/t/api/sticker/check", "sticker_read", 256),
+    RouteRule("POST", r"/t/api/sticker/report", "/t/api/sticker/report", "sticker_report", "multipart", PHOTO_MAX, UPLOAD_DEADLINE_S),
 )
 # VPORTAL: the portal session cookie. COOKIE-HOST-PREFIX-PUBLIC-2740: `__Host-` - Secure (the browser keeps it only from an HTTPS
 # answer and sends it only over HTTPS), Path=/ and no Domain (a sibling hostname of the same site can neither plant nor shadow it) -,

@@ -68,7 +68,8 @@ PROJECT_TABLES = PROJECT_TABLES + ["door_automations"]
 # CR-MAINT215 slice 2 (owner answer 24.10 q18): the maintenance ledger travels with the project - the tasks (certificates, plans, rounds,
 # supplier documents), their history (completions and round runs) and the QR / NFC tags (an opaque token; a scan still needs a signed-in
 # person who may see the target). Parents first (records and tags name a task). An archive written before the module KEEPS the current rows.
-MAINTENANCE_TABLES = ["maint_tasks", "maint_records", "maint_tags"]
+# REPORT-STICKER-2820: the public fault-report stickers travel like the tags (they are on the walls); the reports made from them never do.
+MAINTENANCE_TABLES = ["maint_tasks", "maint_records", "maint_tags", "report_stickers"]
 PROJECT_TABLES = PROJECT_TABLES + MAINTENANCE_TABLES
 # LOGOS-295 (migration 0166): the company logo, base64 text so it travels as JSON with its stamps (the `brand.*` settings). An archive
 # written before the table restores no logo and no error; a replace restore of an archive that has the table brings both back with the same stamps.
