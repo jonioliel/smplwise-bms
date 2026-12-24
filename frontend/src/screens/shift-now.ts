@@ -250,7 +250,7 @@ export class ShiftNowScreen extends ControlScreen {
     const team = d.teams.find((t) => t.team.id === m?.team_id)?.team.name ?? '';
     const box = this.alertBox(d);
     const today = todayIn(d.zone, Date.parse(d.at));
-    const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && (t.can_do || (!t.link && (m?.role === 'shift' || t.unassigned)))).map((t) => () => plannedRow(t, d.zone, today, this.showSteps)),
+    const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && (t.can_do || (!t.link && t.unassigned))).map((t) => () => plannedRow(t, d.zone, today, this.showSteps)),
       ...d.events.items.filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me)).map((e) => () => this.eventRow(d, e, true))];
     return html`<div class="col">${box}
       <section class="card mine" data-mine><span class="tx"><strong class="cut">${!m ? tr('אין לך משמרת עכשיו') : m.role === 'backup' ? tr('גיבוי של {t}', { t: team }) : `${m.part_name}, ${m.start}–${m.end}`}</strong><small class="cut">${m ? [this.left(m.remaining_min), m.next_people.length ? tr('הבאים: {n}', { n: m.next_people.join(', ') }) : ''].filter(Boolean).join('. ') : tr('המשמרות הבאות נמצאות בלוח')}</small></span></section>
@@ -280,7 +280,7 @@ export class ShiftNowScreen extends ControlScreen {
       ${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
       <div class="body" ?data-planned=${!!this.planned(d)}>${parts}</div></sw-page>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>
-      ${this.steps ? html`<shift-task-steps .task=${this.steps} @close=${() => { this.steps = null; }}></shift-task-steps>` : nothing}
+      ${this.steps ? html`<shift-task-steps .task=${this.steps} @close=${() => { this.steps = null; void this.load(false); }} @say=${(e: CustomEvent<string>) => this.toaster.show(e.detail)}></shift-task-steps>` : nothing}
       ${site ? html`<shift-end-sheet .open=${!!this.end} .current=${this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => t.title)} @close=${() => { this.end = null; }} @moved=${() => void this.endShift()} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>
         <shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
   }

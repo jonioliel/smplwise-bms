@@ -237,7 +237,7 @@ export class MaintTaskSheet extends LitElement {
     const when = r.performed_on ? fmtDate(r.performed_on) : fmtInstant(r.started_at);
     const note = r.ticket_ids?.length && r.kind === 'completion' ? mt('histViaTicket') : r.note;
     return html`<li data-look=${look} data-maint-hist=${r.id}><span class="dot" aria-hidden="true"></span><span class="t">${text}${note ? html`<span class="mut"> · ${note}</span>` : nothing}</span>
-      <span class="w">${[when, r.started_by_name].filter(Boolean).join(' · ')}</span></li>`;
+      <span class="w">${[when, r.finished_by_name || r.started_by_name].filter(Boolean).join(' · ')}</span></li>`;
   }
 
   private completePanel(t: TaskDetail): TemplateResult | typeof nothing {

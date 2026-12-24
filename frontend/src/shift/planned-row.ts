@@ -1,7 +1,7 @@
 /**
  * SHIFT-SCREENS-2820, SHIFT-MAINTENANCE-2820: one line of "מתוכנן למשמרת" - a round or a preventive task of the maintenance (`planned` of GET
  * /shift/now): its hour, what is late, and a team's task that nobody is on shift for. With a right to the maintenance the row leads to the
- * maintenance's own page; a person who sees it only as one of the shift (`link` null) opens its checklist here.
+ * maintenance's own page; a person of the shift does the task here (`by_shift`), and whoever only sees it (`link` null) opens its checklist.
  */
 import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
@@ -34,8 +34,8 @@ export function plannedRow(t: PlannedTask, zone: string, today: string, open?: (
     ? html`<span class="nobody" data-nobody>${tr('אין אף אחד במשמרת')}</span>${text ? ' · ' : ''}` : nothing}${text}</small>`;
   const name = html`<span class="tx"><strong class="cut" dir="auto">${t.title}</strong>${small}</span>`;
   return html`<div class="item" role="listitem" data-task=${t.id} data-state=${t.state}><time>${lead}</time>
-    ${!link && t.steps.length && open ? html`<button type="button" class="open" data-steps @click=${() => open(t)}>${name}</button>` : name}
-    <span class="marks">${t.state === 'done' ? html`<span class="tag" data-tone="ok">${tr('בוצע')}</span>` : t.can_do && link
-      ? html`<sw-button size="sm" variant="primary" data-start @click=${() => { window.location.hash = link; }}>${t.state === 'started' ? tr('המשך') : tr('התחלה')}</sw-button>`
+    ${!link && !t.by_shift && t.steps.length && open ? html`<button type="button" class="open" data-steps @click=${() => open(t)}>${name}</button>` : name}
+    <span class="marks">${t.state === 'done' ? html`<span class="tag" data-tone="ok">${tr('בוצע')}</span>` : t.can_do && (link || t.by_shift)
+      ? html`<sw-button size="sm" variant="primary" data-start @click=${() => { if (t.by_shift) open?.(t); else if (link) window.location.hash = link; }}>${t.state === 'started' ? tr('המשך') : t.kind === 'preventive' && t.by_shift ? tr('לביצוע') : tr('התחלה')}</sw-button>`
       : t.state === 'started' ? html`<span class="tag" data-tone="warn">${tr('בביצוע')}</span>` : nothing}</span></div>`;
 }

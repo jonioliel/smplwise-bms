@@ -98,6 +98,8 @@ export interface MaintRecord {
   kind: 'completion' | 'run';
   status: 'open' | 'done' | 'cancelled';
   started_by_name: string;
+  /** who finished a round that another person started; empty on older records */
+  finished_by_name?: string | null;
   started_at: string;
   finished_at: string | null;
   performed_on: string | null;
@@ -112,6 +114,12 @@ export interface MaintRecord {
   revision: number;
 }
 
+/** Where a round is read and saved: the maintenance itself, or the page of a shift (SHIFT-MAINTENANCE-2820), which cannot cancel or open requests. */
+export interface RunSource {
+  run: (runId: string) => Promise<Run>;
+  answers: (runId: string, answers: Record<string, Answer>, revision?: number) => Promise<Run>;
+  finish: (runId: string, note?: string) => Promise<Run>;
+}
 export interface Run extends MaintRecord {
   task: { id: string; title: string; entity_id: string | null; department_id?: string | null };
   can: { write: boolean; open_request: boolean };

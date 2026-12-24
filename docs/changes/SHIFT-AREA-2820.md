@@ -532,5 +532,5 @@ Corrections since the first commit:
   the maintenance page (`link`), which has its own rights. A task that is overdue from before the shift is not listed.
   Two things of the mockup have no source today and are not sent: the hour a task is planned for (the module keeps a date only), and "whoever is on shift" as the person responsible.
 - 2026-12-24, SHIFT-MAINTENANCE-2820: the maintenance now keeps an optional hour and an optional team for a round and a preventive task, so `planned` sends them. New fields of an item: `time`, `overdue`,
-  `team`, `unassigned`, `steps`; `link` may be null. A person on the running shift of a team, and the team's manager, also see the tasks of that team without `maintenance.view`, for reading only, and
-  `available` is then true while there are such tasks. A task of a team that is overdue from before the shift is listed. See `SHIFT-MAINTENANCE-2820.md`.
+  `team`, `unassigned`, `steps`; `link` may be null. A person on the running shift of a team, and the team's manager, also see the tasks of that team without `maintenance.view`, and
+  `available` is then true while there are such tasks. By the owner's decision of the same day the person on the shift also does them (`by_shift`), through four new routes under `/shift/tasks` and `/shift/runs`. A task of a team that is overdue from before the shift is listed. See `SHIFT-MAINTENANCE-2820.md`.

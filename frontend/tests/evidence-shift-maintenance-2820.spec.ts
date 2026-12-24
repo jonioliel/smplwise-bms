@@ -24,10 +24,11 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `maint-${name}-${size()}.png`) });
 }
 async function openShift(page: Page, o: AreaOpts) {
-  await installShiftArea(page, o);
+  const st = await installShiftArea(page, o);
   await page.goto(url('/shift/now', 'classic', o.dark ? 'dark' : 'light'));
   await expect(now(page).locator('.body')).toBeVisible({ timeout: 30_000 });
   await settle(page);
+  return st;
 }
 async function openMaint(page: Page, hash: string, o: MaintMockOptions = {}, dark = false) {
   const st = await installMaintenanceMock(page, o);
@@ -67,9 +68,9 @@ const MANAGER: PlannedTask[] = [
   row('day', 'החלפת מסנן', { points: 1, kind: 'preventive' }),
 ];
 const STEPS = ['שער החניון סגור', 'תאורה', 'מצלמות', 'דלת חדר מדרגות', 'עמדת כיבוי', 'חיישן גז', 'משאבת ניקוז', 'שלטי יציאה'];
-const WORKER: PlannedTask[] = [
-  row('late', 'בדיקת דלתות אש', { time: null, overdue: true, due_day: '2026-12-28', team: TEAM, points: 0, can_do: false, link: null }),
-  row('garage', 'סיור חניון', { time: '14:30', team: TEAM, place_name: 'חניון', points: STEPS.length, steps: STEPS, can_do: false, link: null }),
+const worker = (over: Partial<PlannedTask> = {}): PlannedTask[] => [
+  row('late', 'בדיקת דלתות אש', { overdue: true, due_day: '2026-12-28', team: TEAM, points: 0, kind: 'preventive', by_shift: true, link: null }),
+  row('garage', 'סיור חניון', { time: '14:30', team: TEAM, place_name: 'חניון', points: 3, steps: STEPS.slice(0, 3), by_shift: true, link: null, ...over }),
 ];
 
 test.describe('planned for the shift', () => {
@@ -104,29 +105,89 @@ test.describe('planned for the shift', () => {
   });
 
   for (const v of LOOKS) {
-    test(`a person of the shift without the maintenance sees the task and its checklist, and starts nothing: ${v.name}`, async ({ page }) => {
-      await openShift(page, { ...v, as: 'worker', planned: WORKER });
+    test(`a person of the shift without the maintenance walks the round here, one point at a time: ${v.name}`, async ({ page }) => {
+      const st = await openShift(page, { ...v, as: 'worker', planned: worker() });
       const task = now(page).locator('[data-task="garage"]');
       await expect(task.locator('time')).toHaveText('14:30');
-      await expect(now(page).locator('[data-task] [data-start]')).toHaveCount(0);
       await expect(now(page).locator('[data-task="late"] time')).toHaveText('28.12');
-      await expect(now(page).locator('[data-task="late"] [data-steps]')).toHaveCount(0);
       await noScroll(page);
       await shot(page, `worker-${v.name}`);
-      await task.locator('[data-steps]').focus();
-      await page.keyboard.press('Enter');
-      const steps = now(page).locator('shift-task-steps');
-      await expect(steps.locator('li')).toHaveCount(6);
+      await task.locator('[data-start]').click();
+      const run = now(page).locator('maint-round-run');
+      await expect(run.locator('[data-maint-yes]')).toBeVisible();
+      await expect(run.locator('[data-maint-cancel-run], [data-maint-view-switch]')).toHaveCount(0);
+      await run.locator('[data-maint-yes]').click();
       await noScroll(page);
-      await shot(page, `steps-${v.name}`);
-      await steps.locator('[data-pager-next]').click();
-      await expect(steps.locator('li')).toHaveCount(2);
-      await expect(steps.locator('li').first()).toContainText('7');
-      await page.keyboard.press('Escape');
-      await expect(steps).toHaveCount(0);
+      await shot(page, `walk-${v.name}`);
+      await run.locator('[data-maint-next]').click();
+      await run.locator('[data-maint-number]').fill('9');
+      await expect(run.locator('[data-maint-out]')).toBeVisible();
+      await noScroll(page);
+      await shot(page, `walk-number-${v.name}`);
+      await run.locator('[data-maint-next]').click();
+      await run.locator('[data-maint-no]').click();
+      await run.locator('[data-maint-next]').click();
+      await expect(run.locator('[data-maint-finish]')).toBeVisible();
+      await noScroll(page);
+      await shot(page, `walk-end-${v.name}`);
+      await run.locator('[data-maint-finish]').click();
+      await expect(now(page).locator('shift-task-steps')).toHaveCount(0);
+      expect(st.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST tasks/garage/run', 'PUT runs/run-garage/answers', 'PUT runs/run-garage/answers', 'PUT runs/run-garage/answers', 'POST runs/run-garage/finish']);
+      expect(st.calls[1]?.body).toMatchObject({ revision: 0, answers: { k0: { ok: true } } });
+      await expect(now(page).locator('[data-task="garage"] [data-start]')).toHaveCount(0);
       await expect(page).toHaveURL(/shift\/now/);
     });
   }
+
+  test('a preventive task is marked as done, with its checklist beside', async ({ page }) => {
+    const st = await openShift(page, { as: 'worker', planned: worker({ kind: 'preventive', steps: STEPS }) });
+    await now(page).locator('[data-task="garage"] [data-start]').click();
+    const box = now(page).locator('shift-task-steps');
+    await expect(box.locator('li')).toHaveCount(6);
+    await noScroll(page);
+    await shot(page, 'preventive');
+    await box.locator('[data-pager-next]').click();
+    await expect(box.locator('li')).toHaveCount(2);
+    await box.locator('[data-done]').click();
+    await expect(box).toHaveCount(0);
+    expect(st.calls.map((c) => c.path)).toEqual(['tasks/garage/done']);
+  });
+
+  test('the shift ends in the middle of the round: it says so and nothing more can be marked', async ({ page }) => {
+    await openShift(page, { as: 'worker', planned: worker(), endsAfter: 1 });
+    await now(page).locator('[data-task="garage"] [data-start]').click();
+    const box = now(page).locator('shift-task-steps');
+    await box.locator('[data-maint-yes]').click();
+    await box.locator('[data-maint-next]').click();
+    await box.locator('[data-maint-number]').fill('4');
+    await box.locator('[data-maint-next]').click();
+    await expect(box.locator('[data-gone]')).toBeVisible();
+    await expect(box.locator('maint-round-run')).toHaveCount(0);
+    await shot(page, 'gone');
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+  });
+
+  test('closing in the middle keeps the point that was just marked', async ({ page }) => {
+    const st = await openShift(page, { as: 'worker', planned: worker() });
+    await now(page).locator('[data-task="garage"] [data-start]').click();
+    await now(page).locator('[data-maint-yes]').click();
+    await page.keyboard.press('Escape');
+    await expect(now(page).locator('shift-task-steps')).toHaveCount(0);
+    expect(st.calls.at(-1)?.body).toMatchObject({ answers: { k0: { ok: true } } });
+  });
+
+  test('the manager of the team without the maintenance reads the checklist and starts nothing', async ({ page }) => {
+    await openShift(page, { as: 'manager', planned: [row('roof', 'בדיקת גג', { time: '14:45', team: TEAM, unassigned: true, can_do: false, link: null, points: 3, steps: STEPS.slice(0, 3) })] });
+    await expect(now(page).locator('[data-task="roof"] [data-start]')).toHaveCount(0);
+    await now(page).locator('[data-task="roof"] [data-steps]').focus();
+    await page.keyboard.press('Enter');
+    const box = now(page).locator('shift-task-steps');
+    await expect(box.locator('li')).toHaveCount(3);
+    await expect(box.locator('[data-done], maint-round-run')).toHaveCount(0);
+    await noScroll(page);
+    await shot(page, 'read');
+  });
 });
 
 const TEAMS = [{ ...TEAM, building_id: null }, { id: 't-b2', name: 'שמירה בניין ב', building_id: 'b2' }];
