@@ -22,7 +22,8 @@ export const residentsCss = css`
   .sp { flex: 1; }
   .bar { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; flex: none; min-inline-size: 0; }
   .bar sw-field[type='search'] { flex: 1 1 calc(var(--sw-tree-w) * 0.8); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.4); }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 3.5), 1fr)); gap: var(--sw-s-3); flex: none; }
+  /* the figures stand in one row, whatever their number (LOW-SCREEN-CUTS-2810: the sixth used to fall to a row of its own, which took the height of the columns) */
+  .kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--sw-s-3); flex: none; }
   .kpi {
     display: flex; align-items: center; gap: var(--sw-s-3h); padding: var(--sw-s-2) var(--sw-s-4); border-radius: var(--sw-r-lg); border: 0;
     background: var(--sw-surface-3); min-inline-size: 0; font: inherit; color: inherit; text-align: start;
@@ -103,7 +104,8 @@ export const residentsCss = css`
     .mid .floor { display: none; }
     .cols > .tree { display: none; }
     .panel { padding: var(--sw-s-3); }
-    .kpis { gap: var(--sw-s-2); }
+    .kpis { gap: var(--sw-s-2); grid-auto-columns: minmax(0, auto); } /* by its words: a long one takes from a short one, and the row never leaves its place */
+    .kpi { gap: var(--sw-s-2); padding-inline: var(--sw-s-2); }
   }
   @media (max-width: 56.1875em) { /* 899px */
     :host { gap: var(--sw-s-2); }

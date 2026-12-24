@@ -19,6 +19,10 @@ import { tr } from '../i18n/msg/tenants-residents';
 import { unitName } from '../i18n/unit-name';
 
 const DEVICES_PER_PAGE = 2;
+/** LOW-SCREEN-CUTS-2810: how tight the card may get before its lines are paged - 0 as designed, 1 and 2 lower lines (`data-fit` in the styles). */
+const TIGHTEST = 2;
+/** What may change without a change in the height of a line: the paging itself and the keys that are busy. */
+const SAME_LINES = new Set<PropertyKey>(['split', 'linePage', 'linePages', 'busyDevice', 'revealing', 'resuming', 'joinBusy', 'sameBusy', 'resumeBusy']);
 
 /**
  * TENANTS-RESIDENTS-2690 `<tenants-resident-card>`: one resident CARD (a resident is a card of the list, never a user of the system).
@@ -60,6 +64,14 @@ export class TenantsResidentCard extends LitElement {
   @state() private resumeBusy = false;
   @state() private resumeError = '';
   @state() private resumed = '';
+  /** LOW-SCREEN-CUTS-2810: the card is too low for its lines even at its tightest - they are paged, with one pager for all of them */
+  @state() private split = false;
+  @state() private linePage = 1;
+  @state() private linePages = 2;
+  private ro: ResizeObserver | null = null;
+  private lineRo: ResizeObserver | null = null;
+  private frame = 0;
+  private room = '';
   private joinTimer = 0;
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
@@ -89,17 +101,107 @@ export class TenantsResidentCard extends LitElement {
     .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
+    /* LOW-SCREEN-CUTS-2810: a line never gives its height away (the phones used to shrink under the note); a card that is too low draws its
+       lines lower (data-fit, set by the measured height), and pages them when that is not enough. A phone keeps its touch keys. */
+    .kv, .dev, .err { flex: none; }
+    .devs { flex: none; }
+    :host([data-long-lists='scroll']) .devs { flex: 0 1 auto; min-block-size: calc(var(--sw-ctl-h-lg) * 1.25); }
+    :host([data-fit='1']) .rcard, :host([data-fit='2']) .rcard { gap: 0; padding-block: var(--sw-s-2); }
+    :host([data-fit='1']) .kv { min-block-size: var(--sw-ctl-h-md); }
+    :host([data-fit='2']) .kv { min-block-size: var(--sw-ctl-h-sm); }
+    :host([data-fit='2']) .kv .v.note { -webkit-line-clamp: 1; }
+    :host([data-fit='2']) .dev { padding-block: calc(var(--sw-s-1) / 2); line-height: 1.25; }
+    .split .devs { display: contents; }
+    [data-off] { display: none !important; }
+    .lpager { margin-block-start: auto; min-block-size: var(--sw-ctl-h-md); }
     .units { display: flex; flex-wrap: nowrap; gap: var(--sw-s-1); min-inline-size: 0; overflow: hidden; }
     .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
     .units .tag button { all: unset; cursor: pointer; display: inline-flex; border-radius: var(--sw-r-pill); color: var(--sw-text-2); }
     .units .tag button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); }
   `];
 
+  connectedCallback(): void {
+    super.connectedCallback();
+    // a new height is fitted inside the observer's own callback: after the layout and before the paint, so nothing is painted cut
+    this.ro = new ResizeObserver(() => this.resized());
+    this.ro.observe(this);
+    this.lineRo = new ResizeObserver(() => {
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => this.fit());
+    });
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.ro?.disconnect();
+    this.lineRo?.disconnect();
+    this.ro = this.lineRo = null;
+    cancelAnimationFrame(this.frame);
     window.clearTimeout(this.hideTimer);
     window.clearTimeout(this.joinTimer);
     this.joinCode = null;
+  }
+
+  // ------------------------------------------------------------------------------------- LOW-SCREEN-CUTS-2810: the lines by the height
+
+  protected updated(): void {
+    this.fit();
+    this.lineRo?.disconnect();
+    for (const l of this.lines()) this.lineRo?.observe(l);
+  }
+
+  private resized(): void {
+    const room = `${Math.round(this.clientWidth)}x${Math.round(this.clientHeight)}`;
+    if (room === this.room) return;
+    this.room = room;
+    if (this.split) this.split = false; // drawn on one page and measured in `updated`, still before the paint
+    else this.fit();
+  }
+
+  /** The lines under the name, in their order; a refusal belongs to the line above it. */
+  private lines(): HTMLElement[] {
+    const card = this.renderRoot.querySelector('.rcard');
+    if (!card) return [];
+    return [...card.children].flatMap((el) => (el.matches('h3, .lpager') ? [] : this.split && el.matches('.devs') ? [...el.children] : [el])) as HTMLElement[];
+  }
+
+  private fit(): void {
+    const card = this.renderRoot.querySelector<HTMLElement>('.rcard');
+    if (!card || !card.clientHeight) return;
+    const lines = this.lines();
+    for (const l of lines) l.removeAttribute('data-off');
+    const fits = () => card.scrollHeight <= card.clientHeight + 1;
+    if (!this.split) {
+      for (let tight = 0; tight <= TIGHTEST; tight++) {
+        this.dataset.fit = String(tight);
+        if (fits()) return;
+      }
+      if (this.lists.paged) this.split = true; // with the long lists set to scroll the card scrolls instead, inside itself
+      return;
+    }
+    this.dataset.fit = String(TIGHTEST);
+    const pager = card.querySelector<HTMLElement>('.lpager');
+    const first = lines[0];
+    if (!pager || !first) return;
+    const end = card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0);
+    const room = end - first.getBoundingClientRect().top - pager.offsetHeight;
+    const pages: HTMLElement[][] = [[]];
+    let used = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const group = [lines[i]];
+      while (lines[i + 1]?.matches('.err')) group.push(lines[++i]);
+      const height = group.reduce((sum, l) => sum + l.getBoundingClientRect().height, 0);
+      if (used && used + height > room + 0.5) {
+        pages.push([]);
+        used = 0;
+      }
+      pages[pages.length - 1].push(...group);
+      used += height;
+    }
+    const at = Math.min(this.linePage, pages.length);
+    pages.forEach((page, i) => page.forEach((l) => l.toggleAttribute('data-off', i !== at - 1)));
+    this.linePages = pages.length;
+    this.linePage = at;
   }
 
   /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
@@ -231,6 +333,7 @@ export class TenantsResidentCard extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
+    if ([...changed.keys()].some((k) => !SAME_LINES.has(k))) this.split = false; // LOW-SCREEN-CUTS-2810: there may be fewer lines now, so they are first tried on one page again
     if (changed.has('card') || changed.has('canManage')) {
       const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}:${this.canManage ? 'm' : ''}` : '';
       const prev = changed.get('card') as TenantCardDetail | null | undefined;
@@ -240,6 +343,7 @@ export class TenantsResidentCard extends LitElement {
         this.sameError = '';
         this.resumeError = '';
         this.devPage = 1;
+        this.linePage = 1;
         window.clearTimeout(this.hideTimer);
       }
       this.resumed = ''; // a card read again shows the server's hold, whatever it is now
@@ -427,7 +531,7 @@ export class TenantsResidentCard extends LitElement {
 
   /** The phones of the card, two to a page; a phone that waits for the management carries the "approve phone" key (management only). */
   private deviceList(all: TenantDevice[] | null) {
-    const per = perPageFor(this.lists.paged, DEVICES_PER_PAGE, all?.length ?? 0);
+    const per = perPageFor(this.lists.paged && !this.split, DEVICES_PER_PAGE, all?.length ?? 0); // a split card has one pager for every line
     const pages = pageCountOf(all?.length ?? 0, per);
     const page = Math.min(this.devPage, pages);
     const slice = (all ?? []).slice((page - 1) * per, page * per);
@@ -477,7 +581,7 @@ export class TenantsResidentCard extends LitElement {
     if (!c) return nothing;
     const status = statusOf(c, isoToday());
     const dates = c.lives_from || c.lives_until;
-    return html`<div class="rcard" data-tenants-card=${c.id}>
+    return html`<div class="rcard scrollable ${this.split ? 'split' : ''}" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
         ${this.contextUnitId && this.contextUnitId !== c.unit_id ? html`<span class="tag" data-extra-here>${tr('יחידה נוספת')}</span>` : nothing}
@@ -499,6 +603,7 @@ export class TenantsResidentCard extends LitElement {
       ${this.holdRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
+      ${this.split ? html`<div class="dpager lpager" data-card-pager><sw-pager .page=${this.linePage} .pages=${this.linePages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.linePage = e.detail.page)}></sw-pager></div>` : nothing}
     </div>`;
   }
 }

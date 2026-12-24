@@ -34,6 +34,8 @@ interface Opts {
   refuse?: string;
   /** RESIDENT-BILLS-2790: the first card of a unit is marked "receives bills"; null: the caller is not told */
   seesBills?: boolean | null;
+  /** LOW-SCREEN-CUTS-2810: the first card has every line a card can have at once */
+  full?: boolean;
 }
 
 interface Calls {
@@ -103,8 +105,15 @@ const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
   last_seen_at: '2026-12-14T18:00:00Z', app_version: '1.0.0', update_available: i === 1, state: 'active',
 }));
 
+/** LOW-SCREEN-CUTS-2810: what the server adds to a card whose number was changed, is held after failed tries and refused WhatsApp, and that has two more units. */
+const EVERY_LINE = {
+  name: LONG, wa_consent: 'no', wa_consent_via: 'management', lives_from: '2026-02-01', lives_until: '2027-03-01', note: 'להתקשר רק אחרי שש בערב, ולא בשבת. המפתח של המחסן אצל השכן מדירה 4.',
+  number_watch: { until: '2099-01-01T09:00:00Z', changed_by_you: false, same_person_at: null }, pairing_blocked_until: '2099-01-01T09:00:00Z',
+  extra_units: [{ unit_id: 'u5-1', label: '9' }, { unit_id: 'u4-1', label: '7' }],
+};
+
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
-  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : [])], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [], approves: [], resumes: [] };
   const b = building(o);
@@ -167,7 +176,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const unitId = one[1].replace(/^c/, '').replace(/-\d+$/, '');
       const all = cardsOfUnit(unitId.startsWith('u') ? unitId : `u${unitId}`, o);
       const c = all.find((x) => x.id === one[1]) ?? cardsOfUnit('u2-1', o).find((x) => x.id === one[1]);
-      return c ? json(route, { card: detailOf(c, o) }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+      return c ? json(route, { card: { ...detailOf(c, o), ...(o.full && c.id === 'cu6-1-0' ? EVERY_LINE : {}) } }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
     }
     if (one && m === 'PATCH') {
       const body = req.postDataJSON() as Record<string, unknown>;
@@ -641,3 +650,118 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(scr(page)).toHaveCount(0);
   });
 });
+
+// ---------------------------------------------------------------- LOW-SCREEN-CUTS-2810: a low window
+
+type Lang = 'he' | 'en' | 'ru' | 'ar';
+async function speak(page: Page, lang: Lang) {
+  await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank has no storage */ } }, lang);
+  await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'ui.lang': lang }, stored: ['ui.lang'], updated_at: null }));
+}
+
+/** What of the card and of the row of figures is outside its box, in px: every line of the card stands inside it, and the figures stand in one row with their words whole. */
+async function lowCuts(page: Page) {
+  await settle(page);
+  return scr(page).evaluate((host) => {
+    const root = host.shadowRoot!;
+    const box = (el: Element) => el.getBoundingClientRect();
+    const rcard = root.querySelector('tenants-resident-card')?.shadowRoot?.querySelector('.rcard') ?? null;
+    const lines = rcard ? [...rcard.querySelectorAll('h3, .kv, .dev, .dpager, .err')].filter((l) => box(l).height > 0) : [];
+    const end = rcard ? box(rcard).bottom : 0;
+    const kpis = [...root.querySelectorAll('.kpis .kpi')].filter((k) => box(k).height > 0);
+    const words = kpis.map((k) => k.querySelector<HTMLElement>('span.l')!);
+    return {
+      lines: lines.length,
+      under: lines.filter((l) => box(l).bottom > end + 0.5).map((l) => l.getAttribute('data-device') ?? l.querySelector('.k')?.textContent ?? l.className),
+      over: rcard ? Math.max(0, rcard.scrollHeight - rcard.clientHeight) : 0,
+      kpis: kpis.length,
+      rows: new Set(kpis.map((k) => Math.round(box(k).top))).size,
+      cutWords: words.filter((w) => w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1).map((w) => w.textContent),
+    };
+  });
+}
+
+const LOW: Record<string, { width: number; height: number }[]> = { desktop: [{ width: 1280, height: 720 }], tablet: [{ width: 1024, height: 700 }], mobile: [{ width: 390, height: 700 }] };
+
+test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in a low window', () => {
+  for (const lang of ['he', 'en'] as const) {
+    for (const kind of ['usual', 'full'] as const) {
+      test(`${lang}: ${kind === 'full' ? 'a card with every line it can have' : 'an ordinary card with two paired phones'} is whole, and the figures stand in one row`, async ({ page }, info) => {
+        for (const size of LOW[info.project.name] ?? []) {
+          await page.setViewportSize(size);
+          await speak(page, lang);
+          await open(page, kind === 'full' ? { devices: 3, waiting: true, paused: true, full: true } : { devices: 2 });
+          const s = scr(page);
+          await toUnitIn(page);
+          await expect(s.locator('tenants-resident-card [data-device]').first()).toBeVisible();
+          const m = await lowCuts(page);
+          if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/residents-${kind}-${size.width}x${size.height}-${lang}.png` });
+          console.log(`LOW ${lang} ${kind} ${size.width}x${size.height} ${JSON.stringify(m)}`);
+          expect(m.under, 'lines of the card under its end').toEqual([]);
+          expect(m.over, 'the card holds more than it shows').toBeLessThanOrEqual(1);
+          if (m.kpis) expect(m.rows, 'the figures stand in one row').toBe(1);
+          expect(m.cutWords, 'words of a figure that are cut').toEqual([]);
+          await noScroll(page);
+        }
+      });
+    }
+  }
+});
+
+/** Every line of the card by its name (a phone by its id), through whichever pager the card has. */
+async function everyLine(page: Page): Promise<string[]> {
+  const card = scr(page).locator('tenants-resident-card');
+  const seen: string[] = [];
+  for (let n = 0; n < 12; n++) {
+    await settle(page);
+    seen.push(...(await card.evaluate((host) => [...host.shadowRoot!.querySelectorAll('.kv, .dev')].filter((l) => l.getBoundingClientRect().height > 0)
+      .map((l) => l.getAttribute('data-device') ?? l.querySelector('.k')!.textContent!.trim()))));
+    const next = card.locator('.dpager [data-pager-next]');
+    if (!(await next.count()) || (await next.isDisabled())) break;
+    await next.click();
+  }
+  return [...new Set(seen)];
+}
+
+test('LOW-SCREEN-CUTS-2810: a low window hides no line of the card, and a taller one brings the card back as it was', async ({ page }, info) => {
+  const low = (LOW[info.project.name] ?? [])[0];
+  await page.setViewportSize({ width: low.width, height: 1400 });
+  await open(page, { devices: 3, waiting: true, paused: true, full: true });
+  await toUnitIn(page);
+  const card = scr(page).locator('tenants-resident-card');
+  await expect(card.locator('[data-device]').first()).toBeVisible();
+  await settle(page);
+  await expect(card).toHaveAttribute('data-fit', '0'); // room for everything: the card as designed
+  await expect(card.locator('[data-card-pager]')).toHaveCount(0);
+  const tall = await everyLine(page);
+  expect(tall.length, tall.join(', ')).toBe(13); // nine lines, three phones and the one that waits
+  await page.setViewportSize(low);
+  expect((await everyLine(page)).sort()).toEqual([...tall].sort());
+  await page.setViewportSize({ width: low.width, height: 1400 });
+  await settle(page);
+  await expect(card).toHaveAttribute('data-fit', '0');
+  await expect(card.locator('[data-card-pager]')).toHaveCount(0);
+});
+
+for (const lang of ['he', 'en', 'ru', 'ar'] as const) {
+  test(`LOW-SCREEN-CUTS-2810 ${lang}: the figures stand in one row, inside the page, at every width that shows them`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one run sweeps the widths');
+    await speak(page, lang);
+    await open(page, {});
+    await expect(scr(page).locator('.kpis .kpi')).toHaveCount(6); // the counts of the building are here
+    for (let width = 900; width <= 1440; width += 60) {
+      await page.setViewportSize({ width, height: 800 });
+      const m = await lowCuts(page);
+      expect(m.kpis, String(width)).toBe(6);
+      expect(m.rows, String(width)).toBe(1);
+      expect(await scr(page).evaluate((h) => { const k = h.shadowRoot!.querySelector('.kpis')!; return k.scrollWidth - k.clientWidth; }), `${width}: the row is wider than its place`).toBeLessThanOrEqual(0);
+      if (m.cutWords.length) console.log(`WORDS ${lang} ${width} ${m.cutWords.join(' | ')}`);
+      if (lang === 'he' || lang === 'en') expect(m.cutWords, String(width)).toEqual([]); // the longest words of the other two end in an ellipsis
+    }
+  });
+}
+
+/** toUnit in either language: the second key of the steps. */
+async function toUnitIn(page: Page) {
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps button, sw-segmented.steps [role="radio"]').nth(1).click();
+}
