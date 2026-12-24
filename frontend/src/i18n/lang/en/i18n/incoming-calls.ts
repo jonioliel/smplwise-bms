@@ -19,6 +19,7 @@ export const en = {
     doorNumber: 'Lock {n}',
     doorYes: 'Open',
     doorNo: 'Cancel',
+    doorNotNow: 'This door cannot be opened right now',
     doorSending: 'Sending…',
     doorFailed: 'The door did not open: {why}',
     doorUnknown: 'It is not known whether the door was opened · check on site before sending again',

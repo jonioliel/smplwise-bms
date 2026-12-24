@@ -356,6 +356,8 @@ the server multiplies it by the ratio of that meter, and every reading it answer
 preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh, old_meter_shown}`) and may have the warning `start_jump`, and the
 dry run of a manual reading has `ratio`. `new_meter_kwh` of one meter is a number on the face too: what the source shows once it is not a number of
 the registered meter any more, to be offered as the start reading of the new one (METER-REPLACE-START-2800; water has `new_meter_l`).
+A replacement whose preview has warnings needs `confirm: true` (409 `replacement_needs_confirm` with the preview), and `seen`, the codes of the warnings
+that were shown: one that is not among them asks again. Without `seen` the confirmation is for all of them (METER-REPLACE-REFUSED-READING-2810, water too).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
@@ -379,10 +381,24 @@ mean and decides no alert. While the infrastructure is disconnected nothing is s
 
 ### 3.8 The sum of the meters (METER-TOTALS-2790)
 
-`services/meter_totals.py` is the only code that adds electricity meters together. It answers `summary.totals` in
+`services/meter_totals.py` is the only code that adds the electricity meters of a building together (the sums a person defines are section 3.9). It answers `summary.totals` in
 `GET /energy/control`, `GET /energy/totals` (a building, a chosen place, a time, by the hour or the day) and the electricity of the monthly report. The
 shapes and every field: `docs/changes/METER-TOTALS-2790.md`, `smplwise/wire/energy_totals.py`. A new screen that shows a sum reads it from there and adds nothing
 itself. Bills are of a meter: `services/energy_billing*.py`, `energy_provider.py` and `energy_store.py` do not know these modules.
+
+### 3.9 Virtual meters (VIRTUAL-METER-2810)
+
+A sum of meters with a name and a place: `GET / POST /energy/virtual-meters`, `/offers`, `/check`, `/lines`, `GET / PATCH / DELETE /energy/virtual-meters/{id}` and its `/history`. The contract with an
+example of every answer is in `docs/changes/VIRTUAL-METER-2810.md`, the models in `smplwise/wire/energy_virtual.py`.
+
+| Module | What it knows |
+|---|---|
+| `services/virtual_meters.py` | the table `energy_virtual_meters` (0269), who may see one, what may be saved, the sums a building offers, a meter that is counted twice |
+| `services/virtual_meter_sums.py` | what one shows: now, the periods, the lines and the history, and who is missing from each number |
+
+Rules: the formula is the tree of an account's formula (`energy_formula`, with the wider `Limits` `SUM`), and the values are those of `EnergyProvider`, `meter_measurements` and `meter_history`. Nothing else in the server
+reads the table: a virtual meter is in no sum of the building, no count, no diagram and no bill, and an account that takes its formula gets a copy. A meter that is missing is never 0: every number names who is not
+counted. The table has no foreign keys, so a removed meter stays in the sum as a missing one.
 
 ## 4. Counter rules implemented in the store (for reference)
 
@@ -420,14 +436,21 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
   readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`, `reset_in_doubt`, `overcounted`). A reset has the time of
   the reading that showed it too, and not of the one that confirmed it. `EnergyStore.odd_steps` gives the same steps to the dialog before a bill is issued, as `jump`, `uncounted`,
   `reset`, `held`, `level_down` (by how much it fell; it always waits, as a reset), `maybe_reset` and `overcounted`. The last two have no pace to be compared with, so their whole amount counts towards what makes a bill wait for a person.
-- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
+- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0 and within the cap) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
+- A final reading that is not counted (above the cap, below P, or while P is not one clean reading) needs a confirmation (warning `final_not_counted` with
+  `not_counted_kwh`, and `possible_kwh` above the cap) and is kept as a manual reading with the effect `record`. What it shows above P is told by the bill
+  (`final_not_counted`) and by the issue dialog, in electricity and in water (METER-REPLACE-REFUSED-READING-2810, `services/final_reading.py`).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
   reading. A constant value of a fresh reading is a sample like any other. A reading sensor that was disabled or removed is ignored
   (METERS-EASY-CONNECT-2780).
 - Readings are stored at most once a minute per meter, when the value changes, and as a 15-minute heartbeat when it does
   not (so boundary readings are never more than 15 minutes apart while the meter reports).
-- A unit change of the entity (e.g. to W) pauses the meter (`status_reason = 'unit_changed'`), nothing converted.
+- A reading in another unit never stops a meter (`services/meter_unit.py`, METER-UNIT-FLIP-2810). Another unit of energy that is written beside the
+  number is converted, and the number is used when it goes on from the last accepted reading, less one step of its last digit; otherwise, and for a
+  unit that measures no energy (W), the reading is refused and the next one that can be used closes the gap. While readings are refused the meter
+  is not reporting after its usual time, and the alert names the unit (`other_unit`). `status_reason = 'unit_changed'` was written up to 2.80;
+  such a meter goes on with the first look of the sampler.
 
 ## 5. Settings keys (`services/energy_settings.py`)
 
@@ -477,12 +500,13 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   (`readings`, `intervals`, `daily`, `cursor`, `meter_map`) are copied from the archived file into the live `energy.db`, only
   for meter ids that exist in the restored main DB, inside one `energy.db` transaction; the archived file is opened
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
-- The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
+- The tree of the meters, their alerts and the virtual meters (`energy_meter_feeds`, `energy_meter_alerts`, `energy_virtual_meters`) are in `MAIN_TABLES`. The history of the measurements
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
 - An archive written before the tree, the other measurements, the places, the main mark and the ratio (2.77 and older) leaves them as they are now, for every meter it
   brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (VIRTUAL-METER-2810): section 3.9, migration `0269_virtual_meters.sql`, the wider limits of a formula that is not of an account.
 - 2026-12-23 (METER-SUM-SETTINGS-2800): settings `energy.unplaced_mains` and `energy.place_sums`, `unplaced_dash`, `as_set` and `whole_building` of `GET /energy/totals`.
 - 2026-12-23 (METERS-RATIO-2790): migration `0266_meters_ratio_changes.sql`, section 1.4, correcting the transformer ratio of a running meter, the two parts of a day in which a meter was replaced, the number
   written on the meter in a bill.

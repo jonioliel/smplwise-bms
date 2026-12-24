@@ -500,7 +500,7 @@ def test_golden_text_content_and_order(base_pdf):
     text = pdf_text(base_pdf)
     # logical (reading) order inside each phrase, as pdftotext reports it
     for token in ["חשבון צריכת חשמל ודרישת תשלום", "אינו חשבונית מס", "2026-09-0001", "02.10.2026", "לכבוד", "סטודיו אורן לעיצוב",
-                  "תקופת החיוב", "01.09.2026", "30.09.2026", "ימים", "16.10.2026", "סה״כ לתשלום", "497.35", "לוח סטודיו",
+                  "תקופת החשבון", "01.09.2026", "30.09.2026", "ימים", "16.10.2026", "סה״כ לתשלום", "497.35", "לוח סטודיו",
                   "12,480.62", "13,166.10", "685.48", "תאורת לובי", "30%", "90.72", "צריכת חשמל", "0.5430", "421.48", "75.87",
                   "מע״מ 18%", "צריכה בתקופות קודמות", "812", "הקריאות הן קריאות מונה מצטברות", "התשלום בהעברה בנקאית",
                   "SmplWise Arx"]:
@@ -538,7 +538,7 @@ def test_golden_draft_void_copy_revision_and_missing_report():
     rev = flat(render_bill_pdf(S.revision()))
     assert "2026-09-0001-2" in rev and "מחליף את" in rev and "חשבון מתוקן" in rev
     miss = flat(render_bill_pdf(S.missing_report()))
-    assert "תאורת לובי *" in miss and "תחויב בחיוב הבא" in miss
+    assert "תאורת לובי *" in miss and "תחויב בחשבון הבא" in miss
     assert re.search(r"לא מדווח מאז\s*\.?29\.09\.2026 07:10", miss)  # the date and time stay together, in that order
     assert "30.09.2026 23:55" in miss
     assert "קריאת סוף התקופה של לוח סטודיו" in miss  # the server's other notes are printed too
@@ -549,7 +549,7 @@ def test_golden_missing_report_without_a_server_note_still_states_the_last_repor
     data = S.missing_report()
     data["notes"] = []
     text = flat(render_bill_pdf(data))
-    assert "לא דיווח" in text and "29.09.2026 07:10" in text and "החיוב כולל רק מה שנמדד" in text
+    assert "לא דיווח" in text and "29.09.2026 07:10" in text and "החשבון כולל רק מה שנמדד" in text
 
 
 @needs_render
@@ -599,7 +599,7 @@ def test_golden_empty_and_minimal_states():
     data["totals"]["price_mode_note_he"] = None
     text = pdf_text(render_bill_pdf(data))
     assert "עסק" in text and "לקוח" in text and "497.35" in text
-    for absent in ("הערות:", "נוסחת החשבון", "לתשלום עד", "תאריך הפקה", "ח.פ.", "צריכה בתקופות קודמות"):
+    for absent in ("הערות:", "נוסחת החישוב", "לתשלום עד", "תאריך הפקה", "ח.פ.", "צריכה בתקופות קודמות"):
         assert absent not in text, absent
     zero = S.no_history()
     zero["meters"] = [{"meter_id": "m", "name": "מונה", "coefficient": "1", "start": {"reading_kwh": "10"},

@@ -1,5 +1,5 @@
 /**
- * CR-023 §9 (mockup "הפקת חיוב"): create a bill draft for an account. Period choice: the last period, the current period up to today,
+ * CR-023 §9 (mockup "הפקת חשבון"): create a bill draft for an account. Period choice: the last period, the current period up to today,
  * or another range (from / to date fields). An overlap with an issued bill is shown before the click (and a server refusal after it);
  * the other refusals (a negative result, no price, no VAT rate, an invalid range) are shown in the dialog.
  */
@@ -100,7 +100,7 @@ export class ElecBillCreate extends LitElement {
     const re = this.rangeError();
     const opt = (id: Choice, title: string, sub: unknown) => html`<label class="li ${this.choice === id ? 'sel' : ''}"><input type="radio" name="period" data-period=${id} .checked=${this.choice === id} @change=${() => { this.choice = id; this.error = ''; }} /><span class="ind"></span>
       <div class="grow"><div class="t1">${title}</div>${sub ? html`<div class="t2">${sub}</div>` : nothing}</div></label>`;
-    return html`<elec-dialog heading=${tr('הפקת חיוב')} ?open=${this.open} data-bill-create @close=${() => this.close()}>
+    return html`<elec-dialog heading=${tr('הפקת חשבון')} ?open=${this.open} data-bill-create @close=${() => this.close()}>
       <div class="mut">${a.name}</div>
       <div class="list" role="radiogroup" aria-label=${tr('תקופה')}>
         ${opt('last', tr('התקופה האחרונה'), n(fmtRange(p.last.from, p.last.to)))}
@@ -114,8 +114,8 @@ export class ElecBillCreate extends LitElement {
           </div>`
         : nothing}
       ${re ? alertBox('err', re) : nothing}
-      ${ov ? alertBox('err', html`${tr('כבר קיים חיוב')} ${n(ov.number ?? '')} ${tr('לתקופה הזו. אפשר')} <a class="lnk" href=${href.bill(ov.id)}>${tr('לתקן אותו')}</a> ${tr('במקום ליצור חדש.')}`) : nothing}
-      ${this.error && !ov ? alertBox('err', html`${this.error}${this.errorBill ? html` <a class="lnk" href=${href.bill(this.errorBill)}>${tr('לפתיחת החיוב')}</a>` : nothing}`) : nothing}
+      ${ov ? alertBox('err', html`${tr('כבר קיים חשבון')} ${n(ov.number ?? '')} ${tr('לתקופה הזו. אפשר')} <a class="lnk" href=${href.bill(ov.id)}>${tr('לתקן אותו')}</a> ${tr('במקום ליצור חדש.')}`) : nothing}
+      ${this.error && !ov ? alertBox('err', html`${this.error}${this.errorBill ? html` <a class="lnk" href=${href.bill(this.errorBill)}>${tr('לפתיחת החשבון')}</a>` : nothing}`) : nothing}
       <sw-button variant="primary" slot="actions" data-create ?disabled=${this.busy || !!ov || !!re} @click=${() => void this.create()}>${tr('יצירת טיוטה')}</sw-button>
       <sw-button slot="actions" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
     </elec-dialog>`;

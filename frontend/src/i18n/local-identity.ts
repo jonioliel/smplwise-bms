@@ -93,6 +93,7 @@ const he = {
   notes: 'הערה (לא חובה)',
   role: 'תפקיד',
   scope: 'היקף',
+  chooseScope: 'יש לבחור היקף',
   resetMode: 'איפוס סיסמה',
   reset_manager_only: 'רק קישור ממנהל',
   reset_self_service: 'איפוס עצמי בוואטסאפ מאומת',

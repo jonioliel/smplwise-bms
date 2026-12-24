@@ -38,7 +38,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, require
-from ..services import step_up
+from ..services import customers, step_up
 from ..services.tenants import activity, new_number, retention, store
 from ..services.tenants import gate_privacy_data as pd
 from ..services.tenants import privacy as P
@@ -188,7 +188,7 @@ class FulfilIn(BaseModel):
     confirm: StrictStr | None = None
 
 
-@router.post("/tenants/privacy/requests/{request_id}/fulfil", **wire(W.TenantPrivacyRequestOne))
+@router.post("/tenants/privacy/requests/{request_id}/fulfil", **wire(W.TenantPrivacyFulfilled))
 def fulfil(request: Request, request_id: str, body: FulfilIn, principal: Principal = Depends(current_principal),
            conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Carry a request out: a copy becomes ready for the resident's app; an erasure (with `confirm` ERASE) purges the person. A request
@@ -199,7 +199,8 @@ def fulfil(request: Request, request_id: str, body: FulfilIn, principal: Princip
     if r["kind"] == "erase":
         step_up.guard(conn, request, principal, MANAGE)
     try:
-        return {"request": P.fulfil(conn, request.app.state.settings.data_dir, r, body.revision, _actor(request, principal), confirm=body.confirm)}
+        done = P.fulfil(conn, request.app.state.settings.data_dir, r, body.revision, _actor(request, principal), confirm=body.confirm)
+        return {"request": done, **({"left_over": customers.asked_after(customers.Reach(conn, principal), r["card_id"])} if r["kind"] == "erase" else {})}
     except P.PrivacyError as e:
         raise _refusal(e) from None
     except FieldInvalid as e:

@@ -439,7 +439,7 @@ export class ElecReadingDialogs extends LitElement {
     };
     return html`<sw-dialog open heading=${tr('כיול מונה')} data-calibrate-dialog @close=${(e: Event) => { e.stopPropagation(); this.close(); }}>
       <div class="form">
-        <div class="hint wide">${tr('מהתאריך: קריאה פיזית = מקדם × מונה המערכת + הפרש. חיובים שהופקו לא משתנים.')}</div>
+        <div class="hint wide">${tr('מהתאריך: קריאה פיזית = מקדם × מונה המערכת + הפרש. חשבונות שהופקו לא משתנים.')}</div>
         <div class="fld"><label for="cd">${tr('בתוקף מ-')}</label>
           <div class="inp ${this.fieldErrors.date ? 'err' : ''}"><input id="cd" type="date" lang=${dateInputLang()} data-cal-date min=${first} .value=${this.date} @input=${(e: Event) => set('date', (e.target as HTMLInputElement).value)} /></div>
           ${this.fieldMsg('date')}</div>

@@ -411,12 +411,13 @@ export function opensNumberWatch(creating: boolean, f: CardForm): boolean {
 }
 
 /** TENANTS-PRIVACY-PHONE-SWAP-2730: what the card shows of its watch week - none; confirmed as the same resident; the caller changed
- * the number (another manager confirms); the caller may confirm; or only the date (no `tenants.manage`). */
-export function numberWatchState(w: TenantCardDetail['number_watch'], canManage: boolean): 'none' | 'same' | 'mine' | 'confirm' | 'view' {
+ * the number (another manager confirms); it was taken back and only whoever keeps the bills confirms it again; the caller may confirm; or
+ * only the date (no `tenants.manage`). */
+export function numberWatchState(w: TenantCardDetail['number_watch'], canManage: boolean): 'none' | 'same' | 'mine' | 'closed' | 'confirm' | 'view' {
   if (!w) return 'none';
   if (w.same_person_at) return 'same';
   if (!canManage) return 'view';
-  return w.changed_by_you ? 'mine' : 'confirm';
+  return w.changed_by_you ? 'mine' : w.closed ? 'closed' : 'confirm';
 }
 
 // ------------------------------------------------------------------------------------------------ extra units (TENANTS-MULTI-UNIT)

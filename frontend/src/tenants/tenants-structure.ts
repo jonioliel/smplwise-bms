@@ -664,7 +664,8 @@ export class TenantsStructure extends LitElement {
     this.planOf = null;
   }
 
-  /** A write: busy while it runs; a moved structure reloads the view and says so; any other refusal is the note. */
+  /** A write: busy while it runs, and the fields of the unit are read-only (its answer writes them again); a moved structure reloads the view and says
+   * so; any other refusal is the note. */
   private async write(fn: () => Promise<void>) {
     if (this.busy) return;
     this.busy = true;
@@ -1026,12 +1027,12 @@ export class TenantsStructure extends LitElement {
         : this.ask ? this.askBox(f, this.ask)
         : u ? html`<div class="box" data-cell-edit=${u.label}>
             <div class="row2"><sw-field class="name-field" label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name
-                title=${this.t('unitNameHint')} maxlength=${this.view!.limits.label_max}
+                title=${this.t('unitNameHint')} maxlength=${this.view!.limits.label_max} ?readonly=${this.busy}
                 .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
             <div class="row2"><sw-field inline label=${this.t('unitArea')} unit=${this.t('sqm')}><input class="in" dir="ltr" inputmode="decimal" data-unit-area maxlength="10"
-                title=${this.t('unitAreaHint')} .value=${this.areaDraft}
+                title=${this.t('unitAreaHint')} .value=${this.areaDraft} ?readonly=${this.busy}
                 @input=${(e: Event) => (this.areaDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.saveArea(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || this.typedArea() === undefined || this.typedArea() === (u.area ?? null)} data-area-save @click=${() => void this.saveArea()}>${this.t('saveArea')}</sw-button></div>
