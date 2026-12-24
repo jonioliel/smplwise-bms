@@ -221,6 +221,18 @@ def test_the_english_file_of_a_bill_that_was_issued_before_the_words_changed(key
         assert bare(text) not in drawn and bare(english) in drawn
 
 
+@pytest.mark.parametrize(("difference", "hebrew", "english"), [
+    ("-283.20", "להחזר", "Refund due:"), ("283.20", "להשלמה", "Balance due:"), ("0.00", "אין הפרש", "No difference")])
+def test_the_line_of_a_bill_that_was_marked_as_paid_is_in_english_too(difference, hebrew, english):
+    """BILL-CORRECTION-PAID-2810 in the file of this row: every part of the line."""
+    doc = copy.deepcopy(P.papers()["base"][0])
+    doc["paid_before"] = {"number": "2026-10-0002", "total": "900.00", "on": "2026-12-09", "difference": difference}
+    he, en = (words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc, **lang), False)) for lang in ({}, {"lang": "en"}))
+    assert "החשבון הקודם סומן כשולם:" in he and hebrew in he
+    assert "The previous bill was marked as paid:" in en and english in en
+    assert not any(text in en for text in ("החשבון הקודם", "סומן כשולם", "מספר", hebrew))
+
+
 def test_the_special_days_of_a_period():
     days = "14.05.2026 פסח, 15.05.2026 חג הדיירים, הגדול, 16.05.2026 ערב ראש השנה"
     n = eb.bill_note("tou_special_days", eb.note("bill.tou_special_days", items=days))
