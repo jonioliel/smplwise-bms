@@ -266,6 +266,37 @@ test('rest: the word was written and its answer was lost: the row says so, and n
   await expect(page.locator('new-number-bills [role="alert"]'), 'what was asked for is not there: it is said').toHaveText('הכרטיס השתנה בינתיים.');
 });
 
+test('rest: the row says that it was confirmed only when the card was read after it', async ({ page }) => {
+  const s = await openResident(page);
+  let go = () => {};
+  s.hold = new Promise<void>((ok) => { go = ok; });
+  const reads = s.calls.filter((c) => c.startsWith('read')).length;
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.filter((c) => c.startsWith('read')).length).toBeGreaterThan(reads);
+  await expect(page.locator(row), 'written, and not read yet').toContainText('2 חשבונות מחכים לאישור שזה אותו דייר');
+  await expect(page.locator('[data-number-confirm]'), 'and it cannot be sent again').toBeDisabled();
+  go();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator('[data-number-withdraw]')).toBeFocused();
+});
+
+test('rest: it was written and the reading after it failed: the row does not say that it was confirmed', async ({ page }) => {
+  const s = await openResident(page);
+  let go = () => {};
+  s.slowWrite = new Promise<void>((ok) => { go = ok; });
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.some((c) => c.startsWith('confirm'))).toBe(true);
+  s.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
+  go();
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  delete s.refuse;
+  await page.locator(`${row} button`).click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  expect(s.calls.filter((c) => c.startsWith('confirm')), 'reading again sends nothing again').toHaveLength(1);
+});
+
 test('rest: after a reading that failed, "try again" keeps the row and the place of the keyboard', async ({ page }) => {
   const s = await openResident(page, {}, BILLS, 'he', 'light', (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
   const again = page.locator(`${row} button`);
