@@ -348,7 +348,7 @@ def test_after_the_upgrade_the_administrators_are_told_once_how_many_addresses_g
     _send(mail)
     assert _got(mail) == [], "in the notification centre only"
     assert _started(mail) == [], "once"
-    seen = mail.c.get(f"{API}/notifications/settings").json()["email"]["people"]
+    seen = mail.c.get(f"{API}/notify/settings").json()["email"]["people"]
     assert {p["address"] for p in seen} == {ADMIN, OPS2, OPS3}, "which they are is in the settings"
     assert mail.c.put(f"{API}/me/prefs", json={"ui.lang": "en"}).status_code == 200
     for recipients, said in (((OPS2,), (1, 0)), ((NOBODY,), (0, 1)), ((OPS2, NOBODY), (1, 1))):
