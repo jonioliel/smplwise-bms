@@ -1,7 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { customerOf } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
+import { cardWire, partsWire } from './customer-card-wire';
 import { residents } from './customer-card-residents-mock';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
@@ -120,6 +122,54 @@ for (const lang of ['he', 'en'] as const) {
       await card.locator('[data-edit]').click();
       await expect(page).toHaveURL(/\?edit=1$/);
       await expect(page.locator('[data-delete], [data-delete-customer]')).toHaveCount(0);
+      expect(asked).toEqual([]);
+    });
+
+    test('a customer who is in a building of somebody else too: read and not changed, and a line in the place of his notes', async ({ page }) => {
+      const { asked } = await world(page, lang);
+      const noted = say('יש הערות. רק מי שמנהל את כל הבניינים של הלקוח רואה אותן.', "There are notes. Only whoever manages all of this customer's buildings can see them.");
+      /** What the server says of him to whoever keeps one of his buildings. */
+      const shared = async (id: string, billed = true) => {
+        const c = customerOf(id, 'demo');
+        const { may, ...card } = cardWire(c);
+        await page.route(`**/api/v1/customers/${id}`, (route) => json(route, { ...card, elsewhere: true, partial: true, may: { ...may, details: [], water_details: false, separate: false, turns: [] } }));
+        await page.route(`**/api/v1/customers/${id}/parts`, (route) => json(route, { ...partsWire(c), ...(billed ? {} : { bills: { ...partsWire(c).bills, items: [] } }), can: { details: false, places: true } }));
+        const form = { id: `e-${id}`, customer_number: c.number, name: c.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: c.phone, email: c.email, tax_id: '', notes_hidden: true, can_edit: false, accounts: [], bills: [] };
+        await page.route(`**/api/v1/energy/customers/e-${id}`, (route) => json(route, form));
+        return { c, form };
+      };
+      const { c, form } = await shared('c1');
+      await shared('c2', false);
+      await shared('e1', false); // he has no number yet: opening one would change him
+      await page.route('**/api/v1/infra/water/**', (route) => {
+        const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\/infra\/water\//, '');
+        if (p === 'status') return json(route, { enabled: true, can_view: false, can_manage: false, can_configure: false, can_ack: false, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' });
+        return json(route, p === 'customers/e-c1' ? form : { items: p === 'customers' ? [form] : [] });
+      });
+      const card = page.locator('customer-card-view');
+      for (const [medium, id] of [['electricity', '#f-name'], ['water', '#wc-name']] as const) {
+        await gotoApp(page, at(`/infra/${medium}/customers/e-c1`));
+        await expect(card.locator('[data-customer]').first()).toContainText(c.name);
+        await expect(card.locator('[data-edit]')).toHaveCount(0);
+        await settle(page);
+        await whole(page);
+        await shot(page, `shared-card-${medium}`, lang);
+        await gotoApp(page, at(`/infra/${medium}/customers/e-c1?edit=1`)); // the address by itself
+        const sheet = page.locator('[data-customer-card]');
+        await expect(sheet.locator(id)).toHaveValue(c.name);
+        for (const input of await sheet.locator('input, textarea').all()) await expect(input).toHaveAttribute('readonly', '');
+        await expect(sheet.locator('[data-save], [data-delete], [name="notes"]')).toHaveCount(0);
+        await expect(sheet.locator('[data-notes-hidden]')).toHaveText(noted);
+        await sheet.locator('[data-notes-hidden]').scrollIntoViewIfNeeded();
+        await whole(page);
+        await shot(page, `shared-form-${medium}`, lang);
+      }
+      for (const [at_, keys] of [['e-c2', 1], ['card/e1', 0]] as const) {
+        await gotoApp(page, at(`/infra/electricity/customers/${at_}`));
+        if (phone()) await card.locator('[data-open="bills"]').click();
+        await expect(card.locator('[data-part="bills"]').first()).toBeVisible();
+        await expect(card.locator('[data-open-account]')).toHaveCount(keys);
+      }
       expect(asked).toEqual([]);
     });
 

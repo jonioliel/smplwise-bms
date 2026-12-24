@@ -346,6 +346,7 @@ export const en = {
   'אין פניות.': 'No inquiries.',
   'התאמה': 'Match',
   'כל הלקוחות': 'All customers',
+  'יש הערות. רק מי שמנהל את כל הבניינים של הלקוח רואה אותן.': 'There are notes. Only whoever manages all of this customer\'s buildings can see them.',
   'ההתאמות לא נטענו': 'The matches did not load',
   '{customer} ו{person} יהיו לקוח אחד: {unit}.': '{customer} and {person} become one customer: {unit}.',
   'כל החשבונות שלו יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.': 'All of its bills appear on the customer card. No bill changes.',

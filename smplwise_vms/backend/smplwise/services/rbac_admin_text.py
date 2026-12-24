@@ -269,8 +269,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "role_needs_permission": ("תפקיד חייב לכלול לפחות הרשאה אחת.", "A role must include at least one permission."),
     "sensitive_role_not_delegable": ("תפקיד עם הרשאה רגישה או עם שיוך תפקידים אינו ניתן להאצלה למנהל אתר.",
                                      "A role with a sensitive permission or with role assignment cannot be delegated to a site administrator."),
-    "customers_installation_only": ("תפקיד עם ניהול לקוחות אפשר לתת כרגע רק על כל ההתקנה, ולא על אתר, בניין או קומה.",
-                                    "For now a role with customer management can only be given for the whole installation, not for a site, a building or a floor."),
+    "customers_building_least": ("תפקיד עם ניהול לקוחות אפשר לתת על כל ההתקנה, על אתר או על בניין, ולא על חלק קטן יותר.",
+                                 "A role with customer management can be given for the whole installation, a site or a building, and for nothing smaller."),
 }
 
 register("perm", PERMISSIONS)

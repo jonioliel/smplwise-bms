@@ -2,11 +2,10 @@
 
 What it gives is one table over the application's own list of routes: a route that is added to the electricity, the water or the customers
 and is not decided here fails the first test. Then: nobody else gets more or less than before, the role is given for the whole
-installation only, nobody holds it by itself, and the work of a day done from beginning to end by somebody who holds nothing else.
+installation, a site or a building and for nothing smaller, nobody holds it by itself, and the work of a day done from beginning to end by somebody who holds nothing else.
 Every name, number and reading is invented."""
 from __future__ import annotations
 
-import json
 import re
 import uuid
 from pathlib import Path
@@ -217,7 +216,7 @@ def test_only_these_files_know_the_two_permissions():
     """Everything else in the server - settings, roles, cameras, doors - cannot be opened by them, because it does not ask for them."""
     word = re.compile(r"[\"']customers\.(manage|bills)[\"']|customer_rights")
     knows = {p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*.py") if word.search(p.read_text(encoding="utf-8"))}
-    assert knows == {"services/customer_rights.py", "services/rbac_admin.py", "services/rbac_admin_text.py", "services/demo_mode.py", "services/customers.py",
+    assert knows == {"services/customer_rights.py", "services/customer_span.py", "services/rbac_admin.py", "services/rbac_admin_text.py", "services/demo_mode.py", "services/customers.py",
                      "services/customer_turnover.py", "routers/energy_billing.py", "routers/water_billing.py", "routers/access_custom_roles.py"}
 
 
@@ -247,28 +246,27 @@ def test_its_name_and_what_it_says_in_both_languages(w):  # noqa: F811
 # ================================================================ the whole installation, or nothing
 
 @pytest.mark.parametrize("effect", ["allow", "deny"])
-@pytest.mark.parametrize("scope", ["site", "building", "floor"])
-def test_it_is_not_given_for_a_part_of_the_installation(w, scope, effect):  # noqa: F811
-    """The bills are not told apart by building yet. A quiet "yes" would either open every building or none."""
+def test_it_is_not_given_for_less_than_a_building(w, effect):  # noqa: F811
+    """The bills are told apart by building and by nothing smaller. A quiet "yes" would either open the whole building or nothing."""
     w.c.get(f"{API}/me", headers=as_user("rona"))
-    sid = {"site": w.g.rows("SELECT id FROM sites")[0]["id"], "building": w.ids["building"], "floor": w.ids["floor2"]}[scope]
+    scope, sid = "floor", w.ids["floor2"]
     own = w.ask("POST", f"{API}/access/roles", {"name": "own", "permissions": ["tenants.view"], "sensitive": [BILLS]}, expect=201)["id"]
     for role in (ROLE, own):
         body = {"subject_kind": "user", "subject_id": "dev-rona", "role_id": role, "scope_type": scope, "scope_id": sid, "effect": effect}
         r = w.ask("POST", f"{API}/access/bindings", body, expect=422)
         assert (r["code"], r["details"]["role_id"]) == ("scope_not_allowed_for_role", role)
-        assert "כל ההתקנה" in r["user_message"]
+        assert "בניין" in r["user_message"]
     assert w.g.rows("SELECT id FROM bindings WHERE subject_id = 'dev-rona'") == []
 
 
-def test_a_role_of_one_building_does_not_take_the_permissions_in_later(w):  # noqa: F811
+def test_a_role_of_one_floor_does_not_take_the_permissions_in_later(w):  # noqa: F811
     """The other way to the same place: the binding is there already, and the role is changed under it."""
     own = w.ask("POST", f"{API}/access/roles", {"name": "own", "permissions": ["tenants.view"], "sensitive": []}, expect=201)
     w.c.get(f"{API}/me", headers=as_user("ori"))
-    w.g.bind("ori", own["id"], "building", w.ids["building"])
+    w.g.bind("ori", own["id"], "floor", w.ids["floor2"])
     change = {"name": "own", "permissions": ["tenants.view"], "sensitive": [MANAGE], "revision": own["revision"]}
     r = w.ask("PATCH", f"{API}/access/roles/{own['id']}", change, expect=422)
-    assert r["code"] == "scope_not_allowed_for_role" and "כל ההתקנה" in r["user_message"]
+    assert r["code"] == "scope_not_allowed_for_role" and "בניין" in r["user_message"]
     assert w.g.rows("SELECT sensitive_json FROM custom_roles WHERE id = ?", own["id"])[0]["sensitive_json"] == "[]"
 
 

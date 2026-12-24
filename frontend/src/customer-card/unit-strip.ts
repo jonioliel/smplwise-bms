@@ -9,7 +9,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { seesMeters } from './meters-access';
 import { meterHref } from './routes';
-import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
+import { turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
 import { day, money, monthBrief, own, whole } from './words';
 
 /**
@@ -23,8 +23,6 @@ export class CustomerUnitStrip extends LitElement {
   /** Where a customer's card opens, by his id. */
   @property({ attribute: false }) hrefOf: (id: string) => string = () => '';
   @property({ type: Boolean, reflect: true }) tight = true;
-  /** This person manages the residents of the building. */
-  @property({ type: Boolean }) manages = false;
   /** The customer of the unit who is being replaced. */
   @state() private turning = '';
   @state() private data: UnitCustomer | null = null;
@@ -171,7 +169,7 @@ export class CustomerUnitStrip extends LitElement {
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
         <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}
-        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
+        ${d.turns.includes(c.id) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
       ${turnoverDialog({ unitId: this.unitId, customerId: this.turning, close: (end) => {
         this.turning = '';
         if (!end) return;
@@ -186,7 +184,7 @@ export class CustomerUnitStrip extends LitElement {
     return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
       ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
-      ${canTurnover(this.manages) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
+      ${this.data?.turns.includes(c.id) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }
 

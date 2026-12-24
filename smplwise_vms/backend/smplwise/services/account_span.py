@@ -56,6 +56,10 @@ register("account_span", {
                           "This account has days of its current customer, so the customer is not changed here. When somebody else enters, issue the last bill of the current one up to the "
                           "day of the change, pause the account, and open a new account for the next customer from the day after. If the customer was chosen by mistake and no bill was "
                           "issued yet, delete the account and open a new one for the right customer."),
+    "exists_elsewhere": ("ללקוח כבר יש חשבון פעיל שסופר את אותו מונה, ושני חשבונות היו מחייבים כל יום פעמיים. "
+                         "החשבון הזה לא מוצג לך, ולכן רק מי שמנהל את כל הלקוחות יכול להשהות אותו. אפשר גם לבחור מונה אחר.",
+                         "The customer already has an active account that counts the same meter, and two accounts would charge every day twice. That account is not shown to you, so only "
+                         "whoever manages all the customers can pause it. Or choose another meter."),
     "exists": ("ללקוח כבר יש חשבון פעיל שסופר את אותו מונה, \"{name}\", ושני חשבונות היו מחייבים כל יום פעמיים. יש להשהות את החשבון הקיים, או לבחור מונה אחר.",
                "The customer already has an active account that counts the same meter, \"{name}\", and two accounts would charge every day twice. Pause the existing account, or choose another meter."),
 })
