@@ -135,7 +135,7 @@ async function install(page: Page, o: Opts = {}) {
 const scr = (page: Page) => page.locator('sw-app live-shift');
 async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto(url('/live/shift'));
+  await page.goto(url('/shift/now'));
   await expect(scr(page).locator('sw-page')).toBeVisible({ timeout: 30_000 });
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, `${name}-${test.info().project.name}.png`) });
@@ -433,7 +433,7 @@ test.describe('shift handover evidence', () => {
   test('loading: still wells where the tiles and the handover will be', async ({ page }) => {
     await install(page, { slow: true });
     await page.goto('about:blank');
-    await page.goto(url('/live/shift'));
+    await page.goto(url('/shift/now'));
     await expect(scr(page).locator('[data-state="loading"]')).toBeVisible({ timeout: 30_000 });
     await shot(page, 'loading');
     await page.unrouteAll({ behavior: 'ignoreErrors' });

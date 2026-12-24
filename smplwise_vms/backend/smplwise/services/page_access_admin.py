@@ -89,7 +89,8 @@ def document(conn: sqlite3.Connection, actor: Principal, kind: str, sid: str) ->
     else:
         anywhere = installation = sorted(role_permissions(conn, sid))
         place, roles, name = cameras, [], role_name(conn, sid)
-    known_pages = set(json.loads(row["decided_pages_json"])) if row is not None else set(cat.pages)
+    # a page that moved (an old address of the catalogue's `also`) was decided about under its old name
+    known_pages = {cat.canonical(h) or h for h in json.loads(row["decided_pages_json"])} if row is not None else set(cat.pages)
     known_sources = set(json.loads(row["decided_recorders_json"])) if row is not None else set(ids)
     writable = not admin and can_write(conn, actor, kind, sid)
     return {

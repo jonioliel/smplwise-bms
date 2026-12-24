@@ -45,7 +45,8 @@ import { ShellNotify } from './notify-wiring'; // CR-SHELL-EXTRACT-2440 (07:F24)
 import { NavOverlay } from './overlay-history'; // CR-SHELL-EXTRACT-B-2450: the overlays' history entry and the Back button (review M4)
 import { PermissionsNotice } from './permissions-notice'; // CR-SHELL-EXTRACT-B-2450: "your permissions were updated" (T055)
 import { inAndroidShell } from '../arx/android-app';
-import { DESKTOP_ONLY, STRUCTURE_DESKTOP_ONLY, phoneRestricted, routeGuardKind, onMobileOptions, setInstallationMobileOptions, type MobileKind } from './phone';
+import { DESKTOP_ONLY, STRUCTURE_DESKTOP_ONLY, phoneRestricted, routeGuardKind, mobileOptions, onMobileOptions, setInstallationMobileOptions, type MobileKind } from './phone';
+import { splitBar } from './phone-bar';
 import '../screens/devices-building';
 import { loadPendingScreens, loadScreen, pendingScreens, setScreenWarmup, waitingScreenTags, warmCommonScreens, warmHomeDrillDown } from './lazy-screens'; // PERF-HOME-DEVICES-2342: the route screens are lazy chunks (the home screen stays in the entry chunk)
 // CR-017 S4's editors (<automation-builder>, <script-editor>, <scene-editor>) come with the list that mounts them (devices-automations imports them: PERF-HOME-DEVICES-2342)
@@ -80,7 +81,7 @@ import { setupState } from '../api/setup';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
-import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
+import { AREA_TABS, NAV_A, type AreaEntry, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
 import { addressOpen, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 import { applyCustomers } from '../customer-card/switch'; // CUSTOMER-CARD-2780
 import { applyTenants, onTenants } from '../tenants/shell'; // TENANTS-CORE-2690: the Tenant Relations switch and site kind
@@ -200,6 +201,8 @@ export class SwApp extends LitElement {
    * (the avatar's red dot; null = this user may not read alerts) and this user's tab order. */
   @state() private menuOpen = false;
   @state() private orderOpen = false;
+  /** SHIFT-NAV-2820: the sheet of the areas behind "עוד" (the phone's bottom menu). */
+  @state() private moreOpen = false;
   /** CR-018: the notification center (opened from the user menu's bell), the row a deep link focuses, and the numbers of `/notifications/summary`
    * (the unread chip and the open-critical dot; null while it is not available: the rule-alert count stands in).
    * CR-SHELL-EXTRACT-2440 (07:F24): that state and the store wiring live in shell/notify-wiring.ts; the shell passes the store and the rules API. */
@@ -898,6 +901,11 @@ export class SwApp extends LitElement {
       border: 2px solid var(--sw-surface);
       pointer-events: none;
     }
+    .ndot.wait { background: var(--sw-warning); }
+    .moreareas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
+    .moreareas a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sw-s-2); min-block-size: 88px; padding: var(--sw-s-2); border-radius: var(--sw-r-lg); background: var(--sw-surface-2); color: var(--sw-text); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); text-align: center; text-decoration: none; }
+    .moreareas a.active { background: var(--sw-accent-soft); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
+    .moreareas a:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: 2px; }
     .float .pillrow {
       display: inline-flex;
       align-items: center;
@@ -1738,7 +1746,7 @@ export class SwApp extends LitElement {
         animation: dock-rise 0.6s var(--sw-ease-thumb) both;
       }
       :host([data-design='a']) nav.bottom.dock .stack a,
-      :host([data-design='a']) nav.bottom.dock .stack button.me {
+      :host([data-design='a']) nav.bottom.dock .stack button {
         flex: 1;
         min-inline-size: 0;
         min-block-size: 44px;
@@ -1792,7 +1800,7 @@ export class SwApp extends LitElement {
           gap: 0;
         }
         :host([data-design='a']) nav.bottom.dock .stack a,
-        :host([data-design='a']) nav.bottom.dock .stack button.me {
+        :host([data-design='a']) nav.bottom.dock .stack button {
           padding-inline: 0;
           min-inline-size: 44px;
         }
@@ -1814,7 +1822,7 @@ export class SwApp extends LitElement {
           gap: 0;
         }
         :host([data-design='a']) nav.bottom.dock.crowded .stack a,
-        :host([data-design='a']) nav.bottom.dock.crowded .stack button.me {
+        :host([data-design='a']) nav.bottom.dock.crowded .stack button {
           padding-inline: 0;
           min-inline-size: 44px;
         }
@@ -2018,7 +2026,7 @@ export class SwApp extends LitElement {
         box-shadow: 0 -6px 18px rgba(34, 49, 76, 0.06);
       }
       :host([data-design='a']) nav.bottom a,
-      :host([data-design='a']) nav.bottom button.me {
+      :host([data-design='a']) nav.bottom button {
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2050,21 +2058,21 @@ export class SwApp extends LitElement {
         color: var(--sw-accent);
       }
       :host([data-design='a']) nav.bottom a:focus-visible,
-      :host([data-design='a']) nav.bottom button.me:focus-visible {
+      :host([data-design='a']) nav.bottom button:focus-visible {
         outline: none;
       }
       :host([data-design='a']) nav.bottom a:focus-visible .ic,
-      :host([data-design='a']) nav.bottom button.me:focus-visible .ic {
+      :host([data-design='a']) nav.bottom button:focus-visible .ic {
         outline: var(--sw-focus-w) solid var(--sw-focus);
       }
-      :host([data-design='a']) nav.bottom button.me.open {
+      :host([data-design='a']) nav.bottom button.open {
         color: var(--sw-text);
       }
-      :host([data-design='a']) nav.bottom button.me.active {
+      :host([data-design='a']) nav.bottom button.active {
         color: var(--sw-accent-text);
         font-weight: var(--sw-fw-semibold);
       }
-      :host([data-design='a']) nav.bottom button.me.active .ic {
+      :host([data-design='a']) nav.bottom button.active .ic {
         background: var(--sw-accent-soft);
       }
       :host([data-design='a']) nav.bottom button.me .dot {
@@ -2092,7 +2100,7 @@ export class SwApp extends LitElement {
       /* CR-023: seven items (six areas and the user) share the phone bar: the label size is capped at 10.5 px (the bigger navigation
          presets keep their icons) and the side padding goes, so no label is cut */
       :host([data-design='a']) nav.bottom.crowded a,
-      :host([data-design='a']) nav.bottom.crowded button.me {
+      :host([data-design='a']) nav.bottom.crowded button {
         font-size: min(var(--nav-p-label, 10px), 10.5px);
         padding-inline: 0;
       }
@@ -2285,6 +2293,7 @@ export class SwApp extends LitElement {
         this.overlay.forget();
         this.closeMenu(false, false);
         this.orderOpen = false;
+        this.moreOpen = false;
         this.notify.routeChanged(); // the center closes, unless a deep link has just opened it
       }
       // CR-018 / CR §9: the push's "פתח דלת" is a deep link (#/doors/<id>?confirm=<notification id>). It opens the center on that notification with the
@@ -3050,7 +3059,6 @@ export class SwApp extends LitElement {
       case 'live':
         if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'} .savedView=${r.params.get('view') ?? ''}></live-wall>`;
         if (s[1] === 'views') return html`<live-views></live-views>`;
-        if (s[1] === 'shift') return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640
         if (s[1] === 'cameras') return html`<live-camera .cameraId=${s[2] ?? 'cam-1'}></live-camera>`;
         return this.snapshotHidden() ?? html`<live-overview></live-overview>`;
       case 'investigate':
@@ -3192,6 +3200,8 @@ export class SwApp extends LitElement {
           queueMicrotask(() => window.location.replace(target ?? '#/infra/electricity/meters'));
         }
         return html`<infra-electricity .route=${r}></infra-electricity>`;
+      case 'shift':
+        return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640 (its area: SHIFT-NAV-2820)
       case 'calendars':
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;
@@ -3365,6 +3375,7 @@ export class SwApp extends LitElement {
     target: window,
     onBack: () => {
       this.orderOpen = false;
+      this.moreOpen = false;
       this.notify.dismiss();
       this.closeMenu(true, false);
     },
@@ -3374,6 +3385,7 @@ export class SwApp extends LitElement {
   private dismissOverlays() {
     this.closeMenu(false, false);
     this.orderOpen = false;
+    this.moreOpen = false;
     this.notify.dismiss();
   }
 
@@ -3493,6 +3505,8 @@ export class SwApp extends LitElement {
     // the plan editors' and the schedule editor's routes, and the home layout editor (`?edit=1`, CR-014): no tab row
     const editor = this.route?.segments[3] === 'edit' || this.route?.segments[3] === 'import' || isHomeEditRoute(this.route) || isMultimediaEditRoute(this.route) || (this.route?.mode === 'devices' && this.route.segments[1] === 'automations' && this.route.segments[this.route.segments.length - 1] === 'edit'); // CR-017: the builder (scripts/<id>/edit is one segment deeper)
     const areas = visibleAreas(api, canNav, this.navOrder);
+    const { bar, more } = splitBar(areas, mobileOptions().menu_one_row); // SHIFT-NAV-2820: the phone's bottom menu
+    const slots = bar.length + (more.length ? 1 : 0);
     const showSections = area === 'security' && !this.gated && !bare;
     // 0.1.148: the look of this row (pill / underline / compact underline) is the installation's choice per hierarchy level,
     // overridable per section (הגדרות › כללי › לשוניות) - one helper for every row (nav.ts tabStyleOf)
@@ -3525,18 +3539,19 @@ export class SwApp extends LitElement {
       ${bare
         ? nothing
         : this.skin === 'bubble'
-        ? html`<nav class=${classMap({ bottom: true, dock: true, crowded: areas.length >= 6 })} aria-label=${tr('ניווט ראשי')} data-dock>
+        ? html`<nav class=${classMap({ bottom: true, dock: true, crowded: slots >= 6 })} aria-label=${tr('ניווט ראשי')} data-dock>
             <div class="stack">
-              ${areas.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}><span class="ic"><sw-icon .name=${n.icon} size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${n.label}</span>${this.areaCount(n.id)}</a>`)}
-              ${this.renderMe('bottom')}
+              ${bar.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}><span class="ic"><sw-icon .name=${n.icon} size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${n.label}</span>${this.areaCount(n.id)}</a>`)}
+              ${more.length ? this.renderMoreKey(more, area) : nothing}${this.renderMe('bottom')}
             </div>
             ${addressOpen('#/devices/building') ? html`<button type="button" class="fab" aria-label=${tr('בחירת אזור')} aria-haspopup="dialog" aria-expanded=${this.pickerOpen ? 'true' : 'false'} data-area-picker @click=${() => void this.openPicker()}><sw-icon name="home" size=${24}></sw-icon></button>` : nothing}
           </nav>
           ${this.renderPicker()}`
-        : html`<nav class=${classMap({ bottom: true, crowded: areas.length >= 6 })} aria-label=${tr('ניווט ראשי')}>
-            ${areas.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}><span class="ic"><sw-icon .name=${n.icon} size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${n.label}</span>${this.areaCount(n.id)}</a>`)}
-            ${this.renderMe('bottom')}
+        : html`<nav class=${classMap({ bottom: true, crowded: slots >= 6 })} aria-label=${tr('ניווט ראשי')}>
+            ${bar.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}><span class="ic"><sw-icon .name=${n.icon} size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${n.label}</span>${this.areaCount(n.id)}</a>`)}
+            ${more.length ? this.renderMoreKey(more, area) : nothing}${this.renderMe('bottom')}
           </nav>`}
+      ${more.length ? this.renderMoreSheet(more, area) : nothing}
       ${this.renderUserMenu()}
       ${this.gated ? nothing : html`<sw-add-camera></sw-add-camera>`}
       <maint-close-prompt></maint-close-prompt>
@@ -3567,8 +3582,27 @@ export class SwApp extends LitElement {
   /** RFQQUESTIONS: the small count on an area icon (vendor questions waiting in the tickets area for a manager). */
   private areaCount(id: string) {
     const n = areaBadge(id);
-    if (!n && areaDot(id)) return html`<span class="ndot" role="status" aria-label=${tr('אירוע פעיל')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100
+    if (!n && areaDot(id)) return html`<span class=${classMap({ ndot: true, wait: id === 'shift' })} role="status" aria-label=${id === 'shift' ? tr('מסירה ממתינה לקריאה') : tr('אירוע פעיל')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100, SHIFT-NAV-2820
     return n ? html`<span class="nb" role="status" aria-label=${nt('navQuestionsAria', { n })} data-nav-badge=${id}>${n > 99 ? '99+' : n}</span>` : nothing;
+  }
+
+  /** SHIFT-NAV-2820: "עוד" - the place of the areas that are not in the bar. It is the marked one on their pages and carries their mark. */
+  private renderMoreKey(more: readonly AreaEntry[], area: string | null) {
+    const here = more.some((n) => n.id === area);
+    const marked = more.find((n) => areaBadge(n.id) > 0 || areaDot(n.id));
+    return html`<button type="button" class=${classMap({ more: true, active: here, open: this.moreOpen })} aria-haspopup="dialog" aria-expanded=${this.moreOpen ? 'true' : 'false'} aria-current=${here ? 'page' : 'false'} data-nav-more
+      @click=${() => { this.moreOpen = true; this.overlay.push(); }}><span class="ic"><sw-icon name="grid" size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${tr('עוד')}</span>${marked ? this.areaCount(marked.id) : nothing}</button>`;
+  }
+
+  private renderMoreSheet(more: readonly AreaEntry[], area: string | null) {
+    return html`<sw-sheet heading=${tr('אזורים נוספים')} ?open=${this.moreOpen} data-more-sheet @close=${() => {
+      if (!this.moreOpen) return;
+      this.moreOpen = false;
+      this.overlay.pop();
+    }}>
+      <nav class="moreareas" aria-label=${tr('אזורים נוספים')}>${more.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}
+        @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); this.navigateFromOverlay(n.href); }}><sw-icon .name=${n.icon} size=${26}></sw-icon><span>${n.label}</span>${this.areaCount(n.id)}</a>`)}</nav>
+    </sw-sheet>`;
   }
 
   /** Bubble foundation: the phone dock's home button opens the room picker - floors (collapsible) and areas as pill rows. */

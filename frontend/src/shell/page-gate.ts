@@ -33,6 +33,7 @@ const EXACT: Readonly<Record<string, Owners>> = {
   '#/investigate': ['#/investigate/playback'],
   '#/security': ['#/live', '#/live/*', '#/investigate/*', '#/security/alarm'],
   '#/devices': ['#/devices/building'],
+  '#/shift': ['#/shift/*'],
   '#/infra': ['#/infra/*'],
   '#/infra/electricity': ['#/infra/electricity/*'],
   '#/infra/water': ['#/infra/water/*'],
@@ -64,7 +65,9 @@ const UNDER: Readonly<Record<string, Owners>> = {
   '#/live/cameras': [WALL, VIEWS],
   [WALL]: [WALL],
   [VIEWS]: [VIEWS],
-  '#/live/shift': ['#/live/shift'],
+  '#/live/shift': ['#/shift/now'], // SHIFT-NAV-2820: its address before 2.82
+  '#/shift': [],
+  '#/shift/now': ['#/shift/now'],
   '#/kiosk': [WALL],
   '#/kiosk/synoptic': ['#/devices/synoptic'],
   '#/investigate/playback/sync': ['#/investigate/playback/sync'],

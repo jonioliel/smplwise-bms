@@ -19,7 +19,7 @@ function worst(mock: PageAccessMock): void {
   const d = pageDoc('user', 'dana', 'viewer', VIEWER, 'all', {
     access: { mode: 'only', open: ['#/live/wall', '#/live/views', '#/investigate/events', '#/investigate/playback', '#/system/access'], home: '#/live/wall', views: ['w0', 'w1', 'gone-1'] },
     recorders: { mode: 'list', all: { live: true, rec: false, exp: false }, each: { s0: { live: true, rec: true, exp: true } } },
-    new_pages: ['#/live/shift'], new_recorders: ['s3'],
+    new_pages: ['#/shift/now'], new_recorders: ['s3'],
     sources: Array.from({ length: 24 }, (_, i) => ({ id: `s${i}`, name: i === 1 ? 'J' : `מקליט ${i + 1} - ${i % 3 ? 'חניון' : 'מתחם המשרדים הצפוני, חדר תקשורת ראשי בקומת המרתף'}`, model: 'DS-9664NI-M16-R-extended-storage', cameras: i === 2 ? 1 : 1284, in_place: i === 2 ? 1 : 1284 })),
     views: Array.from({ length: 30 }, (_, i) => ({ id: `w${i}`, name: i === 1 ? 'J' : `תצוגה ${i + 1}: כל הכניסות, החניונים והמעליות של המתחם הצפוני`, cameras: i === 2 ? 1 : 64, shared: true })),
     updated_by: LONG,
