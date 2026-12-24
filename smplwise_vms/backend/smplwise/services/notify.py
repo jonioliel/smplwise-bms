@@ -755,7 +755,8 @@ def _ack_state(conn: sqlite3.Connection, row: sqlite3.Row, user_id: str | None, 
     if user_id:  # acknowledging also marks the row read for the one who did it
         conn.execute("UPDATE notification_recipients SET read_at = COALESCE(read_at, ?) WHERE notification_id = ? AND user_id = ?", (stamp, nid, user_id))
     src = policies.BY_KEY.get(row["source"])
-    resolves_itself = bool(src and src.resolves) or _shift().claim(conn, nid, user_id, stamp)  # SHIFT-ALERT-2820: in a person's care until it is done
+    in_care = _shift().claim(conn, nid, user_id, stamp)  # SHIFT-ALERT-2820: an alert of a shift stays in a person's care until it is done
+    resolves_itself = in_care or bool(src and src.resolves)
     conn.execute("UPDATE notifications SET state = 'acknowledged', acked_at = ?, acked_by = ?, escalate_at = NULL WHERE id = ?", (stamp, user_id, nid))
     _event(conn, nid, "acknowledged", stamp, by=user_id)
     if not resolves_itself:
