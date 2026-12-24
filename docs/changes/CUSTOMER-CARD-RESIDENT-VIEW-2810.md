@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810`, from `pilot/TRAIN-2800` (`38fd56f7c`); target version 2.81 |
+| Branch | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810`, with `pilot/TRAIN-2800` of 24.12 07:20; target version 2.81 |
 | Status | server and contract; the screen is on `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` and waits for the owner's word on its design |
 | Data | no migration, nothing is written |
 
@@ -93,7 +93,21 @@ In that order; more than one may hold at once. `no_app` and `new_number` may be 
 
 ## One request instead of one for each contact
 
-MEASURE
+The card asked `GET /resident-bills/new-number/{card_id}` once for each contact who receives bills. It asks `GET /customers/{id}/resident-view` once.
+The other requests of the card are as they were. Before is the code of the train (`25c834307`), after is this branch (`537db797b`). A quarter of
+the invented people have a new number; one process, a loaded Windows computer, the median of 7 readings (3 for 200 people):
+
+| Contacts who receive bills | Requests | Database statements | Time | Bytes |
+|---|---|---|---|---|
+| 1 | 1, then 1 | 62, then 71 | 80 ms, then 56 ms | 357, then 770 |
+| 20 | 20, then 1 | 715, then 79 | 1,238 ms, then 119 ms | 6,405, then 7,314 |
+| 200 | 200, then 1 | 7,150, then 169 | 10,866 ms, then 356 ms | 64,050, then 72,024 |
+
+The time before is of requests one after the other; a browser sends a few of them together. What still grows is two short reads of the log for
+each new number (the last digits of the number before it), not for each person.
+
+The request for one card is still there, for the card of a resident. The measuring showed that it had begun to read the bills also of a card without
+a new number; it does so no more (`new_number.Told` reads when it is asked).
 
 ## Limits
 
@@ -103,7 +117,19 @@ MEASURE
 
 ## Tests
 
-TESTS
+On a Windows computer, SQLite in files. Red first: `25c8343071` has the tests without the answer; that run on the server is NOT_RUN (its line did
+not reach it).
+
+| What | Head | Result |
+|---|---|---|
+| `test_customer_resident_view_2810.py`: the tests of the app itself with each answer compared, every reason, every role, one request | `537db797b` | 88 passed, 1 failed: the test did not name `starts_on`; corrected in `fa48a1cde`, LASTONE |
+| `test_resident_bills_2790.py`, `test_resident_first_day_2800.py` | `537db797b` | 136 passed |
+| `test_resident_bills_office_2790.py`, `test_turnover_card_2800.py` | `537db797b` | 67 passed |
+| `test_resident_bills_new_number_2800.py` | `537db797b` | 39 passed |
+| Ratchets and rules of the routes: SQL in routers, wire models, route coverage, read connections, singletons, documented settings | `fa48a1cde` | RATCHETS |
+| `test_customer_role_2800.py`, `test_page_routes_2770.py` | `537db797b` | 238 passed, then stopped by the time limit of the run: the rest is NOT_RUN |
+| Generated types | `537db797b` | WIRE |
+| The gate's attack tests, the sweep of page access, the full gate | - | NOT_RUN |
 
 ## Registry lines
 
