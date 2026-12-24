@@ -25,7 +25,7 @@ const state = (n: BillsNewNumber): string => {
 };
 
 const more = (n: BillsNewNumber): string => {
-  if (!n.receives_bills) return tr('הדייר לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
+  if (!n.receives_bills) return tr('לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
   if (n.state === 'confirmed') return n.said_at && n.said_by ? tr('{who}, {d}', { who: own(n.said_by), d: day(n.said_at) }) : '';
   if (n.state === 'open') return '';
   if (!n.may_confirm && !n.why_not) return tr('רק מי שאחראי על כל החשבונות, חשמל ומים, מאשר.');

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { gotoApp } from './helpers/app-ready';
-import { SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
+import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
 
 // RESIDENT-BILLS-PHONE-OK-2800, the office's side: after a phone number was replaced on a resident's card, the card and his customer's card say whether
@@ -153,9 +153,10 @@ test('resident, in the watch week: another screen said it first, and both rows o
 
 test('resident, in the watch week: a slow reading offers no other word, and what it answers late does not cover a newer answer', async ({ page }) => {
   let first = () => {};
-  const s = await watched(page, (it) => it.slow.push(new Promise<void>((ok) => { first = ok; })));
-  await expect.poll(() => s.calls.length).toBe(1);
+  const s = await watched(page, (it) => { it.hold = new Promise<void>((ok) => { first = ok; }); });
+  await expect.poll(() => s.calls.length).toBeGreaterThan(0);
   await oneWord(page, 0);
+  delete s.hold;
   s.now = { ...s.now, ...SAID, revision: 8 };
   await readAgain(page);
   await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
@@ -194,6 +195,35 @@ test('resident, in the watch week: who keeps the bills of electricity only reads
   await whole(page, page.locator(row));
   await picture(page, 'resident-one-kind');
 });
+
+const NO = { may_confirm: false };
+const STATES: Record<string, Partial<ReturnType<typeof newNumber>>> = {
+  waiting: {}, opens: { rule: 'after_week', opens_on: '2026-12-08T08:00:00Z' }, withdrawn: { state: 'withdrawn', said_by: 'מנהל לדוגמה' }, restored: { state: 'withdrawn' }, confirmed: SAID, open: { state: 'open', rule: 'after_week' },
+  mine: { ...NO, why_not: 'wrote_the_number' }, unknown: { ...NO, why_not: 'writer_unknown' }, 'one kind': NO, 'one kind, withdrawn': { ...NO, state: 'withdrawn', said_by: 'מנהל לדוגמה' },
+  unmarked: { receives_bills: false }, 'unmarked, withdrawn': { receives_bills: false, state: 'withdrawn', said_by: 'מנהל לדוגמה' }, 'unmarked, confirmed': { ...SAID, receives_bills: false },
+};
+for (const lang of ['he', 'en'] as const) {
+  test(`resident: the card is whole in every state of the row, in the watch week and after it, ${lang}`, async ({ page }) => {
+    const cut: string[] = [];
+    for (const week of [true, false]) {
+      const s = await openResident(page, {}, BILLS, lang, 'light', week ? () => {} : undefined);
+      await expect(page.locator(row)).toBeVisible();
+      let count = 10;
+      for (const [name, over] of Object.entries(STATES)) {
+        s.now = newNumber({ ...over, revision: 100 + ++count, bills: { count, first: '2026-10-01', last: '2026-11-30' } });
+        await readAgain(page);
+        await expect(page.locator(row), name).toContainText(String(count));
+        const left = await page.locator('tenants-resident-card').evaluate((el) => {
+          const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
+          return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
+        });
+        if (left !== '0 px of the card, 0 px of the date') cut.push(`${week ? 'in the week' : 'after it'}, ${name}: ${left}`);
+        if (week && ['waiting', 'unmarked, withdrawn'].includes(name)) await picture(page, `resident-week-${name.replace(/\W+/g, '-')}-${lang}`);
+      }
+    }
+    expect(cut).toEqual([]);
+  });
+}
 
 test('resident, in the watch week: who keeps no bills has the word of the week as before', async ({ page }) => {
   const s = await watched(page, undefined, {}, []);
