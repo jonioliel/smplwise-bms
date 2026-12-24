@@ -903,9 +903,9 @@ export class SwApp extends LitElement {
     }
     .ndot.wait { background: var(--sw-warning); }
     .moreareas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
-    .moreareas a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sw-s-2); min-block-size: 88px; padding: var(--sw-s-2); border-radius: var(--sw-r-lg); background: var(--sw-surface-2); color: var(--sw-text); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); text-align: center; text-decoration: none; }
+    .moreareas a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sw-s-2); min-block-size: 5.5rem; padding: var(--sw-s-2); border-radius: var(--sw-r-lg); background: var(--sw-surface-2); color: var(--sw-text); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); text-align: center; text-decoration: none; }
     .moreareas a.active { background: var(--sw-accent-soft); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
-    .moreareas a:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: 2px; }
+    .moreareas a:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .float .pillrow {
       display: inline-flex;
       align-items: center;
