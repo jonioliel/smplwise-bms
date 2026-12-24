@@ -33,7 +33,7 @@ what is not green by then goes to 2.81.
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
 | 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c`, `0ed2e41f1` | `6f5304588`, `cda5dc9a4`, `f7371d920` |
-| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
+| 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7`, `9750417c0` | `070f868d6`, `5dd9eb942`, `4f38f86c7` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
