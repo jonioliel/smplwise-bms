@@ -10,15 +10,16 @@ type Period = BillRow['period'];
 type Month = UsageKind['months'][number];
 export type Kind = BillRow['kind'];
 
+const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
 /** The day on this phone, as `YYYY-MM-DD`. */
 export function todayOf(now = new Date()): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return isoDay(+now - now.getTimezoneOffset() * 60_000);
 }
 
 const lastOf = (month: string): string => {
   const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  return isoDay(Date.UTC(y, m, 0));
 };
 
 /** Russian writes "2026 г."; on a phone the two letters fall alone to the next line, and the year reads the same without them. */
@@ -27,10 +28,10 @@ const bare = (words: string): string => words.replace(/\sг\.$/, '');
 /** A calendar day in the page's words. */
 export const dayText = (lang: Lang, day: string): string => bare(dateText(lang, `${day}T12:00:00Z`));
 
+const dateIn = (lang: Lang, day: string, parts: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(localeOf(lang), { ...parts, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
 /** `2026-11` as "November 2026". */
-export function monthText(lang: Lang, month: string): string {
-  return bare(new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`)));
-}
+export const monthText = (lang: Lang, month: string): string => bare(dateIn(lang, `${month}-15`, { month: 'long', year: 'numeric' }));
 
 /** A day, with the hour in it when the person came or left inside it (RESIDENT-BILLS-TURNOVER-HOUR-2810). */
 export const whenText = (lang: Lang, day: string, time?: string | null): string => dayText(lang, day) + (time ? `, ${time}` : '');
@@ -45,7 +46,7 @@ export function rangeText(lang: Lang, p: Period): string {
     return split(p) ? `${one}, ${p.start_time || '00:00'} - ${p.end_time || '24:00'}` : one;
   }
   const start = p.start.slice(0, 4) === p.end.slice(0, 4)
-    ? new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${p.start}T12:00:00Z`)) : dayText(lang, p.start);
+    ? dateIn(lang, p.start, { day: 'numeric', month: 'short' }) : dayText(lang, p.start);
   return `${start}${p.start_time ? `, ${p.start_time}` : ''} - ${whenText(lang, p.end, p.end_time)}`;
 }
 
@@ -117,9 +118,8 @@ export function changeOf(months: readonly Month[], i: number): number | null {
   const now = months[i];
   const before = months[i - 1];
   if (!now || !before || !whole(now) || !whole(before)) return null;
-  const next = new Date(`${before.month}-15T12:00:00Z`);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return next.toISOString().slice(0, 7) === now.month ? Number(now.quantity) - Number(before.quantity) : null;
+  // both begin on the first of their month: the day after the last one of the month before
+  return isoDay(Date.parse(before.period.end!) + 86_400_000) === now.period.start ? Number(now.quantity) - Number(before.quantity) : null;
 }
 
 /** Is the month still running (its days are counted until today)? */

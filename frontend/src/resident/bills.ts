@@ -56,11 +56,11 @@ const BILL_WORDS = {
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
   andMore: { he: '{names} ועוד {n}', en: '{names} and {n} more' },
   howTo: { he: 'איך משלמים', en: 'How to pay' },
-  payee: { he: 'למי משלמים', en: 'Pay to' },
+  payee: PAY_WORDS.payee,
   bank: { he: 'בנק', en: 'Bank' },
   branch: { he: 'סניף', en: 'Branch' },
   account: { he: 'חשבון בנק', en: 'Bank account' },
-  site: { he: 'קישור לתשלום', en: 'Payment link' },
+  site: PAY_WORDS.link,
   phone: { he: 'טלפון לבירורים', en: 'Phone for questions' },
   sent: { he: 'הדיווח נשלח. ההנהלה תאשר את התשלום.', en: 'Sent. The management will confirm the payment.' },
   file: { he: 'קובץ החשבון', en: 'Bill file' },
@@ -103,10 +103,8 @@ const BILL_WORDS = {
 } satisfies Record<string, Words>;
 type Key = keyof typeof BILL_WORDS;
 
-const BOLT = 'M13 3 5.5 13.5h5.5L10.5 21 18.5 10.5H13z';
-const DROP = 'M12 3.5c3.6 4 5.6 7 5.6 9.9a5.6 5.6 0 0 1-11.2 0c0-2.9 2-5.9 5.6-9.9z';
 const NEXT = 'M9 6l6 6-6 6';
-const KIND_ICON: Record<Kind, string> = { electricity: BOLT, water: DROP };
+const KIND_ICON: Record<Kind, string> = { electricity: ICONS.bolt, water: ICONS.drop };
 const PAGE = 12;
 const FRESH_MS = 60_000;
 
@@ -137,7 +135,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
 .seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
 .bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}
-.bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
+.bl-foot{text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-facts .notice-link{margin-block:-.5625rem;padding-block:.8125rem;font-size:inherit;color:var(--sw-accent-text)}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
@@ -430,7 +428,7 @@ function list(ctx: SectionCtx, d: Bills): (Node | null)[] {
     button('bills-use', say(ctx, 'mine'), () => open(ctx, { at: 'use' }), 'btn soft'),
     rest.length ? card('before', h('h2', null, say(ctx, 'before')), h('div', { class: 'bl-rows' }, ...shown.map((b) => row(ctx, b, 'list'))),
       all ? null : button('bills-more', say(ctx, 'more'), () => { s.shown += PAGE; ctx.rerender(); }, 'btn soft small')) : null,
-    h('p', { class: 'bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
+    h('p', { class: 'hint bl-foot' }, d.until ? say(ctx, 'until', { from: day(ctx, d.since), to: day(ctx, d.until) }) : say(ctx, 'since', { from: day(ctx, d.since) }),
       d.more && all ? ` ${say(ctx, 'oldest')}` : null),
   ];
 }

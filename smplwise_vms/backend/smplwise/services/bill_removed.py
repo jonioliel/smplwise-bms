@@ -30,7 +30,7 @@ from ..i18n import register, t
 from . import account_span, bill_readings
 from . import energy_calibration as cal
 from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
-from .energy_consumption import iso
+from .energy_consumption import iso, quarter
 from .energy_periods import Period
 
 if TYPE_CHECKING:
@@ -155,14 +155,21 @@ def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Call
 
 def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[..., Elsewhere]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and of the time before its first one (the bill itself begins at `since`), whoever had the meter then. `steps`: without what was taken off these.
+    the account, and those of whoever had the meter before it or after it (the bill itself begins at `since`). `steps`: without what was taken off these.
 
-    BILL-REMOVED-NEIGHBOUR-2820: a neighbour who shares the meter pays the same hours a second time, so what he took off is not off here. Several others may have had
-    the meter before, and only the bills of one of them count: of the one whose issued bills took off the most.
+    BILL-REMOVED-TAKER-2810: the turnovers say who that was, and all of them count: each hour is of one of them. A neighbour who shares the meter pays the same hours a
+    second time, so what he took off is not off here. Without a turnover nobody can tell the two apart, and only the bills of one other account count: of the one
+    that took off the most of the time before the first bill of this account.
 
     LATE-BILL-WORDS-2810: a draft too, so that a later bill that is issued first does not say of what is off the draft already that it was counted too much. When
     it is put back there, or the draft is deleted, the jump waits for a person in that bill again. A draft that corrects a bill that stands has the same
     removals, and is not asked."""
+    @cache
+    def line() -> tuple[set[str], set[str]]:
+        from .customer_turnover import in_line
+
+        return in_line(conn, kind.name, account_id)
+
     def taken(meter_id: str, back: Any, since: dt.datetime, steps: Iterable[str] = ()) -> Elsewhere:
         day = dt.timedelta(days=1)  # whatever the time zone is
         begins, found = since, []
@@ -170,20 +177,45 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
                                  "AND period_end >= ? AND period_start <= ?", ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
             snapshot = json.loads(bill["snapshot_json"]) if bill["id"] not in but else {}
             for m in snapshot.get("meters") or ():
-                if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
-                    found.append((bill, m))
+                if m["meter_id"] == meter_id and _whole_quarter(at_of(m["end"]["at"])) > back.then:
+                    start = at_of(snapshot["period"]["start_utc"])
+                    start = min(start, at_of(m["start"]["at"])) if m["start"]["kind"] == "carried" else start
+                    found.append((bill, m, start))
                     if bill["account_id"] == account_id:
-                        begins = min(begins, at_of(snapshot["period"]["start_utc"]), *([at_of(m["start"]["at"])] if m["start"]["kind"] == "carried" else []))
+                        begins = min(begins, start)
+        if not found:
+            return Elsewhere()
+        earlier, later = line()
+        beside = earlier | later | {account_id}
         issued: dict[str, list[Decimal]] = {}
         drafts: dict[str, list[Decimal]] = {}
-        for bill, m in found:
-            mine = bill["account_id"] == account_id
-            (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
-                bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if (mine or at_of(d["at"]) < begins) and not set(steps) & set(d["steps"])]))
-        off = lambda who: (issued.get(who, []), drafts.get(who, []))  # noqa: E731
-        before = max((off(who) for who in {*issued, *drafts} - {account_id}), key=lambda x: (sum(x[0]), sum(x[1])), default=([], []))
-        return Elsewhere(*(a + b for a, b in zip(off(account_id), before, strict=True)))
+        for bill, m, start in found:
+            whose = bill["account_id"]
+            if whose not in beside and earlier:
+                continue
+            off = [d for d in m.get("removed") or () if not set(steps) & set(d["steps"])]
+            if whose not in beside:
+                off = [{**d, kind.quantity: Decimal(d[kind.quantity]) * _until(d, start, at_of(m["end"]["at"]), begins)} for d in off]
+            (drafts if bill["state"] == "draft" else issued).setdefault(whose, []).extend(n for n in bill_readings.taken_off(kind, back, off) if n)
+        of_one = lambda who: (issued.get(who, []), drafts.get(who, []))  # noqa: E731
+        other = max((of_one(who) for who in {*issued, *drafts} - beside), key=lambda x: (sum(x[0]), sum(x[1])), default=([], []))
+        return Elsewhere(*(sum(one, []) for one in zip(other, *map(of_one, sorted(beside)), strict=True)))
     return taken
+
+
+def _whole_quarter(at: dt.datetime) -> dt.datetime:
+    """The end of the last quarter of an hour that a bill until `at` has a part of."""
+    first = quarter(at)
+    return at if first == at else first + bill_readings.QUARTER
+
+
+def _until(d: Mapping[str, Any], start: dt.datetime, end: dt.datetime, at: dt.datetime) -> Decimal:
+    """Of what a bill of [start, end) took off, the part that is before `at`."""
+    if end <= at:
+        return Decimal(1)
+    jump = _read("", d).jump
+    whole = jump.inside(start, end)
+    return jump.inside(start, at) / whole if whole else Decimal(0)
 
 
 def of_the_issued(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces_id: str | None) -> Callable[..., Sequence[Decimal]]:
