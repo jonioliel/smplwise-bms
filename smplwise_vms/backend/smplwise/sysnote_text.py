@@ -363,6 +363,16 @@ NOTES: dict[str, tuple[str, str]] = {
                              "The consumption is calculated from the measured quarter-hour data."),
     "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחשבון הבא.",
                            "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
+    # BILL-ONE-WORD-2810: the same three notes in the words of before 2.81. Nothing writes them any more, but issued bills are sealed with them, and a
+    # stored note is known only by its exact Hebrew (sysnote.restore). They stay as they are.
+    "bill.opening_unknown_before_2810": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+                                         "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the "
+                                         "bill includes only measured usage."),
+    "bill.reading_difference_before_2810": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+                                            "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
+                                            "calibration or a manual reading. The bill follows the measured usage."),
+    "bill.not_reporting_before_2810": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+                                       "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
