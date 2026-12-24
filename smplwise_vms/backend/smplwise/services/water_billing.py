@@ -51,7 +51,7 @@ from . import water_meters as wm
 from . import water_settings as ws
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
-from .energy_provider import Back, backs, coverage_of, odd_events
+from .energy_provider import Back, backs, climbed, coverage_of, odd_events
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water_billing")
@@ -150,6 +150,9 @@ class WaterReadings:
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         limit = self.conn.execute("SELECT max_flow_lph FROM water_meters WHERE id = ?", (meter_id,)).fetchone()
         return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0)
+
+    def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return climbed(self.store, meter_id, int(start.timestamp()), int(end.timestamp()))
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, int(since.timestamp()))

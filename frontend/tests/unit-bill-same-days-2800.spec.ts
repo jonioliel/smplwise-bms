@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { eventText } from '../src/api/electricity-billing';
-import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { BOTH, billedText, climbedText, readingsText, removedText, smallSteps, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -93,6 +93,14 @@ test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every 
     }
   expect(smallSteps([step({ kind: 'overcounted', amount: '0.30', subtracted: true })], 'water').rows[0]).toContain(said);
   expect(readingsText([step({ kind: 'low_limit', pace: 640_000, subtracted: true })], 'energy').rows[0]).not.toContain('מוחסר');
+});
+
+test('WATER-CLIMB-WARN-2810: a climb beside a fall is a warning of its own, and not one of the small lines', () => {
+  const climbed = step({ kind: 'climbed', amount: '21.932' });
+  expect(climbedText([step(), climbed], 'water').rows).toEqual(['המונה לוח ראשי עלה ב־10 בספטמבר בבת אחת ב־21.932 מ״ק, וסמוך לתקופת החשבון גם ירד. אם העלייה שגויה, נספרו בו עד 21.932 מ״ק יותר ממה שהוא מדד. כדאי לבדוק את המונה לפני ההנפקה.']);
+  expect(climbedText([step({ kind: 'climbed', amount: '84.372', count: 2, last_day: '2026-09-14', subtracted: true })], 'water').rows).toEqual(['המונה לוח ראשי עלה בבת אחת 2 פעמים (10 עד 14 בספטמבר), 84.372 מ״ק בסך הכול, וסמוך לתקופת החשבון גם ירד. אם העליות שגויות, נספרו בו עד 84.372 מ״ק יותר ממה שהוא מדד. כדאי לבדוק את המונה לפני ההנפקה. המונה הזה מוחסר בחשבון.']);
+  expect(smallSteps([step(), climbed], 'water').rows).toHaveLength(1);
+  expect(smallSteps([climbed], 'water').rows).toEqual([]);
 });
 
 test('BILL-JUMP-HOLD-2800: the jumps of one day are one sentence', () => {

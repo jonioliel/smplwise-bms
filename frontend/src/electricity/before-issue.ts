@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
+import { BOTH, billedText, climbedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -33,6 +33,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   // both that a fall can mean take the height of two readings
   const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
+  const climbed = climbedText(found.small, medium);
   const gone = removedText(found.removed, medium);
   return html`${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
@@ -42,7 +43,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${found.readings[i].take_off ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${tr('הורדה מהחשבון')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${found.removed[i].bill ? nothing : html`<sw-button size="sm" data-put-back @click=${() => jump.putBack(found.removed[i])}>${tr('החזרה')}</sw-button>`}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
-    : nothing}${found.small.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
+    : nothing}${climbed.rows.length ? html`<div data-climbed>${alertBox('warn', html`${climbed.rows.map((x) => html`<div>${x}</div>`)}${climbed.more ? html`<div class="mut">${climbed.more}</div>` : nothing}`)}</div>` : nothing}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
 /** What the server refused the issue with, when that is why it refused. */

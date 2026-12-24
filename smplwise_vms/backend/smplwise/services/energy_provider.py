@@ -212,6 +212,12 @@ def backs(store: st.EnergyStore, meter_id: str, since: int, segs: Sequence[cal.S
             for then, at, over in store.returns(meter_id, since)]
 
 
+def climbed(store: st.EnergyStore, meter_id: str, start: int, end: int, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
+    """`climbs` of a provider, electricity and water (WATER-CLIMB-WARN-2810). `segs`: as of `odd_events`."""
+    return [MeterEvent(_dt(ts), "climbed", wh if segs is None else cal.round_int(cal.segment_at(segs, ts).energy(wh)))  # type: ignore[arg-type]
+            for ts, wh in store.climbs(meter_id, start, end)]
+
+
 NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
 
 
@@ -570,6 +576,9 @@ class EnergyProvider:
         limit = self.conn.execute("SELECT max_kw FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
         return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
                           self.segments(meter_id))
+
+    def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return climbed(self.store, meter_id, _ts(start), _ts(end), self.segments(meter_id))
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, _ts(since), self.segments(meter_id))

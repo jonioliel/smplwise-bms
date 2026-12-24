@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
-from . import meter_pace
+from . import meter_climb, meter_pace
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -1110,6 +1110,19 @@ class EnergyStore:
             rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
                                 (mid, start - meter_pace.BEFORE_S, 2**62 if after is None else after)).fetchall()  # nothing accepted since the end: what waits there too
         return meter_pace.rises((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
+
+    def climbs(self, ext_id: str, start: int, end: int) -> list[tuple[int, int]]:
+        """WATER-CLIMB-WARN-2810: the rises in [start, end) that were counted like any other and that a fall outside of it makes doubtful: [(when, how much)].
+        The readings are read only when the counter fell in the week before or in the week after."""
+        first, last, fell = start - meter_climb.NEAR_S, end + meter_climb.NEAR_S, ec.F_RESET | ec.F_REBASE
+        with self.db.connection(mode="read", label="energy.climbs") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None or conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? AND (flags & ?) != 0 LIMIT 1", (mid, first, last, fell)).fetchone() is None:
+                return []
+            rows = [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts", (mid, first, last))]
+            back = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0", (mid, first, last + ec.REMEMBER_S, ec.F_RETURNED)).fetchall()
+            undone = [(then, ts) for then, ts, _over, _level in self._undone(conn, mid, [tuple(r) for r in back])]
+        return meter_climb.climbs(rows, undone, start, end)
 
     def kept_from(self, ext_id: str, raw_before: int) -> int | None:
         """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no

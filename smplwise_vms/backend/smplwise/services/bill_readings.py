@@ -14,6 +14,9 @@ Most jumps are real: a load above the limit of the meter. So a jump waits for a 
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
 have no pace to judge by, and always wait.
 
+A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
+nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
+
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
 from __future__ import annotations
@@ -171,6 +174,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
+    climbs = getattr(provider, "climbs", None)
     whole, places = UNITS[kind.quantity]
     start, end, tz = at_of(period["start_utc"]), at_of(period["end_utc"]), ZoneInfo(period["timezone"])
     waits: dict[tuple[Any, ...], _Line] = {}
@@ -221,6 +225,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
                 put(small, day[:2], meter, s, s.detail_wh)
+        for s in climbs(m["meter_id"], since, end) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
+            put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
     rest = max(Decimal(0), _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole - counted)
     if beyond > PART * rest:
         waits.update(jumps)
