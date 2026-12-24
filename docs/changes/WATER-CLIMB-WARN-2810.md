@@ -44,7 +44,12 @@ and `tests/water-climb-warn-2810.spec.ts` (the dialog in three sizes, Hebrew and
 
 ## 5. What ran
 
-Nothing yet on this commit: every test is NOT_RUN and waits in the queue of the PC (24.12). This section is updated when it ran.
+On the PC, 24.12:
+
+- Base 962b3f9180, the new tests that repeat the finding: 3 FAILED as expected (no line at all; the bill of the walk is 96.372 m3 there, without a warning).
+- f4f524596b, `tests/test_water_climb_warn_2810.py`: 20 passed.
+
+NOT_RUN: the neighbouring bill and meter tests, ruff, `gen_wire_types.py --check`, types, eslint, unit, screens and pictures. They wait for the runner.
 
 ## 6. For the owner
 
