@@ -153,7 +153,7 @@ def test_whoever_sees_his_bills_has_nothing_in_the_way(w):
     got = view(w)
     assert (got["customer_id"], got["kinds"], got["app_on"], got["issued"], got["elsewhere"], got["hidden"]) == (w.customers[DANA]["id"], ["electricity"], True, 2, False, [])
     assert [p["card_id"] for p in got["people"]] == [w.g.cards[DANA]["id"], w.g.cards[PARTNER]["id"]], "in the order of the card"
-    assert got["people"][0] == {"card_id": w.g.cards[DANA]["id"], "app": True, "since": "2026-10-01", "until": None, "bills": BOTH, "with_mark": None, "waiting": NONE,
+    assert got["people"][0] == {"card_id": w.g.cards[DANA]["id"], "app": True, "starts_on": None, "since": "2026-10-01", "until": None, "bills": BOTH, "with_mark": None, "waiting": NONE,
                                 "opens_on": None, "why": [], "new_number": None}
 
 
