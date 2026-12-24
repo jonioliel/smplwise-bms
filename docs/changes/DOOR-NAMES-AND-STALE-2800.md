@@ -11,7 +11,7 @@ Written on `pilot/TRAIN-2790` (`ecf2f8d9b`), with `pilot/TRAIN-2800` (`1e7831abe
    5 to 60 seconds, and the doors open again with it. The server opens a door also while an announcement plays and the copy of the
    stations waits to be read again.
 2. **A call offers only the doors its station can open**, on the home screen as in the call banner (`offeredDoors` in
-   `components/incoming-call-logic.ts`). The sentence of the call says only what is offered. A question that is already open stays in its
+   `components/incoming-call-logic.ts`). The sentence of the call says only what is offered. On the home screen a question that is already open stays in its
    place; its "yes" waits while the door cannot be opened.
 3. **The doors of a guest invitation are told apart.** A door without a name is "lock N" and its station, the number first; two
    doors of one name get their number, or their station when they are at two stations (`guestDoorLabel` in
@@ -64,10 +64,20 @@ Fakes only: a scripted socket, a fake bridge, invented stations. No station, no 
 | PC, the same | `evidence-door-names-2800`, desktop, tablet, mobile | 13 passed, 2 skipped (the keyboard test runs on the desktop only) |
 | PC, the same | all unit specs, in four parts (two of them before the Russian sentence was changed) | 7,505 passed, 36 skipped, 1 failed: `unit-public-rfq` (the vendor's quote, not touched here), which passed when it ran by itself |
 | PC, the same | 15 neighbouring browser specs, desktop | 307 passed, 8 skipped |
-| Head of the branch | the wider server tests (doors, stations, schedules of doors, notices, wire) | NOT_RUN yet: in the light line of the runner |
-| Head of the branch | build, `unit-door-names-2800`, `evidence-door-names-2800`, `tsc` (application and tests), `eslint` | NOT_RUN yet: in the line of the PC |
-| Tests-first commits | the new tests, red on the code before them | NOT_RUN yet |
-| Runner | the committed pictures of the screens that changed a word | NOT_RUN yet |
+| PC, `b4bf21db4` | `vite build` | passed |
+| PC, `b4bf21db4` | `unit-door-names-2800` | 9 passed |
+| PC, `b4bf21db4` | `evidence-door-names-2800`, desktop, tablet, mobile | 13 passed, 2 skipped (the same reason) |
+| Runner, `84270c4ce` (the code of `b4bf21db4`) | `test_station_actions_2780`, `test_wiskey_installer_technical`, `test_wiskey_live_validation_2390`, `test_wiskey_background` | 107 passed |
+| Runner, the same | `test_security_review_wxd_fixes`, `test_wxd11_t19_fake_ha_context`, `test_bridge_key_pause_295`, `test_home_interface_doors_2421`, `test_wire_consumption_2450`, `test_wire_drift_2550` | 74 passed |
+| Runner, the same | akuvox: `open_2620`, `open_doors_2620`, `contract_2631`, `unlock_2621`, `readonly_2610` | first run 239 passed, 2 failed: the partial copy had no fixture files; `unlock_2621` and `readonly_2610` again with the files: 165 passed |
+| Train of 2.80 with this row (run by the builder of the train) | `test_intercom_adapter`, `test_wiskey_door_tech`, `_gate`, `_overrides`, `test_notify_channels`, `test_wxd10_door_jobs`, `test_i18n_errors_en_2520`, `test_page_routes_2770`, `test_mfa_stepup_gates_2490` | passed |
+| Train, `f311fef91` (run by its builder) | build, types, lint, wire types, ratchets; all unit specs; the door, call, station and home screens in three sizes | clean; 7,608 passed; 680 passed |
+| Train (run by its builder) | the committed pictures | 623 passed; 8 differ by the word of a numbered door only and are recorded again on the train; `pixel-time-correct-2540` failed on a wait of 5 seconds under load and runs again there |
+| Runner, tests-first commit `a7549f085d` | `test_door_live_session_2800` | red as intended: 3 failed, 19 passed |
+| Runner, `e5d3ff6ee` with the tests of the head | `test_guest_doors_2800` | red as intended: 3 failed |
+| Runner, the same | `unit-door-names-2800` | does not load there: it imports functions this row adds, so no test of it ran |
+| `e5d3ff6ee` | `evidence-door-names-2800`, red | NOT_RUN |
+| PC, head of the branch | `tsc` (application and tests), `eslint` | NOT_RUN: the line of the PC did not reach them; types and lint ran on the train only |
 
 The 15: `evidence-announce-target-2790`, `evidence-incoming-call`, `evidence-wiskey-stations`, `evidence-akuvox-readonly-2610`,
 `home-v3-p1`, `evidence-wiskey-people-writes`, `evidence-wiskey-people-native`, `a11y-dialog-focus-2310`, `modal-stack-b-2442`,
