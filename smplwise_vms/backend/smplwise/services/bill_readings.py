@@ -227,7 +227,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
                 put(small, day[:2], meter, s, s.detail_wh)
-        for s in climbs(m["meter_id"], since, end) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
+        for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
             climbed += share * s.detail_wh
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole

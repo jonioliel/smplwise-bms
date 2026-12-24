@@ -71,6 +71,19 @@ def test_a_climb_that_nothing_makes_doubtful_is_not_told(world, moves):  # noqa:
     assert [world.asked(world.draft(*p), "small") for p in ((), (SECOND,))] == [[], []]
 
 
+def test_a_climb_after_the_bill_stopped_is_told_in_the_next_one_only(world):  # noqa: F811
+    """The meter was silent from hour 230, and the next bill goes on from there with the climb of 235. A correction of the first bill ends at 230 too."""
+    _number(world, (235, UP), (300, -UP))
+    world.until(230)
+    first = world.issue(world.draft())
+    world.until(400)
+    second = world.draft({"from": "2026-10-11", "to": "2026-10-12"})
+    assert world.asked(second, "small") == _climbed(world, UP)
+    world.issue(second)
+    fixed = world.correct(first)
+    assert (fixed[world.q], world.asked(fixed, "small")) == (world.text(230), [])
+
+
 def test_the_bill_of_the_walk(water_app):  # noqa: F811
     """The numbers of the random walk that found it (seed 15). The counter falls by 111.992 m3 and jumps by 90.060 in the first bill, climbs back by 21.932 in the second,
     falls by 117.680, comes back 62.440 too high, and falls by that in the third. The second bill has 96.372 m3 and 12.000 were used: 21.932 + 62.440 = 84.372."""
