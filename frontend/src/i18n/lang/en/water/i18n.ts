@@ -115,6 +115,7 @@ export const en = {
   effAllocation: 'Reporting gap filled',
   effRecorded: 'Kept for comparison',
   rename: 'Rename',
+  limit: 'Flow limit',
   renameTitle: 'Rename the meter',
   replace: 'Replace meter',
   replaceFinal: 'Final reading of the old meter',
