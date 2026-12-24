@@ -433,7 +433,28 @@ export function normalizeTabsConfig(raw: unknown): TabsConfig {
   }
   migrateTicketsTabs(out);
   migrateRequestsRow(out);
+  migrateShiftTab(out);
   return out;
+}
+
+/** SHIFT-NAV-2820: an order of the areas from before the shift was one of them gets it right after security, its place in the default order.
+ * The same rule as the server's normalize_nav_order. */
+export function withShiftArea<T extends string>(order: readonly T[]): T[] {
+  const at = order.indexOf('security' as T);
+  return at < 0 || order.includes('shift' as T) ? [...order] : [...order.slice(0, at + 1), 'shift' as T, ...order.slice(at + 1)];
+}
+/** SHIFT-NAV-2820: the shift was a tab of the live pages. Who hid it there keeps it hidden: the area is hidden instead, and the old entry goes,
+ * so that showing the area again (the editor saves the whole value) is final. Idempotent. */
+function migrateShiftTab(out: TabsConfig): void {
+  const live = out.live;
+  if (live && [...live.order, ...live.hidden].includes('shift')) {
+    const rest = { ...live, order: live.order.filter((id) => id !== 'shift'), hidden: live.hidden.filter((id) => id !== 'shift') };
+    if (rest.order.length || rest.hidden.length || rest.style) out.live = rest;
+    else delete out.live;
+    const areas = out.areas ?? { order: [], hidden: [] };
+    if (live.hidden.includes('shift') && !areas.hidden.includes('shift')) out.areas = { ...areas, hidden: [...areas.hidden, 'shift'] };
+  }
+  if (out.areas?.order.length) out.areas = { ...out.areas, order: withShiftArea(out.areas.order) };
 }
 
 /** SERVICEIA1-295: the page ids of the old one-row tickets area (before the four sections) and the section each moved to. */

@@ -46,6 +46,12 @@ def test_a_page_that_moved_is_not_a_new_page(client, settings):
     assert d["new_pages"] == [] and d["access"]["open"] == [NEW]
 
 
+def test_an_order_from_before_the_area_gets_it_beside_security():
+    assert user_prefs.normalize_nav_order(["wiskey", "security", "devices"])[:4] == ["wiskey", "security", "shift", "devices"]
+    assert user_prefs.normalize_nav_order(["shift", "wiskey"])[:2] == ["shift", "wiskey"]
+    assert user_prefs.normalize_nav_order([]) == list(user_prefs.NAV_TAB_IDS)
+
+
 def test_the_menu_order_knows_the_area_and_the_phone_menu_its_option():
     assert user_prefs.NAV_TAB_IDS[:3] == ("devices", "security", "shift")
     assert mobile_options.normalize({"hide_structure": False})["menu_one_row"] is False

@@ -17,10 +17,8 @@ new place; a phone shows the main areas and "עוד", and a setting shows every 
   button is marked on the pages behind it and carries the mark of a hidden area. The sheet closes with Escape, Back and a page change.
 - **Setting** `ui.mobile.menu_one_row` (off by default), in Settings > General > phone options.
 
-## Known limits
-
-- A user who saved an order of the areas before 2.82 gets the new area last, like every new area.
-- An administrator who hid the shift tab of the live pages in `ui.tabs` hides the area again in the areas list; the old choice is not carried.
+- **What was chosen before 2.82**: an order of the areas, a person's own or the installation's, gets the shift right after security. An
+  administrator who hid the shift tab of the live pages keeps it hidden: the area is hidden instead, until it is shown in the areas list.
 
 ## Tests
 
