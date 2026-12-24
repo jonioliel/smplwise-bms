@@ -166,11 +166,15 @@ def _rotate(conn: Any, key: bytes, device: dict[str, Any], generation: int, cred
     if why:
         gate_devices.end(conn, device["id"], reason=why, actor=activity.Actor("system", "lifetime"))
         return Refusal(401, "device_ended")
-    if not gate_devices.cards_of_number(conn, device["phone_key"]):
+    cards = gate_devices.cards_of_number(conn, device["phone_key"], waiting=True)
+    if not cards:
         gate_devices.end(conn, device["id"], reason="no_card", actor=activity.Actor("system", "no_card"), cards=[])
         return Refusal(401, "device_ended")
     if device["state"] == "pending_approval":
         return Refusal(403, "pending_approval")
+    first = min(c["lives_from"] or "" for c in cards)
+    if first > gate_devices.today(conn):  # RESIDENT-FIRST-DAY-2800: nothing is open yet, and the phone keeps its credential for that day
+        return Refusal(403, "not_yet", first_day=first)
     new_gen = int(tok["generation"]) + (0 if retry else 1)
     fresh = gate_crypto.make_credential(key, device["id"], new_gen)
     stamp = iso(now)
@@ -192,7 +196,7 @@ def _rotate(conn: Any, key: bytes, device: dict[str, Any], generation: int, cred
 
 def authenticate(conn: Any, key: bytes, device_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
     """The device and its live cards for one request with a session, read again from the database; None when the device is not active,
-    was made under another key or its number is on no live card (the next exchange ends it)."""
+    was made under another key or its number is on no live card whose day has come (the next exchange ends it, or says the day)."""
     device = gate_devices.get(conn, device_id)
     if device is None or device["state"] != "active" or device["key_id"] != gate_crypto.key_id(key):
         return None

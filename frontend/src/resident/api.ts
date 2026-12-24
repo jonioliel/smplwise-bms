@@ -29,6 +29,8 @@ export interface Failure {
   offline: boolean;
   /** The fields a 422 names (TENANTS-COMMITTEE-MODE-2740: committee mode goes back to the text when the token is refused). */
   fields?: string[];
+  /** RESIDENT-FIRST-DAY-2800: the day a paired phone opens (YYYY-MM-DD), with `not_yet`. */
+  firstDay?: string;
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
@@ -86,6 +88,7 @@ export function failureOf(status: number, body: unknown): Failure {
     limit: num(b.limit),
     offline: false,
     ...(Array.isArray(b.fields) ? { fields: b.fields.filter((x): x is string => typeof x === 'string') } : {}),
+    ...(typeof b.first_day === 'string' ? { firstDay: b.first_day } : {}),
   };
 }
 

@@ -114,8 +114,8 @@ What the server does (who sees which bill, the file, the report, how to pay, the
 
 ## Open
 
-* A changed account number or payment link is logged and named on the settings screen; nobody is asked to confirm it a second time.
-* How to pay is not printed on the bill's paper: the paper keeps its own fixed note.
+* Closed on their own rows: a change of the account number or the payment link is confirmed (PAY-DETAILS-CONFIRM-2800), and how to pay is printed on
+  the bill (BILL-PAPER-HOW-TO-PAY-2800).
 * A bill's file inside the Android app needs a change of the app (the owner approved it for the app's next version).
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)

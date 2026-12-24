@@ -22,7 +22,7 @@ from . import customers as svc
 from . import page_access
 from . import resident_bills as rb
 from .customers import Reach
-from .tenants import gate_app, gate_bills, gate_bills_store, gate_crypto, gate_devices, gate_number_watch, gate_payments, gate_session, new_number
+from .tenants import gate_app, gate_bills, gate_bills_store, gate_card_units, gate_crypto, gate_devices, gate_number_watch, gate_payments, gate_session, new_number
 from .tenants import settings_doc as sd
 from .tenants.file import BILL_KEEPERS
 from .tenants.model import MANAGE
@@ -35,7 +35,7 @@ class _Card:
     """One customer's card for one caller: his people with what the rule needs of them, read once."""
 
     def __init__(self, reach: Reach, data_dir: Path, customer_id: str, card_id: str | None = None) -> None:
-        self.reach, self.conn = reach, reach.conn
+        self.reach, self.conn, self.customer_id = reach, reach.conn, customer_id
         on = rb.kinds_on(self.conn)
         self.kinds = [k for k in on if reach.holds(BILL_KEEPERS[k.name])]
         if not self.kinds:
@@ -48,10 +48,12 @@ class _Card:
         self.everybody = [p for p in everybody if card_id in (None, p["card_id"])]
         self.people = [p for p in self.everybody if reach.building(p["building_id"])]
         self.rows = gate_bills_store.cards(self.conn, [p["card_id"] for p in self.everybody])
-        self.live = gate_devices.live_cards(self.conn, self.rows)
+        self.live = gate_devices.live_cards(self.conn, self.rows, waiting=True)
+        self.day = gate_devices.today(self.conn)
         self.numbers = gate_devices.cards_of_numbers(self.conn, {self.rows[c]["phone_key"] for c in self.live})
         self.app = self._connected(data_dir)
-        self.known = gate_bills.Known(self.conn, list({c["id"]: c for cards in (*self.numbers.values(), list(self.live.values())) for c in cards}.values()), every=True)
+        open_now = {c["id"]: c for cards in (*self.numbers.values(), list(self.live.values())) for c in cards if not self.waits(c["id"])}
+        self.known = gate_bills.Known(self.conn, list(open_now.values()), every=True)
         self.today, self.doc = gate_payments.today(self.conn), sd.read(self.conn)
 
     def _connected(self, data_dir: Path) -> set[str]:
@@ -65,11 +67,37 @@ class _Card:
     def issued(self) -> list[rb.Bill]:
         return rb.issued(self.conn, self.kinds, [self.billing] if self.billing else [])
 
+    def waits(self, card_id: str) -> bool:
+        """The first day on this card has not come: until then it opens nothing (gate_devices.cards_of_number)."""
+        return card_id in self.live and (self.live[card_id]["lives_from"] or "") > self.day
+
     def cards(self, card_id: str) -> Cards:
-        """The cards that a phone of this person signs in to: those of his number. Without a number it is this card alone, as it will be."""
+        """The cards that a phone of this person signs in to today: those of his number. Without a number it is this card alone, as it will be."""
         if card_id not in self.live:
             return []
-        return self.numbers.get(self.rows[card_id]["phone_key"]) or [self.live[card_id]]
+        if self.rows[card_id]["phone_key"]:
+            return self.numbers.get(self.rows[card_id]["phone_key"], [])
+        return [] if self.waits(card_id) else [self.live[card_id]]
+
+    @cached_property
+    def _places(self) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, str]]:
+        """What the customer holds since a written day, the further units of his people, and the floor of each unit of theirs."""
+        extras = gate_card_units.extra_units(self.conn, list(self.live))
+        units = {c["unit_id"] for c in self.live.values()} | {u["unit_id"] for of in extras.values() for u in of}
+        held = [h for h in gate_bills_store.holdings_of(self.conn, [self.customer_id]) if h["starts_on"]]
+        return held, extras, gate_bills_store.floors_of(self.conn, sorted(units))
+
+    def begins(self, card_id: str) -> str | None:
+        """The first day of this person at a place of the customer, by his card and by the customer's entry, while it is still ahead."""
+        if card_id not in self.live:
+            return None
+        held, extras, floors = self._places
+        own = [self.live[card_id], *extras.get(card_id, ())]
+        last = self.rows[card_id]["lives_until"] or rb.FOREVER
+        days = [max(h["starts_on"], u["lives_from"] or "") for h in held for u in own
+                if (h["unit_id"] == u["unit_id"] or (not h["unit_id"] and h["floor_id"] == floors.get(u["unit_id"])))
+                and max(h["starts_on"], u["lives_from"] or "") <= min(h["ends_on"] or rb.FOREVER, last)]
+        return min((d for d in days if d > self.day), default=None)
 
     def stays(self, cards: Cards, **asked: Any) -> list[rb.Stay]:
         """His stays at this customer; what he has at another one is on that one's card."""
@@ -94,17 +122,19 @@ def _hidden(c: _Card) -> list[dict[str, Any]]:
 
 def _person(c: _Card, card_id: str, number: dict[str, Any] | None) -> dict[str, Any]:
     row, cards = c.rows[card_id], c.cards(card_id)
-    marked = any(x["id"] in c.marked for x in cards)
+    marked = card_id in c.marked or any(x["id"] in c.marked for x in cards)
     stays, as_marked, whole = c.stays(cards), c.stays(cards, as_if=gate_bills.MARKED), c.stays(cards, as_if="confirmed")
     closed = rb.count(c.issued, whole, as_marked)  # what the word about his number would open, on whichever of his cards it is
-    left = not cards or (not whole and bool(c.stays(cards, as_if="confirmed", also_left=True)))
+    starts_on = None if whole else c.begins(card_id)
+    left = card_id not in c.live or (not whole and not starts_on and bool(c.stays(cards, as_if="confirmed", also_left=True)))
     app = bool(row["phone_key"]) and row["phone_key"] in c.app
     why = ["left"] if left else [reason for reason, holds in (
-        ("not_marked", not marked), ("no_number", not row["phone_key"]), ("no_app", bool(row["phone_key"]) and not app), ("new_number", closed["count"] > 0)) if holds]
-    if not left and not rb.seen(whole, c.issued):
+        ("not_yet", starts_on is not None), ("not_marked", not marked), ("no_number", not row["phone_key"]),
+        ("no_app", bool(row["phone_key"]) and not app and not starts_on), ("new_number", closed["count"] > 0)) if holds]
+    if not left and not starts_on and not rb.seen(whole, c.issued):
         why.append(_nothing(c, whole))
     since, until = rb.span(stays, c.today) if stays else (None, None)
-    return {"card_id": card_id, "app": app and not left, "since": since, "until": until, "bills": rb.count(c.issued, stays),
+    return {"card_id": card_id, "app": app and not left, "starts_on": starts_on, "since": since, "until": until, "bills": rb.count(c.issued, stays),
             "with_mark": None if marked or left else rb.count(c.issued, as_marked), "waiting": rb.count([], []) if left else closed,
             "opens_on": _opens_on(c, cards) if closed["count"] and not left else None, "why": why, "new_number": number}
 

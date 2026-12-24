@@ -436,6 +436,7 @@ export const en = {
   '{field}: אצל לקוח החשבונות {bills}, אצל הדייר {residents}. יישאר {bills}.': '{field}: {bills} at the customer of the bills, {residents} at the resident. {bills} stays.',
   'רק פרט אחד זהה, או שיש פרט שונה. כדאי להסתכל.': 'Only one detail is the same, or one is different. Worth a look.',
   'פרט שונה יישאר כמו אצל הלקוח הקיים.': 'A detail that is different stays as it is at the existing customer.',
+  '{date} בשעה {time}': '{date} at {time}',
   'הדיווחים של הדיירים לא נטענו.': 'The residents’ reports were not loaded.',
   'התשלום התקבל?': 'Did the payment arrive?',
   'חשבון {number} של {name}, {sum}, יסומן כשולם בתאריך {date}. הדייר יראה באפליקציה אישור תשלום.': 'Bill {number} of {name}, {sum}, will be marked as paid on {date}. The resident sees a payment confirmation in the app.',

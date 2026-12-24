@@ -34,10 +34,20 @@ export const customerCss = css`
   .board[data-parts='4'], .board[data-parts='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board[data-parts='3'], .board[data-parts='2'], .board[data-parts='1'] { grid-template-rows: minmax(0, 1fr); }
   .board[data-parts='1'] { grid-template-columns: minmax(0, 1fr); }
+  /* a low window: what stands under a title in the lower panels stands beside it, so the row and the chart under it are whole */
+  @media (max-height: 50rem) {
+    :host([data-layout='wide']) [data-part='use'] > h2 { min-block-size: var(--sw-ctl-h-sm); }
+    :host([data-layout='wide']) [data-part='use'] > customer-meter-use { margin-block-start: calc(-1 * (var(--sw-ctl-h-sm) + var(--sw-s-3))); }
+    :host([data-layout='wide']) [data-part='inquiries'] { position: relative; }
+    :host([data-layout='wide']) [data-part='inquiries'] > sw-pager { position: absolute; inset-block-start: var(--sw-s-3); inset-inline-end: var(--sw-s-3h); }
+  }
   .board.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   .board.one { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .panel > h2 sw-icon { color: var(--sw-text-3); flex: none; }
   .panel > h2 .t { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-inline-size: 0; }
+  /* a number beside a title is never cut: the hint gives way first, and on a phone the keys go to the next line */
+  .panel > h2 > small:not(.hint) { flex: none; }
+  :host([data-layout='phone']) .panel > h2 { flex-wrap: wrap; }
   .fit { flex: 1 1 0; min-block-size: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--sw-s-1h); }
   .fit > * { flex: none; }
   .fit > .grow { flex: 1; }
@@ -46,6 +56,8 @@ export const customerCss = css`
   /* the second line of a row has dates: it takes another line and is never cut (the lists measure their tallest row) */
   .fit .well .tx small { white-space: normal; overflow-wrap: anywhere; }
   a.well { color: inherit; text-decoration: none; }
+  /* a name in Latin letters is cut at its end, not at its start */
+  .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   a.well:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(-1 * var(--sw-focus-w)); }
   .well .ttl { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
   .well .ttl .tag { flex: none; min-block-size: 0; }
@@ -84,7 +96,7 @@ export const customerCss = css`
   .meter:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); border-radius: var(--sw-r-xs); }
   :host([data-layout='phone']) .meter { min-block-size: var(--sw-ctl-h-lg); }
 
-  .panel > h2 .hint { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-xs); }
+  .panel > h2 .hint { flex: 0 1000 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-xs); }
   .hintline { margin: 0; flex: none; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
   .note-box { display: flex; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); font-size: var(--sw-fs-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
   .note-box.calm { background: var(--sw-surface-3); color: var(--sw-text-2); }
@@ -95,7 +107,8 @@ export const customerCss = css`
   :host([data-layout='phone']) .pill { min-block-size: var(--sw-touch-desktop); }
   :host([data-layout='phone']) .pill.mini { min-block-size: var(--sw-ctl-h-lg); }
   :host([data-layout='phone']) .strip { gap: var(--sw-s-3); padding: var(--sw-s-3); }
-  :host([data-layout='phone']) .strip h2 { font-size: var(--sw-fs-lg); }
+  /* a phone has no room for a hint over a cut name: all of it is there */
+  :host([data-layout='phone']) .strip h2 { font-size: var(--sw-fs-lg); -webkit-line-clamp: none; }
   :host([data-layout='mid']) .kpis, :host([data-layout='wide']) .kpis { display: grid; }
   :host([data-layout='phone']) .kpis { display: none; }
 `;
