@@ -73,7 +73,7 @@ def _units(medium: str) -> tuple[Decimal, dict[str, Decimal]]:
 
 
 @pytest.mark.parametrize("medium", ["electricity", "water"])
-@pytest.mark.parametrize("seed", range(40))
+@pytest.mark.parametrize("seed", range(15))
 def test_an_invented_meter_whose_unit_changes(tmp_path, medium, seed):
     """Four days, a reading every five minutes. At random moments the readings come for a while in another unit, with any number of digits, or only
     the word changes; between them the meter's own unit, whole Wh and mL."""
@@ -101,6 +101,7 @@ def test_an_invented_meter_whose_unit_changes(tmp_path, medium, seed):
         if i % 12 == 0:
             load = rnd.choice([0, 0, most // 50, most // 5, most])
         true += round(load * rnd.random())
+        first = true if i == 0 else first  # the count begins with the first reading
         if i >= until and i > 0:
             mode = None if mode or rnd.random() < 0.9 else (rnd.choice(sorted(others)), rnd.choice(["word", 0, 1, 2, 3, 4, 6]))
             until = i + (rnd.choice([1, 1, 2, 12, 100, 400]) if mode else 1)

@@ -225,4 +225,3 @@ def test_a_water_meter_that_an_older_version_stopped_goes_on(app):  # noqa: F811
     assert (m["status"], m["status_reason"]) == ("active", None)
     r = c.get(f"{s1.API}/consumption", params={"meter_ids": mid, "from": s1.iso(t), "to": s1.iso(t + 60 * 110)}).json()["items"][0]
     assert r["litres"] == 1100.0
-
