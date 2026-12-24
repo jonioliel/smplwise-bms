@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from meter_control_world import ENERGY
 from test_energy_store import add_meter
-from test_meter_control_review_2780 import mark, site  # noqa: F401 - the fixture
+from test_meter_control_review_2780 import feed, mark, site  # noqa: F401 - the fixture
 from test_meter_control_review_2780 import report as monthly
 from test_meter_totals_2790 import TOTALS, USE, EveryDay, house, run, world  # noqa: F401 - the fixture
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture behind it
@@ -98,15 +98,13 @@ def test_the_report_of_unplaced_mains_follows_the_setting(site):  # noqa: F811
 
 ALL, LATE = ("2026-11-01", "2026-12-31"), ("2026-12-10", "2026-12-31")
 SEVERAL = "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. "
-HAS_NONE = "למונה הראשי אין נתון לכל התקופה הזאת, "
 STANDS = {
     # name: ({meter: (its span, Wh a day)}, the total, the sentences under it); a meter whose name begins with "ראשי" is marked as main
     "no main meter": ({"דירה א": (ALL, 180_000), "דירה ב": (ALL, 110_000)}, 8990.0, []),
     "one main meter": ({"ראשי": (ALL, 300_000), "דירה א": (ALL, 180_000), "דירה ב": (ALL, 110_000)}, 9300.0,
                        ["המונה הראשי מדד 9,300.0 קוט״ש. סכום היחידות 8,990.0 קוט״ש. ההפרש 310.0 קוט״ש."]),
     "several main meters": ({"ראשי א": (ALL, 300_000), "ראשי ב": (ALL, 200_000), "דירה א": (ALL, 180_000)}, 5580.0, [SEVERAL + "לכן הסכום הוא של היחידות."]),
-    "several, one of them silent": ({"ראשי א": (ALL, 300_000), "ראשי ב": (None, 0), "דירה א": (ALL, 180_000)}, 5580.0,
-                                    [SEVERAL + "לכן הסכום הוא של היחידות.", HAS_NONE + "ולכן הסכום הוא של היחידות.", "בסכום חסר מונה אחד בלי נתון."]),
+    "several, one of them silent": ({"ראשי א": (ALL, 300_000), "ראשי ב": (None, 0), "דירה א": (ALL, 180_000)}, 5580.0, [SEVERAL + "לכן הסכום הוא של היחידות."]),
     "several, and no unit has a number": ({"ראשי א": (ALL, 300_000), "ראשי ב": (ALL, 200_000), "דירה א": (None, 0)}, None, [SEVERAL + "לכן אין סכום לבניין."]),
 }
 
@@ -127,6 +125,17 @@ def test_until_somebody_chooses_the_report_is_the_one_of_2_79(site, name):  # no
     for lang in ("he", "en"):
         for page in (building_report.section_html("energy", e, lang), building_report_layout.body_of("energy", e, lang), str(building_report.summary({"energy": e}, lang))):
             assert "וירטואלי" not in page and "irtual" not in page
+
+
+def test_a_silent_main_beside_one_that_was_connected_in_the_month_leaves_the_number(site):  # noqa: F811
+    late, silent, a, b = add_meter(site, "ראשי א", "2026-12-10T06:00:00Z"), add_meter(site, "ראשי ב"), add_meter(site, "דירה א"), add_meter(site, "דירה ב")
+    mark(site, late, silent)
+    feed(site, {late: None, silent: None, a: late, b: silent})  # side by side, each over its own flat
+    e = monthly(site, EveryDay((late, *LATE, 100_000), (a, *ALL, 180_000), (b, *ALL, 110_000)))
+    assert (e["total_kwh"], "virtual_kwh" in e, e["prev_total_kwh"], e["prev_virtual_kwh"]) == (8990.0, False, None, 8700.0)
+    notes = building_report.energy_notes(e, "he")
+    assert "למונה הראשי אין נתון לכל התקופה הזאת, ולכן הסכום הוא של היחידות." in notes, "the number stands, and is said as in 2.79"
+    assert "so the total is the sum of the units" in building_report.energy_notes(e, "en")
 
 
 def test_a_dash_that_was_chosen_does_not_say_that_the_total_is_the_units(site):  # noqa: F811
