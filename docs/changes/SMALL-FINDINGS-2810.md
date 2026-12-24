@@ -1,4 +1,4 @@
-# SMALL-FINDINGS-2810 - a guest is invited to any permitted door; four small corrections
+# SMALL-FINDINGS-2810 - a guest is invited to any permitted door; small corrections
 
 Written on `pilot/TRAIN-2800` (`5abd46cbcd`) with `DOOR-NAMES-AND-STALE-2800` (`b4bf21db42`) merged in: the list of doors uses its words. Target release: 2.81.
 No migration, no new permission, no new route, no new setting, no change of the command that opens a door.
@@ -30,6 +30,14 @@ No migration, no new permission, no new route, no new setting, no change of the 
    parts of one answer could say two numbers. Both now count as the editor does.
 6. **What was typed in the name or the area of a unit while it was being saved was lost** when the answer came. The two fields are read-only
    until then; the focus stays where it is.
+7. **Less than 5 litres of water was "0 מ״ק"** in the window of a turnover (the empty days, a reading), and a month of less than half a cubic metre
+   was "0" on the customer card. A small amount is never shown as zero now: when the digits of the place would say 0, it is said by its first digit
+   ("0.004 מ״ק"). Zero itself, and less than half a thousandth, stay "0". One function: `figureOf` in `frontend/src/customer-card/words.ts`. No amount
+   on a bill and no price changes: these are figures on a screen only.
+8. **Two keys of the residents' screen had no name on a phone** (the filter, a new resident card): the words are hidden there and the icon says
+   nothing to a reader. They have a name and a tooltip at every width, and the filter says how many filters are on.
+9. **The number of a vacant unit in the picture of the building was pale** (the whole box was let through at 55%). The box is paler now and the
+   number is not.
 
 ## Left as it is
 
@@ -37,9 +45,32 @@ No migration, no new permission, no new route, no new setting, no change of the 
   cards, and the nightly pass is what ends them.
 * The list of residents in the file of a unit is of its cards.
 
+## CHANGELOG lines (for the release)
+
+### תוקן - Fixed
+- דף הבית, הזמנת אורח: אפשר לבחור מכל הדלתות שמותר להזמין אליהן, ולא רק משלוש, עם חיפוש כשיש הרבה. פרטי ההזמנה אומרים איזה מנעול. - Home interface, inviting a guest: any door you may invite to can be chosen, not only three, with a search when there are many. The invitation says which lock.
+- עמדות: מקש הפתיחה פעיל גם בזמן שהכרזה מתנגנת. - Stations: the open key works while an announcement plays too.
+- קשרי דיירים: מי שתאריך העזיבה שלו עבר כבר לא נספר ברשימת הבניינים ובמבנה הבניין. מה שמקלידים בשם או בשטח של יחידה לא אובד בזמן השמירה. - Tenant Relations: whoever left is not counted in the buildings list and in the building structure. What is typed in the name or the area of a unit is not lost while it is saved.
+- כרטיס הלקוח והחלפת דייר: צריכה קטנה, למשל 4 ליטר מים, כבר לא מוצגת כ־0. - The customer card and a turnover: a small consumption, such as 4 litres of water, is not shown as 0.
+- מסך הדיירים: למקשי הסינון והכרטיס החדש יש שם גם בטלפון, ומספר של יחידה פנויה נקרא היטב. - The residents' screen: the filter and new-card keys have a name on a phone too, and the number of a vacant unit is easy to read.
+
 ## Verification
 
-VERIFICATION_TABLE
+Partial, 2026-12-24 10:40; the rest is queued (state file of the row).
+
+| What | On | Result |
+|---|---|---|
+| `test_small_findings_2810.py` | the code before | 6 of 6 failed, as they should |
+| `test_small_findings_2810.py` | `17ddc23c48` | 6 passed |
+| `evidence-small-findings-2810.spec.ts`, the guest's doors | the code before, desktop | failed, as they should |
+| `evidence-small-findings-2810.spec.ts`, the guest's doors | `aeff611573` with the styles of `5ef589f779`, three sizes | 10 passed, 2 skipped (a keyboard on a tablet and a phone) |
+| the same file, the open key of a station | | NOT_RUN since its mock was corrected (`5ef589f779`): queued |
+| `evidence-tenants-structure-2690.spec.ts`, `evidence-door-names-2800.spec.ts`, three sizes | `5ef589f779` | 43 passed, 2 skipped |
+| the unit specs of the doors, the stations, the home interface and the residents | `5ef589f779` | 121 passed |
+| `evidence-wiskey-stations`, `fix-fe-2570`, `evidence-announce-target-2790`, desktop | `5ef589f779` | no failure |
+| `home-v3-p1.spec.ts`, desktop | `5ef589f779` | one timed out ("recordings", not a part of this row), and the time limit of the run cut the guests' test and what follows: queued again |
+| points 7, 8, 9: `unit-small-findings-2810.spec.ts`, `evidence-tenants-residents-2690.spec.ts` | | NOT_RUN: queued, first on the code before |
+| the wide server round | | NOT_RUN: queued on the test server, after 2.80 |
 
 Pictures: `docs/design/evidence/SMALL-FINDINGS-2810/` (invented stations and names).
 
@@ -49,9 +80,9 @@ Pictures: `docs/design/evidence/SMALL-FINDINGS-2810/` (invented stations and nam
 
 ```json
 {"id": "SMALL-FINDINGS-2810", "title": "A guest is invited to any permitted door, and the invitation says which lock; four small corrections", "epic": "ACCESS",
- "phase": "V2", "dependencies": ["DOOR-NAMES-AND-STALE-2800"], "chapters": [], "screens": ["#/home/intercom/guests", "#/wiskey/devices", "#/tenants/structure"], "owner_role": "fullstack",
+ "phase": "V2", "dependencies": ["DOOR-NAMES-AND-STALE-2800"], "chapters": [], "screens": ["#/home/intercom/guests", "#/wiskey/devices", "#/tenants/structure", "#/tenants/residents", "#/customers"], "owner_role": "fullstack",
  "requires_hardware": false,
- "acceptance": ["A guest can be invited to every door the person may invite to, without scrolling, with a search when there is more than one page", "The invitation and the list of the guests say which lock", "The open key of a station follows the live connection, also while the copy waits for an announcement to end; a last-known copy opens nothing", "Whoever does not live in the building any more is in no total of people", "The answer of a unit write and the header of a resident's file count as the editor does", "Nothing typed in the name or the area of a unit is lost while it is saved"],
+ "acceptance": ["A guest can be invited to every door the person may invite to, without scrolling, with a search when there is more than one page", "The invitation and the list of the guests say which lock", "The open key of a station follows the live connection, also while the copy waits for an announcement to end; a last-known copy opens nothing", "Whoever does not live in the building any more is in no total of people", "The answer of a unit write and the header of a resident's file count as the editor does", "Nothing typed in the name or the area of a unit is lost while it is saved", "A small amount of water or electricity is never shown as zero", "Every key of the residents' screen has a name at every width, and the numbers in the picture of the building have a contrast of 4.5 at least"],
  "requirement_ids": ["R-SMALL-FINDINGS-2810-1"], "test_ids": ["AT-SMALL-FINDINGS-2810-1"], "status": "REVIEW", "blocker": null,
  "priority": "P2", "deliverables": ["frontend/src/home/home-intercom.ts", "frontend/src/access-control/door-question.ts", "frontend/src/screens/wiskey-stations.ts", "frontend/src/tenants/tenants-structure.ts", "smplwise_vms/backend/smplwise/services/home_v3.py", "smplwise_vms/backend/smplwise/services/tenants/store.py", "docs/changes/SMALL-FINDINGS-2810.md"],
  "evidence": ["docs/design/evidence/SMALL-FINDINGS-2810"], "owner": null, "commit": null, "actual_cost_usd": null}
@@ -63,7 +94,7 @@ Pictures: `docs/design/evidence/SMALL-FINDINGS-2810/` (invented stations and nam
 {"id": "AT-SMALL-FINDINGS-2810-1", "requirement_ids": ["R-SMALL-FINDINGS-2810-1"], "task_ids": ["SMALL-FINDINGS-2810"],
  "title": "Every permitted door of a guest invitation; the open key over a live connection; one rule of who lives in a building; the fields of a unit while it is saved", "kind": "integration",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["cd smplwise_vms/backend && python -m pytest tests/test_small_findings_2810.py tests/test_guest_doors_2800.py tests/test_tenants_people_count_2800.py -q", "cd frontend && npx playwright test tests/evidence-small-findings-2810.spec.ts tests/evidence-tenants-structure-2690.spec.ts"],
+ "procedure": ["cd smplwise_vms/backend && python -m pytest tests/test_small_findings_2810.py tests/test_guest_doors_2800.py tests/test_tenants_people_count_2800.py -q", "cd frontend && npx playwright test tests/evidence-small-findings-2810.spec.ts tests/evidence-tenants-structure-2690.spec.ts tests/evidence-tenants-residents-2690.spec.ts && npx playwright test -c playwright.unit.config.ts tests/unit-small-findings-2810.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24; the runs of the branch are in the Verification section of the change document.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
