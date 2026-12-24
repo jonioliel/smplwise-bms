@@ -702,6 +702,22 @@ class EnergyJumpPreview(WireModel):
     total: str
 
 
+class EnergyBillRef(WireModel):
+    id: str
+    number: str | None
+
+
+class EnergyUnbilledHours(WireModel):
+    """Hours of a meter around a turnover that are on nobody's bill."""
+    meter: EnergyMeterRef
+    from_: str = Field(alias="from")
+    to: str
+    amount: str | None
+    """In the unit of the bill; null while the meter is quiet and nobody knows."""
+    bill: EnergyBillRef | None
+    """The last bill of who left, that a correction would add them to; null when it is the bill that is asked about."""
+
+
 class EnergyBeforeIssue(WireModel):
     """What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue."""
     billed: list[EnergyBilledDays]
@@ -709,6 +725,7 @@ class EnergyBeforeIssue(WireModel):
     small: list[EnergyOddReading]
     """Jumps that are ordinary for the meter, or hardly change the bill: told, and asked about no more than `unchecked_until`."""
     removed: list[EnergyRemovedJump]
+    unbilled_hours: list[EnergyUnbilledHours]
     unchecked_until: str | None
     """The last day of the bill whose readings were deleted already, so nothing can be said about them; it asks for no confirmation."""
     revision: str | None

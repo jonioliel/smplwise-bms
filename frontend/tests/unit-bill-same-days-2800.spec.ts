@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { eventText } from '../src/api/electricity-billing';
-import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { BOTH, billedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -102,6 +102,18 @@ test('both said together: two lines of each and how many are left', () => {
 
 test('days whose readings were deleted: one sentence', () => {
   expect(uncheckedText('2026-09-24')).toBe('הימים עד 24 בספטמבר לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.');
+});
+
+test('TURNOVER-HOUR-REST-2810: hours of a quiet meter that are on nobody\'s bill, before the last bill and before the first one', () => {
+  const quiet = { meter: { id: 'm1', name: 'לוח ראשי' }, from: '2026-09-12T05:00:00Z', to: '2026-09-12T11:00:00Z', amount: null, bill: null };
+  expect(unbilledText([quiet], 'energy').rows).toEqual([
+    'המונה לוח ראשי לא דיווח מ־12.09.2026 08:00 עד 14:00. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.',
+  ]);
+  const known = { ...quiet, to: '2026-09-13T06:00:00Z', amount: '6.00', bill: { id: 'b1', number: '2026-09-0007' } };
+  expect(unbilledText([known], 'energy').rows).toEqual([
+    'המונה לוח ראשי מדד 6.00 קוט״ש מ־12.09.2026 08:00 עד 13.09.2026 09:00, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון 2026-09-0007.',
+  ]);
+  expect(unbilledText([quiet, quiet, quiet], 'water')).toMatchObject({ more: 'ועוד 1' });
 });
 
 test('the history of a bill: the reason of an approval, and a draft that waits or stopped waiting', () => {

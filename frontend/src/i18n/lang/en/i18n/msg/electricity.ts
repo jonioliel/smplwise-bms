@@ -942,6 +942,8 @@ export const en = {
   'המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.': 'The meter {meter} restarted on {day}. The first reading after the restart counted {n} {unit}.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is counted in the bill.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is not counted in the bill.',
+  'המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.': 'The meter {meter} measured {n} {unit} from {from} until {to}, and they are on nobody\'s bill. A correction of bill {no} can add them.',
+  'המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.': 'The meter {meter} did not report from {from} until {to}. What was used in these hours will be on nobody\'s bill. It is better to issue after the meter reports again.',
   'הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.': 'The days until {date} were not checked for unusual readings, because the readings were already deleted.',
   'המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day}. The jump is counted in the bill.',
   'המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.': 'The meter {meter} sent on {day} a reading lower than the one before it. It is not counted yet.',

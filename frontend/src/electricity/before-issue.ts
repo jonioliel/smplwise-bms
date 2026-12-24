@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
+import { BOTH, billedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -33,6 +33,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   const r = readingsText(found.readings, medium, most);
   const s = smallSteps(found.small, medium);
   const gone = removedText(found.removed, medium);
+  const hours = unbilledText(found.unbilled_hours, medium);
   return html`${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
@@ -41,6 +42,8 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${found.readings[i].take_off ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${tr('הורדה מהחשבון')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${found.removed[i].bill ? nothing : html`<sw-button size="sm" data-put-back @click=${() => jump.putBack(found.removed[i])}>${tr('החזרה')}</sw-button>`}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
+    : nothing}${found.unbilled_hours.length
+    ? html`<div data-unbilled-hours>${alertBox('warn', html`${hours.rows.map((text) => html`<div>${text}</div>`)}${hours.more ? html`<div class="mut">${hours.more}</div>` : nothing}`)}</div>`
     : nothing}${found.small.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 

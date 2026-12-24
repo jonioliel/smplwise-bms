@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_readings, bill_removed, meter_pace
+from . import bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -45,6 +45,7 @@ class Found:
     billed: list[dict[str, Any]] = field(default_factory=list)
     readings: Readings = field(default_factory=Readings)
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
+    hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
 
     @property
     def why(self) -> list[str]:
@@ -60,7 +61,7 @@ class Found:
 
     def api(self) -> dict[str, Any]:
         return {"billed": self.billed, "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
-                "removed": self.readings.removed, "revision": self.revision, "reason_required": bool(self.readings.odd)}
+                "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd)}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -93,10 +94,10 @@ def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) 
     return replace(readings, odd=[r for r in readings.odd if r not in settled], small=readings.small + settled)
 
 
-def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings) -> Found:
-    """`readings` are those of the computation (Computed.readings), read before the write lock."""
+def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings, hours: list[dict[str, Any]] | None = None) -> Found:
+    """`readings` are those of the computation (Computed.readings), read before the write lock, and so are `hours`."""
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
-    return Found(billed, _asked_before(kind, conn, readings), parts)
+    return Found(billed, _asked_before(kind, conn, readings), parts, hours or [])
 
 
 def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> Found:
@@ -114,7 +115,7 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     for r in readings.odd:  # what was taken off the same jump in another bill is offered here too
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump.steps) or r["take_off"]) if jump else None
-    return look(kind, conn, bill, snapshot, readings)
+    return look(kind, conn, bill, snapshot, readings, bill_unbilled.read(kind, conn, provider, bill, snapshot))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:

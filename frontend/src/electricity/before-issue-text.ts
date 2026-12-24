@@ -2,13 +2,14 @@
  * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
  * before-issue.ts. */
 import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
-import { MONTH_NAMES, fmtRange, wholeMonth } from './elec-format';
+import { MONTH_NAMES, fmtDateTime, fmtRange, wholeMonth } from './elec-format';
 import { tr } from '../i18n/msg/electricity';
 
 export type BeforeIssue = EnergyBeforeIssue;
 type Item = BeforeIssue['billed'][number];
 type Step = BeforeIssue['readings'][number];
 type Removed = BeforeIssue['removed'][number];
+type Hours = BeforeIssue['unbilled_hours'][number];
 export type Medium = 'energy' | 'water';
 
 /** More lines than these would make the dialog scroll: the rest is a number. */
@@ -111,6 +112,16 @@ export const removedText = (list: Removed[], medium: Medium): { rows: string[]; 
     return r.bill
       ? tr('בחשבון {no} הורדה קפיצה של המונה {meter} ב־{day}. מהחשבון הזה יורד החלק שלו, {n} {unit}.', p)
       : tr('הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.', p);
+  });
+
+/** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string } =>
+  cut(list, SMALL, (h) => {
+    const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
+    const p = { meter: h.meter.name, from, to: from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to, n: h.amount ?? '', unit: unitOf(medium), no: h.bill?.number ?? '' };
+    return h.bill
+      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.', p)
+      : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p);
   });
 
 /** The period of another bill: its month when it is one, otherwise its days. */

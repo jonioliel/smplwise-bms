@@ -369,6 +369,7 @@ export interface EnergyBeforeIssue {
   readings: EnergyOddReading[];
   small: EnergyOddReading[];
   removed: EnergyRemovedJump[];
+  unbilled_hours: EnergyUnbilledHours[];
   unchecked_until: string | null;
   revision: string | null;
   reason_required: boolean;
@@ -447,6 +448,11 @@ export interface EnergyBillPdf {
   error_code: string | null;
   failed_at: string | null;
   engine: string | null;
+}
+
+export interface EnergyBillRef {
+  id: string;
+  number: string | null;
 }
 
 export interface EnergyBillSent {
@@ -1497,6 +1503,15 @@ export interface EnergyTouTemplate {
 
 export interface EnergyTouTemplates {
   items: EnergyTouTemplate[];
+}
+
+/** Hours of a meter around a turnover that are on nobody's bill. */
+export interface EnergyUnbilledHours {
+  meter: EnergyMeterRef;
+  from: string;
+  to: string;
+  amount: string | null;
+  bill: EnergyBillRef | null;
 }
 
 export interface EnergyVatRate {

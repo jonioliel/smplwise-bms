@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_removed
+from ..services import bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
@@ -564,13 +564,13 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = bl.owned(wb.get_account_any(rconn, bill["account_id"]), bill)
     p = _period(bill)
-    today = _today(acc["timezone"])
-    if today < p.end:
-        raise ApiError(422, "period_invalid", "התקופה עוד לא הסתיימה; אפשר להנפיק רק אחרי סופה.")
+    today, provider = _today(acc["timezone"]), _provider(rconn, request)
+    earliest = bl.first_issue_day(wb.KIND, rconn, provider, acc, json.loads(bill["snapshot_json"]), p, wb.now_utc())
     issue_date = body.issue_date or today
-    if issue_date > today or issue_date < p.end:
+    if issue_date > today or issue_date < earliest:
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
-    comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
+    comp = wb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
+    hours = bill_unbilled.read(wb.KIND, rconn, provider, bill, comp.snapshot)
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
@@ -586,7 +586,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
         wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
-                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
+                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings, hours), seen=body.seen, reason=body.reason)
         return _bill(w, principal, wb.get_bill(w, bid))
 
 

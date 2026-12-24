@@ -536,23 +536,26 @@ def _hdate(day: dt.date) -> str:
     return day.strftime("%d.%m.%Y")
 
 
-def _sealed_periods(conn: sqlite3.Connection, version_ids: set[str]) -> list[tuple[dt.date, dt.date]]:
-    """Periods (start inclusive, end exclusive) of sealed bills whose lines used one of `version_ids`."""
-    out: list[tuple[dt.date, dt.date]] = []
+def _sealed_periods(conn: sqlite3.Connection, version_ids: set[str]) -> list[tuple[dt.date, dt.date, dt.date]]:
+    """Periods (start inclusive, end exclusive) of sealed bills whose lines used one of `version_ids`, and the first day that is not theirs alone: the
+    last day itself when the bill ends inside it (TURNOVER-HOUR-REST-2810)."""
+    out: list[tuple[dt.date, dt.date, dt.date]] = []
     for row in conn.execute("SELECT period_start, period_end, snapshot_json FROM energy_bills WHERE state IN ('issued','sent','paid','void') AND number IS NOT NULL").fetchall():
         try:
-            lines = json.loads(row["snapshot_json"]).get("lines") or []
+            snapshot = json.loads(row["snapshot_json"])
         except ValueError:
             continue
-        if any(ln.get("tariff_version_id") in version_ids for ln in lines):
-            out.append((_date(row["period_start"]), _date(row["period_end"])))
+        if any(ln.get("tariff_version_id") in version_ids for ln in snapshot.get("lines") or []):
+            end = _date(row["period_end"])
+            out.append((_date(row["period_start"]), end, end - dt.timedelta(days=1) if "to_time" in (snapshot.get("period") or {}) else end))
     return out
 
 
 def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row, effective_from: dt.date, price: Decimal | None, mode: str,
                         definition: tou.Definition | None = None) -> dict[str, Any]:
     """What a correction of `target` would do. A sealed bill never changes: when one covers the span the correction touches,
-    the old price stays and the corrected one starts after the last sealed period (`later_only`). A time-of-use version is
+    the old price stays and the corrected one starts after the last sealed period (`later_only`): on its last day, when it ends inside
+    that day, for the hours of whoever entered then (bill_ledger.prices_kept keeps the price of the hours before them). A time-of-use version is
     compared by its definition (hours, seasons, prices), a fixed one by its price."""
     old_from = _date(target["effective_from"])
     old_def = json.loads(target["definition_json"]) if target["definition_json"] else None
@@ -568,7 +571,7 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
     lo, anchor = min(old_from, effective_from), max(old_from, effective_from)
     nxt = min((d for d in others if d > anchor), default=None)
     ids = {r["id"] for r in conn.execute("SELECT id FROM energy_tariff_versions WHERE tariff_id = ?", (tid,)).fetchall()}
-    sealed = [(a, b) for a, b in _sealed_periods(conn, ids) if b > lo and (nxt is None or a < nxt)]
+    sealed = [(b, free) for a, b, free in _sealed_periods(conn, ids) if b > lo and (nxt is None or a < nxt)]
     old = {"effective_from": old_from.isoformat(), "price": target["price"] if old_def is None else None, "price_mode": target["price_mode"]}
     new = {"effective_from": effective_from.isoformat(), "price": str(price) if definition is None else None, "price_mode": mode}
     if old_def is not None:
@@ -580,8 +583,9 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
         n = len(_drafts_in_range(conn, tid, lo, nxt))
         return {"kind": "in_place", "applies_from": effective_from.isoformat(), "old": old, "new": new, "drafts": n, "range_to": nxt.isoformat() if nxt else None,
                 "message_he": "המחיר יוחלף. התחזית וחיובים עתידיים יחושבו במחיר החדש." + _drafts_he(n)}
-    sealed_through = max(b for _, b in sealed)
-    apply_from = max(effective_from, sealed_through)
+    apply_from = max(effective_from, *(free for _, free in sealed))
+    if apply_from in (old_from, *others):  # another price has the day that was split
+        apply_from = max(effective_from, *(b for b, _ in sealed))
     if apply_from in others or (nxt is not None and apply_from >= nxt):
         raise conflict("tariff_period_sealed", "החשבונות שכבר הופקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     new["effective_from"] = apply_from.isoformat()
@@ -1108,13 +1112,13 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
     except fx.FormulaError as e:
         raise formula_error(e) from None
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
     try:
-        pieces = px.pieces(period.start, period.end, price_versions(conn, account["tariff_id"]), vat_rates(conn))
+        pieces = px.pieces(period.start, period.end, bl.prices_kept(KIND, conn, account, period, w_end, price_versions(conn, account["tariff_id"])), vat_rates(conn))
     except px.MissingRate as e:
         msg = "אין מחיר בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
-    w_end = until or w_end
     bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)

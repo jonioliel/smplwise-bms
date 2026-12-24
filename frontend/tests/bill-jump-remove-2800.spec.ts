@@ -124,11 +124,11 @@ test.describe('electricity', () => {
 test.describe('water', () => {
   const METER = { id: 'w2', name: 'משרדים צפון' };
   const JUMP = {
-    revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], reason_required: true,
+    revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], unbilled_hours: [], reason_required: true,
     readings: [{ meter: METER, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null, take_off: '3.000', partly: true }],
   };
   const DONE = {
-    revision: null, unchecked_until: null, billed: [], small: [], readings: [], reason_required: false,
+    revision: null, unchecked_until: null, billed: [], small: [], readings: [], unbilled_hours: [], reason_required: false,
     removed: [{ meter: METER, at: '2026-10-05T05:00:00Z', day: '2026-10-05', amount: '1.500', jump: '3.050', bill: null }, { meter: METER, at: '2026-10-01T05:00:00Z', day: '2026-10-01', amount: '0.200', jump: '0.400', bill: '2026-09-0002' }],
   };
 
