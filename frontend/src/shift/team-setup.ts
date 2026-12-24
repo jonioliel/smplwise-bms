@@ -14,6 +14,9 @@ import './team-form';
 const WIDE: readonly (readonly FormPart[])[] = [['about', 'people'], ['hours', 'preview'], ['alerts']];
 const PHONE: readonly (readonly FormPart[])[] = [['about'], ['people'], ['hours'], ['preview'], ['alerts']];
 
+/** What was typed when the page was left in the middle (the last step has links to the marked alerts): the next opening goes on from it. */
+let kept: { draft: TeamDraft } | null = null;
+
 /**
  * SHIFT-SCREENS-2820: "צוות חדש" - who is in the team, when they work with the two weeks as they will be, and by name who stops and who
  * starts being woken. Nothing is saved before the last step. Fires `close` and `saved`.
@@ -36,8 +39,14 @@ export class ShiftTeamSetup extends LitElement {
   `;
 
   protected willUpdate(changed: Map<string, unknown>) {
-    if (changed.has('open') && this.open) Object.assign(this, { step: 0, draft: emptyDraft(this.today), error: '', busy: false });
-    if (changed.has('phone')) this.step = 0;
+    if (changed.has('open') && this.open) {
+      Object.assign(this, { step: 0, draft: kept && kept.draft.start > this.today ? kept.draft : emptyDraft(this.today), error: '', busy: false });
+      kept = null;
+    } else if (changed.has('phone')) this.step = 0;
+  }
+  disconnectedCallback() {
+    if (this.open && this.draft.name.trim()) kept = { draft: this.draft };
+    super.disconnectedCallback();
   }
   private close() {
     this.dispatchEvent(new CustomEvent('close'));

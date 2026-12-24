@@ -50,6 +50,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     .tx span { color: var(--sw-text-2); }
     .effect { margin: 0; padding-block: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .effect b { color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
+    .srow > a { color: var(--sw-accent-text); font-size: var(--sw-fs-sm); padding: var(--sw-s-2); }
     .off { opacity: 0.55; }
     .bar { display: flex; align-items: center; justify-content: flex-end; gap: var(--sw-s-3); padding-block-start: var(--sw-s-3); }
     .bar span { flex: 1; font-size: var(--sw-fs-sm); color: var(--sw-text-2); text-align: end; }
@@ -65,7 +66,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     try {
       const d = await shiftArea.settings();
       this.data = d;
-      this.draft = keep && this.draft ? { ...this.draft, revision: d.revision } : d;
+      this.draft = keep && this.draft ? { ...this.draft, revision: d.revision, alerts: { ...this.draft.alerts, ring_everyone: d.alerts.ring_everyone }, alert_choices: d.alert_choices } : d; // the marks are made beside the alerts, not here
     } catch (e) {
       this.message = failText(e);
       this.failed = true;
@@ -127,8 +128,9 @@ export class ShiftAreaSettingsCards extends LitElement {
           @change=${(e: CustomEvent<SegmentedChange>) => this.set({ alerts: { ...d.alerts, severities: e.detail.value as 'alert' | 'critical' } })}></sw-segmented></div>
         <div class="srow"><div class="tx"><b>${tr('דקות עד שההתראה עוברת לגיבוי')}</b><span>${tr('אחרי זמן כפול היא עוברת גם למנהלי ההתראות')}</span></div>
           <need-stepper .value=${d.alerts.take_minutes} .min=${d.ranges.take_minutes[0]} .max=${d.ranges.take_minutes[1]} label=${tr('דקות עד הגיבוי')} data-setting="take_minutes" @value=${(e: CustomEvent<number>) => this.set({ alerts: { ...d.alerts, take_minutes: e.detail } })}></need-stepper></div>
-        <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b></div><sw-segmented size="sm" label=${tr('מי שמקבל היום ולא במשמרת')} value=${d.alerts.others} data-setting="others" .options=${[{ value: 'inbox', label: tr('רואה ברשימה') }, { value: 'push', label: tr('מקבל גם צלצול') }]}
-          @change=${(e: CustomEvent<SegmentedChange>) => this.set({ alerts: { ...d.alerts, others: e.detail.value as 'inbox' | 'push' } })}></sw-segmented></div></section></div>
+        <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>
+        <div class="srow wrap" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
+          <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section></div>
       <div class="bar"><span role="status" ?data-bad=${this.failed}>${this.message || (dirty ? tr('יש שינויים שלא נשמרו') : '')}</span><sw-button variant="primary" ?disabled=${!dirty || this.busy} data-area-save @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>`;
   }
 }

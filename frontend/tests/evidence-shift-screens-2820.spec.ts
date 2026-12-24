@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { url } from './generator-mocks';
 import { settle } from './helpers/settle';
-import { installShiftArea, type AreaOpts } from './shift-area-mocks';
+import { NOW, installShiftArea, type AreaOpts } from './shift-area-mocks';
 
 // SHIFT-SCREENS-2820: the pages of the shift area - now, board, team, the setup of a team, one slot, a swap, days off, an event, the end of
 // the shift, the alert of a whole shift and the settings - against the wire contract (fake people only; the real build). In every size:
@@ -273,11 +273,12 @@ test.describe('team', () => {
     expect(st.calls.filter((c) => c.path.endsWith('/pattern')).at(-1)?.body).toMatchObject({ revision: 5, pattern: { parts: [{ need: 3 }, { need: 2 }, { need: 2 }] } });
   });
   test('what a team receives, and who is called because of it', async ({ page }) => {
-    await open(page, '/shift/team?team=t-security&part=about');
+    await open(page, '/shift/team?team=t-security&part=about', { marked: true });
     await expect(team(page).locator('[data-close-team]')).toBeVisible();
     await noScroll(page);
     await shot(page, 'team-about');
     await page.goto(url('/shift/team?team=t-security&part=alerts', 'classic', 'light'));
+    await expect(team(page).locator('[data-marked] a')).toHaveAttribute('href', '#/system/notifications?mark=door.emergency.started');
     await expect(team(page).locator('[data-impact="unseen"]')).toContainText('עידו רז');
     await noScroll(page);
     await shot(page, 'team-alerts');
@@ -318,6 +319,32 @@ test.describe('team', () => {
     await open(page, '/shift/team?team=t-security', { as: 'worker' });
     await expect(team(page).locator('[data-person]').first()).toBeVisible();
     for (const x of ['[data-connect]', '[data-absence]', '[data-leave]', '[data-new-team]', '[data-add]', '[data-hours]']) await expect(team(page).locator(x)).toHaveCount(0);
+  });
+});
+
+test.describe('an alert that goes on waking everybody', () => {
+  const rule = { id: 'r1', name: 'תנועה בלילה בחניון', description: '', enabled: true, owner: 'local', ha_automation_id: null, trigger: { types: ['motion'], sources: [], severity_min: 'info' }, scope: { site_ids: [], building_ids: [], floor_ids: [], zone_ids: [], camera_ids: [], entity_ids: [] }, window: { days: [], from: null, to: null }, cooldown_s: 60, actions: [{ kind: 'notify', message: '' }], hidden_cameras: 0, revision: 1, last_fired_at: null, alerts: { open: 0, total: 0 }, created_by_username: null, updated_by_username: null, updated_at: NOW };
+  const reply = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  test('the mark beside an alert rule is off, is saved with the other settings, and stays', async ({ page }) => {
+    const st = await installShiftArea(page, { race: true });
+    await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: [rule], types: ['motion'], sources: [], days: [] })));
+    await page.route('**/api/v1/rules/alerts**', (r) => r.fulfill(reply({ alerts: [], unacked: 0 })));
+    await page.goto(url('/investigate/rules?mark=rule%3Ar1', 'classic', 'light'));
+    const box = page.locator('sw-app investigate-rules shift-ring-mark sw-checkbox');
+    await expect(box).toHaveJSProperty('checked', false);
+    await box.click();
+    await expect(box).toHaveJSProperty('checked', true); // the first save met somebody else's
+    expect(st.calls.filter((c) => c.path === 'settings').map((c) => c.body.revision)).toEqual([1, 2]);
+    expect(st.calls.at(-1)?.body).toMatchObject({ revision: 2, alerts: { take_minutes: 5, severities: 'critical', ring_everyone: ['rule:r1'] } });
+    await shot(page, 'ring-rule');
+  });
+  test('without a team there is no mark', async ({ page }) => {
+    await installShiftArea(page, { teams: 0 });
+    await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: [rule], types: ['motion'], sources: [], days: [] })));
+    await page.route('**/api/v1/rules/alerts**', (r) => r.fulfill(reply({ alerts: [], unacked: 0 })));
+    await page.goto(url('/investigate/rules', 'classic', 'light'));
+    await expect(page.locator('sw-app investigate-rules [data-rule-row]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('sw-app investigate-rules shift-ring-mark sw-checkbox')).toHaveCount(0);
   });
 });
 

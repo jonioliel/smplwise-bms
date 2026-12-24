@@ -11,12 +11,13 @@ import './need-stepper';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError } from '../api/client';
-import { canNav } from '../api/session';
+import { can, canNav } from '../api/session';
 import { dateInputLang } from '../api/day-format';
 import { shiftArea, type AlertImpact, type AlertKind, type ImpactPerson, type PartHours, type ShiftPlace, type ShiftPlan, type ShiftUser, type Slot } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
 import { KINDS, SHORT_DAYS, addDays, dm, failText, hoursText, kindNames, reachText, shortNames, weekday } from './area-text';
+import { markHref } from './ring-mark';
 import { DAY_PARTS, emptyDraft, moved, partName, patternOf, peopleOf, type TeamDraft } from './team-draft';
 
 export type FormPart = 'about' | 'people' | 'hours' | 'preview' | 'alerts';
@@ -277,6 +278,16 @@ export class ShiftTeamForm extends LitElement {
       ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}</div>`;
   }
 
+  /** The alerts of these kinds that go on waking everybody, and the way to each of them for whoever may change that. */
+  private marked(i: AlertImpact) {
+    const edits = can('system.configure');
+    const show = this.phone ? 2 : 4;
+    const n = i.marked.length;
+    return html`<p class="note" data-marked>${!n ? tr('אין התראות שמסומנות לצלצל לכולם.') : n === 1 ? tr('התראה אחת ממשיכה לצלצל לכולם:') : tr('{n} התראות ממשיכות לצלצל לכולם:', { n })}
+      ${i.marked.slice(0, show).map((m, k) => html`${k ? ', ' : ''}${edits ? html`<a href=${markHref(m)}>${m.name}</a>` : html`<bdi>${m.name}</bdi>`}`)}${n > show ? ` ${tr('ועוד {n}', { n: n - show })}` : ''}
+      ${edits && !n ? html`<a href="#/system/notifications">${tr('סימון התראות')}</a>` : nothing}</p>`;
+  }
+
   /** By name, before anything is saved: who stops being woken by these alerts, who starts, and who may not see them. */
   private alerts() {
     const i = this.impact;
@@ -289,7 +300,7 @@ export class ShiftTeamForm extends LitElement {
       <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
       <div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
         ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>
-      ${i.stop.length ? html`<p class="note">${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו. אפשר לשנות בהגדרות המשמרת.')}</p>` : nothing}`
+      ${i.stop.length ? html`<p class="note">${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')}</p>` : nothing}${this.marked(i)}`
       : this.error ? nothing : html`<div class="sk" role="status" aria-label=${tr('מי מקבל התראות')}></div>`}
       ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}</div>`;
   }

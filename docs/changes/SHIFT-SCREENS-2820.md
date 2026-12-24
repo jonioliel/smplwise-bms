@@ -29,10 +29,18 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 
 - The "planned for this shift" card of the mockup: the contract has no field for it.
 - A take time of one team: the server keeps it, the screens offer the installation's only.
-- Alerts of a shift need SHIFT-ALERT-2820. Until then the last step says that alerts arrive as today, and a team can be saved.
+- Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
 
 ## Tests
 
 `unit-shift-screens-2820.spec.ts`, `evidence-shift-screens-2820.spec.ts`. The tests were written after the screens. `unit-shift-nav-2820`
 compares the pages with `page_catalogue.json`; the rows of the board and the team are on SHIFT-ROSTER-2820, so that comparison passes only
 together with it. No migration.
+
+## An alert that goes on waking everybody (owner, 2026-12-24)
+
+Whoever receives a critical alert today and is not on shift sees it in the app without a sound. One alert, or one alert rule, can be marked
+to go on waking everybody. The mark (`shift/ring-mark.ts`) stands beside the alert in Settings > Notifications and beside the rule in the
+list of rules, off by default, for holders of `system.configure`, and only when a team exists. It is `alerts.ring_everyone` of the shift's
+settings; a 412 is read again and the one mark is added to what stands there. The last step of a new team and the alerts page of a team name
+the marked alerts, each a link to its row (`?mark=<key>`); a new team that was left through such a link is kept until the setup is opened again.

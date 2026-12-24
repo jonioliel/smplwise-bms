@@ -34,6 +34,8 @@ export interface AreaOpts {
   race?: boolean;
   /** the worst case: twelve teams, a shift of thirty */
   worst?: boolean;
+  /** one alert already goes on waking everybody */
+  marked?: boolean;
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
 export interface AreaMock { calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
@@ -67,8 +69,9 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       people: [alertPerson('u-shay'), alertPerson('u-david', { status: 'read', at: '2026-12-29T12:03:00Z' }), alertPerson('u-ido', { status: 'not_reached', at: null }), ...(o.alert === 'backup' ? [alertPerson('u-lior', { step: 'backup' as const, at: '2026-12-29T12:07:00Z' })] : [])],
       taken_by: o.alert === 'taken' ? person('u-david') : null, taken_at: o.alert === 'taken' ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
       backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && as !== 'admin', can_pass: o.alert === 'taken' && manage, can_done: o.alert === 'taken' && manage, pass_to: [person('u-shay'), person('u-lior')] } : null,
-    settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { take_minutes: 5, severities: 'critical', others: 'inbox' }, tell_changes: true,
-      revision: 1, ranges: { rest_hours: [1, 24], take_minutes: [1, 60] }, short_rest_next_14_days: 2 },
+    settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { take_minutes: 5, severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
+      revision: 1, ranges: { rest_hours: [1, 24], take_minutes: [1, 60] }, short_rest_next_14_days: 2,
+      alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
   };
   let race = !!o.race;
   const lost = () => { const was = race; race = false; return was; };
@@ -123,7 +126,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   await page.clock.setFixedTime(new Date(NOW));
   await page.emulateMedia({ colorScheme: o.dark ? 'dark' : 'light', reducedMotion: 'reduce' });
   await page.addInitScript((en) => { if (en) localStorage.setItem('sw.ui.lang', 'en'); }, !!o.en);
-  const perms = as === 'worker' ? ['video.live'] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign'] : [])];
+  const perms = as === 'worker' ? ['video.live'] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign', 'rules.manage', 'notify.manage'] : [])];
   await installGeneratorMock(page, { perms, count: 1, modules: { tickets: !!o.tickets, shift: true } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: [], updated_at: null }));
   await page.route('**/api/v1/shift-handovers/**', async (route) => {
@@ -255,6 +258,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         if (lost()) { st.settings.revision += 1; return err(route, 412, 'settings_conflict'); }
         if (body.revision !== st.settings.revision) return err(route, 412, 'settings_conflict');
         st.settings = { ...st.settings, ...body, revision: st.settings.revision + 1 } as ShiftAreaSettings;
+        for (const c of st.settings.alert_choices) c.on = st.settings.alerts.ring_everyone.includes(c.key);
       }
       return json(route, st.settings);
     }
@@ -263,7 +267,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     if (p === 'alerts/impact') {
       const kinds = body.kinds as AlertKind[];
       const who = (id: string) => ({ ...person(id), kinds });
-      return json(route, { others: 'inbox', severities: 'critical', total: 1, stop: [who('u-dana')], start: (body.people as string[]).map(who), unseen: (body.people as string[]).includes('u-ido') ? [who('u-ido')] : [] });
+      return json(route, { marked: st.settings.alert_choices.filter((c) => c.on && kinds.includes(c.kind)).map(({ key, name: label, kind, rule }) => ({ key, name: label, kind, rule })), severities: 'critical', total: 1, stop: [who('u-dana')], start: (body.people as string[]).map(who), unseen: (body.people as string[]).includes('u-ido') ? [who('u-ido')] : [] });
     }
     const al = /^alerts\/([^/]+)\/(take|pass|done)$/.exec(p);
     if (al && st.alert) {

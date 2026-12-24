@@ -49,7 +49,10 @@ export interface Pattern<P> { from_day: string; days: number[]; rotate_days: 1 |
 export type PatternIn = Pattern<string | null>;
 /** Before a team is saved: whom the alerts of its kinds stop waking, whom they start to wake, and who may not see them at all. */
 export type ImpactPerson = Person & { kinds: AlertKind[] };
-export interface AlertImpact { others: 'inbox' | 'push'; severities: 'alert' | 'critical'; total: number; stop: ImpactPerson[]; start: ImpactPerson[]; unseen: ImpactPerson[] }
+/** An alert, or one alert rule, that goes on waking everybody it wakes today. */
+export interface MarkedAlert { key: string; name: string; kind: AlertKind; rule: boolean }
+export interface AlertChoice extends MarkedAlert { severity: string | null; on: boolean }
+export interface AlertImpact { marked: MarkedAlert[]; severities: 'alert' | 'critical'; total: number; stop: ImpactPerson[]; start: ImpactPerson[]; unseen: ImpactPerson[] }
 export interface ShiftPlan { slots: Slot[]; counts: { user_id: string; name: string; shifts: number; reach: Reach }[]; total: number; full: number; min_rest_hours: number | null; warnings: PlanWarning[] }
 export interface PlanIn { team_id: string | null; pattern: PatternIn; days: number }
 export interface ShiftTeam {
@@ -82,8 +85,8 @@ export interface ShiftEnd {
 export type WhoMay = Record<'on_shift' | 'manager' | 'backup' | 'members', boolean>;
 export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
-  alerts: { take_minutes: number; severities: 'alert' | 'critical'; others: 'inbox' | 'push' }; tell_changes: boolean; revision: number;
-  ranges: { rest_hours: [number, number]; take_minutes: [number, number] }; short_rest_next_14_days: number;
+  alerts: { take_minutes: number; severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
+  ranges: { rest_hours: [number, number]; take_minutes: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
 }
 
 export interface AlertPerson { user_id: string; name: string; me: boolean; step: 'shift' | 'backup' | 'managers'; status: 'sent' | 'read' | 'taken' | 'not_reached'; at: string | null }
