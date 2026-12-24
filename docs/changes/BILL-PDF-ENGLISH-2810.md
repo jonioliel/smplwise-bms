@@ -6,7 +6,7 @@
 | Decision | the owner, 24.12: an English file as a separate addition; the Hebrew file does not change and stays the bill |
 | Database | no migration (0272 is not used): the translation is drawn from the sealed bill at every request and is never stored |
 | Data | every name and number in the tests and pictures is invented |
-| Status | partial: see "Checks" |
+| Status | done on the branch: see "Checks" |
 
 ## The rule
 
@@ -50,17 +50,23 @@ Server: `services/bill_pdf_words.py` (new: every text and its English), `bill_pd
 
 ## Checks
 
-PC is the development computer; the rest is the test server.
+"Merged" is the three rows together on 2.80.0 (`647109dc5`), on the test server; PC is the development computer.
 
 | what | result |
 |---|---|
-| both layouts of thirteen Hebrew bills, against fingerprints taken from the code of before this row (PC, a script) | the same, all 26 |
-| `test_bill_pdf_english_2810.py` | NOT_RUN (waits in line) |
-| the real Hebrew files of before and after, by both engines, to the byte | NOT_RUN (waits in line) |
-| the existing tests of bills, the gate, words, routes and wire types; ruff | NOT_RUN (waits in line) |
-| `bill-pdf-english-2810.spec.ts`, `water-bill-pdf-2800`, `electricity-bills`, `layout-electricity`, three sizes | NOT_RUN (waits in line) |
-| the residents' page, four sizes, and its unit tests; every unit test | NOT_RUN (waits in line) |
-| types, eslint | NOT_RUN (waits in line) |
+| the real Hebrew files of thirteen bills by both engines with a standing clock, server: before the row (`36b7b0ebc`) and the branch (`c2b38467c`); 2.80.0 and merged (`4cf45e6ff`) | the same bytes, 26 of 26 in both |
+| the same code with the clock a day later | 0 of 26: a file holds the time it was made, so two files of one bill are the same only under a standing clock |
+| `test_bill_pdf_english_2810.py`, PC | green; the 8 tests of the real file are skipped there and ran merged |
+| `bill-pdf-english-2810.spec.ts` on the code of before, desktop, PC | red, 4 of 4 failed |
+| the same with the row, three sizes, PC | green, 12 passed |
+| `unit-resident-bills-2800`, `unit-resident-lang-2750`, `unit-electricity-billing`, PC | green, 77 passed |
+| merged at `4cf45e6ff`: the tests of the three rows (server 133, screens 60), ruff, types, eslint | green, none skipped |
+| merged at `4cf45e6ff`: every test of bills, payment details, formulas and the tenants' gate; words, routes, inventory, wire types, audit and backup | green, one skipped (it asks for the image of the add-on) |
+| merged at `6184e63e1`: types, eslint, every unit test, the neighbouring screens, the residents' page | types and eslint clean; units 7667 passed, 36 skipped, 1 failed (the count of Hebrew that is kept on purpose; its new limit is in `469927cbe` of BILL-CORRECTION-PAID-2810, where that file is green, PC); screens 148 passed, 8 skipped; residents 62 passed, 10 skipped |
+
+Found by these checks and corrected: a formula that begins with a Hebrew name was drawn from right to left; the two buttons of a water bill
+parted on a tablet; the plain layout moved the house number of a Hebrew address. Known limit of the plain layout (used only when the main one cannot
+run): in the line "how to pay" a Hebrew name with a number inside may still stand out of order.
 
 ## Merging into the 2.81 train
 
