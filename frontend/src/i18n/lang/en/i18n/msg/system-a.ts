@@ -549,6 +549,7 @@ export const en = {
   'הפעלה ידנית תיכשל למי שאינו מנהל': 'Manual run will fail for anyone who is not an administrator',
   'ייכשל בבדיקת התצורה ולא יפעל': 'Will fail the configuration check and will not run',
   'הטריגר משתמש בערך ישן ("any" / "last") ויפסיק לעבוד; יש להחליף ל־"each" / "all"': 'The trigger uses an old value ("any" / "last") and will stop working; replace it with "each" / "all"',
+  'השדות האלה נכתבו בתוך options, והאוטומציה תפסיק לעבוד; יש להעביר אותם אל הטריגר עצמו': 'These fields were written inside options, and the automation will stop working; move them to the trigger itself',
   'מוצגים הפריטים הראשונים בלבד.': 'Only the first items are shown.',
   'אוטומציות': 'Automations',
   'נסו שוב': 'Try again',
