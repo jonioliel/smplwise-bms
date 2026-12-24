@@ -4,7 +4,7 @@
 |---|---|
 | Branch | `pilot/BILL-CORRECTION-PAID-2810`, on the 2.80 train `36b7b0ebc` |
 | Decision | the owner, 24.12 (6a): the corrected bill writes the sum of the bill that was marked as paid, and the difference |
-| State | partial: red tests only, the code is not written yet |
+| State | partial: the server and the printed file are written; the screens are not. Tests: see below |
 | Database | no migration (0271 stays reserved) |
 | Data | every name and number in the tests and pictures is invented |
 

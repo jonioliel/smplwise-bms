@@ -66,6 +66,12 @@ PAY_CSS = """
 .pay .it { display: inline-block; max-width: 100%; margin-inline-end: 5mm; vertical-align: top; }
 .pay .pt { white-space: pre-line; }
 """
+# the bill that was marked as paid, and the difference (BILL-CORRECTION-PAID-2810); by the same rule
+BEFORE_CSS = """
+.paidb { display: flex; justify-content: space-between; align-items: baseline; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 10pt; break-inside: avoid; }
+.paidb small { font-size: 8.5pt; color: #5b6a85; }
+.paidb .res { white-space: nowrap; font-size: 11.5pt; }
+"""
 
 
 def ratio_text(start: tuple[Decimal, Decimal] | None, end: tuple[Decimal, Decimal] | None) -> str:
@@ -393,10 +399,17 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
                  f"{_moment(s.period_start, s.start_time)} - {_moment(s.period_end, s.end_time)} ({counted(s.days, 'ימים')})"]
     if s.tariff_name:
         per_lines.append(f"תעריף: {typed(s.tariff_name)}")
-    if s.due_date:
+    if s.due_date and not s.before:  # what is left of a bill that was marked as paid is the difference alone
         per_lines.append(f"לתשלום עד: {num(dmy(s.due_date))}")
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
-    big = f'<div class="big"><span>סה״כ לתשלום</span><b>{with_shekel(s.total)}</b></div>'
+    sum_name = "סה״כ החשבון" if s.before else "סה״כ לתשלום"
+    big = f'<div class="big"><span>{sum_name}</span><b>{with_shekel(s.total)}</b></div>'
+    before = ""
+    if s.before:
+        b = s.before
+        which = f"מספר {num(b.number)}" + (f", {num(dmy(b.on))}" if b.on else "")
+        result = f"{b.result} <b>{with_shekel(abs(b.difference))}</b>" if b.result else "אין הפרש"
+        before = f'<div class="paidb"><span>החשבון הקודם סומן כשולם: <b>{with_shekel(b.total)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
 
     # --- how to pay, beside what is to pay: numbers and addresses from left to right
     pay = ""
@@ -444,7 +457,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     diff = s.vat_total - sum(by_rate.values(), Decimal(0))
     if diff.quantize(_Q2) != 0:
         crow.append(f"<tr><td>הפרשי עיגול</td><td></td><td></td><td class='n'>{E(money(diff))}</td></tr>")
-    crow.append(f"<tr class='tot'><td>סה״כ לתשלום</td><td></td><td></td><td class='n'>{with_shekel(s.total)}</td></tr>")
+    crow.append(f"<tr class='tot'><td>{sum_name}</td><td></td><td></td><td class='n'>{with_shekel(s.total)}</td></tr>")
     charges = ("<table><thead><tr><th>פירוט</th><th class='r'>כמות</th><th class='r'>מחיר ליחידה</th><th class='r'>סכום (₪)</th></tr></thead>"
                f"<tbody>{''.join(crow)}</tbody></table>")
 
@@ -484,7 +497,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     wm = f'<div class="wm {"void" if s.mark == "void" else ""}">{E(mark)}</div>' if mark else ""
     # the past periods and the notes go to the next page together, never the notes alone
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
-    body = "".join([runhash, wm, header, two, big, pay, meters, formula, charges, tail, tou_daily_section(s)])
+    body = "".join([runhash, wm, header, two, big, before, pay, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
-            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}</style></head>'
+            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}{BEFORE_CSS if s.before else ""}</style></head>'
             f"<body>{body}</body></html>")

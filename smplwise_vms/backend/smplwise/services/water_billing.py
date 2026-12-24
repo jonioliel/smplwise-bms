@@ -764,6 +764,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
+    before = bl.paid_before(KIND, conn, replaces, totals["total"])
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -781,7 +782,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
+        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot))
 

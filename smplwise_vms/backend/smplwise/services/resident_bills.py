@@ -367,31 +367,20 @@ def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[s
 def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, Any]]]) -> list[dict[str, Any]]:
     ids = {k.name: [r["id"] for kk, r in found if kk is k] for k in KINDS.values()}
     said = {k.name: _reports(conn, k, ids[k.name]) for k in KINDS.values()}
-    before = {k.name: _paid_before(conn, k, ids[k.name]) for k in KINDS.values()}
+    before = {k.name: bl.marked_paid(k.ledger, conn, ids[k.name]) for k in KINDS.values()}
     places, can_file = _places(conn, [r["share"].units for _k, r in found]), pdfseam.available()
     return [_view(kind, r, [places[u] for u in r["share"].units], said[kind.name].get(r["id"]), before[kind.name].get(r["id"]), can_file) for kind, r in found]
 
 
-def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """{bill id: the last payment} of those that replaced, at any distance, a bill this customer had already paid. The payment itself stays
-    on that bill (bill_ledger.seal moves nothing), so the correction is no ordinary bill to pay."""
-    out: dict[str, dict[str, Any]] = {}
-    for i in range(0, len(bill_ids), 400):
-        chunk = bill_ids[i:i + 400]
-        out |= {r["id"]: {"paid_total": r["total"], "paid_on": r["paid_at"][:10]} for r in conn.execute(
-            f"WITH RECURSIVE line(id, customer_id, prev) AS (SELECT id, customer_id, replaces_bill_id FROM {kind.ledger.table} "
-            f"WHERE replaces_bill_id IS NOT NULL AND id IN ({','.join('?' * len(chunk))}) UNION SELECT line.id, line.customer_id, b.replaces_bill_id "
-            f"FROM line JOIN {kind.ledger.table} b ON b.id = line.prev WHERE b.replaces_bill_id IS NOT NULL) "
-            f"SELECT line.id, b.total, b.paid_at FROM line JOIN {kind.ledger.table} b ON b.id = line.prev AND b.customer_id = line.customer_id WHERE b.paid_at IS NOT NULL "
-            "ORDER BY b.revision",
-            chunk).fetchall()}
-    return out
-
-
-def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, paid_before: Mapping[str, Any] | None,
+def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, paid_before: Mapping[str, str] | None,
           can_file: bool) -> dict[str, Any]:
+    """`paid_before`: the last bill of the line that was marked as paid; a correction of it is no ordinary bill to pay."""
     state = "paid" if r["state"] == "paid" else "corrected_after_payment" if paid_before else "to_pay"
     is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
+    corrected = None
+    if paid_before and state == "corrected_after_payment":
+        was = bl.with_difference(paid_before, r["total"])
+        corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"]}
     receipt = None
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
@@ -399,7 +388,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": {"start": r["period_start"], "end": _last(r["period_end"])},
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
-            "state": state, "corrected": paid_before if state == "corrected_after_payment" else None, "receipt": receipt,
+            "state": state, "corrected": corrected, "receipt": receipt,
             "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open else None,
             "can_report": is_open and not waiting, "file": can_file}
 
