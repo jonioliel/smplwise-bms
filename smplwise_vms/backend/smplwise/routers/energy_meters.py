@@ -33,6 +33,7 @@ from ..services import energy_settings as es
 from ..services import energy_store as st
 from ..services import ha_history
 from ..services import meter_connect as mc
+from ..services import meter_gaps
 from ..services import meter_history as mh
 from ..services import meter_places as mp
 from ..services import meter_ratio as mr
@@ -623,7 +624,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             items.append({"start": _iso(dt.datetime.fromtimestamp(t, UTC)), "end": _iso(dt.datetime.fromtimestamp(t + size, UTC)), "wh": wh, "kwh": _kwh(wh),
                           "coverage": coverage_of(cov_sum, size, wh)})
             t += size
-    return {"meter_id": meter_id, "step": step, "unit": "kWh", "items": items}
+    return {"meter_id": meter_id, "step": step, "unit": "kWh", "items": items, "by_time": meter_gaps.told(p.store, meter_id, int(start.timestamp()), int(end.timestamp()), p.tz)}
 
 
 @router.get("/energy/meters/{meter_id}/readings", **wire(W.EnergyReadings))

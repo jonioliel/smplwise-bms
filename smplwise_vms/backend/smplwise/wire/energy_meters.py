@@ -363,11 +363,18 @@ class EnergySeriesPoint(WireModel):
     coverage: Coverage
 
 
+class MeterCaughtUp(WireModel):
+    """METER-GAP-CAUGHT-UP-2820: the local days from the last reading before the gap to the reading that ended it."""
+    first_day: str
+    last_day: str
+
+
 class EnergySeries(WireModel):
     meter_id: str
     step: Literal["15m", "1h", "1d"]
     unit: Literal["kWh"]
     items: list[EnergySeriesPoint]
+    by_time: list[MeterCaughtUp] = Field(description="METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time.")
 
 
 class EnergyReading(WireModel):

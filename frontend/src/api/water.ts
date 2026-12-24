@@ -85,8 +85,10 @@ export const water = {
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do - the volume the final reading adds, the warnings - nothing is saved. */
   previewReplace: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number }) =>
     post<Wire.WaterReplacePreview>(`${W}meters/${encodeURIComponent(m.id)}/replace/preview`, { revision: m.revision, ...body }),
-  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> =>
-    isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : [],
+  /** METER-GAP-CAUGHT-UP-2820: with the days that are split by time. */
+  use: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<Pick<Wire.WaterSeries, 'items' | 'by_time'>> =>
+    isApi() ? get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`) : { items: [], by_time: [] },
+  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> => (await water.use(id, bucket, from, to)).items,
   consumption: async (from: string, to: string, bucket?: '1h' | '1d'): Promise<Consumption> =>
     isApi() ? get<Consumption>(`${W}consumption${qs({ from, to, bucket })}`) : { from, to, items: [], total_litres: null, previous_total_litres: null, series: [] },
   /** FE5-04 (FE5-2580): the usage CSV through the request layer (`apiBlob`: the session refresh and retry of the remote channel, the server clock,

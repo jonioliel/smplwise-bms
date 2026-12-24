@@ -10,6 +10,7 @@ from pydantic import Field
 
 from . import WireModel
 from .energy_connect import MeterPlace
+from .energy_meters import MeterCaughtUp
 
 Coverage = Literal["full", "partial", "none"]
 MeterKind = Literal["main", "sub", "irrigation", "cooling", "pool", "other"]
@@ -193,6 +194,7 @@ class WaterSeries(WireModel):
     bucket: Literal["15m", "1h", "1d"]
     unit: Literal["L"]
     items: list[WaterSeriesPoint]
+    by_time: list[MeterCaughtUp] = Field(description="METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time.")
 
 
 class WaterReading(WireModel):
