@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { gotoApp } from './helpers/app-ready';
-import { FAMILY, serveView, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
+import { FAMILY, MOVED_IN, serveView, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
 import { at } from './page-access-mock';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the pairs "today / after" of the customer's card, of the real product on one list of invented people. Today: the same
@@ -64,6 +64,15 @@ for (const lang of ['he', 'en'] as const) {
       await page.keyboard.press('Escape');
       await expect(page.locator('customer-resident-view')).toHaveCount(0);
     }
+  });
+}
+
+for (const lang of ['he', 'en'] as const) {
+  test(`2830: the bills worded as in the app, and whoever keeps one kind, ${lang}`, async ({ page }) => {
+    await open(page, lang, [...FAMILY.slice(0, 1), MOVED_IN]);
+    await toPeople(page);
+    await watch(page, 'c2-p6');
+    await shot(page, `2-corrected-after-${lang}`);
   });
 }
 

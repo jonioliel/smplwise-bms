@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber } from './helpers/new-number-data';
-import { FAMILY, HOME, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
+import { FAMILY, HOME, MOVED_IN, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
 import { settle } from './helpers/settle';
 import { nameOf } from './helpers/unit-types';
 import { at } from './page-access-mock';
@@ -227,6 +227,20 @@ test('the app is closed: it is said once over the people, and in the panel', asy
 });
 
 for (const lang of ['he', 'en'] as const) {
+  test(`the bills are worded as in the app: hours, a correction after a payment, nothing to pay, ${lang}`, async ({ page }) => {
+    await open(page, { lang, people: [MOVED_IN] });
+    const panel = await watch(page, 'c2-p6');
+    const he = lang === 'he';
+    await expect(panel.locator('[data-bill="m1"]')).toContainText(he ? 'אין מה לשלם' : 'Nothing to pay');
+    await expect(panel.locator('[data-bill="m2"]')).toContainText(he ? 'להחזר 12.40 ₪' : 'Refund due: 12.40 ₪');
+    await expect(panel.locator('[data-bill="m2"]')).toContainText(he ? 'תוקן אחרי שסומן כשולם' : 'Corrected after it was marked as paid');
+    while (!(await panel.locator('[data-bill="m3"]').count())) await panel.locator('.bills sw-pager button').last().click();
+    await expect(panel.locator('[data-bill="m3"]')).toContainText('14:30');
+    await expect(panel.locator('[data-bill="m3"]')).toContainText('12.09.2026');
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `worded-${lang}`);
+  });
+
   // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, and the card still says that it was changed and when
   test(`changed: the person's own line says that the number was changed, and so does the panel, ${lang}`, async ({ page }) => {
     const changed = newNumber({ card_id: 'c2-p1', changed_at: '2026-11-12T08:00:00Z', number: '77', number_before: '66', bills: { count: 0, first: null, last: null } });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, hiddenText, seeing, seesLine, shortName, sinceText, waitingText, whyText, withoutText } from '../src/customer-card/resident-view-words';
+import { billState, differenceText, hiddenText, periodText, seeing, seesLine, shortName, sinceText, waitingText, whyText, withoutText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -26,6 +26,17 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ app: true, why: ['no_bills'] })).toBe('calm: אין עדיין חשבונות');
   expect(said({ why: ['left'] })).toBe('calm: עזב, ולא רואה חשבונות');
   expect(said({ why: ['not_yet', 'not_marked'], starts_on: '2027-01-01' })).toBe('calm: נכנס ב־01.01.2027, ועוד לא רואה חשבונות');
+});
+
+test('a bill says its days and its difference as the app does', () => {
+  expect(periodText({ start: '2026-11-01', end: '2026-11-30' })).toBe('נובמבר 2026');
+  expect(periodText({ start: '2028-02-01', end: '2028-02-29' })).toBe('פברואר 2028');
+  expect(periodText({ start: '2026-11-01', end: '2026-11-12' }), 'a part of a month is never said as the month').toBe('01.11.2026 עד 12.11.2026');
+  expect(periodText({ start: '2026-11-12', end: '2026-11-30', start_time: '14:30' })).toBe('12.11.2026 בשעה 14:30 עד 30.11.2026');
+  expect(periodText({ start: '2026-11-01', end: '2026-11-30', end_time: '14:30' })).toBe('01.11.2026 עד 30.11.2026 בשעה 14:30');
+  expect(periodText({ start: '2026-11-12', end: '2026-11-12' })).toBe('12.11.2026');
+  const gap = (difference: string) => differenceText({ corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference } });
+  expect([gap('-12.40'), gap('7.00'), gap('0.00'), differenceText({ corrected: null })]).toEqual(['להחזר 12.40 ₪', 'להשלמה 7.00 ₪', 'אין הפרש', '']);
 });
 
 test('whoever keeps one kind of bills is told which kind it is, and what is not here', () => {
@@ -75,7 +86,9 @@ test('the state of a bill is what the app says of it', () => {
   expect(at({ due_on: '2026-12-21' })).toBe('באיחור');
   expect(at({ due_on: '2026-12-22' })).toBe('לתשלום');
   expect(at({ state: 'paid' })).toBe('שולם');
-  expect(at({ state: 'corrected_after_payment', due_on: null })).toBe('תוקן אחרי ששולם');
+  expect(at({ state: 'corrected_after_payment', due_on: null })).toBe('תוקן אחרי שסומן כשולם');
+  expect(at({ total: '0.00' }), 'nothing was used').toBe('אין מה לשלם');
+  expect(at({ total: '-12.40', due_on: '2026-01-01' }), 'the bill gives money back').toBe('אין מה לשלם');
   expect(at({ report: { state: 'waiting', on: '2026-12-20' } })).toBe('דיווח ששילם');
   expect(at({ report: { state: 'declined', on: '2026-12-20' } })).toBe('לתשלום');
 });

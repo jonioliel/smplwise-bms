@@ -3,10 +3,10 @@
  * logic, no DOM. The line on his row says the one thing that decides; the whole list of reasons is in the panel that the line opens.
  */
 import type { BillsHidden } from '../api/generated/wire-resident-bills';
-import type { ResidentBillRow } from '../api/generated/wire-tenants-resident';
+import type { ResidentBillRow, ResidentPeriod } from '../api/generated/wire-tenants-resident';
 import { tr } from '../i18n/msg/customer-card';
 import type { CustomerResidentView, ResidentViewOne, ResidentViewPerson } from './resident-view';
-import { day } from './words';
+import { day, money, monthText, spanText } from './words';
 
 export type Why = ResidentViewPerson['why'][number];
 /** `ok`: he sees bills and nothing is missing; `warn`: bills that are his wait for somebody in the office; `calm`: nothing for him to see, by the rules. */
@@ -90,10 +90,26 @@ export const seeing = (v: CustomerResidentView): string => {
   return !n ? tr('אף אחד עוד לא רואה חשבונות') : n === 1 ? tr('אחד מהם רואה חשבונות') : tr('{n} מהם רואים חשבונות', { n });
 };
 
+/** The days of a bill, as the app says them: a whole month by its name, any other days by their dates, and the hour of a turnover with them. */
+export function periodText(p: ResidentPeriod): string {
+  const month = p.start.slice(0, 7);
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+  if (p.start === `${month}-01` && p.end === last && !p.start_time && !p.end_time) return monthText(p.end);
+  return p.start === p.end && !p.start_time && !p.end_time ? day(p.end) : spanText({ from: p.start, until: p.end, fromTime: p.start_time ?? undefined, untilTime: p.end_time ?? undefined });
+}
+
+/** BILL-CORRECTION-PAID-2810: what a bill that was corrected after its payment leaves between him and the management, as the app tells him. */
+export function differenceText(b: Pick<ResidentBillRow, 'corrected'>): string {
+  const n = b.corrected ? Number(b.corrected.difference) : NaN;
+  if (Number.isNaN(n)) return '';
+  return n < 0 ? tr('להחזר {sum}', { sum: money(-n) }) : n > 0 ? tr('להשלמה {sum}', { sum: money(n) }) : tr('אין הפרש');
+}
+
 /** What the app says of the bill itself. */
 export function billState(b: ResidentBillRow, today: string): { text: string; tone: '' | 'ok' | 'warn' | 'bad' } {
   if (b.state === 'paid') return { text: tr('שולם'), tone: 'ok' };
-  if (b.state === 'corrected_after_payment') return { text: tr('תוקן אחרי ששולם'), tone: '' };
+  if (b.state === 'corrected_after_payment') return { text: tr('תוקן אחרי שסומן כשולם'), tone: '' };
+  if (Number(b.total) <= 0) return { text: tr('אין מה לשלם'), tone: '' };
   if (b.report?.state === 'waiting') return { text: tr('דיווח ששילם'), tone: '' };
   return b.due_on && b.due_on < today ? { text: tr('באיחור'), tone: 'bad' } : { text: tr('לתשלום'), tone: 'warn' };
 }

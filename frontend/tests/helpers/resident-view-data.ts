@@ -63,6 +63,14 @@ export const FAMILY: readonly OneOfThem[] = [
   { id: 'c2-p5', name: 'תמיר ברקת', channel: 'none', left: true, view: { why: ['left'] } },
 ];
 
+/** CUSTOMER-RESIDENT-VIEW-2830: who came inside a day, with a bill of a part of a month, one that was corrected after its payment and one with nothing to pay. */
+export const MOVED_IN: OneOfThem = { id: 'c2-p6', name: 'ליאור ברקת', channel: 'app', marked: true, view: { app: true, since: '2026-09-12', bills: between(3, '2026-09-12', '2026-11-30'), why: [] },
+  one: { bills: seen([
+    appBill({ id: 'm1', month: '2026-11', total: '0.00' }),
+    appBill({ id: 'm2', month: '2026-10', total: '289.35', state: 'corrected_after_payment', due_on: null, can_report: false, corrected: { number: '2026-10-1067A', paid_total: '301.75', paid_on: '2026-12-02', difference: '-12.40' } }),
+    appBill({ id: 'm3', month: '2026-09', total: '142.10', period: { start: '2026-09-12', end: '2026-09-30', start_time: '14:30' } }),
+  ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 0])] } };
+
 export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, starts_on: null, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });
 export const cardView = (people: readonly OneOfThem[], over: Partial<CustomerResidentView> = {}): CustomerResidentView =>
   ({ customer_id: 'c2', kinds: ['electricity', 'water'], without: [], app_on: true, issued: 3, people: people.map(personView), elsewhere: false, hidden: [], ...over });

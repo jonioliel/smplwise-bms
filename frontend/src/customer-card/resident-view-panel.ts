@@ -15,10 +15,10 @@ import type { Contact } from './model';
 import type { NewNumberSaid } from './new-number';
 import { changedWords, numberWords } from './new-number-words';
 import { residentViewOne, type CustomerResidentView, type ResidentViewOne, type ResidentViewPerson } from './resident-view';
-import { billState, hiddenText, sinceText, waitingText, whyText, withoutText, type Why } from './resident-view-words';
+import { billState, differenceText, hiddenText, periodText, sinceText, waitingText, whyText, withoutText, type Why } from './resident-view-words';
 import { billHref, meterHref } from './routes';
 import { customerCss } from './styles';
-import { day, money, monthText, placeText } from './words';
+import { day, money, placeText } from './words';
 
 /** What the reader may put right from here; each key is there only for whoever may press it. */
 export interface ViewCan {
@@ -130,10 +130,10 @@ export class CustomerResidentViewPanel extends CustomerScreen {
 
   private bill(b: ResidentBillRow) {
     const said = billState(b, this.today);
-    const title = `${b.kind === 'water' ? tr('מים') : tr('חשמל')} · ${monthText(b.period.end)}`;
+    const title = `${b.kind === 'water' ? tr('מים') : tr('חשמל')} · ${periodText(b.period)}`;
     // the row is the item of the list, and the link in it stays a link for whoever hears it
     return html`<div class="item" role="listitem"><a class="well" data-bill=${b.id} href=${billHref({ id: b.id, utility: b.kind === 'water' ? 'water' : 'power' })}><sw-icon name=${KIND_ICON[b.kind]} size="18"></sw-icon>
-      <div class="tx"><b title=${title}>${title}</b><small>${[namesOf(b.places), b.due_on && b.state === 'to_pay' ? tr('לתשלום עד {date}', { date: day(b.due_on) }) : ''].filter(Boolean).join(' · ')}</small></div>
+      <div class="tx"><b title=${title}>${title}</b><small>${[namesOf(b.places), differenceText(b), b.due_on && said.tone && said.tone !== 'ok' ? tr('לתשלום עד {date}', { date: day(b.due_on) }) : ''].filter(Boolean).join(' · ')}</small></div>
       <bdi class="sum num">${money(b.total)}</bdi><span class="tag ${said.tone}">${said.text}</span></a></div>`;
   }
 
@@ -144,7 +144,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
       ${items.length ? this.list('bills', items, (x) => this.bill(x), tr('חשבונות באפליקציה')) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', tr('אין חשבונות באפליקציה שלו.'))}
       ${withoutText(one) ? html`<p class="gap" data-without>${withoutText(one)}</p>` : nothing}
       ${one.other_customer ? html`<p class="gap" data-other-customer>${tr('יש לו חשבונות גם דרך לקוח אחר, והם בכרטיס של אותו לקוח.')}</p>` : nothing}
-      ${(b?.unbilled ?? []).slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {from} עד {to}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), from: day(u.period.start), to: day(u.period.end) })}</p>`)}</section>`;
+      ${(b?.unbilled ?? []).slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {when}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), when: periodText(u.period) })}</p>`)}</section>`;
   }
 
   private usage(one: ResidentViewOne) {
