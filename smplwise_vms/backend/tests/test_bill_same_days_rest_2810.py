@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 
@@ -78,6 +79,21 @@ def test_the_small_parts_alone_are_known_from_the_approval_of_the_whole_meter(w)
     octo = _october(w)
     _issued(w, b["id"], octo)
     assert _issue(w, _draft(w, c["id"], octo)).status_code == 200
+
+
+@pytest.mark.parametrize("cancelled,status", [(False, 200), (True, 409)])
+def test_the_small_parts_alone_are_known_also_when_the_big_part_was_approved_last(w, cancelled, status):
+    """The approval of the whole meter is then on the bill of the big part, which has no bill yet when the small ones are issued in October."""
+    a, b = _two(w, "0.7 * " + MAIN, "0.4 * " + MAIN)
+    c = _more(w, b, "9 * " + MAIN)
+    _issued(w, a["id"])
+    _approved(w, _draft(w, b["id"]))
+    whole = _approved(w, _draft(w, c["id"]))
+    if cancelled:
+        _void(w, whole)
+    octo = _october(w)
+    _issued(w, a["id"], octo)
+    assert _issue(w, _draft(w, b["id"], octo)).status_code == status
 
 
 def test_parts_over_one_meter_without_a_ratio_are_asked_every_month(w):
@@ -220,13 +236,13 @@ def _failed_rows(db: Database, prefix: str) -> list[dict]:
         return [json.loads(r[0]) for r in conn.execute("SELECT details_json FROM audit_log WHERE action = ?", (f"{prefix}bill.auto_failed",)).fetchall()]
 
 
-def _breaks(monkeypatch, where: object, name: str, hit) -> None:
+def _breaks(monkeypatch, where: object, name: str, hit, error: Exception | None = None) -> None:
     """`where.name` raises something nobody expects when `hit(args)`."""
     real = getattr(where, name)
 
     def broken(*args, **kw):
         if hit(args):
-            raise RuntimeError("nobody expects this")
+            raise error or RuntimeError("nobody expects this")
         return real(*args, **kw)
 
     monkeypatch.setattr(where, name, broken)
@@ -285,6 +301,18 @@ def test_a_draft_that_cannot_be_stored_is_tried_again_and_the_others_go_on(w, mo
     assert _bill(w, b["id"])["state"] == "issued"
     assert w.c.get(f"{API}/bills", params={"account_id": a["id"]}).json()["items"] == []
     out = eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))  # the next pass makes it
+    assert (out.created, out.issued) == (1, 1) and _bill(w, a["id"])["state"] == "issued"
+
+
+def test_an_error_of_the_database_in_an_issue_ends_the_pass_and_the_next_one_issues(w, monkeypatch):
+    """It says nothing about this bill, so it does not become a draft that a person has to issue."""
+    a = _one(w)
+    _breaks(monkeypatch, before_issue, "look", lambda args: True, sqlite3.OperationalError("disk I/O error"))
+    with pytest.raises(sqlite3.OperationalError):
+        _auto(w, a["id"])
+    monkeypatch.undo()
+    assert w.c.get(f"{API}/bills", params={"account_id": a["id"]}).json()["items"] == [] and _failed_rows(w.db, "energy.") == []
+    out = eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))
     assert (out.created, out.issued) == (1, 1) and _bill(w, a["id"])["state"] == "issued"
 
 
