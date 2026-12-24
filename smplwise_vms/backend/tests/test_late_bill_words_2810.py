@@ -53,15 +53,14 @@ def test_when_it_is_put_back_or_the_draft_is_deleted_it_is_told_again(world):  #
 
 def test_a_correction_that_is_not_issued_yet_counts_once(world):  # noqa: F811
     """10 were taken off the first bill, and it was issued. Its correction begins with the same 10: 8 are still too much, and not less."""
-    first = world.issue(_early(world, 10))
+    first = world.issue(world.again(_early(world, 10)))
     world.correct(first)
     assert world.asked(world.draft(SECOND)) == _lines(world, 8)
 
 
 def test_a_neighbours_draft_says_nothing_of_a_bill_that_has_them(world):  # noqa: F811
     """Two accounts share the meter. One paid the 18, and the draft of the other is without them: the next bill of the first one still says it."""
-    first = _early(world, 0)
-    world.issue(first)
+    world.issue(world.again(_early(world, 0)))
     other = world.draft(FIRST, world.account("neighbour"))
     world.ok(world.off(other, 18))
     assert world.asked(world.draft(SECOND)) == _lines(world, 18)
