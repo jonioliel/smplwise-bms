@@ -88,10 +88,15 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 | Client network (/24 or /64), all stickers | 10 in 10 minutes, 30 an hour |
 | Sticker | 30 attempts an hour; 20 new drafts a day; 5 open drafts; 100 joined reports a day |
 | Installation, stickers only | 60 new drafts an hour, 200 a day, 200 open |
+| Danger only, above the four caps | sticker: 2 open drafts, 5 new drafts and 20 joins a day; installation: 20 |
 | Typed phone number (keyed hash) | 1 message a day |
+| Messages to typed numbers | 3 numbers a draft, 50 a day in all, in the send hours only |
 | Failed codes | the existing caps: 20 a minute per network, 300 a minute in total |
 
 - An attempt is paid when its body starts, so a trickled or broken upload is not free.
+- **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve is used up as
+  well, it joins the open draft of the same problem instead of being refused. The limits by attempts, phone and network stay: they are
+  judged before the text is read, and the refusal screen offers the emergency number.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
   browser share it, which is why it counts per sticker. The network, sticker and installation limits do not depend on it.
@@ -114,7 +119,10 @@ The key is sticker + problem. `other` never matches by itself.
    reports join that draft. Nothing a person wrote is lost, and the request is not changed until the handler merges it.
 4. `separate` makes a new draft, within the sticker's limits.
 
-A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move. A join never changes the
+A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
+are always checked, always kept and always alert the team**: the queue's Hebrew lexicon plus a list in the page's four languages, also when
+the classifier is off. A joined danger raises its own alert once per draft (the "new draft" alert is still open and would swallow it), and
+comes first in the internal note of the request. The list ignores negation: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
 draft's urgency. After an approval the further reports' words become one internal note of the request.
 
@@ -140,7 +148,8 @@ Optional. The page says what it is for: one message.
 - Stored on the report only, for that message. The queue shows the last digits only. It never enters the request, the contact directory,
   the list of known numbers, an audit row, a log or a notification.
 - One message, only after a handler **approved**, when `intake.approval_reply` is on: the existing fixed text. Nothing the reporter wrote
-  is in it. At most one a day per number, because the number may belong to somebody else.
+  is in it. At most one a day per number, because the number may belong to somebody else; the first 3 numbers of a draft; 50 a day in all.
+- It leaves only in the installation's send hours. Until then the number waits in memory only, so a restart in the night drops the message.
 - The full number is erased when the draft is decided or expires.
 
 | Data | Kept |
@@ -151,6 +160,8 @@ Optional. The page says what it is for: one message.
 | Network address, browser | never stored; only a keyed hash in memory, for the limits |
 
 Reports are outside the project backup, like all drafts. The stickers are inside it, like the team tags, because they are on the walls.
+A restore only **adds** stickers that are missing today. One that exists stays as it is, so an old archive never revives a code that was
+replaced, turned off or removed. (Putting back a copy of the whole machine or database file is outside this rule.)
 
 ## 10. When a module is off
 
@@ -172,7 +183,9 @@ Reports are outside the project backup, like all drafts. The stickers are inside
 | A person in danger waits for a report | An elevator page starts with "press the bell inside" and the emergency number |
 | Hostile picture | Section 7 |
 | Script, link or direction tricks in text | Section 8 and the page's strict content policy |
-| Using us to message a stranger | One fixed message, after approval, one a day per number |
+| Using us to message a stranger | One fixed message, after approval, one a day per number, 3 per draft, 50 a day, in the send hours |
+| Hiding a danger behind many ordinary reports | Danger passes the cap on kept words and has room of its own above the caps; its own alert |
+| An old backup revives a stolen code | A restore never changes a sticker that exists |
 | Another website sending reports from a visitor's phone | The code travels in a header; no cookies; no cross-origin permission |
 | Learning about the building | Section 3 |
 | A photographed or forged sticker | A photographed code can be used from afar: the same limits apply, then replace it. A forged sticker leading elsewhere is outside the system; the printed label carries the equipment's name so staff can notice. Accepted. |
@@ -195,5 +208,6 @@ handler scope on drafts and photos; the migration on a database with existing dr
 
 ## 14. Decisions for the owner
 
-None blocks development. Proposed: the emergency number is one setting for the installation (empty by default, so no button). Any site
+None blocks development. Asked of the owner: the message to reporters (3 numbers a draft, send hours, 50 a day; constants in
+`report_stickers.py`). Proposed: the emergency number is one setting for the installation (empty by default, so no button). Any site
 needs the separate security review before `intake.stickers` is turned on.

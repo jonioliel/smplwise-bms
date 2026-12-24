@@ -401,6 +401,11 @@ def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any])
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות")  # counts / urgency only: never the text
 
 
+def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
+    """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. A second alert beside the open one, folded for the next ones."""
+    _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות")
+
+
 # ---------------------------------------------------------------- drafts (the handler's side)
 
 def draft_view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool = False, viewer: Viewer | None = None) -> dict[str, Any]:
@@ -687,6 +692,7 @@ def reject(conn: sqlite3.Connection, viewer: Viewer, draft_id: str, revision: in
 
 def _resolve_notification(conn: sqlite3.Connection, draft_id: str) -> None:
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake:{draft_id}", "", "", resolve=True)
+    _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True)
 
 
 def counts(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:

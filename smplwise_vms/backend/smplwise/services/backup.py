@@ -184,6 +184,9 @@ NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
 # policy is NOT kept (an older archive without it leaves every class OFF - the default - never a class that happened to be on).
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
+# REPORT-STICKER-2820: a row that exists today stays exactly as it is, the archive only adds the missing ones - an old archive must not bring back
+# the public code of a sticker that was replaced, turned off or removed since
+KEPT_AS_THEY_ARE = frozenset({"report_stickers"})
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
@@ -1094,6 +1097,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             for t in reversed(tables):  # children before parents; a table missing from the archive is emptied too
                 if t in kept_current:
                     continue  # CR-019: never emptied by an archive that does not have it
+                if t in KEPT_AS_THEY_ARE:
+                    continue
                 if t in _tenants_backup.APPEND_ONLY:
                     continue  # TENANTS-CORE-2690: the residents' activity log is merged, never emptied (its triggers refuse DELETE)
                 if t == "settings":
@@ -1119,7 +1124,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         untyped = unit_types.without_types(conn, data.get("tenant_units") or [])
         for t in tables:
             if t in data:
-                counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
+                counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY and t not in KEPT_AS_THEY_ARE))
             elif t in aside:
                 _insert_rows(conn, t, aside[t], replace=False)
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
