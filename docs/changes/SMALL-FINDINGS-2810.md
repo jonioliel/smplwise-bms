@@ -56,7 +56,7 @@ No migration, no new permission, no new route, no new setting, no change of the 
 
 ## Verification
 
-2026-12-24 20:30. One line is NOT_RUN: the open key of a station on the code before. The runs of `ef2334e382` are on the PC, the screens over the built app.
+2026-12-24 20:30. The runs of `ef2334e382` are on the PC, the screens over the built app.
 
 | What | On | Result |
 |---|---|---|
@@ -64,7 +64,8 @@ No migration, no new permission, no new route, no new setting, no change of the 
 | `test_small_findings_2810.py` | `17ddc23c48` | 6 passed |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | the code before, desktop | failed, as they should |
 | `evidence-small-findings-2810.spec.ts`, the guest's doors | `aeff611573` with the styles of `5ef589f779`, three sizes | 10 passed, 2 skipped (a keyboard on a tablet and a phone) |
-| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer the page did not load in time then; it passed in the later run below. On the code before: NOT_RUN |
+| the same file, the open key of a station | `11fb4d789a` | passed on a tablet and a phone; on a computer the page did not load in time then; it passed in the later run below |
+| the same test | the code before (`38fd56f7c1`), three sizes | 3 failed, as they should: the open key is off while the copy waits |
 | `scripts/design_ratchet.py` | `5ef589f779` | no count above the baseline |
 | `evidence-tenants-structure-2690.spec.ts`, `evidence-door-names-2800.spec.ts`, three sizes | `5ef589f779` | 43 passed, 2 skipped |
 | the unit specs of the doors, the stations, the home interface and the residents | `5ef589f779` | 121 passed |
