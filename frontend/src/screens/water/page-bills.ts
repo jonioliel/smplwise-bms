@@ -332,8 +332,8 @@ export class WaterBillsPage extends LitElement {
         ${b.replaces_bill_id && b.snapshot.bill?.replaces ? html`<span class="mut">${wt('replaces', { no: '' })}<a class="lnk num" href=${`#${BASE}/${b.replaces_bill_id}`}>${b.snapshot.bill.replaces.number ?? ''}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<a class="lnk mut" href=${`#${BASE}/${b.replaced_by_bill_id}`}>${wt('replacedBy')}</a>` : nothing}
         <span class="sp"></span>${acts.map(btn)}
-        <sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button>
-        ${b.state === 'draft' ? nothing : html`<sw-button icon="download" data-act="pdf-en" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b, 'en')}>${wt('pdfEnglish')}</sw-button>`}</div>
+        <span class="pdfs"><sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button>
+        ${b.state === 'draft' ? nothing : html`<sw-button icon="download" data-act="pdf-en" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b, 'en')}>${wt('pdfEnglish')}</sw-button>`}</span></div>
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
