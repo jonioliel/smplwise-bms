@@ -1,6 +1,6 @@
 # VIRTUAL-METER-UI-2810 - the screens of the virtual meters
 
-Row `VIRTUAL-METER-UI-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-UI-2810` on `pilot/VIRTUAL-METER-2810` (the server, `docs/changes/VIRTUAL-METER-2810.md`), with `pilot/TRAIN-2800` merged
+Row `VIRTUAL-METER-UI-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-UI-2810` on `pilot/VIRTUAL-METER-2810` (the server, `docs/changes/VIRTUAL-METER-2810.md`), with 2.80.0 (`647109dc5`) merged
 in. No server code and no migration of its own. The owner approved the mockup on 2026-12-23.
 
 A virtual meter is a sum of meters with a name: "all the shops", "the main meter less the units". There is no device behind it, so it says "virtual" wherever it stands.
@@ -53,7 +53,9 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
    meters inside; where only their board would be left, which is no sum, the offer is to take the board out.
 8. **Copying into an account keeps the meters of step 1** beside those that came with the formula. When the copied formula counts a meter twice, the step says what would be charged twice, for as long as
    both stand in the formula on the same side. It does not block. The last choice wins, and a copy that comes after the step was left, or after the formula was
-   changed by hand, changes nothing. Where the meter between two others is taken out, the lowest is held against the next one above it.
+   changed by hand, changes nothing. **The same is said about meters that a person chooses one by one** (the owner, 2026-12-24): a meter and one behind it, at any depth, in a new account and in one that is
+   changed. It is a warning only, and saving is not blocked. The sentence is the one of the copied formula. The step asks the server (`POST /energy/virtual-meters/check`, nothing is saved) a quarter of a
+   second after the last choice; when there is no answer there is no warning, and nothing waits for it. Where the meter between two others is taken out, the lowest is held against the next one above it.
 9. **The dialog that removes a meter says in which virtual meters it is counted.**
 10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.
 
@@ -74,7 +76,8 @@ The three approved pictures (the meters page at three sizes) beside the built pa
 
 - The days and the hours of the charts are those of the clock of the browser, as in every chart of meter control (`meter-control/when.ts`, `model.ts`), while the server cuts its days by the clock of the
   site. In a browser of another time zone a day can stand without its bar. To change it is a matter of all these charts together.
-- The wizard warns about a copied formula only. Meters that a person chooses one by one are not checked against the diagram: that is a question to the owner.
+- On a tablet held upright the summary strip of the meters page is 8 px too wide with a number of six digits, and in English the list of the energy is 2 px too wide. Both are so in a building without
+  virtual meters too, and are not changed here.
 - "8 of 8" of a month beside a marked day in its chart: `VIRTUAL-METER-2810.md`, "Known limits".
 
 ## Tests
@@ -89,30 +92,36 @@ The layout tests compare with the same page of a building without virtual meters
 
 ## What ran (2026-12-24)
 
-**The answer to the independent review** (at `f6c711a79b`: the warning in the wizard, the late answer, the probable double count on the page) has four new tests. `unit-virtual-meters-2810` ran on the PC: the
-probable double count was red with the old `words.ts`, and the whole file passes with the fix (19 passed). The two in `unit-virtual-meters-pages-2810` (the warning in the wizard, the late answer) are
-NOT_RUN, neither red nor green: those two faults were confirmed by reading the code only. They run with the rest on the test server.
+All on the test server unless it says PC.
 
-**The second look of the reviewer** (at `dc6d90637c`): with a board, a shop and a cooler behind the shop in one formula, taking out the shop alone hid the warning. The test of three levels was red on the old
-`model.ts`, and the whole of `unit-virtual-meters-2810` passes with the fix (20 passed, PC). A formula that is changed by hand while a copy is on its way now stays; its check in the page test is NOT_RUN.
+| Check | At | Result |
+| --- | --- | --- |
+| Types of the product and of the tests, the generated types, ESLint on the changed files | `f1e1cd1919` | clean |
+| The unit tests: the virtual meters, meters, electricity, i18n, and all that scan the sources | `f1e1cd1919` | 955 passed, 1 skipped |
+| `unit-virtual-meters-pages-2810`, the whole file | `960ddb10ff` | 38 passed |
+| The pages of meter control that were there before | `0c43fbcfb5` | 76 passed; the tabs again at `f1e1cd1919`, 11 passed |
+| The existing screens of the meters | `0c43fbcfb5` | 171 passed, 93 skipped |
+| The existing screens of the accounts and the dropdowns | `0c43fbcfb5` | 336 passed, 4 failed under load, and cut off at 50 minutes. The four alone: passed |
+| `layout-electricity`, which was cut off there | `0c43fbcfb5` | a part of its widths only: 4 passed, 8 skipped. The rest is NOT_RUN |
+| `layout-audit30-e-infra`, the dropdown layouts, `compare-dropdown` | `0c43fbcfb5` | 67 passed, 1 failed (below); `compare-dropdown` again at `f1e1cd1919`, 24 passed |
+| The build and its first load against the budget | `0c43fbcfb5` | within the budget |
+| The pictures at three sizes | `0c43fbcfb5` | 72 passed |
+| The tests of the server | `0c43fbcfb5` | no failure: `VIRTUAL-METER-2810.md`, "Tests" |
+| **The warning about meters chosen by hand**, with the wizard of `960ddb10ff` | `19f6c67acd` | 8 failed as expected (four sizes, two languages). The ninth passed: the dialog of a virtual meter had the warning before |
+| The whole of `unit-virtual-meters-pages-2810` | `19f6c67acd` | 46 passed, 1 failed: the test pressed "next" while the step was closed, as it is after every change until the formula was tried on the last month (so in 2.80 too). The test waits for the button now; at `469121fcfb`, which changes only that, the nine tests of the warning ran three times each: 27 passed |
+| `electricity-wizard` | `19f6c67acd` | 27 passed |
+| Types, and ESLint on the three changed files | `19f6c67acd` | clean |
+| The pictures at three sizes | `19f6c67acd` | 75 passed, 24 skipped |
+| The baseline images of the screens that changed | | NOT_RUN: with the train |
 
-`pilot/TRAIN-2800` was merged in twice (`6f46ee40d5`, `33ae6a8914`), the last time at its `157eec0f02`.
+What the failures were:
 
-Then the server branch `pilot/VIRTUAL-METER-2810` was merged in with the train it holds (`36b7b0ebcb`), at `a97b6abb70` and again after its last fixes. Six files were in conflict and both sides are kept. On the
-meters page the numbers above the list follow the settings of `METER-SUM-SETTINGS-2800`, and the list of virtual meters is no area for them. **Apart from that one file nothing of the frontend ran on this merge yet: types,
-ESLint, the other unit tests, pages, build and pictures are NOT_RUN.** They run on the test server after the full gate of 2.80, with the wide runs of the server.
+- `unit-virtual-meters-pages-2810` at `0c43fbcfb5`, 3 failed: a sum was read while the page still said "loading"; the delete was pressed before the dialog had its meter; the summary strip of "Known limits", which the
+  test now compares with a building without virtual meters. Beside the third stood a real fault: the list of virtual meters was cut on a tablet held upright when the numbers are long. Fixed in
+  `meter-control/overview.ts`: there it has no column "reading now", and the name gives way.
+- At `706f74e962` and `f1e1cd1919` other tests read a list before it had come (`960ddb10ff`).
+- `compare-dropdown:175`: two presses inside one drawing. The test waits for each press.
+- What the scans of the merged tree found (words, exports that nobody uses, three sizes in px) is fixed in `f1e1cd1919`.
 
-Before that merge:
-
-| Check | At | Where | Result |
-| --- | --- | --- | --- |
-| 103 files of unit tests: the virtual meters, meters, electricity, i18n, and all that scan the sources | `ea254eb735` | runner | 930 passed, 1 skipped |
-| Types of the product and of the tests, ESLint on the changed files, the generated types | `ea254eb735` | runner | NOT_RUN: in the queue |
-| `unit-virtual-meters-pages-2810` and the page tests of meter control | `ea254eb735` | runner, PC | NOT_RUN: in the queue |
-| The existing screens of the meters, the accounts and the dropdowns | `ea254eb735` | runner | NOT_RUN: in the queue |
-| The build and its first load against the budget | head | PC | NOT_RUN: in the queue |
-| The tests of the server: energy, meters, migrations | `ea254eb735` | runner | NOT_RUN: in the queue. Two files of the server were in conflict, and both sides are kept |
-| The whole round, and the baseline images of the screens that changed | | runner | NOT_RUN: after 2.80 |
-
-Before the merges, on the PC: types and ESLint clean and 21 unit tests at `6fe55452f4`; the 36 page tests in two rounds; 64 pictures at three sizes at `b2582d5c15`; the pages of meter control that were there before, 45 passed and 1 failed because the
-first page did not load in 90 s.
+The answers to the independent review have tests: the probable double count on the page and a chain of three levels were red on the old code (PC). The warning about a copied formula and the late answer were confirmed by
+reading the code, and their tests ran only on the fixed code.
