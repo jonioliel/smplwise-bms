@@ -68,14 +68,14 @@ Merging with METER-UNIT-FLIP-2810 (both rows are from the same time) stops in th
 
 ## 6. Tests
 
-`tests/test_meter_clock_jump_2810.py`. What ran (24.12, on the PC, one process):
+What ran (24.12, on the test server):
 
-- The store, without the random clocks: 26 pass in electricity and 26 in water.
-- The server: 3 pass (a restart, a day that was billed, a meter that was replaced meanwhile).
-- The bills of the three days fell twice, each time by what the test expected. First its gateway had a right clock of its own, so nothing was kept at a wrong time and there was nothing
-  to move. Then it looked at two minutes of every five, and the correction in the audit log was 3 minutes short. In both the energy at 11:30 was right (138.0 kWh). Now one clock for both and a gateway
-  with its own are two cases, and the look is every minute, as on a server. The corrected test: NOT_RUN.
-- The random clocks, an issued bill, the cleaning job, water on the server, the same file on 2.80 (red), and the neighbours: NOT_RUN, they are in the queue of the test server.
+- `tests/test_meter_clock_jump_2810.py`: 109 pass. The same file on 2.80 is red: 80 of 109 fall. The 29 that pass there are of a clock that is behind, of a server that was off, and of days of 23 and
+  25 hours, where nothing was wrong.
+- The bills of the three days fell twice before that, each time by what the test expected; the code did not change. First its gateway had a right clock of its own, so nothing was kept at a
+  wrong time and there was nothing to move. Then it looked at two minutes of every five, and the correction in the audit log was 3 minutes short. In both the energy at 11:30 was right
+  (138.0 kWh). Now one clock for both and a gateway with its own are two cases, and the look is every minute, as on a server.
+- The neighbours (the store, the counter, bills, ratio, water, false readings, restore): NOT_RUN, in the queue of the test server.
 
 ## 7. Release notes
 
