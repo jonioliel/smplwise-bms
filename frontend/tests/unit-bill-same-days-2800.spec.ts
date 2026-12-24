@@ -176,19 +176,21 @@ test('UNBILLED-CHANGE-2820: what a correction does to the other bill, when it is
   const at = { from: '2026-09-12T05:00:00Z', to: '2026-09-12T11:00:00Z', subtracted: false };
   const hours = (name: string, amount: string, change: string | null, no = '7') => ({ ...at, meter: { id: name, name }, amount, change, bill: { id: `b${no}`, number: no } });
   const of = (medium: 'energy' | 'water', ...list: ReturnType<typeof hours>[]) => unbilledText(list, medium);
-  expect(of('energy', hours('א', '12.67', '12.67')).changes).toEqual([]);
+  expect(of('energy', hours('א', '12.67', '12.67')).changes.rows).toEqual([]);
   const less = of('energy', hours('א', '12.67', '-12.67'));
   expect(less.rows).toEqual(['המונה א מדד 12.67 קוט״ש מ־12.09.2026 08:00 עד 14:00, והם לא בחשבון של אף אחד.']);
-  expect(less.changes).toEqual(['תיקון של חשבון 7 יוריד ממנו 12.67 קוט״ש.']);
-  expect(of('energy', hours('א', '12.67', '6.34')).changes).toEqual(['תיקון של חשבון 7 יוסיף לו 6.34 קוט״ש.']);
-  expect(of('water', hours('א', '0.100', '0.000'), hours('ב', '0.100', '0.000'))).toMatchObject({ rows: [{}, {}].map(() => expect.stringMatching(/של אף אחד\.$/)), changes: ['תיקון של חשבון 7 לא ישנה אותו.'] });
+  expect(less.changes.rows).toEqual(['תיקון של חשבון 7 יוריד ממנו 12.67 קוט״ש.']);
+  expect(of('energy', hours('א', '12.67', '6.34')).changes.rows).toEqual(['תיקון של חשבון 7 יוסיף לו 6.34 קוט״ש.']);
+  expect(of('water', hours('א', '0.100', '0.000'), hours('ב', '0.100', '0.000'))).toMatchObject({ rows: [{}, {}].map(() => expect.stringMatching(/של אף אחד\.$/)), changes: { rows: ['תיקון של חשבון 7 לא ישנה אותו.'], more: '' } });
   // the change of a bill with two of the meters is not that of either, also when the numbers are the same
-  expect(of('energy', hours('א', '2.00', '2.00'), hours('ב', '0.01', '2.00')).changes).toEqual(['תיקון של חשבון 7 יוסיף לו 2.00 קוט״ש.']);
-  expect(of('energy', hours('א', '2.00', null), hours('ב', '3.00', '3.00', '8'), hours('ג', '1.00', '-1.00', '9')).changes).toEqual([
+  expect(of('energy', hours('א', '2.00', '2.00'), hours('ב', '0.01', '2.00')).changes.rows).toEqual(['תיקון של חשבון 7 יוסיף לו 2.00 קוט״ש.']);
+  expect(of('energy', hours('א', '2.00', null), hours('ב', '3.00', '3.00', '8'), hours('ג', '1.00', '-1.00', '9')).changes.rows).toEqual([
     'כמה ישתנה חשבון 7 ייראה בתיקון שלו.', 'תיקון של חשבון 9 יוריד ממנו 1.00 קוט״ש.',
   ]);
   const quiet = { ...at, meter: { id: 'm', name: 'מ' }, amount: null, change: null, bill: null, subtracted: true };
-  expect(unbilledText([quiet], 'energy')).toMatchObject({ rows: [expect.stringMatching(/אחרי שהמונה ידווח שוב\. המונה הזה מוחסר בחשבון\.$/)], changes: [] });
+  expect(unbilledText([quiet], 'energy')).toMatchObject({ rows: [expect.stringMatching(/אחרי שהמונה ידווח שוב\. המונה הזה מוחסר בחשבון\.$/)], changes: { rows: [], more: '' } });
+  const many = unbilledText(['1', '2', '3', '4', '5'].map((no) => hours(`מ${no}`, '1.00', '-1.00', no)), 'energy');
+  expect([many.rows.length, many.more, many.changes.rows.length, many.changes.more]).toEqual([2, 'ועוד 3', 2, 'ועוד 3']);
 });
 
 test('the history of a bill: the reason of an approval, and a draft that waits or stopped waiting', () => {

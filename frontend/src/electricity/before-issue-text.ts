@@ -143,9 +143,9 @@ export const removedText = (list: Removed[], medium: Medium): { rows: string[]; 
 const addsIt = (h: Hours, list: Hours[]): boolean => h.change !== null && Number(h.change) === Number(h.amount) && list.filter((x) => x.bill?.id === h.bill?.id).length === 1;
 
 /** UNBILLED-CHANGE-2820: `changes`, for each other bill what its correction does to it. Its formula may take a meter off, multiply it, or have two that cancel out. */
-function changesText(list: Hours[], medium: Medium): string[] {
+function changesText(list: Hours[], medium: Medium): { rows: string[]; more: string } {
   const of = new Map(list.filter((h) => h.bill?.number && !addsIt(h, list)).map((h) => [h.bill!.id, h]));
-  return [...of.values()].map((h) => {
+  return cut([...of.values()], SMALL, (h) => {
     const p = { no: h.bill!.number ?? '', n: (h.change ?? '').replace('-', ''), unit: unitOf(medium) };
     return h.change === null ? tr('כמה ישתנה חשבון {no} ייראה בתיקון שלו.', p)
       : !Number(h.change) ? tr('תיקון של חשבון {no} לא ישנה אותו.', p)
@@ -154,7 +154,7 @@ function changesText(list: Hours[], medium: Medium): string[] {
   });
 }
 
-export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: string[] } => ({
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: { rows: string[]; more: string } } => ({
   changes: changesText(list, medium),
   ...cut(list, SMALL, (h) => {
     const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
