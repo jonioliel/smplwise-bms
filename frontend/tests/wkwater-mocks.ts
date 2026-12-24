@@ -14,6 +14,8 @@ export interface WaterMockOptions {
   modules?: Record<string, unknown>;
   /** CUSTOMER-ROLE-2800: more permissions the session reports, beside the ones of `rights` */
   holds?: string[];
+  /** WATER-BILL-WORDS-2800: the last bill of the first account is its draft */
+  lastDraft?: boolean;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
   data?: 'ready' | 'empty' | 'error' | 'slow';
   /** the viewer's water rights; default: all */
@@ -298,7 +300,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       if (!c) return err(route, 404, 'not_found', 'לא נמצא');
       return json(route, { ...c, tax_id: '515550101', notes: '', accounts: ACCOUNTS.filter((a) => a.cust === c.id).map((a) => ({ id: a.id, name: a.name, status: 'active' })), bills: BILLS.filter((b) => ACCOUNTS.find((a) => a.id === b.acc)?.cust === c.id).map(billSummary) });
     }
-    if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map(account), summary: { active: ACCOUNTS.length, drafts: 1 } });
+    if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map((a) => account(opts.lastDraft && a.id === 'ac1' ? { ...a, last: 'b4' } : a)), summary: { active: ACCOUNTS.length, drafts: 1 } });
     const ac = /^accounts\/([^/]+)(?:\/(status|history|bills|days-without-bill))?$/.exec(w);
     if (ac) {
       const a = ACCOUNTS.find((x) => x.id === ac[1]);
