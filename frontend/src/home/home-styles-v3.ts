@@ -172,6 +172,12 @@ textarea.inp { padding-block: 12px; resize: none; line-height: 1.4; } .inp::plac
 .chipset { display: flex; flex-wrap: wrap; gap: 8px; inline-size: 100%; } .chipset.tight { inline-size: auto; flex: 0 1 auto; min-inline-size: 0; justify-content: flex-end; }
 .ovl .chip2[aria-pressed="true"] { background: var(--hs-accent-soft); color: var(--hs-accent-text); font-weight: 600; }
 .sheet.v3 .setrow.flat { gap: 10px; }
+/* SMALL-FINDINGS-2810: the door of a guest invitation when there are more than three: its key on the invitation, and the list it opens (always the same height) */
+.sheet.v3 .hbtn.door-of { flex: 0 1 auto; max-inline-size: 65%; padding-inline: 18px 14px; text-align: start; white-space: normal; line-height: 1.25; } .door-of .hi { flex: none; color: var(--hs-text-2); }
+.door-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--door-rows), 56px); gap: 6px; inline-size: 100%; }
+.door-rows .mrow { background: var(--hs-surface-3); line-height: 1.25; } .door-rows .mrow > .hi:last-child { flex: none; color: var(--hs-accent-text); }
+.door-rows > p { grid-column: 1 / -1; align-self: center; }
+.door-pages { display: grid; justify-items: center; align-items: center; min-block-size: 56px; inline-size: 100%; }
 .stp { display: inline-flex; align-items: center; gap: 6px; flex: none; } .stp b { min-inline-size: 66px; text-align: center; font-size: 20px; color: var(--hs-heading); }
 .setrow .sname.mid-l { flex: none; margin-inline-start: 10px; }
 .dlg-acts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sheet.v3 .dlg-acts .hbtn { padding: 0 12px; }

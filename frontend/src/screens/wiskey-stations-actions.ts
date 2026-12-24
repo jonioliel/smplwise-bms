@@ -98,6 +98,8 @@ export interface ActionDeps {
   station(id: string): AccessStation | undefined;
   /** The feed is live and fresh: nothing physical is sent on a last-known copy. */
   live(): boolean;
+  /** The server would open a door now: the feed is live, also while its copy waits to be read again. Without it: `live`. */
+  opens?(): boolean;
   /** Wall clock (ms): hold deadlines. */
   now(): number;
   /** Monotonic clock (ms): the arming gap. */
@@ -169,10 +171,15 @@ export class StationActions {
 
   // ------------------------------------------------------------------ door release
 
+  /** Whether the server would send an opening now. */
+  private opens(): boolean {
+    return (this.deps.opens ?? this.deps.live)();
+  }
+
   /** Opens the confirmation step. Blocked while that relay's release is on its way or held after an unknown outcome. */
   askRelease(stationId: string, lock: number): boolean {
     const key = StationActions.key(stationId, lock);
-    if (!this.deps.live() || this.releasing.has(key) || this.isHeld(key)) return false;
+    if (!this.opens() || this.releasing.has(key) || this.isHeld(key)) return false;
     this.confirm = { stationId, lock };
     this.deps.changed();
     return true;
@@ -189,7 +196,7 @@ export class StationActions {
     const c = this.confirm;
     if (!c) return;
     const key = StationActions.key(c.stationId, c.lock);
-    if (!this.deps.live() || this.releasing.has(key) || this.isHeld(key)) return;
+    if (!this.opens() || this.releasing.has(key) || this.isHeld(key)) return;
     this.releasing = new Set([...this.releasing, key]);
     this.deps.changed();
     try {
