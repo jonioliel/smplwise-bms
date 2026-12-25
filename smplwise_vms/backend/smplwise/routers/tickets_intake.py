@@ -14,6 +14,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..rbac import Principal
 from ..services.tickets import intake
 from ..services.tickets.access import Viewer
+from ..wire import tickets_intake as W, wire
 from ._common import rid as _rid
 from .tickets import ID, module_gate
 
@@ -126,12 +127,12 @@ def remove_known(known_id: DraftId, request: Request, revision: int = Query(...,
     return intake.known_remove(conn, Viewer(conn, principal), known_id, revision, _rid(request))
 
 
-@router.get("/tickets/intake/urgent-types")
+@router.get("/tickets/intake/urgent-types", **wire(W.UrgentTypes))
 def urgent_types(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     return intake.urgent_types(conn, Viewer(conn, principal))
 
 
-@router.patch("/tickets/intake/urgent-types")
+@router.patch("/tickets/intake/urgent-types", **wire(W.UrgentTypes))
 def set_urgent_types(body: UrgentTypesBody, request: Request, principal: Principal = Depends(current_principal),
                      conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     return intake.set_urgent_types(conn, Viewer(conn, principal), body.changes, body.was, body.confirm_life, _rid(request))

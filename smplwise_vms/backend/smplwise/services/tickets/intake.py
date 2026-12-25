@@ -704,7 +704,7 @@ def set_urgent_types(conn: sqlite3.Connection, viewer: Viewer, changes: Mapping[
     _configure_used(conn, viewer)
     changed = {k: v for k, v in new.items() if v != now[k]}
     if changed:
-        settings_doc.apply_patch(conn, {"intake": {"danger_off": [k for k, on in {**now, **changed}.items() if not on]}})
+        settings_doc.apply_patch(conn, {"intake": {"danger_off": [k for k, on in {**now, **changed}.items() if not on]}}, own_form=True)
         audit(conn, actor=viewer.principal, action="ticket.intake.urgent_types", decision="allowed", resource_type="installation", resource_id="tickets",
               request_id=rid, details={"turned_on": [k for k, on in changed.items() if on], "turned_off": [k for k, on in changed.items() if not on]})
     return urgent_types(conn, viewer)

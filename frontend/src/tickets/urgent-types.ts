@@ -20,7 +20,7 @@ const switchesOf = (types: readonly UrgentType[]): Switches => Object.fromEntrie
 /**
  * DANGER-SETTINGS-2820: which kinds of danger make a free-text request urgent (the intake queue and the report stickers read the same switches). All on
  * by default. The form sends only the switches this person changed. Turning off a kind that may endanger life is confirmed first, with its name.
- * Who may not configure, and an older server, see no card. Events: `saved`, `notice`.
+ * Who may not configure, and an older server, see no card. Events: `notice`.
  */
 @customElement('tickets-urgent-types')
 export class TicketsUrgentTypes extends LitElement {
@@ -31,7 +31,7 @@ export class TicketsUrgentTypes extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: block; min-inline-size: 0; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--sw-s-2); }
-    .grid2 .row { margin: 0; padding: 8px 12px; }
+    .grid2 .row { margin: 0; padding: var(--sw-s-2) var(--sw-s-3); }
     .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); margin-block-start: var(--sw-s-3); }
     .foot a { margin-inline-start: auto; color: var(--sw-accent-text, var(--sw-accent)); }
   `];
@@ -80,7 +80,6 @@ export class TicketsUrgentTypes extends LitElement {
       this.types = types;
       form.saved(sent, switchesOf(types));
       this.tell({ ok: utx('saved') });
-      this.dispatchEvent(new CustomEvent('saved'));
     } catch (e) {
       this.tell({ error: describeError(e) });
       if (e instanceof ApiError && e.status === 409) await this.load();

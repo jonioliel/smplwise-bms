@@ -68,6 +68,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "CameraDiscovery": ("wire-camera-discovery.ts", ("camera_discovery",)),  # ONVIF-API-2500
     # RFQ-FIX6-2580 (R6RA-01): only `GET /tickets/rfqs/counts` is modelled so far; the other routes stay on the ratchet
     "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
+    # DANGER-SETTINGS-2820: only `tickets/intake/urgent-types`; the other routes stay on the ratchet
+    "TicketsIntake": ("wire-tickets-intake.ts", ("tickets_intake",)),
     # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
     "Insights": ("wire-insights.ts", ("insights",)),
 }

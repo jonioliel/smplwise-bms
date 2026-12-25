@@ -105,6 +105,14 @@ def test_two_people_who_change_different_types_both_hold(w):
     assert [t["id"] for t in r.json()["types"] if not t["on"]] == ["U-flood", "U-security"]
 
 
+def test_the_other_forms_of_the_settings_stay_good(w):
+    before = w.c.get(f"{API}/tickets/settings", headers=w.h("joni")).json()
+    assert put(w, {"U-flood": False}, {"U-flood": True}).status_code == 200
+    r = w.c.put(f"{API}/tickets/settings", json={"revision": before["revision"], "intake": {"coalesce_min": 12}}, headers=w.h("joni"))
+    assert r.status_code == 200, r.text
+    assert [t["id"] for t in w.c.get(URL, headers=w.h("joni")).json()["types"] if not t["on"]] == ["U-flood"], "and they do not undo it"
+
+
 @pytest.mark.parametrize("body", [{"changes": {"U-none": False}, "was": {"U-none": True}}, {"changes": {"U-custom": False}, "was": {"U-custom": True}},
                                   {"changes": {"U-flood": False}, "was": {}}, {"changes": {"U-flood": "no"}, "was": {"U-flood": True}}])
 def test_an_unknown_type_or_a_missing_value_is_refused(w, body):

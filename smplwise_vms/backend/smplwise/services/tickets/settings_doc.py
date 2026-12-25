@@ -709,8 +709,9 @@ def pin_legacy_prefix(conn: sqlite3.Connection) -> bool:
     return pinned
 
 
-def apply_patch(conn: sqlite3.Connection, patch: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def apply_patch(conn: sqlite3.Connection, patch: dict[str, Any], *, own_form: bool = False) -> tuple[dict[str, Any], list[str]]:
     """Validate a partial update (nested dicts of known keys) and write it. Returns (the new document, the changed key paths).
+    `own_form`: a key that has a form of its own and is not in the others, so the revision they were opened with stays good.
     Raises ValueError("unknown:<path>") / ValueError("<path>:<code>")."""
     flat: dict[tuple[str, ...], Any] = {}
 
@@ -739,7 +740,7 @@ def apply_patch(conn: sqlite3.Connection, patch: dict[str, Any]) -> tuple[dict[s
     problem = _cross_problem(current)
     if problem:
         raise ValueError(problem)
-    stored["revision"] = current["revision"] + 1
+    stored["revision"] = current["revision"] + (0 if own_form else 1)
     conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                  (SETTING_KEY, json.dumps(stored, ensure_ascii=False, separators=(",", ":"))))
     return read(conn), changed

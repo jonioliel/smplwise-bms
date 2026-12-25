@@ -35,7 +35,8 @@ Settings > the requests module > message channel has one more card, "אילו פ
 
 ## Routes
 
-`GET` and `PATCH` `/tickets/intake/urgent-types` (`{changes, was, confirm_life}`).
+`GET` and `PATCH` `/tickets/intake/urgent-types` (`{changes, was, confirm_life}`). The switches are kept with the settings of the module, and a save of
+them does not move the revision that the other forms of the page were opened with.
 
 ## Verification
 

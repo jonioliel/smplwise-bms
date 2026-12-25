@@ -101,11 +101,6 @@ export class TicketsIntakeSettings extends LitElement {
     }
   }
 
-  /** The urgent kinds have their own form and are part of the same document: its revision moved. */
-  private async reread(): Promise<void> {
-    try { this.doc = await ticketsApi().settings(); } catch { /* the next save says so */ }
-  }
-
   private toggle(label: Parameters<typeof itx>[0], key: 'enabled' | 'whatsapp' | 'approval_reply' | 'unlisted_reply', checked: boolean, off = false) {
     return html`<div class="row"><span class="lbl">${itx(label)}</span>
       <sw-toggle controlled label=${itx(label)} labelHidden .checked=${checked} ?disabled=${this.busy || off} data-intake=${key}
@@ -192,7 +187,7 @@ export class TicketsIntakeSettings extends LitElement {
         <sw-toggle controlled label=${itx('classifier')} labelHidden .checked=${s.classifier === 'rules'} ?disabled=${this.busy || off} data-intake="classifier"
           @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ classifier: e.detail.checked ? 'rules' : 'off' })}></sw-toggle></div>
       <div class="grid2">${NUMBER_ROWS.map((r) => this.numberRow(r.key, r.label, s, off))}</div>
-    </sw-card><tickets-urgent-types @saved=${() => void this.reread()}></tickets-urgent-types>${this.knownCard()}`;
+    </sw-card><tickets-urgent-types></tickets-urgent-types>${this.knownCard()}`;
   }
 }
 
