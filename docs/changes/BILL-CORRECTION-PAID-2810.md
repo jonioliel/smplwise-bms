@@ -48,6 +48,9 @@ them out as it did, so its words are new there too; the paper of that bill stays
 3. A bill that is marked as paid in the moment between the last computation of its correction and the issue of that correction is not told of. The same
    holds for how to pay since 2.80.
 4. The heading of the file stays "bill ... and payment request" also when the difference is to refund: it is the name of the document, sealed as before.
+5. The line of the marked bill on the page that is printed from the screen is in Hebrew in every language, as all of that document (`elec-bill-paper.ts`).
+   It adds five texts to the ones that are kept in Hebrew on purpose, so their count goes from 1013 to 1018, approved by the lead on 24.12. The file in
+   English (BILL-PDF-ENGLISH-2810) says the same line in English.
 
 ## Merging into the 2.81 train
 

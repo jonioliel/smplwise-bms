@@ -58,6 +58,7 @@ test('hard-coded Hebrew outside the catalogues only goes down, per module', () =
 // `i18n-keep-end` block) and counted apart; every mark says why, and the kept count only grows through a reviewed raise
 // (`--ratchet --allow-raise`, with the reason in the change note).
 test('Hebrew kept on purpose: every mark says why, and the count does not grow', () => {
+  // 1013 -> 1018 (BILL-CORRECTION-PAID-2810): one line inside the bill that is printed from the screen, a document that is all in Hebrew
   expect(report.totals.keptLiterals).toBeLessThanOrEqual(ratchet.keptTotal);
   const src = path.join(ROOT, 'frontend', 'src');
   const files: string[] = [];
