@@ -31,6 +31,16 @@ kinds of case in the file go through the same step.
 There is no event to wait for: two builds, one of them of the whole operator app. The packages are left out of that one, because a package cannot import a file of ours; the build of the
 residents' page keeps them, because there the claim is that it reaches none. The test also checks that the graph of the operator app was really read (more than 500 files), and has 180 s.
 
+What the test guards is that no file of the operator app leads to a file of `src/resident`. The smaller build still sees that:
+
+- Only an import that names a package is left out. An import of a file of ours is written with a relative path, static or dynamic, and it stays in the graph. There are no path aliases in
+  `tsconfig.json` or `vite.config.ts`, and no `imports` in `package.json`, that could give a file of ours the name of a package.
+- A package has no path to our source, so nothing that was left out could have led there.
+- If one day files of ours were left out as packages, the graph would shrink, and the check of 500 files is there for that.
+
+This is from reading. The proof is planned with the other runs (`tl-guard`): a copy with a static import of a resident file in the operator app, and one with a dynamic import. The test must
+fail on both. **The longer time and the smaller build stand only if it does.**
+
 ### "Try now" (`unit-arx-resilience-2540`)
 
 FLAKY-WAITS-2800 stopped the page's clock until the press and let it run after it. The answer, the second that the page waits for another tab, and the drawing then shared 5 s of the
@@ -41,7 +51,7 @@ machine. The test now waits for the refusal and moves the clock over that second
 This one is a longer limit, because nothing else is left to wait for: `settlePage` has already waited until the page stands, and the call takes two equal pictures. What is compared is
 unchanged. 78 other calls in the tests still have the 5 s; they did not fail and are not changed.
 
-## 2. The electricity meters list waits for reads it can do without (open, not fixed here)
+## 2. The electricity meters list waits for reads it can do without (fixed in METERS-LIST-SLOW-2820, not here)
 
 Read from the code, not measured. The list of the meters (`http.list` in `src/api/electricity-meters.ts`) is drawn only after three reads: the meters, the tree of the floors, and after both
 the consumption since the start of the month. The last two are extras: when they **fail**, the list is drawn without floors or with a dash for the month. When they are only **slow**,
@@ -56,7 +66,7 @@ does not do. It does not prove that this was the cause.
 
 | What | Result |
 |---|---|
-| All of the changed tests, their types and eslint | NOT_RUN: the queue of the test server is closed until 2.81 is published |
+| All of the changed tests, their types and eslint, and the proof of the smaller build | NOT_RUN: the queue of the test server is closed until 2.81 is published |
 
 Planned: each changed test again and again beside other jobs, the whole of every changed file, and the types.
 
