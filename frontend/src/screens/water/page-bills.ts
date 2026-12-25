@@ -59,15 +59,15 @@ const eventWords = (e: BillEvent): string => {
   return e.action !== 'void' && d.reason ? wt('evReason', { said, reason: d.reason }) : said;
 };
 
+/** BILL-FAIL-SHOWN-2820: over the bills, and over none, as on the electricity bills page */
+const notMade = () => html`<bills-not-made .read=${() => waterBilling.billsNotMade()} .account=${(id: string) => `#/infra/water/accounts/${encodeURIComponent(id)}`}></bills-not-made>`;
+
 /**
  * תשתיות › מים › חיובים (CR-WATER78 section 16): the electricity bills (elec-bills-list.ts / elec-bill-page.ts) with water content - the list
  * (the state filter with counts, search, CSV of the shown rows, tiles טיוטות / ממתינים לתשלום / שולמו / באיחור), one bill with the paper
  * (a water line and a sewage line per piece, subtotal, VAT, total), the details and the log, and the lifecycle actions the server offers
  * (recalculate, issue, sent, paid, correct, void, delete draft), and the PDF, which the server draws at every request. water.bills only.
  */
-/** BILL-FAIL-SHOWN-2820: over the bills, and over none, as on the electricity bills page */
-const notMade = () => html`<bills-not-made .read=${() => waterBilling.billsNotMade()} .account=${(id: string) => `#/infra/water/accounts/${encodeURIComponent(id)}`}></bills-not-made>`;
-
 @customElement('water-bills-page')
 export class WaterBillsPage extends LitElement {
   readonly bubbleSkin = new SkinController(this);

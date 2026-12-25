@@ -1853,10 +1853,10 @@ def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.dat
     energy_notify.draft_ready(conn, bid, start, end, waits)
 
 
-def _bills_failed(conn: sqlite3.Connection, again: set[str], still: set[str]) -> None:
+def _bills_failed(db: Database) -> None:
     from . import energy_notify
 
-    energy_notify.bills_failed(conn, energy_notify.FAILED_SOURCE, again, still)
+    energy_notify.bills_failed(db, KIND, energy_notify.FAILED_SOURCE)
 
 
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
@@ -1877,7 +1877,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         retry=AUTO_RETRY,
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
         hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
-        bills_failed=lambda c, again, still: _bills_failed(c, again, still),
+        bills_failed=lambda d: _bills_failed(d),
     ))
 
 

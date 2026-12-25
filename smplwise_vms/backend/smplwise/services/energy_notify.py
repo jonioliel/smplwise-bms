@@ -11,6 +11,7 @@
    (holders of water.bills while the water module is on).
 1b2. `bills_failed` (BILL-FAIL-SHOWN-2820) - automatic bills that failed a second time: one `energy.bill_failed` / `water.bill_failed` per pass, however
    many there are, to the same people as a draft. How many groups of meters; never which, whose or why (that is at the head of the bills page).
+   Which bills were told is kept in the notification's origin, so a bill is told once, and one that a pass had no time for is told by the next.
 1c. `pay_details_changed` (PAY-DETAILS-CONFIRM-2800) - somebody changed where the customers pay (services/how_to_pay.py), while the setting says
    that the main administrator is told: `billing.pay_details_changed`, to the owner contacts and the system administrators. Who, and which
    details; never a number, a link or the free words. `pay_details_saved` writes the audit rows of such a change, of a save and of a restored
@@ -28,12 +29,15 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..audit import audit
 from ..sysnote import note, notes_join
-from . import how_to_pay, notify
+from . import bills_not_made, how_to_pay, notify
 from .customer_span import among
+
+if TYPE_CHECKING:
+    from .bill_ledger import BillKind
 
 log = logging.getLogger("smplwise.energy.notify")
 
@@ -106,16 +110,27 @@ FAILED_SOURCE, WATER_FAILED_SOURCE = "energy.bill_failed", "water.bill_failed"
 _FAILED_AT = {FAILED_SOURCE: ("energy_bills", "#/infra/electricity/bills"), WATER_FAILED_SOURCE: ("water_bills", "#/infra/water/bills")}
 
 
-def bills_failed(conn: sqlite3.Connection, source: str, again: set[str], still: set[str]) -> str | None:
-    """The accounts whose automatic bill failed a second time in this pass (`again`). Those that went on failing (`still`) were told then, so they count
-    only while this source never said anything: they failed before it existed. Never raises."""
+def _failed_untold(conn: sqlite3.Connection, kind: BillKind, source: str) -> dict[str, str]:
+    """{the missing bill: its account} of the bills that failed twice or more and that no notification of this `source` counted yet. A notification keeps
+    which bills it counted, so nothing is lost when a pass ends in the middle, and nothing is told twice. It says so to nobody: ids, in its origin."""
+    told = {run for r in conn.execute("SELECT origin_json FROM notifications WHERE source = ?", (source,)) for run in json.loads(r["origin_json"] or "{}").get("runs", [])}
+    waiting = {f"{r['account_id']}/{r['period_start']}": r["account_id"] for r in bills_not_made.runs(kind, conn) if int(r["attempts"] or 0) >= 2}
+    return {run: account for run, account in waiting.items() if run not in told}
+
+
+def bills_failed(db: Any, kind: BillKind, source: str) -> str | None:
+    """Tell of the automatic bills that failed a second time: the first failure may pass by itself and is only shown (services/bills_not_made.py). Never raises."""
     try:
-        said_before = conn.execute("SELECT 1 FROM notifications WHERE source = ? LIMIT 1", (source,)).fetchone() is not None
-        told = again if said_before else again | still
-        if not told:
-            return None
-        subject, link = _FAILED_AT[source]
-        return notify.emit(conn, notify.Signal(source, subject, uuid.uuid4().hex, params={"count": str(len(told))}, origin={"kind": "bills_failed"}, link=link))
+        with db.connection(mode="read", label=f"{kind.name}.auto.untold") as conn:
+            if not _failed_untold(conn, kind, source):
+                return None
+        with db.connection(label=f"{kind.name}.auto.told") as conn:
+            untold = _failed_untold(conn, kind, source)  # another pass may have told meanwhile
+            if not untold:
+                return None
+            subject, link = _FAILED_AT[source]
+            return notify.emit(conn, notify.Signal(source, subject, uuid.uuid4().hex, params={"count": str(len(set(untold.values())))},
+                                                   origin={"kind": "bills_failed", "runs": sorted(untold)}, link=link))
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("notification of bills that were not made failed", exc_info=True)
         return None

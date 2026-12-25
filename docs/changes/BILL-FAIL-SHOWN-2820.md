@@ -21,12 +21,25 @@ Base `925480bf55`. Found by reading the code (scan of the 2.82 findings), then r
 - After the **second** failure of a group, one notification per pass (`energy.bill_failed`, `water.bill_failed`) to whoever is told of the drafts,
   with a count alone. The first failure is only shown: it often passes at the next try. Groups that were already failing when this version is installed
   are told once.
+- Which bills were told is kept in the origin of the notification (ids, shown to nobody). So a pass that ends in the middle, a restart, or a database that was
+  busy loses nothing: the next pass tells. Days that somebody gave up are not counted, as they are not on the screen.
+- A draft that could not be stored for an unexpected reason is a failure like the others: it is in the list and is told. The next pass tries at once, as
+  before; from the second failure on it waits as every failure does (6 hours, doubled, at most a day). An error of the database itself is not a failure of the bill.
 - A failed read is shown as failed, with "try again" (`components/load-state.ts` of `LOAD-FAILED-2820`, taken as its first commit).
 
-No sum, no bill and no retry time changed. No migration.
+No sum and no bill changed. The wait between two tries changed only for a draft that could not be stored: until now every pass tried again. No migration.
+
+## Expectations of earlier tests that changed
+
+Both say what is left after `insert_draft` broke, and both still ask that no bill is left and that the next pass at the same minute makes it.
+- `test_bill_ledger_lifecycle_b.py`: one account with three periods to bill, each one broke: 0 bills, and 3 kept failures where there were 0.
+- `test_energy_billing_api.py`: one account, one period: 1 kept failure where there was none.
 
 ## Limits
 
+- A notification that was deleted with age (the retention of the notifications) is forgotten: a bill that is still missing then is told once more.
+- A failed period that is not a period of the group any more (its cycle was changed) is not tried again and stays in the list, with a next try that has passed,
+  until a bill covers its days or somebody gives them up.
 - A person who holds the bills of one building only gets no notification, as with the drafts; the line on the screen they do see.
 - The water list reads the status of the first 60 groups (as before); past them there is a dash, and the tiles say "partial".
 - An electricity group whose computation is refused right now (`error_code` of its status) still has a dash and the state of its meters; its bill is
@@ -34,7 +47,7 @@ No sum, no bill and no retry time changed. No migration.
 
 ## Checks
 
-Written first and committed red (`83d4ce436b`). Results: NOT_RUN yet (queued on the runner): the backend files, ruff, types, eslint, units, screens in
+Written first and committed red (`83d4ce436b`; the second review `184ef71110`). Results: NOT_RUN yet (queued on the runner): the backend files, ruff, types, eslint, units, screens in
 three sizes, English and dark.
 
 ## Merge notes
