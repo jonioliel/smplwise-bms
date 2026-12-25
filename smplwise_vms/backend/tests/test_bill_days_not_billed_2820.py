@@ -221,13 +221,16 @@ def test_the_last_bill_of_who_left_was_deleted(world, clock, mode):  # noqa: F81
 
 
 def test_a_turnover_whose_last_draft_was_deleted(w):  # noqa: F811
-    """The same, by the turnover itself."""
+    """The same, by the turnover itself. The group was there before its first day: the row is written with the clock of the machine, and the test is in September."""
+    with w.db.connection() as conn:
+        conn.execute("UPDATE energy_accounts SET created_at = '2026-07-20T08:00:00Z'")
     final = w.save(next=None, starts_on=None, ends_on="2026-09-05", accept=True)["finals"][0]["bill_id"]
     bill = w.c.get(f"/api/v1/energy/bills/{final}").json()
     said = lambda: w.c.get(f"/api/v1/energy/accounts/{bill['account_id']}/status").json()["billing_gaps"]  # noqa: E731
     before = said()
     assert w.c.delete(f"/api/v1/energy/bills/{final}", params={"row_version": bill["row_version"]}).status_code == 204
-    assert before == [] and said()[-1]["to"] == "2026-09-05" and {g["why"] for g in said()} == {"deleted"}
+    assert before == []
+    assert [(g["from"], g["to"], g["why"]) for g in said()] == [("2026-08-01", "2026-08-31", "deleted"), ("2026-09-01", "2026-09-05", "deleted")]
 
 
 def test_days_that_are_not_over_are_not_given_up(world, clock):  # noqa: F811
