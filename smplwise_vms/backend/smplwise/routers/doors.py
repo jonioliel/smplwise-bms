@@ -44,7 +44,7 @@ from ..errors import ApiError
 from ..i18n import localize_for
 from ..rbac import INSTALLATION, ROLES, STATION, Principal, authorize, require, role_name, role_permissions, scope_name
 from ..services import (bridge_rotation, door_authority, door_blocks, door_conversion, door_overrides, door_path, door_path_guard, ha_bridge, intercom_doors, intercom_sync,
-                        revocation, trusted_door)
+                        revocation, station_names, trusted_door)
 from ..services import default_names as dn
 from ..services import doors_store as store
 from ..wire import doors as W
@@ -70,11 +70,12 @@ def _confirmed(value: Any) -> None:
 
 # ---------------------------------------------------------------- door map + station placement (D1, D2)
 
-def _station_view(conn: sqlite3.Connection, s: dict[str, Any]) -> dict[str, Any]:
+def _station_view(conn: sqlite3.Connection, s: dict[str, Any], alike: set[str]) -> dict[str, Any]:
     placement = intercom_doors.placement_of(conn, s["id"])
     return {
         "id": s["id"],
         "name": s.get("name") or "",
+        "same_name": s["id"] in alike,
         "online": bool(s.get("online")),
         "relays": [{"physical_index": int(lk["physical_index"]), "name": lk.get("name")} for lk in (s.get("locks") or []) if s.get("lock_enabled")],
         "placement": {"site_id": placement["site_id"], "building_id": placement["building_id"]} if placement else None,
@@ -89,6 +90,7 @@ def door_map(request: Request, principal: Principal = Depends(current_principal_
     require(conn, principal, CONFIGURE, INSTALLATION)
     state, overview = intercom_sync.SYNC.served(settings_of(request))
     stations = {s["id"]: s for s in intercom_sync.SYNC.stations()}
+    alike = station_names.same(list(stations.values()))
     suggestions = intercom_doors.suggestions(conn)
     rows = {r["entity_id"]: r for r in intercom_doors.map_rows(conn)}
     locks = []
@@ -109,7 +111,7 @@ def door_map(request: Request, principal: Principal = Depends(current_principal_
         })
     sites = [{"id": s["id"], "name": s["name"]} for s in store.live_sites(conn)]
     buildings = [{"id": b["id"], "site_id": b["site_id"], "name": b["name"]} for b in store.live_buildings(conn)]
-    return {"state": state, "has_copy": overview is not None, "stations": [_station_view(conn, s) for s in stations.values()], "locks": locks, "sites": sites, "buildings": buildings}
+    return {"state": state, "has_copy": overview is not None, "stations": [_station_view(conn, s, alike) for s in stations.values()], "locks": locks, "sites": sites, "buildings": buildings}
 
 
 class MappingBody(BaseModel):

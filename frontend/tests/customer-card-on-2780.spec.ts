@@ -178,7 +178,7 @@ for (const look of LOOKS) {
     if (phone()) await page.setViewportSize({ width: 360, height: 740 });
     await gotoApp(page, at('/infra/electricity/customers', look[1]));
     const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
-    for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'חשבונות' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
+    for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'קבוצות מונים' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
     // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his number and details
     const cut = await page.locator('customer-list-view').evaluate((list, parts) => {
       const box = list.shadowRoot?.querySelector('[data-fit]')?.getBoundingClientRect();
@@ -270,11 +270,12 @@ for (const look of LOOKS) {
 
   test(`on: a unit that two customers share shows both, each with the way to his card, ${name}`, async ({ page }) => {
     await residents(page, true, look[0]);
-    await page.route('**/api/v1/customers/units/u412', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...unitWire('u412'), others: 1, also: [headOf(customerOf('c4', 'demo'))] }) }));
+    await page.route('**/api/v1/customers/units/u412', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...unitWire('u412'), others: 1, also: [headOf(customerOf('c4', 'demo'))], turns: ['c4'] }) }));
     await gotoApp(page, at('/tenants/residents?building=b1&unit=u412', look[1]));
     const strip = page.locator('sw-app tenants-residents customer-unit-strip');
     await expect(strip.locator('[data-customer]')).toHaveCount(2, { timeout: 20_000 });
     for (const id of ['c2', 'c4']) await expect(strip.locator(`a[href="#/tenants/residents/customer/${id}"]`), id).toBeVisible();
+    await expect(strip.locator('[data-turnover]'), 'the button is of whoever the server said, and of nobody else').toHaveCount(1);
     await whole(page, strip);
     expect(await strip.locator('[data-before]').evaluateAll((all) => all.every((p) => p.scrollHeight <= p.clientHeight + 1)), 'who was there before is a whole line').toBe(true);
     await shot(page, '03b-two-customers', look);

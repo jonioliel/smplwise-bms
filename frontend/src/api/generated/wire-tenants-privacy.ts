@@ -7,13 +7,15 @@
  * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
  * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
  * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
- * confirmed it is the same person (`same_person_at`).
+ * confirmed it is the same person (`same_person_at`). `closed` (absent otherwise): that was taken back, and only whoever keeps the
+ * bills says it again - not the caller (RESIDENT-BILLS-PHONE-OK-REST-2810).
  */
 export interface TenantNumberWatch {
   changed_at: string;
   until: string;
   changed_by_you: boolean;
   same_person_at: string | null;
+  closed?: boolean;
 }
 
 /**
@@ -46,6 +48,12 @@ export interface TenantPrivacyCard {
   unit_name?: UnitName | null;
   removed: boolean;
   purged: boolean;
+}
+
+/** `left_over`, after an erasure: the customers that still have a detail the system does not know whose it is (the card asks). */
+export interface TenantPrivacyFulfilled {
+  request: TenantPrivacyRequest;
+  left_over?: string[];
 }
 
 /**
@@ -146,7 +154,7 @@ export interface UnitName {
 export interface TenantsPrivacyRoutes {
   "GET /api/v1/tenants/privacy/requests": TenantPrivacyRequests;
   "POST /api/v1/tenants/privacy/requests": TenantPrivacyRecorded;
-  "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyRequestOne;
+  "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyFulfilled;
   "POST /api/v1/tenants/privacy/requests/{request_id}/decline": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/cards/{card_id}/same-person": TenantNumberWatchAnswer;
   "GET /api/v1/tenants/privacy/retention": TenantRetention;

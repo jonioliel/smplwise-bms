@@ -66,8 +66,9 @@ export type ReleaseMode = 'ok' | 'unknown' | 'not_sent' | 'in_progress' | 'slow'
 export interface StationsMock {
   persona: Persona;
   stations: MockStation[];
-  /** `ready` (live), `stale` (a last-known copy: `ha_unavailable`, not fresh), or a feed state with no stations. */
-  feed: 'ready' | 'stale' | 'ha_not_configured' | 'connecting' | 'ha_unavailable' | 'not_installed' | 'forbidden' | 'error';
+  /** `ready` (live), `waiting` (live, and the copy waits for an announcement to end: not fresh), `stale` (a last-known copy: `ha_unavailable`, not fresh),
+   * or a feed state with no stations. */
+  feed: 'ready' | 'waiting' | 'stale' | 'ha_not_configured' | 'connecting' | 'ha_unavailable' | 'not_installed' | 'forbidden' | 'error';
   /** An HTTP status for GET stations (403, 500 ...) instead of an answer. */
   stationsStatus: number | null;
   /** A delay (ms) before GET stations answers (a loading state to look at). */
@@ -227,6 +228,7 @@ export async function installStationsMock(page: Page, m: StationsMock): Promise<
       if (m.stationsStatus === 403) return err(route, 403, 'forbidden', 'אין הרשאה לבצע את הפעולה (בדיקה).');
       if (m.stationsStatus) return err(route, m.stationsStatus, 'http_error', 'שגיאת שרת (בדיקה).');
       if (m.feed === 'ready') return json(route, { ...head(), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
+      if (m.feed === 'waiting') return json(route, { ...head({ fresh: false }), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
       if (m.feed === 'stale') return json(route, { ...head({ state: 'ha_unavailable', fresh: false, fetched_at: '2026-10-12T08:10:07Z' }), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
       return json(route, { ...head({ state: m.feed, fresh: false, fetched_at: null, last_error: m.feed }), stations: null, default_zone: null });
     }

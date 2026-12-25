@@ -706,7 +706,7 @@ def test_an_account_without_bills_begins_on_the_day_its_customer_enters(w, first
     done = w.save(next=nxt, accept=True, leaving=[])
     assert live(w)[0]["first_period_start"] == "2026-09-15"
     r = w.c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
-    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני תחילת החיוב" in r.json()["user_message"], "the days before are of who left"
+    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני היום הראשון של קבוצת המונים" in r.json()["user_message"], "the days before are of who left"
     assert w.bills(w.next_card("רות אלמוג")) == []
     w.undo(done)
     assert live(w)[0]["first_period_start"] == first and w.state() == before
@@ -1201,7 +1201,7 @@ def test_the_readings_of_a_meter_know_no_customer_and_are_for_the_staff_only(w, 
 
 GOLDEN = Path(__file__).parent / "fixtures" / "regular_bill_2780_golden.json"
 FINAL_TITLE = {f"{API}/energy": "חשבון סופי לצריכת חשמל ודרישת תשלום", WATER: "חשבון סופי לצריכת מים ודרישת תשלום"}
-NEXT_BILL = ("בחיוב הבא", "בחשבון הבא", "next bill")
+NEXT_BILL = ("בחשבון הבא", "next bill")
 
 
 def month_is_over(w) -> None:
@@ -1513,6 +1513,29 @@ def test_the_undo_leaves_what_a_person_said_since(w):
         marked(w, card, said)
         w.undo(done)
         assert mark_of(w, card) == left
+
+
+@pytest.mark.parametrize("undone", [False, True], ids=["kept", "undone"])
+def test_the_last_day_and_its_undo_hold_through_two_restores(w, undone):
+    """CUSTOMER-RESTORE-ACCESS-2800: a backup without the mark, and then one with it from before the turnover."""
+    from test_customer_restore_2790 import restore
+    from test_customer_restore_access_review_2800 import archive
+
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    marked(w, card, False)
+    older = archive(w.g)
+    restore(w.g, older)  # after a restore only the log says what the office did, and not the rows
+    marked(w, card)
+    newer = archive(w.g)
+    done = w.save(leaving=[], accept=True)
+    last = mark_of(w, card)[1]
+    assert last
+    if undone:
+        w.undo(done)
+    restore(w.g, older)
+    assert mark_of(w, card)[0] is False
+    restore(w.g, newer)
+    assert mark_of(w, card) == (True, None if undone else last)
 
 
 def test_an_earlier_last_day_stays(w):

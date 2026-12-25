@@ -27,6 +27,8 @@ export interface HomeScreen {
   /** called when the route leaves this module (release players, timers) */
   leave?(): void;
   ovl?(o: ExtOvl): unknown;
+  /** a close of the module's own overlay that goes back a step inside it instead: true when it did (`key`: by the keyboard, so the focus follows) */
+  stepBack?(o: ExtOvl, key: boolean): boolean;
   acts?: Record<string, (el: HTMLElement) => boolean | void>;
   /** where the strip's back arrow goes from this screen ('more', 'cameras', ...); default: the current room */
   back?(name: string): string | null;

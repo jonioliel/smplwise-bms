@@ -264,6 +264,7 @@ export interface DoorMapSite {
 export interface DoorMapStation {
   id: string;
   name: string;
+  same_name: boolean;
   online: boolean;
   relays: DoorMapRelay[];
   placement: DoorPlacement | null;
