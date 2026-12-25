@@ -2,7 +2,7 @@
 
 `pilot/BILLS-TOGETHER-2810`, on 2.80.0 (`release/2800-all`, `647109dc58`). Electricity and water. No migration, no setting, no permission and no new screen beside those of the rows.
 In this order: PRICE-MOVED-BACK-2810, BILL-SAME-DAYS-REST-2810, TURNOVER-HOUR-REST-2810 with BILL-JUMP-MIDNIGHT-2810 (their joined branch), METERS-RATIO-REST-2810 and
-TURNOVER-RATIO-SAME-DAY-2810. Each row has its own document.
+TURNOVER-RATIO-SAME-DAY-2810, SILENT-METER-QUARTER-2810 and LATE-BILL-WORDS-2810. Each row has its own document.
 
 ## Where they meet, beside the conflicts that git shows
 
@@ -28,8 +28,20 @@ second bill took off 40, so 20. The first takes off 38, so 19, and has 240 hours
 | The drawn cases of "nothing is lost or paid twice" failed in every case with a replaced meter | The test was wrong: a replacement at the minute of the last reading is refused on purpose. It is now one minute after. The amounts that were counted by hand did not change |
 | A price that is moved back over another price of the tariff took its place without a word | 409 `version_between`, when the change is for later bills only. A change in place at a date that the user chose stays as it was |
 
-Known: the hours that nobody pays for can differ a little from a count by hand when the last reading is not at the beginning of a quarter of an hour. SILENT-METER-QUARTER-2810 changes that place
-and is not on this branch. To check again when it is merged.
+## The quarter of an hour that the last bill cut
+
+SILENT-METER-QUARTER-2810 and LATE-BILL-WORDS-2810 are merged too. The first does not change what is told about hours that nobody pays for: the last bill of an account stays as it was.
+So the difference was there after the merge, and was measured against a count by hand and against what a correction of the bill adds:
+
+| Case | Told before | A correction adds (and by hand) | Now |
+| --- | --- | --- | --- |
+| The last reading is inside a quarter of an hour, a steady load | 12.50 kWh | 12.67 kWh | 12.67 |
+| The same, 3 kWh more after that reading | 14.50 kWh | 15.67 kWh | 15.67 |
+| The customer left at the minute of the last reading, a steady load | nothing | 0.17 kWh | 0.17 |
+| The same, 3 kWh more after that reading | nothing (the bill 350.08, corrected 351.25) | 1.17 kWh | 1.17 |
+
+`bill_unbilled` now adds what came later into the quarter of an hour that the last bill cut, up to the part of the quarter that belongs to the customer who left. A meter that goes on
+reporting is not told. `tests/test_unbilled_quarter_2810.py`.
 
 ## Tests
 
