@@ -13,9 +13,24 @@ import pytest
 from test_bill_removed_and_back_2800 import SECOND, Energy, energy_app, water_app, world  # noqa: F401 - fixtures
 from test_meter_gap_caught_up_2820 import STUCK, feed, home, of_a_home
 
-from smplwise.services import bill_readings, customer_turnover
+from smplwise.services import customer_turnover
 
 DAYS = {"first_day": "2026-10-05", "last_day": "2026-10-08", "days": 3}
+
+
+def choose(w, **what) -> None:
+    """The two settings of a completion: `hold`, it waits for a person; `tell`, the note is on the customer's bill."""
+    if isinstance(w, Energy):
+        w.ok(w.c.put("/api/v1/energy/billing-settings", json={"catch_up": what}))
+    else:
+        w.ok(w.c.put("/api/v1/infra/water/settings", json={{"hold": "water.auto_bill_hold_catch_up", "tell": "water.bill_tell_catch_up"}[k]: v for k, v in what.items()}))
+
+
+@pytest.fixture(autouse=True)
+def _it_waits(request) -> None:
+    """The dialog of a bill that waits: the choice `hold`. What happens without it: test_meter_catch_up_setting_2820."""
+    if "world" in request.fixturenames:
+        choose(request.getfixturevalue("world"), hold=True)
 
 
 def stuck(w, extra: int = 0, last: float = 264, back: float = 172, since: float = 100) -> None:
@@ -99,8 +114,8 @@ def test_whoever_came_in_the_middle_is_told_what_is_not_his(world, monkeypatch, 
     [row] = world.said(bill)["readings"]
     assert row["stood"]["before"] == {"first_day": "2026-10-05", "last_day": "2026-10-06", "days": 2, "amount": world.text(44), "customer": customer}
     assert (row["stood"]["fits"], row["take_off"], row["stood"]["can_take_off"]) == (True, None, True)
-    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", False)
-    assert len(world.said(bill)["readings"]) == 1, "it waits, whatever the owner decides about the others"
+    choose(world, hold=False)
+    assert len(world.said(bill)["readings"]) == 1, "it waits, whatever was chosen for the others"
 
 
 def test_the_days_of_his_own_bill_before_are_not_another_ones(world):  # noqa: F811
@@ -113,19 +128,17 @@ def test_the_days_of_his_own_bill_before_are_not_another_ones(world):  # noqa: F
     assert row["stood"]["before"] is None and row["stood"]["days"] == 3
 
 
-def test_whether_it_waits_is_decided_in_one_place(world, monkeypatch):  # noqa: F811
-    """Asked of the owner, and closed until then: a completion that does not hold the bill. It is still told. A number that does not fit holds it in any case."""
-    assert bill_readings.CATCH_UP_WAITS is True
-    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", False)
+def test_it_is_told_when_it_does_not_wait(world):  # noqa: F811
+    choose(world, hold=False)
     stuck(world)
     said = world.said(world.draft())
     assert said["readings"] == [] and said["revision"] is None and [(r["amount"], r["stood"]["fits"]) for r in said["small"]] == [(world.text(72), True)]
 
 
 @pytest.mark.parametrize("waits", [True, False], ids=["it waits", "it does not"])
-def test_a_small_jump_beside_a_completion(world, monkeypatch, waits):  # noqa: F811
+def test_a_small_jump_beside_a_completion(world, waits):  # noqa: F811
     """A jump of less than a percent holds no bill of its own. The completion beside it is not an odd reading once it does not wait, so it does not make the small one hold the bill."""
-    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", waits)
+    choose(world, hold=waits)
     world.limit /= 2  # so two hours of use in a quarter of an hour are a jump
     stuck(world, last=199.75)
     feed(world, 200, 264, extra=1.75, **STUCK)
@@ -135,8 +148,8 @@ def test_a_small_jump_beside_a_completion(world, monkeypatch, waits):  # noqa: F
     assert sorted((r["amount"], "stood" in r) for r in said["small"]) == ([] if waits else sorted(both))
 
 
-def test_a_large_jump_beside_a_completion_that_does_not_wait(world, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", False)
+def test_a_large_jump_beside_a_completion_that_does_not_wait(world):  # noqa: F811
+    choose(world, hold=False)
     stuck(world, last=199.75)
     feed(world, 200, 264, extra=20, **STUCK)
     said = world.said(world.draft())
