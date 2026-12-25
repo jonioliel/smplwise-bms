@@ -8,17 +8,20 @@ from typing import Any
 
 import media_seed
 import pytest
+from automations_fixture import autos_app  # noqa: F401 - fixture
 from conftest import as_user, bind, seed_tree
 from test_alarm import BOSS, _bypass, _fresh_limits, _panels, alarm_app  # noqa: F401 - fixtures
 from test_alarm import _act as _alarm
 from test_building_scope_control_2351 import _site
 from test_building_scope_single_2351 import _multi_on
+from test_cast_sessions import w as cast_world  # noqa: F401 - fixture
 from test_devices import _bulk, _finish, _now_z, bulk_app, dev_app  # noqa: F401 - fixtures
+from test_fix_automation2_2570 import _automation, _call, _run_script, _scene, _script, _tile, executed  # noqa: F401 - executed is a fixture
 from test_media_commands import m  # noqa: F401 - fixture
 
 from smplwise.db import now_iso
 from smplwise.rbac import INSTALLATION, ROLES, authorize
-from smplwise.services import ha_scope
+from smplwise.services import ha_scope, media_store
 from smplwise.services.access_grants import principal_of
 
 API = "/api/v1"
@@ -268,7 +271,133 @@ def test_a_screen_is_operated_everywhere_but_in_the_denied_place(m):
     assert media_seed.send(c, keys["samsung"], "power_off", as_user("whole")).status_code == 202
 
 
+def test_a_camera_is_cast_everywhere_but_to_a_screen_in_the_denied_place(cast_world):
+    w = cast_world
+    w.ready()
+    ids = seed_tree(w.c)
+    _place(w.c, ids["floor2"], "media_player.tv_living")
+    for key in (w.living, w.bedroom):
+        w.allow(key)
+    for user in ("whole", "but2"):
+        bind(w.c, w.settings, user, "operator", "installation", "*")
+    _deny(w.app, "but2", "operator", ("floor", ids["floor2"]))
+    r = w.start(w.living, headers=as_user("but2"))
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
+    assert w.calls == [], "nothing was sent"
+    assert w.start(w.bedroom, camera="cam1", headers=as_user("but2")).status_code == 202
+    assert w.start(w.living, headers=as_user("whole")).status_code == 202
+
+
+def test_a_media_device_that_stands_nowhere_stays_open(house):
+    w, c = house, house["c"]
+    bind(c, w["s"], "tom", "operator", "floor", w["ids"]["floor3"])
+    with w["app"].state.db.connection(mode="read") as conn:
+        got = {u: media_store.Access(conn, principal_of(f"dev-{u}")).has("media.control", None) for u in ("whole", "but2", "tom")}
+    assert got == {"whole": True, "but2": True, "tom": False}
+
+
+# ---------------------------------------------------------------- scenes, scripts and automations
+
+@pytest.fixture()
+def items(autos_app, executed):
+    """The office light stands on floor 2, the hall light on floor 3, the scenes and the scripts nowhere."""
+    app, s, c, fake, _tr = autos_app
+    ids = seed_tree(c)
+    _place(c, ids["floor2"], "light.office")
+    _place(c, ids["floor3"], "light.hall")
+    for user in ("whole", "but2"):
+        bind(c, s, user, "site_admin", "installation", "*")
+    _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
+    return {"app": app, "s": s, "c": c, "fake": fake, "ids": ids, "sent": executed}
+
+
+def _start(c, eid: str, user: str):
+    return _tile(c, eid, as_user(user), allowed_action_id=f"{eid.split('.', 1)[0]}.turn_on")
+
+
+def _refused_whole(w, eid: str) -> None:
+    before = len(w["sent"])
+    r = _start(w["c"], eid, "but2")
+    assert (r.status_code, r.json()["code"]) == (403, "entity_not_controllable"), r.text
+    assert r.json()["details"] == {"entity_id": eid} and "light." not in r.json()["message"], "the answer names no device"
+    assert len(w["sent"]) == before, "no part of it was sent"
+    assert _start(w["c"], eid, "whole").status_code == 202, "a person without a deny"
+    assert len(w["sent"]) == before + 1
+
+
+def test_a_scene_with_a_device_of_the_denied_place_is_refused_whole(items):
+    w = items
+    mixed = _scene(w["app"], w["fake"], "Both lights", {"light.hall": "off", "light.office": "off"}, "1790000000401")
+    other = _scene(w["app"], w["fake"], "Hall only", {"light.hall": "off"}, "1790000000402")
+    _refused_whole(w, mixed)
+    with w["app"].state.db.connection(mode="read") as conn:
+        row = conn.execute("SELECT json_extract(details_json, '$.member') FROM audit_log WHERE action = 'ha.action' AND decision = 'denied' AND resource_id = ?", (mixed,)).fetchone()
+    assert row[0] == "light.office", "the audit row names the device"
+    assert _start(w["c"], other, "but2").status_code == 202
+
+
+def test_a_script_with_a_device_of_the_denied_place_is_refused_whole(items):
+    w = items
+    mixed = _script(w["app"], w["fake"], "both_off", [_call("light.turn_off", "light.hall"), _call("light.turn_off", "light.office")])
+    other = _script(w["app"], w["fake"], "hall_off", [_call("light.turn_off", "light.hall")])
+    _refused_whole(w, mixed)
+    assert _start(w["c"], other, "but2").status_code == 202
+    assert _run_script(w["c"], "both_off", as_user("but2")).status_code == 403, "the scripts screen keeps the same rule"
+
+
+@pytest.mark.parametrize("through", ["scene", "script", "automation", "group"])
+def test_what_an_item_reaches_through_another_counts(items, through):
+    w = items
+    app, fake = w["app"], w["fake"]
+    if through == "scene":
+        call = _call("scene.turn_on", _scene(app, fake, "Office dark", {"light.office": "off"}, "1790000000403"))
+    elif through == "script":
+        call = _call("script.turn_on", _script(app, fake, "office_off", [_call("light.turn_off", "light.office")]))
+    elif through == "automation":
+        _automation(app, fake, "automation.office_dark", "1790000000404", [_call("light.turn_off", "light.office")], "Office dark")
+        call = _call("automation.trigger", "automation.office_dark")
+    else:
+        call = _call("light.turn_off", "light.salon")
+    eid = _script(app, fake, "outer", [_call("light.turn_off", "light.hall"), call])
+    if through == "group":
+        with app.state.db.connection() as conn:
+            conn.execute("UPDATE ha_entities SET attributes_json = ? WHERE entity_id = 'light.salon'", ('{"entity_id": ["light.office", "light.kitchen"]}',))
+    _refused_whole(w, eid)
+
+
+def test_an_item_that_drives_what_is_not_known_is_refused_to_him(items):
+    w = items
+    eid = _script(w["app"], w["fake"], "by_template", [{"action": "light.turn_off", "target": {"entity_id": "{{ states('input_text.which') }}"}}])
+    _refused_whole(w, eid)
+
+
+def test_an_everyday_operator_is_refused_only_what_the_deny_takes(items):
+    """He holds the everyday control alone: a scene is his as before, unless it drives a device of the denied place."""
+    w, c = items, items["c"]
+    daily = _role(c, "שליטה יומית", "map.read", "devices.read", "devices.control", "entity.state.read", "script.run")
+    for user in ("dan", "dan2"):
+        bind(c, w["s"], user, daily, "installation", "*")
+    _deny(w["app"], "dan2", daily, ("floor", w["ids"]["floor2"]))
+    office = _scene(w["app"], w["fake"], "Office dark", {"light.office": "off"}, "1790000000405")
+    hall = _scene(w["app"], w["fake"], "Hall dark", {"light.hall": "off"}, "1790000000406")
+    before = {eid: _start(c, eid, "dan").status_code for eid in (office, hall)}
+    assert _start(c, hall, "dan2").status_code == before[hall]
+    assert _start(c, office, "dan2").status_code == 403
+
+
 # ---------------------------------------------------------------- nobody else loses anything
+
+def test_the_deny_of_a_deleted_floor_takes_nothing(house):
+    """Nothing stands on a floor that was deleted: the building as a whole is his again."""
+    w, c = house, house["c"]
+    whole = {"scope": "building", "id": "*", "kind": "lights_off"}
+    assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2")).status_code == 403
+    with w["app"].state.db.connection() as conn:
+        conn.execute("UPDATE map_anchors SET effective_to = ? WHERE floor_id = ?", (now_iso(), w["ids"]["floor2"]))
+        conn.execute("UPDATE floors SET deleted_at = ? WHERE id = ?", (now_iso(), w["ids"]["floor2"]))
+        assert ha_scope.visible_floors(conn, principal_of("dev-but2"), "ha.entity.control") == (True, set())
+    assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2")).status_code == 200
+
 
 def test_without_a_deny_every_holder_keeps_everything(house):
     """Every permission of the built-in roles: a holder of the whole installation without a deny is not narrowed, and a person of one floor

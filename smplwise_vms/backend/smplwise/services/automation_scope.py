@@ -773,6 +773,80 @@ def scene_member_steps(ctx: Ctx, members: list[str]) -> list[dict[str, Any]]:
     return [s for e in members for s in member_steps(ctx, e, None)]
 
 
+# ---------------------------------------------------------------- PLACE-DENY-2830: what an item drives, for a holder of the whole installation with a denied place
+
+_CONTROL_PERMS = ("ha.entity.control", "devices.control")
+_ITEM_KINDS = ("scene", "script", "automation")
+
+
+def _item_content(ctx: Ctx, entity_id: str) -> tuple[list[str], bool]:
+    """(the entities a scene, a script or an automation drives or runs, whether some of it is not known)."""
+    kind = entity_id.split(".", 1)[0]
+    row = ctx.conn.execute("SELECT config_json, source FROM ha_config_items WHERE kind = ? AND entity_id = ?", (kind, entity_id)).fetchone()
+    try:
+        cfg = json.loads(row["config_json"]) if row is not None and row["config_json"] else None
+    except ValueError:
+        cfg = None
+    if isinstance(cfg, dict):
+        return _facts_content(facts_of(ctx, kind, drafts.read(kind, cfg, ctx.model_ctx(code_view=False, scoped=False)), entity_id=entity_id))
+    if kind == "scene":
+        members = ((ctx.entity(entity_id) or {}).get("attributes") or {}).get("entity_id")
+        if isinstance(members, list):
+            return [m for m in members if isinstance(m, str)], False
+        return [], members_unknown(ctx, entity_id, row["source"] if row is not None else None)
+    # not held readably: the rule of `unreadable_script_rule` - with the automations module off the route's own rule stays
+    return [], automations_on(ctx) and mirror_populated(ctx) and not script_marked_safe(ctx, entity_id)
+
+
+def _facts_content(facts: dict[str, Any]) -> tuple[list[str], bool]:
+    return [*facts["targets"], *(r["entity_id"] for r in facts["refs"] if _runs_content(r))], bool(facts["unknown_effects"])
+
+
+def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
+    """Every device reached from `ids`: the content of the items and the members of the groups, each met once."""
+    out: list[str] = []
+    seen: set[str] = set()
+    queue = list(ids)
+    while queue:
+        e = queue.pop(0)
+        if not e or e in seen:
+            continue
+        seen.add(e)
+        if e.split(".", 1)[0] in _ITEM_KINDS:
+            inner, unk = _item_content(ctx, e)
+            queue.extend(inner)
+            unknown = unknown or unk
+            continue
+        out.append(e)
+        members = ((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id")
+        if isinstance(members, list):  # a group of devices
+            queue.extend(m for m in members if isinstance(m, str))
+        elif e.startswith("group."):
+            unknown = True
+    return out, unknown
+
+
+def denied_place_reasons(ctx: Ctx, entity_id: str | None, facts: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """PLACE-DENY-2830: why a holder of the whole installation with a denied place may NOT start this scene, script or automation: it drives a
+    device that stands there, or it is not known what it drives. All of it is refused, never a part. The answer names the item, the audit row
+    the device (`_member`). Empty for everybody without such a deny."""
+    a = ctx.access
+    narrowed = [p for p in _CONTROL_PERMS if getattr(a.reach.get(p, (False, None))[1], "everywhere", False)]
+    if not narrowed:
+        return []
+    known = facts is not None and (facts["targets"] or facts["refs"] or facts["unknown_effects"])
+    driven, unknown = _driven(ctx, *(_facts_content(facts) if known else ([entity_id or ""], False)))
+    ctx.preload(driven)
+    for e in driven:
+        if e.startswith("alarm_control_panel."):
+            continue  # armed and disarmed under its own permissions (grant_reasons)
+        if not a.control(e) and any(not a.allowed(p, e) for p in narrowed):
+            return [reason("entity_not_controllable", entity_id, t("ascope.denied_inside"), grant=None, _member=e)]
+    if unknown and not any(a.wide(p) for p in _CONTROL_PERMS) and not (entity_id and script_marked_safe(ctx, entity_id)):
+        return [reason("entity_not_controllable", entity_id, t("ascope.denied_unknown"), grant=None)]
+    return []
+
+
 def scene_member_reasons(conn: sqlite3.Connection, principal: Principal, scene_entity_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """CD2-02: (the sensitive member steps, why the caller may NOT activate the scene) for the device-control route's `scene.turn_on`, which checks
     control of the scene entity only: every sensitive member needs what its own manual action needs - control of a lock / siren / door-class
@@ -780,6 +854,8 @@ def scene_member_reasons(conn: sqlite3.Connection, principal: Principal, scene_e
     come from the scene's readable config (the states it sets), else from its state's member list (each judged as its strictest action)."""
     ctx = Ctx(conn, principal)
     sens, unknown = scene_sensitive_steps(ctx, scene_entity_id)
+    if denied := denied_place_reasons(ctx, scene_entity_id):
+        return sens, denied
     if unknown:
         # VD2-01: nothing is known of what it sets - the strongest rights, and the step-up of a disarm and of a door opening
         return sens, unknown_scene_reasons(ctx, scene_entity_id)
@@ -904,6 +980,8 @@ def item_closure_reasons(conn: sqlite3.Connection, principal: Principal, kind: s
         cfg = None
     if not isinstance(cfg, dict):
         return unreadable_script_rule(ctx, entity_id)  # VD4-04
+    if denied := denied_place_reasons(ctx, entity_id):
+        return [], denied
     rd = drafts.read(kind, cfg, ctx.model_ctx(code_view=False, scoped=False))
     facts = facts_of(ctx, kind, rd, entity_id=entity_id, depth=EFFECT_DEPTH)
     closure = run_closure(ctx, facts, entity_id=entity_id)
@@ -1280,6 +1358,8 @@ def ref_reasons(ctx: Ctx, facts: dict[str, Any]) -> list[dict[str, Any]]:
 def run_reasons(ctx: Ctx, kind: str, facts: dict[str, Any], *, entity_id: str | None = None, source: str = "ui") -> list[dict[str, Any]]:
     """Run / enable / disable (automations: manage), run (scripts: script.run), activate (scenes: control of every member, or of the scene entity)."""
     a = ctx.access
+    if denied := denied_place_reasons(ctx, entity_id, facts):
+        return denied
     out: list[dict[str, Any]] = []
     if kind == "scene":
         if source == "integration":

@@ -559,7 +559,7 @@ def _scene_member_gate(conn: sqlite3.Connection, principal: Principal, request: 
     if reasons:
         err = automation_ops.reason_error(reasons[0])
         audit(conn, actor=principal, action="ha.action", decision="denied", resource_type="ha_entity", resource_id=entity_id, reason=err.code,
-              request_id=_rid(request), details={"action": action_id, "member": reasons[0].get("entity_id"), "grant": reasons[0].get("grant")})
+              request_id=_rid(request), details={"action": action_id, "member": reasons[0].get("_member") or reasons[0].get("entity_id"), "grant": reasons[0].get("grant")})
         raise err
     return steps
 

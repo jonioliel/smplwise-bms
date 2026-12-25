@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import Any, Callable
 
 from ..errors import ApiError
-from ..rbac import INSTALLATION, Decision, Evaluator, Principal, authorize, require
+from ..rbac import INSTALLATION, Decision, Evaluator, Principal, authorize, dead_places, require
 from .access import RowScope, event_entity, row_scope
 
 Placements = dict[str, list[dict[str, str]]]
@@ -100,7 +100,7 @@ class FloorSet(set):
 # PLACE-DENY-2830: the permissions that operate a device; for these a deny on a floor, a building or a site also narrows a holder of the
 # whole installation (`visible_floors`)
 OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bulk", "door.unlock", "alarm.arm", "alarm.disarm", "alarm.bypass",
-                     "media.control", "media.power", "media.public", "media.bulk", "media.group", "media.queue"})
+                     "media.control", "media.power", "media.public", "media.bulk", "media.group", "media.queue", "media.cast"})
 _PLACES = ("floor", "building", "site")
 
 
@@ -124,14 +124,19 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
     if everywhere:
         floors.everywhere = True
         floors.mapped_out = _mapped_out(conn, who, permission, floors.denied)
+        if not floors.denied and not floors.mapped_out and not _denied_somewhere(who, permission, live=True):
+            return True, FloorSet()  # every place of the deny was deleted: nothing stands there
         return False, floors
     floors.mapped = mapped_entities(conn, principal, permission, floors.denied)
     return False, floors
 
 
-def _denied_somewhere(who: Evaluator, permission: str) -> bool:
-    """Whether a deny binding in force takes `permission` away on a place. Asked after `who.authorize`, which read the bindings."""
-    return any(b["effect"] == "deny" and b["scope_type"] in _PLACES and permission in who._role(b["role_id"]) for b in who._bindings or ())
+def _denied_somewhere(who: Evaluator, permission: str, *, live: bool = False) -> bool:
+    """Whether a deny binding in force takes `permission` away on a place (`live`: on one that still exists). Asked after `who.authorize`,
+    which read the bindings."""
+    places = {(b["scope_type"], b["scope_id"]) for b in who._bindings or ()
+              if b["effect"] == "deny" and b["scope_type"] in _PLACES and permission in who._role(b["role_id"])}
+    return bool(places - dead_places(who.conn, places) if live and places else places)
 
 
 def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denied: frozenset[str]) -> frozenset[str]:
