@@ -185,6 +185,13 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
         await marked(b);
       }
       expect.soft(await cut(page)).toEqual([]);
+      // a number and its unit are one piece from left to right, in Hebrew too
+      expect.soft(await page.locator('mc-whole .hd .ln, mc-whole-phone .n').evaluateAll((all) => all.flatMap((e) => {
+        const loose: string[] = [];
+        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) if (/kW/.test(walk.currentNode.textContent ?? '') && !walk.currentNode.parentElement?.closest('.num')) loose.push(e.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+        return loose;
+      })), 'a unit apart from its number').toEqual([]);
       if (size === PHONE) return;
       await expect.soft(page.locator('mc-whole [data-board="rent"] > .hd [data-lacks]'), 'a meter missing from the difference is said beside it').toBeVisible();
       await open(page, 'deepstates', '', size, en);
