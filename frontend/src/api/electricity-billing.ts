@@ -19,6 +19,7 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
 import type { JumpChange } from '../electricity/bill-jump';
+import { climbToldText } from '../electricity/before-issue-text';
 import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
@@ -318,6 +319,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_confirm?: PayConfirm;
   /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
   pay_on_paper?: boolean;
+  /** BILL-CORRECTION-PAID-2810: absent from an older server */
+  paid_correction_to_pay?: boolean;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
@@ -332,10 +335,13 @@ export interface PayMove {
 }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & {
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
+  /** each of them alone: `hold_climb` is saved from its own card */
+  auto?: Partial<BillingSettings['auto']>;
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
+  paid_correction_to_pay?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };
@@ -426,6 +432,7 @@ export interface AccountHistory {
 export interface BillEvent {
   at: string;
   text: string;
+  action?: string;
 }
 
 // ------------------------------------------------------------------------------------------------ demo control
@@ -453,7 +460,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export function demoControl(): DemoControl {
   try {
@@ -623,6 +630,8 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
       return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
     }
+    case 'climb_told':
+      return climbToldText(d, 'energy');
     case 'auto_held':
       return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
@@ -787,7 +796,7 @@ const rest: ElecBackend = {
   },
   listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
-  billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e) })),
+  billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),

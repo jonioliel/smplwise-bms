@@ -271,7 +271,7 @@ words it was issued with.
 
 - What the billing settings said on the day the bill was issued (a draft is computed again when it is issued). It is covered by the seal, so it
   never changes afterwards, whatever is written in the settings.
-- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and on a correction of a bill
+- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and, unless it was issued as one to pay (part 9), on a correction of a bill
   that was paid. Every bill issued before this version is without it. A renderer prints nothing then.
 - Printed right after the sum: one line with where to transfer, one with the payment site and the telephone, then the free words. An empty field is
   not named; numbers and the address are laid out from left to right; the address is text, not a link.
@@ -288,3 +288,7 @@ words it was issued with.
 - It is said and nothing more: `totals` are the ones of this bill, no other bill changes and no payment is made.
 - The key is absent on every other bill, and on every bill that was issued before this version. A renderer prints it as before then.
 - Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
+- `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued and `difference` is not zero. The bill is then an ordinary one to pay: the
+  sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
+  the form above. Such a bill has the note `paid_before` first in `notes`: only the difference is settled, and how much. A renderer prints it beside the
+  sum and not among the other notes.

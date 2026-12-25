@@ -9,8 +9,8 @@ The automatic generation never decides alone: its bill stays a draft, and `waits
 does one in which something unexpected went wrong (`failed`). A reading that the meter itself settled is no reason any more (`settle`).
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
 
-WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic water bill stays a draft when it is more than a tenth of the bill, unless the
-settings say otherwise (water_settings.HOLD_CLIMB); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
+WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
+otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
 from __future__ import annotations
 
 import datetime as dt

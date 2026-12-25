@@ -38,7 +38,8 @@ def _tenants_modules(conn: sqlite3.Connection) -> dict[str, Any]:
     from ..services.tenants import settings_doc as tenants_settings
     from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 
-    return {"tenants": tenants_settings.module_on(conn), "tenants_kind": vocabulary.site_kind(conn)}
+    return {"tenants": tenants_settings.module_on(conn), "tenants_kind": vocabulary.site_kind(conn),
+            "tenants_count": vocabulary.count_words(conn)}  # COUNT-BY-TYPE-2810
 
 
 def _interface_block(conn: sqlite3.Connection, principal: Principal) -> dict | None:

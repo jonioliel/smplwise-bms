@@ -18,10 +18,10 @@ import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, billHead, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
 import { billCustomerNotes } from '../../electricity/bill-customer-note';
-import { dayText } from '../../electricity/before-issue-text';
+import { climbToldText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
-import { paidBefore } from '../../electricity/paid-before';
+import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
 import { billSum, difference, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -46,13 +46,14 @@ const HOW_KEY = { email: 'howEmail', hand: 'howHand', other: 'howOther' } as con
 const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCorrect' | 'aVoid' | 'aDelete'> = {
   recalculate: 'aRecalc', issue: 'aIssue', sent: 'aSent', paid: 'aPaid', correct: 'aCorrect', void: 'aVoid', delete: 'aDelete',
 };
-const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', resident_reported: 'evReported', resident_report_declined: 'evDeclined', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', climb_told: 'evClimbTold', reading_waits: 'evReadingWaits', jump_removed: 'evJumpRemoved', jump_restored: 'evJumpRestored', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
+const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', resident_reported: 'evReported', resident_report_declined: 'evDeclined', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', reading_waits: 'evReadingWaits', jump_removed: 'evJumpRemoved', jump_restored: 'evJumpRestored', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
 /** BILL-JUMP-HOLD-2800: an approval says its reason, and so does a jump that was taken off; a draft that is computed again may have nothing unusual any more */
 const eventWords = (e: BillEvent): string => {
   const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean; day?: string };
   if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
+  if (e.action === 'climb_told') return climbToldText(d, 'water');
   const key = !d.returned ? EVENT_KEY[e.action] : e.action === 'jump_restored' ? 'evJumpReturned' : 'evJumpReturnedPart';
-  const said = key ? wt(key, { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '', day: d.day ? dayText(d.day) : '' }) : e.action;
+  const said = key ? wt(key, { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '' }) : e.action;
   if (d.from_bill) return wt('evFromBill', { said, no: d.from_bill });
   return e.action !== 'void' && d.reason ? wt('evReason', { said, reason: d.reason }) : said;
 };
@@ -307,7 +308,7 @@ export class WaterBillsPage extends LitElement {
     const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string } };
     const parts = linesByComponent(s.lines ?? []);
     const head = billHead(b, s.doc);
-    const before = paidBefore(s.paid_before);
+    const before = paidBefore(s.paid_before), asks = asksToPay(s.paid_before);
     const row = (l: BillLine, label: string) => html`<tr data-line=${l.component}><td>${label}${(s.lines ?? []).filter((x) => x.component === l.component).length > 1 ? html` <span class="mut num">${range(l)}</span>` : nothing}</td>
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
     const vats = [...new Set((s.lines ?? []).map((l) => l.vat_rate_percent))];
@@ -322,7 +323,7 @@ export class WaterBillsPage extends LitElement {
         <dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd>
         <dt>${wt('pFormula')}</dt><dd>${s.account?.formula?.sentence_he ?? ''}</dd>
         ${b.issue_date ? html`<dt>${wt('pIssued')}</dt><dd class="num">${fmtDate(b.issue_date)}</dd>` : nothing}
-        ${before ? nothing : html`<dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>`}
+        ${!asks ? nothing : html`<dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>`}
       </dl>
       ${before ? html`<div class="pay" data-paper-paid-before><div>${marked}: <bdi class="num">${fmtIls(before.total)}</bdi> <small class="mut num">${before.number}${before.on ? ` · ${fmtDate(before.on)}` : ''}</small></div><b>${difference(before)}</b></div>` : nothing}
       ${this.payOn(paperPay(s.how_to_pay))}
@@ -331,9 +332,10 @@ export class WaterBillsPage extends LitElement {
         <tfoot>
           <tr><td colspan="3">${wt('pSubtotal')}</td><td class="n"><span class="num" data-subtotal>${fmtIls(s.totals?.amount_ex_vat)}</span></td></tr>
           <tr><td colspan="3">${wt('pVat', { p: vats.join(' / ') })}</td><td class="n"><span class="num" data-vat>${fmtIls(s.totals?.vat_amount)}</span></td></tr>
-          <tr class="tot"><td colspan="3">${before ? billSum : wt('pTotal')}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
+          <tr class="tot"><td colspan="3">${asks ? wt('pTotal') : billSum}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
         </tfoot></table>
-      ${notes.map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
+      ${notes.filter((x) => x.code === SETTLES).map((x) => html`<b data-paper-settles>${x.text ?? x.text_he}</b>`)}
+      ${notes.filter((x) => x.code !== SETTLES).map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
     </div>`;
   }
 
@@ -372,7 +374,7 @@ export class WaterBillsPage extends LitElement {
         ${b.state === 'draft' ? nothing : html`<sw-button icon="download" data-act="pdf-en" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b, 'en')}>${wt('pdfEnglish')}</sw-button>`}</span></div>
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
-      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
+      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b, 'water'))}</div>` : nothing}
       ${b.state === 'draft' || b.state === 'void' ? nothing : this.alsoOf(b)}
       ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', eventWords(e))}</div>`)}
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
@@ -389,7 +391,7 @@ export class WaterBillsPage extends LitElement {
     const empty = !this.reason.trim();
     return html`
       <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : wt('pTotal')}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${asksToPay(b.snapshot.paid_before) ? wt('pTotal') : billSum}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : this.issue(b))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dIssued')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => (this.dlg = '')}>

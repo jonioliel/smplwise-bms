@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Bill, BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
-import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, correctedToPay, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
 // carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
@@ -316,7 +316,7 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   const big = bills([
     toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', places: [shop], total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
     toPay('water', '2026-12', TODAY, { id: 'x2', places: [flat], total: '0.05', quantity: '0.004' }),
-    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { number: '2026-11-1007-CORRECTED-0000017/2', paid_total: '1284319.55', paid_on: '2026-12-14', difference: '' } }),
+    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { number: '2026-11-1007-CORRECTED-0000017/2', paid_total: '1284319.55', paid_on: '2026-12-14', difference: '', settles: null } }),
     ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, places: [i % 3 ? flat : shop] })),
   ], { more: true, unbilled: [{ kind: 'electricity', places: [shop], period: { start: '2026-12-30', end: '2026-12-31' } }] });
   const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
@@ -440,6 +440,20 @@ for (const lang of ['ar', 'ru'] as const) {
     await tap(page, '[data-action="bills-use"]');
     await expect(page.locator('.bl-bars')).toHaveCount(2);
     await shot(page, info, `${lang}-8-use`);
+  });
+}
+
+// BILL-CORRECTION-PAID-2810: by the setting of the office the same bill is one to pay, with its day, and the difference stays beside it
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: a corrected bill that is to pay keeps the difference`, async ({ page }, info) => {
+    const b = correctedToPay('electricity', '2026-11');
+    await open(page, newGate({ lang, bills: bills([b, row('water', '2026-11')]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
+    await tap(page, `[data-bill="${b.id}"]`);
+    await expect(page.locator('[data-card="bill"] .bl-due')).toBeVisible();
+    await expect(page.locator('[data-difference="refund"]')).toHaveText(b.corrected!.settles![lang]);
+    await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
+    await expect(page.locator('[data-card="how"]')).toBeVisible();
+    await shot(page, info, `${lang}-7b-corrected-to-pay`);
   });
 }
 
