@@ -65,6 +65,10 @@ def log(w, decision="allowed"):
     return [(r["action"], json.loads(r["details_json"] or "{}")) for r in w.rows("SELECT action, details_json FROM audit_log WHERE decision = ? AND action LIKE 'maintenance.%' ORDER BY id", decision)]
 
 
+def done(w, tid, user, day="2026-12-29"):
+    return w.call("POST", f"/shift/tasks/{tid}/done", user, json={"due_day": day})
+
+
 def state(w):
     return [tuple(r.values()) for r in w.rows("SELECT id, due_date, revision, last_done_at FROM maint_tasks ORDER BY id")], [tuple(r.values()) for r in w.rows("SELECT id, status, answers_json, revision FROM maint_records ORDER BY id")]
 
@@ -72,7 +76,7 @@ def state(w):
 def refused(w, user, tid, run=None):
     """Every way in answers the one 404, changes nothing and is written down."""
     before, lines = state(w), len(log(w, "denied"))
-    calls = [("POST", f"/shift/tasks/{tid}/run", None), ("POST", f"/shift/tasks/{tid}/done", None)]
+    calls = [("POST", f"/shift/tasks/{tid}/run", None), ("POST", f"/shift/tasks/{tid}/done", {"due_day": "2026-12-29"})]
     if run:
         calls += [("PUT", f"/shift/runs/{run['id']}/answers", {"answers": YES, "revision": run["revision"]}), ("POST", f"/shift/runs/{run['id']}/finish", {})]
     unknown = w.call("POST", "/shift/tasks/no-such-task/run", user)
@@ -108,12 +112,13 @@ def test_the_round_from_the_beginning_to_the_end(w):
 def test_a_preventive_task_is_done_once(w):
     team = w.team()
     t, on = new(w, kind="preventive", owner_team_id=team["id"]), on_now(w)
-    assert w.call("POST", f"/shift/tasks/{t['id']}/done", on).json() == {"ok": True}
+    assert w.call("POST", f"/shift/tasks/{t['id']}/done", on).status_code == 422  # which day is always said
+    assert done(w, t["id"], on).json() == {"ok": True}
     assert w.rows("SELECT due_date FROM maint_tasks")[0]["due_date"] == "2026-12-30"
     assert log(w)[-1][0] == "maintenance.task.complete" and log(w)[-1][1]["by_shift_of_team"] == team["id"]
     refused(w, on, t["id"])  # it is not offered any more
     r = new(w, owner_team_id=team["id"])
-    assert w.call("POST", f"/shift/tasks/{r['id']}/done", on).status_code == 409  # a round is walked
+    assert done(w, r["id"], on).status_code == 409  # a round is walked
 
 
 def test_the_right_to_look_does_not_take_the_shift_away(w):
@@ -362,7 +367,7 @@ def test_done_after_midnight_leaves_the_task_of_the_new_day(w, kind):
     if kind == "round":
         finish(w, answer(w, begin(w, t["id"], on), on), on)
     else:
-        assert w.call("POST", f"/shift/tasks/{t['id']}/done", on).status_code == 200
+        assert done(w, t["id"], on).status_code == 200
     assert w.rows("SELECT due_date FROM maint_tasks")[0]["due_date"] == "2026-12-30"  # the 29th was done; the 30th is still to do
     refused(w, on, t["id"])  # and not by the shift that began on the 29th
     w.at = dt.datetime(2026, 12, 30, 5, 5, tzinfo=UTC)  # 07:05
@@ -387,12 +392,9 @@ def test_a_second_mark_does_not_close_the_next_occurrence(w):
     w.at = dt.datetime(2026, 12, 29, 21, 30, tzinfo=UTC)  # 23:30: late from the morning, and 06:00 of the 30th is in this shift too
     on = on_now(w)
     assert item(w, on, t["id"])["due_day"] == "2026-12-29"
-
-    def done(day):
-        return w.call("POST", f"/shift/tasks/{t['id']}/done", on, json={"due_day": day})
-    assert done("2026-12-29").status_code == 200
-    again = done("2026-12-29")
+    assert done(w, t["id"], on).status_code == 200
+    again = done(w, t["id"], on)
     assert (again.status_code, again.json()["code"]) == (409, "task_moved")
     assert w.rows("SELECT due_date FROM maint_tasks")[0]["due_date"] == "2026-12-30" and len(w.rows("SELECT id FROM maint_records")) == 1
-    assert done("30.12.2026").status_code == 422
-    assert done("2026-12-30").status_code == 200
+    assert done(w, t["id"], on, "30.12.2026").status_code == 422
+    assert done(w, t["id"], on, "2026-12-30").status_code == 200
