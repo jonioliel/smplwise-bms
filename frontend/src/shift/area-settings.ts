@@ -2,15 +2,18 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-button';
 import '../components/sw-checkbox';
+import '../components/sw-edit-conflict';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
+import { SharedEdit, type EditFields } from '../components/shared-edit';
+import type { ConflictChoice } from '../components/sw-edit-conflict';
 import { shiftArea, type EndBy, type ShiftAreaSettings, type WhoMay } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { refreshShiftAccess } from './area-store';
-import { clash, failText, isConflict, rebase } from './area-text';
+import { failText, isConflict } from './area-text';
 import { shiftFormCss } from './form-css';
 import './need-stepper';
 
@@ -19,15 +22,27 @@ const WHO: readonly { id: keyof WhoMay; name: string; hint: string }[] = [
   { id: 'backup', name: tr('הגיבוי'), hint: tr('מי שהתראה עוברת אליו') }, { id: 'members', name: tr('שאר העובדים בצוות'), hint: tr('גם כשהם לא במשמרת') },
 ];
 
+/** What is written on this page, one thing to a person each. */
+interface Form { enabled: boolean; tell_changes: boolean; end_by: EndBy | undefined; record: WhoMay; close: WhoMay; warn: boolean; hours: number }
+const FIELDS: EditFields<Form, keyof Form> = { enabled: { of: ['enabled'] }, tell_changes: { of: ['tell_changes'] }, end_by: { of: ['end_by'] }, record: { of: ['record'] }, close: { of: ['close'] }, warn: { of: ['warn'] }, hours: { of: ['hours'] } };
+const LABELS: Readonly<Record<keyof Form, string>> = { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), end_by: tr('מי יכול לסיים משמרת'), record: tr('מי רושם אירועים'), close: tr('מי סוגר אירועים'), warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה לפחות') };
+const formOf = (d: ShiftAreaSettings): Form => ({ enabled: d.enabled, tell_changes: d.tell_changes, end_by: d.end_by, record: d.events.record, close: d.events.close, warn: d.rest.warn, hours: d.rest.hours });
+function say(k: keyof Form, f: Form): string {
+  if (k === 'record' || k === 'close') return WHO.filter((w) => f[k][w.id]).map((w) => w.name).join(', ');
+  if (k === 'end_by') return f.end_by === 'manager' ? tr('רק מנהל הצוות') : tr('כל מי שבמשמרת');
+  return k === 'hours' ? String(f.hours) : f[k] ? tr('פועל') : tr('כבוי');
+}
+
 /**
  * SHIFT-SCREENS-2820: the settings of the teams, on the page of the shift's settings: the area's switch, who writes events and who closes
  * them, the rest between shifts (a warning, with its hours), and how an alert goes through a shift. Side by side from 1200 px, below that
- * one card at a time. Somebody else saved meanwhile: the page reads again and keeps what was changed here.
+ * one card at a time. Somebody else saved meanwhile: the page reads again, what was changed here stands on it,
+ * and what both changed waits for a choice (LOST-EDITS-2820).
  */
 @customElement('shift-area-settings')
 export class ShiftAreaSettingsCards extends LitElement {
   @state() private data: ShiftAreaSettings | null = null;
-  @state() private draft: ShiftAreaSettings | null = null;
+  private edit: SharedEdit<Form, keyof Form> | null = null;
   @state() private pane: 'team' | 'events' | 'alerts' = 'team';
   @state() private message = '';
   @state() private failed = false;
@@ -35,6 +50,7 @@ export class ShiftAreaSettingsCards extends LitElement {
 
   static styles = [shiftFormCss, css`
     .panes { display: none; margin-block-end: var(--sw-s-3); }
+    .conflict { margin-block-end: var(--sw-s-3); }
     .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-4); align-items: start; }
     .card { max-inline-size: none; }
     @media (max-width: 74.9375em) {
@@ -66,30 +82,37 @@ export class ShiftAreaSettingsCards extends LitElement {
   private async load(keep = false) {
     try {
       const d = await shiftArea.settings();
-      const { data: was, draft } = this;
       this.data = d;
-      this.draft = d;
-      if (!keep || !was || !draft) return;
-      const both = [clash(draft, was, d, { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), end_by: tr('מי יכול לסיים משמרת') }), clash(draft.rest, was.rest, d.rest, { warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה') })].filter(Boolean).join(' ');
-      if (both) this.message = `${this.message} ${both}`;
-      this.draft = { ...rebase(draft, was, d), rest: rebase(draft.rest, was.rest, d.rest), events: { record: rebase(draft.events.record, was.events.record, d.events.record), close: rebase(draft.events.close, was.events.close, d.events.close) } };
+      if (keep && this.edit) this.edit.moved(formOf(d));
+      else this.edit = new SharedEdit(FIELDS, formOf(d));
     } catch (e) {
       this.message = failText(e);
       this.failed = true;
     }
   }
+  /** The settings as they are written here. */
+  private get draft(): ShiftAreaSettings | null {
+    const { data: d, edit } = this;
+    if (!d || !edit) return null;
+    const { enabled, tell_changes, end_by, record, close, warn, hours } = edit.draft;
+    return { ...d, enabled, tell_changes, ...(end_by ? { end_by } : {}), events: { record, close }, rest: { ...d.rest, warn, hours } };
+  }
   private set(next: Partial<ShiftAreaSettings>) {
-    if (this.draft) this.draft = { ...this.draft, ...next };
+    if (this.draft) this.edit?.set(formOf({ ...this.draft, ...next }));
+    this.requestUpdate();
     this.message = '';
     this.failed = false;
   }
   private async save() {
-    const { draft: d, data: was } = this;
-    if (!d || !was || this.busy) return;
+    const { draft: d, edit } = this;
+    if (!d || !edit?.ready || this.busy) return;
+    const is = (...k: (keyof Form)[]) => k.some((x) => edit.changed.includes(x));
+    const sent = edit.draft;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, ...Object.fromEntries((['enabled', 'events', 'rest', 'tell_changes', 'end_by'] as const).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(was[k])).map((k) => [k, d[k]])) }); // only what was changed here
-      this.draft = this.data;
+      this.data = await shiftArea.saveSettings({ revision: d.revision, ...(is('enabled') ? { enabled: d.enabled } : {}), ...(is('tell_changes') ? { tell_changes: d.tell_changes } : {}), ...(is('end_by') && d.end_by ? { end_by: d.end_by } : {}),
+        ...(is('record', 'close') ? { events: d.events } : {}), ...(is('warn', 'hours') ? { rest: d.rest } : {}) }); // only what was changed here
+      edit.saved(sent, formOf(this.data));
       this.message = tr('נשמר');
       this.failed = false;
       void refreshShiftAccess();
@@ -111,12 +134,14 @@ export class ShiftAreaSettingsCards extends LitElement {
   render() {
     const d = this.draft;
     if (!d) return this.failed ? html`<sw-state-panel state="error" heading=${tr('ההגדרות לא נטענו')} hint=${this.message} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.failed = false; void this.load(); }}></sw-state-panel>` : html`<sw-state-panel state="loading"></sw-state-panel>`;
-    const dirty = JSON.stringify(d) !== JSON.stringify(this.data);
+    const edit = this.edit;
+    const dirty = !!edit?.changed.length || !!edit?.both.length;
     const toggle = (id: string, label: string, on: boolean, set: (v: boolean) => void) => html`<sw-toggle .checked=${on} label=${label} labelHidden data-setting=${id} @change=${(e: Event) => set(toggled(e))}></sw-toggle>`;
     const n = d.short_rest_next_14_days;
     const same = d.rest.hours === this.data?.rest.hours && d.rest.warn === this.data.rest.warn;
     return html`<div class="panes"><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים') }, { value: 'events', label: tr('אירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'team' | 'events' | 'alerts'; }}></sw-segmented></div>
+      ${edit && (edit.theirs.length || edit.both.length) ? html`<sw-edit-conflict class="conflict" ?disabled=${this.busy} .theirs=${edit.theirs.map((k) => ({ label: LABELS[k], now: say(k, edit.base) }))} .both=${edit.both.map((k) => ({ key: k, label: LABELS[k], mine: say(k, edit.mine), now: say(k, edit.base) }))} @choose=${(e: CustomEvent<ConflictChoice>) => { edit.choose(e.detail.key as keyof Form, e.detail.whose); this.requestUpdate(); }}></sw-edit-conflict>` : nothing}
       <div class="cards" data-pane=${this.pane} data-shift-area-settings>
       <section class="card" data-card="team">
         <div class="srow" data-of="team"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
@@ -136,7 +161,7 @@ export class ShiftAreaSettingsCards extends LitElement {
         <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>
         <div class="srow" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
           <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section></div>
-      <div class="bar"><span role="status" ?data-bad=${this.failed}>${this.message || (dirty ? tr('יש שינויים שלא נשמרו') : '')}</span><sw-button variant="primary" ?disabled=${!dirty || this.busy} data-area-save @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>`;
+      <div class="bar"><span role="status" ?data-bad=${this.failed}>${this.message || (dirty ? tr('יש שינויים שלא נשמרו') : '')}</span><sw-button variant="primary" ?disabled=${!edit?.ready || this.busy} data-area-save @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>`;
   }
 }
 

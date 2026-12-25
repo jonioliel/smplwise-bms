@@ -3,12 +3,15 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-button';
 import '../components/sw-dialog';
+import '../components/sw-edit-conflict';
 import '../components/sw-field';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
+import { SharedEdit, type EditFields } from '../components/shared-edit';
+import type { ConflictChoice } from '../components/sw-edit-conflict';
 import { ticketsApi, type MetaDepartment } from '../api/tickets';
 import { dateInputLang } from '../api/day-format';
 import { ApiError } from '../api/client';
@@ -16,18 +19,21 @@ import { shiftArea, type EventState, type ShiftEvent, type ShiftNow, type ShiftP
 import { ticketsModuleOn } from '../shell/nav';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
-import { addDays, clash, clockIn, dm, failText, instantOf, isConflict, rebase, runningOf, todayIn } from './area-text';
+import { addDays, clockIn, dm, failText, instantOf, isConflict, runningOf, todayIn } from './area-text';
 
 const PHOTO_MAX = 8 * 1024 * 1024;
 const requestId = (): string => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `shift-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 interface Form { what: string; place: string; time: string; who: string; status: EventState }
+const FIELDS: EditFields<Form, keyof Form> = { what: { of: ['what'] }, place: { of: ['place'] }, time: { of: ['time'] }, who: { of: ['who'] }, status: { of: ['status'] } };
+const LABELS: Readonly<Record<keyof Form, string>> = { what: tr('מה קרה'), place: tr('איפה'), time: tr('שעה'), who: tr('מי מטפל'), status: tr('מצב') };
 
 /**
  * SHIFT-SCREENS-2820: an event of the shift, new or written before: what, where, when, who handles it, a photo, open or handled, and with
  * the requests module a request to a department (opened as the person, by that module's own rules). The parts are saved one after the
  * other: when the event was written and its photo or request failed, the dialog stays and the next press sends only what is left. Of an event
- * that stands only what was changed here is sent, so a save never takes back what somebody else saved, nor opens what they closed.
+ * that stands only what was changed here is sent, so a save never takes back what somebody else saved, nor opens what they closed;
+ * what both changed waits for a choice between the two (LOST-EDITS-2820).
  */
 @customElement('shift-event-dialog')
 export class ShiftEventDialog extends LitElement {
@@ -54,8 +60,8 @@ export class ShiftEventDialog extends LitElement {
   @state() private busy = false;
   @query('input[type="file"]') private file!: HTMLInputElement | null;
   private saved: ShiftEvent | null = null;
-  /** What the form began from: the event as it was read last. */
-  private from: Form | null = null;
+  /** What was changed in an event that stands, against what is saved; null for a new event that was not written yet. */
+  private edit: SharedEdit<Form, keyof Form> | null = null;
   /** The key of the new event: when the answer is lost and the press is repeated, the server returns the event it already has, as it was sent
    * the first time (`tried`), and what was changed since then follows. */
   private request = '';
@@ -90,19 +96,22 @@ export class ShiftEventDialog extends LitElement {
   }
 
   protected willUpdate(changed: Map<string, unknown>) {
-    if (!changed.has('open')) return;
+    if (!changed.has('open')) {
+      this.edit?.set(this.form);
+      return;
+    }
     this.show('');
     this.large = false;
     if (!this.open || !this.now) return;
     if (this.event?.photo) void this.readPhoto(this.event.id);
     const e = this.event;
     this.saved = e;
-    this.from = e ? this.formOf(e) : null;
+    this.edit = e ? new SharedEdit(FIELDS, this.formOf(e)) : null;
     this.request = requestId();
     this.tried = null;
     const may = this.mayIn();
     this.team = e?.team_id ?? may.find((t) => t.team.id === this.now?.mine?.team_id)?.team.id ?? may[0]?.team.id ?? '';
-    Object.assign(this, this.from ?? { what: '', place: '', time: clockIn(this.now.zone, Date.now()), who: this.mates().find((m) => m.me)?.user_id ?? '', status: 'open' }, { photo: null, ticket: false, dept: '', error: '' });
+    Object.assign(this, this.edit?.base ?? { what: '', place: '', time: clockIn(this.now.zone, Date.now()), who: this.mates().find((m) => m.me)?.user_id ?? '', status: 'open' }, { photo: null, ticket: false, dept: '', error: '' });
     shiftArea.places().then((r) => { this.places = r.places; }, () => undefined);
     if (ticketsModuleOn() && !e?.ticket_id) ticketsApi().meta().then((m) => { this.depts = m.departments.filter((d) => d.can_create); }, () => { this.depts = []; });
     else this.depts = [];
@@ -120,8 +129,7 @@ export class ShiftEventDialog extends LitElement {
   /** Everybody of the event's team who is on now, once; the handler of an old event stays in the list. */
   private mates() {
     const all = (this.now?.teams ?? []).filter((t) => t.team.id === this.team).flatMap((t) => runningOf(t).map(({ person: p }) => ({ user_id: p.user_id, name: p.name, me: p.me, team: t.team.name })));
-    const h = this.event?.handler;
-    if (h && !all.some((p) => p.user_id === h.user_id)) all.push({ user_id: h.user_id, name: h.name, me: h.me, team: '' });
+    for (const h of [this.event?.handler, this.saved?.handler]) if (h && !all.some((p) => p.user_id === h.user_id)) all.push({ user_id: h.user_id, name: h.name, me: h.me, team: '' });
     return all.filter((p, i) => all.findIndex((x) => x.user_id === p.user_id) === i);
   }
   private done(text = '') {
@@ -152,19 +160,30 @@ export class ShiftEventDialog extends LitElement {
     return this.place ? { type: type ?? '', id: id.join(':') } : null;
   }
   /** What was changed here since the event was read. */
-  private changes(from: Form) {
-    const is = (k: keyof Form) => this.form[k] !== from[k];
+  private changes() {
+    this.edit?.set(this.form);
+    const changed = this.edit?.changed ?? [];
+    const is = (k: keyof Form) => changed.includes(k);
     return { ...(is('what') ? { title: this.what.trim() } : {}), ...(is('place') ? { place: this.placeOf() } : {}), ...(is('time') ? { at: this.instant() } : {}), ...(is('who') ? { handler_user_id: this.who || null } : {}), ...(is('status') ? { state: this.status } : {}) };
   }
-  /** Somebody else saved meanwhile: the event is read again, and what was typed here stands on it. */
+  /** Somebody else saved meanwhile: the event is read again, what was typed here stands on it, and what both changed waits for a choice. */
   private async again(id: string) {
     const e = await shiftArea.event(id);
-    const next = this.formOf(e);
-    const both = this.from ? clash(this.form, this.from, next, { what: tr('מה קרה'), place: tr('איפה'), time: tr('שעה'), who: tr('מי מטפל'), status: tr('מצב') }) : '';
-    if (this.from) Object.assign(this, rebase(this.form, this.from, next));
     this.saved = e;
-    this.from = next;
-    if (both) this.error = `${this.error} ${both}`;
+    this.edit?.set(this.form);
+    this.edit?.moved(this.formOf(e));
+    Object.assign(this, this.edit?.draft);
+  }
+  private choose(c: ConflictChoice) {
+    this.edit?.choose(c.key as keyof Form, c.whose);
+    Object.assign(this, this.edit?.draft);
+    this.requestUpdate();
+  }
+  /** A value of the form in words. */
+  private say(k: keyof Form, f: Form): string {
+    if (k === 'place') return this.places.find((p) => `${p.type}:${p.id}` === f.place)?.name ?? (f.place ? this.saved?.place?.name ?? '' : '');
+    if (k === 'who') return this.mates().find((m) => m.user_id === f.who)?.name ?? '';
+    return k === 'status' ? (f.status === 'open' ? tr('עדיין פתוח') : tr('טופל')) : f[k];
   }
   private async save() {
     if (this.busy) return;
@@ -175,11 +194,14 @@ export class ShiftEventDialog extends LitElement {
       if (!this.saved) {
         this.tried ??= this.form;
         this.saved = await shiftArea.addEvent({ title, place: this.placeOf(), at: this.instant(), handler_user_id: this.who || null, state: this.status, team_id: this.team, client_request_id: this.request });
-        this.from = this.tried;
+        this.edit = new SharedEdit(FIELDS, this.tried);
       }
-      const body = this.from ? this.changes(this.from) : {};
-      if (Object.keys(body).length) this.saved = await shiftArea.saveEvent(this.saved.id, { ...body, revision: this.saved.revision });
-      this.from = this.form;
+      for (let body = this.changes(); Object.keys(body).length; body = this.changes()) { // again with what was typed while it was on its way
+        const sent = this.form;
+        this.saved = await shiftArea.saveEvent(this.saved.id, { ...body, revision: this.saved.revision });
+        this.edit?.saved(sent, this.formOf(this.saved));
+        Object.assign(this, this.edit?.draft);
+      }
       if (this.photo) {
         this.saved = await shiftArea.addPhoto(this.saved.id, this.photo, this.saved.revision);
         this.photo = null;
@@ -210,10 +232,12 @@ export class ShiftEventDialog extends LitElement {
     const today = todayIn(now.zone);
     const day = this.time ? todayIn(now.zone, Date.parse(this.instant())) : today;
     const slot = now.teams.find((t) => t.team.id === this.team)?.slot;
-    const ready = !!this.what.trim() && !!this.time && (!this.ticket || !!this.dept) && (!locked || this.status !== e?.state); // an event that is closed changes only when it is opened again
+    const edit = this.edit;
+    const ready = !edit?.both.length && !!this.what.trim() && !!this.time && (!this.ticket || !!this.dept) && (!locked || this.status !== e?.state); // an event that is closed changes only when it is opened again
     if (this.large && this.seen) return html`<sw-dialog wide open heading=${this.what || tr('אירוע')} data-photo-large @close=${() => { this.large = false; }}><figure class="big"><img src=${this.seen} alt=${tr('תמונה של האירוע: {n}', { n: this.what })}></figure>
       <sw-button slot="footer" data-photo-back @click=${() => { this.large = false; }}>${tr('חזרה לאירוע')}</sw-button></sw-dialog>`;
     return html`<sw-dialog wide open heading=${e ? tr('אירוע') : tr('אירוע חדש')} subheading=${!e && slot && !this.phone ? tr('נרשם במשמרת {s}', { s: slot.part_name }) : ''} data-shift-event-dialog @close=${() => this.done()}><div class="form">
+      ${edit && (edit.theirs.length || edit.both.length) ? html`<sw-edit-conflict class="all" ?disabled=${this.busy} .theirs=${edit.theirs.map((k) => ({ label: LABELS[k], now: this.say(k, edit.base) }))} .both=${edit.both.map((k) => ({ key: k, label: LABELS[k], mine: this.say(k, edit.mine), now: this.say(k, edit.base) }))} @choose=${(x: CustomEvent<ConflictChoice>) => this.choose(x.detail)}></sw-edit-conflict>` : nothing}
       <sw-field class="all" label=${tr('מה קרה')}><input maxlength="200" dir="auto" .value=${this.what} ?disabled=${locked} data-what @input=${(x: Event) => { this.what = (x.target as HTMLInputElement).value; }}></sw-field>
       <sw-field label=${tr('איפה')}><select data-where ?disabled=${locked} @change=${(x: Event) => { this.place = (x.target as HTMLSelectElement).value; }}><option value="" ?selected=${!this.place}>${tr('לא נבחר')}</option>${this.places.filter((p) => p.type !== 'installation').map((p) => html`<option value=${`${p.type}:${p.id}`} ?selected=${`${p.type}:${p.id}` === this.place}>${p.name}</option>`)}</select></sw-field>
       <sw-field label=${day === today ? tr('שעה') : `${tr('שעה')} (${dm(day)})`}><input type="time" lang=${dateInputLang()} .value=${this.time} ?disabled=${locked} data-when @change=${(x: Event) => { this.time = (x.target as HTMLInputElement).value; }}></sw-field>

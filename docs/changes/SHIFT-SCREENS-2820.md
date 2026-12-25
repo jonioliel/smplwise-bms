@@ -111,6 +111,14 @@ the marked alerts, each a link to its row (`?mark=<key>`); a new team that was l
 - Who may handle an event is whoever is on now in the event's team; the team is chosen when the writer may record in more than one.
 - The first page reads again when the window comes back and when a shift ends, and says after ten seconds that there is no answer.
 
+## Two people save the same thing (LOST-EDITS-2820)
+
+The event, the team and the settings of the teams use the shared form (`components/shared-edit.ts`, `components/sw-edit-conflict.ts`). Only what was changed
+here is sent. After a refusal (409/412) what is saved is read again: what only the other person changed enters the form and is said, and a field that both
+changed keeps the saved value and shows both values until one is chosen; the save waits for the choice. The alerts of a team are a list, so the additions
+and removals of both hold. The hours of a team (parts, days, turn, first day) are one thing, and so is the order of the rotation. What is typed while a
+save is on its way stays in the form.
+
 ## Who sees the area
 
 The server decides and the menu only reads it: `GET /shift/access` (`show`, `tabs`, `teams`). There is no second rule on the screen.
