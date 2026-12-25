@@ -100,7 +100,7 @@ async function setup(page: Page): Promise<Mock> {
     if (p === 'backups/offbox/restore' && method === 'POST') {
       if (weak(body)) return weakErr();
       if (st.settings['test.restore'] === 'stops') {
-        return json(route, { code: 'restore_failed', user_message: 'השחזור נעצר באמצע (בדיקה).', retryable: false, correlation_id: 'mock', details: { reason: 'failed', undone: true, left: [], left_count: 0, safety: SAFETY.name } }, 500);
+        return json(route, { code: 'restore_failed', user_message: 'השחזור נעצר באמצע (בדיקה).', retryable: false, correlation_id: 'mock', details: { reason: 'failed', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY.name } }, 500);
       }
       return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3 });
     }
