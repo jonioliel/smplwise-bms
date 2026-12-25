@@ -19,21 +19,18 @@ Part of LOST-EDITS-2820 (the shared part: `components/shared-edit.ts`, `componen
 - Payment terms are one thing (the kind and the number together); so are a rate and its currency.
 - The departments of a contact are chosen between and not joined: a contact without departments belongs to all of them, so a joined list could mean what nobody chose.
 - A phone or e-mail that is shown masked is still seen to have changed. It is never sent back.
+- What is typed while a save is on its way stays when the answer comes, and nothing is asked about it. The place dialog closes with the save, so its two choices are off meanwhile.
 - A manager who attached a contact to a department is not told about it as somebody else's change.
 
 Two smaller changes: the place dialog closes without a request when nothing was changed; the words of the choices of the business form moved to `electricity/business-form.ts`, and the form of a contact to `tickets/contact-form.ts`, both plain logic.
 
 The server is not changed: it merged partial bodies already, and refuses an old revision with 409 (`revision_conflict`, `contact_stale`).
 
-## 3. Open
-
-What is typed while a save is on its way is lost when the answer comes, as it was before. The shared part is to get an action for it.
-
-## 4. Tests
+## 3. Tests
 
 | What | State |
 | --- | --- |
-| `tests/unit-lost-edits-forms-2820.spec.ts` (7) and the shared `tests/unit-shared-edit-2820.spec.ts` (7) | Passed when run directly by node on the PC. NOT_RUN in Playwright. |
+| `tests/unit-lost-edits-forms-2820.spec.ts` (7) and the shared `tests/unit-shared-edit-2820.spec.ts` (11) | Passed when run directly by node on the PC. NOT_RUN in Playwright. |
 | `tests/lost-edits-meters-contacts-2820.spec.ts` (two people, a refusal, a second press, a choice; three sizes) | NOT_RUN, neither red on the old code nor green on the new. |
 | Types, eslint, text checks | NOT_RUN |
 | Existing specs of the three forms | NOT_RUN |
