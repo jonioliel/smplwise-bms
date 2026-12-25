@@ -17,7 +17,9 @@ The change only takes readings of a negation away; it adds none. A message can b
 | "הדירה מלאה עשן", "החדרים מלאים עשן", "אולי אש" | urgent | urgent |
 | "אין עשן", "לא רואים אש", "ולא אש", "שאין עשן", "ללא עשן", "בלא עשן" | ordinary | ordinary |
 
-`DANGER-WORDS-2820` (2.82) replaces the same lines with its own, stricter rule and carries this one with it. At the merge the newer rule stays, with both test files.
+`DANGER-WORDS-2820` (2.82) carries the same change. **One difference is intended:** here a negation up to two words before still counts, as in 2.81, so "לא רואים אש" is ordinary.
+In 2.82 a negation counts only right before the word, so the same text is urgent there: in doubt it is urgent. At that merge the rules of 2.82 stay, and three sentences of
+`NEGATED` in `tests/test_danger_negation_2812.py` ("לא רואים אש", "לא רואים עשן", "שלא תהיה אש") move to the urgent ones.
 
 ## Verification
 
