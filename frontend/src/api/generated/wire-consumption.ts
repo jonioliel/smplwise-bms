@@ -30,6 +30,22 @@ export interface AlertLimits {
   silent_after_minutes: number;
 }
 
+/** BILL-FAIL-SHOWN-2820: a group of meters whose automatic bill was not made (electricity and water). */
+export interface BillNotMade {
+  account_id: string;
+  account_name: string;
+  customer_name: string | null;
+  period: EnergyPeriod;
+  periods: number;
+  reason: string;
+  attempts: number;
+  next_try_at: string | null;
+}
+
+export interface BillsNotMade {
+  items: BillNotMade[];
+}
+
 /** The filter of one list: the choices and the chosen building (null = the whole site). */
 export interface BuildingFilter {
   buildings: BuildingFilterChoice[];
@@ -2939,6 +2955,7 @@ export interface ConsumptionRoutes {
   "PUT /api/v1/energy/billing-settings": EnergyBillingSettings;
   "PUT /api/v1/energy/billing-settings/logo": EnergyLogoSaved;
   "GET /api/v1/energy/bills": EnergyBillsPage;
+  "GET /api/v1/energy/bills/not-made": BillsNotMade;
   "GET /api/v1/energy/bills/state": EnergyBillsState;
   "POST /api/v1/energy/accounts/{aid}/bills": EnergyBill;
   "GET /api/v1/energy/bills/{bid}": EnergyBill;
@@ -3002,6 +3019,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/accounts/{aid}/bills": WaterBillList;
   "POST /api/v1/infra/water/formula/preset": EnergyFormulaPreset;
   "GET /api/v1/infra/water/bills": WaterBillsPage;
+  "GET /api/v1/infra/water/bills/not-made": BillsNotMade;
   "POST /api/v1/infra/water/accounts/{aid}/bills": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}/events": WaterBillEvents;
