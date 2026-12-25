@@ -130,7 +130,7 @@ export class ShiftAreaSettingsCards extends LitElement {
         <div class="srow"><div class="tx"><b>${tr('אזהרה כשאין מספיק מנוחה')}</b><span>${tr('המשבץ רואה אזהרה ויכול לשמור בכל זאת')}</span></div>${toggle('rest', tr('אזהרה כשאין מספיק מנוחה'), d.rest.warn, (warn) => this.set({ rest: { ...d.rest, warn } }))}</div>
         <div class="srow ${d.rest.warn ? '' : 'off'}"><div class="tx"><b>${tr('שעות מנוחה לפחות')}</b><span>${tr('מסוף משמרת אחת עד תחילת הבאה')}</span></div>
           <need-stepper .value=${d.rest.hours} .min=${d.ranges.rest_hours[0]} .max=${d.ranges.rest_hours[1]} label=${tr('שעות מנוחה')} ?disabled=${!d.rest.warn} data-setting="rest_hours" @value=${(e: CustomEvent<number>) => this.set({ rest: { ...d.rest, hours: e.detail } })}></need-stepper></div>
-        ${same ? html`<p class="effect">${!d.rest.warn ? tr('הבדיקה כבויה. אפשר לשבץ משמרת אחרי משמרת בלי אזהרה.') : n ? html`<b>${tr('{n} שיבוצים עם אזהרה בשבועיים הקרובים.', { n })}</b>` : tr('בשבועיים הקרובים אין שיבוץ שמקבל אזהרה.')}</p>` : nothing}
+        ${same ? html`<p class="effect">${!d.rest.warn ? tr('הבדיקה כבויה. אפשר לשבץ משמרת אחרי משמרת בלי אזהרה.') : n ? html`<b>${n === 1 ? tr('שיבוץ אחד עם אזהרה בשבועיים הקרובים.') : tr('{n} שיבוצים עם אזהרה בשבועיים הקרובים.', { n })}</b>` : tr('בשבועיים הקרובים אין שיבוץ שמקבל אזהרה.')}</p>` : nothing}
         <h2>${tr('התראה לכל המשמרת')}</h2>
         <div class="srow" data-setting="steps"><div class="tx"><b>${tr('שלבי ההתראה')}</b><span>${tr('אילו התראות, למי, ואחרי כמה דקות')}</span></div><a href="#/system/notifications?section=esc">${tr('הסלמה')}</a></div>
         <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>

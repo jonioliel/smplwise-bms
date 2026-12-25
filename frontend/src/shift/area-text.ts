@@ -67,7 +67,7 @@ export const swapText: Readonly<Record<Swap['state'], string>> = { waiting: tr('
 /** The warnings that came back with a save, in one line. */
 export function warningsText(list: readonly PlanWarning[] | undefined): string {
   const n = (code: PlanWarning['code']) => (list ?? []).filter((w) => w.code === code).length;
-  const parts = [n('rest') ? tr('{n} שיבוצים עם מעט מנוחה', { n: n('rest') }) : '', n('overlap') ? tr('{n} אנשים בשתי משמרות יחד', { n: n('overlap') }) : '', n('not_reached') ? tr('{n} אנשים בלי התראות', { n: n('not_reached') }) : ''];
+  const parts = [n('rest') ? (n('rest') === 1 ? tr('שיבוץ אחד עם מעט מנוחה') : tr('{n} שיבוצים עם מעט מנוחה', { n: n('rest') })) : '', n('overlap') ? (n('overlap') === 1 ? tr('אדם אחד בשתי משמרות יחד') : tr('{n} אנשים בשתי משמרות יחד', { n: n('overlap') })) : '', n('not_reached') ? (n('not_reached') === 1 ? tr('אדם אחד בלי התראות') : tr('{n} אנשים בלי התראות', { n: n('not_reached') })) : ''];
   return parts.filter(Boolean).join(', ');
 }
 
