@@ -160,6 +160,17 @@ test.describe('planned for the shift', () => {
     await box.locator('[data-done]').click();
     await expect(box).toHaveCount(0);
     expect(st.calls.map((c) => c.path)).toEqual(['tasks/garage/done']);
+    expect(st.calls[0]?.body).toEqual({ due_day: '2026-12-29' }); // the turn that was on the screen, so that a second click does not mark the next one
+  });
+
+  test('somebody else marked the task first: it says so, and there is nothing more to mark', async ({ page }) => {
+    await openShift(page, { as: 'worker', planned: worker({ kind: 'preventive', steps: STEPS.slice(0, 2) }) });
+    await page.route('**/api/v1/shift/tasks/garage/done', (r) => r.fulfill({ status: 409, json: { code: 'task_moved', user_message: 'x', retryable: false, correlation_id: '', details: {} } }));
+    await now(page).locator('[data-task="garage"] [data-start]').click();
+    const box = now(page).locator('shift-task-steps');
+    await box.locator('[data-done]').click();
+    await expect(box.locator('[data-gone]')).toContainText('מישהו אחר סיים אותה');
+    await expect(box.locator('[data-done]')).toHaveCount(0);
   });
 
   test('the shift ends in the middle of the round: it says so and nothing more can be marked', async ({ page }) => {
