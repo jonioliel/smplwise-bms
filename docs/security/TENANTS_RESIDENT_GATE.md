@@ -948,7 +948,8 @@ documents are these live cards in the audience of, now. A list, one document, a 
   version, and what the committee published. Any other id is the not-found.
 * **A version published by mistake**, with somebody's details in it, is replaced by a new one (residents never see an earlier version) and then deleted by the
   management: nobody opens it any more, and after `documents.deleted_days` the file is gone. The system administrator may allow deleting the whole document only
-  (`documents.delete_scope`); the change is in the audit log with its new value.
+  (`documents.delete_scope`); the change is in the audit log with its new value. A backup made before the deletion still holds the file until that backup itself
+  is deleted.
 * **The disk**: the originals and the page pictures are counted together against one ceiling, the pictures of one file have their own, and nothing is
   taken or drawn when less than 1 GiB is free.
 * **The log** (`document.opened`, `document.read`) carries the document's id and version, never a title. Purging a former resident and erasing

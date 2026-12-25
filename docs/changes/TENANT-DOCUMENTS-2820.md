@@ -71,6 +71,9 @@ apartment would tell whether it read. A reader of names is not affected.
 * `tenant_document_reads`: `document_id, version, card_id, unit_id, building_id, opened_at, read_at`; unique `(document_id, version, card_id)`.
 * Files: `<data>/tenants/documents/<file id>/source.pdf|.jpg` and `p-001.jpg`...
 
+A document or a version that was deleted, purged too, is still inside the backups made before that, until those backups are deleted; the deletion
+dialog should say so in one sentence.
+
 Backup: the tables and the original files travel; the page pictures do not. After a restore a file is `waiting` until the server has checked the
 original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. A pending file travels too and still expires
 a day after its upload.
