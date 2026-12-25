@@ -64,3 +64,14 @@ def test_the_tile_and_the_customers_of_the_water(two, water, marked):  # noqa: F
     [row] = [c for c in w.ask("GET", f"{WATER}/customers", user="rona")["items"] if c["name"] == OLD]
     assert {k: row[k] for k in SIDES[1:] if k in row} == ({"refund_marked": "283.20"} if marked else {"to_refund": "283.20"})
     assert OLD not in {c["name"] for c in w.ask("GET", f"{WATER}/customers", user="tamir")["items"]}
+
+
+def test_money_that_a_void_left_behind_is_told_in_its_own_building(two, water):  # noqa: F811
+    """BILL-VOID-AFTER-PAID-2820. 743.40 were paid in A and the correction was voided."""
+    w = two  # noqa: F811
+    for base, bill in ((ENERGY, w.bs["both_a"]), (WATER, w.issue(w.draft(water["id"], AUGUST, WATER), WATER))):
+        w.ask("POST", f"{base}/bills/{corrected(w, base, bill, '743.40', '460.20')['id']}/void", {"reason": "חושב בטעות"})
+    for who, sums in (("rona", {"open": "0.00", "paid": "0.00", "paid_voided": "743.40"}), ("tamir", {"open": "0.00", "paid": "0.00"})):
+        assert w.ask("GET", f"{WATER}/bills", user=who)["sums"] == sums
+        assert [x.get("paid_voided") for x in (w.ask("GET", f"{URL}/{w.both['id']}/parts", user=who)["bills"],
+                                               *(c["bills"] for c in w.ask("GET", f"{URL}/overview", user=who)["items"] if c["id"] == w.both["id"]))] == [sums.get("paid_voided")] * 2

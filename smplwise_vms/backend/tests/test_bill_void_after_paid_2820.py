@@ -137,6 +137,89 @@ def test_a_payment_of_somebody_else_is_not_said(w, base):
     assert said(w, base, make(w, base, issue=False)) == []
 
 
+# ---------------------------------------------------------------- the money after the void
+
+SAID = ("to_pay", "open_balance", "to_refund", "to_add", "refund_marked", "paid_voided")
+
+
+def money(w, base: str) -> list[dict]:
+    """The card of the customer, the list of customers and his unit; with water also the tile and the list of its own."""
+    [row] = [c for c in w.api("GET", "/customers/overview")["items"] if c["name"] == DANA]
+    out = [w.api("GET", f"/customers/{w.customers[DANA]['id']}/parts")["bills"], row["bills"], w.api("GET", f"/customers/units/{w.g.ids['a5']}")["bills"]]
+    if base == WATER:
+        out += [c for c in w.api("GET", f"{WATER}/customers")["items"] if c["name"] == DANA]
+    return [{k: x[k] for k in SAID if k in x} for x in out]
+
+
+@BOTH
+def test_the_money_that_was_paid_does_not_disappear_with_the_void(w, base):
+    """743.40 were marked as paid. No bill in force remembers them, so they are no part of "paid", and they are said on a line of their own."""
+    lost(w, base)
+    assert all((x.get("to_pay", x.get("open_balance")), x["paid_voided"]) == ("0.00", "743.40") and "to_refund" not in x for x in money(w, base))
+    if base == WATER:
+        assert w.api("GET", f"{WATER}/bills")["sums"] == {"open": "0.00", "paid": "0.00", "paid_voided": "743.40"}
+
+
+def test_the_new_bill_is_counted_whole_beside_it(w):
+    lost(w, WATER)
+    new = of(w, WATER, w.issue(make(w, WATER, issue=False), WATER), "460.20")
+    assert w.api("GET", f"{WATER}/bills")["sums"] == {"open": "460.20", "paid": "0.00", "paid_voided": "743.40"}
+    w.paid(new, WATER)
+    assert w.api("GET", f"{WATER}/bills")["sums"] == {"open": "0.00", "paid": "460.20", "paid_voided": "743.40"}
+
+
+@BOTH
+def test_a_refund_that_was_marked_stays_after_the_void_too(w, base):
+    """743.40 paid, 460.20 marked, 500.00 voided. By hand: 460.20 were marked last, and 743.40 - 460.20 = 283.20 were to refund then."""
+    second = of(w, base, w.correct(paid(w, base, "743.40"), base), "460.20")
+    w.paid(second, base)
+    void(w, base, of(w, base, w.correct(second, base), "500.00"))
+    assert all((x["paid_voided"], x["refund_marked"]) == ("460.20", "283.20") for x in money(w, base))
+    if base == WATER:
+        assert w.api("GET", f"{WATER}/bills")["sums"] == {"open": "0.00", "paid": "0.00", "refund_marked": "283.20", "paid_voided": "460.20"}
+
+
+@BOTH
+def test_a_void_that_no_payment_stands_behind_says_nothing(w, base):
+    void(w, base, make(w, base))
+    assert all("paid_voided" not in x for x in money(w, base))
+    if base == WATER:
+        assert w.api("GET", f"{WATER}/bills")["sums"] == {"open": "0.00", "paid": "0.00"}
+
+
+# ---------------------------------------------------------------- the log, and a check that fails
+
+@BOTH
+def test_the_log_says_that_the_voided_bill_corrected_a_paid_one(w, base):
+    first = paid(w, base, "743.40")
+    second = of(w, base, w.correct(first, base), "460.20")
+    void(w, base, second)
+    [event] = [e for e in w.api("GET", f"{base}/bills/{second['id']}/events")["items"] if e["action"] == "void"]
+    assert event["details"] == {"reason": "חושב בטעות", "payments": [the(first)]}
+    with w.g.db.connection(mode="read") as conn:
+        [told] = [json.loads(r[0]) for r in conn.execute("SELECT details_json FROM audit_log WHERE action LIKE '%bill.void' AND resource_id = ? AND details_json LIKE '%payments%'", (second["id"],))]
+    assert told["payments"] == [the(first)]
+    other = make(w, base, NOV)
+    void(w, base, other)
+    [event] = [e for e in w.api("GET", f"{base}/bills/{other['id']}/events")["items"] if e["action"] == "void"]
+    assert event["details"] == {"reason": "חושב בטעות"}
+
+
+@BOTH
+def test_the_payment_is_said_also_when_the_other_bills_cannot_be_checked(w, base, monkeypatch):
+    from smplwise.services import bill_neighbours
+
+    first = paid(w, base, "743.40")
+    second = w.correct(first, base)
+
+    def broken(*_a, **_k):
+        raise RuntimeError("the readings cannot be read")
+
+    monkeypatch.setattr(bill_neighbours, "also", broken)
+    told = w.api("GET", f"{base}/bills/{second['id']}/before-issue")
+    assert (told["payments"], told["also"]) == ([the(first)], [])
+
+
 # ---------------------------------------------------------------- the automatic run
 
 @BOTH
