@@ -48,8 +48,9 @@ export class ShiftTeamScreen extends ControlScreen {
   @state() private problem = '';
   private readonly toaster = new ToastController(this, { ms: 3200 });
   @state() private today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  @state() private zone = '';
   /** The day in the installation's zone, read once: a browser may stand in another one. */
-  private readonly clock = shiftArea.now().then((n) => { this.today = todayIn(n.zone, Date.parse(n.at)); }, () => undefined);
+  private readonly clock = shiftArea.now().then((n) => { this.zone = n.zone; this.today = todayIn(n.zone, Date.parse(n.at)); }, () => undefined);
   private asked = '';
   private read = 0;
 
@@ -318,7 +319,7 @@ export class ShiftTeamScreen extends ControlScreen {
     ${this.adding && this.own ? html`<sw-dialog wide open heading=${tr('הוספת עובד')} subheading=${this.own.name} data-add-dialog @close=${() => { this.adding = null; }}><shift-team-form ?phone=${phone} .parts=${['people'] as const} .draft=${this.adding} .without=${this.own.members.map((m) => m.user_id)} @draft=${(e: CustomEvent<TeamDraft>) => { this.adding = e.detail; }}></shift-team-form>
       ${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <sw-button slot="footer" @click=${() => { this.adding = null; }}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="primary" ?disabled=${!peopleOf(this.adding).length || this.busy} data-save @click=${() => void this.add()}>${tr('הוספה')}</sw-button></sw-dialog>` : nothing}
-    ${setup}<shift-person-dialog ?phone=${phone} .action=${this.action} .person=${person} teamId=${leaveTeam} teamName=${d.teams.find((t) => t.id === leaveTeam)?.name ?? ''} today=${this.today} @done=${done}></shift-person-dialog>${toast}`;
+    ${setup}<shift-person-dialog ?phone=${phone} .action=${this.action} .person=${person} teamId=${leaveTeam} teamName=${d.teams.find((t) => t.id === leaveTeam)?.name ?? ''} today=${this.today} zone=${this.zone} @done=${done}></shift-person-dialog>${toast}`;
   }
 }
 

@@ -391,6 +391,7 @@ test.describe('team', () => {
     await shot(page, 'leave-running');
     await dlg.locator('[data-save]').click();
     await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ dry_run: false, from_running: false });
+    await expect(team(page).locator('.toast')).toContainText('נשאר עד 15:00');
     await page.goto(url('/shift/team?team=t-care', 'classic', 'light'));
     await leave('u-gil');
     await expect(dlg.locator('[data-alone]')).toContainText('אין במשמרת הזו אף אחד נוסף');

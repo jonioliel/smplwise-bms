@@ -82,7 +82,10 @@ export interface ShiftUser extends Person { reach: Reach }
 
 export type AbsenceReason = 'vacation' | 'sick' | 'reserve' | 'other';
 export interface SlotToFill extends SlotRef { team_name: string; part_name: string; start: string; version: string; suggested_user_id: string | null; options: Candidate[] }
-export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[] }
+/** A shift that runs now with the person on it; `alone`: no other active person is on it. */
+export interface RunningShift { slot: SlotRef; to: string; alone: boolean }
+/** `running`: a person who leaves a team today and is on a shift now; after a save, the shift that was kept. Empty for days off. */
+export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[]; running?: RunningShift[] }
 export interface Replacement extends SlotRef { version: string; user_id: string | null }
 
 interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
@@ -128,7 +131,7 @@ export const shiftArea = {
   savePattern: (id: string, body: { revision: number; pattern: PatternIn }) => put<ShiftTeam>(path`shift/teams/${id}/pattern`, body),
   closeTeam: (id: string, revision: number) => del(path`shift/teams/${id}` + query({ revision })),
   addMembers: (id: string, body: { revision: number; user_ids: string[]; in_order: boolean }) => post<ShiftTeam>(path`shift/teams/${id}/members`, body),
-  leave: (id: string, user: string, body: { revision: number; from_day: string; mode: 'share' | 'replace' | 'empty'; replace_with: string | null; replacements: Replacement[] | null; dry_run: boolean }) =>
+  leave: (id: string, user: string, body: { revision: number; from_day: string; mode: 'share' | 'replace' | 'empty'; replace_with: string | null; replacements: Replacement[] | null; from_running?: boolean; dry_run: boolean }) =>
     post<Changes>(path`shift/teams/${id}/members/${user}/leave`, body),
   slot: (s: SlotRef) => get<SlotDetail>(slotPath(s)),
   saveSlot: (s: SlotRef, body: { version: string; people: string[]; need: number; apply: 'once' | 'onward' }) => put<SlotDetail>(slotPath(s), body),

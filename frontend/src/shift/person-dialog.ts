@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-button';
+import '../components/sw-checkbox';
+import { checkedOf } from '../components/sw-checkbox-logic';
 import '../components/sw-dialog';
 import '../components/sw-field';
 import '../components/sw-pager';
@@ -8,7 +10,7 @@ import { dateInputLang } from '../api/day-format';
 import { shiftArea, type AbsenceReason, type Changes, type Replacement, type ShiftUser, type SlotToFill, type TeamPerson } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
-import { candidateText, dm, failText, isConflict, slotText } from './area-text';
+import { candidateText, clockIn, dm, failText, isConflict, slotText } from './area-text';
 
 export type PersonAction = 'absence' | 'leave' | 'whatsapp' | '';
 type Mode = 'share' | 'replace' | 'empty';
@@ -27,12 +29,15 @@ export class ShiftPersonDialog extends LitElement {
   @property() teamId = '';
   @property() teamName = '';
   @property() today = '';
+  @property() zone = '';
   @property({ type: Boolean, reflect: true }) phone = false;
   @state() private from = '';
   @state() private to = '';
   @state() private reason: AbsenceReason = 'vacation';
   @state() private mode: Mode = 'share';
   @state() private successor = '';
+  /** Off the shift that runs now as well; without the mark it is kept until its end. */
+  @state() private fromRunning = false;
   @state() private users: readonly ShiftUser[] = [];
   @state() private changes: Changes | null = null;
   @state() private chosen: Readonly<Record<string, string | null>> = {};
@@ -56,7 +61,7 @@ export class ShiftPersonDialog extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (!changed.has('action') && !changed.has('person')) return;
-    Object.assign(this, { from: this.today, to: this.today, reason: 'vacation', mode: 'share', successor: '', changes: null, chosen: {}, number: '', page: 1, error: '' });
+    Object.assign(this, { from: this.today, to: this.today, reason: 'vacation', mode: 'share', successor: '', fromRunning: false, changes: null, chosen: {}, number: '', page: 1, error: '' });
     if (this.person && this.action === 'absence') void this.preview();
     if (this.person && this.action === 'leave') void this.openLeave();
   }
@@ -77,7 +82,7 @@ export class ShiftPersonDialog extends LitElement {
     const who = this.person?.user_id ?? '';
     const replacements: Replacement[] | null = dry ? null : (this.changes?.slots ?? []).map((s) => ({ team_id: s.team_id, day: s.day, part: s.part, version: s.version, user_id: this.pickOf(s) }));
     if (this.action === 'absence') return shiftArea.absence({ user_id: who, from_day: this.from, to_day: this.to, reason: this.reason, dry_run: dry, replacements });
-    return shiftArea.leave(this.teamId, who, { revision: this.revision, from_day: this.today, mode: this.mode, replace_with: this.mode === 'replace' ? this.successor || null : null, replacements: this.mode === 'share' ? replacements : null, dry_run: dry });
+    return shiftArea.leave(this.teamId, who, { revision: this.revision, from_day: this.today, mode: this.mode, replace_with: this.mode === 'replace' ? this.successor || null : null, replacements: this.mode === 'share' ? replacements : null, ...(this.changes?.running?.length ? { from_running: this.fromRunning } : {}), dry_run: dry });
   }
   /** Which shifts change, as the server proposes it; asked again after every change of the form. */
   private async preview() {
@@ -107,8 +112,8 @@ export class ShiftPersonDialog extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      await this.send(false);
-      this.done(text);
+      const kept = this.until(await this.send(false));
+      this.done(kept ? `${text} ${tr('השיבוץ במשמרת הנוכחית נשאר עד {t}.', { t: kept })}` : text);
     } catch (e) {
       const message = failText(e);
       if (isConflict(e)) await (this.action === 'leave' ? this.openLeave() : this.preview());
@@ -159,6 +164,19 @@ export class ShiftPersonDialog extends LitElement {
       body: html`<div class="three">${date(tr('מיום'), this.from, (v) => { this.from = v; if (this.to < v) this.to = v; })}${date(tr('עד יום'), this.to, (v) => { this.to = v; })}
         <sw-field label=${tr('סיבה')}><select @change=${(e: Event) => { this.reason = (e.target as HTMLSelectElement).value as AbsenceReason; }}>${reasons.map(([id, name]) => html`<option value=${id} ?selected=${id === this.reason}>${name}</option>`)}</select></sw-field></div>${this.changes ? list : nothing}` });
   }
+  /** When the last of the shifts that run now with this person ends, or nothing. */
+  private until(c: Changes | null): string {
+    const to = (c?.running ?? []).map((r) => r.to).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+    return to && this.zone ? clockIn(this.zone, to) : '';
+  }
+  /** The person is on a shift that runs now: until when it is kept, and whether nobody else is on it. */
+  private onNow(p: TeamPerson) {
+    const t = this.until(this.changes);
+    if (!t) return nothing;
+    return html`<div class="group" data-running><p class="note">${tr('{n} במשמרת עכשיו. השיבוץ בה נשאר עד {t}, כשהיא נגמרת.', { n: p.name, t })}</p>
+      ${this.changes?.running?.some((r) => r.alone) ? html`<p class="err" data-alone>${tr('אין במשמרת הזו אף אחד נוסף. מי שיורד ממנה משאיר אותה ריקה.')}</p>` : nothing}
+      <sw-checkbox label=${tr('להוריד גם מהמשמרת הנוכחית')} .checked=${this.fromRunning} data-from-running @change=${(e: Event) => { this.fromRunning = checkedOf(e); }}></sw-checkbox></div>`;
+  }
   private leaving(p: TeamPerson) {
     const options: readonly { id: Mode; name: string; hint: string }[] = [
       { id: 'share', name: tr('לחלק בין שאר הצוות'), hint: tr('לפי מנוחה ומספר משמרות') }, { id: 'replace', name: tr('עובד אחר במקום'), hint: tr('נכנס לאותו מקום בסבב') }, { id: 'empty', name: tr('להשאיר ריק'), hint: tr('המשמרות יופיעו באדום בלוח') },
@@ -167,6 +185,7 @@ export class ShiftPersonDialog extends LitElement {
       body: html`<div class="group"><span class="lbl">${tr('מה עושים עם המשמרות, החל מ־{d}', { d: dm(this.today) })}</span><div class="pick" role="group" aria-label=${tr('הוצאה מהצוות')}>${options.map((o) => html`<button type="button" aria-pressed=${String(this.mode === o.id)} data-mode=${o.id} @click=${() => { this.mode = o.id; void this.preview(); }}><span class="tx"><span class="cut">${o.name}</span><small class="cut">${o.hint}</small></span></button>`)}</div></div>
         ${this.mode === 'replace' ? html`<sw-field label=${tr('מי נכנס במקום')}><select data-successor @change=${(e: Event) => { this.successor = (e.target as HTMLSelectElement).value; void this.preview(); }}><option value="">${tr('לבחור')}</option>${this.users.map((u) => html`<option value=${u.user_id} ?selected=${u.user_id === this.successor}>${u.name}</option>`)}</select></sw-field>` : nothing}
         ${this.mode === 'share' && this.changes?.slots.length ? this.moves() : nothing}
+        ${this.onNow(p)}
         <p class="note">${tr('המשתמש נשאר במערכת, וההיסטוריה נשמרת. רק השיבוץ בצוות הזה נגמר.')}</p>` });
   }
 
