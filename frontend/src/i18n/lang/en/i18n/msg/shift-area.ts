@@ -474,6 +474,7 @@ export const en = {
   'מסמנים ליד ההתראה או ליד החוק': 'Marked beside the alert or the rule',
   'חוקים': 'Rules',
   'מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.': 'Whoever stopped being called still sees the alert in their list, without a sound.',
+  'מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.': 'Whoever sees only some of the cameras or devices will receive only their alerts.',
   'אין התראות שמסומנות לצלצל לכולם.': 'No alert is marked to ring for everyone.',
   'התראה אחת ממשיכה לצלצל לכולם:': 'One alert goes on ringing for everyone:',
   '{n} התראות ממשיכות לצלצל לכולם:': '{n} alerts go on ringing for everyone:',

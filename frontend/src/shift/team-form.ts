@@ -308,10 +308,11 @@ export class ShiftTeamForm extends LitElement {
       ${edits && !n ? html`<a href="#/system/notifications">${tr('סימון התראות')}</a>` : nothing}</p>`;
   }
 
-  /** By name, before anything is saved: who stops being woken by these alerts, who starts, and who may not see them. */
+  /** By name, before anything is saved: who stops being woken by these alerts, who starts, and who may not see them. The names are by the right to
+   * see such alerts at all, not by one camera or device, and the last note says so. */
   private alerts() {
     const i = this.impact;
-    const show = this.phone ? 2 : window.matchMedia('(max-height: 54em)').matches ? 5 : 8;
+    const show = this.phone ? 2 : window.matchMedia('(max-height: 54em)').matches ? 4 : 7;
     const list = (id: string, title: string, people: readonly ImpactPerson[], none: string) => {
       const pages = Math.max(1, Math.ceil(people.length / show));
       const at = Math.min(this.at[id] ?? 1, pages);
@@ -326,7 +327,7 @@ export class ShiftTeamForm extends LitElement {
       <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
       ${this.asking.impact ? html`<p class="note" role="status">${tr('בודקים')}</p>` : nothing}<div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
         ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>
-      ${i.stop.length ? html`<p class="note">${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')}</p>` : nothing}${this.marked(i)}`
+      <p class="note" data-partial>${i.stop.length ? `${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')} ` : ''}${tr('מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.')}</p>${this.marked(i)}`
       : this.error ? nothing : html`<div class="sk" role="status" aria-label=${tr('מי מקבל התראות')}></div>`}
       ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}</div>`;
   }

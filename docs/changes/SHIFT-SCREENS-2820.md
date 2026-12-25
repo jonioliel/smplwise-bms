@@ -67,6 +67,12 @@ would go out is read again every minute. On a phone the steps and the way out ar
 
 ## Not here
 
+- The names before a team is saved (who stops being called, who starts, who may not see) are by the right to see such alerts at all, not by the
+  camera, the device or the floor of one alert. The page says that whoever sees some of them receives theirs only. Judging it for each person is
+  a row of 2.83 (SHIFT-ALERT-NAMES-SCOPE-2830).
+- `evidence-nvr-cameras.spec.ts` has cases that do not fit a phone and a tablet (rows of a table where the page draws cards, a column that is hidden up
+  to 1100 px). They are not of this change: a row of 2.83 (NVR-CAMERAS-SPEC-SIZES-2830).
+
 - The hour and the team of a planned task came with SHIFT-MAINTENANCE-2820; a task without an hour leaves its place empty.
 - Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
 
