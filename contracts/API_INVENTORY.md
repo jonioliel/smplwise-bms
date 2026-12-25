@@ -799,7 +799,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | energy | GET | `/api/v1/energy/meters/{meter_id}/readings` | Raw cumulative readings of one meter (kept for the raw retention; energy.view). |
 | energy | POST | `/api/v1/energy/meters/{meter_id}/replace` | Meter replacement or a new source sensor: closes the counter life and starts a new one (energy.manage). FIX-UTIL3-2571 (CU3-03): |
 | energy | POST | `/api/v1/energy/meters/{meter_id}/replace/preview` | FIX-UTIL3-2571 (review CU3-03): what a replacement with this body would do - the consumption the typed final reading adds, the |
-| energy | GET | `/api/v1/energy/meters/{meter_id}/series` | Consumption series of one meter in kWh per 15 minutes, hour or local day (energy.view; at most 3000 points). |
+| energy | GET | `/api/v1/energy/meters/{meter_id}/series` | Consumption series of one meter in kWh per 15 minutes, hour or local day (energy.view; at most 3000 points). `gaps`: with the days that are not what each used. |
 | energy | GET | `/api/v1/energy/settings` | Electricity settings: retention values with the storage estimate, the not-reporting threshold (energy.view). |
 | energy | PATCH | `/api/v1/energy/settings` | Change electricity settings; each key is checked against its own permission (retention: system.configure). |
 | energy | GET | `/api/v1/energy/tariffs` |  |
@@ -1172,7 +1172,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | infra | GET | `/api/v1/infra/water/meters/{meter_id}/readings` | Raw cumulative readings of one meter in litres (kept for the raw retention; water.view). |
 | infra | POST | `/api/v1/infra/water/meters/{meter_id}/replace` | Meter replacement or a new source sensor: closes the counter life and starts a new one (water.manage). FIX-UTIL3-2571 (CU3-03): a |
 | infra | POST | `/api/v1/infra/water/meters/{meter_id}/replace/preview` | FIX-UTIL3-2571 (review CU3-03): what a replacement with this body would do - the volume the typed final reading adds, the recent |
-| infra | GET | `/api/v1/infra/water/meters/{meter_id}/series` | Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points). |
+| infra | GET | `/api/v1/infra/water/meters/{meter_id}/series` | Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points). `gaps`: with the days that are not what each used. |
 | infra | GET | `/api/v1/infra/water/places` | The floors and the units a water meter can be put on (water.manage). |
 | infra | GET | `/api/v1/infra/water/settings` | The water settings (the switch only while the module is off). |
 | infra | PUT | `/api/v1/infra/water/settings` | Change water settings; each key against its own permission (the switch and retention: system.configure). The switch is audited |
