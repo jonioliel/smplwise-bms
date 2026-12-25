@@ -1,6 +1,6 @@
 # BILL-PAID-AMOUNT-2830 - how much was paid, and taking a payment back
 
-Base: `pilot/BILL-VOID-AFTER-PAID-2820`. Electricity and water. Migration `0281_bill_payments.sql` (a new table, guarded; the number may change at the merge).
+Base: `pilot/BILL-VOID-AFTER-PAID-2820`. Electricity and water. Migration `0283_bill_payments.sql` (a new table, guarded; the number may change at the merge).
 Approved by the owner on 25.12.2026 (question 10 of the page of answers).
 
 ## 1. The finding
