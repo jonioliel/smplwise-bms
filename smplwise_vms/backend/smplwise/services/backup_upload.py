@@ -69,9 +69,13 @@ def _part(d: Path) -> Path:
 def _meta(d: Path) -> dict[str, Any] | None:
     try:
         m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        return m if isinstance(m, dict) and isinstance(m.get("bytes"), int) else None
     except (OSError, ValueError):
         return None
+    if not isinstance(m, dict) or not isinstance(m.get("bytes"), int):
+        return None
+    if m.get("backup") and _part(d).exists():
+        m["backup"] = None  # the name was written down and the file was not moved: `finish` did not get to its end
+    return m
 
 
 def _write_meta(d: Path, m: dict[str, Any]) -> None:
@@ -210,8 +214,8 @@ def finish(settings: Settings, user_id: str, upload_id: str) -> tuple[dict[str, 
             raise
         with _LOCK:
             out = backup_svc.upload_name(settings)
+            _write_meta(d, {**m, "backup": out.name})  # before the move (`_meta`): a stop between the two loses neither the file nor its name
             _part(d).replace(out)
-            _write_meta(d, {**m, "backup": out.name})
         return backup_svc.entry(out), True
     finally:
         with _LOCK:

@@ -11,7 +11,9 @@ import threading
 import time
 import zipfile
 from dataclasses import replace
+from pathlib import Path
 
+import pytest
 from conftest import as_user, bind, seed_tree
 from fastapi.testclient import TestClient
 from test_backup import _seed
@@ -102,6 +104,31 @@ def test_an_upload_goes_on_after_a_cut(client, settings, tmp_path):
     assert again.status_code == 201 and again.json() == done.json() and len(client.get(API).json()["backups"]) == 2
     client.delete(f"{API}/{done.json()['name']}")
     assert client.post(f"{url}/finish").status_code == 404
+
+
+@pytest.mark.parametrize("at", ["note", "move", "after"])
+def test_a_stop_in_the_middle_of_the_end_loses_nothing(settings, monkeypatch, at):
+    """The name is written down before the file is moved: whichever of the two did not happen, the end is asked for again and there is one backup."""
+    raw = crafted({**GOOD, "note": "x" * 50})
+    up = backup_upload.start(settings, "u", len(raw), "copy.zip")
+    backup_upload.add(settings, "u", up["id"], 0, raw)
+
+    def stop(*_a, **_k):
+        raise OSError("stopped")
+
+    with monkeypatch.context() as m:
+        if at == "after":
+            m.setattr(svc, "entry", stop)
+        else:
+            real = Path.replace
+            m.setattr(Path, "replace", lambda self, to: stop() if self.name == {"note": "meta.tmp", "move": "archive.part"}[at] else real(self, to))
+        with pytest.raises(OSError):
+            backup_upload.finish(settings, "u", up["id"])
+    there = backup_upload.state(settings, "u", up["id"])
+    assert there["received"] == len(raw) and there["checking"] is False
+    assert (there["backup"] is not None) is (at == "after") is bool(svc.list_backups(settings)), "in the list exactly when the upload says so"
+    made, new = backup_upload.finish(settings, "u", up["id"])
+    assert new is (at != "after") and [b["name"] for b in svc.list_backups(settings)] == [made["name"]]
 
 
 def test_what_is_not_a_backup_leaves_nothing(client, settings):
