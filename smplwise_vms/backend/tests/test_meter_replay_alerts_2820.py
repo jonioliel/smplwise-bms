@@ -57,7 +57,22 @@ def meter(app) -> Meter:  # noqa: F811
     return Meter(app)
 
 
-def test_it_is_said_at_once_that_a_leak_is_not_looked_for(meter):
+@pytest.fixture()
+def ended(monkeypatch) -> list[str]:
+    """What is said when an alert ends."""
+    said: list[str] = []
+    emit = wr._emit
+
+    def heard(conn, signal):
+        if signal.resolve:
+            said.append(signal.params["resolve_text"])
+        return emit(conn, signal)
+
+    monkeypatch.setattr(wr, "_emit", heard)
+    return said
+
+
+def test_it_is_said_at_once_that_a_leak_is_not_looked_for(meter, ended):
     """30 litres an hour all the time, read each minute. Cut off from 23:00 to 01:00, and then the newest number and the 120 old ones, one a minute, until 03:00.
     They tell of the evening, so nothing says what flows now: the first check, at 01:15, says that, and the one after the last old number ends it."""
     live = lambda at: BASE + (at - MORNING) // 60 * 500  # noqa: E731
@@ -74,18 +89,38 @@ def test_it_is_said_at_once_that_a_leak_is_not_looked_for(meter):
     meter.shows(local(6, 2, 47), local(6, 3, 1), lambda at: live(evening + at - one - 60), 60)
     meter.shows(local(6, 3, 1), local(6, 3, 17), live, 60)
     assert meter.event(local(6, 3, 17))["closed_at"] is not None and meter.told()["state"] == "resolved"
+    assert ended == [wr.OLD_NUMBERS_END]
     days = meter.store.daily(meter.id, dt.date(2026, 10, 5), dt.date(2026, 10, 7))
     assert sum(r[0] for r in days.values()) == live(local(6, 3, 16)) - BASE, "and it is counted once"
 
 
-def test_a_gateway_that_is_gone_while_the_numbers_wait_is_a_meter_that_does_not_report(meter):
-    """The last old number came at 01:00. By 16:06 it is no longer waiting for more of them, and the alert says what it says of every silent meter."""
+def test_a_gateway_that_is_gone_while_the_numbers_wait_is_a_meter_that_does_not_report(meter, ended):
+    """The last old number came at 00:55, and the numbers can wait until 16:06. After the 120 minutes of the rule the alert says what it says of every silent meter,
+    and nobody is told that leaks are checked again."""
     meter.was_cut_off(used(12))
     meter.shows(FELL, local(6, 1), lambda at: used(12)(CUT) + (at - FELL) * 30_000 // 3600)
     assert meter.event(local(6, 1, 2))["value"]["old_numbers"]
-    run(meter.settings, local(6, 16, 17))
+    assert meter.event(local(6, 2, 47))["closed_at"] is None
+    run(meter.settings, local(6, 3, 2))
     first, second = rows(meter.settings, meter.id, "offline")
-    assert first["closed_at"] and second["closed_at"] is None and "old_numbers" not in json.loads(second["value_json"])
+    value = json.loads(second["value_json"])
+    assert (bool(first["closed_at"]), second["closed_at"], value["silent_min"], "old_numbers" in value) == (True, None, 127, False)
+    assert ended == [wr.OLD_NUMBERS_GONE]
+
+
+@pytest.mark.parametrize(("off", "says"), [(("night_rule", "burst_rule", "offline_rule"), wr.OLD_NUMBERS_OFF), (("night_rule", "burst_rule"), None)])
+def test_rules_that_are_switched_off_meanwhile(meter, ended, off, says):
+    """With no rule left the warning ends, and it does not say that leaks are checked. With the one of a silent meter left it stays: the meter does send old numbers."""
+    meter.was_cut_off(used(12))
+    meter.shows(FELL, local(6, 1), lambda at: used(12)(CUT) + (at - FELL) * 30_000 // 3600)
+    assert meter.event(local(6, 1, 2))["closed_at"] is None
+    path = f"{API}/meters/{meter.id}"
+    r = meter.c.patch(path, json={"revision": meter.c.get(path).json()["revision"], "rules": dict.fromkeys(off, False)})
+    assert r.status_code == 200, r.text
+    assert (meter.event(local(6, 1, 17))["closed_at"] is None, ended) == (says is None, [says] if says else [])
+    if says is None:  # the counter goes on from its old level: the old numbers are over, and nobody looks for leaks
+        meter.shows(local(6, 1, 20), local(6, 1, 40), used(12))
+        assert meter.event(local(6, 1, 47))["closed_at"] is not None and ended == [wr.OLD_NUMBERS_OVER]
 
 
 def test_the_meter_says_until_when_it_waits_and_that_it_reports(meter, monkeypatch):
