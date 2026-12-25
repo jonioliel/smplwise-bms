@@ -222,8 +222,30 @@ test('residents get no bills here: the card is as it was; a reading that failed 
 test('the app is closed: it is said once over the people, and in the panel', async ({ page }) => {
   await open(page, { over: { app_on: false } });
   await expect(page.locator(`${PEOPLE} [data-app-off]`)).toHaveText('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.');
+  await expect((await rowOf(page, 'c2-p1')).locator('[data-sees]')).toHaveText('יראה 3 חשבונות כשהאפליקציה תיפתח');
   const panel = await watch(page, 'c2-p1');
   await expect(panel.locator('[data-why="app_off"]')).toBeVisible();
+  await expect(panel.locator('[data-since]')).toHaveText('יראה חשבונות מ־01.03.2026');
+  expect(await whole(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  if (!phone()) return;
+  await page.locator(`${CARD} [data-card-back]`).click();
+  await expect(page.locator(`${CARD} [data-open="people"]`)).toContainText('אפליקציית הדיירים סגורה');
+});
+
+test('the card is not read again after a word was given: the panel stays, says that it is not of now, and is read again on a press', async ({ page }) => {
+  const s = await open(page);
+  const panel = await watch(page, 'c2-p2');
+  s.refuse = { status: 500, only: 'card' };
+  await panel.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.locator('[data-stale]')).toContainText('מה שמוצג כאן לא התעדכן.');
+  await expect(panel.locator('[data-why="new_number"]')).toContainText('אושר שזה אותו דייר');
+  await expect(panel.locator('[data-bill]')).toHaveCount(2);
+  delete s.refuse;
+  await panel.locator('[data-stale] button').click();
+  await expect(panel.locator('[data-stale]')).toHaveCount(0);
+  await expect(panel.locator('[data-bill]')).toHaveCount(3);
 });
 
 for (const lang of ['he', 'en'] as const) {
@@ -256,6 +278,20 @@ for (const lang of ['he', 'en'] as const) {
     expect(await whole(page)).toEqual([]);
     expect(s.calls).toEqual(['card', 'one c2-p1']);
     await picture(page, `changed-panel-${lang}`);
+  });
+
+  test(`one kind of bills and none of it: nobody is told that he has no bills, and what is not here is said, ${lang}`, async ({ page }) => {
+    const only = { kinds: ['electricity' as const], without: ['water' as const] };
+    const him = { ...FAMILY[0]!, view: { app: true, since: '2026-03-01', why: ['no_bills' as const] } };
+    await open(page, { lang, over: { ...only, issued: 0 }, people: [{ ...him, one: { ...only, usage_kinds: [], bills: { since: '2026-03-01', until: null, items: [], latest: { electricity: null, water: null }, more: false, unbilled: [] }, usage: [] } }] });
+    const he = lang === 'he';
+    await expect((await rowOf(page, 'c2-p1')).locator('[data-sees]')).toHaveText(he ? 'אין עדיין חשבונות חשמל' : 'No electricity bills yet');
+    const panel = await watch(page, 'c2-p1');
+    await expect(panel.locator('.none')).toContainText(he ? 'אין חשבונות חשמל באפליקציה שלו.' : 'There are no electricity bills in this resident’s app.');
+    await expect(panel.locator('[data-without]')).toContainText(he ? 'חשבונות המים וצריכת המים אינם פתוחים לך' : 'The water bills and the water consumption are not open to you');
+    await expect(panel.locator('[data-without-use]')).toContainText(he ? 'צריכת החשמל אינה פתוחה לך' : 'The electricity consumption is not open to you');
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `one-kind-none-${lang}`);
   });
 
   test(`one kind of bills: the line names it, and the panel says what is not here, ${lang}`, async ({ page }) => {

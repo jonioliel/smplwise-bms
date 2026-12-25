@@ -15,7 +15,7 @@ import type { Contact } from './model';
 import type { NewNumberSaid } from './new-number';
 import { changedWords, numberWords } from './new-number-words';
 import { residentViewOne, type CustomerResidentView, type ResidentViewOne, type ResidentViewPerson } from './resident-view';
-import { billState, differenceText, hiddenText, periodText, sinceText, waitingText, whyText, withoutText, type Why } from './resident-view-words';
+import { billState, differenceText, hiddenText, noneText, onlyKind, periodText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
 import { billHref, meterHref } from './routes';
 import { customerCss } from './styles';
 import { day, money, placeText } from './words';
@@ -45,6 +45,8 @@ export class CustomerResidentViewPanel extends CustomerScreen {
   /** The answer of the whole card: the app itself, and the bills that nobody is shown. */
   @property({ attribute: false }) card: CustomerResidentView | null = null;
   @property({ attribute: false }) can: ViewCan = {};
+  /** The card was read again and the answer did not come: what stands here is of before. */
+  @property({ type: Boolean }) stale = false;
   @state() private one: ResidentViewOne | null = null;
   @state() private error = '';
   /** Which consumption is drawn, when there is more than one. */
@@ -95,6 +97,10 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     }
   }
 
+  private get only() {
+    return this.card ? onlyKind(this.card) : undefined;
+  }
+
   // ------------------------------------------------------------------------------------------------ what stands in the way
 
   private fix(w: Exclude<Why, 'new_number'>): TemplateResult | typeof nothing {
@@ -120,9 +126,9 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     const said = p.new_number && (numberWords(p.new_number) ?? changedWords(p.new_number)) ? p.new_number : null;
     const why = p.why.filter((w): w is Exclude<Why, 'new_number'> => w !== 'new_number');
     if (!why.length && !off && !hidden.length && !said && !p.waiting.count) return nothing;
-    const row = (w: Exclude<Why, 'new_number'>) => html`<li class="note-box ${w === 'no_unit' || w === 'no_days' || w === 'no_number' ? '' : 'calm'}" data-why=${w}><span>${whyText(w, p)}</span>${this.fix(w)}</li>`;
+    const row = (w: Exclude<Why, 'new_number'>) => html`<li class="note-box ${w === 'no_unit' || w === 'no_days' || w === 'no_number' ? '' : 'calm'}" data-why=${w}><span>${whyText(w, p, this.only)}</span>${this.fix(w)}</li>`;
     const number = said ? html`<li data-why="new_number"><new-number-bills box card-id=${p.card_id} .value=${said} @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.reading ? undefined : this.say('card-view-read'))}></new-number-bills></li>`
-      : p.waiting.count ? html`<li class="note-box" data-why="new_number"><span>${waitingText(p)}</span></li>` : nothing;
+      : p.waiting.count ? html`<li class="note-box" data-why="new_number"><span>${waitingText(p, this.only)}</span></li>` : nothing;
     return html`<ul class="why" aria-label=${tr('למה לא הכול מוצג לו')}>${off ? html`<li class="note-box" data-why="app_off"><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></li>` : nothing}${number}${why.map(row)}${hidden.length ? html`<li class="note-box" data-why="hidden"><span>${hiddenText(hidden)}</span>${this.meter()}</li>` : nothing}</ul>`;
   }
 
@@ -141,7 +147,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     const b = one.bills;
     const items = b?.items ?? [];
     return html`<section class="bills" aria-label=${tr('החשבונות שלו באפליקציה')}><h3>${tr('חשבונות באפליקציה')}${items.length ? html`<small>${b?.more ? tr('{n} האחרונים', { n: items.length }) : String(items.length)}</small>` : nothing}</h3>
-      ${items.length ? this.list('bills', items, (x) => this.bill(x), tr('חשבונות באפליקציה')) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', tr('אין חשבונות באפליקציה שלו.'))}
+      ${items.length ? this.list('bills', items, (x) => this.bill(x), tr('חשבונות באפליקציה')) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', noneText(this.only))}
       ${withoutText(one) ? html`<p class="gap" data-without>${withoutText(one)}</p>` : nothing}
       ${one.other_customer ? html`<p class="gap" data-other-customer>${tr('יש לו חשבונות גם דרך לקוח אחר, והם בכרטיס של אותו לקוח.')}</p>` : nothing}
       ${(b?.unbilled ?? []).slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {when}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), when: periodText(u.period) })}</p>`)}</section>`;
@@ -149,7 +155,9 @@ export class CustomerResidentViewPanel extends CustomerScreen {
 
   private usage(one: ResidentViewOne) {
     const all = one.usage.filter((u) => u.months.some((m) => m.quantity !== null));
-    if (!all.length) return nothing;
+    const gone = one.bills ? withoutUseText(one) : '';
+    const said = gone ? html`<p class="gap" data-without-use>${gone}</p>` : nothing;
+    if (!all.length) return said;
     const id = (u: ResidentUsageKind) => `${u.kind}:${u.places.map((x) => x.id).join('+')}`;
     const kinds = new Set(all.map((u) => u.kind));
     const name = (u: ResidentUsageKind) => {
@@ -163,14 +171,16 @@ export class CustomerResidentViewPanel extends CustomerScreen {
       : all.length === 2 && all.length === kinds.size ? html`<sw-segmented size="sm" label=${label} .options=${options} .value=${id(now)} @change=${(e: CustomEvent<{ value: string }>) => (this.use = e.detail.value)}></sw-segmented>`
         : html`<sw-dropdown ?tall=${this.layout === 'phone'} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${label} .items=${options.map((o) => ({ id: o.value, label: o.label }))} .value=${id(now)} @change=${(e: CustomEvent<{ id: string }>) => (this.use = e.detail.id)}></sw-dropdown>`;
     return html`<section class="use" aria-label=${tr('הצריכה שלו באפליקציה')}><h3>${tr('צריכה באפליקציה')}<span class="sp"></span>${pick}</h3>
-      <customer-use-bars class="grow" style="max-inline-size:${3.5 * Math.min(now.months.length, 12)}rem" .months=${now.months.slice(-12).map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars></section>`;
+      <customer-use-bars class="grow" style="max-inline-size:${3.5 * Math.min(now.months.length, 12)}rem" .months=${now.months.slice(-12).map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars>${said}</section>`;
   }
 
   render() {
     const p = this.person;
     if (!p) return nothing;
     const { one } = this;
-    return html`<p class="since" data-since><sw-icon name=${p.since ? 'eye' : 'eyeOff'} size="17"></sw-icon>${sinceText(p)}</p>${this.why(p)}
+    const open = this.card?.app_on ?? true;
+    return html`<p class="since" data-since><sw-icon name=${p.since && open ? 'eye' : 'eyeOff'} size="17"></sw-icon>${sinceText(p, open)}</p>
+      ${this.stale ? html`<div class="note-box" data-stale role="status"><span>${tr('מה שמוצג כאן לא התעדכן.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>` : nothing}${this.why(p)}
       ${one ? html`${this.bills(p, one)}${this.usage(one)}`
         : this.error ? html`<sw-state-panel state="error" compact heading=${tr('מה שמוצג לו לא נטען')} hint=${this.error} actionLabel=${tr('לנסות שוב')} @action=${() => void this.read()}></sw-state-panel>`
           : html`<sw-state-panel state="loading" compact></sw-state-panel>`}`;

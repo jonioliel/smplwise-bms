@@ -145,7 +145,9 @@ export class CustomerCardPage extends LitElement {
       if (mine === this.viewSeq) [this.view, this.viewLost] = [v, false];
     } catch (e) {
       // 403, 404: he may not see it, or residents get no bills here - the card is as it was
-      if (mine === this.viewSeq) [this.view, this.viewLost] = [null, !(e instanceof ApiError && (e.status === 403 || e.status === 404))];
+      if (mine !== this.viewSeq) return;
+      this.viewLost = !(e instanceof ApiError && (e.status === 403 || e.status === 404));
+      if (!this.viewLost) this.view = null; // else what was read of this customer stays, so that a panel does not close on somebody in the middle
     }
   }
 

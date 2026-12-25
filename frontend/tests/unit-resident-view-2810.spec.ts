@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, differenceText, hiddenText, periodText, seeing, seesLine, shortName, sinceText, waitingText, whyText, withoutText } from '../src/customer-card/resident-view-words';
+import { billState, differenceText, hiddenText, noneText, periodText, seeing, seesLine, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -40,14 +40,47 @@ test('a bill says its days and its difference as the app does', () => {
 });
 
 test('whoever keeps one kind of bills is told which kind it is, and what is not here', () => {
-  const said = (count: number, kinds: ('electricity' | 'water')[], without: ('electricity' | 'water')[]) => seesLine(person({ app: true, bills: some(count) }), '', kinds, without).text;
+  const said = (count: number, kinds: ('electricity' | 'water')[], without: ('electricity' | 'water')[]) => seesLine(person({ app: true, bills: some(count) }), '', { kinds, without, app_on: true }).text;
   expect(said(2, ['electricity'], ['water'])).toBe('רואה 2 חשבונות חשמל');
   expect(said(1, ['electricity'], ['water'])).toBe('רואה חשבון חשמל אחד');
   expect(said(1, ['water'], ['electricity'])).toBe('רואה חשבון מים אחד');
   expect(said(3, ['electricity'], []), 'an installation without water').toBe('רואה 3 חשבונות');
-  expect(withoutText({ without: ['water'] })).toBe('חשבונות המים אינם פתוחים לך, ולכן אינם כאן.');
-  expect(withoutText({ without: ['electricity'] })).toBe('חשבונות החשמל אינם פתוחים לך, ולכן אינם כאן.');
+  expect(withoutText({ without: ['water'] })).toBe('חשבונות המים וצריכת המים אינם פתוחים לך, ולכן אינם כאן.');
+  expect(withoutText({ without: ['electricity'] })).toBe('חשבונות החשמל וצריכת החשמל אינם פתוחים לך, ולכן אינם כאן.');
   expect(withoutText({ without: [] })).toBe('');
+});
+
+test('nobody is told that there are no bills when only one kind is his to see', () => {
+  const view = { kinds: ['electricity' as const], without: ['water' as const], app_on: true };
+  const says = (p: ReturnType<typeof person>) => seesLine(p, '', view).text;
+  expect(says(person({ app: true }))).toBe('אין עדיין חשבונות חשמל');
+  expect(says(person({ app: true, why: ['no_bills'] }))).toBe('אין עדיין חשבונות חשמל');
+  expect(says(person({ app: true, why: ['other_days'] }))).toBe('אין עדיין חשבון חשמל מהתקופה שלו');
+  expect(says(person({ why: ['no_app'], bills: some(2) }))).toBe('עוד לא התחבר, 2 חשבונות חשמל מחכים לו');
+  expect(says(person({ app: true, why: ['new_number'], waiting: some(1) }))).toBe('לא רואה: חשבון חשמל אחד מחכה לאישור');
+  expect(noneText('electricity')).toBe('אין חשבונות חשמל באפליקציה שלו.');
+  expect(noneText()).toBe('אין חשבונות באפליקציה שלו.');
+  expect(whyText('no_bills', person(), 'water')).toBe('עוד לא הופק חשבון מים ללקוח הזה.');
+  expect(whyText('other_days', person(), 'electricity')).toContain('אין עדיין חשבון חשמל מהימים של הדייר');
+  expect(whyText('not_marked', person({ with_mark: some(2) }), 'electricity')).toContain('יראה 2 חשבונות חשמל, מ־');
+  expect(waitingText(person({ waiting: some(2) }), 'water')).toContain('2 חשבונות מים מחכים');
+  expect(seeing({ ...cardView([]), ...view })).toBe('אף אחד עוד לא רואה חשבונות חשמל');
+  expect(seeing({ ...cardView(FAMILY), ...view })).toBe('2 מהם רואים חשבונות חשמל');
+});
+
+test('while the app is closed nobody is said to see anything', () => {
+  const closed = { kinds: [], without: [], app_on: false };
+  const his = person({ app: true, since: '2026-03-01', bills: some(3) });
+  expect(seesLine(his, '', closed)).toEqual({ text: 'יראה 3 חשבונות כשהאפליקציה תיפתח', tone: 'calm' });
+  expect(seesLine({ ...his, why: ['new_number'], waiting: some(1) }, '', closed).text).toBe('יראה 3 חשבונות, ואחד מחכה לאישור');
+  expect(sinceText(his, false)).toBe('יראה חשבונות מ־01.03.2026');
+  expect(seeing(cardView(FAMILY, { app_on: false }))).toBe('אפליקציית הדיירים סגורה');
+});
+
+test('consumption that is not the reader’s to see is named', () => {
+  expect(withoutUseText({ kinds: ['electricity', 'water'], usage_kinds: ['electricity'] })).toBe('צריכת המים אינה פתוחה לך, ולכן אינה כאן.');
+  expect(withoutUseText({ kinds: ['electricity', 'water'], usage_kinds: [] })).toBe('הצריכה שלו אינה פתוחה לך, ולכן אינה כאן.');
+  expect(withoutUseText({ kinds: ['electricity'], usage_kinds: ['electricity'] })).toBe('');
 });
 
 test('a long name in the title of the panel keeps its beginning', () => {

@@ -19,75 +19,93 @@ const bills = (n: number, only?: Kinds[number]): string => {
   return n === 1 ? tr('חשבון אחד') : tr('{n} חשבונות', { n });
 };
 
+/** The kind that the reader is told, when he is not told all that the app may show: every sentence about bills then names it. */
+export const onlyKind = ({ kinds, without }: { kinds: Kinds; without: Kinds }): Kinds[number] | undefined => (without.length ? kinds[0] : undefined);
+const billsWord = (only?: Kinds[number]): string => (only === 'electricity' ? tr('חשבונות חשמל') : only === 'water' ? tr('חשבונות מים') : tr('חשבונות'));
+const billWord = (only?: Kinds[number]): string => (only === 'electricity' ? tr('חשבון חשמל') : only === 'water' ? tr('חשבון מים') : tr('חשבון'));
+/** Nothing in the list of his app. */
+export const noneText = (only?: Kinds[number]): string => tr('אין {bills} באפליקציה שלו.', { bills: billsWord(only) });
+
 /** A name inside a title of one line: its beginning, also where the title is in a language of the other direction and its own cut would leave the end. */
 export const shortName = (name: string, most = 22): string => {
   const letters = [...name];
   return letters.length > most ? `${letters.slice(0, most - 1).join('').trimEnd()}…` : name;
 };
 
+const ALL_OF_IT = { kinds: [], without: [], app_on: true };
 /** The one thing that decides, when more than one is in the way. `until`: the last day that the mark itself opens, when a turnover set one. */
-export function seesLine(p: ResidentViewPerson, until = '', kinds: Kinds = [], without: Kinds = []): { text: string; tone: Tone } {
+export function seesLine(p: ResidentViewPerson, until = '', view: Pick<CustomerResidentView, 'kinds' | 'without' | 'app_on'> = ALL_OF_IT): { text: string; tone: Tone } {
   const has = (w: Why) => p.why.includes(w);
   const n = p.bills.count;
-  // whoever keeps one kind of bills is told that kind, and the line says which: the app may show more
-  const only = without.length ? kinds[0] : undefined;
+  const only = onlyKind(view);
   const waiting = p.waiting.count;
   if (has('left')) return { text: tr('עזב, ולא רואה חשבונות'), tone: 'calm' };
   if (p.starts_on) return { text: tr('נכנס ב־{d}, ועוד לא רואה חשבונות', { d: day(p.starts_on) }), tone: 'calm' };
   if (has('not_marked')) return { text: tr('לא מסומן כמקבל חשבונות'), tone: 'calm' };
   if (has('no_unit')) return { text: tr('לא רואה: לא ידוע של איזו יחידה החשבון'), tone: 'warn' };
   if (has('no_days')) return { text: tr('לא רואה: לא רשום ממתי הכניסה'), tone: 'warn' };
-  if (has('new_number') && !n) return { text: waiting === 1 ? tr('לא רואה: חשבון אחד מחכה לאישור') : tr('לא רואה: {n} חשבונות מחכים לאישור', { n: waiting }), tone: 'warn' };
+  if (has('new_number') && !n) return { text: waiting === 1 ? tr('לא רואה: {bills} מחכה לאישור', { bills: bills(1, only) }) : tr('לא רואה: {bills} מחכים לאישור', { bills: bills(waiting, only) }), tone: 'warn' };
   if (has('no_number')) return { text: tr('לא רואה: אין מספר טלפון'), tone: 'warn' };
-  if (has('no_app')) return { text: n ? (n === 1 ? tr('עוד לא התחבר, חשבון אחד מחכה לו') : tr('עוד לא התחבר, {n} חשבונות מחכים לו', { n })) : tr('עוד לא התחבר לאפליקציה'), tone: 'calm' };
+  if (has('no_app')) return { text: n ? (n === 1 ? tr('עוד לא התחבר, {bills} מחכה לו', { bills: bills(1, only) }) : tr('עוד לא התחבר, {bills} מחכים לו', { bills: bills(n, only) })) : tr('עוד לא התחבר לאפליקציה'), tone: 'calm' };
+  // the residents' app is closed: nobody sees a bill, whatever is connected and marked
+  if (has('new_number') && !view.app_on) return { text: waiting === 1 ? tr('יראה {seen}, ואחד מחכה לאישור', { seen: bills(n, only) }) : tr('יראה {seen}, ו־{n} מחכים לאישור', { seen: bills(n, only), n: waiting }), tone: 'warn' };
   if (has('new_number')) return { text: waiting === 1 ? tr('רואה {seen}, ואחד מחכה לאישור', { seen: bills(n, only) }) : tr('רואה {seen}, ו־{n} מחכים לאישור', { seen: bills(n, only), n: waiting }), tone: 'warn' };
-  if (has('other_days')) return { text: tr('אין עדיין חשבון מהתקופה שלו'), tone: 'calm' };
-  if (!n) return { text: tr('אין עדיין חשבונות'), tone: 'calm' };
+  if (has('other_days')) return { text: tr('אין עדיין {bill} מהתקופה שלו', { bill: billWord(only) }), tone: 'calm' };
+  if (!n) return { text: tr('אין עדיין {bills}', { bills: billsWord(only) }), tone: 'calm' };
+  if (!view.app_on) return { text: tr('יראה {seen} כשהאפליקציה תיפתח', { seen: bills(n, only) }), tone: 'calm' };
   const last = p.until ?? until;
   return { text: last ? tr('רואה {seen}, עד {d}', { seen: bills(n, only), d: day(last) }) : tr('רואה {seen}', { seen: bills(n, only) }), tone: 'ok' };
 }
 
 /** The bills that the app may show and this reader is not told of. */
 export const withoutText = ({ without }: Pick<ResidentViewOne, 'without'>): string =>
-  without.includes('water') ? tr('חשבונות המים אינם פתוחים לך, ולכן אינם כאן.') : without.includes('electricity') ? tr('חשבונות החשמל אינם פתוחים לך, ולכן אינם כאן.') : '';
+  without.includes('water') ? tr('חשבונות המים וצריכת המים אינם פתוחים לך, ולכן אינם כאן.') : without.includes('electricity') ? tr('חשבונות החשמל וצריכת החשמל אינם פתוחים לך, ולכן אינם כאן.') : '';
+
+/** The consumption that his app shows beside the bills that are told here, and this reader may not see. */
+export function withoutUseText({ kinds, usage_kinds: told }: Pick<ResidentViewOne, 'kinds' | 'usage_kinds'>): string {
+  const gone = kinds.filter((k) => !told.includes(k));
+  return !gone.length ? '' : gone.length > 1 ? tr('הצריכה שלו אינה פתוחה לך, ולכן אינה כאן.') : gone[0] === 'water' ? tr('צריכת המים אינה פתוחה לך, ולכן אינה כאן.') : tr('צריכת החשמל אינה פתוחה לך, ולכן אינה כאן.');
+}
 
 /** One reason in a sentence: what stands in the way, and what changes once it is put right. The new number has a row of its own. */
-export function whyText(w: Exclude<Why, 'new_number'>, p: ResidentViewPerson): string {
+export function whyText(w: Exclude<Why, 'new_number'>, p: ResidentViewPerson, only?: Kinds[number]): string {
   const then = p.with_mark;
   switch (w) {
     case 'left': return tr('הדייר עזב, והחשבונות כבר לא מוצגים לו.');
     case 'not_yet': return tr('היום הראשון של הדייר כאן הוא {d}. עד אז לא מוצג לו דבר.', { d: day(p.starts_on ?? '') });
     case 'not_marked':
-      if (!then?.count) return tr('הדייר לא מסומן כמקבל חשבונות. גם אחרי הסימון אין כרגע חשבון להציג לו.');
-      return then.count === 1 ? tr('הדייר לא מסומן כמקבל חשבונות. אחרי הסימון יראה חשבון אחד, מ־{from} עד {to}.', { from: day(then.first ?? ''), to: day(then.last ?? '') })
-        : tr('הדייר לא מסומן כמקבל חשבונות. אחרי הסימון יראה {n} חשבונות, מ־{from} עד {to}.', { n: then.count, from: day(then.first ?? ''), to: day(then.last ?? '') });
+      if (!then?.count) return tr('הדייר לא מסומן כמקבל חשבונות. גם אחרי הסימון אין כרגע {bill} להציג לו.', { bill: billWord(only) });
+      return tr('הדייר לא מסומן כמקבל חשבונות. אחרי הסימון יראה {bills}, מ־{from} עד {to}.', { bills: bills(then.count, only), from: day(then.first ?? ''), to: day(then.last ?? '') });
     case 'no_number': return tr('אין מספר טלפון בכרטיס הדייר, ובלי מספר אי אפשר להיכנס לאפליקציה.');
     case 'no_app': return p.bills.count ? tr('הדייר עוד לא התחבר לאפליקציה. מה שמופיע כאן יחכה לו שם.') : tr('הדייר עוד לא התחבר לאפליקציה.');
-    case 'no_bills': return tr('עוד לא הופק חשבון ללקוח הזה.');
+    case 'no_bills': return tr('עוד לא הופק {bill} ללקוח הזה.', { bill: billWord(only) });
     case 'no_days': return tr('לא רשום ממתי היחידה אצל הדייר, או שהכרטיס שלו ביחידה שאינה של הלקוח.');
     case 'no_unit': return tr('יש חשבון מהימים של הדייר, אבל לא ידוע של איזו יחידה הוא. רישום היחידה של המונה יפתח אותו.');
-    default: return tr('אין עדיין חשבון מהימים של הדייר. מוצגים רק חשבונות שכל התקופה שלהם בימים שלו.');
+    default: return tr('אין עדיין {bill} מהימים של הדייר. מוצגים רק חשבונות שכל התקופה שלהם בימים שלו.', { bill: billWord(only) });
   }
 }
 
 /** The waiting bills for a reader who may not give the word himself (he does not manage the residents). */
-export function waitingText(p: ResidentViewPerson): string {
+export function waitingText(p: ResidentViewPerson, only?: Kinds[number]): string {
   const n = p.waiting.count;
-  if (p.opens_on) return n === 1 ? tr('חשבון אחד ייפתח ב־{d}', { d: day(p.opens_on) }) : tr('{n} חשבונות ייפתחו ב־{d}', { n, d: day(p.opens_on) });
-  return n === 1 ? tr('מספר הטלפון שלו הוחלף, וחשבון אחד מחכה עד שמנהל הדיירים יאשר שזה אותו דייר.') : tr('מספר הטלפון שלו הוחלף, ו־{n} חשבונות מחכים עד שמנהל הדיירים יאשר שזה אותו דייר.', { n });
+  const what = { bills: bills(n, only) };
+  if (p.opens_on) return n === 1 ? tr('{bills} ייפתח ב־{d}', { ...what, d: day(p.opens_on) }) : tr('{bills} ייפתחו ב־{d}', { ...what, d: day(p.opens_on) });
+  return n === 1 ? tr('מספר הטלפון שלו הוחלף. {bills} מחכה עד שמנהל הדיירים יאשר שזה אותו דייר.', what) : tr('מספר הטלפון שלו הוחלף. {bills} מחכים עד שמנהל הדיירים יאשר שזה אותו דייר.', what);
 }
 
 /** In one line over the panel: from when he sees, and until when. */
-export const sinceText = (p: ResidentViewPerson): string => {
+export const sinceText = (p: ResidentViewPerson, open = true): string => {
   if (!p.since) return tr('כרגע לא מוצג לו דבר');
-  if (!p.app) return p.until ? tr('יראה חשבונות של הימים {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('יראה חשבונות מ־{d}', { d: day(p.since) });
+  if (!p.app || !open) return p.until ? tr('יראה חשבונות של הימים {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('יראה חשבונות מ־{d}', { d: day(p.since) });
   return p.until ? tr('רואה חשבונות של הימים {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('רואה חשבונות מ־{d}', { d: day(p.since) });
 };
 
 /** How many of the people see a bill now: the line of a phone's list of parts. */
 export const seeing = (v: CustomerResidentView): string => {
+  if (!v.app_on) return tr('אפליקציית הדיירים סגורה');
   const n = v.people.filter((p) => p.app && p.bills.count).length;
-  return !n ? tr('אף אחד עוד לא רואה חשבונות') : n === 1 ? tr('אחד מהם רואה חשבונות') : tr('{n} מהם רואים חשבונות', { n });
+  const what = billsWord(onlyKind(v));
+  return !n ? tr('אף אחד עוד לא רואה {bills}', { bills: what }) : n === 1 ? tr('אחד מהם רואה {bills}', { bills: what }) : tr('{n} מהם רואים {bills}', { n, bills: what });
 };
 
 /** The days of a bill, as the app says them: a whole month by its name, any other days by their dates, and the hour of a turnover with them. */

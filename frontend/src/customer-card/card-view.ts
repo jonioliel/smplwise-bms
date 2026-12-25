@@ -180,12 +180,12 @@ export class CustomerCardView extends CustomerScreen {
       return this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
         <div class="tx"><b title=${p.name}>${p.name}</b><small>${role}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>${reach}`, p.left ? 'past' : '');
     }
-    const { text, tone } = seesLine(seen, p.billsUntil, this.view?.kinds, this.view?.without);
+    const { text, tone } = seesLine(seen, p.billsUntil, this.view ?? undefined);
     // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, so only that it was changed, and when
     const changed = seen.new_number && changedWords(seen.new_number)?.text;
     return html`<div class="well person ${p.left ? 'past' : ''}" role="listitem" data-person=${p.id}><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
       <div class="tx ttl">${p.href ? html`<a class="to" dir="auto" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b dir="auto" title=${p.name}>${p.name}</b>`}${role || changed ? html`<small>${role}${changed ? html`${role ? ' · ' : ''}<span data-number-changed>${changed}</span>` : nothing}</small>` : nothing}</div>${reach}
-      <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${tone === 'ok' || seen.bills.count ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span><sw-icon class="go" name="chevron" size="13"></sw-icon></button></div>`;
+      <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${this.view?.app_on && (tone === 'ok' || seen.bills.count) ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span><sw-icon class="go" name="chevron" size="13"></sw-icon></button></div>`;
   }
 
   /** What one of them sees, beside the card. Whatever is put right from there opens its own window, so it closes first. */
@@ -195,12 +195,13 @@ export class CustomerCardView extends CustomerScreen {
     if (!p || !seen) return nothing;
     const shut = () => (this.watching = '');
     return html`<sw-drawer modal open heading=${tr('מה {name} רואה', { name: shortName(p.name) })} subheading=${tr('באפליקציית הדיירים')} data-watched=${p.id} @close=${shut} @card-add-person=${shut} @card-entry=${shut}>
-      <customer-resident-view .customerId=${c.id} .billing=${this.billing} .contact=${p} .person=${seen} .card=${this.view} .can=${{ mark: this.can.mark ?? this.can.places, entry: this.can.entry ?? false }} .layout=${this.layout} today=${this.today}></customer-resident-view></sw-drawer>`;
+      <customer-resident-view .customerId=${c.id} .billing=${this.billing} .contact=${p} .person=${seen} .card=${this.view} ?stale=${this.viewLost} .can=${{ mark: this.can.mark ?? this.can.places, entry: this.can.entry ?? false }} .layout=${this.layout} today=${this.today}></customer-resident-view></sw-drawer>`;
   }
 
   /** What is said over the rows of his people about all of them. */
   private overPeople() {
-    if (this.view) return this.view.app_on ? nothing : html`<div class="note-box" data-app-off><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></div>`;
+    // read again and lost: what was read before stays, and it is said that it is not of now
+    if (this.view && !this.viewLost) return this.view.app_on ? nothing : html`<div class="note-box" data-app-off><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></div>`;
     if (this.viewLost) return html`<div class="note-box" data-view-lost><span>${tr('לא נטען מה הדיירים רואים באפליקציה.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>`;
     return nothing;
   }

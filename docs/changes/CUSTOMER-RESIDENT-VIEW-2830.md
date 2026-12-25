@@ -29,6 +29,18 @@ says what changed when they met 2.81, and what was added.
 6. **The bill is worded as in the app**: its days (a whole month by its name, other days by their dates, with the hour of a turnover), "nothing to
    pay", "corrected after it was marked as paid" and the difference to refund or to add.
 
+7. **What a review found, and was put right.** Whoever is told one kind of bills reads its name in every sentence ("no electricity bills yet"), so
+   nobody is told that there are no bills when there are water bills. While the residents' app is closed the rows, the panel and the phone's list say what
+   he will see, not that he sees it. Consumption that is not the reader's to see is named. When the card is not read again after a word about a number
+   was given, the panel stays and says that it was not refreshed.
+
+## When it meets 2.82 (BILL-CORRECTION-PAID-2820)
+
+There `corrected` comes also on a bill that is to pay and on one that was paid, with a new field `settles`: the sentence that only the difference is
+settled. The residents' app shows it. This branch stands on 2.81, where the field does not exist. At the merge: generate
+`wire-customer-resident-view.ts` again, show `settles` in the bill's row of the panel, and test both choices of the setting, before a payment and
+after it. Until then such a bill would say the difference and a day to pay, without the sentence that explains them.
+
 ## The contract, beside what was there
 
 `GET /customers/{customer_id}/resident-view`: `without`. `GET /customers/{customer_id}/resident-view/{card_id}`: `without`, `other_customer`.
