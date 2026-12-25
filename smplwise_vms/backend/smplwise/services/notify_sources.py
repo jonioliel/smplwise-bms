@@ -333,6 +333,13 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         with db.connection(label="notify.recording_proof") as conn:
             return rproof.tick(conn, now)
 
+    def morning() -> Any:
+        from . import notify_morning  # ALERTS-MORNING-2820: what the quiet hours held back and is still open, in one message
+
+        with db.connection(label="notify.morning") as conn:
+            return notify_morning.tick(conn, now)
+
+    group("morning", morning)
     group("recorders", recorders)
     group("camera_images", camera_images)
     group("camera_sources", camera_sources)

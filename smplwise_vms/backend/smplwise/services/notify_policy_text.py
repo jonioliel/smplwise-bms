@@ -103,6 +103,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "incident.opened": ("אירוע חי נפתח", "Live incident opened"),
     "schedule.not_confirmed": ("תזמון לא בוצע", "Schedule did not run"),
     "automation.failed": ("אוטומציה נכשלה", "Automation failed"),
+    "notify.morning": ("הודעת בוקר על התראות מהלילה", "Morning message about alerts from the night"),
     "automation.notify": ("הודעה מאוטומציה", "Message from an automation"),
     "intercom.message_dropped": ("הודעת וואטסאפ שהוחזקה לא נשלחה", "A held WhatsApp message was not sent"),
     "bulk.partial": ("תוצאת פעולה קבוצתית / סצנה", "Result of a bulk action / scene"),

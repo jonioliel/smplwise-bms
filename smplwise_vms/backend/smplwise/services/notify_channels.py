@@ -41,7 +41,7 @@ from ..db import new_id, now_iso
 from ..rbac import Principal
 from . import notify
 from . import notify_settings as nsettings
-from . import notify_reach, push, user_events
+from . import notify_morning, notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
 from .notify_policy import get_policy
 from .notify_visibility import Reach, principal_of, principals_of
@@ -466,6 +466,8 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             from .tickets import notify_matrix
 
             channels = notify_matrix.channels_for(conn, n, channels, frozenset(CHANNELS))
+        if n["source"] == notify_morning.SOURCE:  # ALERTS-MORNING-2820: where the night was silent for this person
+            channels = notify_morning.channels(n)
         from .shifts import alerts as shift_alerts
 
         shift = shift_alerts.route(conn, nid, mode, item)  # SHIFT-ALERT-2820: who is woken by an alert that goes to a shift (None = not one)

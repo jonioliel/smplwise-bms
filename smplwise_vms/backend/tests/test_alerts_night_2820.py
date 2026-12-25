@@ -72,3 +72,75 @@ def test_a_platform_that_comes_and_goes_does_not_ring(w, clock):  # noqa: F811
         _health(w, clock)
         clock.advance(minutes=1)
     assert {r["severity"] for r in w.rows("system.health")} == {"info"}
+
+
+# ---------------------------------------------------------------- one message in the morning
+
+def _morning(w: World) -> int:
+    with w.db.connection() as conn:
+        n = notify_morning.tick(conn, w.clock.now)
+    w.flush()
+    return n
+
+
+def _night(w: World, clock) -> list[str]:  # noqa: F811
+    """Three alerts at 02:00 that nobody's phone said."""
+    w.set_settings(quiet=NIGHT)
+    _at(clock, 2)
+    ids = [w.emit("camera.offline", "camera", w.cam, dedupe_key=f"c{i}", params={"name": f"מצלמה {i}"}).id for i in (1, 2)]
+    ids.append(w.emit("backup.failed", "system", "backup", params={"name": "x"}).id)
+    w.flush()
+    return ids
+
+
+def test_what_the_night_held_and_is_still_open_is_one_message(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni", "ops2")
+    ids = _night(w, clock)
+    assert (_sent(fake_push, w, "joni"), _sent(fake_push, w, "ops2")) == (0, 0)
+    _at(clock, 6, 59)
+    assert _morning(w) == 0, "not in the quiet hours"
+    _at(clock, 7, 2)
+    assert _morning(w) == 2
+    rows = {next(iter(w.recipients(r["id"]))): r for r in w.rows("notify.morning")}
+    assert set(rows) == {"joni", "ops2"} and all(len(w.recipients(r["id"])) == 1 for r in rows.values())
+    assert rows["joni"]["body"].startswith("3 ") and rows["ops2"]["body"].startswith("2 "), "each person hears of what that person may see"
+    assert "מצלמה לא זמינה (2)" in rows["ops2"]["body"]
+    assert (_sent(fake_push, w, "joni"), _sent(fake_push, w, "ops2")) == (1, 1)
+    notify_morning.reset()  # a restart
+    clock.advance(minutes=5)
+    assert _morning(w) == 0 and _sent(fake_push, w, "joni") == 1, "once"
+    assert ids and all(r["state"] == "open" for r in w.rows("camera.offline"))
+
+
+def test_what_ended_was_taken_or_was_snoozed_is_not_in_it(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    one, two, three = _night(w, clock)
+    w.emit("camera.offline", "camera", w.cam, dedupe_key="c1", resolve=True)
+    assert w.c.post(f"{API}/notifications/{two}/ack", headers=as_user("joni")).status_code == 200
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notification_recipients SET snoozed_until = '2026-10-02T09:00:00Z' WHERE notification_id = ?", (three,))
+    _at(clock, 7, 2)
+    assert _morning(w) == 0 and w.rows("notify.morning") == []
+
+
+def test_no_message_when_it_is_off_or_the_morning_was_missed(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    _night(w, clock)
+    _at(clock, 13, 30)
+    assert _morning(w) == 0
+    w.set_policy("notify.morning", enabled=False)
+    _at(clock, 7, 2)
+    assert _morning(w) == 0
+
+
+def test_the_next_morning_takes_the_place_of_the_last(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    _night(w, clock)
+    _at(clock, 7, 2)
+    assert _morning(w) == 1
+    _at(clock, 3, 0, day=3)
+    w.emit("camera.offline", "camera", w.cam, dedupe_key="c9", params={"name": "מצלמה 9"})
+    w.flush()
+    _at(clock, 7, 2, day=3)
+    assert _morning(w) == 1
+    assert len(w.rows("notify.morning", "open")) == 1 and w.rows("notify.morning", "open")[0]["body"].startswith("1 "), "only what this night held"
