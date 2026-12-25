@@ -54,6 +54,8 @@ On the PC, `evidence-tenants-residents-2690`, the tests "LOW-SCREEN-CUTS-2810", 
 |---|---|
 | The base (`38fd56f7c1`) with these tests | 23 failed, 2 passed, as they should: section 1, and in English the name with no width, the last key and the hour of the pairing cut |
 | `ac68d5288f`: an ordinary card and a card of every line in Hebrew, English and Arabic at 1280x720, 1024x700 and 390x700; "hides no line" in three sizes; the widths 900 to 1440 in Hebrew, English, Russian and Arabic | 25 passed, 8 skipped (the widths are swept once, on the computer) |
+| `9c4f7085f2`, on the test server: all of `evidence-tenants-residents-2690` and 13 neighbour files (the file, payments, units, pairing, codes, invitation, a former resident, English), three sizes | 310 passed, 29 skipped |
+| the same: types of the app and of the tests, eslint of the files of the row | clean |
 
 **Arabic and Russian.** The language switch offers Hebrew and English only, and the residents screen has no words in Arabic or Russian: such a page shows it in Hebrew. So the earlier
 "the page stayed in Hebrew" was not a fault of the page. The tests ask for the language on the open page, as `evidence-i18n-arru-2550` does, and check that the screen is as whole there; the
@@ -61,7 +63,6 @@ Arabic card has an Arabic name and an Arabic note.
 
 ## 5. What is left
 
-* The neighbours in three sizes (also the rest of `evidence-tenants-residents-2690`), `tsc` and `eslint` on the last code: NOT_RUN, on the test server after the 2.80 gate.
 * The pages of the card's lines (step 4), the second row of the keys and the narrower search of a low phone are new. The owner sees them in the pictures.
 * Merging with 2.80 (`962b3f9180`): one place stops, the class of the card in `residents-card.ts`. Both stay:
   `class="rcard scrollable ${this.split ? 'split' : ''} ${this.numberRow ? 'close' : ''}"`. The bills of a changed number (`new-number-bills`) are one more line of the card there, so the tests of
