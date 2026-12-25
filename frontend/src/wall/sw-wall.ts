@@ -4,6 +4,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import '../components/sw-camera-tile';
 import '../components/sw-icon';
+import '../components/sw-incoming-call';
 import { ApiError } from '../api/client';
 import { healthSummary } from '../api/health';
 import { effectiveTransport, productSettings } from '../api/prefs';
@@ -1344,6 +1345,15 @@ export class SwWall extends LitElement {
   }
 
   protected render() {
+    this.taken = false;
+    const display = this.renderDisplay();
+    return html`${display}${this.phase === 'ready' && this.awake() && serverHealth(this.downSince, this.now) !== 'clock' ? html`<sw-incoming-call screen .held=${this.taken}></sw-incoming-call>` : nothing}`;
+  }
+
+  /** CALL-ON-WALL-KIOSK-2830: the display that was drawn last is taken by what matters more than somebody at the door. */
+  private taken = false;
+
+  private renderDisplay() {
     const scale = wallScaleFor(classifyDevice(this.env), this.env.screenWidth, this.env.screenHeight, this.vw, this.vh);
     const s = `--s:${scale}`;
     if (this.phase === 'loading') return html`<div class="center" data-wall-state="loading" style=${s}><span class="mark" data-tone="live"><sw-icon name="camera" size="28"></sw-icon></span><p>${tr('טוען…')}</p></div>`;
@@ -1374,6 +1384,7 @@ export class SwWall extends LitElement {
     }
     const transport = effectiveTransport(this.settings);
     const view = alertView(this.alertsOn(), this.shownAt, this.seenUntil, this.now, cfg.alerts.takeover_timeout_s, this.tap);
+    this.taken = view.takeover.length > 0 || (!!this.announcement?.critical && visibleNow(this.announcement, this.now, this.annClosed));
     const folded = view.chips.filter((a) => a.severity !== 'info');
     const alertChips = [
       ...this.resolved.map((r) => html`<span class="chip" data-wall-resolved>${r.text}</span>`),

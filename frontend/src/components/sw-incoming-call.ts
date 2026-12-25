@@ -1,11 +1,11 @@
 import { LitElement, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
 import { ApiUnreachable, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
-import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
+import { getActiveCalls, getScreenCalls, screenPictureUrl, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
 import { getStationMedia, newRequestId, stopTalk, talkSocketUrl, type StationMedia, type StationMediaTalk } from '../api/station-media';
 import { fill, ict } from '../i18n/incoming-calls';
@@ -16,7 +16,7 @@ import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { endOutgoing, outgoingTalk, startPageTalk, talksClosed, watchOutgoing } from '../wiskey/page-talks';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, onlyShown, pollDelay, pollFailure, RETRY_READS, retryWait, SCREEN_STALE_MS, screenCalls, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -58,10 +58,17 @@ type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorO
  * never applies to a doorbell), until silenced here. "Hide" puts a ringing call away on this device. A ringing call whose station
  * drawer is open right now is left to the drawer. On a phone the banner is a bottom sheet with large buttons.
  *
+ * CALL-ON-WALL-KIOSK-2830: with `screen` it is the same card on a wall display and on the kiosk page. What is shown there is the server's
+ * answer for the account of that screen (off until an administrator switches it on): the place and the time, and the controls below only
+ * for a person's account that was allowed to act. It never leads away from the page, and a screen that lost the server shows no call.
+ *
  * Kept apart from the station drawer's talk / dial (another slice): its own file, its own talk session over the same routes.
  */
 @customElement('sw-incoming-call')
 export class SwIncomingCall extends LitElement {
+  @property({ type: Boolean, reflect: true }) screen = false;
+  /** Something that matters more is on the wall display (a critical alert, an emergency announcement): no card and no ring now. */
+  @property({ type: Boolean }) held = false;
   @state() protected active: ActiveCalls | null = null;
   @state() protected tick = 0;
   /** PHYSICAL-CONFIRM-2540 (SCR-11): the front call by id (null = the first shown) and when it last came to the front by itself. */
@@ -327,6 +334,31 @@ export class SwIncomingCall extends LitElement {
         max-block-size: 34vh;
       }
     }
+    /* CALL-ON-WALL-KIOSK-2830: read from a distance, in the middle of the display; the phone keeps its bottom sheet */
+    .pic[hidden] {
+      display: none;
+    }
+    :host([screen]) .sheet .ttl b {
+      font-size: clamp(1.25rem, 1.9vw, 2.1rem);
+      line-height: 1.3;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    :host([screen]) .sheet .head {
+      gap: clamp(0.75rem, 1vw, 1.25rem);
+    }
+    :host([screen]) .sheet .clock {
+      font-size: clamp(1.05rem, 1.4vw, 1.6rem);
+    }
+    @media (min-width: 601px) {
+      :host([screen]) .sheet {
+        inset-block-start: max(9vh, env(safe-area-inset-top));
+        inset-inline: 0;
+        margin-inline: auto;
+        inline-size: clamp(26rem, 36vw, 45rem);
+        padding: clamp(1rem, 1.3vw, 1.6rem);
+      }
+    }
     @media (prefers-color-scheme: dark) {
       .sheet {
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
@@ -368,9 +400,11 @@ export class SwIncomingCall extends LitElement {
 
   /** Only a signed-in user who may take calls somewhere ever asks the server (the banner is off for everyone else). */
   protected maybeStart(): void {
-    if (this.started || !isApi() || !canAnywhere('access.call')) return;
+    const calls = canAnywhere('access.call');
+    if (this.started || !isApi() || !(calls || this.screen)) return;
     this.started = true;
-    this.stops.push(
+    // a screen account may not listen to the stations: it asks, every few seconds
+    if (calls) this.stops.push(
       subscribeIntercom(
         (m) => {
           if (m.type === 'intercom_refresh' || m.type === 'intercom_state') this.notice();
@@ -410,7 +444,7 @@ export class SwIncomingCall extends LitElement {
     this.askedAt = performance.now();
     try {
       const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
-      const answer = await getActiveCalls();
+      const answer = this.screen ? screenCalls(await getScreenCalls()) : await getActiveCalls();
       if (!this.started) return; // it left the page meanwhile: a list set now would still draw - and ring - in the element nobody sees
       this.active = answer;
       this.fetchedAt = Date.now();
@@ -420,8 +454,9 @@ export class SwIncomingCall extends LitElement {
       for (const id of prev) if (!now.has(id)) this.ended(id);
       const live = new Set(this.active.calls.map((c) => c.station_id));
       for (const id of [...this.media.keys()]) if (!live.has(id)) this.media.delete(id); // read again at the next call (the setting may change)
-      for (const c of this.active.calls) void this.mediaOf(c.station_id);
-      if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
+      const mayAct = this.active.calls.filter((c) => !onlyShown(c));
+      for (const c of mayAct) void this.mediaOf(c.station_id);
+      if (mayAct.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
       const failure = pollFailure(err);
       this.tries = Math.max(0, this.tries - 1);
@@ -480,7 +515,10 @@ export class SwIncomingCall extends LitElement {
   }
 
   protected shown(): IncomingCall[] {
-    return visibleCalls(this.active, this.hiddenCalls, this.route, new Set([...this.talking, ...this.kept]));
+    if (this.held) return [];
+    const all = visibleCalls(this.active, this.hiddenCalls, this.route, new Set([...this.talking, ...this.kept]));
+    // an open microphone keeps its card and its "hang up", whatever happened to the server
+    return this.screen && Date.now() - this.fetchedAt > SCREEN_STALE_MS ? all.filter((c) => this.talking.has(c.call_id)) : all;
   }
 
   /** The ring, the clocks and the picture follow what is shown. */
@@ -579,9 +617,10 @@ export class SwIncomingCall extends LitElement {
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)
-      this.note(c.call_id, { text: fill(t.banner.noTalk, { why: talkReasonText(plan.reason, t) }), tone: 'warn' });
-      this.kept.add(c.call_id);
+      this.note(c.call_id, { text: fill(this.screen ? t.screen.noTalk : t.banner.noTalk, { why: talkReasonText(plan.reason, t) }), tone: 'warn' });
       this.setBusy(c.call_id, null);
+      if (this.screen) return; // the display stays where it is
+      this.kept.add(c.call_id);
       window.location.hash = stationDrawerHref(c.station_id);
       return;
     }
@@ -698,6 +737,11 @@ export class SwIncomingCall extends LitElement {
 
   protected picture_(c: IncomingCall): TemplateResult {
     const t = ict().banner;
+    if (this.screen) {
+      if (!c.still) return html``;
+      const seen = (on: boolean) => (e: Event) => ((e.target as HTMLElement).parentElement!.hidden = !on);
+      return html`<div class="pic" data-call-picture="still"><img src=${screenPictureUrl(c.call_id, this.picture)} alt=${ict().screen.pictureAlt} decoding="async" @load=${seen(true)} @error=${seen(false)} /></div>`;
+    }
     if (!c.online) return html`<div class="pic" data-call-picture="offline"><span class="none"><sw-icon name="offline" size=${22}></sw-icon>${t.offline}</span></div>`;
     if (!c.has_camera || !c.still) return html`<div class="pic" data-call-picture="none"><span class="none"><sw-icon name="camera" size=${22}></sw-icon>${t.noPicture}</span></div>`;
     return html`<div class="pic" data-call-picture="still"><img src=${intercomSnapshotUrl(c.station_id, this.picture)} alt=${fill(t.pictureAlt, { name: c.station_name })} decoding="async" /></div>`;
@@ -815,6 +859,7 @@ export class SwIncomingCall extends LitElement {
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
     const n = this.notes[c.call_id];
     const more = this.moreCalls(shown, c);
+    if (onlyShown(c)) return this.shownOnly(c, sec, shown.length - 1);
     return html`<section class="sheet" role="region" aria-label=${t.region} data-incoming-call=${c.call_id} data-station=${c.station_id} data-state=${st}>
       <span class="sr" role="status">${st === 'ringing' ? `${t.ringing} ${fill(t.from, { name: c.station_name })}` : ''}</span>
       <div class="head">
@@ -837,9 +882,23 @@ export class SwIncomingCall extends LitElement {
       ${canCall(this.caps, c.station_id).allowed ? this.callActs(c, st, busy, t) : nothing /* AKUVOX-READONLY-2610: a read-only station's ring is shown, never answered here */}
       ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
-        <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
+        ${this.screen ? nothing : html`<a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>`}
         ${more ? html`<button class="link" data-call-next aria-label=${more.next} @click=${more.go}>${more.text}</button>` : nothing}
       </div>
+    </section>`;
+  }
+
+  /** CALL-ON-WALL-KIOSK-2830: that somebody rings, where and how long. No control: a press on the display does nothing. */
+  private shownOnly(c: IncomingCall, sec: number, others: number): TemplateResult {
+    const words = fill(ict().screen.ringing, { name: c.station_name });
+    return html`<section class="sheet" role="region" aria-label=${ict().banner.region} data-incoming-call=${c.call_id} data-state="ringing" data-only-shown>
+      <span class="sr" role="status">${words}</span>
+      <div class="head">
+        <span class="ring"><sw-icon name="bell" size=${18}></sw-icon></span>
+        <span class="ttl"><b data-call-station>${words}</b>${others > 0 ? html`<small data-call-others>${fill(ict().banner.more, { n: others })}</small>` : nothing}</span>
+        <span class="clock" dir="ltr" data-call-clock>${clockText(sec)}</span>
+      </div>
+      ${this.picture_(c)}
     </section>`;
   }
 

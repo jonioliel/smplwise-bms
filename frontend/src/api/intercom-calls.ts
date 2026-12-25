@@ -4,11 +4,13 @@
  *   GET intercom/calls/active    (access.call somewhere) the ringing calls this user may answer + the calls this user answered from Arx
  *   GET intercom/calls           the call log of a station (or all the stations this user may read), newest first
  *   GET / PUT intercom/calls/settings   (system.configure) who gets the banner - OFF by default
+ *   GET intercom/calls/screen    (any account) what the wall display or the kiosk of this account shows (CALL-ON-WALL-KIOSK-2830)
+ *   GET / PUT intercom/calls/screens    (system.configure) which screens show a call - none by default
  *
  * Nothing here acts on a station: answer / reject / hang up stay on `signalIntercomCall` (api/intercom.ts), the door on
  * `releaseIntercomDoor`, talk on `startTalk` (api/station-media.ts) - each with its own server-side checks and audit.
  */
-import { get, put } from './client';
+import { apiUrl, get, put } from './client';
 import { noteServerTime } from './server-clock';
 import type { IntercomCallsRoutes } from './generated/wire-intercom-calls';
 import type { WireFit, WireFits } from './wire-fit';
@@ -104,6 +106,58 @@ export async function getActiveCalls(): Promise<ActiveCalls> {
   return r;
 }
 
+/** CALL-ON-WALL-KIOSK-2830: one call as a screen gets it. `act`: the staff card's call, only where a person's account may act. */
+export interface ScreenCall {
+  call_id: string;
+  station_name: string;
+  elapsed_s: number;
+  picture: boolean;
+  act: IncomingCall | null;
+}
+
+export interface ScreenCalls {
+  shown: boolean;
+  feed: string;
+  sound: 'ring' | 'silent';
+  sound_reason: CallSoundReason;
+  server_time_ms: number;
+  calls: ScreenCall[];
+}
+
+export async function getScreenCalls(): Promise<ScreenCalls> {
+  const sentAt = Date.now();
+  const r = await get<ScreenCalls>('intercom/calls/screen', { timeoutMs: CALLS_DEADLINE_MS });
+  noteServerTime(r.server_time_ms, sentAt, Date.now());
+  return r;
+}
+
+export const screenPictureUrl = (callId: string, bust: number): string => apiUrl(`intercom/calls/screen/${encodeURIComponent(callId)}/picture.jpg?t=${bust}`);
+
+export type CallScreenKind = 'wall' | 'kiosk' | 'person';
+
+export interface CallScreen {
+  user_id: string;
+  name: string;
+  kind: CallScreenKind;
+  show: boolean;
+  /** Station ids; empty = every station. */
+  stations: string[];
+  picture: boolean;
+  sound: boolean;
+  /** A person's account only: answer and door by the rights of the account. */
+  actions: boolean;
+}
+
+export interface CallScreensView {
+  screens: CallScreen[];
+  people: { id: string; name: string }[];
+  stations: { id: string; name: string }[];
+}
+
+export const getCallScreens = () => get<CallScreensView>('intercom/calls/screens');
+export const putCallScreens = (screens: readonly CallScreen[]) =>
+  put<CallScreensView>('intercom/calls/screens', { screens: screens.map(({ name: _n, kind: _k, ...row }) => row) });
+
 export function getCallLog(stationId: string | null, limit = 10, before?: string | null): Promise<CallLogPage> {
   const qs = new URLSearchParams({ limit: String(limit) });
   if (stationId) qs.set('station_id', stationId);
@@ -125,5 +179,8 @@ export type WireContract = WireFits<
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls'], CallLogPage>,
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
     WireFit<IntercomCallsRoutes['PUT /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
+    WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/screen'], ScreenCalls>,
+    WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/screens'], CallScreensView>,
+    WireFit<IntercomCallsRoutes['PUT /api/v1/intercom/calls/screens'], CallScreensView>,
   ]
 >;
