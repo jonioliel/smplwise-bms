@@ -148,7 +148,7 @@ class ControlMeter(WireModel):
     gap: MeterGap | None
     alerts: list[AlertKind]
     buildings: list[str] | None = None
-    below: MeterBelow | None = None  # null = it feeds none, or `whole_tree` is false; a server before 2.83 does not say it
+    below: MeterBelow | None = None  # null = it feeds none, or `whole_tree` is false; a server before 2.81.2 does not say it
 
 
 class ControlMeterCounts(WireModel):

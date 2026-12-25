@@ -50,7 +50,7 @@ A paused meter that is still read keeps its load in the sums, so pausing it open
 out the loads from every meter in use, as the page does; it still judges and keeps the readings of the active ones only. A board whose counter is not counted (its unit
 changed) and whose load is read shows that load, with its state beside it.
 
-"To check" counts every meter under the board, on all levels, in both views (`toCheck(underOf(...))`). Until 2.83 one board counted the meters right under it only.
+"To check" counts every meter under the board, on all levels, in both views (`toCheck(underOf(...))`). Until 2.81.2 one board counted the meters right under it only.
 
 A virtual meter is a sum and feeds nothing: it is not in the tree, and the modules of the tree do not know the word. A meter that two accounts share is one meter in the tree; its tip names both.
 
@@ -81,29 +81,28 @@ name, load, state, when it was read.
 - `mc-whole` holds `mc-diagram`, so nothing of the old view moved.
 - The invented towers (`meter-control/demo-tower.ts`) are in the development server only.
 
+## Not done here
+
+- The layout is worked out again when the page reads its numbers, once a minute (`McWhole.fitOf` remembers it by the answer). With sixty boards that took up to 1.4 s on a busy PC, with twenty up to 0.2 s.
+  To remember it by the shape of the tree, only the sizes may be kept: the meters in it carry the numbers of the answer.
+- On the page of one building the number of meters under a board is of that building, and "3 of 10 are measured" counts the meters it feeds in other buildings too.
+- The way back from one board to the whole tree begins at the first page.
+
 ## Tests
 
-**After the two reviews of 2026-12-25** (a sum with a part missing, a paused meter in the alert of the difference, the phone with three levels, a building fed from another one, "and N more" in meters,
-a phone on its side, the box of the meters nobody placed, the page of a phone): every suite NOT_RUN yet on that code, but for `test_diagram_all_2830.py` (the tests of silent and paused boards and of the
-differences, on the development PC: passed).
-
-**The version before that** (`3bc309dc75`, before the merge of 2.81.0), on the test server on 2026-12-25: `test_diagram_all_2830.py`, the near tests (meter control, alerts, wire, translations, page
-access) and every test of the server about meters and energy, in three parts: passed. 311 meters: `GET /energy/control` answers in 0.17 s (median of seven), 90 KiB, 3,178 questions to the database.
-
-**The first version** (`c3e3e646c`), on the development PC while it was very busy (the processor at 100 percent):
+Of this version of the code only. What ran on earlier ones is not in the table.
 
 | What | Result |
 | --- | --- |
-| `test_diagram_all_2830.py` on the code before the row | 16 failed, as they should. The test of the permission passes on both: the gate was there |
-| `test_diagram_all_2830.py`, `test_meter_control_server_2780.py`, `test_meter_alerts_server_2780.py`, `test_meters_connect_mixed_2800.py`, and the wire tests (ratchet, drift, consumption) | passed |
-| `test_meter_totals_2790.py` | 10 passed, and 17 in a second part that repeats some of them; the rest NOT_RUN |
-| Types (application, tests), ESLint of the changed files | no error. Two test files were edited after that (the low windows): NOT_RUN on them |
-| Unit: `unit-diagram-all-2830`, `unit-virtual-meters-2810` | 34 passed |
-| Pages: `unit-diagram-all-pages-2830` | 16 of 17 passed. The 17th (a low window) failed on the frame of the application, which scrolls there with every view; it now looks at the diagram only, and that version is NOT_RUN |
-| Pages that were there: `unit-meter-control-pages-2780`, `unit-meter-control-tabs-2780`, `unit-virtual-meters-pages-2810` | 68 of 70 passed. One ran out of its 90 s at its last line, after every check before it had passed (not run again). One expects a word that the base had already changed; `pilot/TRIAL-2810` has the corrected test |
-| `unit-meters-a11y-extreme-2790`, `-2800`, `unit-meter-now-fit-2790` | NOT_RUN on this row. Their addresses name a board, so they open the view that was there |
-| Design ratchet, missing translations, unused exports, documents | no count above the baseline |
+| `test_diagram_all_2830.py` | NOT_RUN |
+| The tests of paused meters in it, on the code before the reviews | NOT_RUN |
+| Near: meter control, alerts, wire, translations, page access | NOT_RUN |
+| Every test of the server about meters and energy | NOT_RUN |
+| Types (application, tests), ESLint of the changed files, wire types, design ratchet, unused exports | NOT_RUN |
+| Unit tests of the client, all | NOT_RUN |
+| Pages: `unit-diagram-all-pages-2830` | NOT_RUN |
+| The new ones among them on the code before the reviews | NOT_RUN |
+| Pages that were there: `unit-meter-control-pages-2780`, `unit-meter-control-tabs-2780`, `unit-virtual-meters-pages-2810` | NOT_RUN |
+| `unit-meters-a11y-extreme-2790`, `-2800`, `unit-meter-now-fit-2790`, `unit-meter-settings-pages-2790` | NOT_RUN |
 | Build, bundle budget, and the build of the residents' application | NOT_RUN |
-
-Time, 311 meters, on that PC: the answer of `GET /energy/control` took 1.0 to 1.7 s, 0.7 s of it processor time, in 3,175 questions to the database (before the row: 4,105) and 90 KiB (before: 84).
-The page asks once and draws the tree of 300 meters in 0.16 s.
+| Time with 311 meters | NOT_RUN |
