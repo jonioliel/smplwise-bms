@@ -401,16 +401,16 @@ SEVERITY = {
 TEXTS = {
     "he": {"generic": "Arx: התראה חדשה. הפרטים בתוך Arx.", "generic_resolved": "Arx: התראה הסתיימה. הפרטים בתוך Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · עדכון", "escalate": "Arx · {severity} · עדיין לא אושר", "resolved": "Arx · הסתיים",
-           "time": "בשעה {time}", "footer": "הודעה אוטומטית - אין להשיב.", "together": "Arx · {severity} · {n} התראות שהמתינו", "more": "ועוד {n}. הפרטים בתוך Arx.", "test": "Arx: הודעת בדיקה. התראות בוואטסאפ יגיעו למספר הזה."},
+           "time": "בשעה {time}", "footer": "הודעה אוטומטית - אין להשיב.", "together": "Arx · {severity} · {n} התראות שהמתינו", "together_resolved": "Arx · {n} התראות הסתיימו", "more": "ועוד {n}. הפרטים בתוך Arx.", "test": "Arx: הודעת בדיקה. התראות בוואטסאפ יגיעו למספר הזה."},
     "ar": {"generic": "Arx: إشعار جديد. التفاصيل داخل Arx.", "generic_resolved": "Arx: انتهى إشعار. التفاصيل داخل Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · تحديث", "escalate": "Arx · {severity} · لم يتم التأكيد بعد", "resolved": "Arx · انتهى",
-           "time": "الساعة {time}", "footer": "رسالة تلقائية - لا ترد عليها.", "together": "Arx · {severity} · إشعارات كانت في الانتظار: {n}", "more": "وغيرها: {n}. التفاصيل داخل Arx.", "test": "Arx: رسالة اختبار. ستصل إشعارات واتساب إلى هذا الرقم."},
+           "time": "الساعة {time}", "footer": "رسالة تلقائية - لا ترد عليها.", "together": "Arx · {severity} · إشعارات كانت في الانتظار: {n}", "together_resolved": "Arx · إشعارات انتهت: {n}", "more": "وغيرها: {n}. التفاصيل داخل Arx.", "test": "Arx: رسالة اختبار. ستصل إشعارات واتساب إلى هذا الرقم."},
     "ru": {"generic": "Arx: новое уведомление. Подробности в Arx.", "generic_resolved": "Arx: уведомление завершено. Подробности в Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · обновление", "escalate": "Arx · {severity} · ещё не подтверждено", "resolved": "Arx · завершено",
-           "time": "в {time}", "footer": "Автоматическое сообщение - не отвечайте на него.", "together": "Arx · {severity} · ожидавшие уведомления: {n}", "more": "И ещё: {n}. Подробности в Arx.", "test": "Arx: тестовое сообщение. Уведомления WhatsApp будут приходить на этот номер."},
+           "time": "в {time}", "footer": "Автоматическое сообщение - не отвечайте на него.", "together": "Arx · {severity} · ожидавшие уведомления: {n}", "together_resolved": "Arx · завершённые уведомления: {n}", "more": "И ещё: {n}. Подробности в Arx.", "test": "Arx: тестовое сообщение. Уведомления WhatsApp будут приходить на этот номер."},
     "en": {"generic": "Arx: new notification. Details in Arx.", "generic_resolved": "Arx: a notification ended. Details in Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · update", "escalate": "Arx · {severity} · not acknowledged yet", "resolved": "Arx · ended",
-           "time": "at {time}", "footer": "Automatic message - do not reply.", "together": "Arx · {severity} · {n} notifications that waited", "more": "And {n} more. Details in Arx.", "test": "Arx: test message. WhatsApp notifications will reach this number."},
+           "time": "at {time}", "footer": "Automatic message - do not reply.", "together": "Arx · {severity} · {n} notifications that waited", "together_resolved": "Arx · {n} notifications ended", "more": "And {n} more. Details in Arx.", "test": "Arx: test message. WhatsApp notifications will reach this number."},
 }
 # review F6: ANY link-looking token - a scheme, `www.`, an IPv4 address (with a port / path), or a dotted name whose last label starts with
 # a letter (any TLD, also `.de`, `.dev`); a dotted identifier such as `ups.battery_level` is masked too (accepted)
@@ -470,9 +470,9 @@ def line_of(n: dict[str, Any], *, level: str, lang: str, tz_name: str, now: dt.d
 
 
 def together_text(jobs: list[Job], lang: str) -> str:
-    """The one message of several critical alerts that waited. Those that do not fit are counted."""
+    """The one message of several critical alerts that waited, or of several that ended. Those that do not fit are counted."""
     t = TEXTS[lang_of(lang)]
-    head = t["together"].replace("{severity}", SEVERITY[lang_of(lang)]["critical"]).replace("{n}", str(len(jobs)))
+    head = t["together_resolved" if jobs[0].mode == "resolved" else "together"].replace("{severity}", SEVERITY[lang_of(lang)]["critical"]).replace("{n}", str(len(jobs)))
     lines = [j.line for j in jobs]
     for shown in range(len(lines), -1, -1):
         more = [t["more"].replace("{n}", str(len(lines) - shown))] if shown < len(lines) else []
@@ -554,6 +554,11 @@ class Job:
     def danger(self) -> bool:
         return self.severity in URGENT and self.mode != "resolved"
 
+    @property
+    def group(self) -> tuple[str, bool] | None:
+        """Which waiting ones it joins: the critical alerts of a person, or the notices that critical alerts ended. None = it waits alone, and gives up."""
+        return (self.digits, self.mode == "resolved") if self.severity in URGENT else None
+
     def all(self) -> list[Job]:
         return [self, *self.joined]
 
@@ -574,7 +579,7 @@ class Worker(DelayedWorker):
     def __init__(self, db: Any) -> None:
         super().__init__(db, name="whatsapp-notify", queue_max=QUEUE_MAX, log=log, what="whatsapp notification")
         self.gate = ma.PacingGate(mr.DbSendLedger(db))
-        self.together: dict[str, Job] = {}     # WA-DANGER-LIMIT-2820: number -> the waiting job the next ones join (the worker's thread only)
+        self.together: dict[tuple[str, bool], Job] = {}  # WA-DANGER-LIMIT-2820: Job.group -> the waiting job the next ones join (the worker's thread only)
         self._start()
 
     def submit(self, jobs: list[Job]) -> bool:
@@ -680,7 +685,7 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
     if row is None:
         return "no_reach"
     n = notify._row_note(row)
-    if (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open"):
+    if (n["state"] == "resolved") != (job.mode == "resolved") or (job.mode == "escalate" and n["state"] != "open"):
         return "no_reach"
     pol = conn.execute("SELECT enabled, channels_json FROM notify_policies WHERE source = ?", (n["source"],)).fetchone()
     try:
@@ -722,7 +727,7 @@ def _iso_ms(moment: dt.datetime) -> str:
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, danger: bool = False) -> dt.datetime | None:
+def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, waits: bool = False) -> dt.datetime | None:
     """Review F3: notifications may use only `budget_pct` (critical / escalation: `budget_critical_pct`) of the account's hourly and daily
     budget, counted over THIS use's ledger rows; the rest stays for the tickets module (messages, verification codes). None = within the
     share, else when a slot of the share frees."""
@@ -732,7 +737,7 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
         waits: list[dt.datetime] = []
         for limit, span in ((pacing.per_hour, dt.timedelta(hours=1)), (pacing.per_day, dt.timedelta(days=1))):
             cap = limit * pct // 100  # re-review R4: no round-up - a share of 0 slots means notifications always wait
-            if danger:  # WA-DANGER-LIMIT-2820: a critical alert waits as long as it takes, so its share is one at the least
+            if waits:  # WA-DANGER-LIMIT-2820: what is about a critical alert waits as long as it takes, so its share is one at the least
                 cap = max(1, cap)
             if cap <= 0:
                 waits.append(now + span)
@@ -745,17 +750,18 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
 
 
 def _wait(worker: Worker, job: Job, wait: float, reason: str, account_key: str, *, gap: bool = False) -> None:
-    """The number's limits hold this message. An ordinary one gives up after its longest wait. WA-DANGER-LIMIT-2820: a critical one never does: beyond
-    the short gap between two messages it joins the one that already waits for the same person, and they go out as one when a place frees."""
+    """The number's limits hold this message. An ordinary one gives up after its longest wait. WA-DANGER-LIMIT-2820: a critical one, and the notice that
+    it ended, never do: beyond the short gap between two messages it joins the one of its kind that already waits for the same person, and they go out
+    as one when a place frees."""
     db = worker.db
-    if not job.danger:
+    if job.group is None:
         if time.monotonic() + wait - job.created > (MAX_HOLD_URGENT_S if job.urgent else MAX_HOLD_S):
             _finish(db, job, "skipped", "rate_limited", job.attempt, account_key=account_key)
             return
     for j in job.all():
         _set(db, j, "retry", reason, j.attempt)
-    if job.danger and not gap:
-        first = worker.together.setdefault(job.digits, job)
+    if job.group is not None and not gap:
+        first = worker.together.setdefault(job.group, job)
         if first is not job:
             first.joined.extend(job.all())
             job.joined = []
@@ -766,8 +772,8 @@ def _wait(worker: Worker, job: Job, wait: float, reason: str, account_key: str, 
 def run_job(worker: Worker, job: Job) -> None:
     """One attempt for one recipient (the first and every later one)."""
     db = worker.db
-    if worker.together.get(job.digits) is job:
-        del worker.together[job.digits]
+    if job.group is not None and worker.together.get(job.group) is job:
+        del worker.together[job.group]
     try:
         with db.connection(mode="read", label="notify.whatsapp.recheck") as conn:
             verdict = [(j, still_wanted(conn, j)) for j in job.all()]
@@ -802,7 +808,7 @@ def run_job(worker: Worker, job: Job) -> None:
     job.down_since = None
     rkey = mr.recipient_key(_messaging_key(db), job.digits)
     now = dt.datetime.now(dt.timezone.utc)
-    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, danger=job.danger)
+    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, waits=job.group is not None)
     if budget_until is not None:  # review F3: notifications have used their share of the account's budget - ticket messages keep the rest
         _wait(worker, job, max(0.5, (budget_until - now).total_seconds()), "budget", account.key)
         return

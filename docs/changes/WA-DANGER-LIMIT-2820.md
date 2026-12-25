@@ -15,12 +15,16 @@ the limit of the notifications (`per_user_hour`). They have a limit of their own
 | When a limit holds it | given up after 10 minutes, as before | never given up: it joins the alerts that wait for the same person, and one message with all of them goes out when a place frees |
 
 - The new limit is a setting of the number, in Settings > Message channel, beside the others.
+- The notice that a critical alert ended stays in the four of an hour, and is never given up either: those that wait for the same person go out as one message, "N alerts
+  ended", apart from the alerts that still go on. One whose alert is open again is left out.
+- Each alert keeps its own three retries, also when it joined one that used them up. The share of critical alerts in the number's budget is one message at the least.
 - Before the joined message leaves, every alert in it is checked again: one that ended, was acknowledged or was snoozed is left out.
 - The joined message names each alert with its time, title and place (only the time where the detail level is "generic"). Those that do not fit are counted.
 - In the send ledger a critical alert has the use `notifications.whatsapp.danger`.
 
 ## Not changed
 
+- An ordinary message, and the notice that an ordinary one ended: the four of an hour, and given up after its longest wait.
 - A restart loses the messages that wait in memory; their rows say `interrupted`, as before.
 - When the number is disconnected longer than its `hold_when_down_min`, the alert fails, as before.
 - E-mail: 6 messages a minute for the installation. More than that are joined in one message about a minute later; one that waited 15 minutes is given up.

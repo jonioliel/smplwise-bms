@@ -413,6 +413,8 @@ def test_resolve_notice_only_to_whom_whatsapp_reached(w):
     nid = w.emit()
     w.outbox()
     w.age_ledger()
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notifications SET state = 'resolved' WHERE id = ?", (nid,))
     w.dispatch(nid, "resolved", text="גיבוי הצליח")
     sent = [(r["user_id"], r["mode"]) for r in w.rows(nid) if r["status"] == "sent"]
     assert sent == [(w.joni, "new"), (w.joni, "resolved")]

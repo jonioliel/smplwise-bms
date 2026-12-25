@@ -175,6 +175,49 @@ def test_the_share_of_a_critical_alert_is_never_nothing(w, limit):  # noqa: F811
     assert states(w, second) == [SENT]
 
 
+def end(w, nid: str) -> None:  # noqa: F811
+    """The condition of the alert is over; whom it reached is told."""
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notifications SET state = 'resolved', resolved_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", (nid,))
+    w.dispatch(nid, "resolved")
+
+
+def ended(w, *nids: str) -> list[tuple[str, str | None]]:  # noqa: F811
+    return [(r["status"], r["reason"]) for nid in nids for r in w.rows(nid) if r["mode"] == "resolved"]
+
+
+def test_many_that_ended_together_are_all_told(w):  # noqa: F811
+    w.ready()
+    dangers = [alert(w, title=f"נזילה {n}") for n in range(12)]
+    assert states(w, *dangers) == [SENT] * 12
+    for nid in dangers:
+        end(w, nid)
+        pass_time(w, 10)
+    assert ended(w, *dangers) == [SENT] * 4 + [WAITS] * 8, "the ordinary allowance of four an hour"
+    again = alert(w)
+    assert states(w, again) == [SENT], "a new danger does not wait behind them"
+    before = len(texts(w))
+    pass_time(w, 3600)
+    w.tick()
+    assert ended(w, *dangers) == [SENT] * 12 and len(texts(w)) == before + 1
+    assert "8 התראות הסתיימו" in texts(w)[-1] and "קריטי" not in texts(w)[-1]
+
+
+def test_one_that_is_open_again_is_not_told_as_ended(w):  # noqa: F811
+    w.ready()
+    dangers = [alert(w) for _ in range(5)]
+    for nid in dangers:
+        end(w, nid)
+        pass_time(w, 10)
+    assert ended(w, dangers[-1]) == [WAITS]
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notifications SET state = 'open', resolved_at = NULL WHERE id = ?", (dangers[-1],))
+    before = len(texts(w))
+    pass_time(w, 3600)
+    w.tick()
+    assert ended(w, dangers[-1]) == [("skipped", "no_reach")] and len(texts(w)) == before
+
+
 def test_an_alert_that_waited_twice_is_said_once():
     first, again, other = (wa.Job(str(n), nid, "u", "9", text, severity="critical", line=text) for n, nid, text in ((1, "a", "new"), (2, "a", "reminder"), (3, "b", "other")))
     first.joined = [again]
