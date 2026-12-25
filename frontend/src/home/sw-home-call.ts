@@ -75,12 +75,14 @@ export class SwHomeCall extends SwIncomingCall {
   }
 
   /** TALK-MIC-TRUTH-2811: whether the entrance hears this person. "They can hear you" only while the microphone is open and its sound
-   * leaves (`talking`); a call without a talk here (the page was loaded again, the talk ended) says that nobody hears. */
+   * leaves (`talking`); without a talk here (the page
+   * was loaded again, or the same person answered on another device) the sheet says only that: elsewhere they may well be heard. */
   private voice(s: TalkSession | undefined): string {
-    if (s?.problem) return (smt().talk.problems as Record<string, string>)[s.problem] ?? smt().talk.problems.failed;
-    if (s?.phase === 'starting') return tr('פותחים את המיקרופון…');
-    if (s?.phase === 'talking') return tr('שומעים אותך בכניסה. אפשר לדבר.');
-    if (s?.phase === 'open' && s.muted) return tr('המיקרופון מושתק.');
+    if (!s) return tr('אין דיבור פתוח במכשיר הזה.');
+    if (s.problem) return (smt().talk.problems as Record<string, string>)[s.problem] ?? smt().talk.problems.failed;
+    if (s.phase === 'starting') return tr('פותחים את המיקרופון…');
+    if (s.phase === 'talking') return tr('שומעים אותך בכניסה. אפשר לדבר.');
+    if (s.phase === 'open' && s.muted) return tr('המיקרופון מושתק.');
     return tr('הדיבור נסגר. בכניסה לא שומעים אותך.');
   }
 
