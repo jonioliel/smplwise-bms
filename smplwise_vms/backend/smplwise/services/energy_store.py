@@ -225,8 +225,8 @@ class EnergyStore:
             with self._ids_lock:
                 self._ids.update(pend)
 
-    # test-only: test seam / test double - product code never calls it; used by tests/test_insight215_waste.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
     def forget_ids(self) -> None:
+        """The whole file was put back under this store (services/restore_files.py)."""
         with self._ids_lock:
             self._ids.clear()
 

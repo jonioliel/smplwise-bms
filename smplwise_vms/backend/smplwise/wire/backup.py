@@ -51,6 +51,7 @@ class BackupBackupsApiRestoreInterrupted(ExactModel):
     undone: bool
     left: list[str]
     left_count: Num
+    retry: bool
 
 
 class BackupBackupsApi(ExactModel):

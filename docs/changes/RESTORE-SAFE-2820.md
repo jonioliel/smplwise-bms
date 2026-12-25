@@ -30,6 +30,10 @@ changed before the commit too.
 | the process died before the commit | the next start puts everything back, writes `backup.restore.undone` to the audit and says so |
 | the process died after the commit | the restore is complete; the next start removes the working folder |
 | a file could not be put back | it is named, its old version stays in `restore_work/`, and every start tries again |
+| the same, and since then a newer restore, an upload or a deletion changed that file | it stays as it is now; the old version is dropped |
+| a measurement database could not be put back | it is named and its copy stays in `restore_work/`; nothing puts it back later by itself, because it goes on receiving readings |
+| the disk had no room to write down what is left | what is kept is named, and nothing is tried again by itself |
+| the archive was refused after its files were in place | everything is put back; 409 `restore_refused` with the reason, as before |
 
 A refusal before the unpacking (a wrong password, a newer version, no room) is as it was: nothing changes and its safety archive is removed.
 
@@ -37,7 +41,7 @@ A refusal before the unpacking (a wrong password, a newer version, no room) is a
 
 - `POST /backups/{name}/restore` and the restore of an off-box copy: `restore_failed`, 507 for a full disk, else 500. `details`: `reason` (`no_space`, `denied`,
   `failed`), `undone`, `left` (up to 50 paths), `left_count`, `safety` (the name of the safety archive or null).
-- `GET /backups`: `restore_interrupted`, null or `{at, archive, safety, reason, undone, left, left_count}`. `reason` may also be `interrupted`. It is there for
+- `GET /backups`: `restore_interrupted`, null or `{at, archive, safety, reason, undone, left, left_count, retry}`. `retry`: at least one of the files is tried again at the next start (never a measurement database). `reason` may also be `interrupted`. It is there for
   a week when everything was put back, otherwise until a restore succeeds. The health page says it in the line of the backups.
 
 ## Known limits

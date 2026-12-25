@@ -121,9 +121,11 @@ def restore_failed(conn: sqlite3.Connection, exc: restore_files.RestoreFailed) -
     from ..db import rollback_and_restart
 
     rollback_and_restart(conn)
-    o = exc.outcome
+    o, why = exc.outcome, exc.__cause__
+    if o["undone"] and isinstance(why, (ValueError, sqlite3.IntegrityError)):  # the archive was refused, after its files were in place already
+        return ApiError(409, "restore_refused", getattr(why, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=why), details={"safety": o["safety"]})
     text = RESTORE_FAILED[o["reason"]] if o["undone"] else tpl("השחזור נעצר באמצע. הנתונים הוחזרו, אבל {n} קבצים לא הוחזרו למצב שלפני השחזור.", n=o["left_count"])
-    return ApiError(507 if o["reason"] == "no_space" else 500, "restore_failed", text, details={k: o[k] for k in ("reason", "undone", "left", "left_count", "safety")})
+    return ApiError(507 if o["reason"] == "no_space" else 500, "restore_failed", text, details={k: o[k] for k in ("reason", "undone", "left", "left_count", "retry", "safety")})
 
 
 def _mb(n: int) -> str:

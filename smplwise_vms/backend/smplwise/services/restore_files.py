@@ -8,7 +8,9 @@ A restore works in `restore_work/<id>/` of the data directory:
   journal.json   what is being changed; without it nothing was
 The restore's last row names its id (`MARK_KEY`), so whoever finds a journal - the end of the transaction, the next start after a cut, the next
 restore - asks the database: the id is there, so everything stays and the folder goes; it is not, so everything is put back. What could not be put
-back keeps its folder and is tried again, and `outcome.json` says so until a restore succeeds."""
+back keeps its folder, and the journal then lists that alone, with what stood in its place at that moment. A later try touches a file only while that
+is still there: a newer restore, an upload or a deletion since then is not undone. A measurement database is put back in the first try or never by
+itself, because it goes on receiving readings; its copy stays. `last_outcome` says so until a restore succeeds."""
 from __future__ import annotations
 
 import contextlib
@@ -34,6 +36,7 @@ log = logging.getLogger("smplwise.backup")
 
 WORK = "restore_work"
 JOURNAL, OUTCOME = "journal.json", "outcome.json"
+TRIED = "tried.json"  # the journal of a restore that was tried, when the disk had no room to write down what is left: nothing of it is touched again by itself
 MARK_KEY = "backup.restore.done"  # the ids of the last restores that were committed; backup.SETTINGS_KEEP
 MARKS = 5
 TOLD_S = 7 * 24 * 3600  # an interrupted restore whose every file was put back is told for a week
@@ -55,6 +58,22 @@ def _sync(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def _up(folder: Path, root: Path) -> set[Path]:
+    """The folder and those above it up to `root`: any of them may be new."""
+    return {folder, *(p for p in folder.parents if p == root or root in p.parents)}
+
+
+def _identity(path: Path) -> list[int] | str | None:
+    """Which file stands there: a rename and a second name keep it. None: none; "?": it cannot be told."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "?"
+    return [st.st_ino, st.st_size, st.st_mtime_ns]
 
 
 def _sync_dirs(dirs: set[Path]) -> None:
@@ -129,17 +148,20 @@ class Swap:
         self.settings, self.data = settings, Path(settings.data_dir)
         self.dir = self.data / WORK / secrets.token_hex(8)
         db = next((r[2] for r in conn.execute("PRAGMA database_list").fetchall() if r[1] == "main"), "")
-        self.journal: dict[str, Any] = {"id": self.dir.name, "db": db, "archive": archive, "mode": mode, "safety": safety, "at": now_iso(), "files": [], "stores": []}
+        self.journal: dict[str, Any] = {"id": self.dir.name, "db": db, "archive": archive, "mode": mode, "safety": safety, "at": now_iso(), "n": time.time_ns(),
+                                        "files": [], "stores": []}
         self.staged: list[str] = []
         self.applied = False
+        self._watch: dict[str, tuple[sqlite3.Connection, int]] = {}
 
     # ---- before anything is touched
 
     def differing(self, z: zipfile.ZipFile, rels: list[str]) -> set[str]:
-        """Which of these files are not already here. Asks for their room first (NoSpace): the old ones stay until the restore is committed."""
+        """Which of these files are not already here. Asks for their room first (NoSpace): the old ones stay until the restore is
+        committed, and a measurement database is copied and may have to be written whole once more."""
         out = {rel for rel in rels if not same(self.data / rel, z.getinfo(f"files/{rel}"))}
         stores = sum(backup_space.size_of(self.data / n) for n in stores_of(set(z.namelist())))
-        backup_space.require(self.data, stores + sum(z.getinfo(f"files/{rel}").file_size for rel in out))
+        backup_space.require(self.data, 2 * stores + sum(z.getinfo(f"files/{rel}").file_size for rel in out))
         return out
 
     def stage(self, rel: str, src: BinaryIO) -> None:
@@ -157,11 +179,11 @@ class Swap:
         """Every old file gets its second name, then every new one takes the place of the old in one step."""
         self.dir.mkdir(parents=True, exist_ok=True)
         self.journal["files"] = [{"rel": rel, "had": os.path.lexists(self.data / rel)} for rel in self.staged]
-        _sync_dirs({p.parent for p in _files(self.dir / "new")})
+        _sync_dirs({x for p in _files(self.dir / "new") for x in _up(p.parent, self.data)})
         _write_json(self.dir / JOURNAL, self.journal)
         self.applied = True
         on_transaction_end(conn, lambda: settle(self.settings))  # False outside a lease: the next start or restore settles it
-        kept: set[Path] = {self.dir}
+        kept: set[Path] = set()
         for f in self.journal["files"]:
             if f["had"]:
                 dest, old = self.data / f["rel"], self.dir / "old" / f["rel"]
@@ -172,14 +194,14 @@ class Swap:
                     os.link(dest, old)
                 except OSError:  # a disk without hard links: the file is away for a moment
                     os.replace(dest, old)
-                kept.add(old.parent)
+                kept |= _up(old.parent, self.dir)
         _sync_dirs(kept)
         there: set[Path] = set()
         for f in self.journal["files"]:
             dest = self.data / f["rel"]
             dest.parent.mkdir(parents=True, exist_ok=True)
             os.replace(self.dir / "new" / f["rel"], dest)
-            there.add(dest.parent)
+            there |= _up(dest.parent, self.data)
         _sync_dirs(there)
 
     def keep_stores(self, names: set[str]) -> None:
@@ -189,9 +211,25 @@ class Swap:
             _store(self.settings, name).copy_to(copy)  # makes an empty one where there was none
             _sync(copy)
             self.journal["stores"].append(name)
+            c = sqlite3.connect(self.data / name, timeout=30)
+            self._watch[name] = (c, c.execute("PRAGMA data_version").fetchone()[0])
         if self.journal["stores"]:
             _sync_dirs({self.dir / "stores"})
             _write_json(self.dir / JOURNAL, self.journal)
+
+    def unchanged(self) -> set[str]:
+        """The measurement databases nobody wrote to since they were copied: reading the archive into them failed, or was not reached."""
+        out = set()
+        for name, (c, version) in self._watch.items():
+            with contextlib.suppress(sqlite3.Error):
+                if c.execute("PRAGMA data_version").fetchone()[0] == version:
+                    out.add(name)
+        return out
+
+    def close(self) -> None:
+        for c, _version in self._watch.values():
+            c.close()
+        self._watch.clear()
 
     def remove(self, path: Path) -> None:
         """Take a file or a folder away so that it can come back."""
@@ -234,43 +272,60 @@ def _committed(journal: dict[str, Any]) -> bool:
     return journal["id"] in _marks(row[0] if row else None)
 
 
-def _undo(settings: Settings, d: Path, journal: dict[str, Any]) -> list[str]:
-    """Put back everything of `d`. Returns what could not be; it may be asked again, and goes on from there."""
-    data, left = Path(settings.data_dir), []
+def _put_back(data: Path, d: Path, rel: str, remove: bool) -> None:
+    dest, old = data / rel, d / "old" / rel
+    if remove:
+        dest.unlink(missing_ok=True)
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(old, dest)
+    old.unlink(missing_ok=True)  # two names of one file: the replace leaves both
+
+
+def _undo(settings: Settings, d: Path, journal: dict[str, Any], unchanged: set[str] | frozenset[str] = frozenset()) -> dict[str, list[Any]]:
+    """Put back everything of `d`. Returns what could not be: {"files": [{"rel", "remove", "was"}], "stores": [name]}. The first try may be cut and begin
+    again. A later one goes over what the journal says is left, and leaves alone a file that is not the one that stood there then (`was`)."""
+    data, before = Path(settings.data_dir), journal.get("left")
+    if before is None:
+        # without an old one and not in new/: the restore put it there
+        todo = [{"rel": f["rel"], "remove": True} for f in journal.get("files", []) if not f["had"] and not os.path.lexists(d / "new" / f["rel"])]
+        todo += [{"rel": p.relative_to(d / "old").as_posix(), "remove": False} for p in _files(d / "old")]
+    else:
+        todo = before["files"]
+    files: list[dict[str, Any]] = []
     touched: set[Path] = set()
-    for f in journal.get("files", []):
-        dest = data / f["rel"]
-        if f["had"] or os.path.lexists(d / "new" / f["rel"]):
-            continue  # its old one is in old/, or it was never put in place
+    for f in todo:
+        rel, dest = f["rel"], data / f["rel"]
+        if before is not None:
+            if f["was"] == "?" or (now := _identity(dest)) == "?":
+                files.append(f)
+                continue
+            if now != f["was"]:
+                log.warning("restore undo: %s was changed since, and stays as it is now", rel)
+                with contextlib.suppress(OSError):
+                    (d / "old" / rel).unlink(missing_ok=True)
+                continue
         try:
-            dest.unlink(missing_ok=True)
-            touched.add(dest.parent)
+            _put_back(data, d, rel, f["remove"])
+            touched |= _up(dest.parent, data)
         except OSError as exc:
-            log.error("restore undo: %s could not be removed: %s", f["rel"], exc)
-            left.append(f["rel"])
-    for old in _files(d / "old"):
-        rel = old.relative_to(d / "old")
-        dest = data / rel
-        try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(old, dest)
-            old.unlink(missing_ok=True)  # two names of one file: the replace leaves both
-            touched.add(dest.parent)
-        except OSError as exc:
-            log.error("restore undo: %s could not be put back: %s", rel.as_posix(), exc)
-            left.append(rel.as_posix())
+            log.error("restore undo: %s could not be %s: %s", rel, "removed" if f["remove"] else "put back", exc)
+            files.append({"rel": rel, "remove": f["remove"], "was": _identity(dest)})
     _sync_dirs({p for p in touched if p.is_dir()})
+    return {"files": files, "stores": list(before["stores"]) if before is not None else _undo_stores(settings, d, journal, unchanged)}
+
+
+def _undo_stores(settings: Settings, d: Path, journal: dict[str, Any], unchanged: set[str] | frozenset[str]) -> list[str]:
+    left = []
     for name in journal.get("stores", []):
         copy = d / "stores" / name
-        if not copy.is_file():
-            continue  # already back
+        if name in unchanged or not copy.is_file():
+            continue
         try:
             store = _store(settings, name)
-            with contextlib.closing(sqlite3.connect(copy)) as src, contextlib.closing(sqlite3.connect(data / name, timeout=30)) as dst:
+            with contextlib.closing(sqlite3.connect(copy)) as src, contextlib.closing(sqlite3.connect(Path(settings.data_dir) / name, timeout=30)) as dst:
                 src.backup(dst)
-            if hasattr(store, "forget_ids"):
-                store.forget_ids()
-            copy.unlink()
+            store.forget_ids()
         except (OSError, sqlite3.Error) as exc:
             log.error("restore undo: %s could not be put back: %s", name, exc)
             left.append(name)
@@ -279,28 +334,42 @@ def _undo(settings: Settings, d: Path, journal: dict[str, Any]) -> list[str]:
 
 def _drop(d: Path) -> None:
     """The journal first: a folder without one is only a folder."""
-    (d / JOURNAL).unlink(missing_ok=True)
+    for name in (JOURNAL, TRIED):
+        (d / name).unlink(missing_ok=True)
     shutil.rmtree(d, ignore_errors=True)
 
 
 def settle(settings: Settings, reason: str = "interrupted") -> dict[str, Any] | None:
-    """Finish or undo every restore that has a journal. Returns the outcome of the last one that was undone. Never raises."""
+    """Finish or undo every restore that has a journal: those that were committed first, then the others from the newest back, so none undoes what came
+    after it. Returns the outcome of the last one that was undone. Never raises."""
     work = Path(settings.data_dir) / WORK
-    told = None
+    told, open_, finished = None, [], False
     with _LOCK:
         for d in sorted(p for p in work.iterdir() if p.is_dir()) if work.is_dir() else ():
             try:
                 journal = _read_json(d / JOURNAL)
-                if journal is None:
-                    if (d / JOURNAL).exists():
-                        raise ValueError("the journal cannot be read")
+                if journal is not None:
+                    open_.append((not _committed(journal), -int(journal.get("n") or 0), d.name, d, journal))
+                elif (d / JOURNAL).exists():
+                    raise ValueError("the journal cannot be read")
+                elif not (d / TRIED).exists():
                     _drop(d)
-                elif _committed(journal):
-                    _finish(work, d, journal)
-                else:
-                    told = _undone(settings, d, journal, reason)
             except Exception:  # noqa: BLE001 - the folder stays, and is looked at again
                 log.exception("a restore that was interrupted could not be settled (%s)", d.name)
+        for undo, _n, _name, d, journal in sorted(open_, key=lambda x: x[:3]):
+            try:
+                if not d.is_dir():
+                    continue  # it went with a newer one that succeeded
+                if not undo:
+                    _finish(work, d, journal)
+                    finished = True
+                elif "left" not in journal or journal["left"]["files"]:
+                    told = _undone(settings, d, journal, reason)
+            except Exception:  # noqa: BLE001
+                log.exception("a restore that was interrupted could not be settled (%s)", d.name)
+        if finished:
+            with contextlib.suppress(OSError):
+                (work / OUTCOME).unlink(missing_ok=True)  # an older one that ended here is no news after a restore that succeeded
     return told
 
 
@@ -312,29 +381,70 @@ def _finish(work: Path, d: Path, journal: dict[str, Any]) -> None:
             _drop(other)
 
 
-def _undone(settings: Settings, d: Path, journal: dict[str, Any], reason: str) -> dict[str, Any]:
-    left = _undo(settings, d, journal)
-    before = _read_json(d.parent / OUTCOME) or {}
-    if before.get("id") == journal["id"]:
-        reason = before.get("reason", reason)
-    out = {"id": journal["id"], "at": now_iso(), "archive": journal["archive"], "safety": journal["safety"], "reason": reason, "undone": not left, "left": left[:50],
-           "left_count": len(left)}
-    _write_json(d.parent / OUTCOME, out)
-    log.warning("the restore of %s did not finish (%s): %s", journal["archive"], reason, f"{len(left)} not put back" if left else "everything was put back")
-    if not left:
-        _drop(d)
+def _undone(settings: Settings, d: Path, journal: dict[str, Any], reason: str, unchanged: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
+    """Undo, and write down how it ended. A disk that is still full keeps nothing from the caller: the outcome is returned in any case."""
+    left = _undo(settings, d, journal, unchanged)
+    journal = {**journal, "reason": journal.get("reason", reason)}
+    names = [f["rel"] for f in left["files"]] + left["stores"]
+    out = _outcome(journal, names, retry=bool(left["files"]))
+    log.warning("the restore of %s did not finish (%s): %s", journal["archive"], journal["reason"], f"{len(names)} not put back" if names else "everything was put back")
+    if names:
+        try:
+            _write_json(d / JOURNAL, {**journal, "left": left})
+        except OSError:
+            log.exception("what the restore could not put back was not written down; it is kept and not tried again")
+            out["retry"] = False
+            with contextlib.suppress(OSError):
+                os.replace(d / JOURNAL, d / TRIED)
+        return out
+    try:
+        _write_json(d.parent / OUTCOME, {k: v for k, v in out.items() if k != "retry"})
+    except OSError:
+        log.exception("the outcome of the restore was not written")
+    _drop(d)
     return out
 
 
+def _outcome(journal: dict[str, Any], left: list[str], *, retry: bool) -> dict[str, Any]:
+    return {"at": now_iso(), "archive": journal["archive"], "safety": journal["safety"], "reason": journal["reason"], "undone": not left, "left": left[:50],
+            "left_count": len(left), "retry": retry}
+
+
+def _stuck(work: Path) -> dict[str, Any] | None:
+    """All that is still not put back, of every restore, under the newest of them. Read from the folders themselves."""
+    found, left, retry = [], [], False
+    for d in (p for p in work.iterdir() if p.is_dir()) if work.is_dir() else ():
+        journal, tried = _read_json(d / JOURNAL), _read_json(d / TRIED)
+        if journal is not None and "left" in journal:
+            names = [f["rel"] for f in journal["left"]["files"]] + journal["left"]["stores"]
+            retry = retry or bool(journal["left"]["files"])
+        elif tried is not None:
+            names = [p.relative_to(d / sub).as_posix() for sub in ("old", "stores") for p in _files(d / sub)]
+        else:
+            continue  # a restore that runs now
+        found.append({"reason": "failed", **(journal or tried or {})})
+        left += names
+    if not found:
+        return None
+    newest = max(found, key=lambda j: int(j.get("n") or 0))
+    return {**_outcome(newest, sorted(set(left)), retry=retry), "at": newest["at"], "undone": False}
+
+
 def last_outcome(settings: Settings) -> dict[str, Any] | None:
-    """The restore that did not finish, for the backups page and the health page: a week when all of it was put back, else until one succeeds."""
-    path = Path(settings.data_dir) / WORK / OUTCOME
-    out = _read_json(path)
+    """The restore that did not finish, for the backups page and the health page: until a restore succeeds while something is not back, else a week."""
+    work = Path(settings.data_dir) / WORK
+    try:
+        stuck = _stuck(work)
+    except OSError:
+        stuck = None
+    if stuck is not None:
+        return stuck
+    out = _read_json(work / OUTCOME)
     if out is None or not {"at", "archive", "safety", "reason", "undone", "left", "left_count"} <= out.keys():
         return None
-    if out["undone"] and time.time() - path.stat().st_mtime > TOLD_S:
+    if time.time() - (work / OUTCOME).stat().st_mtime > TOLD_S:
         return None
-    return {k: out[k] for k in ("at", "archive", "safety", "reason", "undone", "left", "left_count")}
+    return {**{k: out[k] for k in ("at", "archive", "safety", "reason", "undone", "left", "left_count")}, "retry": False}
 
 
 def record(db: Any, outcome: dict[str, Any]) -> None:
@@ -360,14 +470,16 @@ def swap(settings: Settings, conn: sqlite3.Connection, archive: str, mode: str, 
     except BaseException as exc:
         if s.applied:
             with _LOCK:
-                out = _undone(settings, s.dir, s.journal, _reason(exc))
+                out = _undone(settings, s.dir, s.journal, _reason(exc), s.unchanged())
         else:
             begun = s.dir.exists()
             shutil.rmtree(s.dir, ignore_errors=True)
             if not begun:
                 raise
-            out = {"reason": _reason(exc), "undone": True, "left": [], "left_count": 0, "archive": archive, "safety": safety, "at": now_iso()}
+            out = {"reason": _reason(exc), "undone": True, "left": [], "left_count": 0, "retry": False, "archive": archive, "safety": safety, "at": now_iso()}
         if not isinstance(exc, Exception):
             raise
         log.warning("restore failed", exc_info=True)
         raise RestoreFailed(out) from exc
+    finally:
+        s.close()

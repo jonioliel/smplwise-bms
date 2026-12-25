@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import io
 import json
 import os
 import shutil
@@ -334,3 +335,182 @@ def test_the_id_of_a_restore_never_travels(w):
     r = w.c.post(API, json={})
     with zipfile.ZipFile(svc.backups_dir(w.settings) / r.json()["name"]) as z:
         assert "backup.restore.done" not in {x["key"] for x in json.loads(z.read("data/settings.json"))}
+
+
+# ---------------------------------------------------------------- after a try that did not put everything back
+
+FULL = OSError(errno.ENOSPC, "No space left on device")
+A, B = "plans/a/old.png", "plans/b/new.png"  # one that was there before the restore, and one that was not
+
+
+def stuck_restore(settings, monkeypatch, name: str, stores: bool = False) -> None:
+    """A restore that fails, and whose files cannot be put back in the first try. It leaves the folder `name`."""
+    from smplwise.services import restore_files
+
+    (settings.data_dir / A).parent.mkdir(parents=True, exist_ok=True)
+    (settings.data_dir / A).write_bytes(b"before")
+
+    def full(*_a, **_k):
+        raise FULL
+
+    with monkeypatch.context() as m, pytest.raises(restore_files.RestoreFailed) as failed, Database(settings.db_path).connection() as conn:
+        m.setattr(restore_files.secrets, "token_hex", lambda _n: name)
+        m.setattr(restore_files, "_put_back", full)
+        with restore_files.swap(settings, conn, "a.zip", "replace") as s:
+            put(s, conn, b"the first archive")
+            raise RuntimeError("a fault")
+    assert failed.value.outcome["undone"] is False and sorted(failed.value.outcome["left"]) == [A, B] and failed.value.outcome["retry"] is True
+
+
+def put(s, conn, data: bytes) -> None:
+    for rel in (A, B):
+        s.stage(rel, io.BytesIO(data))
+    s.apply(conn)
+
+
+def stored(settings) -> list[bytes | None]:
+    return [p.read_bytes() if p.is_file() else None for p in (settings.data_dir / A, settings.data_dir / B)]
+
+
+def test_a_later_try_puts_back_what_was_left(settings, monkeypatch):
+    create_app(settings)
+    stuck_restore(settings, monkeypatch, "5" * 16)
+    assert stored(settings) == [b"the first archive"] * 2
+    create_app(settings)
+    assert stored(settings) == [b"before", None] and not leftovers(settings)
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+@pytest.mark.parametrize("first, second", [("1" * 16, "9" * 16), ("9" * 16, "1" * 16)])
+def test_a_stuck_restore_never_undoes_a_later_one_that_succeeded(settings, monkeypatch, mode, first, second):
+    from smplwise.services import restore_files
+
+    create_app(settings)
+    stuck_restore(settings, monkeypatch, first)
+    real = restore_files._put_back
+
+    def still_full(data, d, rel, remove):
+        if d.name == first:
+            raise FULL
+        real(data, d, rel, remove)
+
+    with monkeypatch.context() as m:
+        m.setattr(restore_files.secrets, "token_hex", lambda _n: second)
+        m.setattr(restore_files, "_put_back", still_full)
+        with Database(settings.db_path).connection() as conn, restore_files.swap(settings, conn, "b.zip", mode) as s:
+            put(s, conn, b"the second archive")
+            s.done(conn)
+    assert stored(settings) == [b"the second archive"] * 2
+    create_app(settings)
+    assert stored(settings) == [b"the second archive"] * 2 and not leftovers(settings)
+
+
+def test_what_a_person_did_since_is_not_undone(settings, monkeypatch):
+    create_app(settings)
+    stuck_restore(settings, monkeypatch, "5" * 16)
+    (settings.data_dir / A).unlink()  # deleted by its owner
+    (settings.data_dir / B).write_bytes(b"uploaded since")
+    create_app(settings)
+    assert stored(settings) == [None, b"uploaded since"] and not leftovers(settings)
+
+
+def measured(store) -> str:
+    with contextlib.closing(sqlite3.connect(store.path)) as c:
+        return c.execute("SELECT v FROM proof").fetchone()[0]
+
+
+def measure(store, value: str) -> None:
+    with contextlib.closing(sqlite3.connect(store.path)) as c:
+        c.execute("CREATE TABLE IF NOT EXISTS proof(v TEXT)")
+        c.execute("DELETE FROM proof")
+        c.execute("INSERT INTO proof VALUES (?)", (value,))
+        c.commit()
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_measurements_are_put_back_at_once_or_not_by_themselves(settings, monkeypatch, read):
+    """`read`: the archive's measurements were read in before the fault. Otherwise nothing changed, and there is nothing to put back."""
+    from smplwise.services import energy_store, restore_files
+
+    create_app(settings)
+    store = energy_store.store_for(settings)
+    measure(store, "before")
+    real = restore_files._store
+
+    def full(*_a):
+        raise FULL
+
+    with pytest.raises(restore_files.RestoreFailed) as failed, Database(settings.db_path).connection() as conn:
+        with restore_files.swap(settings, conn, "a.zip", "replace") as s:
+            s.apply(conn)
+            s.keep_stores({"energy/daily.json"})
+            if read:
+                measure(store, "from the archive")
+            monkeypatch.setattr(restore_files, "_store", full)
+            raise RuntimeError("a fault")
+    monkeypatch.setattr(restore_files, "_store", real)
+    said = failed.value.outcome
+    assert (said["undone"], said["left"], said["retry"]) == ((False, ["energy.db"], False) if read else (True, [], False))
+    measure(store, "a reading of a week later")
+    create_app(settings)
+    assert measured(store) == "a reading of a week later"
+    told = restore_files.last_outcome(settings)
+    assert told["undone"] is not read and told["left"] == said["left"]
+    if read:
+        [folder] = leftovers(settings)
+        with contextlib.closing(sqlite3.connect(settings.data_dir / "restore_work" / folder / "stores" / "energy.db")) as c:
+            assert c.execute("SELECT v FROM proof").fetchone()[0] == "before", "the copy is kept"
+
+
+def test_a_full_disk_never_costs_the_safety_archive(w, monkeypatch):
+    """The disk is so full that the outcome cannot be written either."""
+    from smplwise.services import restore_files
+
+    real = restore_files._write_json
+
+    def write(path, value):
+        if path.name == restore_files.OUTCOME:
+            raise FULL
+        real(path, value)
+
+    with monkeypatch.context() as m:
+        full_after(m, 1)
+        m.setattr(restore_files, "_write_json", write)
+        r = w.restore()
+    assert r.status_code == 507 and r.json()["code"] == "restore_failed", r.text
+    assert r.json()["details"]["safety"] in names(w.settings, "auto-pre-restore-")
+    w.untouched()
+
+
+def test_what_is_left_and_could_not_be_written_down_is_told_and_not_touched(settings, monkeypatch):
+    from smplwise.services import restore_files
+
+    create_app(settings)
+    real = restore_files._write_json
+
+    def write(path, value):
+        if "left" in value and path.name == restore_files.JOURNAL:
+            raise FULL
+        real(path, value)
+
+    with monkeypatch.context() as m:
+        m.setattr(restore_files, "_write_json", write)
+        with pytest.raises(AssertionError):  # it says that it will not be tried again
+            stuck_restore(settings, m, "5" * 16)
+    create_app(settings)
+    assert stored(settings) == [b"the first archive"] * 2 and leftovers(settings) == ["5" * 16]
+    told = restore_files.last_outcome(settings)
+    assert told["undone"] is False and told["retry"] is False and A in told["left"]
+
+
+def test_a_refused_archive_says_why(w, monkeypatch):
+    from smplwise.services import plan_bakes
+
+    def refuse(*_a, **_k):
+        raise ValueError("the reason")
+
+    with monkeypatch.context() as m:
+        m.setattr(plan_bakes, "sweep_orphans", refuse)
+        r = w.restore()
+    assert r.status_code == 409 and r.json()["code"] == "restore_refused" and "the reason" in r.json()["user_message"], r.text
+    w.untouched()
