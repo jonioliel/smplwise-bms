@@ -22871,5 +22871,21 @@
     "test_ids": [
       "AT-BACKUP-HONEST-2820-1"
     ]
+  },
+  {
+    "id": "R-BACKUP-HONEST-REST-2830-1",
+    "title": "A new start for the measurements of the backup, the hourly history, and files that are gone (server)",
+    "statement": "A manager can say that missing measurements are meant: a backup starts the comparison again, the last good one is held for the days of the setting, and nothing starts when a file cannot be read; lost hours are missed; files on record that are gone are a number on the health page; the readiness page says what is missing",
+    "task_ids": [
+      "BACKUP-HONEST-REST-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-HONEST-REST-2830-1"
+    ]
   }
 ]

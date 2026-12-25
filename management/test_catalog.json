@@ -35800,5 +35800,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BACKUP-HONEST-REST-2830-1",
+    "requirement_ids": [
+      "R-BACKUP-HONEST-REST-2830-1"
+    ],
+    "task_ids": [
+      "BACKUP-HONEST-REST-2830"
+    ],
+    "title": "Backups: a new start, the hours, and files that are gone",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_honest_rest_2830.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-26 for 2.83. After BACKUP-HONEST-2820, OFFBOX-OWN-COPIES-2820 and BACKUP-NOT-INCLUDED-2820 in the order of merges. The file has no complete run: at aae6afcce9 the first ten tests and the test of the route passed on the PC, six did not run.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

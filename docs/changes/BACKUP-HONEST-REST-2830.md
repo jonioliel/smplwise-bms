@@ -35,5 +35,7 @@ The button beside the notification of the missing measurements. Proposed: "זה 
 
 ## Tests
 
-`tests/test_backup_honest_rest_2830.py`. The suite did not run yet. The eleven cases that need no application, and the eight of BACKUP-HONEST-2820, were
-driven by hand and held; `test_a_file_that_cannot_be_read_is_no_new_start` failed the same way before its fix. The cases with the application (the route, the audit, the setting, the health and readiness pages) did not run.
+`tests/test_backup_honest_rest_2830.py`. The suite has no complete run. At aae6afcce9, on the PC, the ten cases without the application and
+`test_a_manager_says_it_and_it_is_written_down` (the route, the audit, `measured_from` in the answer) passed. NOT_RUN: the setting of the days, the hours that are
+gone, the files that are gone (health page), and the three cases of the readiness page. `test_a_file_that_cannot_be_read_is_no_new_start` failed before its fix when
+it was driven by hand.

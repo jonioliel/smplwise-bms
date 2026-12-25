@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-25T22:31:02.490091+00:00
+Generated: 2026-12-25T22:33:06.388132+00:00
 
-Tasks: 1249 | Requirements: 1365 | Tests: 1382 | Screens: 32
+Tasks: 1250 | Requirements: 1366 | Tests: 1383 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,7 +12,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 39
 - BLOCKED: 27
 - DONE: 562
-- IN_PROGRESS: 6
+- IN_PROGRESS: 7
 - REVIEW: 615
 
 ## Release scope counts
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 280
+- V2: 281
 - V3: 3
 
 ## Blockers
@@ -1304,3 +1304,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BACKUP-SIZE-2820](tasks/BACKUP-SIZE-2820.md) | V2 | IN_PROGRESS | A backup file that is too large is called so, and the free space is checked before every copy (server) | — |
 | [BACKUP-SHARED-FILES-2830](tasks/BACKUP-SHARED-FILES-2830.md) | V2 | BACKLOG | The stored files of a site are kept once and shared by all its automatic backups (server) | BACKUP-SIZE-2820 |
 | [BACKUP-HONEST-2820](tasks/BACKUP-HONEST-2820.md) | V2 | IN_PROGRESS | Nobody is told that there is a good backup when there is none (server) | — |
+| [BACKUP-HONEST-REST-2830](tasks/BACKUP-HONEST-REST-2830.md) | V2 | IN_PROGRESS | A new start for the measurements of the backup, the hourly history, and files that are gone (server) | — |
