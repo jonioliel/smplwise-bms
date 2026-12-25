@@ -2,7 +2,6 @@
 always 100.00; every archive is written and restored by the product, and everything in it is invented."""
 from __future__ import annotations
 
-import json
 import sys
 import zipfile
 from pathlib import Path
@@ -42,8 +41,7 @@ def archive(w, *, older: bool = False) -> Path:
         for n in src.namelist():
             if n == f"data/{TABLE}.json":
                 continue
-            text = src.read(n)
-            dst.writestr(n, json.dumps({**json.loads(text), "schema_version": 280}).encode() if n == "manifest.json" else text)
+            dst.writestr(n, src.read(n))
     return path
 
 
