@@ -46,6 +46,7 @@ const he = {
   deptOf: '{dept}',
   deptsToggle: 'מחלקות ({n})',
   queued: '{n} ממתינות',
+  waitingAlerts: 'התראות סכנה שממתינות למספר {number}: {n}. הראשונה מ־{time}',
 
   w_shared_module: 'המספר משותף גם ל{module} - קצב שליחה משותף',
   w_shared_outside: 'המספר משמש גם מחוץ למערכת',

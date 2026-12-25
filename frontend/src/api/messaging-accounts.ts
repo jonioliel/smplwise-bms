@@ -91,6 +91,8 @@ export interface WhatsappView {
   pacing_ranges: Record<PacingKey, [number, number]>;
   pacing_default: Pacing;
   test_send: { enabled: boolean };
+  /** WA-DANGER-LIMIT-2820: whose critical alerts wait more than two hours to leave. */
+  waiting_alerts?: { number: string; alerts: number; since: string }[];
 }
 
 export interface PutAccount {

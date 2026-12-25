@@ -46,6 +46,7 @@ export const en = {
   deptOf: '{dept}',
   deptsToggle: 'Departments ({n})',
   queued: '{n} waiting',
+  waitingAlerts: 'Critical alerts waiting for the number {number}: {n}. The first since {time}',
   w_shared_module: 'The number is also shared with {module} - the sending pace is shared',
   w_shared_outside: 'The number is also used outside the system',
   w_required_unmapped: 'No account chosen - messages will not be sent on WhatsApp',

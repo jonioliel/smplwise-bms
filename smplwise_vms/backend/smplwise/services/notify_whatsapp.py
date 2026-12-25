@@ -53,6 +53,7 @@ log = logging.getLogger("smplwise.notify.whatsapp")
 
 CHANNEL = "whatsapp"
 USE_KEY = "notifications.whatsapp"
+WAITING_SHOWN_S = 2 * 3600                       # a critical alert that waits longer is shown in Settings (`waiting_alerts`)
 DANGER_KEY, = ma.DANGER_USES                    # WA-DANGER-LIMIT-2820: the ledger's use of a critical alert; the account is that of USE_KEY
 MODULE = "notifications"
 SETTING_KEY = "notify.whatsapp"
@@ -995,6 +996,15 @@ def account_view(conn: sqlite3.Connection) -> dict[str, Any]:
     if ref is None:
         return {"mapped": False, "label": None, "state": None}
     return {"mapped": True, "label": ref.label, "state": svc.status(ref.key).state}
+
+
+def waiting_alerts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """WA-DANGER-LIMIT-2820: for each person whose oldest unsent critical alert waits longer than WAITING_SHOWN_S: the masked number, how many wait, since when."""
+    until = iso_utc(dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=WAITING_SHOWN_S))
+    return [{"number": r["ref"], "alerts": r["n"], "since": r["since"]} for r in conn.execute(
+        "SELECT MAX(d.target_ref) AS ref, COUNT(DISTINCT d.notification_id) AS n, MIN(d.created_at) AS since FROM notification_deliveries d "
+        "JOIN notifications n ON n.id = d.notification_id WHERE d.channel = ? AND d.status IN ('queued', 'retry') AND d.mode != 'resolved' "
+        "AND n.severity = 'critical' GROUP BY d.user_id HAVING MIN(d.created_at) <= ? ORDER BY since", (CHANNEL, until)).fetchall()]
 
 
 def reachable_count(conn: sqlite3.Connection) -> int:

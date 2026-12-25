@@ -18,6 +18,8 @@ the limit of the notifications (`per_user_hour`). They have a limit of their own
 - The notice that a critical alert ended stays in the four of an hour, and is never given up either: those that wait for the same person go out as one message, "N alerts
   ended", apart from the alerts that still go on. One whose alert is open again is left out.
 - Each alert keeps its own three retries, also when it joined one that used them up. The share of critical alerts in the number's budget is one message at the least.
+- Settings > Message channel shows whose critical alerts wait more than two hours: the last two digits of the number, how many, and since when
+  (`waiting_alerts` in `GET /messaging/whatsapp`).
 - Before the joined message leaves, every alert in it is checked again: one that ended, was acknowledged or was snoozed is left out.
 - The joined message names each alert with its time, title and place (only the time where the detail level is "generic"). Those that do not fit are counted.
 - In the send ledger a critical alert has the use `notifications.whatsapp.danger`.

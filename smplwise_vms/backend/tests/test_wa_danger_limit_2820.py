@@ -218,6 +218,27 @@ def test_one_that_is_open_again_is_not_told_as_ended(w):  # noqa: F811
     assert ended(w, dangers[-1]) == [("skipped", "no_reach")] and len(texts(w)) == before
 
 
+def test_an_alert_that_waits_more_than_two_hours_is_shown_in_the_settings(w):  # noqa: F811
+    w.ready()
+    pacing(w, per_recipient_danger_hour=4)
+    dangers = [alert(w) for _ in range(6)]
+    assert states(w, *dangers[4:]) == [WAITS] * 2
+
+    def shown() -> list[dict]:
+        r = w.c.get("/api/v1/messaging/whatsapp")
+        assert r.status_code == 200, r.text
+        return r.json()["waiting_alerts"]
+
+    assert shown() == [], "not yet two hours"
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notification_deliveries SET created_at = '2026-01-01T03:12:00Z' WHERE notification_id = ?", (dangers[4],))
+    row = w.rows(dangers[4])[0]
+    assert shown() == [{"number": row["target_ref"], "alerts": 2, "since": "2026-01-01T03:12:00Z"}] and row["target_ref"].startswith("····")
+    pass_time(w, 3600)
+    w.tick()
+    assert states(w, *dangers) == [SENT] * 6 and shown() == []
+
+
 def test_an_alert_that_waited_twice_is_said_once():
     first, again, other = (wa.Job(str(n), nid, "u", "9", text, severity="critical", line=text) for n, nid, text in ((1, "a", "new"), (2, "a", "reminder"), (3, "b", "other")))
     first.joined = [again]

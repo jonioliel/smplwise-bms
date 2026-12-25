@@ -55,10 +55,16 @@ def _reader(conn: sqlite3.Connection, principal: Principal) -> bool:
     return False
 
 
+def _view(conn: sqlite3.Connection, can_manage: bool) -> dict[str, Any]:
+    from ..services import notify_whatsapp
+
+    return {**mr.view(conn, can_manage=can_manage), "waiting_alerts": notify_whatsapp.waiting_alerts(conn)}
+
+
 @router.get("/messaging/whatsapp")
 def get_whatsapp(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     can_manage = _reader(conn, principal)
-    return mr.view(conn, can_manage=can_manage)
+    return _view(conn, can_manage)
 
 
 class PacingBody(BaseModel):
@@ -145,7 +151,7 @@ def put_whatsapp(body: WhatsappBody, request: Request, principal: Principal = De
               "revision": new.revision, "uses": ma.changed_uses(current, new),
               "accounts_added": sorted(set(after_keys) - set(before_keys)), "accounts_removed": sorted(set(before_keys) - set(after_keys)),
               "accounts_changed": changed_accounts, "queued_moved": sum(m["count"] for m in moves)})
-    return mr.view(conn, can_manage=True)
+    return _view(conn, True)
 
 
 @router.post("/messaging/whatsapp/refresh")
@@ -181,7 +187,7 @@ def refresh(request: Request, principal: Principal = Depends(current_principal),
         mr.store_doc(conn, replace(current, revision=current.revision + 1, accounts=tuple(accounts)))
     audit(conn, actor=principal, action="messaging.accounts.refresh", decision="allowed", resource_type="installation", resource_id="messaging.whatsapp",
           request_id=_rid(request), details={"discovered": len(found), "labels_read": sum(1 for v in reads.values() if v), "stored": changed})
-    return mr.view(conn, can_manage=True)
+    return _view(conn, True)
 
 
 class TestBody(BaseModel):
