@@ -466,6 +466,41 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(area).toHaveValue('85.5');
   });
 
+  test('a save that waits is of the unit in which it was asked, and is not sent after a refusal (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    const pick = (key: string) => s.evaluate((el, k) => (el as unknown as { pickUnit: (key: string) => void }).pickUnit(k), key);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await pick('u5');
+    await expect(name).toHaveValue('5');
+    await answer();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }]);
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name, 'the unit that was chosen since stays, with its own name').toHaveValue('5');
+
+    // a refusal of the first: the second is not sent, and is not lost
+    await pick('u4');
+    await expect(name).toHaveValue('4 גן');
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return json(r, { code: 'internal', user_message: 'השמירה נכשלה', retryable: false, correlation_id: 'm', details: {} }, 500);
+    });
+    await name.fill('4 גינה');
+    await area.fill('90');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(s.locator('[data-structure-note]')).toContainText('השמירה נכשלה');
+    await expect(name).toHaveValue('4 גינה');
+    await expect(area).toHaveValue('90');
+    expect(sent()).toHaveLength(2);
+  });
+
   test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
     const mock = await install(page);
     const s = await openEditor(page);
