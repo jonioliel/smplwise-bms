@@ -19,7 +19,8 @@ numbers, so each removed copies of the other.
   sent them, so deleting them automatically could delete the copies of another site. They take space, and the retention does not count them.
   After a computer was replaced, the copies of the previous one stay too.
 
-A full copy of the whole computer (a cloned disk) has the same id, and so the same mark. This is not detected.
+A full copy of the whole computer (a cloned disk) has the same id, and so the same mark: two such
+computers that send to one folder still remove copies of each other. This is not detected. A folder of its own for every site avoids it.
 
 ## 2. The key of the copies is held outside the computer too
 
