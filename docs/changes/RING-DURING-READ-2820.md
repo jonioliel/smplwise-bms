@@ -25,9 +25,15 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
   "you already talk to another station". The first station gets no hang up: its call stays in the list as answered, with "talk ended" and its own end button.
 - A talk of a call that is not in front has a line of its own over the picture, "the microphone is open at {station}", with "disconnect".
 - The answer button is busy from the press: a second press while the details of the station were on their way sent a second answer.
-- Known limit: a talk opened from the station's own drawer or in another tab is not known here; the server refuses the second one, and the call says so.
+- The banner's read of a station's details ends after 8 seconds (`DETAILS_DEADLINE_MS`): a pressed answer keeps "decline" busy while it waits. Without the details the station's screen opens, as after any failed read.
+
+## Known limits
+
+- For 2.82: a talk opened from the station's own drawer or in another tab is not known here; the server refuses the second one, and the call says so.
+- A talk request that reached the server and whose answer was lost counts as "no talk": the server may hold the place for 15 seconds more, and a second call answered then has no sound.
+- While the browser still asks for the microphone, the line of the call behind already says "open".
 
 ## Tests
 
-- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, an answer whose screen was left or whose call ended, and two calls.
+- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, an answer whose screen was left or whose call ended or was left with the answer on its way, details that never come, and two calls: answered in turn, not let go of, the second one ends meanwhile, and "disconnect".
 - `tests/unit-incoming-calls.spec.ts`: the wait of a notice.
