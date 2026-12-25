@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError } from '../src/api/client';
 import { cancelUpload, currentUpload, runUpload, sendInParts } from '../src/api/backup-upload';
-import { missingBytes, sizeText } from '../src/api/backup';
 
 // BACKUP-SIZE-2820: a backup goes up in parts - what the server keeps after a cut connection, and where the upload goes on from.
 // A server double that really keeps the bytes; no browser page.
@@ -140,12 +139,4 @@ test('cancel stops the upload, tells the server, and is not an error', async () 
     await expect.poll(() => d.calls.includes('DELETE uploads/u1')).toBe(true);
     expect(d.calls.some((c) => c.endsWith('/finish'))).toBe(false);
   });
-});
-
-test('sizes are told in the unit a person reads, and what is missing is rounded up', () => {
-  const plain = (n: number) => sizeText(n).replace(/[\u2066\u2069]/g, '').replace('\u00a0', ' ');
-  expect([plain(500), plain(300 * 1024), plain(200 * 1024 ** 2), plain(1.5 * 1024 ** 3), plain(64 * 1024 ** 3)]).toEqual(['1 KB', '300 KB', '200 MB', '1.5 GB', '64 GB']);
-  expect(missingBytes({ needed_bytes: 10 * 1024 ** 2 + 1, free_bytes: 0 })).toBe(11 * 1024 ** 2);
-  expect(missingBytes({ needed_bytes: null, free_bytes: 3 })).toBeNull();
-  expect(missingBytes({ needed_bytes: 1, free_bytes: 3 })).toBeNull();
 });

@@ -240,10 +240,10 @@ const helpKey = (h: SystemDiagnostics, name: string) =>
 function renderSizeNotes(h: SystemDiagnostics) {
   const f = h.backupFailed;
   const missing = missingBytes(f);
-  const why = !f ? '' : f.reason === 'no_space' ? tr('לא נוצר עותק, אין מקום פנוי.') + (missing === null ? '' : ` ${tr('חסרים {size}.', { size: sizeText(missing) })}`)
+  const why = !f ? '' : f.reason === 'no_space' ? (f.without_files ? tr('העותק לפני השדרוג נוצר בלי הקבצים, אין מספיק מקום בדיסק.') : tr('לא נוצר עותק, אין מקום פנוי.')) + (missing === null ? '' : ` ${tr('חסרים {size}.', { size: sizeText(missing) })}`)
     : f.reason === 'denied' ? tr('לא נוצר עותק, אי אפשר לכתוב לתיקיית הגיבויים.') : tr('לא נוצר עותק. הסיבה כתובה ביומן המערכת.');
   const big = h.uploadTooBig;
-  return html`${f ? html`<div class="msg err note" role="alert" data-backup-failed=${f.reason}><sw-icon name="warning" size=${13}></sw-icon><span><b>${why}</b> ${KIND_LABEL[f.kind] ?? f.kind} · ${fmtWhen(f.at)}
+  return html`${f ? html`<div class="msg ${f.without_files ? 'warn' : 'err'} note" role="alert" data-backup-failed=${f.reason}><sw-icon name="warning" size=${13}></sw-icon><span><b>${why}</b> ${KIND_LABEL[f.kind] ?? f.kind} · ${fmtWhen(f.at)}
       ${f.reason === 'no_space' ? html`<span class="muted">${tr('מוחקים כאן גיבויים ישנים או מפנים מקום בדיסק, ואז לוחצים "צור גיבוי".')}</span>` : nothing}</span></div>` : nothing}
     ${big ? html`<div class="msg err note" role="alert" data-backup-upload-too-big><sw-icon name="warning" size=${13}></sw-icon><span><b>${tr('הקובץ גדול מדי להעלאה: {size}. אפשר להעלות עד {max}.', { size: sizeText(big.bytes), max: sizeText(big.max) })}</b>
       ${helpKey(h, big.name)}</span></div>` : nothing}`;
@@ -279,6 +279,18 @@ function renderUploadRow(h: SystemDiagnostics) {
         <span><input type="file" accept=".zip,application/zip" hidden @change=${(e: Event) => { const inp = e.target as HTMLInputElement; void onBackupFile(h, inp.files?.[0]); inp.value = ''; }} /><sw-button size="sm" icon="upload" ?disabled=${h.backupBusy || !isApi()} @click=${() => (h.renderRoot.querySelector('input[type=file]') as HTMLInputElement | null)?.click()}>${tr('בחר קובץ…')}</sw-button></span></div>`;
 }
 
+/** Beside the row's "download", and in the restore dialog: such a copy is no way to another computer. */
+function renderWithoutFiles() {
+  return html`<div class="sub big" data-backup-without-files><sw-icon name="warning" size=${13}></sw-icon><span>${tr('בלי הקבצים (תוכניות ומסמכים). מחזיר אחורה רק במחשב הזה; במחשב אחר הם יחסרו.')}</span></div>`;
+}
+
+/** How much all the copies take together, and what is left on the disk. */
+function renderTotal(h: SystemDiagnostics) {
+  const t = h.backupTotal;
+  if (!t) return nothing;
+  return html`<div class="muted" data-backup-total>${tr('כל הגיבויים יחד: {size}', { size: sizeText(t.all) })}${t.free === null ? nothing : html` · ${tr('פנוי בדיסק: {size}', { size: sizeText(t.free) })}`}</div>`;
+}
+
 function renderBackupRow(h: SystemDiagnostics, b: BackupEntry) {
   const big = h.backupMax !== null && b.bytes > h.backupMax;
   const counts = ['sites', 'floors', 'plan_versions', 'map_anchors', 'spatial_zones', 'cameras'].filter((k) => b.tables[k] !== undefined).map((k) => `${b.tables[k]} ${TABLE_LABEL[k]}`).join(' · ');
@@ -287,6 +299,7 @@ function renderBackupRow(h: SystemDiagnostics, b: BackupEntry) {
       <div class="name"><span class="ltr">${b.name}</span><sw-badge kind=${b.kind.startsWith('auto') ? 'neutral' : b.kind === 'upload' ? 'stale' : 'live'} label=${KIND_LABEL[b.kind] ?? b.kind}></sw-badge>${renderSensitiveBadge(b)}${!b.valid ? html`<sw-badge kind="error" label=${tr('קובץ לא תקין')}></sw-badge>` : nothing}</div>
       <div class="sub"><b class="size" data-backup-size>${sizeText(b.bytes)}</b> · ${tr('{fmtWhen} · גרסה {v}{v2}', { fmtWhen: fmtWhen(b.created_at), v: b.app_version ?? '?', v2: b.note ? ` · ${b.note}` : '' })}</div>
       ${big ? html`<div class="sub big" data-backup-too-big><sw-icon name="warning" size=${13}></sw-icon><span>${tr('גדול מדי להעלאה במחשב חדש (עד {max}).', { max: sizeText(h.backupMax ?? 0) })} ${helpKey(h, b.name)}</span></div>` : nothing}
+      ${b.without_files ? renderWithoutFiles() : nothing}
       ${counts ? html`<div class="sub">${tr('{counts} · {files} קבצי תוכנית', { counts, files: b.files })}</div>` : nothing}
     </div>
     <div class="acts">
@@ -333,6 +346,7 @@ function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
     <div class="row"><span class="lbl">${tr('אופן השחזור')}<span class="muted">${h.restoreMode === 'replace' ? tr('הנתונים הנוכחיים של הפרויקט מוחלפים במה שבגיבוי') : tr('רק פריטים שחסרים היום מתווספים; הקיימים נשארים')}</span></span>
       <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" ?selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" ?selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
     <div class="row"><span class="lbl">${obr('accessLabel')}<span class="muted">${obr('accessHint')}</span></span><sw-toggle data-restore-access ?checked=${h.restoreAccess} label=${obr('accessLabel')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => (h.restoreAccess = e.detail.checked)}></sw-toggle></div>
+    ${b.without_files ? renderWithoutFiles() : nothing}
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
@@ -368,7 +382,7 @@ function renderBackup(h: SystemDiagnostics) {
         : h.backups === null
           ? html`<sw-state-panel compact state="loading"></sw-state-panel>`
           : list.length
-            ? html`<div class="blist" data-backups>${list.map((b) => renderBackupRow(h, b))}</div>`
+            ? html`<div class="blist" data-backups>${renderTotal(h)}${list.map((b) => renderBackupRow(h, b))}</div>`
             : h.loadFailed.backup // LOWS-FRONTEND-2550 (review SCR-47): the backup read's own failure - `loadFailed` itself (an object) was always true
               ? html`<sw-state-panel compact state="error" heading=${tr('רשימת הגיבויים לא נטענה')} hint=${h.loadFailed.backup} actionLabel=${tr('נסו שוב')} @action=${() => void h.loadBackups()}></sw-state-panel>`
               : html`<sw-state-panel icon="history" compact state="empty" heading=${tr('עדיין אין גיבויים')} hint=${tr('הראשון ייווצר אוטומטית לפני העדכון הבא, או עכשיו בלחיצה.')}></sw-state-panel>`}
