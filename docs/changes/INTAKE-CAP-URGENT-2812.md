@@ -33,4 +33,10 @@ closed by itself a day later. So a report of another fire is never silent. No te
 
 ## Verification
 
-NOT_RUN yet: the results are in the next commit of this document.
+Run on `fb53a79697`, 2026-12-26, one file at a time.
+
+| Check | Result |
+|---|---|
+| `tests/test_intake_cap_urgent_2812.py` | 15 passed |
+| `tests/test_intake_urgent_rings_2811.py` | 15 passed |
+| `tests/test_intake_service_098.py`, in two parts | 13 and 15 passed: all 28 |
