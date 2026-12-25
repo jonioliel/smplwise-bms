@@ -18,4 +18,4 @@ def is_danger(kind: str, words: str) -> bool:
     """`kind`: what the words are about ("elevator", "gate", ...; empty when it is not known). "Stuck" is a danger in an elevator only."""
     lex = _lexicon(kind == "elevator")
     toks, _norm = rules.tokenise(words, lex)
-    return bool(rules.dangers(words, toks, rules.find_matches(toks, lex), lex)[0])
+    return bool(rules.dangers(toks, lex)[0])
