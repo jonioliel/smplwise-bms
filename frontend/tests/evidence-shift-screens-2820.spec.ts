@@ -58,6 +58,7 @@ test.describe('now', () => {
       await open(page, phone() ? '/shift/now?view=events' : '/shift/now', v);
       await expect.poll(() => now(page).locator('[data-events] [data-event]').evaluateAll((l) => l.map((x) => x.getAttribute('data-event')))).toEqual(['e1', 'e4', 'e3', 'e2']);
       await expect(now(page).locator('[data-event="e3"]')).toContainText('מהמשמרת הקודמת');
+      await shot(page, `events-${v.name}`);
     });
     test(`the shift while it runs: ${v.name}`, async ({ page }) => {
       await open(page, '/shift/now', v);
@@ -732,10 +733,10 @@ test.describe('settings', () => {
     test(`who writes and closes, rest and alerts: ${v.name}`, async ({ page }) => {
       const st = await open(page, '/system/shift', v);
       const at = page.locator('sw-app system-shift');
-      const box = wide() ? at.locator('[data-shift-settings-area]') : at.locator('[data-shift-settings-panes]');
+      const box = at.locator('[data-shift-settings-area]');
       await expect(at.locator('sw-page')).toHaveAttribute('heading', v.en ? 'Shift' : 'משמרת');
       await expect(page.locator('sw-app system-security')).toHaveCount(0);
-      await box.getByRole('button').last().click();
+      await box.getByRole('button').nth(1).click(); // the summary and the handover
       await expect(at.locator('shift-settings-form')).toBeVisible();
       await shot(page, `settings-page-${v.name}`);
       await box.getByRole('button').first().click(); // the area's own settings are the first thing the page shows
