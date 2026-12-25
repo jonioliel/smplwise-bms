@@ -51,6 +51,14 @@ class KnownBody(BaseModel):
     lang: Literal["he", "en", "ar", "ru"] = "he"
 
 
+class UrgentTypesBody(BaseModel):
+    """The switches a person changed, and what each was when the form was opened."""
+    model_config = ConfigDict(extra="forbid")
+    changes: dict[str, StrictBool] = Field(min_length=1, max_length=20)
+    was: dict[str, StrictBool] = Field(max_length=20)
+    confirm_life: StrictBool = False
+
+
 class LexiconBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["category", "place", "urgency", "stop", "domain_map"]
@@ -116,6 +124,17 @@ def add_known(body: KnownBody, request: Request, principal: Principal = Depends(
 def remove_known(known_id: DraftId, request: Request, revision: int = Query(..., ge=1), principal: Principal = Depends(current_principal),
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     return intake.known_remove(conn, Viewer(conn, principal), known_id, revision, _rid(request))
+
+
+@router.get("/tickets/intake/urgent-types")
+def urgent_types(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    return intake.urgent_types(conn, Viewer(conn, principal))
+
+
+@router.patch("/tickets/intake/urgent-types")
+def set_urgent_types(body: UrgentTypesBody, request: Request, principal: Principal = Depends(current_principal),
+                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    return intake.set_urgent_types(conn, Viewer(conn, principal), body.changes, body.was, body.confirm_life, _rid(request))
 
 
 @router.get("/tickets/intake/lexicon")

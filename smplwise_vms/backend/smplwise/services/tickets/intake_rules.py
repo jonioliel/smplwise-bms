@@ -30,6 +30,9 @@ TITLE_MAX = 120
 TITLE_MIN = 8
 LAYER = {"cat": "cat", "loc": "loc", "high": "urg", "high_weak": "urg", "low": "urg", "grat": "misc", "follow": "misc"}
 GAP_MAX = 1  # unrelated tokens allowed inside a multi-token phrase
+# DANGER-SETTINGS-2820: the kinds of danger a manager may turn off, in the order of the page, and those of them where a life may depend on it.
+URGENT_TYPES = ("U-fire", "U-gas", "U-trapped", "U-medical", "U-electric", "U-help", "U-flood", "U-security")
+LIFE_TYPES = URGENT_TYPES[:6]
 GAP_WIDE = 4  # the same for the seed's `safety_wide` ("תקועים כבר חצי שעה במעלית")
 EXACT_WEIGHT = 3.0  # of the seed's `safety_exact`: "במערכת אש" (fire in the system) stands although "מערכת אש" is calm
 SEED_WEIGHT = 2.0
@@ -93,6 +96,7 @@ class Lexicon:
     calm_equipment: frozenset[str] = frozenset()  # calm groups that hold only beside a word of upkeep
     beep_groups: frozenset[str] = frozenset()  # of these, the ones for which a beep is upkeep: a flat battery. A panel that beeps may be an alarm
     stems: frozenset[str] = frozenset()  # "пожар*" of the seed, without the star: any ending
+    off: frozenset[str] = frozenset()  # DANGER-SETTINGS-2820: of URGENT_TYPES, those the installation does not call urgent
 
     def finish(self) -> "Lexicon":
         vocab: set[str] = set()
@@ -461,7 +465,7 @@ def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list
 
 
 def dangers(toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
-    """(the phrases of danger that stand, those a negation took back). A word the installation marked urgent itself is quieted by no calm expression."""
+    """(the phrases of danger that stand, those a negation took back), without the types that are off. A word the installation marked urgent itself is quieted by no calm expression."""
     found = _every_match(toks, lex)
     calm = _calm_expressions(found, toks, lex)
     # "nobody answers", "I do not know if anyone is there", "help": a danger only beside an elevator that is stuck
@@ -469,7 +473,7 @@ def dangers(toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
     at = _positions(found)
     if "help_alone" in at and not _unknown(toks, lex, set().union(*(at.get(n, ()) for n in ("help_alone", "high", "plain", "calm")))):
         kinds.add("help_alone")  # "תעזרו לי" and nothing that says with what
-    hits = [m for m in found if m.entry.kind in kinds and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
+    hits = [m for m in found if m.entry.kind in kinds and m.entry.target not in lex.off and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
     back = [m for m in hits if _negated(m, toks, lex)]
     # "לא תקועה, יש אש במעלית": what was taken back takes its own words with it, never a danger that stands between them
     stand = [m for m in hits if not any(set(m.at) <= set(b.at) for b in back)]

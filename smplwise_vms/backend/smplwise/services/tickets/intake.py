@@ -31,7 +31,7 @@ from ...audit import audit
 from ... import sysnote
 from ...db import new_id
 from ...errors import ApiError, field_error
-from .. import default_names
+from .. import default_names, shared_edit
 from . import access, create, intake_rules as rules, model, naming, settings_doc, store
 from .access import Viewer, text
 from .channel import keyed_hash
@@ -196,7 +196,14 @@ def build_lexicon(conn: sqlite3.Connection) -> rules.Lexicon:
                 extra.append(rules.Entry(toks, "high", "U-high", rules.SEED_WEIGHT, "U-high-custom"))
             elif target == "low":
                 extra.append(rules.Entry(toks, "low", "U-low", rules.SEED_WEIGHT, "U-low-custom"))
-    return rules.seed_lexicon(extra, domain_category=domain_map, category_names=names, extra_stop=stop)
+    lex = rules.seed_lexicon(extra, domain_category=domain_map, category_names=names, extra_stop=stop)
+    lex.off = danger_off(conn)
+    return lex
+
+
+def danger_off(conn: sqlite3.Connection) -> frozenset[str]:
+    """DANGER-SETTINGS-2820: the kinds of danger this installation does not call urgent. The words it added itself are urgent always."""
+    return frozenset(cfg(conn)["danger_off"])
 
 
 def suggestion_for(conn: sqlite3.Connection, body: str) -> dict[str, Any]:
@@ -677,6 +684,30 @@ def _configure_used(conn: sqlite3.Connection, viewer: Viewer) -> None:
     from .. import step_up
 
     step_up.on_grant(conn, viewer.principal, access.CONFIGURE)
+
+
+def urgent_types(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
+    """DANGER-SETTINGS-2820: the kinds of danger with their switches, in the order of the page. `life`: turning it off asks for a confirmation."""
+    if not viewer.holds_installation(access.CONFIGURE):
+        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": access.CONFIGURE})
+    off = danger_off(conn)
+    return {"types": [{"id": k, "on": k not in off, "life": k in rules.LIFE_TYPES} for k in rules.URGENT_TYPES]}
+
+
+def set_urgent_types(conn: sqlite3.Connection, viewer: Viewer, changes: Mapping[str, bool], was: Mapping[str, bool], confirmed: bool,
+                     rid: str | None = None) -> dict[str, Any]:
+    now = {t["id"]: t["on"] for t in urgent_types(conn, viewer)["types"]}
+    new = shared_edit.merge(now, was, changes)
+    life = [k for k in rules.LIFE_TYPES if now[k] and new.get(k) is False]
+    if life and not confirmed:
+        raise ApiError(409, "confirm_life_types", text(conn, "כיבוי של סוג שמסכן חיים דורש אישור."), details={"types": life})
+    _configure_used(conn, viewer)
+    changed = {k: v for k, v in new.items() if v != now[k]}
+    if changed:
+        settings_doc.apply_patch(conn, {"intake": {"danger_off": [k for k, on in {**now, **changed}.items() if not on]}})
+        audit(conn, actor=viewer.principal, action="ticket.intake.urgent_types", decision="allowed", resource_type="installation", resource_id="tickets",
+              request_id=rid, details={"turned_on": [k for k, on in changed.items() if on], "turned_off": [k for k, on in changed.items() if not on]})
+    return urgent_types(conn, viewer)
 
 
 def lexicon_overview(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:

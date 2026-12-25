@@ -263,6 +263,16 @@ def _ids(v: Any) -> list[str]:
     return list(dict.fromkeys(v))
 
 
+def _danger_types(v: Any) -> list[str]:
+    """DANGER-SETTINGS-2820: the kinds of danger that are not urgent here (`intake_rules.URGENT_TYPES`). What is off is kept, so a kind that is new
+    in a later version is urgent. A kind this version does not know is dropped, and the others stay as they were chosen."""
+    if not isinstance(v, list):
+        raise ValueError("invalid")
+    from .intake_rules import URGENT_TYPES
+
+    return [k for k in URGENT_TYPES if k in v]
+
+
 def notify_departments(v: Any) -> dict[str, dict[str, Any]]:
     """TKNOTIFMATRIX 2.9.1: the per-department digest and channel settings, {department id | "*": {
          "digest_time": "HH:MM"                    the department's own digest time (absent = the installation's notify.digest_time;
@@ -573,6 +583,7 @@ SCHEMA: dict[tuple[str, ...], tuple[Any, Callable[[Any], Any]]] = {
     ("intake", "whatsapp"): (False, boolean),
     ("intake", "default_department"): ("", _dept_id),  # required while intake is on: the department a draft starts in
     ("intake", "classifier"): ("rules", _choice("rules", "off")),  # `off` = empty suggestions; no external model exists (record 4.9)
+    ("intake", "danger_off"): ([], _danger_types),  # DANGER-SETTINGS-2820: written by its own form only (PATCH tickets/intake/urgent-types)
     ("intake", "approval_reply"): (True, boolean),  # owner 144: one reply with the request number, only AFTER a handler approved
     ("intake", "unlisted_reply"): (True, boolean),  # owner 267: one fixed "number not registered" reply to an unlisted number
     ("intake", "unlisted_reply_per_day"): (1, int_range(1, 5)),  # replies to the same unlisted number per day
