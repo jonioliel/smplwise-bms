@@ -183,6 +183,47 @@ def test_nobody_on_shift_marks_the_task_and_keeps_it(w):
         assert ids(w, u) == [] if u != "dana" else w.call("GET", "/shift/now", u).status_code in (200, 403, 404)
 
 
+def test_the_manager_sees_in_the_morning_that_nobody_is_there_in_the_evening(w):
+    team = w.team(parts=MORNING)
+    w.at = utc(2026, 12, 29, 6, 0)  # 08:00
+    t = new(w, owner_team_id=team["id"], due_time="20:00")
+    new(w, title="מחר בערב", owner_team_id=team["id"], due_time="20:00", anchor_date="2026-12-30")  # more than a day ahead
+    [item] = planned(w, "lior")["items"]
+    assert (item["id"], item["unassigned"], item["overdue"], item["can_do"]) == (t["id"], True, False, False)
+    assert ids(w, on_now(w)) == []  # the person on the morning shift has nothing to do with it
+
+
+def test_a_manager_who_is_on_the_shift_sees_it_too(w):
+    team = w.team(parts=MORNING, order=("lior",), backup="noa")
+    w.at = utc(2026, 12, 29, 6, 0)
+    t = new(w, owner_team_id=team["id"], due_time="20:00")
+    assert on_now(w) == "lior" and [(i["id"], i["unassigned"], i["can_do"]) for i in planned(w, "lior")["items"]] == [(t["id"], True, False)]
+
+
+def test_what_a_later_shift_will_do_is_not_shown_ahead(w):
+    team = w.team()
+    w.at = utc(2026, 12, 29, 6, 0)
+    new(w, owner_team_id=team["id"], due_time="20:00")
+    assert ids(w, "lior") == []
+
+
+def test_a_task_of_today_waits_for_the_shift_of_the_evening(w):
+    team = w.team(parts=[{"key": "evening", "name": "", "start": "15:00", "end": "23:00", "need": 1}])
+    w.at = utc(2026, 12, 29, 6, 0)  # 08:00, nobody works yet
+    t = new(w, owner_team_id=team["id"])
+    evening = w.who(w.slot(team["id"], "2026-12-29", "evening")["slot"])
+    assert t["on_shift"] == evening and not t["unassigned"]
+    w.at = utc(2026, 12, 29, 21, 30)  # 23:30: today nobody comes any more
+    assert get(w, t)["unassigned"] and get(w, t)["on_shift"] == []
+
+
+def test_after_midnight_the_task_of_the_new_day_is_of_the_morning(w):
+    team = w.team()
+    t = new(w, owner_team_id=team["id"], anchor_date="2026-12-30")
+    w.at = utc(2026, 12, 29, 22, 30)  # 00:30 on the 30th; the night shift began on the 29th
+    assert get(w, t)["on_shift"] == w.who(w.slot(team["id"], "2026-12-30", "morning")["slot"]) != [on_now(w)]
+
+
 def test_a_disabled_person_is_nobody(w):
     team = w.team(order=("shay",))
     t = new(w, owner_team_id=team["id"])

@@ -345,3 +345,54 @@ def test_an_empty_part_beside_a_full_one_is_not_nobody(w):
     t = new(w, owner_team_id=team["id"])
     got = w.ok("GET", f"/maintenance/tasks/{t['id']}")
     assert got["on_shift"] == ["shay"] and not got["unassigned"] and item(w, "shay", t["id"])["by_shift"]
+
+
+# ---------------------------------------------------------------- a shift that ends after midnight: its work belongs to the day it began on
+
+LATE = [{"key": "morning", "name": "", "start": "07:00", "end": "15:00", "need": 1}, {"key": "evening", "name": "", "start": "15:00", "end": "00:45", "need": 1}]
+HALF_PAST_MIDNIGHT = dt.datetime(2026, 12, 29, 22, 30, tzinfo=UTC)  # 00:30 on the 30th
+
+
+@pytest.mark.parametrize("kind", ["round", "preventive"])
+def test_done_after_midnight_leaves_the_task_of_the_new_day(w, kind):
+    team = w.team(parts=LATE)
+    t = new(w, kind=kind, owner_team_id=team["id"])
+    w.at = HALF_PAST_MIDNIGHT
+    on = on_now(w)
+    if kind == "round":
+        finish(w, answer(w, begin(w, t["id"], on), on), on)
+    else:
+        assert w.call("POST", f"/shift/tasks/{t['id']}/done", on).status_code == 200
+    assert w.rows("SELECT due_date FROM maint_tasks")[0]["due_date"] == "2026-12-30"  # the 29th was done; the 30th is still to do
+    refused(w, on, t["id"])  # and not by the shift that began on the 29th
+    w.at = dt.datetime(2026, 12, 30, 5, 5, tzinfo=UTC)  # 07:05
+    assert item(w, on_now(w), t["id"])["by_shift"]
+
+
+def test_a_night_shift_is_not_offered_the_task_of_the_day_that_begins_in_it(w):
+    team = w.team()
+    t = new(w, owner_team_id=team["id"], anchor_date="2026-12-30")
+    w.at = HALF_PAST_MIDNIGHT
+    on = on_now(w)
+    assert item(w, on, t["id"]) is None
+    refused(w, on, t["id"])
+    w.at = dt.datetime(2026, 12, 30, 5, 5, tzinfo=UTC)
+    assert item(w, on_now(w), t["id"])["by_shift"]
+
+
+def test_a_second_mark_does_not_close_the_next_occurrence(w):
+    team = w.team()
+    t = new(w, kind="preventive", owner_team_id=team["id"], due_time="06:00")
+    w.run("UPDATE maint_tasks SET due_date = '2026-12-29' WHERE id = ?", t["id"])
+    w.at = dt.datetime(2026, 12, 29, 21, 30, tzinfo=UTC)  # 23:30: late from the morning, and 06:00 of the 30th is in this shift too
+    on = on_now(w)
+    assert item(w, on, t["id"])["due_day"] == "2026-12-29"
+
+    def done(day):
+        return w.call("POST", f"/shift/tasks/{t['id']}/done", on, json={"due_day": day})
+    assert done("2026-12-29").status_code == 200
+    again = done("2026-12-29")
+    assert (again.status_code, again.json()["code"]) == (409, "task_moved")
+    assert w.rows("SELECT due_date FROM maint_tasks")[0]["due_date"] == "2026-12-30" and len(w.rows("SELECT id FROM maint_records")) == 1
+    assert done("30.12.2026").status_code == 422
+    assert done("2026-12-30").status_code == 200
