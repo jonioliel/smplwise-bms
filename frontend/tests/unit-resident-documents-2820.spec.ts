@@ -161,10 +161,49 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.gate['documents/d1'] = no(404);
     await w.press('[data-action="doc-next"]');
     expect(w.all('[data-gone]')).toHaveLength(1);
+    expect(w.words()).toContain('ייתכן שהוסר, או שהוא כבר לא מיועד לכם.'); // the page does not know which
     expect(w.open.size).toBe(0);
     await w.press('[data-action="doc-back"]');
     expect(w.all('[data-doc]')).toHaveLength(1);
     w.end();
+  });
+
+  test('a new version that asks for nothing is marked new, also for whoever confirmed an earlier one, until it is opened', async () => {
+    const read = doc('d1', { version: 2, ask_read: true, state: 'read', read_at: '2026-12-21T09:00:00Z', unseen: true });
+    const w = await world({ ...gateOf(read), 'documents/d1': ok({ document: { ...read, unseen: false } }) });
+    expect(w.all('[data-card="to-read"]')).toHaveLength(0); // nobody asks for anything
+    await w.press('[data-action="docs-all"]');
+    expect(w.all('[data-doc="d1"]')[0]!.textContent).toContain('חדש');
+    await w.press('[data-doc="d1"]');
+    expect(w.all('[data-read]')).toHaveLength(1);
+    expect(w.all('[data-action="doc-read"]')).toHaveLength(0);
+    await w.press('[data-action="doc-back"]');
+    expect(w.all('[data-doc="d1"]')[0]!.textContent).not.toContain('חדש');
+    w.end();
+  });
+
+  test('a heavy page on a slow phone is waited for as long as an upload may take; any other answer is not', async () => {
+    const { GateClient } = await import('../src/resident/api');
+    const waits: number[] = [];
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((run: () => void, ms?: number) => { waits.push(ms ?? 0); return real(run, ms); }) as typeof setTimeout;
+    try {
+      const paths: string[] = [];
+      const fetch = (async (url: string) => {
+        paths.push(url);
+        return url.includes('/pages/') ? new Response('x', { status: 200, headers: { 'content-type': 'image/jpeg' } })
+          : new Response(JSON.stringify(url.endsWith('/session') ? { session: 's'.repeat(43), expires_in: 600, device_id: 'd1' } : {}), { status: 200 });
+      }) as unknown as typeof globalThis.fetch;
+      const api = new GateClient({ prefix: 'r', fetch, link: () => null });
+      await api.get('documents/d1');
+      expect(Math.max(...waits)).toBe(13_000);
+      waits.length = 0;
+      expect((await api.image('documents/d1/versions/1/pages/1')).ok).toBe(true);
+      expect(waits.at(-1)).toBe(30_000);
+      expect(paths.at(-1)).toContain('/pages/1');
+    } finally {
+      globalThis.setTimeout = real;
+    }
   });
 
   test('the office stopped asking for a confirmation meanwhile: the screen says so, and nothing is said to be read', async () => {
