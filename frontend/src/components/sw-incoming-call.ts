@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
-import { ApiError, describeError } from '../api/client';
+import { ApiError, ApiUnreachable, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
 import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
@@ -497,7 +497,12 @@ export class SwIncomingCall extends LitElement {
     if (have !== undefined) return Promise.resolve(have);
     const p = getStationMedia(stationId, DETAILS_DEADLINE_MS).then(
       (m) => (this.media.set(stationId, m), m),
-      () => (this.media.set(stationId, null), null),
+      (err) => {
+        // STREAM-HEARTBEAT-2820: a server that is only slow may answer the next read - no talk is kept to the end of the call for any other failure
+        if (err instanceof ApiUnreachable && err.reason === 'timeout') this.media.delete(stationId);
+        else this.media.set(stationId, null);
+        return null;
+      },
     );
     this.media.set(stationId, p);
     return p;
