@@ -1,5 +1,5 @@
 """BASE-IMAGE-2810: the add-on image runs CPython 3.14 while the release gate runs this suite on 3.12, so code that only 3.14 refuses
-would pass the gate and fail on a site. This file reads the product's source (it never imports it) for what 3.13 and 3.14 removed or
+would pass the gate and fail on a site. This file reads the product's source (only the last test imports a module of it) for what 3.13 and 3.14 removed or
 changed without an error on 3.12 (https://docs.python.org/3.14/whatsnew/3.14.html and 3.13.html):
 
 - a standard-library module or name that is gone;
@@ -7,7 +7,10 @@ changed without an error on 3.12 (https://docs.python.org/3.14/whatsnew/3.14.htm
 - named SQL placeholders with a sequence of values: 3.14 raises ProgrammingError;
 - `extract()` / `extractall()` of a tar archive without `filter=`: 3.14 changed the default to "data";
 - `multiprocessing` / `ProcessPoolExecutor` without a context: the start method on Linux became forkserver;
-- `return`, `break` or `continue` that leaves a `finally` block: a SyntaxWarning in 3.14.
+- `return`, `break` or `continue` that leaves a `finally` block: a SyntaxWarning in 3.14;
+- BASE-IMAGE-2820: `fromisoformat()` of a time or an instant as a check of a text: 3.14 takes "24:00" (as the next midnight), so the text
+  needs a pattern of its own; more than one path for `relative_to()`; `urlopen(cafile=...)`; a `functools.partial` as a class attribute,
+  which is a method in 3.14.
 
 A static check: what it cannot see (SQL built at run time, a dependency) is covered by the suite on the image's own Python
 (scripts/addon_image/backend_suite_in_image.sh)."""
@@ -39,7 +42,10 @@ GONE_NAMES = {f"{m}.{n}" for m, names in {
 # only a file that can hold one of them is parsed (plain text search first: about four files in ten)
 SIGNS = [f"{w} {m}" for m in sorted(GONE_MODULES) for w in ("import", "from")] + sorted(
     {n.rsplit(".", 1)[1] for n in GONE_NAMES} - {"version", "io", "re"}) + [
-    "sqlite3.version", "typing.io", "typing.re", "get_event_loop", "finally:", "tarfile", "multiprocessing", "ProcessPoolExecutor"]
+    "sqlite3.version", "typing.io", "typing.re", "get_event_loop", "finally:", "tarfile", "multiprocessing", "ProcessPoolExecutor", "relative_to(", "cafile=", "capath=", "partial("]
+# read by hand: the text passes a pattern that stops at 23:59 before it is read
+CHECKED_BY_A_PATTERN = {"smplwise/services/presence_values.py", "smplwise/services/turnover_hour.py"}
+CLOCK = re.compile(r"^\s*(?:\w+\.)*datetime\.fromisoformat\(|\btime\.fromisoformat\(|^\s*from datetime import [^\n]*\btime\b", re.M)
 NAMED = re.compile(r"(?<![:\w]):[A-Za-z_]\w*|[@$][A-Za-z_]\w*")
 
 
@@ -87,6 +93,17 @@ class _Reader(ast.NodeVisitor):
         self.generic_visit(node)
         self.functions.pop()
 
+    def visit_Expr(self, node: ast.Expr) -> None:   # the answer is thrown away: only the text is checked
+        if isinstance(node.value, ast.Call) and self._full(node.value.func) == "datetime.datetime.fromisoformat":
+            self._hit(node, "fromisoformat() as a check takes 24:00")
+        self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        for stmt in node.body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and self._full(stmt.value.func) == "functools.partial":
+                self._hit(stmt, "functools.partial as a class attribute")
+        self.generic_visit(node)
+
     visit_FunctionDef = visit_AsyncFunctionDef = visit_Lambda = _function
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
@@ -102,6 +119,12 @@ class _Reader(ast.NodeVisitor):
         if full in ("multiprocessing.Process", "multiprocessing.Pool", "multiprocessing.Queue", "multiprocessing.Manager") or (
                 full.endswith(".ProcessPoolExecutor") and "mp_context" not in keywords):
             self._hit(node, f"{full} without a start method")
+        if full == "datetime.time.fromisoformat":
+            self._hit(node, "time.fromisoformat() takes 24:00")
+        if name in ("relative_to", "is_relative_to") and len(node.args) > 1:
+            self._hit(node, f"{name}() with more than one path")
+        if full == "urllib.request.urlopen" and keywords & {"cafile", "capath", "cadefault"}:
+            self._hit(node, "urlopen() with a certificate file")
         if name in ("extract", "extractall") and "filter" not in keywords and any(v.split(".")[0] == "tarfile" for v in self.names.values()):
             self._hit(node, f"tar {name}() without filter=")
         if name in ("execute", "executemany") and len(node.args) > 1 and isinstance(node.args[1], (ast.Tuple, ast.List)):
@@ -129,7 +152,7 @@ class _Reader(ast.NodeVisitor):
 
 
 def worth_reading(source: str) -> bool:
-    return any(sign in source for sign in SIGNS) or ("execute" in source and re.search(r"[\s=(,][:@$][A-Za-z_]", source) is not None)
+    return any(sign in source for sign in SIGNS) or CLOCK.search(source) is not None or ("execute" in source and re.search(r"[\s=(,][:@$][A-Za-z_]", source) is not None)
 
 
 def refused(source: str) -> list[tuple[int, str]]:
@@ -153,6 +176,13 @@ def refused(source: str) -> list[tuple[int, str]]:
     "from concurrent.futures import ProcessPoolExecutor\nProcessPoolExecutor()",
     "def f():\n    try:\n        g()\n    finally:\n        return 1",
     "for x in y:\n    try:\n        g()\n    finally:\n        continue",
+    "import datetime as dt\ndt.time.fromisoformat(x)",
+    "from datetime import time as t\nt.fromisoformat(x)",
+    "import datetime as dt\ntry:\n    dt.datetime.fromisoformat(x)\nexcept ValueError:\n    pass",
+    "from datetime import datetime\ndatetime.fromisoformat(x)",
+    "p.relative_to(a, b)",
+    "from urllib.request import urlopen\nurlopen(u, cafile=c)",
+    "from functools import partial\nclass A:\n    f = partial(g, 1)",
 ])
 def test_the_check_sees_what_only_314_refuses(source):
     assert len(refused(source)) == 1
@@ -166,6 +196,10 @@ def test_the_check_sees_what_only_314_refuses(source):
     "import zipfile\nzipfile.ZipFile('x').extractall('y')",
     "import sqlite3\nsqlite3.sqlite_version",
     "from .crypt import seal",
+    "import datetime as dt\nat = dt.datetime.fromisoformat(x)",
+    "import datetime as dt\ndt.date.fromisoformat(x)",
+    "p.relative_to(a)",
+    "from functools import partial\ndef f():\n    return partial(g, 1)",
     "try:\n    g()\nfinally:\n    for x in y:\n        break",
     "def f():\n    try:\n        g()\n    finally:\n        def h():\n            return 1",
 ])
@@ -180,5 +214,16 @@ def test_the_product_holds_nothing_that_only_314_refuses():
     for path in files:
         source = path.read_text(encoding="utf-8-sig")
         if worth_reading(source):
-            found += [f"{path.relative_to(PRODUCT.parent).as_posix()}:{line}: {what}" for line, what in refused(source)]
+            found += [f"{path.relative_to(PRODUCT.parent).as_posix()}:{line}: {what}" for line, what in refused(source)
+                      if not (what.endswith("24:00") and path.relative_to(PRODUCT.parent).as_posix() in CHECKED_BY_A_PATTERN)]
     assert found == []
+
+
+@pytest.mark.parametrize("clock,good", [("00:00:00", True), ("23:59:59", True), ("23:59:59.5", True), ("24:00:00", False), ("29:00:00", False)])
+def test_the_presence_instant_stops_at_the_last_second_of_the_day_by_its_pattern(clock, good):
+    """3.12 refused hour 24 while reading it, 3.14 reads it as the next midnight; the text is stored as it was sent."""
+    from smplwise.services import presence_values
+
+    text = f"2026-12-25T{clock}Z"
+    assert (presence_values._INSTANT_RE.fullmatch(text) is not None) is good
+    assert presence_values.SHAPES["app_state"]["last_seen"][0](text) is good

@@ -2,7 +2,7 @@
 
 Continues `BASE-IMAGE-2810` (`docs/changes/BASE-IMAGE-2810.md` holds the reading of the source, the pins, the run on the test server and what to do with a red part; every
 section number below is of that note). Branch `pilot/BASE-IMAGE-2820` = `pilot/BASE-IMAGE-2810` (406b650faf) with the trial tree of 2.81 (52c6accc8d) merged in, without a conflict.
-No migration, no change of a Python package version, no product code changed.
+No migration, no change of a Python package version. Product code: one pattern in `services/presence_values.py` (below).
 
 **Decided on 25.12.2026 by the lead: this row leaves 2.82 and goes out as a version of its own, with nothing else in it.** Everything here is prepared; no image is built and nothing of it is run before
 2.81 was checked and published.
@@ -45,6 +45,24 @@ The scripts `base-2820-branch.sh` (makes the branch) and the part `setup` of `ba
 
 It can also compare two interpreters without a container (`--old-python`, `--new-python`); against itself this shows that the tool works, and the part `tools` of the run does it first.
 
+## What 3.13 and 3.14 change, against our code (25.12)
+
+Read: "What's New" of 3.13 and 3.14 (removed, changed, porting, the notes of 3.14.1 to 3.14.12). Compared: 1,474 files of the product, 1,690 of the tests, 119 scripts, by the source; and about 70 short
+calls run on both 3.12.10 and 3.14.10 on the workstation, answer against answer.
+
+| What changed | Our code |
+|---|---|
+| **`fromisoformat()` takes hour 24** ("24:00" is the next midnight); 3.12 refused it. Not in "What's New", found by running both | One place kept the text as it was sent and relied on the refusal: `last_seen` of a phone in the strict check of values. **Fixed**: the pattern itself stops at 23:59:59. The hour of a tenants' turnover passes such a pattern already. The other readers turn the text into an instant at once, so 24:00 is the right midnight there and no longer a refusal |
+| names of answers 413, 414, 416 and 422 ("Unprocessable Content") | nothing in the server or the screens compares them; the screens go by the number |
+| texts of `json`, `argparse`, unpacking and unhashable errors | nothing compares them. The product compares only SQLite's texts ("no such table" and the like): 18 statements on 3.49 and 3.54 gave the same answers and errors |
+| certificates: a stricter check by default | every connection to a device or to the local system is pinned or unverified by its own setting; the rest go to public servers. The test mail server's certificate passes on 3.14 |
+| `WEBP` and `WOFF2` have a known type | a font of the interface gets `font/woff2`; no test reads it |
+| removed modules and names, `get_event_loop()`, start method of processes, `tar` filter, named SQL values with a sequence, `return` in `finally`, more than one path in `relative_to()`, `urlopen(cafile=)`, `partial` as a class attribute, private fields of `Thread` | no use in the product, the tests or the scripts |
+| time zones, rounding, `Decimal`, `strftime`, seeded `random`, mail encoding, private addresses | the same answers |
+
+The first and the seventh line are now part of `test_python314_ready_2810.py`, so a later change cannot bring them back.
+What this cannot see: a package's own behaviour on 3.14, timing, and musl. That is what the run is for.
+
 ## What was checked on the merged tree
 
 | Check | Where | Result |
@@ -53,10 +71,14 @@ It can also compare two interpreters without a container (`--old-python`, `--new
 | a text search in the 120 product files for `get_event_loop`, `tarfile`, `multiprocessing`, process pools, `sqlite3.version`, `utcfromtimestamp`, own certificate authorities, and models without the postponed annotations | workstation | nothing |
 | `requirements.txt` and `constraints.txt` between 2.80 and the trial tree | git | unchanged, so section 3 (49 of 49 pins) holds |
 | `test_python314_ready_2810`, `test_route_cache`, `test_python_constraints_2407`, `test_supervisor_build_check`, on 3.12 | workstation | passed |
+| `test_python314_ready_2810` with the new rules and the pattern of `last_seen`, on 3.12 | workstation | 40 passed. The old pattern took 24:00, so the new case fails without the fix |
+| `last_seen` of 24:00:00 on CPython 3.14.10 itself, the module alone | workstation | accepted before the fix, refused after it |
+| `test_presence_contract_v22` after the fix | workstation | waiting in the queue: NOT_RUN |
 | `test_gate_trust_2570` on 3.12 | workstation, Windows | 3 failed: two call `os.killpg`, which Windows has not; the third is not explained. To be read on Linux |
 | `test_base_image_media_2750`, `test_base_image_recorder_auth_2750` | - | NOT_RUN |
 | `test_base_image_site_2820` (the limits really fail), on 3.12 | workstation | passed |
-| `base_image_site.py` from end to end, `base_image_arm64.sh` | - | NOT_RUN: compiled and read only |
+| `base_image_site.py` from end to end | workstation, 3.12 against itself | not proven: filling the invented database was cut by the lane's ten-minute limit on a loaded machine; the other steps NOT_RUN. The part `tools` runs it on the test server |
+| `base_image_arm64.sh` | - | NOT_RUN: compiled and read only |
 | the versions of the base images and of 14 Alpine packages, both architectures, read again on 25.12 from the official registry and package index | workstation | the same digests and versions as on 21.12; there is still no `3.14-alpine3.25` |
 | the image: build and smoke, **on older code** (75bf32f143, version 2.77.0), 24.12 | test server | PASS, 375 passed, 1 skipped. Not a result for this version |
 | the image of the version itself: build, smoke, size, API document | test server | NOT_RUN |
@@ -66,6 +88,14 @@ It can also compare two interpreters without a container (`--old-python`, `--new
 The script for this branch is `base-2820.sh` (kept with the lead's scripts, not in the repository): `setup <commit of the final 2.81>`, `tools`, `smoke`, `image`, `suite 1` to `suite 48`,
 `report`, `again`, `compare`, `arm64`, `cleanup`. `base-2820-window.sh` runs them in one command, the suite on 3.14 first. Window: 26.12.2026, 20:00 to 24:00, if no gate runs then; the base is
 2.81.1 if it is out, otherwise 2.81. What changed between that tree and the final 2.82 is run again. It needs an empty server, 40 GB free and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
+
+`base-2820.sh check` says beforehand whether the server is ready and changes nothing. Every part has a time limit; nothing starts after 23:50 and a part still running is cut at midnight. A red smoke that
+left an image does not stop the suite. An image that does not run Python 3.14 stops everything. `base-2820-window.sh resume` goes on from where it stopped, without what has already passed.
+
+**Rehearsed on the workstation on 25.12** with an invented repository, a fake docker and a fake queue (six parts in place of 48; the smoke, suite and compare scripts of this branch are the real ones,
+their containers are not): all green; the build fails; a check of the smoke fails; a part is red; a part hangs; the build hangs; the window ends in the middle and is resumed; it ends while a part waits in
+the queue; 31 GB free; an image on 3.12; a tree where the row was reverted; a full gate starts in the middle; the comparison is red. Each ended as it should and named what has no result.
+It proves the order and the stops, not the image: no real build was made.
 
 The trial tree is not the release. If the final 2.81 differs from it, `setup` says that the row does not merge: then merge `pilot/BASE-IMAGE-2810` into the final head instead, and take from this
 branch `scripts/addon_image/`, `scripts/upgrade_proof.py` and `test_base_image_site_2820.py`.

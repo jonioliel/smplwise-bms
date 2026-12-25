@@ -45,7 +45,8 @@ UNKNOWN_KEY, INVALID_VALUE, MISSING_KEY = "unknown_key", "invalid_value", "missi
 _ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
-_INSTANT_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$")
+# the hour ends at 23 by the pattern: CPython 3.14 reads "24:00:00" as the next midnight, 3.12 refused it (BASE-IMAGE-2820)
+_INSTANT_RE = re.compile(r"^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(\.\d{1,6})?Z$")
 
 
 # ---------------------------------------------------------------- value kinds
