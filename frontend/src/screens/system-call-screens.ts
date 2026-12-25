@@ -15,9 +15,8 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 
 /**
  * CALL-ON-WALL-KIOSK-2830: which wall displays and kiosks show that somebody rings at a door station (components/sw-incoming-call.ts with
- * `screen`), under the setting of the staff card. A screen is the account that is signed in on it. All of them are off at first. A screen
- * account only ever shows a call; for a person's account, added here by hand, the administrator may also allow what the account itself may
- * do. GET / PUT intercom/calls/screens, `system.configure`, audited by the server, which decides all of it again at every read.
+ * `screen`), under the setting of the staff card. A screen is the account that is signed in on it. All of them are off at first. A
+ * person's account can be added by hand, for a desk that keeps the kiosk page open. Whoever is signed in, a screen only shows the call. GET / PUT intercom/calls/screens, `system.configure`, audited by the server, which decides all of it again at every read.
  */
 @customElement('system-call-screens')
 export class SystemCallScreens extends LitElement {
@@ -149,12 +148,7 @@ export class SystemCallScreens extends LitElement {
               @change=${(e: Event) => this.redraft(r.user_id, { stations: toggled(e) ? [...r.stations, x.id] : r.stations.filter((id) => id !== x.id) })}></sw-toggle>${x.name || '—'}</label>`)}</div>`
           : html`<span class="muted">${s.stationsNone}</span>`}</div>
       ${this.flag(r, 'picture', t.picture, t.pictureText)}
-      ${this.flag(r, 'sound', s.sound, s.soundText)}
-      ${r.kind === 'person'
-        ? html`<div class="row"><span class="lbl">${t.actions}</span><sw-field class="ctl"><select data-call-screen-actions aria-label=${t.actions} ?disabled=${this.busy}
-            @change=${(e: Event) => this.redraft(r.user_id, { actions: (e.target as HTMLSelectElement).value === 'rights' })}>
-            <option value="show" ?selected=${!r.actions}>${t.showOnly}</option><option value="rights" ?selected=${r.actions}>${t.byRights}</option></select></sw-field></div>`
-        : html`<p class="muted" data-call-screen-only>${t.alwaysShowOnly}</p>`}`;
+      ${this.flag(r, 'sound', s.sound, s.soundText)}`;
   }
 
   private row(r: CallScreen, stations: CallScreensView['stations']): TemplateResult {
@@ -173,7 +167,7 @@ export class SystemCallScreens extends LitElement {
     const select = e.target as HTMLSelectElement;
     const p = this.addable().find((x) => x.id === select.value);
     select.value = '';
-    if (p) this.edit([...this.rows, { user_id: p.id, name: p.name, kind: 'person', show: true, stations: [], picture: false, sound: false, actions: false }]);
+    if (p) this.edit([...this.rows, { user_id: p.id, name: p.name, kind: 'person', show: true, stations: [], picture: false, sound: false }]);
   }
 
   /** Who can still be added: a person that was taken off the list just now too. */

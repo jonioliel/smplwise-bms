@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { GATE_CALL, installCallsMock, openApp } from './incoming-call-mocks';
+import { installCallsMock, openApp } from './incoming-call-mocks';
 import { settle } from './helpers/settle';
 import { BASE_CFG, expectWall, install, newMock, profile, wall as display } from './wall-followups-mocks';
 
@@ -13,7 +13,7 @@ const FACE = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><
 interface Screen { shown: boolean; calls: Record<string, unknown>[]; down: boolean; reads: number; pictures: number; forbidden: string[] }
 
 async function screenApi(page: Page, over: Partial<Screen> = {}): Promise<Screen> {
-  const st: Screen = { shown: true, calls: [{ call_id: 'c1', station_name: 'שער ראשי', elapsed_s: 7, picture: false, act: null }], down: false, reads: 0, pictures: 0, forbidden: [], ...over };
+  const st: Screen = { shown: true, calls: [{ call_id: 'c1', station_name: 'שער ראשי', elapsed_s: 7, picture: false }], down: false, reads: 0, pictures: 0, forbidden: [], ...over };
   await page.route('**/api/v1/intercom/calls/screen', (r) => {
     st.reads += 1;
     if (st.down) return r.abort();
@@ -69,7 +69,7 @@ test.describe('a wall display', () => {
   });
 
   test('the visitor is seen only where the picture was switched on', async ({ page }, info) => {
-    await wall(page, { calls: [{ call_id: 'c1', station_name: 'כניסה ראשית, בניין צפוני', elapsed_s: 7, picture: true, act: null }, { call_id: 'c2', station_name: 'חניון', elapsed_s: 20, picture: false, act: null }] });
+    await wall(page, { calls: [{ call_id: 'c1', station_name: 'כניסה ראשית, בניין צפוני', elapsed_s: 7, picture: true }, { call_id: 'c2', station_name: 'חניון', elapsed_s: 20, picture: false }] });
     const card = await onlyShows(page, 'מצלצלים בכניסה ראשית, בניין צפוני');
     await expect(card.locator('[data-call-picture] img')).toBeVisible();
     await expect(card.locator('[data-call-others]')).toHaveText('עוד 1');
@@ -138,26 +138,29 @@ test.describe('the kiosk page', () => {
     expect(st.forbidden).toEqual([]);
   });
 
-  test('a desk that may act answers and opens the door there, and never leaves the page', async ({ page }, info) => {
-    const m = await installCallsMock(page, { media: { gate: 'unsupported' } });
-    await screenApi(page, { calls: [{ call_id: GATE_CALL.call_id, station_name: GATE_CALL.station_name, elapsed_s: 12, picture: false, act: { ...GATE_CALL } }] });
+  test('a desk with the right to answer sees the same card: no answer, no door, no microphone', async ({ page }, info) => {
+    const m = await installCallsMock(page);
+    const st = await screenApi(page);
+    await page.addInitScript(() => {
+      const asked: string[] = ((window as unknown as { askedMic: string[] }).askedMic = []);
+      const media = navigator.mediaDevices;
+      if (media) media.getUserMedia = () => (asked.push('mic'), Promise.reject(new Error('no')));
+    });
     await openApp(page, '#/kiosk/all?cols=2&rows=2&rotate=0');
-    const card = page.locator(CARD);
-    await expect(card.locator('[data-call-answer]')).toBeVisible({ timeout: 45_000 });
-    await expect(card.locator('[data-call-door="1"]')).toBeVisible();
-    await expect(card.locator('[data-call-open-station]')).toHaveCount(0);
-    await expect(card.locator('[data-call-picture]')).toHaveCount(0);
+    const card = await onlyShows(page);
     await shot(page, info, 'kiosk-desk');
-    await card.locator('[data-call-answer]').click();
-    await expect(card.locator('[data-call-note]')).toHaveText('אין דיבור מכאן: דיבור זמין בלוח הקלאסי.');
+    await card.click();
+    await page.waitForTimeout(1000);
     expect(new URL(page.url()).hash).toMatch(/^#\/kiosk\/all/);
+    expect(await page.evaluate(() => (window as unknown as { askedMic: string[] }).askedMic)).toEqual([]);
     expect(m.activeReads, 'one source of calls on a screen').toBe(0);
+    expect(st.forbidden.filter((u) => /access-control\/stations|calls\/active/.test(u)), 'nothing about the station is read').toEqual([]);
   });
 });
 
-test('the settings: every screen is off, a screen account only shows, a person may be allowed to act', async ({ page }, info) => {
+test('the settings: every screen is off, and a person\'s account can be added; there is no setting for more than showing', async ({ page }, info) => {
   await installCallsMock(page, { active: { enabled: false, mode: 'off', sound: 'ring', sound_reason: null, calls: [] } });
-  const off = { show: false, stations: [], picture: false, sound: false, actions: false };
+  const off = { show: false, stations: [], picture: false, sound: false };
   const view = {
     screens: [{ user_id: 'u-lobby', name: 'לובי', kind: 'wall', ...off }, { user_id: 'u-kiosk', name: 'קיוסק חניון', kind: 'kiosk', ...off }],
     people: [{ id: 'u-desk', name: 'עמדת קבלה' }, { id: 'u-dana', name: 'דנה' }],
@@ -184,12 +187,10 @@ test('the settings: every screen is off, a screen account only shows, a person m
   const lobby = card.locator('[data-call-screen="u-lobby"]');
   await lobby.locator('[data-call-screen-show]').click();
   await lobby.locator('[data-call-screen-station="gate"]').click();
-  await expect(lobby.locator('[data-call-screen-only]')).toBeVisible();
-  await expect(lobby.locator('[data-call-screen-actions]')).toHaveCount(0);
   await card.locator('[data-call-screen-add]').selectOption('u-desk');
   const desk = card.locator('[data-call-screen="u-desk"]');
-  await expect(desk.locator('[data-call-screen-actions]')).toHaveValue('show');
-  await desk.locator('[data-call-screen-actions]').selectOption('rights');
+  await expect(desk).toBeVisible();
+  await expect(desk.locator('select')).toHaveCount(0);
   await desk.scrollIntoViewIfNeeded();
   await shot(page, info, 'settings-on');
   await save.click();
@@ -197,7 +198,7 @@ test('the settings: every screen is off, a screen account only shows, a person m
   expect(saved!.screens).toEqual([
     { user_id: 'u-lobby', ...off, show: true, stations: ['gate'] },
     { user_id: 'u-kiosk', ...off },
-    { user_id: 'u-desk', ...off, show: true, actions: true },
+    { user_id: 'u-desk', ...off, show: true },
   ]);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wide, 'nothing runs off the side').toBeLessThanOrEqual(1);

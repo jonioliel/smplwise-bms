@@ -92,7 +92,6 @@ class IntercomCallsScreensScreen(ExactModel):
     stations: list[str]
     picture: bool
     sound: bool
-    actions: bool
 
 
 class IntercomCallsScreens(ExactModel):
@@ -107,11 +106,10 @@ class IntercomCallsScreenCall(ExactModel):
     station_name: str
     elapsed_s: Num
     picture: bool
-    act: IntercomCallsActiveCallsCall | None
 
 
 class IntercomCallsScreen(ExactModel):
-    """The calls the screen of this account shows: `act` only for a person's account that may act there."""
+    """The calls the screen of this account shows."""
     shown: bool
     sound: str
     sound_reason: str | None
