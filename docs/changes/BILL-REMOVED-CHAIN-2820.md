@@ -43,6 +43,9 @@ the two bills are to have 350 - 13 = 337.
 | The second bill was issued without its 20; the correction of the first takes off | 38 / 2 = 19: 259 - 19 = 240, and 240 + 96 = 336 | 38 - 20 = 18: 259 - 18 = 241, and 241 + 96 = 337 |
 | The first bill was issued without its 20; the correction of the second | 116 - 19 = 97, and 239 + 97 = 336 | 116 - 18 = 98, and 239 + 98 = 337 |
 
+The same for `test_late_bill_words_2810.py`, `test_a_jump_over_the_end_of_a_bill_can_be_taken_off_both[issued]`: the second bill was issued with its 20 off, 96, and the first took off 19 when a person
+decided: 240 + 96 = 336. Now 38 - 20 = 18, so 241 + 96 = 337. Beside a draft nothing changed: 19 of each, 240 + 97 = 337.
+
 The old numbers made both halves smaller, although the half in the issued bill stays as it was issued: one unit was on nobody's bill.
 
 ## 4. Known limits
@@ -66,7 +69,8 @@ The old numbers made both halves smaller, although the half in the issued bill s
 - `a6495a5a6d` (test server), this file and `test_bill_removed_twice_2820.py`: all passed.
 - `d861dd7106` (test server), `test_bills_together_2810.py`, `test_bill_removed*`, `test_bill_jump*`: 2 failed, electricity and water. The correction foretold 241 and gave 240 when a person took the 38 off,
   because `change` did not settle it. That is what `change` does now.
-- NOT_RUN yet: the same files with that fix. They wait in the queue of the test server.
+- `3a12f6397c` (test server), the same files with `test_turnover_jump*` and `test_late_bill_words*`: only the two cases of `test_late_bill_words_2810.py` above failed. Their expectation was worked out again.
+- NOT_RUN yet: that file with the new expectation. It waits in the queue of the test server.
 
 ## 6. Release notes
 

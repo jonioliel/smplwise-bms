@@ -81,8 +81,9 @@ def _take_off(world: World, bill: dict) -> list[str]:  # noqa: F811
 @pytest.mark.parametrize("issued", [False, True], ids=["a draft", "issued"])
 def test_a_jump_over_the_end_of_a_bill_can_be_taken_off_both(world, issued):  # noqa: F811
     """False numbers from 225, nothing read at 240, and 40 hours too many between 239 and 241: 21 of the 42 on each side. The meter is back at 350: 349 - 225 + 40 = 164
-    were counted and 350 - 224 = 126 measured, so 38 are too much. One bill took off the 40, so 20 of its own. The other can take off the same 38, 19 of its own, and
-    not the 18 that would be left if these were two jumps. The first bill has 224 + 14 + 21 = 259 before that, and the second 21 + 95 = 116."""
+    were counted and 350 - 224 = 126 measured, so 38 are too much. One bill took off the 40, so 20 of its own. The other can take off the same 38: beside a draft
+    19 of its own. Beside an issued bill, whose 20 stay as they are, 38 - 20 = 18 (BILL-REMOVED-CHAIN-2820): 259 - 18 = 241, and with the 96 of the issued one 337, which is
+    the 350 that were used less the 13 after both. The first bill has 224 + 14 + 21 = 259 before that, and the second 21 + 95 = 116."""
     world.false, world.jumps = [(225, 350, NEVER)], [240, 240]
     world.until(239)
     world.at = 240
@@ -95,7 +96,7 @@ def test_a_jump_over_the_end_of_a_bill_can_be_taken_off_both(world, issued):  # 
         world.issue(world.now(one))
     world.until(504)
     assert _take_off(world, other) == [world.text(MOST)]
-    assert world.ok(world.off(other, MOST))[world.q] == world.text(has - MOST / 2)
+    assert world.ok(world.off(other, MOST))[world.q] == world.text(has - (MOST - JUMP if issued else MOST / 2))
     if not issued:
         assert world.issue(world.now(other))[world.q] == world.text(97)
         assert world.again(one)[world.q] == world.text(240), "and the draft takes off 38 too, once it is computed again"
