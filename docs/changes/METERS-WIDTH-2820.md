@@ -26,26 +26,34 @@ an element of their own.
 that break a screen and with numbers a thousand times larger, at 1440x900, 1024x768, 768x1024 and 390x844, in Hebrew and in English. `tests/helpers/screen-fit-2820.ts` finds: a page or a box that is
 wider than its place, a number that is cut or has dots, a list that scrolls sideways, and a currency sign that stands alone on a line.
 
-**The walk has not run yet** (part 5). Until it did, nobody can say that these screens have no other misfit, and that the two faults of the strip and the list are gone was not seen on a screen.
+It ran on the old screens and on the new ones. Everything the row set out to mend was seen on the old ones and is gone on the new: the cell of the strip (8 px), the list of the energy and of the phases
+in English (2 and 8 px), and fifteen amounts whose sign stood alone. It found two more in meter control:
+
+- **The numbers on the tiles** lost their first digit. That is `METERS-TILE-CUT-2812`, a row of its own for 2.81.2, and its code is here as it is there.
+- **The strip above the tiles**, on a tablet held upright in Hebrew: the same cell, 16 px. It is mended here in the same way.
+
+The rest of what is wider than its box is harmless (the chip of a menu, a chart that scrolls in its own frame, words for a screen reader), so the test fails for a page wider than the window, a number with
+dots, a sign that stands alone, and whatever the strip and the list of meter control hide or push out. `walk.txt` beside the pictures has all of it.
 
 ## 4. Tests
 
 | File | What |
 | --- | --- |
-| `tests/unit-meters-width-pages-2820.spec.ts` | the walk, as a test (`SW_UNIT_PAGES=1`; `SW_SHOTS` keeps pictures) |
+| `tests/unit-meters-width-pages-2820.spec.ts` | the walk, as a test (`SW_UNIT_PAGES=1`; `SW_SHOTS` keeps pictures and `walk.txt`) |
 | `tests/unit-money-together-2820.spec.ts` | every function that writes an amount holds the sign, and no source line writes an ordinary space before it |
 | `tests/unit-water-billing.spec.ts`, `tests/unit-response-models-followup-2450.spec.ts`, `tests/unit-home-v3-p3-logic.spec.ts` | the expected texts have the same space |
 
 ## 5. What ran
 
-State of 2026-12-25, 02:30. The runs wait in the ordinary line of the test server, behind 2.81.
+State of 2026-12-26.
 
 | Check | At | Result |
 | --- | --- | --- |
-| Types of the product, types of the tests, ESLint on the changed files (test server) | `21e77b292a` | clean |
-| `unit-money-together-2820`, `unit-water-billing`, `unit-response-models-followup-2450`, `unit-home-v3-p3-logic` and the other unit tests near them | | NOT_RUN |
-| The same on the old screens, to see them fail | | NOT_RUN |
-| The walk on the old screens and on the new ones, with pictures before and after | | NOT_RUN |
+| Types of the product and of the tests, ESLint on the changed files (test server) | `21e77b292a` | clean |
+| `unit-money-together-2820`, `unit-water-billing`, `unit-response-models-followup-2450`, `unit-home-v3-p3-logic` and the unit tests near them (test server) | `21e77b292a` | 152 passed |
+| The same on the old screens | `21e77b292a` | 2 failed, as they should |
+| The walk, writing down what it found: the new screens, then the old ones (test server) | `21e77b292a` | 36 passed, 4 failed: the water in English, a fault of the test, mended after it. 793 lines against 815; the 22 that are gone are the faults of the row |
+| The walk as a test that fails, on the last head | | NOT_RUN |
 | The existing tests of the screens that were touched (bills, accounts, wizard, water, home) | | NOT_RUN |
 | The baseline images | | NOT_RUN: with the train |
 
