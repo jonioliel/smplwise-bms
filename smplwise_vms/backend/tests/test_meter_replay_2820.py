@@ -13,7 +13,7 @@ from decimal import Decimal
 import pytest
 from bill_ratio_story_2790 import account as energy_account
 from meter_control_world import ENERGY, iso
-from test_bill_removed_and_back_2800 import energy_app  # noqa: F401 - the fixture
+from test_bill_removed_and_back_2800 import energy_app, water_app, world  # noqa: F401 - the fixtures
 from test_bill_same_days_2800 import _backdate
 from test_elec_climb_hold_2810 import auto  # noqa: F401 - the fixture
 from test_energy_store import add_meter
@@ -24,6 +24,7 @@ from test_meters_ratio_2780 import back, now
 
 from smplwise.services import energy_counter as ec
 from smplwise.services import energy_sampler, energy_store, meter_clock
+from smplwise.services.energy_billing_provider import MeterEvent
 from smplwise.services.energy_store import EnergyStore, Sample
 
 CUT = 500  # the minute of the last reading before the cable was out; it stood at 100 steps then
@@ -231,6 +232,7 @@ def test_a_counter_that_fell_after_five_days_waits_four_hours_and_no_more(tmp_pa
     for some in (range(502), range(back, back + 230)):
         feed(store, medium, shows, some)
     assert counted(store) == step * ((back + 15) // 5) and told(store, back + 230)[-1] == ("held", None), "until then a bill says that a reading waits"
+    assert store.cursor_info(["m"])["m"].waits_until == T0 + 60 * (back + 240 + 16)
     feed(store, medium, shows, range(back + 230, back + 280))
     assert counted(store) == step * ((back + 15) // 5 + 259 // 5) and [k for k, _d in told(store, back + 280)] == ["level_down"]
 
@@ -363,6 +365,34 @@ def test_a_doubt_is_told_only_when_it_matters_to_the_bill(field, last, told_of):
     said = field.c.get(f"{ENERGY}/bills/{r.json()['id']}/before-issue").json()
     assert (float(r.json()["kwh"]), codes(r.json())) == (288.0 * last - 8, ["reset_in_doubt"] * told_of)
     assert [(x["kind"], x["amount"]) for x in said["readings"] + said["small"]] == [("maybe_reset", "11.00")] * told_of
+
+
+@pytest.mark.parametrize(("doubts", "of", "told_of"), [(30, 9, 30), (10, 1, 0), (11, 1, 11)])
+def test_small_doubts_of_one_meter_are_added_up(doubts, of, told_of):
+    """Thirty of 9 kWh in a bill of 1,000: each is less than a hundredth of it, and together 270 can be missing. Ten of 1 are exactly a hundredth."""
+    from smplwise.services.energy_consumption import doubts_that_matter  # here, so that the other tests run on the rules before it
+
+    steps = [MeterEvent(dt.datetime.fromtimestamp(T0 + 3600 * k, dt.timezone.utc), "maybe_fell", of * 1000) for k in range(doubts)]
+    other = MeterEvent(steps[0].at, "maybe_reset", 500_000)
+    assert doubts_that_matter([other, *steps], Decimal(1_000_000)) == steps[:told_of]
+
+
+@pytest.mark.parametrize(("doubts", "part", "told_of"), [(30, "0.009", True), (4, "0.002", False), (6, "0.002", True)])
+def test_small_doubts_together_are_told_on_the_bill(world, doubts, part, told_of):  # noqa: F811
+    """Electricity and water. Ten days, 240 hours. Every eighth hour something can be missing, `part` of the bill each time: 27 percent of it together, 0.8 percent, and 1.2."""
+    amount = int(240 * world.hour * Decimal(part))
+    world.until(245)
+    with world.store.db.connection() as conn:
+        for k in range(doubts):
+            at = world.start + (4 + 8 * k) * 3600
+            row = conn.execute("SELECT meter_id, value_wh FROM readings WHERE ts = ?", (at - 3600,)).fetchone()
+            conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (row["meter_id"], at - 1800, row["value_wh"] - amount, ec.F_GLITCH))
+            conn.execute("UPDATE readings SET flags = flags | ? WHERE ts = ?", (ec.F_SPIKE_DROPPED | ec.F_MAYBE_RESET | ec.F_OLD, at))
+    bill = world.draft()
+    said = world.said(bill)
+    asked = [r for r in said["readings"] + said["small"] if r["kind"] == "maybe_reset"]
+    assert sum(Decimal(r["amount"]) for r in asked) == (Decimal(world.text(240)) * Decimal(part) * doubts if told_of else 0)
+    assert ("reset_in_doubt" in codes(bill), said["reason_required"]) == (told_of, told_of)
 
 
 def test_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_have_automatic_bills(auto):  # noqa: F811

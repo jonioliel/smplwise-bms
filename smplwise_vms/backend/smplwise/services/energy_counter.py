@@ -78,7 +78,7 @@ NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
 JUMP_TIMES = 100  # a jump to more than this many times the counter may be a false number (x1000) with a pace of its own,
 PACE_S = 6 * 3600  # and waits until the last accepted reading is this old: a real load is late then, and never lost
-OLD_WAIT_S = 4 * 3600  # how long numbers wait that can be old reports: nothing is counted and no alert of a leak comes meanwhile
+OLD_WAIT_S = 4 * 3600  # how long numbers wait that can be old reports: nothing is counted meanwhile and no leak is looked for, and that is told
 OLD_SENT_S = 24 * 3600  # and those from its start on that rise faster than the meter: one a minute, read each five minutes, five days are through by then
 OLD_START = 10  # the first part of a time without readings, a tenth: where the readings that are sent again begin
 CEILING = 10  # times the cap: what a counter that began again can have measured by its first reading, unless its own pace explains more
@@ -175,17 +175,32 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
     return hv < p and hv < value_wh <= JUMP_TIMES * hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
 
 
-def still_sent(gaps: Iterable[tuple[int, int, int, int]], ts: int, most: int) -> tuple[tuple[int, int, int, int], ...]:
-    """The times without readings, the oldest first, whose readings can be sent again at `ts`: each for as long as it was, and `most` seconds. A gateway that
-    is cut off again before that goes on with them afterwards."""
-    out: list[tuple[int, int, int, int]] = []
-    later, until = 0, 0
+def _ends(gaps: Iterable[tuple[int, int, int, int]], most: int) -> list[tuple[tuple[int, int, int, int], int]]:
+    """The times without readings, the oldest first, and until when the readings of each can be sent again: for as long as it was, and `most` seconds. A
+    gateway that is cut off again before that goes on with them afterwards."""
+    out: list[tuple[tuple[int, int, int, int], int]] = []
     for g in sorted(gaps, reverse=True):
         end = g[2] + min(g[2] - g[0], most) + MEASURED_SPAN_S
-        later, until = g[0], max(end, until) if out and end >= later else end
-        if ts <= until:
-            out.append(g)
-    return tuple(reversed(out))
+        out.append((g, max(end, out[-1][1]) if out and end >= out[-1][0][0] else end))
+    return out[::-1]
+
+
+def still_sent(gaps: Iterable[tuple[int, int, int, int]], ts: int, most: int) -> tuple[tuple[int, int, int, int], ...]:
+    """The times without readings, the oldest first, whose readings can be sent again at `ts`."""
+    return tuple(g for g, end in _ends(gaps, most) if ts <= end)
+
+
+def waits_until(state: CounterState) -> int | None:
+    """Until when, at the latest, the numbers that wait now can be old reports; None when none do. The reading after it decides."""
+    if state.old is None or state.held_ts is None or state.held_value_wh is None:
+        return None
+    (then, last), hts, hv = state.old, state.held_ts, state.held_value_wh
+    short, ends = dict(_ends(state.gaps, OLD_WAIT_S)), []
+    for g, end in _ends(state.gaps, OLD_SENT_S):
+        start, fast = _from_the_start(state, g), _faster(g, then - hts, last - hv)
+        if g[1] <= hv < g[3] and (start or fast):
+            ends.append(end if start and fast else short[g])
+    return max(ends, default=None)
 
 
 def _faster(gap: tuple[int, int, int, int], seconds: int, rose: int) -> bool:

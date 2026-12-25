@@ -170,6 +170,8 @@ PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
     # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE and WATER_WAITS_HE
     'energy.bill_draft': _WAITS,
     'water.bill_draft': _WAITS,
+    # METER-REPLAY-2820: services/water_runtime.OLD_NUMBERS
+    'water.offline': {'detail': {'המונה שולח קריאות ישנות, ונזילה לא נבדקת כרגע': 'The meter is sending old readings, and leaks are not checked right now'}},
     # MFA-FACTOR-HARDEN-2520 N-6: services/notify_sources.FACTOR_CHANGES_HE (a test keeps the two in step)
     'security.second_factor_changed': {
         'change': {

@@ -40,8 +40,8 @@ Numbers below the counter are **old reports** when all of this holds:
 They wait and count nothing. The first number that is exactly the old level can be the last old one, and waits for the next.
 
 **How long they wait.** No longer than the time without readings was, and **four hours** at most. Only numbers that begin where it began *and* rise more than twice as fast as the meter did
-wait longer: 24 hours at most. While they wait nothing is counted, and a leak or a high use of that meter is not seen. Four hours are
-enough for a cable that was out for eight hours and old readings at twice the pace of the meter, and a leak that begins at that moment is still seen on the same day. The longer wait is for a cable that was out for days: one reading a minute, read each five minutes, needs 24
+wait longer: 24 hours at most. While they wait nothing is counted, and that is said (below). Four hours are
+enough for a cable that was out for eight hours and old readings at twice the pace of the meter. The longer wait is for a cable that was out for days: one reading a minute, read each five minutes, needs 24
 hours for five days. A counter that really fell can wait that long only if it also uses more than twice what it used before, and then it is through at the latest after half of that time.
 A gateway that is cut off again goes on with the first time after the second.
 
@@ -52,20 +52,32 @@ Waiting loses nothing. What comes next decides:
 | A number below the old level that is not of such a time, or the end of the wait | A counter that fell | Counted from where it fell to, all that waited too, and told (`level_down`), as before this row. When it fell more than once meanwhile, each part is counted |
 | The old level or above, in line with the numbers that waited, which rose like the meter | A counter that fell and climbed back by itself | The same |
 | The old level or above, after numbers that rose from the start of that time faster than the meter did, and it is where the meter would be by now (at least three quarters of its use in that time were added while they waited) or came in one step; or numbers that rose faster than its limit allows | Sent once more | Counted on from the old level. Nothing is told |
-| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount, on the bill and before it is issued, when it is more than a hundredth of what the meter used in the bill |
+| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount, on the bill and before it is issued, when all such doubts of the meter in this bill together are more than a hundredth of what it used in it |
 
 A meter that was replaced, a counter that began again, a rebase and a return to an older level all end what was known about the time before them.
 
-No migration, no new setting, no new text. The new bit `F_OLD` (32768) is written on the readings that waited. An older release that reads them takes them for noise, which they are to it.
+## While they wait
+
+- **Water: a leak is not looked for, and that is told.** Old numbers tell of the past, so no flow of now can be read from them. The first check of the alerts (each quarter of an hour) that finds a
+  meter with old numbers waiting opens a warning, "The meter is sending old readings, and leaks are not checked right now", and the first one after the wait closes it. It is a row of
+  the alert "a meter that does not report", with its recipients, and does not wait for the 120 minutes of that rule. A wait that ends between two checks is not told.
+- **The card of the meter**, electricity and water, says that the use waits to be checked and until when at the latest (`held.until` of `GET .../meters` and `.../meters/{id}`, null for a single number
+  that waits for the next one). The meter counts as reporting meanwhile.
+
+No migration and no new setting. The new bit `F_OLD` (32768) is written on the readings that waited. An older release that reads them takes them for noise, which they are to it.
 
 ## What is still open
 
 - **A replay that is as slow as the meter was, or slower,** can be counted twice and is told, as in 2.80: it cannot be told apart from a counter that fell. So is one that begins later, or
   goes on for longer, than the time without readings lasted.
 - **A counter that fell to the start of that time and climbed fast** sends the same numbers as a replay. What tells them apart is where the meter is afterwards: it lost the time in which it
-  climbed. When the use changed at that moment, this says the wrong thing. If the meter used less, a replay that is counted right is a doubt, and is told only in a bill in which it matters: more
-  than a hundredth of what the meter used in it. If it used much more, a fall can be taken for a replay and is not told (the experiment below has two).
-- **While old reports wait** nothing is counted and no leak is seen, for the hours above. A bill that ends meanwhile says that a reading waits.
+  climbed. When the use changed at that moment, this says the wrong thing. If the meter used less, a replay that is counted right is a doubt, and is told only in a bill in which the doubts matter. If it
+  used much more, a fall can be taken for a replay, and nothing says that something is missing. In the experiment below there are two such falls that 2.81 counts right: 25.2 kWh
+  (the meter then used eleven times what it used before) and 2.6 kWh.
+  A second sign was tried and left out: the pace after the return, over as long a time as the climb. On the same 1,000 meters the silent falls went from 17 to 16, and the bills of replays with a
+  question from 132 to 162. Left for 2.83.
+- **A leak in the night of a replay.** The rule of the night needs eight measured quarters of an hour. When the old numbers end at 03:00, seven are left until 05:00, and a leak of that night is not
+  told as one; the warning above is what was told. The average over the wait could say more, and is left for 2.83.
 - **A meter that was replaced while nothing was read, and the gateway then sends the old numbers of the one that was taken out:** they are far above the new one and look like a jump.
   As in 2.81 all but two of them are counted, and exactly that amount is told.
 - **Old readings from before the time without readings.** When the first one that is sent is lower than the last reading before the cable was out, the rule does not hold, and it is counted as in 2.80.
@@ -101,9 +113,9 @@ See the report of the row. The review of the money rules is required before the 
  "phase": "V2", "dependencies": ["METER-LEVEL-MEMORY-2800"], "chapters": [], "screens": ["#/infra/electricity/meters", "#/infra/water/meters"],
  "owner_role": "backend", "requires_hardware": false,
  "acceptance": ["The time without readings is counted once, for electricity and for water, up to the bill", "A counter that fell, began again or was replaced is counted as before",
-  "What may be missing in a doubtful case is told with its amount before the bill is issued"],
+  "What may be missing in a doubtful case is told with its amount before the bill is issued", "While old readings wait, the card of the meter says until when, and an alert says that leaks of a water meter are not checked"],
  "requirement_ids": ["R-METER-REPLAY-2820-1"], "test_ids": ["AT-METER-REPLAY-2820-1"], "status": "IN_PROGRESS", "blocker": null, "priority": "P1",
- "deliverables": ["smplwise_vms/backend/smplwise/services/energy_counter.py", "smplwise_vms/backend/smplwise/services/energy_store.py", "docs/changes/METER-REPLAY-2820.md"],
+ "deliverables": ["smplwise_vms/backend/smplwise/services/energy_counter.py", "smplwise_vms/backend/smplwise/services/energy_store.py", "smplwise_vms/backend/smplwise/services/water_runtime.py", "docs/changes/METER-REPLAY-2820.md"],
  "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
@@ -112,6 +124,6 @@ See the report of the row. The review of the money rules is required before the 
 ```json
 {"id": "AT-METER-REPLAY-2820-1", "requirement_ids": ["R-METER-REPLAY-2820-1"], "task_ids": ["METER-REPLAY-2820"],
  "title": "Old readings that are sent once more, and counters that really fell, up to the bill", "kind": "integration", "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py"], "expected": "All tests pass", "status": "NOT_RUN",
+ "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py tests/test_meter_replay_alerts_2820.py"], "expected": "All tests pass", "status": "NOT_RUN",
  "notes": "The branch run is in the report of the row.", "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

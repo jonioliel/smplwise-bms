@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .bill_removed import Removal
 
 LONG_GAP = dt.timedelta(hours=24)  # a boundary allocated across a reporting gap this long gets a data note
-TOLD_PART = 100  # METER-REPLAY-2820: a counter that may have fallen is told when more than a hundredth of what the meter used in the bill can be missing
+TOLD_PART = 100  # METER-REPLAY-2820: a counter that may have fallen is told when all of them together can be more than a hundredth of what the meter used in the bill
 RESET_KINDS = ("reset", "replaced", "level_down")
 
 
@@ -28,9 +28,11 @@ def iso(at: dt.datetime) -> str:
     return at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def matters(missing: int | None, used: Decimal) -> bool:
-    """METER-REPLAY-2820: is what may be missing more than a hundredth of what the meter used in this bill?"""
-    return bool(missing) and Decimal(missing or 0) * TOLD_PART > used
+def doubts_that_matter(steps: Iterable[Any], used: Decimal) -> list[Any]:
+    """METER-REPLAY-2820: the steps of one meter in one bill at which its counter may have fallen (`maybe_fell`): all of them when together they can be more than
+    a hundredth of what it used in the bill, and none otherwise. Many small ones add up."""
+    found = [s for s in steps if getattr(s, "kind", "") == "maybe_fell" and s.detail_wh]
+    return found if sum(s.detail_wh for s in found) * TOLD_PART > used else []
 
 
 @dataclass
@@ -283,5 +285,5 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     gone = {step for r, _wh_off in removed for step in r.steps}
     jumps = [(at, wh) for at, wh in jumps if iso(at) not in gone]  # the bill says of these how much was taken off
     w = MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, in_doubt, over, reset_wh, carried_pieces, removed)
-    w.in_doubt = sorted({*in_doubt, *((e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == "maybe_fell" and matters(e.detail_wh, w.wh))})
+    w.in_doubt = sorted({*in_doubt, *((e.at, int(e.detail_wh)) for e in doubts_that_matter(seen, w.wh))})
     return w

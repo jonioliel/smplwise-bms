@@ -143,7 +143,7 @@ def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, place
         "stale_after_minutes": row["stale_after_minutes"],
         # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
         "measured_kw": row["measured_kw"], "measured_at": row["measured_at"],
-        "held": None if status.held is None else {"at": _iso(status.held[0]), "value_kwh": _kwh(status.held[1])},
+        "held": None if status.held is None else {"at": _iso(status.held[0]), "value_kwh": _kwh(status.held[1]), "until": _iso(status.waits_until)},
     }
 
 

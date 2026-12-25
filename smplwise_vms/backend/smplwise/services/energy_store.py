@@ -177,6 +177,8 @@ class CursorInfo:
     held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
     held_ts: int | None = None  # METER-LEVEL-MEMORY-2800: when it came, and what it showed
     held_value_wh: int | None = None
+    waits_until: int | None = None  # METER-REPLAY-2820: old reports wait, until then at the latest
+    waits_seen: int | None = None  # and the last of them came then: the meter does report
     typed: bool = False  # METER-REPLACE-START-2800: the last reading is one a person typed at a replacement; the source sent none of this meter yet
 
 
@@ -907,8 +909,19 @@ class EnergyStore:
                 seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
                 typed = (held or row["seen_ts"] != row["last_ts"]) and conn.execute(
                     "SELECT 1 FROM readings WHERE meter_id = ? AND ts = ? AND flags & ?", (mid, row["last_ts"], ec.F_MANUAL)).fetchone() is not None
-                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"], typed=typed)
+                until, last = (None, None) if row["held_kind"] != "down" else self._waits(conn, mid, row)
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"],
+                                      waits_until=until, waits_seen=last, typed=typed)
         return out
+
+    def _waits(self, conn: sqlite3.Connection, mid: int, cur: sqlite3.Row) -> tuple[int | None, int | None]:
+        """(until when old reports wait, when the last one came); (None, None) when the held number is something else."""
+        if conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 LIMIT 1", (mid, cur["held_ts"], ec.F_OLD)).fetchone() is None:
+            return None, None
+        state = ec.CounterState(cur["last_ts"], cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], "down", cur["last_reset"])
+        state = self._remembered(conn, mid, state, False, self.profile.most)
+        until = ec.waits_until(state)
+        return (None, None) if until is None or state.old is None else (until, state.old[0])
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None, split: SplitAt | None = None) -> dict[str, Any]:
         """Energy in [start, end): intervals while the whole range is within the quarter-hour retention (`interval_floor`
