@@ -97,6 +97,7 @@ test.describe('planned for the shift', () => {
       await next.click();
       await settle(page);
     }
+    await expect(now(page).locator('[data-no-reminder]')).toHaveCount(0); // everybody gets the reminder
     expect(seen.garage).toContain('14:30');
     expect(seen.garage).not.toContain('באיחור');
     expect(seen.roof).toContain('אין אף אחד במשמרת');
@@ -186,6 +187,15 @@ test.describe('planned for the shift', () => {
     await shot(page, 'gone');
     await page.keyboard.press('Escape');
     await expect(box).toHaveCount(0);
+  });
+
+  test('the manager is told, once, that somebody of the team gets no reminder about the task', async ({ page }) => {
+    await openShift(page, { as: 'manager', planned: MANAGER.map((t) => ({ ...t, no_reminder: t.id === 'late' || t.id === 'garage' })) });
+    const list = now(page).locator(phone() ? '[data-todo]' : '[data-planned]');
+    await expect(list.locator('[data-no-reminder]')).toHaveText('עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.');
+    await expect(list.locator('[data-task]').first()).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'no-reminder');
   });
 
   test('closing in the middle keeps the point that was just marked', async ({ page }) => {

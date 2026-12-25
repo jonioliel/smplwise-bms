@@ -41,6 +41,8 @@ export interface TeamNow { team: TeamHead; slot: Slot | null; also: Slot[]; next
 export interface PlannedTask {
   id: string; kind: 'round' | 'preventive'; title: string; place_name: string | null; due_day: string | null; points: number; state: 'planned' | 'started' | 'done';
   by_name: string | null; at: string | null; can_do: boolean; link: string | null; time: string | null; overdue: boolean; team: { id: string; name: string | null; known: boolean } | null; unassigned: boolean; steps: string[]; by_shift: boolean;
+  /** Told to the manager of the team only: somebody of it may not see the maintenance, and so gets no reminder. */
+  no_reminder?: boolean;
 }
 /** `can_end`: the reader may end a shift that runs now, with or without the right to the summary. */
 export interface ShiftNow { zone: string; at: string; can_end?: boolean; teams: TeamNow[]; mine: MyShift | null; events: { open: number; can_record: boolean; items: ShiftEvent[] }; planned?: { available: boolean; can_add: boolean; more: number; items: PlannedTask[] } }
