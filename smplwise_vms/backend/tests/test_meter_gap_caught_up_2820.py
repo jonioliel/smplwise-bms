@@ -179,13 +179,13 @@ def test_a_bill_with_a_gap_inside_it_is_whole_and_waits_for_nothing(world, extra
     assert world.issue(bill)["state"] == "issued"
 
 
-def test_a_bill_with_a_stuck_sensor_has_the_right_sum_and_waits_for_a_person(world):  # noqa: F811
-    """The rule of the jumps, as it was: 72 hours of use in a quarter of an hour. Whether a completion should wait is a question of its own (part 5 of the change document)."""
+def test_a_bill_with_a_stuck_sensor_has_the_right_sum(world):  # noqa: F811
+    """72 hours of use in a quarter of an hour. Whether such a bill waits is chosen: test_meter_catch_up_setting_2820."""
     feed(world, world.at + 1, 100, **STUCK)
     feed(world, 100.25, 171.75, stuck=100, **STUCK)
     feed(world, 172, 264, **STUCK)
     bill = world.draft()
-    assert (bill[world.q], notes(bill)) == (world.text(240), ["jump_counted"]) and [x[:2] for x in world.asked(bill)] == [("jump", world.text(72))]
+    assert (bill[world.q], notes(bill)) == (world.text(240), ["catch_up"]) and [x[:2] for x in world.asked(bill, "small")] == [("jump", world.text(72))]
 
 
 def test_a_bill_of_a_silent_meter_says_so_and_the_next_one_has_the_rest(world):  # noqa: F811
