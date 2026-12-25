@@ -39,7 +39,10 @@ The first bill has the hours 0 to 240. Readings each hour, at 239:32 and 239:35.
 
 - Before the fix (`0fbebf0274`, workstation, the electricity cases of a jump that was not counted and of a counter that began again only): four failed, all because the step was asked in the wrong bill too.
 - After the fix (`dd07b37fd8`, test server): this file, `test_silent_meter_quarter_2810`, `test_bill_readings_2800` and `test_bill_jump_hour_2800`: 87 passed, none failed.
-- NOT_RUN yet: all the files of bills, water and turnovers; ruff. The water cases and the other rows of the table were not run before the fix.
+- All files of bills, water, turnovers and the false reading of a meter, on a test-only merge of the rows (`4c7baa2fb4`, test server), in three runs: 1,894 passed, 9 failed. `test_bill_[a-j]*`: 299 passed.
+  `test_bill_[k-z]*`, `test_bills_*`, `test_late_bill_words*`, `test_meter_false_reading*`: 947 passed, 8 failed, all of `BILL-REMOVED-CHAIN-2820` (its document says why). `test_water_*`, `test_turnover_*`,
+  `test_customer_turnover*`, `test_meter_level_memory*`, `test_silent_meter_quarter*`, `test_unbilled_quarter*`: 648 passed, 1 failed, the tile of `BILL-PAID-DIFFERENCE-2820`.
+- The water cases were not run before the fix. The wide run was not repeated on the last head.
 - The second limit of section 4 was read in the code and not measured.
 
 ## 6. Release notes
