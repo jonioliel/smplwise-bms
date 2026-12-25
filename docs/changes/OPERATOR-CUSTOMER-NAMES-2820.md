@@ -34,6 +34,7 @@ so a new read that says a name fails it until it is decided.
 ## 4. Known limits
 
 - **The name of an account and the name of a meter are what the site typed.** When somebody wrote the name of the customer there, it is shown. The setting does not change typed names.
+  An account that was opened from the customer card without a name has the name of the customer.
 - Meter control judges the installation: somebody who keeps the customers of one building and watches the electricity of the installation gets the numbers there while it is limited, and the names in
   the lists of his building.
 - Tickets, access people and residents have permissions of their own and are not touched.

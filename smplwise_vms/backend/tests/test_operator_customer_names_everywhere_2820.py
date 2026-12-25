@@ -96,6 +96,18 @@ def test_the_residents_side_of_a_building_knows_who_lives_there(two):  # noqa: F
     assert w.bina["id"] not in alike(), "typing a name does not tell that somebody has it"
 
 
+def test_the_card_of_a_unit_is_of_the_residents_side_alone(two):  # noqa: F811
+    """It names who lives there and who lived there before him, so whoever only watches the electricity does not open it, limited or not."""
+    w = two  # noqa: F811
+    enter(w, "operator")
+    enter(w, "tenants_of_one_building")
+    url = f"{URL}/units/{w.ids['a5']}"
+    for how in ("name", "number"):
+        limit(w, how)
+        assert w.c.get(url, headers=as_user("operator")).status_code == 404
+        assert OLD in w.c.get(url, headers=as_user("tenants_of_one_building")).text
+
+
 def test_a_customer_without_a_number(two):  # noqa: F811
     """A customer of the residents alone, and a bill that kept no number."""
     w = two  # noqa: F811
