@@ -245,6 +245,11 @@ textarea.inp { padding-block: 12px; resize: none; line-height: 1.4; } .inp::plac
   .rm { gap: 6px; } .dpad { gap: 6px; } .ovl .dpad .rb.xl { inline-size: 68px; block-size: 68px; }
   .n-body { max-block-size: 46vh; }
 }
+/* GUEST-UNTIL-HOUR-2820: on the narrowest phone the whole invitation stands without scrolling in the longer languages too; every key keeps its 48px */
+@media (max-width: 340px) {
+  .sheet.v3[data-home-guest-new] .setrow.flat { min-block-size: 48px; } .sheet.v3[data-home-guest-new] .hbtn.door-of { max-inline-size: 58%; }
+  .sheet.v3[data-home-guest-new] .stp { gap: 2px; } .sheet.v3[data-home-guest-new] .stp b { min-inline-size: 54px; }
+}
 @media (hover: hover) and (pointer: fine) {
   .hubt:hover, .ncard:hover, .arow.tkrow:hover, .hs .wd:not([aria-pressed="true"]):hover, .pr:not(.void):not(.lit):hover { background: var(--hs-surface-2); }
   :host([data-hs-scheme="light"]) .hubt:hover, :host([data-hs-scheme="light"]) .ncard:hover, :host([data-hs-scheme="light"]) .arow.tkrow:hover { background: var(--hs-hover-light); }
