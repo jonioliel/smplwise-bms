@@ -8,7 +8,7 @@
  * Nothing here acts on a station: answer / reject / hang up stay on `signalIntercomCall` (api/intercom.ts), the door on
  * `releaseIntercomDoor`, talk on `startTalk` (api/station-media.ts) - each with its own server-side checks and audit.
  */
-import { get, put } from './client';
+import { get, GET_DEADLINE_MS, put } from './client';
 import { noteServerTime } from './server-clock';
 import type { IntercomCallsRoutes } from './generated/wire-intercom-calls';
 import type { WireFit, WireFits } from './wire-fit';
@@ -93,10 +93,11 @@ interface CallLogPage {
 }
 
 /** SCR-13: the banner's poll also sets the server's time line (its `server_time_ms` was ignored, so answer / reject from the banner
- * stamped `expires_at` from the device clock). */
+ * stamped `expires_at` from the device clock). STREAM-HEARTBEAT-2820: its own deadline (the usual one) keeps the read apart from another
+ * one that is open - a read asked because the open one hangs must not wait for that one's answer. */
 export async function getActiveCalls(): Promise<ActiveCalls> {
   const sentAt = Date.now();
-  const r = await get<ActiveCalls>('intercom/calls/active');
+  const r = await get<ActiveCalls>('intercom/calls/active', { timeoutMs: GET_DEADLINE_MS });
   noteServerTime(r.server_time_ms, sentAt, Date.now());
   return r;
 }
