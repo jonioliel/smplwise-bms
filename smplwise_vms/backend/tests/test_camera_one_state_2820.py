@@ -30,9 +30,9 @@ class World:
         self.db = self.app.state.db
         self.floor = seed_tree(self.c)["floor2"]
         self.cid = self.ok(self.c.post(f"{API}/cameras", json={"channel": 1, "alias": "camera 1"}), 201)["id"]
-        self.ok(self.c.post(f"{API}/floors/{self.floor}/anchors", json={"resource_type": "camera", "resource_id": self.cid, "x": 0.2, "y": 0.2}), 201)
         asset = self.ok(self.c.post(f"{API}/floors/{self.floor}/plan-assets", files={"file": ("p.png", png_bytes(), "image/png")}), 201)
         version = self.ok(self.c.post(f"{API}/floors/{self.floor}/plan-versions", json={"asset_id": asset["id"]}), 201)["id"]
+        self.ok(self.c.post(f"{API}/floors/{self.floor}/anchors", json={"resource_type": "camera", "resource_id": self.cid, "x": 0.2, "y": 0.2}), 201)
         self.ok(self.c.post(f"{API}/plan-versions/{version}/publish"))
         self.sql("UPDATE cameras SET status = 'online', last_seen_at = ? WHERE id = ?", notify.iso_utc(self.now), self.cid)
         self.asked = 0
