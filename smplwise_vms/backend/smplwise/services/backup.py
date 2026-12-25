@@ -93,6 +93,10 @@ PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
 from .tenants import backup_lists as _tenants_backup  # noqa: E402
 
 PROJECT_TABLES = PROJECT_TABLES + [t for t in _tenants_backup.PROJECT if t not in PROJECT_TABLES]
+# SHIFT-ROSTER-2820: the teams and their plan (services/shifts/backup_lists.py says what travels, what does not and why)
+from .shifts import backup_lists as _shift_backup  # noqa: E402
+
+PROJECT_TABLES = PROJECT_TABLES + _shift_backup.PROJECT
 # RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
 # records (migration 0237) are evidence of the site and travel in every project archive - an off-box copy: the stored PDFs
 # (recording_certificates/<id>-<lang>.pdf) travel as files (_file_refs), and each certificate and PDF can be checked offline with the site's
@@ -178,6 +182,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    # one and a restore can never bring a withdrawn link back
                                    "evidence_links", "evidence_link_files", "evidence_link_transfers", "evidence_link_events"})
 NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS-CORE-2690: pairings never travel (security document T19)
+NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _shift_backup.NEVER  # SHIFT-ROSTER-2820: what happened on a shift stays where it happened
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -187,6 +192,7 @@ KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an ol
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _shift_backup.KEEP_WHEN_ABSENT  # SHIFT-ROSTER-2820: an older archive does not forget the teams
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -552,6 +558,7 @@ def snapshot(conn: sqlite3.Connection, include_access: bool = True, include_audi
     for t, cols in NEVER_EXPORTED_COLUMNS.items():
         if t in out:
             out[t] = [{k: v for k, v in r.items() if k not in cols} for r in out[t]]
+    _shift_backup.export(conn, out)
     from . import support_windows
 
     support = support_windows.support_user_ids(conn)
@@ -1078,6 +1085,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
             customers_left_out["residents"] = erased
+        shifts_damaged, shifts_left_out = _shift_backup.take_in(conn, data, merge=mode == "merge")  # SHIFT-ROSTER-2820
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1100,14 +1108,16 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
                     with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
+                    with_teams = _shift_backup.KEPT_SETTINGS if "shift_teams" in kept_current else ()  # SHIFT-ROSTER-2820
                     gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
-                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]
+                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers) and r[0] not in with_teams]
                     for i in range(0, len(gone), 400):
                         part = gone[i:i + 400]
                         conn.execute(f"DELETE FROM settings WHERE key IN ({', '.join('?' * len(part))})", part)
                 else:
                     conn.execute(f"DELETE FROM {t}")
         skipped = _unsafe_rows(settings, data)
+        skipped.update({t: skipped.get(t, 0) + n for t, n in shifts_damaged.items()})
         if settings_invalid:  # counted with the unsafe rows (the drill's row count subtracts them) and named in the answer
             skipped["settings"] = skipped.get("settings", 0) + len(settings_invalid)
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
@@ -1215,6 +1225,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
         customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
     unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
+    shifts = _shift_backup.after_restore(conn, shifts_left_out, _RestoreActor(actor_user_id) if actor_user_id else None, tell=process_hooks)  # SHIFT-ROSTER-2820
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
@@ -1237,7 +1248,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "shifts": shifts}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:

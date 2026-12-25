@@ -290,6 +290,8 @@ INCIDENTAL = {
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customers.Reach.__init__", "energy.view"): "the billing part of a customer card, for whoever has the bills",
+    **{("services.shifts.alerts._could_see", p): "what the chosen people of a team could see, not a check of the reader"
+       for p in ("access.read", "alarm.view", "devices.read", "events.read", "generator.view", "water.view")},
     ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
@@ -315,6 +317,7 @@ NOT_SEEN = {
     "camera.ptz": "read from the table of services/frigate_control_svc.py",
     "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
     "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+    "shift.view": "asked by a method of `Rights`, services/shifts/rights.py",
     "customers.manage": "stands instead of energy.manage, water.manage and tenants.manage: the table of services/customer_rights.py",
 }
 
