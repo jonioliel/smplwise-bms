@@ -17,6 +17,21 @@ The change only takes readings of a negation away; it adds none. A message can b
 | "הדירה מלאה עשן", "החדרים מלאים עשן", "אולי אש" | urgent | urgent |
 | "אין עשן", "לא רואים אש", "ולא אש", "שאין עשן", "ללא עשן", "בלא עשן" | ordinary | ordinary |
 
+## A negation belongs to its own words (a commit of its own, so that it can be taken out alone)
+
+`_turned_down`: a comma, a full stop, a dash, any other punctuation or a new line between a negation and a danger, and the negation is about something else. A space and a maqaf are not
+punctuation. This too can only make a message urgent.
+
+| Text | Before | Now |
+|---|---|---|
+| "אין חשמל, עשן בלוח", "אין אור. אש במרתף", "המעלית לא עובדת, עשן בפיר", "אין חשמל - עשן בלוח" | ordinary | urgent |
+| "אין אש", "אין־אש", "לא רואים אש" | ordinary | ordinary |
+
+**Known and accepted:** "אין אש, עשן או ריח" is urgent, although the writer turned all of them down: only the first word is next to the negation. In doubt it is urgent.
+Without punctuation nothing changed: "אין חשמל עשן בלוח" is still read as a negation here; in 2.82 it is urgent.
+
+## 2.82
+
 `DANGER-WORDS-2820` (2.82) carries the same change. **One difference is intended:** here a negation up to two words before still counts, as in 2.81, so "לא רואים אש" is ordinary.
 In 2.82 a negation counts only right before the word, so the same text is urgent there: in doubt it is urgent. At that merge the rules of 2.82 stay, and three sentences of
 `NEGATED` in `tests/test_danger_negation_2812.py` ("לא רואים אש", "לא רואים עשן", "שלא תהיה אש") move to the urgent ones.
