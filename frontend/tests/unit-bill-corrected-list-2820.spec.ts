@@ -62,5 +62,6 @@ test('a resident reported that he paid the correction too: what was paid already
   expect(plain([reportedPaidText('743.40', '-283.20')])).toEqual(['החשבון הקודם, על סך 743.40 ₪, כבר סומן כשולם. אם הדייר שילם גם את החשבון הזה, כדאי לבדוק כמה להחזיר.']);
   // 283.20 were to add; whoever paid the whole 743.40 paid 460.20 too much
   expect(plain([reportedPaidText('460.20', '283.20')])).toEqual(['החשבון הקודם, על סך 460.20 ₪, כבר סומן כשולם, ולפי החשבון יש להשלים 283.20 ₪. אם הדייר שילם את מלוא הסכום של החשבון הזה, כדאי לבדוק כמה להחזיר.']);
+  expect(plain([reportedPaidText('743.40', null)])[0], 'the same sum: whoever paid both paid twice').toContain('כבר סומן כשולם. אם הדייר שילם גם');
   expect(reportedPaidText(null, null)).toBe('');
 });

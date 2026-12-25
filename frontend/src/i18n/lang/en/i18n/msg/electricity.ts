@@ -228,6 +228,8 @@ export const en = {
   'אין הפרש': 'No difference',
   'לפי החשבון יש להחזיר {sum}. כדאי לסמן אחרי שהכסף הוחזר.': 'By this bill {sum} is to be refunded. It is best to mark it after the money was returned.',
   'לפי החשבון יש להשלים {sum}. כדאי לסמן אחרי שההשלמה שולמה.': 'By this bill {sum} is still to be paid. It is best to mark it after that was paid.',
+  'החשבון הקודם, על סך {paid}, כבר סומן כשולם, ולפי החשבון יש להשלים {sum}. אם הדייר שילם את מלוא הסכום של החשבון הזה, כדאי לבדוק כמה להחזיר.': 'The bill before it, {paid}, was marked as paid already, and by this bill {sum} is still to be paid. If the resident paid the whole of this bill, check how much to refund.',
+  'החשבון הקודם, על סך {paid}, כבר סומן כשולם. אם הדייר שילם גם את החשבון הזה, כדאי לבדוק כמה להחזיר.': 'The bill before it, {paid}, was marked as paid already. If the resident paid this bill too, check how much to refund.',
   'ביטול חשבון {no}': 'Void bill {no}',
   'החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.': 'The bill stays in the list as void. The number is never reused.',
   'סיבת הביטול': 'Reason for voiding',

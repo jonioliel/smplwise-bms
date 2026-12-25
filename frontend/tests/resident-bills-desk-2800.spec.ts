@@ -8,9 +8,9 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // RESIDENT-BILLS-UI-2800, the office's side: on the page of the bills, what residents reported as paid and waits for an answer, and the bills no resident
 // is shown because nobody can say which of his units they are of. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
 const REPORTS: BillReport[] = [
-  { kind: 'electricity', bill_id: 'e1', number: '2026-12-1007', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '221.18', due_on: '2027-01-20', means: 'transfer', reported_at: '2027-01-11T08:30:00Z', row_version: 4, difference: null },
-  { kind: 'electricity', bill_id: 'e2', number: '2026-12-1015', customer_number: '1015', customer_name: 'Bartholomew Fitzgerald-Montgomery', period: { start: '2026-12-01', end: '2026-12-31' }, total: '1284319.55', due_on: null, means: null, reported_at: '2027-01-11T09:00:00Z', row_version: 2, difference: null },
-  { kind: 'water', bill_id: 'w1', number: '2026-12-1007/2', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '143.36', due_on: null, means: 'cash', reported_at: '2027-01-11T10:00:00Z', row_version: 1, difference: null },
+  { kind: 'electricity', bill_id: 'e1', number: '2026-12-1007', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '221.18', due_on: '2027-01-20', means: 'transfer', reported_at: '2027-01-11T08:30:00Z', row_version: 4, paid_total: null, difference: null },
+  { kind: 'electricity', bill_id: 'e2', number: '2026-12-1015', customer_number: '1015', customer_name: 'Bartholomew Fitzgerald-Montgomery', period: { start: '2026-12-01', end: '2026-12-31' }, total: '1284319.55', due_on: null, means: null, reported_at: '2027-01-11T09:00:00Z', row_version: 2, paid_total: null, difference: null },
+  { kind: 'water', bill_id: 'w1', number: '2026-12-1007/2', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '143.36', due_on: null, means: 'cash', reported_at: '2027-01-11T10:00:00Z', row_version: 1, paid_total: null, difference: null },
 ];
 const HIDDEN: BillsHidden[] = [
   { kind: 'electricity', customer_id: 'c1', customer_number: '1021', customer_name: 'יוסי כהן', bills: 3, reason: 'no_place', meters: [{ id: 'm2', name: 'לוח סטודיו' }, { id: 'm5', name: 'לוח מחסן' }] },
@@ -42,6 +42,18 @@ const bills = async (page: Page, d: Desk, ctl = {}) => {
   await open(page, `${EL}/bills`, { ctl: { resident_bills: true, ...ctl } });
   await screen(page, 'bills');
 };
+
+// BILL-CORRECTED-LIST-2820: 743.40 were marked as paid and the correction is 460.20. Whoever paid both is due 743.40 and not the 283.20 of the bill, so no sum is promised.
+test('a reported payment of a bill that corrects a paid one: what was paid already is said, and no sum to refund', async ({ page }, info) => {
+  await bills(page, { reports: [{ ...REPORTS[0], total: '460.20', paid_total: '743.40', difference: '-283.20' }], hidden: [], calls: [] });
+  await page.locator(`${desk} [data-report] [data-received]`).click();
+  const ask = page.locator('sw-confirm-dialog');
+  await expect(ask).toContainText('743.40');
+  await expect(ask).toContainText('כדאי לבדוק כמה להחזיר');
+  await expect(ask).not.toContainText('283.20');
+  await noOverflow(page);
+  if (process.env.SW_BILLS_OUT) await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `desk-paid-twice-${info.project.name}.png`) });
+});
 
 test('what residents reported: this page\'s kind only, the bill one press away, confirmed or refused with a question first', async ({ page }, info) => {
   const d: Desk = { reports: [...REPORTS], hidden: HIDDEN, calls: [] };
