@@ -20,7 +20,7 @@ copy before an upgrade.
   backup", for an upload, and for a restore or its safety backup.
 - **A copy without the files** (the server half writes one before an upgrade when there is no room for a full copy): the row and the restore
   dialog say that it goes back on this computer only, and the note says that the copy was made, not that it was not.
-- **A backup without the measurements** (`missing_parts`, BACKUP-HONEST-2820 on the server): marked in the row, in the restore dialog and in the
+- **A backup that misses measurements, all or some** (`missing_parts`, BACKUP-HONEST-2820 on the server): marked in the row, in the restore dialog and in the
   message of "create a backup".
 - **The total**: above the list, how much all the backups take and what is free on the disk.
 - **A restore that stopped in the middle** (RESTORE-SAFE-2820 on the server): the dialog gives the server's words and the name of the safety

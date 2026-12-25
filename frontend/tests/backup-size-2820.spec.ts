@@ -91,7 +91,7 @@ test('a copy before an upgrade that has no files: told as made, and marked as go
 test('a backup that was made without the measurements is marked in the list and before it is restored', async ({ page }) => {
   await open(page, { rows: [{ ...backup('auto-daily-20261225-030000.zip', 40 * MB), missing_parts: ['energy'] } as ReturnType<typeof backup>, backup('auto-daily-20261224-030000.zip', 312.4 * MB)] });
   await expect(screen(page).locator('[data-backup-missing-parts]')).toHaveCount(1);
-  await expect(screen(page).locator('[data-backup-row]').first()).toContainText('בלי מדידות החשמל');
+  await expect(screen(page).locator('[data-backup-row]').first()).toContainText('חסרות מדידות חשמל');
   await noSideScroll(page);
   await shot(page, 'missing-parts');
   await screen(page).locator('[data-backup-restore]').first().click();
