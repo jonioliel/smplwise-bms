@@ -50,6 +50,7 @@ export class McWholePhone extends LitElement {
   @property({ attribute: false }) data: Control | null = null;
   @property({ attribute: false }) forest: Forest | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
+  @property({ type: Boolean }) canManage = false;
   /** The page of the open list, when even alone it is longer than the screen. */
   @state() private leafPage = 1;
   private readonly box = new BoxController(this, '.rows');
@@ -225,13 +226,13 @@ export class McWholePhone extends LitElement {
       const page = Math.min(pages, Math.max(1, Number(this.params.get('page')) || 1));
       const rh = Math.min(50, Math.floor((h - (paged ? FOOT : 0)) / Math.max(per + pinned.length, 1)));
       return html`${repeat([...list.slice((page - 1) * per, page * per), ...pinned], (r) => r.id, (r) => this.row(r, rh, data, top, false))}
-        ${!f.roots.length ? html`<sw-state-panel compact state="empty" icon="route" data-no-tree heading=${mt('noTree')} hint=${mt('noTreeHint')} actionLabel=${mt('setTree')} @action=${() => (window.location.hash = href.settings('meter-tree'))}></sw-state-panel>` : nothing}
+        ${!f.roots.length ? html`<sw-state-panel compact state="empty" icon="route" data-no-tree heading=${mt('noTree')} hint=${mt(this.canManage ? 'noTreeHint' : 'noTreeAsk')} actionLabel=${this.canManage ? mt('setTree') : ''} @action=${() => (window.location.hash = href.settings('meter-tree'))}></sw-state-panel>` : nothing}
         ${pages > 1 ? html`<div class="foot"><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager></div>` : nothing}`;
     }
     // the open list first: its rows, then as many of the others as the height has room for
     const inset = (opened.depth + 1) * STEP;
     const cols = Math.max(3, Math.floor((w - inset + GAP) / (78 + GAP)));
-    const cells = opened.leaves.length + (opened.kind === 'direct' ? 0 : 1);
+    const cells = opened.leaves.length + (opened.kind === 'direct' || (opened.kind === 'loose' && !this.canManage) ? 0 : 1);
     const ch = 36;
     const tall = Math.ceil(cells / cols) * (ch + GAP) + 4;
     const rh = 40;
@@ -248,7 +249,7 @@ export class McWholePhone extends LitElement {
     const grow = whole ? Math.min(46, Math.floor((left - 4) / Math.ceil(cells / cols)) - GAP) : ch;
     return html`${repeat(here, (r) => r.id, (r) => html`${this.row(r, rh, data, top, r.id === open)}${r.id !== open ? nothing : html`<div class="r" data-open-list style="--d:${opened.depth + 1};padding-block:0.125rem 0.25rem">${this.rails(opened, true)}
         <div class="cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${grow}px">${opened.leaves.slice((part - 1) * per, part * per).map((m) => leaf(m, lookIn(data, m), sayMeter(data, m), { loose: opened.kind === 'loose' }))}${
-          opened.kind === 'board' ? html`<a class="lf to" href=${meterHref(opened.b.m.id)}>${mt('toMeter')}</a>` : opened.kind === 'loose' ? html`<a class="lf to main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</div>
+          opened.kind === 'board' ? html`<a class="lf to" href=${meterHref(opened.b.m.id)}>${mt('toMeter')}</a>` : opened.kind === 'loose' && this.canManage ? html`<a class="lf to main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</div>
         ${pages > 1 ? html`<div class="foot"><sw-pager .page=${part} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.leafPage = e.detail.page)}></sw-pager></div>` : nothing}</div>`}`)}`;
   }
 

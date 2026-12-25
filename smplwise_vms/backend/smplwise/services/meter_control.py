@@ -21,7 +21,7 @@ from . import meter_history as mh
 from . import meter_measurements as mm
 from . import meter_ratio as mr
 from . import meter_totals as mt
-from . import meter_tree
+from . import meter_tree, page_access
 from .energy_provider import EnergyProvider
 from .meter_parts import made_of
 from .meter_totals import Reading, Scope
@@ -32,6 +32,7 @@ COMPARE_MAX = 4
 SLOTS_MAX = 7
 RANGES = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400}
 QUARTER_S = mh.QUARTER_S
+PAGE = "#/infra/electricity/control"  # its page in page_catalogue.json: who may not open it gets no diagram of all the meters either
 
 
 def _iso(ts: float) -> str:
@@ -118,6 +119,15 @@ def _summary(conn: sqlite3.Connection, read: Reading, store: mh.MeasureStore | N
     return out
 
 
+def sees_whole_tree(conn: sqlite3.Connection, principal: Principal) -> bool:
+    """Whoever sees the energy of the installation sees the diagram of all the meters (the owner, 2026-12-25). The limit is the one of the pages: other
+    pages read this answer too, and a person whose page of meter control is closed gets it there without the diagram."""
+    if not authorize(conn, principal, es.VIEW, INSTALLATION).allowed:
+        return False
+    pages = page_access.open_pages(conn, principal)
+    return pages is None or PAGE in pages
+
+
 def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, store: mh.MeasureStore | None, building: str | None) -> dict[str, Any]:
     now = float(p.now())
     scope = Scope(conn, principal, building, retired_since=mt.month_start(p))
@@ -127,7 +137,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=now)
     shown = {i["meter_id"]: ma.Shown(i, now) for i in items}
     loads = ma.loads_of({**_below_elsewhere(conn, scope, tree, limits, now), **shown}, tree)
-    whole_tree = authorize(conn, principal, es.MANAGE, INSTALLATION).allowed  # the diagram of all the meters is for facility managers
+    whole_tree = sees_whole_tree(conn, principal)
     names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
     accounts, customers = _accounts(conn, names)
     facts, connected = _facts(conn), ha_sync.connected()

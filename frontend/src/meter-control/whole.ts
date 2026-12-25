@@ -54,6 +54,8 @@ export class McWhole extends LitElement {
   @property({ attribute: false }) lines: Lines | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property({ reflect: true }) layout: 'wide' | 'mid' | 'phone' = 'wide';
+  /** Whoever may say which meter feeds which has the way there; an operator sees the same tree without it. */
+  @property({ type: Boolean }) canManage = false;
   /** The list of the meters nobody placed, opened over the tree (where its box has no room for all of them), and its page. */
   @state() private listed = false;
   @state() private listPage = 1;
@@ -106,12 +108,12 @@ export class McWhole extends LitElement {
     const f = forestOf(data.meters);
     const phone = this.layout === 'phone';
     const form = formOf(this.params);
-    const one = html`<mc-diagram layout=${this.layout} .data=${data} .lines=${this.lines} .params=${this.params} canManage></mc-diagram>`;
+    const one = html`<mc-diagram layout=${this.layout} .data=${data} .lines=${this.lines} .params=${this.params} ?canManage=${this.canManage}></mc-diagram>`;
     const pick = html`<sw-segmented data-form size="sm" ?block=${phone} label=${dt('form')} .value=${form} .options=${[{ value: 'whole', label: dt('whole') }, { value: 'one', label: dt('one') }]}
       @change=${(e: CustomEvent<SegmentedChange<Form>>) => this.choose(e.detail.value)}></sw-segmented>`;
     if (form === 'one') return html`<div class="top">${pick}</div>${one}`;
-    const change = html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>`;
-    const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params}></mc-whole-phone>`;
+    const change = this.canManage ? html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>` : nothing;
+    const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params} ?canManage=${this.canManage}></mc-whole-phone>`;
     if (phone) return html`<div class="top">${pick}${change}</div>${list}`;
     const fit = this.fitOf(data, f);
     const pages = fit ? (fit.lay?.pages.length ?? Math.ceil(f.loose.length / (fit.cols * fit.rows))) : 1;
@@ -264,7 +266,7 @@ export class McWhole extends LitElement {
   private none({ loose }: Forest, cols: number, rows: number, page: number): TemplateResult {
     const per = cols * rows;
     return html`<section class="box" data-loose data-no-tree style="block-size:100%" aria-label=${dt('loose')}>
-      <div class="act" style="min-block-size:2.75rem"><h2><span class="num n">${loose.length}</span>${dt('loose')}</h2><span class="cut" style="flex:1;font-size:var(--sw-fs-sm);color:var(--sw-text-2)">${mt('noTree')}. ${mt('noTreeHint')}</span><a class="btn main" href=${href.settings('meter-tree')} data-place>${mt('setTree')}</a></div>
+      <div class="act" style="min-block-size:2.75rem"><h2><span class="num n">${loose.length}</span>${dt('loose')}</h2><span class="cut" style="flex:1;font-size:var(--sw-fs-sm);color:var(--sw-text-2)">${mt('noTree')}. ${mt(this.canManage ? 'noTreeHint' : 'noTreeAsk')}</span>${this.place(mt('setTree'))}</div>
       <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${Math.min(48, Math.floor((this.box.h - 72 + GAP) / rows) - GAP)}px">${loose.slice((page - 1) * per, page * per).map((m, i) => this.looseLeaf(m, this.box.w / cols >= 90, !i))}</div></section>`;
   }
 
@@ -276,9 +278,13 @@ export class McWhole extends LitElement {
     const here = cut ? loose.slice(0, room - 1) : loose;
     return html`<section class="box side" data-loose style="inline-size:${w}px" aria-label=${dt('loose')}>
         <h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span><span class="cut">${dt('loose')}</span></h2>
-        <div class="act"><a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a></div>
+        ${this.canManage ? html`<div class="act">${this.place()}</div>` : nothing}
         <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${h}px">${here.map((m, i) => this.looseLeaf(m, w / cols >= 90, !i))}${cut ? html`<button class="btn" type="button" data-more aria-expanded=${this.listed} @click=${() => this.list(!this.listed)}>${dt('more', { n: loose.length - here.length })}</button>` : nothing}</div></section>
       ${this.listed && cut ? this.over(f, 0) : nothing}`;
+  }
+  /** The way to say what feeds these meters, for whoever may. */
+  private place(words = dt('place')): TemplateResult | typeof nothing {
+    return this.canManage ? html`<a class="btn main" href=${href.settings('meter-tree')} data-place>${words}</a>` : nothing;
   }
   private looseLeaf(m: ControlMeter, unit: boolean, tab: boolean): TemplateResult {
     const data = this.data as Control;
@@ -291,7 +297,7 @@ export class McWhole extends LitElement {
     return html`<section class="box strip" data-loose style="block-size:${STRIP - 8}px" aria-label=${dt('loose')}><h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span>${dt('loose')}</h2>
         <span class="names cut">${loose.map((m) => m.name).join(', ')}</span>
         <button class="btn" type="button" data-list aria-expanded=${this.listed} @click=${() => this.list(!this.listed)}><sw-icon name=${this.listed ? 'chevronDown' : 'chevronUp'} size="14"></sw-icon>${dt(this.listed ? 'hide' : 'list')}</button>
-        <a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a></section>${this.listed ? this.over(f, STRIP) : nothing}`;
+        ${this.place()}</section>${this.listed ? this.over(f, STRIP) : nothing}`;
   }
   /** All of them, over the tree; more than it has room for go in pages. */
   private over({ loose }: Forest, bottom: number): TemplateResult {
