@@ -7,7 +7,7 @@ import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
-import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type BeforeIssue, type Correction } from '../../electricity/before-issue';
+import { aboutOf, alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import { residentBillsOn } from '../../customer-card/switch';
@@ -22,7 +22,7 @@ import { climbToldText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
-import { billSum, difference, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
+import { billSum, difference, markPaidNotice, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -49,9 +49,10 @@ const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCo
 const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', resident_reported: 'evReported', resident_report_declined: 'evDeclined', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', reading_waits: 'evReadingWaits', jump_removed: 'evJumpRemoved', jump_restored: 'evJumpRestored', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
 /** BILL-JUMP-HOLD-2800: an approval says its reason, and so does a jump that was taken off; a draft that is computed again may have nothing unusual any more */
 const eventWords = (e: BillEvent): string => {
-  const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean; day?: string };
+  const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean; day?: string; payments?: { number: string }[] };
   if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
   if (e.action === 'climb_told') return climbToldText(d, 'water');
+  if (e.action === 'void' && d.payments?.length) return wt('evVoidedPaid', { no: d.payments.map((p) => p.number).join(', ') });
   const key = !d.returned ? EVENT_KEY[e.action] : e.action === 'jump_restored' ? 'evJumpReturned' : 'evJumpReturnedPart';
   const said = key ? wt(key, { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '' }) : e.action;
   if (d.from_bill) return wt('evFromBill', { said, no: d.from_bill });
@@ -90,7 +91,7 @@ export class WaterBillsPage extends LitElement {
   @state() private told: BeforeIssue | null = null;
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
   /** what is said of the bill once it is issued */
-  @state() private about: Pick<BeforeIssue, 'also' | 'payments'> = { also: [] };
+  @state() private about: About = { also: [] };
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'water', {
     preview: (c) => waterBilling.previewJump(this.bill as Bill, c),
@@ -156,8 +157,15 @@ export class WaterBillsPage extends LitElement {
     }
   }
 
-  private async readAbout(b: Bill): Promise<Pick<BeforeIssue, 'also' | 'payments'>> {
-    return (b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? await waterBilling.beforeIssue(b.id).catch(() => null) : null) ?? { also: [] };
+  private readAbout(b: Bill): Promise<About> {
+    return aboutOf(b, () => waterBilling.beforeIssue(b.id));
+  }
+  /** A check that failed is tried once more: the dialog says so until it is answered. */
+  private async openVoid(b: Bill) {
+    this.open('void');
+    if (!this.about.failed) return;
+    const about = await this.readAbout(b);
+    if (this.bill?.id === b.id) this.about = about;
   }
   /** The correction of this bill or of another one: the draft that is there, or a new one. */
   private openCorrection(c: Correction) {
@@ -356,7 +364,7 @@ export class WaterBillsPage extends LitElement {
     const btn = (a: string) => {
       const dng = a === 'void' || a === 'delete';
       const pri = a === 'issue' || a === 'paid';
-      const run = () => (a === 'recalculate' ? void this.act(() => waterBilling.recalculate(b)) : a === 'issue' ? void this.openIssue(b) : this.open(a as Dlg));
+      const run = () => (a === 'recalculate' ? void this.act(() => waterBilling.recalculate(b)) : a === 'issue' ? void this.openIssue(b) : a === 'void' ? void this.openVoid(b) : this.open(a as Dlg));
       return html`<sw-button variant=${dng ? 'danger' : pri ? 'primary' : 'secondary'} data-act=${a} ?disabled=${this.busy} @click=${run}>${wt(ACTION_KEY[a] ?? 'aIssue')}</sw-button>`;
     };
     const side = html`<div class="col">
@@ -404,7 +412,7 @@ export class WaterBillsPage extends LitElement {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.m3, total: b.total })}
       <elec-dialog heading=${wt('dVoidTitle')} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => (this.dlg = '')}>
-        <div>${wt('dVoidBody')}</div>${voidNotice(this.about.payments)}
+        <div>${wt('dVoidBody')}</div>${voidNotice(this.about)}
         <div class="fld"><label for="wvr">${wt('dVoidReason')}</label><textarea id="wvr" data-reason aria-required="true" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLTextAreaElement).value)}></textarea></div>${err}
         <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy || empty} @click=${() => void this.act(() => waterBilling.void(b, this.reason.trim()))}>${wt('aVoid')}</sw-button>${cancel}
       </elec-dialog>
@@ -418,7 +426,7 @@ export class WaterBillsPage extends LitElement {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(() => waterBilling.markSent(b, this.how))}>${wt('save')}</sw-button>${cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dPaidTitle')} ?open=${this.dlg === 'paid'} data-dialog="paid" @close=${() => (this.dlg = '')}>
-        <div class="fld"><label for="wpr">${wt('dPaidRef')}</label><input id="wpr" class="ltr" data-reference placeholder=${wt('optional')} .value=${this.ref} @input=${(e: Event) => (this.ref = (e.target as HTMLInputElement).value)} /></div>${err}
+        ${markPaidNotice(b.snapshot.paid_before)}<div class="fld"><label for="wpr">${wt('dPaidRef')}</label><input id="wpr" class="ltr" data-reference placeholder=${wt('optional')} .value=${this.ref} @input=${(e: Event) => (this.ref = (e.target as HTMLInputElement).value)} /></div>${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(() => waterBilling.markPaid(b, this.ref.trim()))}>${wt('save')}</sw-button>${cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dDeleteTitle')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => (this.dlg = '')}>

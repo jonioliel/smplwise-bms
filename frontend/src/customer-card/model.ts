@@ -69,7 +69,7 @@ export interface Bill {
   amount: number;
   /** What is left to pay of a corrected bill, as the server counted it; of any other bill it is `amount`. */
   left?: number;
-  /** Of a corrected bill: to what was paid before it, below 0 to refund. */
+  /** Of a bill that corrects a paid one, also when it is to pay as any bill: to what was paid before it, below 0 to refund. */
   difference?: number;
   /** It was marked as paid with this to refund. */
   refundMarked?: number;
@@ -135,10 +135,16 @@ export interface Sides {
   refund?: number;
   /** A part of what is to pay. */
   add?: number;
+  /** What was to refund when a correction was marked as paid; nothing says whether the money went back. */
+  marked?: number;
+  /** It was marked as paid, and the bill that corrected it was voided. */
+  voided?: number;
 }
 
 /** The server's two sums of the corrected bills, as the screens read them. */
-export const sidesOf = (b: { to_refund?: string; to_add?: string }): Sides => ({ ...(b.to_refund ? { refund: Number(b.to_refund) } : {}), ...(b.to_add ? { add: Number(b.to_add) } : {}) });
+export const sidesOf = (b: { to_refund?: string; to_add?: string; refund_marked?: string; paid_voided?: string }): Sides =>
+  ({ ...(b.to_refund ? { refund: Number(b.to_refund) } : {}), ...(b.to_add ? { add: Number(b.to_add) } : {}), ...(b.refund_marked ? { marked: Number(b.refund_marked) } : {}),
+    ...(b.paid_voided ? { voided: Number(b.paid_voided) } : {}) });
 
 export interface Customer {
   id: string;

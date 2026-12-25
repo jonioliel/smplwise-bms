@@ -20,7 +20,7 @@ import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
 import { lastTurns } from './turnover-logic';
 import { turnoverKey } from './turnover';
-import { billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, sidesText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
+import { billNote, billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, sidesText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
 type Part = CardPart;
 type Pair = 'who' | 'money' | 'service';
@@ -182,7 +182,7 @@ export class CustomerCardView extends CustomerScreen {
     return html`${this.head('list', tr('חשבונות ותשלומים'), open.length ? tr('{n} לתשלום', { n: open.length }) : '')}
       ${lost && c.bills.length ? html`<div class="note-box" data-bills-lost><span>${lost}</span>${again}</div>` : nothing}
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
-        <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.difference ? (b.difference < 0 ? tr('להחזר {sum}', { sum: money(-b.difference) }) : tr('להשלמה {sum}', { sum: money(b.difference) })) : b.refundMarked ? tr('סומן כשולם עם {sum} להחזר', { sum: money(b.refundMarked) }) : b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
+        <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${billNote(b)}</small></div>
         <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`), tr('חשבונות ותשלומים'))
         : this.nothingHere('list', lost || (c.partial && !c.owed ? tr('אין תשלומי ועד.') : c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשתיפתח קבוצת המונים הראשונה.')),
           this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת קבוצת מוני חשמל')}</button>` : nothing}` : undefined)}`;
@@ -241,7 +241,7 @@ export class CustomerCardView extends CustomerScreen {
       ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
     const parts: Record<Part, () => TemplateResult> = {
       units: () => line('units', 'floor', tr('יחידות'), whereText(now)),
-      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : c.partial && !c.owed ? tr('אין תשלומי ועד.') : sides.refund ? tr('להחזר {sum}', { sum: money(sides.refund) }) : tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
+      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : c.partial && !c.owed ? tr('אין תשלומי ועד.') : sidesText(sides)[0] ?? tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
       use: () => line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : ''),
       people: () => line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
       inquiries: () => line('inquiries', 'ticket', tr('פניות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn'),

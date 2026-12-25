@@ -24,8 +24,8 @@ export interface CustomerBefore {
 
 /**
  * One bill of the bills screens. `utility`: power / water; `state`: open / late / paid / corrected; the last day is included. `to_pay`: only of a corrected one
- * (it corrects a bill that was marked as paid): what is left of its `total`, and `difference`
- * to what was paid, below 0 to refund.
+ * (it corrects a bill that was marked as paid): what is left of its `total`. `difference`
+ * to what was paid, below 0 to refund, also of one that is to pay as any bill (the setting `paid_correction_to_pay`).
  */
 export interface CustomerBill {
   id: string;
@@ -55,6 +55,8 @@ export interface CustomerBills {
   late: number;
   to_refund?: string;
   to_add?: string;
+  refund_marked?: string;
+  paid_voided?: string;
   items: CustomerBill[];
 }
 
@@ -136,7 +138,7 @@ export interface CustomerMeter {
 /**
  * What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. Of a bill that corrects
  * a paid one only the difference waits, and never late. `to_refund`, `to_add` (a part of `to_pay`): the differences of such bills, each side by
- * itself; absent when there is nothing to say.
+ * itself; `refund_marked`: what was to refund when a correction was marked as paid; `paid_voided`: marked as paid, and the bill that corrected it was voided. Each is absent when there is nothing to say.
  */
 export interface CustomerOwed {
   to_pay: string;
@@ -144,6 +146,8 @@ export interface CustomerOwed {
   late: number;
   to_refund?: string;
   to_add?: string;
+  refund_marked?: string;
+  paid_voided?: string;
 }
 
 export interface CustomerParts {

@@ -60,6 +60,11 @@ it. Both bill pages load that draft; before, they kept the old one, and a second
 `test_bill_correction_paid_2810.py`, two tests, no sum changes. `test_a_draft_takes_the_setting_of_the_day_it_is_issued` and `test_a_bill_that_was_marked_while_its_correction_was_a_draft` pressed "issue" once
 on a draft whose form had moved. By section 3 the first press shows it and the second issues it. What is issued in the end is the same.
 
+`test_energy_billing_api.py`, `test_account_history_reads_the_bills_once_and_equals_the_per_period_reading`, a count of reads and no sum: 3 reads of the bills, and 4 for whoever sees sums. The fourth finds the
+payments behind the corrected bills, once for the whole history and not per period.
+
+`customers_before_2790.py` calls `_owed` in its new form.
+
 ## 7. Limits
 
 1. This branch counts right but does not say the refund on the lists, and the tile "paid" of the water bills still loses the sum that was paid. Both are built in `BILL-CORRECTED-LIST-2820`, by the
@@ -71,5 +76,9 @@ on a draft whose form had moved. By section 3 the first press shows it and the s
 - Before the fix (`2aa5d2dd9b`, test server), `test_bill_paid_difference_2820.py`: 27 failed, 12 passed (the cases that guard what was right).
 - After the fix, inside `BILL-CORRECTED-LIST-2820` (`87f7279cb0`, test server): this file, `test_bill_correct*`, `test_customer_[pr]*` and others beside them: 751 passed, 1 failed; with `test_customer_parts*`, `test_water_billing*` and
   `test_wire*`: 726 passed, 1 failed. Both times the failure is the open sum in `test_water_billing_s3.py`, which this row changes by the calculation above (649.95 - 649.95 = 0.00); it was corrected since.
-- NOT_RUN yet on the head of this branch, waiting in the queue of the test server: all the files above again, `test_bill_paid_before_sealed_2820.py`, `test_elec_climb_hold_2810.py`, the residents' bills, ruff, types,
-  eslint, unit tests, pictures, and the size of the bills part of the residents' page (limit 10,240 bytes).
+- On `3c9c29ca5e` (test server), with `BILL-CORRECTED-LIST-2820` on top: all `test_bill*`, 4 failed; all water, turnover, false reading and `test_energy_bill*` files, 1 failed; all customer, residents' bills and wire
+  files, 5 failed. The 4: the test of a changed setting had no difference between the two bills, and without one the setting changes nothing; it has one now, and that case has a test of its own. The 1: the
+  history of an account read the payments per period; now once. Four of the 5: the old copy of the customers called `_owed` in its old form. The fifth, the example of the residents' bills, misses the key
+  `settles` on this base and has it on the head of 2.81.
+- NOT_RUN yet: those files again with these corrections, ruff, types, eslint, unit tests, pictures, and the size of the bills part of the residents' page (limit 10,240 bytes). They wait in the queue of the
+  test server.

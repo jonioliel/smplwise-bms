@@ -4,6 +4,7 @@ import { customerOf } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { partsWire, rowsWire, unitWire } from './customer-card-wire';
+import { EL, noOverflow, open, screen } from './electricity-ui';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
@@ -64,12 +65,12 @@ test('while no such bill waits the tile is as it was', async ({ page }) => {
 const c = customerOf('c1', 'demo');
 const bill = { account_id: 'a1', starts_on: '2026-10-01', ends_on: '2026-10-31', due_date: '2027-01-15' };
 const items = [
-  { ...bill, id: 'add', utility: 'water', number: '2026-10-1002B', total: '150.00', ...(BEFORE ? { state: 'open' } : { state: 'corrected', due_date: null, to_pay: '50.00', difference: '50.00' }) },
+  { ...bill, id: 'add', utility: 'water', number: '2026-10-1002B', total: '150.00', ...(BEFORE ? { state: 'open' } : { state: 'corrected', due_date: null, to_pay: '50.00', difference: '50.00', refund_marked: '90.00' }) },
   { ...bill, id: 'usual', utility: 'power', number: '2026-11-1002A', starts_on: '2026-11-01', ends_on: '2026-11-30', total: '300.00', state: 'open' },
   { ...bill, id: 'refund', utility: 'power', number: '2026-10-1002B', total: '460.20', ...(BEFORE ? { state: 'open' } : { state: 'corrected', due_date: null, to_pay: '0.00', difference: '-283.20' }) },
-  { ...bill, id: 'marked', utility: 'water', number: '2026-09-1002B', starts_on: '2026-09-01', ends_on: '2026-09-30', total: '410.00', state: 'paid', ...(BEFORE ? {} : { refund_marked: '90.00' }) },
+  { ...bill, id: 'marked', utility: 'water', number: '2026-09-1002B', starts_on: '2026-09-01', ends_on: '2026-09-30', total: '410.00', state: 'paid' },
 ];
-const owed = BEFORE ? { to_pay: '910.20', open: 3, late: 0 } : { to_pay: '350.00', open: 2, late: 0, to_refund: '283.20', to_add: '50.00' };
+const owed = BEFORE ? { to_pay: '910.20', open: 3, late: 0 } : { to_pay: '350.00', open: 2, late: 0, to_refund: '283.20', to_add: '50.00', refund_marked: '90.00' };
 
 for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] as const) {
   const [refund, add] = lang === 'he' ? ['להחזר 283.20 ₪', 'להשלמה 50.00 ₪'] : ['Refund due 283.20 ₪', 'alance due 50.00 ₪'];
@@ -87,6 +88,7 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     if (!BEFORE) {
       await expect(row.locator('[data-difference]')).toContainText(refund);
       await expect(row.locator('[data-difference]')).toContainText(add);
+      await expect(row.locator('[data-difference]'), 'a refund that was marked stays').toContainText('90.00');
       await expect(page.locator('customer-list-view [data-difference]'), 'only of whoever has such a bill').toHaveCount(1);
       expect(await cut(page, 'customer-list-view', '.sides, .sides span')).toEqual([]);
     }
@@ -99,8 +101,8 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     if (BEFORE) return;
     await expect(card.locator('[role="listitem"]', { hasText: '460.20' })).toContainText(refund);
     await expect(card.locator('[role="listitem"]', { hasText: '150.00' })).toContainText(add);
-    await expect(card.locator('[role="listitem"]', { hasText: '410.00' })).toContainText('90.00');
-    if (info.project.name !== 'mobile') await expect(card.locator('.kpi [data-difference]')).toHaveCount(2);
+    await expect(card.locator('[role="listitem"]', { hasText: '150.00' }), 'both, and neither hides the other').toContainText('90.00');
+    if (info.project.name !== 'mobile') await expect(card.locator('.kpi [data-difference]')).toHaveCount(3);
     expect(await cut(page, 'customer-card-view', '.kpi [data-difference], [role="listitem"] small, [role="listitem"] .tag')).toEqual([]);
   });
 }
@@ -114,3 +116,36 @@ test('the strip of the unit says it', async ({ page }, info) => {
   await shot(page, info, 'unit-he-light');
   if (!BEFORE && await strip.locator('dl').count()) await expect(strip).toContainText('283.20');
 });
+
+for (const [lang, words] of [['he', 'כדאי לסמן אחרי שהכסף הוחזר'], ['en', 'after the money was returned']] as const) {
+  test(`before a corrected bill is marked as paid the refund is said, electricity, ${lang}`, async ({ page }, info) => {
+    test.skip(BEFORE);
+    if (lang === 'en') await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+    await open(page, `${EL}/bills/b106`); // it was marked as paid
+    await screen(page, 'bill');
+    for (const act of ['correct', 'issue']) {
+      await page.locator(`[data-act="${act}"]`).click();
+      await page.locator(`[data-dialog="${act}"] [data-confirm]`).click();
+      await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', act === 'issue' ? 'issued' : 'draft');
+    }
+    await page.locator('[data-act="paid"]').click();
+    const said = page.locator('[data-dialog="paid"] [data-mark-difference]');
+    const way = await page.locator('[data-elec="bill"] [data-paid-difference]').first().getAttribute('data-paid-difference');
+    await expect(said).toHaveCount(way === 'none' ? 0 : 1);
+    if (way === 'refund') await expect(said).toContainText(words);
+    await noOverflow(page);
+    await shot(page, info, `mark-electricity-${lang}`);
+  });
+
+  test(`before a corrected bill is marked as paid the refund is said, water, ${lang}`, async ({ page }, info) => {
+    test.skip(BEFORE);
+    await installWaterMock(page, { paidBefore: { number: 'W-2026-0028', total: '743.40', on: '2026-10-02', difference: '-283.20' } });
+    if (lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } }));
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills/b3'));
+    await page.locator('[data-act="paid"]').click();
+    await expect(page.locator('[data-dialog="paid"] [data-mark-difference]')).toContainText(words);
+    await expect(page.locator('[data-dialog="paid"] [data-mark-difference]')).toContainText('283.20');
+    await shot(page, info, `mark-water-${lang}`);
+  });
+}

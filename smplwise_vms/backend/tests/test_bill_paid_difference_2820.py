@@ -182,7 +182,8 @@ def refused(w, base: str, draft: dict) -> dict:
 @BOTH
 @pytest.mark.parametrize("on", [True, False], ids=["turned on", "turned off"])
 def test_a_setting_that_changed_since_the_draft_was_shown_is_seen_before_the_issue(w, base, on):
-    bill = make(w, base)
+    """The paid sum is made another one than the bill has now, so there is a difference that the setting speaks of."""
+    bill = of(w, base, make(w, base), "743.40")
     w.paid(bill, base)
     w.api("PUT", SETTINGS, {"paid_correction_to_pay": not on})
     draft = draft_of(w, base, bill)
@@ -191,6 +192,17 @@ def test_a_setting_that_changed_since_the_draft_was_shown_is_seen_before_the_iss
     assert fresh["snapshot"]["paid_before"].get("to_pay", False) is on
     done = w.issue(fresh, base)
     assert done["state"] == "issued" and done["snapshot"]["paid_before"] == fresh["snapshot"]["paid_before"]
+
+
+@BOTH
+def test_without_a_difference_the_setting_changes_nothing_and_asks_nothing_again(w, base):
+    """Whoever paid the same sum has nothing left to pay either way (BILL-CORRECTION-PAID-2810)."""
+    bill = make(w, base)
+    w.paid(bill, base)
+    draft = draft_of(w, base, bill)
+    w.api("PUT", SETTINGS, {"paid_correction_to_pay": True})
+    said = w.issue(draft, base)["snapshot"]["paid_before"]
+    assert (said["difference"], "to_pay" in said) == ("0.00", False)
 
 
 @BOTH

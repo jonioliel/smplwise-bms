@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedPaymentText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -42,8 +42,23 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
   })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
 }
 
+/** What is said of a bill that was issued; `failed`: it corrects another one, and nobody could check. */
+export type About = Pick<BeforeIssue, 'also' | 'payments'> & { failed?: boolean };
+export async function aboutOf(b: { state: string; replaces_bill_id: string | null }, read: () => Promise<BeforeIssue>): Promise<About> {
+  if (b.state !== 'issued' && b.state !== 'sent' && b.state !== 'paid') return { also: [] };
+  try {
+    return await read();
+  } catch {
+    return { also: [], failed: !!b.replaces_bill_id };
+  }
+}
+
 /** BILL-VOID-AFTER-PAID-2820: said in the dialog that voids a bill. */
-export const voidNotice = (list: Payment[] | undefined): TemplateResult | typeof nothing => (list?.length ? html`<div data-void-payment>${alertBox('warn', html`${list.map((p) => html`<div>${voidPaymentText(p)}</div>`)}`)}</div>` : nothing);
+export function voidNotice(about: About): TemplateResult | typeof nothing {
+  if (about.failed) return html`<div data-void-unchecked>${alertBox('warn', uncheckedPaymentText())}</div>`;
+  const list = about.payments ?? [];
+  return list.length ? html`<div data-void-payment>${alertBox('warn', html`${list.map((p) => html`<div>${voidPaymentText(p)}</div>`)}`)}</div>` : nothing;
+}
 
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {

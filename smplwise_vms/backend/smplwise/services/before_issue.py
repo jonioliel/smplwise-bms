@@ -33,6 +33,8 @@ from .bill_readings import LOW_LIMIT, Readings
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
+log = logging.getLogger("smplwise.before_issue")
+
 HELD = "auto_held"  # the event of an automatic bill that stayed a draft
 WAITS = "reading_waits"  # the event of a draft with an unusual reading, however it was made; with an empty list: not any more
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
@@ -147,7 +149,15 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     from . import bill_ledger as bl
 
     if bill["state"] != "draft":
-        return Found(also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects), payments=bl.payments_left(kind, conn, bill), draft=False)
+        payments = bl.payments_left(kind, conn, bill)
+        try:
+            also = bill_neighbours.also(kind, conn, bill, provider, compute, corrects)
+        except Exception:  # it reads the meters again; the payment is known without them, and has to be said before the void
+            if not payments:
+                raise
+            log.exception("the bills beside an issued bill were not checked", extra={"bill_id": bill["id"]})
+            also = []
+        return Found(also=also, payments=payments, draft=False)
     try:
         bl.refuse_days(kind, conn, bill)
     except ApiError:

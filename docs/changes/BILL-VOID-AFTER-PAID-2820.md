@@ -15,6 +15,12 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
 - **Before the void**: the dialog names the marked bill, its sum and the day of the mark, says what is forgotten, and that a correction is better when only the sum is wrong.
 - **Before the new bill is issued**: the dialog names each marked bill on any of its days (number, days, sum, day of the mark) and says that it is not taken off. The issue is refused with
   409 `issue_needs_confirmation` until exactly this was seen (`seen`), as for days that were already billed. No reason is asked for.
+- **The money stays in the lists**: "paid" counts bills in force, so after the void the tile of the water bills went from 743.40 to 0.00 and the refund left the card. Now a line of its own says it,
+  `paid_voided`: "סומנו כשולמו ובוטלו 743.40 ₪", in the tile, in the customers of the water, at the head of the card, in the list of customers and in the unit; of both utilities, and to whoever keeps one
+  building only of that building. A refund that was marked in that line stays too (743.40, then 460.20, then 500.00 voided: 460.20 voided and 283.20 that were to refund).
+- **A check that failed is said**: when the payments could not be read, the dialog of the void says "לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול." and
+  asks the server once more. Only for a bill that corrects another one. When only the other bills beside it cannot be checked, the payment is still told.
+- **The history** of the voided bill says that it corrected a paid one (`void.payments`), and so does the audit log.
 - **The history** of the new bill keeps who confirmed and which payments (`issue_confirmed.payments`), and so does the audit log.
 - **An automatic bill** with such a payment stays a draft (`waits_for: "payment_marked"`), because nobody would see the warning. The draft notice says why, without a sum.
 
@@ -24,6 +30,7 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
 
 - `services/bill_ledger.payments_left` - the one place that knows: of an issued bill, the marked bill of its line (`marked_paid`); of a draft that corrects nothing, the marked bills of
   every line of the same account and the same customer that ended with a void and has a day in common.
+- `services/bill_ledger.paid_voided` - the same rule for the lists: the last bill of a line that ended with a void (`ended`), and the last mark in it.
 - `services/before_issue.py` - `Found.payments`: told, confirmed, kept, and a reason to hold an automatic bill.
 - `GET .../bills/{id}/before-issue` - `payments`, only when there are such.
 - `frontend/src/electricity/before-issue*.ts` - the words and the boxes, for both utilities.
@@ -41,7 +48,14 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
 2. A bill for the same days on another account (one that was closed and opened again) is not connected to the payment.
 3. The turnover of a place does not announce beforehand that the last bill will wait for this, as it does not for days that were already billed. The bill itself waits and says why.
 4. A new bill whose payment was confirmed says nothing of it on its paper.
+5. "Marked as paid and voided 743.40" stays for good, also after a new bill for the days was issued and marked: nothing in the system says that the money was used or went back.
+6. The electricity bills page has no tile of sums, so there the line is on the customer alone.
+7. When the check of the other bills beside an issued one fails and there is a payment, the screen does not say that those bills were not checked. The failure is in the log of the server.
 
 ## 6. What ran
 
-NOT_RUN yet: everything waits in the queue of the test server. The tests were written before the code (`2f8bcca7df`), and were not yet seen to fail.
+- Before the fix (`2f8bcca7df`, test server), `test_bill_void_after_paid_2820.py` failed, as it has to.
+- After it (`f1e9eaba9c`, test server), with the files of days billed twice, held jumps, turnovers, the ledger, the wire and the notices: 2 failed, the recorded statements of the automatic run (electricity and
+  water). Each new draft asks once whether a payment stands on its days, and the record has that statement now.
+- NOT_RUN yet: the money after the void, the log and the failed check (tests written first, `0e13c7424b`), the wide files, ruff, types, eslint, unit tests and pictures. They wait in the queue of the test
+  server.

@@ -2328,12 +2328,14 @@ export interface WaterBillSummary {
 /**
  * `paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
  * `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+ * `paid_voided`: marked as paid, and the bill that corrected it was voided, so no bill in force remembers it and `paid` is without it.
  */
 export interface WaterBillSums {
   open: string;
   paid: string;
   corrected?: WaterBillsCorrected;
   refund_marked?: string;
+  paid_voided?: string;
 }
 
 export interface WaterBillVoid {
@@ -2438,6 +2440,8 @@ export interface WaterCustomer {
   open_balance?: string;
   to_refund?: string;
   to_add?: string;
+  refund_marked?: string;
+  paid_voided?: string;
   accounts?: EnergyAccountRef[];
   bills?: WaterBillSummary[];
   customer?: CustomerDone;

@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -282,10 +282,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        open_ = conn.execute(f"SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
-        differences = bl.after_payment(KIND, conn, open_)
-        out["open_balance"] = str(px.r2(sum((max(differences.get(r["id"], Decimal(r["total"] or "0")), Decimal("0.00")) for r in open_), Decimal("0.00"))))
-        out.update(bl.both_sides(differences.values()))
+        billed = conn.execute("SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND (b.state IN ('issued', 'sent') OR "
+                              f"(b.replaces_bill_id IS NOT NULL AND (b.state = 'paid' OR {bl.ended(KIND)}))){mine}", (row["id"], *args)).fetchall()
+        fixed = bl.corrections(KIND, conn, billed)
+        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] in ("issued", "sent")), Decimal("0.00"))))
+        out.update(bl.both_sides(c.difference for c in fixed.values()))
+        out.update(bl.traces(bl.refunds_marked(KIND, conn, billed).values(), bl.paid_voided(KIND, conn, billed).values()))
     return out
 
 
@@ -944,12 +946,13 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
     started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
             entry["status"] = "open"
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
-        entry["bill"] = bill_summary(conn, b, money) if b is not None else None
+        entry["bill"] = bill_summary(conn, b, money, fixed) if b is not None else None
         rows.append(entry)
     while rows and rows[0]["m3"] is None and rows[0]["bill"] is None:
         rows.pop(0)
@@ -967,7 +970,8 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
             "paid": ["correct"]}.get(row["state"], [])
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM water_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
     out = {"id": row["id"], "account_id": row["account_id"], "account_name": acc["name"] if acc else "",
@@ -980,7 +984,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
-        if bl.after_payment(KIND, conn, [row]):
+        if row["id"] in (bl.after_payment(KIND, conn, [row]) if fixed is None else fixed):
             out["after_payment"] = True
     return out
 
