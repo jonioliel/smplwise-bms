@@ -331,6 +331,87 @@ test('rest: after a reading that failed, "try again" keeps the row and the place
   await expect(page.locator('[data-number-confirm]')).toBeFocused();
 });
 
+// RETRY-KEEPS-FOCUS-2820: the figures of the customer come while the keyboard is on "try again". His line over the card opens for one drawing to be
+// measured, so for that drawing the card has no room and shows its lines in pages. The row of the button is on another page than the first, and a button
+// that is not drawn loses the keyboard. The low screen of the tablet has it; the card being in pages on the way is checked, so a pass says something.
+test('rest: "try again" keeps the keyboard when the card is in pages for a moment', async ({ page }) => {
+  test.skip(test.info().project.name !== 'tablet', 'the height of the tablet: elsewhere the card keeps its room, or is always in pages');
+  let free = () => {};
+  const held = new Promise<void>((ok) => { free = ok; });
+  const s = await openResident(page, {}, BILLS, 'he', 'light', (it) => {
+    it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
+    void page.route('**/api/v1/customers/units/**', async (r) => { await held; await r.fallback(); }); // after the invented server, so it is asked first
+  });
+  const again = page.locator(`${row} button`);
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  expect((await atRest(page)).left).not.toContain('not at rest');
+  let go = () => {};
+  s.hold = new Promise<void>((ok) => { go = ok; });
+  delete s.refuse;
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await expect(again, 'before the figures come').toBeFocused();
+  // from here every drawing is looked at: whether the card is in pages, and who has the keyboard
+  const card = page.locator('tenants-resident-card');
+  await card.evaluate((el) => { (el as HTMLElement & { seen?: Promise<unknown> }).seen = (async () => {
+    const root = el.shadowRoot!;
+    const button = root.querySelector('new-number-bills')!.shadowRoot!;
+    let pages = false, lost = 0;
+    const paged = new MutationObserver(() => { pages ||= !!root.querySelector('[data-card-pager]'); });
+    paged.observe(root, { childList: true, subtree: true });
+    for (let still = 0, t0 = performance.now(); performance.now() - t0 < 10_000 && still < 60;) {
+      await new Promise((ok) => requestAnimationFrame(ok));
+      if (!button.activeElement) lost++;
+      still = pages && !root.querySelector('[data-card-pager]') ? still + 1 : 0; // one page again, for a second
+    }
+    paged.disconnect();
+    return { pages, lost };
+  })(); });
+  free();
+  expect(await card.evaluate((el) => (el as HTMLElement & { seen?: Promise<unknown> }).seen)).toEqual({ pages: true, lost: 0 });
+  await expect(again, 'while it reads').toBeFocused();
+  go();
+  await expect(page.locator('[data-number-confirm]')).toBeFocused();
+});
+
+test('rest: a card that goes into pages opens the page of the keyboard, and the page of before when it is whole again', async ({ page }) => {
+  test.skip(test.info().project.name !== 'tablet', 'one size is enough: the height is set by the test');
+  await openResident(page, {}, BILLS, 'he', 'light', (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
+  const again = page.locator(`${row} button`);
+  const pager = page.locator('tenants-resident-card [data-card-pager]');
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  const height = (px: number) => page.locator('tenants-residents').first().evaluate((el, h) => { (el as HTMLElement).style.flex = 'none'; (el as HTMLElement).style.blockSize = `${h}px`; }, px);
+  const whole = 960;
+  await height(whole);
+  await atRest(page);
+  await expect(pager, 'whole').toHaveCount(0);
+  let low = 0;
+  for (let h = 700; h >= 300 && !low; h -= 20) {
+    await height(h);
+    await atRest(page);
+    if ((await pager.count()) && !(await again.isVisible())) low = h;
+  }
+  expect(low, 'a height in which the row is not on the first page').toBeGreaterThan(0);
+
+  await height(whole);
+  await atRest(page);
+  await again.focus();
+  await height(low);
+  await atRest(page);
+  await expect(pager).toHaveCount(1);
+  await expect(again, 'its page is open').toBeVisible();
+  await expect(again).toBeFocused();
+
+  await again.blur();
+  await height(whole);
+  await atRest(page);
+  await expect(pager).toHaveCount(0);
+  await height(low);
+  await atRest(page);
+  await expect(pager).toHaveCount(1);
+  await expect(again, 'the page that was open before, not the one that was opened for the keyboard').toBeHidden();
+});
+
 test('rest: an answer of a write that comes after a newer reading does not cover it', async ({ page }) => {
   const s = await watched(page);
   let go = () => {};
