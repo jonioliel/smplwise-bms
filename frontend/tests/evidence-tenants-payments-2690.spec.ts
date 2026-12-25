@@ -228,6 +228,26 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await noScroll(page);
   });
 
+  test('RESULTS-FIT-2830: in a low window a page of the demands, and of what waits, is what its panel holds', async ({ page }, info) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await page.setViewportSize({ width: 1366, height: 650 }); // a laptop's window
+    await open(page, { many: true });
+    const s = scr(page);
+    await expect(s.locator('[data-attention]').first()).toBeVisible();
+    await expect(s.locator('[data-charges] sw-pager')).toBeVisible();
+    const under = () => s.evaluate((host) => ['[data-charges]', '[data-payments-unit=""]'].map((sel) => {
+      const panel = host.shadowRoot!.querySelector(sel)!;
+      const rows = [...panel.querySelectorAll('.well')].map((r) => r.getBoundingClientRect().bottom);
+      const floor = panel.querySelector('.foot, .hint')!.getBoundingClientRect().top;
+      return { shown: rows.length > 0, under: rows.filter((b) => b > floor + 1).length };
+    }));
+    await settle(page);
+    if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/payments-low-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
+    await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
+  });
+
   test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {
     const calls = await open(page);
     const s = scr(page);

@@ -29,6 +29,7 @@ import {
   peopleOf, treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
+import { FitRows, rowsIn } from './fit-rows';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 import { peopleCount, unitPeople } from './people-count';
@@ -113,6 +114,20 @@ export class TenantsResidents extends LitElement {
   });
   private searchTimer = 0;
   private noticeTimer = 0;
+  /** RESULTS-FIT-2830: a page of the results is what its panel holds, at most LIST_PER_PAGE. */
+  private listFit = new FitRows(this, {
+    cap: () => LIST_PER_PAGE,
+    min: 1,
+    key: () => this.buildingId,
+    ...rowsIn(this, '[data-tenants-results]', '.rows', () => this.lists.paged),
+    changed: (rows, before) => {
+      // the first row that was seen stays in sight; a shorter first page is already here
+      const page = Math.floor(((this.listPage - 1) * before) / rows) + 1;
+      if (page === 1 && this.list && this.list.rows.length >= Math.min(rows, this.list.total)) return;
+      this.listPage = page;
+      void this.loadList();
+    },
+  });
   private treeRo: ResizeObserver | null = null;
   private treeSeen: Element | null = null;
   private treeFrame = 0;
@@ -303,7 +318,7 @@ export class TenantsResidents extends LitElement {
       return;
     }
     const n = ++this.seq.list;
-    const per = perPageFor(this.lists.paged, LIST_PER_PAGE, 100);
+    const per = perPageFor(this.lists.paged, this.listFit.rows, 100);
     try {
       const page = await api.cardsPage(this.buildingId, filterBody(this.filters, this.lists.paged ? this.listPage : 1, per));
       if (n !== this.seq.list) return;
@@ -617,7 +632,7 @@ export class TenantsResidents extends LitElement {
     if (this.listError) return html`<sw-state-panel state="error" compact heading=${tr('הרשימה לא נטענה')} hint=${this.listError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadList()}></sw-state-panel>`;
     const l = this.list;
     if (!l) return html`<sw-state-panel state="loading" compact></sw-state-panel>`;
-    const per = this.lists.paged ? LIST_PER_PAGE : l.limit;
+    const per = this.lists.paged ? this.listFit.rows : l.limit;
     const pages = this.lists.paged ? pageCountOf(l.total, per) : 1;
     const sees = !!this.overview?.sees_phones;
     if (!l.rows.length) {
@@ -626,7 +641,7 @@ export class TenantsResidents extends LitElement {
     }
     return html`<p class="muted" data-results-count>${peopleCount(l.people, l.businesses, this.buildingKind())}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
       <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
-        ${l.rows.map((r) => this.resultRow(r, sees))}
+        ${l.rows.slice(0, per).map((r) => this.resultRow(r, sees))}
       </div>
       ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
         @page-change=${(e: CustomEvent<{ page: number }>) => { this.listPage = e.detail.page; void this.loadList(); }}></sw-pager></div>` : nothing}`;

@@ -267,6 +267,23 @@ async function open(page: Page, o: Opts = {}, extra = '') {
   return calls;
 }
 
+/** RESULTS-FIT-2830: every row of the results is seen whole: inside its panel and over the pager. Answers how many there are. */
+async function resultsFit(page: Page, atMost: number): Promise<number> {
+  const read = () => scr(page).evaluate((host) => {
+    const panel = host.shadowRoot!.querySelector('[data-tenants-results]')!;
+    const foot = panel.querySelector('.foot');
+    const floor = foot ? foot.getBoundingClientRect().top : panel.getBoundingClientRect().bottom;
+    const rows = [...panel.querySelectorAll('[data-result]')].map((r) => r.getBoundingClientRect().bottom);
+    return { n: rows.length, under: rows.filter((b) => b > floor + 1).length };
+  });
+  await expect.poll(async () => (await read()).n).toBeGreaterThan(0);
+  await settle(page);
+  await expect.poll(async () => (await read()).under, { message: 'rows under the pager' }).toBe(0);
+  const { n } = await read();
+  expect(n).toBeLessThanOrEqual(atMost);
+  return n;
+}
+
 /** On the phone the unit is its own step. */
 async function toUnit(page: Page) {
   if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
@@ -335,13 +352,16 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-results-count]')).toContainText('17');
     await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
     expect(calls.listQueries.every((qs) => qs === '')).toBe(true); // the search text never travels in the address
-    expect(calls.lists.at(-1)?.get('limit')).toBe('7');
     expect(calls.lists.at(-1)?.get('offset')).toBe('0');
-    await expect(s.locator('[data-result]')).toHaveCount(7);
-    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
-    await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('7');
-    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
-    await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('14');
+    const per = await resultsFit(page, 7); // RESULTS-FIT-2830: at most 7 on a page, fewer where the panel is lower
+    if (!isNarrow(page)) expect(per).toBe(7);
+    const next = s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]');
+    for (let at = per; at < 17; at += per) {
+      await next.click();
+      await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe(String(at));
+      await expect.poll(() => calls.lists.at(-1)?.get('limit')).toBe(String(per));
+      await resultsFit(page, Math.min(per, 17 - at));
+    }
     await expect(s.locator('[data-result][data-removed]')).toHaveCount(1);
     await expect(s.locator('[data-result][data-removed]')).toContainText('כרטיס שנמחק');
     await noScroll(page);
@@ -366,7 +386,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
       if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/filter-count-${state}-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
     };
     await expect(badge).toHaveCount(0);
-    await expect(s.locator('[data-tenants-building]')).toBeVisible(); // a text typed before the building is there is cleared with its choice
+    await expect(s.locator('[data-tenants-building]')).toBeVisible();
     await s.locator('[data-search]').locator('input').fill('כהן');
     await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
     await expect(s.locator('[data-results-count]')).toBeVisible();
@@ -386,6 +406,41 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await s.locator('[data-search]').locator('input').fill('');
     await expect.poll(() => calls.lists.at(-1)?.has('q')).toBe(false);
     await expect(badge, 'one filter alone').toHaveText('1');
+  });
+
+  test('RESULTS-FIT-2830: a page of results is what the panel holds; a lower window shows fewer and a taller one brings them back', async ({ page }, info) => {
+    const calls = await open(page);
+    const s = scr(page);
+    await s.locator('[data-search]').locator('input').fill('כהן');
+    await expect(s.locator('[data-results-count]')).toBeVisible();
+    const per = await resultsFit(page, 7);
+    if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/results-fit-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: size.height - 150 });
+    await expect.poll(() => Number(calls.lists.at(-1)?.get('limit'))).toBeLessThan(per);
+    await resultsFit(page, per - 1);
+    await page.setViewportSize(size);
+    await expect.poll(() => s.locator('[data-result]').count()).toBe(per);
+    await resultsFit(page, per);
+    const asked = calls.lists.length;
+    await page.waitForTimeout(1500);
+    expect(calls.lists.length, 'it comes to rest').toBe(asked);
+  });
+
+  test('RESULTS-FIT-2830: a text typed while the building is still loading is searched and stays', async ({ page }) => {
+    const calls = await install(page, {});
+    let go = () => {};
+    const wait = new Promise<void>((r) => (go = r));
+    await page.route('**/api/v1/tenants/buildings/**', async (route) => (await wait, route.fallback()));
+    await gotoApp(page, screenUrl());
+    const input = scr(page).locator('[data-search]').locator('input');
+    await expect(input).toBeVisible({ timeout: 30_000 });
+    await input.fill('כהן');
+    await page.waitForTimeout(600);
+    go();
+    await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
+    await expect(scr(page).locator('[data-results-count]')).toContainText('17');
+    await expect(input).toHaveValue('כהן');
   });
 
   test('the editor: a new number warns that the paired phones end; the edit sends only what changed; a refusal sits at its field', async ({ page }) => {

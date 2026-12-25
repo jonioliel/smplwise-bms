@@ -23,6 +23,7 @@ import {
   refusalOf, SPLITS, splitLabelOf, STATES, validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
 import { behavesText, kindWord, meansText, problemText, recurrenceText, SPLIT_WORDS, splitText, STATE_SWATCH, stateTag, stateText } from './payments-words';
+import { FitRows, rowsIn } from './fit-rows';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-payments';
 import { docLang } from '../i18n/core';
@@ -88,6 +89,25 @@ export class TenantsPayments extends LitElement {
     this.listPage = 1;
     this.attentionPage = 1;
     void this.loadList();
+  });
+  /** RESULTS-FIT-2830: a page of the demands, and of what waits, is what its panel holds. */
+  private chargesFit = new FitRows(this, {
+    cap: () => LIST_PER_PAGE,
+    min: 1,
+    key: () => `${this.buildingId}|${this.filter}`,
+    ...rowsIn(this, '[data-charges]', '.list', () => this.lists.paged),
+    changed: (rows, before) => {
+      const page = Math.floor(((this.listPage - 1) * before) / rows) + 1; // the first demand that was seen stays in sight
+      if (page === 1 && this.list && this.list.charges.length >= Math.min(rows, this.list.total)) return;
+      this.listPage = page;
+      void this.loadList();
+    },
+  });
+  private attentionFit = new FitRows(this, {
+    cap: () => ATTENTION_PER_PAGE,
+    min: 1,
+    key: () => this.chargeId,
+    ...rowsIn(this, '[data-payments-unit=""]', '.rows', () => this.lists.paged),
   });
   private noticeTimer = 0;
   private seq = { list: 0, detail: 0 };
@@ -193,7 +213,7 @@ export class TenantsPayments extends LitElement {
   private async loadList() {
     const n = ++this.seq.list;
     this.loadError = '';
-    const per = perPageFor(this.lists.paged, LIST_PER_PAGE, 100);
+    const per = perPageFor(this.lists.paged, this.chargesFit.rows, 100);
     try {
       let l = await api.chargesOf({ building_id: this.buildingId || undefined, state: this.filter, offset: this.lists.paged ? (this.listPage - 1) * per : 0, limit: Math.min(per, 100) });
       if (n !== this.seq.list) return;
@@ -482,13 +502,13 @@ export class TenantsPayments extends LitElement {
 
   private chargesPanel() {
     const l = this.list;
-    const per = this.lists.paged ? LIST_PER_PAGE : Math.max(1, l?.limit ?? 1);
+    const per = this.lists.paged ? this.chargesFit.rows : Math.max(1, l?.limit ?? 1);
     const pages = this.lists.paged ? pagesOf(l?.total ?? 0, per) : 1;
     const manage = this.canManageBuilding();
     return html`<section class="panel charges" data-charges>
       <h2><span class="t">${tr('דרישות תשלום')}</span><small class="num">${l ? String(l.total) : ''}</small></h2>
       <div class="list scrollable grow" role="list" aria-label=${tr('דרישות תשלום')}>
-        ${(l?.charges ?? []).map((c) => {
+        ${(l?.charges ?? []).slice(0, per).map((c) => {
           const k = kpisOf(c.counts);
           const done = k.counts.paid + k.counts.exempt;
           return html`<div role="listitem"><button type="button" class="well" data-charge=${c.id} aria-current=${c.id === this.chargeId ? 'true' : 'false'} @click=${() => void this.pickCharge(c.id)}>
@@ -537,7 +557,7 @@ export class TenantsPayments extends LitElement {
 
   private attention(d: TenantChargeDetail) {
     const rows = d.rows.filter((r) => r.state === 'reported' || r.state === 'late').sort((a, b) => (a.state === b.state ? 0 : a.state === 'reported' ? -1 : 1));
-    const per = perPageFor(this.lists.paged, ATTENTION_PER_PAGE, rows.length);
+    const per = perPageFor(this.lists.paged, this.attentionFit.rows, rows.length);
     const pages = pagesOf(rows.length, per);
     const page = Math.min(this.attentionPage, pages);
     return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit="">
