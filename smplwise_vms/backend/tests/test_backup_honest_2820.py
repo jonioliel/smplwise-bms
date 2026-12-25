@@ -100,6 +100,25 @@ def test_copies_of_the_tables_alone_never_push_out_one_with_its_files(settings, 
     assert left == {f"auto-pre-upgrade-{w}{n}.zip" for w in ("whole", "tables") for n in range(keep)}
 
 
+def test_the_last_copy_with_the_measurements_stays_until_there_is_a_newer_one(settings, db):
+    keep, now = svc.KEEP["auto-daily"], time.time()
+
+    def make(name: str, ago: float, **fields) -> None:
+        put(settings, f"auto-daily-{name}.zip", kind="auto-daily", **fields)
+        os.utime(svc.backups_dir(settings) / f"auto-daily-{name}.zip", (now - ago, now - ago))
+
+    make("older", 10**6)
+    make("whole", 10**5)
+    for n in range(keep + 1):
+        make(f"part{n}", 1000 - n, energy={"daily": 0, "history": False, "error": True})
+    svc.prune(settings)
+    left = {p.name for p in svc.backups_dir(settings).iterdir()}
+    assert left == {"auto-daily-whole.zip"} | {f"auto-daily-part{n}.zip" for n in range(1, keep + 1)}
+    make("new", 1)
+    svc.prune(settings)
+    assert {p.name for p in svc.backups_dir(settings).iterdir()} == {"auto-daily-new.zip"} | {f"auto-daily-part{n}.zip" for n in range(2, keep + 1)}
+
+
 # ---------------------------------------------------------------- the measurements that could not be read
 
 def break_parts(monkeypatch, settings, parts) -> None:

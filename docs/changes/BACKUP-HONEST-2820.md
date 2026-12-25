@@ -8,7 +8,8 @@ On top of BACKUP-SIZE-2820. No migration.
    notifications ("the backup failed", "the backup is old"), the health page and summary, the emergency board and the readiness score go by it. The
    monthly drill and the off-box copy take the newest own backup, and an uploaded one only when there is no other (`backup.latest`).
 2. **Copies of the tables alone are counted by themselves** when old copies are removed: N of them and N with their files. They never push out one
-   that has its files.
+   that has its files. Of every kind the newest copy with everything in it (`missing_parts` empty) stays even beyond N, until there is a newer one:
+   days of copies without the measurements never remove the last one that has them.
 3. **A copy without the measurements is marked.** When the electricity or the water part cannot be read, the backup is still made. Every entry has
    `missing_parts: ("energy" | "water")[]` (empty for a whole one, and for archives of earlier versions that recorded no fault). A daily copy with
    missing parts opens the notification `backup.failed` with the sentence below, and only a newer backup with everything in it closes it. The health

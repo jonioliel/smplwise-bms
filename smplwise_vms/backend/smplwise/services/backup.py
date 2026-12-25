@@ -873,14 +873,20 @@ def latest(settings: Settings) -> Path | None:
 
 def prune(settings: Settings) -> list[str]:
     """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. The copies of the tables alone are counted by
-    themselves (N of them too), so they never push out one that has its files. PRE-UPGRADE-COPY-2800: one that is
+    themselves (N of them too), so they never push out one that has its files; and the newest one with everything in it stays, however many without
+    the measurements came after it: it is what the measurements are brought back from. PRE-UPGRADE-COPY-2800: one that is
     dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
         rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
-        light = [p for p in rows if len(rows) > keep and entry(p)["without_files"]]
-        for p in [p for p in rows if p not in light][keep:] + light[keep:]:
+        if len(rows) <= keep:
+            continue
+        made = {p: entry(p) for p in rows}
+        light = [p for p in rows if made[p]["without_files"]]
+        full = [p for p in rows if not made[p]["without_files"]]
+        whole = next((p for p in full if made[p]["valid"] and not made[p]["missing_parts"]), None)
+        for p in [p for p in full[keep:] if p != whole] + light[keep:]:
             try:
                 p.unlink()
                 removed.append(p.name)
