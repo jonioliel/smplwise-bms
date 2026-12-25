@@ -17,27 +17,33 @@ from test_water_alerts_s2 import local as at
 
 from smplwise.services import energy_store as st
 from smplwise.services import insights_waste as iw
+from smplwise.services import meter_gaps as mg
 from smplwise.services import water_meters as wm
 from smplwise.services import water_runtime as wr
 
 TZ = st.ZoneInfo("Asia/Jerusalem")
 
 
-def feed(w, first: int, last: int, extra: int = 0, every: int = 1) -> None:
-    """A reading an hour, of a meter that used an hour of use in each hour and `extra` beside them."""
-    for h in range(first, last + 1, every):
-        w.store.apply([st.Sample(w.mid, w.start + h * 3600, w.raw(w.base + (h + extra) * w.hour), w.limit)], TZ)
+def feed(w, first: float, last: float, extra: int = 0, every: float = 1, stuck: float | None = None) -> None:
+    """A reading an hour, of a meter that used an hour of use in each hour and `extra` beside them. `stuck`: the sensor goes on showing the number of that hour."""
+    n = round((last - first) / every)
+    w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(((h if stuck is None else stuck) + extra) * w.hour)), w.limit)
+                   for h in (first + i * every for i in range(n + 1))], TZ)
 
 
-def series(w, first: str = "2026-10-01", last: str = "2026-10-13", step: str = "1d") -> dict:
+def series(w, first: str = "2026-10-01", last: str = "2026-10-13", step: str = "1d", gaps: bool = True) -> dict:
     path, key = (f"/api/v1/energy/meters/{w.mid}/series", "step") if isinstance(w, Energy) else (f"/api/v1/infra/water/meters/{w.mid}/series", "bucket")
     zone = "T00:00:00+03:00"
-    return w.ok(w.c.get(path, params={"from": first + zone, "to": last + zone, key: step}))
+    return w.ok(w.c.get(path, params={"from": first + zone, "to": last + zone, key: step, **({"gaps": True} if gaps else {})}))
 
 
 def hours_of(w, item: dict) -> Decimal | None:
     v = item.get("wh") if isinstance(w, Energy) else None if item["litres"] is None else round(item["litres"] * 1000)
     return None if v is None else Decimal(v) / w.hour
+
+
+def marks(got: dict) -> dict[str, str]:
+    return {x["date"][-2:]: x["gap"] for x in got["items"] if "gap" in x}
 
 
 def notes(bill: dict) -> list[str]:
@@ -51,37 +57,87 @@ def test_the_days_of_a_gap_say_that_they_are_split_by_time(world):  # noqa: F811
     feed(world, 172, 264)  # October 8th, 04:00
     got = series(world)
     assert [hours_of(world, x) for x in got["items"][:11]] == [24] * 11 and {x["coverage"] for x in got["items"][:11]} == {"full"}, "nothing is missing"
-    assert got["by_time"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08"}]
+    assert got["gaps"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08", "added_day": None}]
+    assert marks(got) == dict.fromkeys(("05", "06", "07", "08"), "split")
 
 
 def test_the_hours_say_it_too_and_only_where_the_gap_is(world):  # noqa: F811
     feed(world, world.at + 1, 100)
     feed(world, 172, 264)
-    assert len(series(world, "2026-10-06", "2026-10-07", "1h")["by_time"]) == 1, "a day in the middle of it, in which nothing was read"
-    assert series(world, "2026-10-02", "2026-10-04")["by_time"] == [] == series(world, "2026-10-09", "2026-10-11")["by_time"]
+    assert len(series(world, "2026-10-06", "2026-10-07", "1h")["gaps"]) == 1, "a day in the middle of it, in which nothing was read"
+    assert series(world, "2026-10-02", "2026-10-04")["gaps"] == [] == series(world, "2026-10-09", "2026-10-11")["gaps"]
 
 
 def test_a_gap_of_less_than_a_day_is_not_told(world):  # noqa: F811
     feed(world, world.at + 1, 100)
     feed(world, 123, 200)
-    assert series(world)["by_time"] == []
+    assert series(world)["gaps"] == []
 
 
 def test_a_meter_that_is_still_silent_has_caught_up_with_nothing(world):  # noqa: F811
     feed(world, world.at + 1, 100)
     got = series(world, last="2026-10-09")
-    assert got["by_time"] == [] and [x["coverage"] for x in got["items"][4:8]] == ["partial", "none", "none", "none"]
+    assert got["gaps"] == [] and [x["coverage"] for x in got["items"][4:8]] == ["partial", "none", "none", "none"]
 
 
 def test_a_gap_in_which_nothing_was_used_or_nobody_knows_what_is_not_told(world):  # noqa: F811
     """Back with the number it left with: there is nothing to split. Back with a lower number: what was used in between is not known, and the days say that they are not whole."""
     feed(world, world.at + 1, 100)
     feed(world, 172, 180, extra=-72)
-    assert series(world, last="2026-10-08")["by_time"] == []
+    assert series(world, last="2026-10-08")["gaps"] == []
     for i, h in enumerate(range(260, 300)):
         world.store.apply([st.Sample(world.mid, world.start + h * 3600, world.raw(world.base // 2 + i * world.hour), world.limit)], TZ)
     got = series(world, "2026-10-08", "2026-10-13")
-    assert got["by_time"] == [] and "full" not in {x["coverage"] for x in got["items"][1:3]}
+    assert got["gaps"] == [] and "full" not in {x["coverage"] for x in got["items"][1:3]}
+
+
+def test_a_day_that_the_gap_only_touches_is_a_day_like_any_other(world):  # noqa: F811
+    feed(world, world.at + 1, 100)
+    feed(world, 169, 264)  # October 8th, 01:00
+    assert marks(series(world)) == dict.fromkeys(("05", "06", "07"), "split")
+
+
+def test_old_numbers_that_were_ignored_do_not_end_the_gap(world):  # noqa: F811
+    """The integration sends again what it had before the gap. What counts afterwards is divided over that time too, so the gap goes on until then."""
+    feed(world, world.at + 1, 100)
+    feed(world, 166, 169, extra=-90)  # October 7th at 22:00, with the numbers of the hours 76 to 79
+    feed(world, 170, 264)
+    got = series(world)
+    assert [hours_of(world, x) for x in got["items"][:11]] == [24] * 11
+    assert got["gaps"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08", "added_day": None}]
+
+
+STUCK = {"every": 0.25}
+
+
+def test_a_sensor_that_went_on_showing_its_last_number_puts_it_all_on_the_day_it_is_back(world):  # noqa: F811
+    """What the owner described: 720 kWh after three days. No number is changed, and the day says whose they are."""
+    feed(world, world.at + 1, 100, **STUCK)
+    feed(world, 100.25, 171.75, stuck=100, **STUCK)
+    feed(world, 172, 264, **STUCK)
+    got = series(world)
+    assert [hours_of(world, x) for x in got["items"][3:9]] == [24, 4, 0, 0, 92, 24] and {x["coverage"] for x in got["items"][:11]} == {"full"}
+    assert got["gaps"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08", "added_day": "2026-10-08"}] and marks(got) == {"08": "added"}
+    assert len(series(world, "2026-10-06", "2026-10-07")["gaps"]) == 1, "a day of zeros is told whose it is"
+
+
+def test_a_place_that_was_empty_is_not_a_gap(world):  # noqa: F811
+    """Three days without use, and then an ordinary day: nothing was caught up."""
+    feed(world, world.at + 1, 100, **STUCK)
+    feed(world, 100.25, 171.75, stuck=100, **STUCK)
+    feed(world, 172, 264, extra=-72, **STUCK)
+    got = series(world)
+    assert got["gaps"] == [] and marks(got) == {} and hours_of(world, got["items"][5]) == 0
+
+
+def test_the_gaps_are_looked_for_only_when_they_are_asked_for(world, monkeypatch):  # noqa: F811
+    """The chart of a customer or of a year has no use for them. And a meter that was read all the time costs none of its readings."""
+    feed(world, world.at + 1, 264, **STUCK)
+    monkeypatch.setattr(st.EnergyStore, "silences", lambda *_a: pytest.fail("the readings were read"))
+    assert series(world)["gaps"] == []
+    monkeypatch.setattr(mg, "caught_up", lambda *_a: pytest.fail("nobody asked"))
+    got = series(world, gaps=False)
+    assert "gaps" not in got and marks(got) == {}
 
 
 # ---------------------------------------------------------------- the bill: as it was
@@ -136,6 +192,17 @@ def test_water_that_was_caught_up_on_a_quiet_day_is_not_an_unusual_use(alerts_ap
     store.apply([st.Sample(mid, at(17, 12), v + used, 20000.0)], TZ)
     run(settings, at(17, 12, 2))
     assert [r["kind"] for r in rows(settings, mid)] == (["abnormal"] if fires else [])
+
+
+def test_water_that_a_stuck_sensor_brought_at_once_is_not_an_unusual_use(alerts_app):  # noqa: F811
+    c, settings = alerts_app
+    mid = create(c, "sensor.water_a", kind="irrigation")
+    age(settings, mid)
+    store = wm.store_for(settings)
+    v = weeks(store, mid, OFFICE, at(13, 0), at(14, 0, month=9))
+    store.apply([st.Sample(mid, t, v, 20000.0) for t in range(at(13, 0) + 900, at(17, 12), 900)] + [st.Sample(mid, at(17, 12), v + 6_000_000, 20000.0)], TZ)
+    run(settings, at(17, 12, 2))
+    assert rows(settings, mid) == []
 
 
 def test_what_is_measured_after_the_meter_is_back_counts_by_itself(alerts_app):  # noqa: F811
