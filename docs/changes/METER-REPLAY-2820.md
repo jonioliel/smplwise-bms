@@ -40,7 +40,7 @@ Waiting loses nothing. What comes next decides:
 | A number below the old level that is not of such a time, or the end of the wait | A counter that fell | Counted from where it fell to, all that waited too, and told (`level_down`), as before this row |
 | The old level or above, in line with the numbers that waited, which rose like the meter | A counter that fell and climbed back by itself | The same |
 | The old level or above, in one step, after numbers that rose from the start of that time faster than the meter did; or numbers that rose faster than its limit allows | Sent once more | Counted on from the old level. Nothing is told |
-| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount (`maybe_reset`), on the bill and before it is issued |
+| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount, on the bill and before it is issued, when it is more than a hundredth of what the meter used in the bill |
 
 A meter that was replaced, a counter that began again, a rebase and a return to an older level all end what was known about the time before them.
 
@@ -49,10 +49,12 @@ No migration, no new setting, no new text. The new bit `F_OLD` (32768) is writte
 ## What is still open
 
 - **A replay that is as slow as the meter was, or slower,** can be counted twice and is told, as in 2.80: it cannot be told apart from a counter that fell.
-- **A short one that is sent fast** (an hour without readings, sent again in a few minutes) is counted right and still told as a doubt.
+- **A short one that is sent fast** (an hour without readings, sent again in a few minutes) is counted right, but a counter that fell to the start of that time at that moment and then
+  rose fast sends the same numbers, so it is not certain. It is told only in a bill in which it matters: more than a hundredth of what the meter used in it. In a bill of a month an hour
+  is about a seventh of a hundredth. The other side of it: what is really missing in such a case, up to that hundredth, is not told on the bill. The readings keep their marks.
 - **Old readings from before the time without readings.** When the first one that is sent is lower than the last reading before the cable was out, the rule does not hold, and it is counted as in 2.80.
 - **The sentence of the doubtful case** is the one that exists: "If it began again then, {amount} were not counted". The amount is right; "began again" is not exactly what happened.
-- **The hundredth.** The doubtful case follows the same threshold as every other doubt, so in a large bill it is told and does not stop an automatic issue.
+- **The hundredth of the whole bill**, above which an automatic bill waits for a person, is not changed. A doubt of one meter among many can be told and still not stop it.
 - What was counted twice before the update stays as it was counted. Nothing in the past is changed.
 
 ## An experiment with invented meters

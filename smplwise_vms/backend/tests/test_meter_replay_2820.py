@@ -6,6 +6,7 @@ that. Every case goes through the store, minute by minute, and the pure rules th
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from collections.abc import Callable
 
 import pytest
@@ -15,7 +16,7 @@ from test_meter_false_reading_2790 import BASE, MEDIA, T0, TZ, Field, codes
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
 
 from smplwise.services import energy_counter as ec
-from smplwise.services import energy_sampler, meter_clock
+from smplwise.services import energy_sampler, energy_store, meter_clock
 from smplwise.services.energy_store import EnergyStore, Sample
 
 CUT = 500  # the minute of the last reading before the cable was out; it stood at 100 steps then
@@ -81,7 +82,7 @@ def test_the_time_without_readings_is_counted_once(tmp_path, medium, gap, pace):
     feed(store, medium, shows, range(1440))
     assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440)
     said = told(store, 1440)
-    assert said == [] or (pace > 1 and gap < 240 and [k for k, _d in said] == ["maybe_reset"]), "a short one that is sent fast looks like a counter that fell too"
+    assert said == [] or (pace > 1 and gap < 240 and [k for k, _d in said] == ["maybe_fell"]), "a short one that is sent fast looks like a counter that fell too"
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -154,7 +155,7 @@ def test_whatever_is_missing_after_a_fall_is_told_with_its_amount(tmp_path, medi
     step, said = MEDIA[medium][3], told(store, 1440)
     missing = really(medium, at, speed, 1439) - counted(store)
     assert said, "the office is asked"
-    assert missing <= step or missing <= step + sum(d or 0 for k, d in said if k == "maybe_reset"), (missing / step, said)
+    assert missing <= step or missing <= step + sum(d or 0 for k, d in said if k == "maybe_fell"), (missing / step, said)
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -266,6 +267,22 @@ def test_the_bill_has_what_the_meter_measured_and_asks_nothing(field):
     bill = field.day()
     said = field.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()
     assert (float(bill["kwh"]), codes(bill), said["readings"], said["reason_required"]) == (288.0, [], [], False)
+
+
+@pytest.mark.parametrize(("last", "told_of"), [(1, 1), (3, 1), (4, 0)])
+def test_a_doubt_is_told_only_when_it_matters_to_the_bill(field, last, told_of):
+    """Cut off for an hour, and the old readings came within six minutes: the sum is right, and it can be a counter that fell by 11 kWh and rose fast.
+    A hundredth of a bill of one day is 2.88 kWh, of three days 8.64, and of four days 11.52: there 11 kWh are not worth a question."""
+    account, shows = field.account(), replay("electricity", 60, 2)
+    store = energy_store.store_for(field.settings)
+    for start in range(0, 4 * 1440 + 6, 60):
+        store.apply([Sample(field.meter[1], T0 + 60 * m, shows(m), 100.0) for m in range(start, min(start + 60, 4 * 1440 + 6))], TZ)
+    field.at += dt.timedelta(days=5)
+    r = field.c.post(f"{ENERGY}/accounts/{account}/bills", json={"period": {"from": "2026-12-01", "to": f"2026-12-{last:02d}"}, "client_request_id": uuid.uuid4().hex})
+    assert r.status_code == 201, r.text
+    said = field.c.get(f"{ENERGY}/bills/{r.json()['id']}/before-issue").json()
+    assert (float(r.json()["kwh"]), codes(r.json())) == (288.0 * last, ["reset_in_doubt"] * told_of)
+    assert [(x["kind"], x["amount"]) for x in said["readings"] + said["small"]] == [("maybe_reset", "11.00")] * told_of
 
 
 def test_the_bill_of_a_counter_that_fell_has_all_of_it_and_asks(field):

@@ -20,11 +20,17 @@ if TYPE_CHECKING:
     from .bill_removed import Removal
 
 LONG_GAP = dt.timedelta(hours=24)  # a boundary allocated across a reporting gap this long gets a data note
+TOLD_PART = 100  # METER-REPLAY-2820: a counter that may have fallen is told when more than a hundredth of what the meter used in the bill can be missing
 RESET_KINDS = ("reset", "replaced", "level_down")
 
 
 def iso(at: dt.datetime) -> str:
     return at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def matters(missing: int | None, used: Decimal) -> bool:
+    """METER-REPLAY-2820: is what may be missing more than a hundredth of what the meter used in this bill?"""
+    return bool(missing) and Decimal(missing or 0) * TOLD_PART > used
 
 
 @dataclass
@@ -272,6 +278,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
     jumps, uncounted, in_doubt, over = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase", "maybe_reset", "overcounted"))
+    in_doubt = sorted({*in_doubt, *((e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == "maybe_fell" and matters(e.detail_wh, sum(pieces) + carried))})
     reset_wh = {e.at: (e.kind, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") in ("reset", "level_down") and getattr(e, "detail_wh", None)}
     removed = [(r, wh) for r in off if (wh := r.inside(eff_start, until)) > 0]
     gone = {step for r, _wh_off in removed for step in r.steps}

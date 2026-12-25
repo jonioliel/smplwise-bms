@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
 from .energy_billing_provider import MeterEvent
-from .energy_consumption import QUARTER_S, iso, measured_before, quarter
+from .energy_consumption import QUARTER_S, iso, matters, measured_before, quarter
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -226,6 +226,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         for s in [*steps(m["meter_id"], quarter(since), stop), *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
                 s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh)))
+            if s.kind == "maybe_fell":  # METER-REPLAY-2820: the same words as of a restart, and only when it matters
+                if not matters(s.detail_wh, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole):
+                    continue
+                s = replace(s, kind="maybe_reset")
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):

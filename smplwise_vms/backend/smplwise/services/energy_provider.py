@@ -66,7 +66,7 @@ class MeterStatus:
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: str          # reset | maybe_reset | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    kind: str          # reset | maybe_reset | maybe_fell | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
     detail_wh: int | None  # reset: what it counted since; jump_accepted: what it added; rebase: what it showed above and was not counted; level_down: by how much; maybe_reset: what is missing if it was one; overcounted: what false numbers added
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None

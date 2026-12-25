@@ -302,17 +302,17 @@ def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
     return out
 
 
-DOUBTS = ("maybe_reset", "overcounted")  # of the kinds of `step_event`: a person has to look, there is no pace to judge by
+DOUBTS = ("maybe_reset", "maybe_fell", "overcounted")  # of the kinds of `step_event`: a person has to look, there is no pace to judge by
 
 
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
     """What a step that was decided is, from the stored readings: ("jump_accepted", the energy it added), ("rebase", what it showed above P and was not
     counted; None when no held reading is kept), ("level_down", by how much it went down and stayed), ("maybe_reset", what is missing if the counter began
-    again, or fell and climbed back) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
+    again), ("maybe_fell", what is missing if the counter fell and climbed back, where old readings were probably sent once more) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
     if flags & F_RETURNED:
         return "overcounted", p
     if flags & F_MAYBE_RESET and held is not None and held < p:
-        return "maybe_reset", p - held if flags & F_OLD else p
+        return ("maybe_fell", p - held) if flags & F_OLD else ("maybe_reset", p)
     if flags & F_REBASE and held is not None and held < p:
         return "level_down", p - held
     up = held - p if held is not None and held > p else None
