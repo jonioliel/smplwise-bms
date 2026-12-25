@@ -43,7 +43,7 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
 }
 
 /** A completion of days without readings has no proposal, and can be taken off all the same (METER-CATCH-UP-HOLD-2820). */
-const canTakeOff = (x: BeforeIssue['readings'][number]): boolean => !!(x.take_off ?? x.caught_up);
+const canTakeOff = (x: BeforeIssue['readings'][number]): boolean => !!x.take_off || !!x.stood?.can_take_off;
 
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {

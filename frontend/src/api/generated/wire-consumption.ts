@@ -680,13 +680,6 @@ export interface EnergyCandidateList {
   items: EnergyCandidate[];
 }
 
-/** METER-CATCH-UP-HOLD-2820: the days in which the number of a meter did not move, until it came with their use at once. */
-export interface EnergyCaughtUp {
-  first_day: string;
-  last_day: string;
-  days: number;
-}
-
 export interface EnergyChangedDetail {
   field: "address" | "email" | "name" | "phone" | "tax_id";
   was: string;
@@ -1049,7 +1042,7 @@ export interface EnergyOddReading {
   take_off: string | null;
   partly: boolean;
   subtracted: boolean;
-  caught_up?: EnergyCaughtUp;
+  stood?: EnergyStood;
 }
 
 /** Another issued bill, by its number and its days. */
@@ -1351,6 +1344,26 @@ export interface EnergyStatusMeter {
   kwh: string;
   last_report_at: string | null;
   reporting: boolean;
+}
+
+/** METER-CATCH-UP-HOLD-2820: the days in which the number of a meter was read and did not move, until it moved again with this jump. */
+export interface EnergyStood {
+  first_day: string;
+  last_day: string;
+  days: number;
+  usual: string | null;
+  fits: boolean;
+  can_take_off: boolean;
+  before: EnergyStoodBefore | null;
+}
+
+/** The part of these days that was before the first bill of the account. */
+export interface EnergyStoodBefore {
+  first_day: string;
+  last_day: string;
+  days: number;
+  amount: string;
+  customer: boolean;
 }
 
 export interface EnergyStorage {

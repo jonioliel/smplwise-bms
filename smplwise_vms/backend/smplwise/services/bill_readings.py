@@ -17,8 +17,9 @@ have no pace to judge by, and always wait.
 A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
 nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
 
-A jump that is the use of days in which the number of the meter did not move (services/meter_gaps.py) is told as that, on a line of its own, and nothing
-is proposed to be taken off. It waits for a person like any other, and it can be taken off like any other (METER-CATCH-UP-HOLD-2820).
+A jump after days in which the number of the meter did not move (services/meter_gaps.py) is a line of its own, which says how many days these were and what
+the meter ordinarily uses in them. When the jump is no more than that, it is their use, and nothing is proposed to be taken off. It waits for a person like
+any other, and can be taken off like any other (METER-CATCH-UP-HOLD-2820). When these days began before the account did, a part of it is not of this customer.
 
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
@@ -32,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
-from .energy_billing_provider import MeterEvent
+from .energy_billing_provider import MeterEvent, Stood
 from .energy_consumption import QUARTER_S, iso, measured_before, quarter
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ PART = Decimal("0.01")
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
-CATCH_UP_WAITS = True  # METER-CATCH-UP-HOLD-2820: False: such a jump is only told, and holds no bill. Asked of the owner; if yes, a setting is read where this is
+CATCH_UP_WAITS = True  # METER-CATCH-UP-HOLD-2820: False: a jump that is the use of such days is only told, and holds no bill. Asked of the owner; if yes, a setting is read where this is
 
 
 @dataclass(frozen=True)
@@ -180,7 +181,8 @@ class _Line:
     pace: int | None = None
     steps: list[dt.datetime] = field(default_factory=list)
     parts: list[tuple[dt.datetime, dt.datetime, int]] = field(default_factory=list)
-    still: tuple[dt.datetime, dt.datetime] | None = None
+    stood: Stood | None = None
+    before: tuple[dt.datetime, bool] | None = None  # the days of `stood` until then are not of this account; whether another customer had the place
 
     def add(self, at: dt.datetime, amount: int | None) -> None:
         self.last, self.count = at, self.count + 1
@@ -188,9 +190,10 @@ class _Line:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere()) -> Readings:
+         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere(), first: Callable[[], bool | None] = lambda: None) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
-    computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere)."""
+    computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere). `first`: whether this
+    is the first bill of the account (bill_removed.first)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
@@ -211,7 +214,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         if key in into:
             into[key].add(step.at, amount)
         else:
-            into[key] = _Line(meter, step.kind, step.at, step.at, amount, still=step.still)
+            into[key] = _Line(meter, step.kind, step.at, step.at, amount, stood=step.stood)
         into[key].steps.append(step.at)
         into[key].parts += step.parts
         return into[key]
@@ -240,10 +243,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
-            if fast and s.still is not None and not CATCH_UP_WAITS:
-                put(small, (*day, True), meter, s, fast)
-            elif fast:
-                put(jumps, (*day, s.still is not None), meter, s, fast)
+            if fast:
+                had = first() if s.stood is not None and s.stood.start < since else None
+                its_use = s.stood is not None and s.stood.fits and had is None
+                line = put(jumps if CATCH_UP_WAITS or not its_use else small, (*day, s.stood is not None), meter, s, fast)
+                line.before = None if had is None else (since, had)
                 beyond += share * fast
                 counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
@@ -261,7 +265,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     else:
         for (meter_id, name, *_day), line in jumps.items():
             have = small.get((meter_id, name))
-            if line.still is not None:
+            if line.stood is not None:
                 small[(meter_id, name, line.first)] = line
             elif have is None:
                 small[(meter_id, name)] = line
@@ -274,11 +278,21 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         return {"meter": line.meter, "kind": line.kind, "at": iso(line.first),
                 "day": line.first.astimezone(tz).date().isoformat(), "last_day": line.last.astimezone(tz).date().isoformat(),
                 "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False, "subtracted": line.meter["id"] in minus,
-                **({"caught_up": _days(line.still)} if line.still is not None else {})}
+                **({"stood": stood(line, line.stood)} if line.stood is not None else {})}
 
-    def _days(still: tuple[dt.datetime, dt.datetime]) -> dict[str, Any]:
-        a, b = still
+    def text(n: int | Decimal) -> str:
+        return str((Decimal(n) / whole).quantize(places))
+
+    def of_days(a: dt.datetime, b: dt.datetime) -> dict[str, Any]:
         return {"first_day": a.astimezone(tz).date().isoformat(), "last_day": (b - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat(), "days": round((b - a).total_seconds() / 86400)}
+
+    def stood(line: _Line, x: Stood) -> dict[str, Any]:
+        found = {**of_days(x.start, x.end), "usual": None if x.usual_wh is None else text(x.usual_wh), "fits": x.fits, "can_take_off": False, "before": None}
+        if line.before is not None:
+            until, had = line.before
+            share = Decimal(line.amount or 0) * Decimal((min(until, x.end) - x.start).total_seconds()) / Decimal((x.end - x.start).total_seconds())
+            found["before"] = {**of_days(x.start, min(until, x.end)), "amount": text(share), "customer": had}
+        return found
 
     def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
         m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)
@@ -309,13 +323,15 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             most = jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
             if not (Decimal(most) / whole).quantize(places):
                 row["kind"] = "offset"
-                row.pop("caught_up", None)
+                row.pop("stood", None)
                 continue
             jump = can[(line.meter["id"], row["at"])] = jump if most == jump.counted else replace(jump, most=most)
             _m, a, b = span(line.meter["id"])
             row["partly"] = jump.inside(a, b) < jump.counted
-            if line.still is not None:
-                continue
+            if line.stood is not None:
+                row["stood"]["can_take_off"] = True
+                if line.stood.fits:
+                    continue
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)

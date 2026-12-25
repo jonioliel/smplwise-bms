@@ -37,6 +37,15 @@ class MeterInfo:
 
 
 @dataclass(frozen=True)
+class Stood:
+    """METER-CATCH-UP-HOLD-2820: a day or more in which the number of a meter was read and did not move, before the step with which it moved again (services/meter_gaps.py)."""
+    start: dt.datetime
+    end: dt.datetime
+    usual_wh: int | None  # the most that the meter ordinarily uses in so much time; None: too few days are known
+    fits: bool  # the step is no more than that: it is the use of this time
+
+
+@dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
     kind: str  # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
@@ -47,7 +56,7 @@ class MeterEvent:
     beyond_wh: int | None = None
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()  # where `beyond_wh` was counted: from, to, how much
-    still: tuple[dt.datetime, dt.datetime] | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: it is the use of this time, in which the number did not move (services/meter_gaps.py)
+    stood: Stood | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: the days before it in which the number did not move
 
 
 @dataclass(frozen=True)

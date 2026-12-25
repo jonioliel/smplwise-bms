@@ -255,7 +255,8 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
                 if bill is None:
                     continue
                 taken = bill_removed.elsewhere(kind, rconn, bill["account_id"], bill_id, bill["replaces_bill_id"])  # as the computation reads it
-                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken)
+                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken,
+                                              first=bill_removed.first(kind, rconn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])))
                 if readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:

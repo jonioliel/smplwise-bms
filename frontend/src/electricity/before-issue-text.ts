@@ -81,13 +81,27 @@ const paceText = (s: Step, medium: Medium): string => {
 /** What was counted too much or too little is said of the meter. The bill of a meter that its formula takes off has it the other way round. */
 const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
 
-/** METER-CATCH-UP-HOLD-2820: the number of the meter did not move for days, and then came with what they used. Said as that, so nobody takes a real use for a fault. */
-function caughtUpText(s: Step, unit: string): string {
-  const gap = s.caught_up as NonNullable<Step['caught_up']>;
-  const p = { ...stepWords(s, unit), count: gap.days, days: days({ from: gap.first_day, to: gap.last_day }).text };
-  return gap.days > 1
-    ? tr('המספר במונה {meter} לא השתנה {count} ימים ({days}), וב־{day} נוספו {n} {unit} בבת אחת. זו השלמה של הימים האלה: הכמות מתאימה לצריכה הרגילה בהם, והיא נספרה בחשבון.', p)
-    : tr('המספר במונה {meter} לא השתנה יממה ({days}), וב־{day} נוספו {n} {unit} בבת אחת. זו השלמה של הזמן הזה: הכמות מתאימה לצריכה הרגילה בו, והיא נספרה בחשבון.', p);
+type Stood = NonNullable<Step['stood']>;
+const spanText = (d: Pick<Stood, 'first_day' | 'last_day' | 'days'>): string => {
+  const p = { count: d.days, days: days({ from: d.first_day, to: d.last_day }).text };
+  return d.days > 1 ? tr('{count} ימים ({days})', p) : d.days === 1 ? tr('יממה ({days})', p) : tr('כמה שעות ({days})', p);
+};
+/** METER-CATCH-UP-HOLD-2820: the number of the meter did not move for days, and then moved at once. What it ordinarily uses in them says whether this is their use; and what of it is from before this customer. */
+function stoodText(s: Step, x: Stood, unit: string): string {
+  const p = { ...stepWords(s, unit), usual: x.usual ?? '' };
+  const said = [
+    tr('המספר במונה {meter} לא השתנה {span}, וב־{day} נוספו {n} {unit} בבת אחת.', { ...p, span: spanText(x) }),
+    x.fits
+      ? tr('זו השלמה של הימים האלה: הכמות מתאימה לצריכה הרגילה בהם, עד {usual} {unit}. היא נספרה בחשבון.', p)
+      : x.usual === null
+        ? tr('אין מספיק ימים קודמים להשוות אליהם. הכמות נספרה בחשבון.')
+        : tr('בזמן כזה הוא מודד בדרך כלל עד {usual} {unit}. הכמות נספרה בחשבון.', p),
+  ];
+  if (x.before) {
+    const b = { span: spanText(x.before), n: x.before.amount, unit };
+    said.push(x.before.customer ? tr('חלק מהצריכה שייך ללקוח הקודם, מ־{span}: בערך {n} {unit} בחלוקה שווה.', b) : tr('חלק מהצריכה הוא מלפני תחילת החשבון, מ־{span}: בערך {n} {unit} בחלוקה שווה.', b));
+  }
+  return said.join(' ');
 }
 
 function stepText(s: Step, unit: string, medium: Medium): string {
@@ -100,7 +114,7 @@ function stepText(s: Step, unit: string, medium: Medium): string {
       : tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.', p);
   }
   if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
-  if (s.kind === 'jump' && s.caught_up) return caughtUpText(s, unit);
+  if (s.kind === 'jump' && s.stood) return stoodText(s, s.stood, unit);
   if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
   if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);
   if (s.kind === 'level_down') return s.count > 1

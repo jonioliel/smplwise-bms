@@ -29,6 +29,7 @@ from . import energy_store as st
 from . import final_reading
 from . import meter_gaps
 from . import meter_measurements as measurements
+from .energy_billing_provider import Stood
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -72,7 +73,7 @@ class MeterEvent:
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
-    still: tuple[dt.datetime, dt.datetime] | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: it is the use of this time, in which the number did not move (services/meter_gaps.py)
+    stood: Stood | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: the days before it in which the number did not move
 
 
 @dataclass(frozen=True)
@@ -230,7 +231,7 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
     read again only when a jump is among the steps."""
     found = store.odd_steps(meter_id, start, end)
     rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
-    whole = meter_gaps.completions(store, meter_id, start, end) if any(kind == "jump" for _ts, kind, _wh in found) else []
+    stops = meter_gaps.stops(store, meter_id, start, end) if any(kind == "jump" for _ts, kind, _wh in found) else []
     out = []
     for ts, kind, wh in found:
         # a jump is told a second before the reading that waited, and at its own time when none did
@@ -240,9 +241,12 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
             wh, beyond, over = (None if x is None else cal.round_int(cal.segment_at(segs, ts).energy(x)) for x in (wh, beyond, over))
             parts = tuple(p for part in parts for p in cal.spread(segs, *part))
             beyond = sum(up for _a, _b, up in parts) if parts else beyond
-        gap = next((g for g in whole if g.start < ts < g.end), None) if kind == "jump" else None
-        still = (_dt(gap.start), _dt(gap.added_at)) if gap is not None else None
-        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts), still))  # type: ignore[arg-type,misc]
+        stop = next((x for x in stops if x.start < ts < x.end), None) if kind == "jump" else None
+        stood = None
+        if stop is not None:
+            usual = stop.usual if stop.usual is None or segs is None else cal.round_int(cal.segment_at(segs, ts).energy(stop.usual))
+            stood = Stood(_dt(stop.start), _dt(stop.moved + st.BUCKET_S), usual, stop.fits)  # type: ignore[arg-type]
+        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts), stood))  # type: ignore[arg-type,misc]
     return out
 
 

@@ -669,11 +669,29 @@ class EnergyBilledDays(WireModel):
     """The formulas multiply the meter, so a share cannot be told from a whole."""
 
 
-class EnergyCaughtUp(WireModel):
-    """METER-CATCH-UP-HOLD-2820: the days in which the number of a meter did not move, until it came with their use at once."""
+class EnergyStoodBefore(WireModel):
+    """The part of these days that was before the first bill of the account."""
     first_day: str
     last_day: str
     days: int
+    amount: str
+    """Their part of the jump, divided evenly."""
+    customer: bool
+    """Another customer had the place then."""
+
+
+class EnergyStood(WireModel):
+    """METER-CATCH-UP-HOLD-2820: the days in which the number of a meter was read and did not move, until it moved again with this jump."""
+    first_day: str
+    last_day: str
+    days: int
+    usual: str | None
+    """The most that the meter ordinarily uses in so many days; null: too few days are known to compare with."""
+    fits: bool
+    """The jump is no more than that, so it is the use of these days and nothing is proposed (`take_off` null)."""
+    can_take_off: bool
+    """It can be taken off all the same."""
+    before: EnergyStoodBefore | None
 
 
 class EnergyOddReading(WireModel):
@@ -702,8 +720,8 @@ class EnergyOddReading(WireModel):
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
     subtracted: bool
     """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
-    caught_up: EnergyCaughtUp = Field(default=None)  # type: ignore[assignment]
-    """A jump only: it is what these days used, so nothing is proposed (`take_off` null). It can be taken off all the same."""
+    stood: EnergyStood = Field(default=None)  # type: ignore[assignment]
+    """Of a jump only, when the number did not move for a day or more before it."""
 
 
 class EnergyOtherBill(WireModel):

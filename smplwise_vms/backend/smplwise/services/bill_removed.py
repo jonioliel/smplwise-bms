@@ -190,6 +190,19 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
     return taken
 
 
+def first(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date) -> Callable[[], bool | None]:
+    """For `bill_readings.read` (METER-CATCH-UP-HOLD-2820): None: the account has a bill before this one, so the days before are his too. Otherwise whether
+    another customer had the place before him."""
+    @cache
+    def said() -> bool | None:
+        from .customer_turnover import in_line
+
+        if conn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND state != 'void' LIMIT 1", (account_id, start.isoformat())).fetchone():
+            return None
+        return bool(in_line(conn, kind.name, account_id)[0])
+    return said
+
+
 def _whole_quarter(at: dt.datetime) -> dt.datetime:
     """The end of the last quarter of an hour that a bill until `at` has a part of."""
     first = quarter(at)
@@ -335,7 +348,8 @@ def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, jump: Jum
 
 def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any) -> bill_readings.Readings:
     """What is unusual in a draft as it is now, with whatever other bills took off."""
-    return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]))
+    return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]),
+                              first(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])))
 
 
 # ---------------------------------------------------------------- the act
