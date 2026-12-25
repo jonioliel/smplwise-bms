@@ -227,7 +227,7 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
         on = b.running(t["id"])
         running += on
         out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me),
-                    "can_end": ends.slot_of(b, ctx.rights, t, site) is not None, "handover": ends.view(conn, b, h, ctx.me) if (h := ends.latest(conn, b, t["id"])) else None})
+                    "can_end": ends.slot_of(b, ctx.rights, t, site) is not None, "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
         slot = next((s for s in on if ctx.me in s.people), slot)
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):

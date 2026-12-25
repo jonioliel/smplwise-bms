@@ -174,8 +174,8 @@ real hours before and after this slot to the person's nearest other slot in any 
    "also": [], "next": null,
    "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false},
    "can_end": true,
-   "handover": {"id": "th1", "team_id": "t-security", "day": "2026-12-28", "part": "night", "part_name": "לילה", "at": "2026-12-29T05:01:00Z", "notes": "השער הצפוני נתקע פעמיים",
-                "by": {"user_id": "u-oren", "name": "אורן דקל", "me": false, "active": true, "unlinked": false}, "open_events": [{"id": "e1", "title": "נזילה מהתקרה", "state": "open"}]}}],
+   "handovers": [{"id": "th1", "team_id": "t-security", "day": "2026-12-28", "part": "night", "part_name": "לילה", "at": "2026-12-29T05:01:00Z", "notes": "השער הצפוני נתקע פעמיים",
+                "by": {"user_id": "u-oren", "name": "אורן דקל", "me": false, "active": true, "unlinked": false}, "open_events": [{"id": "e1", "title": "נזילה מהתקרה", "state": "open"}]}]}],
  "can_end": true,
  "mine": {"team_id": "t-security", "role": "shift", "part_name": "בוקר", "start": "07:00", "end": "15:00", "from": "2026-12-29T05:00:00Z",
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
@@ -373,7 +373,8 @@ tickets module off, `ticket_id` is refused and always null in answers. This even
 There are two handovers, decided on 2026-12-25:
 
 - **Of the team** (`shift_team_handovers`): whoever is in a slot that runs now ends the shift of their own team, from the phone, with no right to the summary of the site. It holds their words and the events that
-  stay open. Whoever reads the team reads the last one in `GET /shift/now` (`teams[].handover`, up to 72 hours back); nobody else does. It works also while `reports.shift.enabled` is off.
+  stay open. Whoever reads the team reads them in `GET /shift/now` (`teams[].handovers`, newest first, up to 72 hours back); nobody else does. It is every handover of the
+  last two slots that were ended: two people may end one shift, and one who ends early with no words hides nothing. It works also while `reports.shift.enabled` is off.
 - **Of the site**, as before the area: only with `reports.shift` at the installation and while the summary is on. `site` in the form says that it will be written.
 
 Without `team_id` it is the shift the person is on. A person with the right to the site who is on no shift writes the handover of the site only, as before (`team: null`); with `team_id` a manager ends the
@@ -614,5 +615,5 @@ Corrections since the first commit:
   `take_minutes` needs `shift.manage`; a stranger's number; closed events and `updated_by`; `asked_by` in a swap; more in the audit rows. Known and left as it is: a manager who plans a person sees that
   they are busy in another team at that time (the warning the owner approved), without the team; the impact screen names people of the whole installation to a manager of one building.
 - 2026-12-25, decided by the lead from the approved mockup: whoever is on the shift ends it from the phone, also without `reports.shift` and with the summary off. A handover of the team
-  (`shift_team_handovers`, `services/shifts/ends.py`) beside the handover of the site; the setting `end_by`; `can_end` and `handover` in `GET /shift/now`; `team_id`, `site`, `team`, `teams` in the form and
+  (`shift_team_handovers`, `services/shifts/ends.py`) beside the handover of the site; the setting `end_by`; `can_end` and `handovers` in `GET /shift/now`; `team_id`, `site`, `team`, `teams` in the form and
   `team_handover` in the answer; `shift_not_running`; the audit row `shift.end`.

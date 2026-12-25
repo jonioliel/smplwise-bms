@@ -49,7 +49,7 @@ def test_whoever_is_on_the_shift_ends_it_without_the_right_to_the_summary(w, on)
     summary(w, on)
     a, b = record(w, "shay"), record(w, "shay", "שער תקוע")
     now = w.ok("GET", "/shift/now", "shay")
-    assert now["can_end"] and now["teams"][0]["can_end"] and now["teams"][0]["handover"] is None
+    assert now["can_end"] and now["teams"][0]["can_end"] and now["teams"][0]["handovers"] == []
     form = w.ok("GET", "/shift/end", "shay")
     assert form["team"] == {"id": t, "name": "אבטחה"} and form["teams"] == [form["team"]] and form["site"] is False
     assert (form["source"], form["from"], form["items"], form["previous_id"]) == ("shift", now["mine"]["from"], [], None)
@@ -68,13 +68,29 @@ def test_the_next_shift_reads_it_and_another_team_does_not(w):
     crew(w, "omer", name="ניקיון", manager="tamar", kinds=("leaks",))
     w.ok("POST", "/shift/end", "shay", 201, json=BODY)
     for u in ("noa", "lior", "dana"):  # the shift, the manager, the backup
-        assert w.ok("GET", "/shift/now", u)["teams"][0]["handover"]["notes"] == "הכול שקט"
+        assert w.ok("GET", "/shift/now", u)["teams"][0]["handovers"][0]["notes"] == "הכול שקט"
     other = w.ok("GET", "/shift/now", "omer")
     assert "הכול שקט" not in str(other) and [x["team"]["name"] for x in other["teams"]] == ["ניקיון"]
     for m in ("GET", "POST"):
         w.refused(m, f"/shift/end?team_id={t}" if m == "GET" else "/shift/end", "omer", 404, **({"json": {**BODY, "team_id": t}} if m == "POST" else {}))
     w.at += dt.timedelta(hours=73)
-    assert w.ok("GET", "/shift/now", "noa")["teams"][0]["handover"] is None
+    assert w.ok("GET", "/shift/now", "noa")["teams"][0]["handovers"] == []
+
+
+def test_the_second_who_ends_does_not_hide_the_words_of_the_first(w):
+    """The security review of 2026-12-25."""
+    crew(w, "shay", "noa", manager="lior")
+    words = lambda u: [h["notes"] for h in w.ok("GET", "/shift/now", u)["teams"][0]["handovers"]]  # noqa: E731
+    w.ok("POST", "/shift/end", "shay", 201, json={"notes": "כבל חשוף בחניון"})
+    w.at += dt.timedelta(minutes=2)
+    w.ok("POST", "/shift/end", "noa", 201, json={"notes": ""})
+    assert words("shay") == words("noa") == words("lior") == words("dana") == ["", "כבל חשוף בחניון"]
+    w.at += dt.timedelta(days=1)
+    w.ok("POST", "/shift/end", "noa", 201, json={"notes": ""})  # the next slot, ended early
+    assert words("noa") == ["", "", "כבל חשוף בחניון"]
+    w.at += dt.timedelta(days=1)
+    w.ok("POST", "/shift/end", "noa", 201, json={"notes": "שקט"})
+    assert words("noa") == ["שקט", ""]
 
 
 def test_a_worker_never_reads_the_handovers_of_the_site(w):
@@ -139,7 +155,7 @@ def test_items_of_the_site_do_not_reach_the_team(w):
     assert form["site"] and form["items"] == [SECRET] and form["team"]
     w.ok("POST", "/shift/end", "noa", 201, json={**BODY, "start": "8h", "items": [SECRET], "previous_id": hid})
     seen = w.ok("GET", "/shift/now", "shay")
-    assert seen["teams"][0]["handover"]["notes"] == "הכול שקט" and SECRET not in str(seen)
+    assert seen["teams"][0]["handovers"][0]["notes"] == "הכול שקט" and SECRET not in str(seen)
 
 
 def test_a_disabled_person_and_a_person_of_no_team_end_nothing(w):

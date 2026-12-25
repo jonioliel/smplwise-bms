@@ -188,7 +188,7 @@ export interface ShiftNowPlanned {
   more: number;
 }
 
-/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handover`: the last one of the team, up to 72 hours back. */
+/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handovers`: of the last two slots of the team that were ended, newest first, up to 72 hours back. */
 export interface ShiftNowTeam {
   team: ShiftTeamHead;
   slot: ShiftSlot | null;
@@ -196,7 +196,7 @@ export interface ShiftNowTeam {
   next: ShiftSlot | null;
   backup: ShiftPerson | null;
   can_end: boolean;
-  handover: ShiftTeamHandover | null;
+  handovers: ShiftTeamHandover[];
 }
 
 export interface ShiftOpenEvent {

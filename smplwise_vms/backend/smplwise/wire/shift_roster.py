@@ -113,14 +113,15 @@ class ShiftTeamHandover(ExactModel):
 
 
 class ShiftNowTeam(ExactModel):
-    """`also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handover`: the last one of the team, up to 72 hours back."""
+    """`also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handovers`: of the last two
+    slots of the team that were ended, newest first, up to 72 hours back."""
     team: ShiftTeamHead
     slot: ShiftSlot | None
     also: list[ShiftSlot]
     next: ShiftSlot | None
     backup: ShiftPerson | None
     can_end: bool
-    handover: ShiftTeamHandover | None
+    handovers: list[ShiftTeamHandover]
 
 
 class ShiftMine(ExactModel):
