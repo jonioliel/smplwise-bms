@@ -908,8 +908,12 @@ def test_the_system_administrator_decides_whether_one_version_may_be_deleted(g):
 
 # ---------------------------------------------------------------- a confirmation belongs to a person, a message to whoever may see (review of 25.12)
 
-def _day(days: int) -> str:
-    return (dt.date.today() + dt.timedelta(days=days)).isoformat()
+def _day(g, days: int) -> str:
+    """By the clock of the gate, which in this world is not the computer's."""
+    from smplwise.services.tenants import gate_devices
+
+    with g.db.connection(mode="read") as conn:
+        return (dt.date.fromisoformat(gate_devices.today(conn)) + dt.timedelta(days=days)).isoformat()
 
 
 def _ago(days: int) -> str:
@@ -967,9 +971,9 @@ def test_only_whoever_may_see_it_now_is_counted_and_told_and_the_others_when_the
     dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
     bina = phone(g, PHONE_C, building="building_b")
     with g.db.connection() as conn:  # Eli's own first day, and an extra unit of Bina here, are ahead
-        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(20), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 20), g.cards[ELI]["id"]))
         conn.execute("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('l-bina-0000000001', ?, ?, ?, '2026-01-01T00:00:00Z')",
-                     (g.cards[BINA]["id"], g.ids["a9"], _day(20)))
+                     (g.cards[BINA]["id"], g.ids["a9"], _day(g, 20)))
     doc = publish(g, notify=True)
     did = doc["document"]["id"]
     assert doc["document"]["people"] == 2  # Dana and Noam
@@ -979,9 +983,9 @@ def test_only_whoever_may_see_it_now_is_counted_and_told_and_the_others_when_the
     assert _run(g) == 0
     g.card("a9", "דייר שנוסף אחר כך", None)
     with g.db.connection() as conn:  # the day came
-        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ? OR name = 'דייר שנוסף אחר כך'", (_day(0), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ? OR name = 'דייר שנוסף אחר כך'", (_day(g, 0), g.cards[ELI]["id"]))
         conn.execute("UPDATE tenant_cards SET created_at = '2099-01-01T00:00:00Z' WHERE name = 'דייר שנוסף אחר כך'")
-        conn.execute("UPDATE tenant_card_units SET lives_from = ?", (_day(0),))
+        conn.execute("UPDATE tenant_card_units SET lives_from = ?", (_day(g, 0),))
     assert one(g, doc)["document"]["people"] == 5
     assert _run(g, hour=3) == 0, "nobody is woken at night"
     act(g, one(g, doc), "hide")
@@ -996,11 +1000,11 @@ def test_only_whoever_may_see_it_now_is_counted_and_told_and_the_others_when_the
 def test_whoever_opened_the_document_alone_on_the_first_day_is_not_told_again(g):
     phone(g, PHONE_A)
     with g.db.connection() as conn:
-        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(20), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 20), g.cards[ELI]["id"]))
     silent = publish(g, title="בלי הודעה")
     doc = publish(g, notify=True)
     with g.db.connection() as conn:
-        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(0), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 0), g.cards[ELI]["id"]))
     eli = phone(g, PHONE_B)
     confirm(g, eli, doc, 1)
     assert _run(g) == 0 and _titles(g, eli) == [] and silent["document"]["title"] in {d["title"] for d in mine(g, eli)}
