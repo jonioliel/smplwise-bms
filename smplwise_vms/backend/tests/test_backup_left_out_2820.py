@@ -60,7 +60,7 @@ def test_every_stored_file_of_a_carried_table_travels(settings):
 
 def test_every_code_has_its_words():
     assert set(left_out.WORDS) == set(left_out.CODES) and len(set(left_out.CODES)) == len(left_out.CODES)
-    screen = (FRONTEND / "backup-left-out.ts").read_text(encoding="utf-8")
+    screen = (FRONTEND / "backup-left-out.ts").read_text(encoding="utf-8").split("LEFT_OUT_TEXT")[0]
     assert set(re.findall(r"^  ([a-z_]+): tr\(", screen, flags=re.M)) == set(left_out.CODES), "the screen has a sentence for each"
 
 

@@ -359,7 +359,7 @@ export const en = {
   'יומן הפעולות': 'Activity log',
   'מספרי חשבון שכבר נוצלו': 'Bill numbers already used',
   'קריאות מלאות של מונים (הסיכומים היומיים נכללים)': 'Full meter readings (the daily sums are included)',
-  'סיסמאות וחיבורים: מקליטים, דואר, וואטסאפ': 'Passwords and connections: recorders, mail, WhatsApp',
+  'סיסמאות וחיבורים (מקליטים, דואר, וואטסאפ)': 'Passwords and connections (recorders, mail, WhatsApp)',
   'צימוד של טלפונים': 'Paired phones',
   'אישור כניסה נוסף וגישה מרחוק': 'Second sign-in step and remote access',
   'קודים של מערכת האזעקה': 'Alarm system codes',

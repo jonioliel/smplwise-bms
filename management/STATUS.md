@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-25T10:00:13.837239+00:00
+Generated: 2026-12-25T11:37:26.419706+00:00
 
-Tasks: 1251 | Requirements: 1367 | Tests: 1384 | Screens: 32
+Tasks: 1252 | Requirements: 1368 | Tests: 1385 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,7 +12,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 38
 - BLOCKED: 27
 - DONE: 562
-- IN_PROGRESS: 7
+- IN_PROGRESS: 8
 - REVIEW: 617
 
 ## Release scope counts
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 282
+- V2: 283
 - V3: 3
 
 ## Blockers
@@ -1305,4 +1305,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | IN_PROGRESS | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
 | [DOCUMENTS-OFFICE-2820](tasks/DOCUMENTS-OFFICE-2820.md) | V2 | IN_PROGRESS | Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo | — |
 | [BACKUP-SIZE-2820](tasks/BACKUP-SIZE-2820.md) | V2 | IN_PROGRESS | A backup file that is too large is called so, and the free space is checked before every copy (server) | — |
+| [BACKUP-NOT-INCLUDED-2820](tasks/BACKUP-NOT-INCLUDED-2820.md) | V2 | IN_PROGRESS | A project backup says what it does not have, and carries the pictures of its rows | — |
 | [BACKUP-SHARED-FILES-2830](tasks/BACKUP-SHARED-FILES-2830.md) | V2 | BACKLOG | The stored files of a site are kept once and shared by all its automatic backups (server) | BACKUP-SIZE-2820 |

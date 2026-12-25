@@ -35829,6 +35829,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-BACKUP-NOT-INCLUDED-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-NOT-INCLUDED-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-NOT-INCLUDED-2820"
+    ],
+    "title": "What a backup leaves out, and the pictures of its rows",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_left_out_2820.py",
+      "npx playwright test tests/backup-left-out-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-25 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-BACKUP-SHARED-FILES-2830-1",
     "requirement_ids": [
       "R-BACKUP-SHARED-FILES-2830-1"

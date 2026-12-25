@@ -22889,6 +22889,22 @@
     ]
   },
   {
+    "id": "R-BACKUP-NOT-INCLUDED-2820-1",
+    "title": "A project backup says what it does not have, and carries the pictures of its rows",
+    "statement": "The page, the restore dialog, the message after a restore and the archive itself name what is on the installation and not in the backup; the pictures of case items, residents' inquiries, sites and buildings come back; a new table that is neither carried nor named fails a test",
+    "task_ids": [
+      "BACKUP-NOT-INCLUDED-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-NOT-INCLUDED-2820-1"
+    ]
+  },
+  {
     "id": "R-BACKUP-SHARED-FILES-2830-1",
     "title": "The stored files of a site are kept once and shared by all its automatic backups (server)",
     "statement": "Seven daily copies of a site with 5 GiB of files take about as much space as one of them; every copy can still be restored and downloaded whole; no copy a customer has today is deleted or changed",

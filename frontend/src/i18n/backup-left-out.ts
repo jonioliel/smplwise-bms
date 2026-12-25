@@ -33,7 +33,7 @@ export const LOST: Record<string, string> = {
 
 /** What is set up again on a new computer. */
 export const AGAIN: Record<string, string> = {
-  connections: tr('סיסמאות וחיבורים: מקליטים, דואר, וואטסאפ'),
+  connections: tr('סיסמאות וחיבורים (מקליטים, דואר, וואטסאפ)'),
   phones: tr('צימוד של טלפונים'),
   sign_in: tr('אישור כניסה נוסף וגישה מרחוק'),
   alarm_codes: tr('קודים של מערכת האזעקה'),
@@ -52,7 +52,7 @@ export function leftOutNames(codes: readonly string[] | null): { lost: string[];
 /** One line: the first two by name, and how many more. '' when there is nothing to say. */
 export function leftOutLine(codes: readonly string[] | null, when: LeftOutWhen): string {
   const { lost, again } = leftOutNames(codes);
-  const all = [...lost, ...again];
+  const all = [...lost, ...again].map((s) => s.replace(/ \(.*\)$/, ''));
   if (!all.length) return '';
   const names = all.length > 3 ? `${all.slice(0, 2).join(', ')} ${tr('ועוד {n}', { n: all.length - 2 })}` : all.join(', ');
   if (codes === null) return tr('הגיבוי לא מפרט מה חסר בו. בדרך כלל חסרים: {names}', { names });
