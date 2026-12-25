@@ -140,6 +140,41 @@ def test_a_joined_message_that_did_not_leave_is_tried_again_whole(w):  # noqa: F
     assert states(w, *late) == [SENT] * 2
 
 
+def test_one_that_joins_an_alert_with_no_retries_left_has_its_own(w):  # noqa: F811
+    w.ready()
+    pacing(w, per_recipient_danger_hour=4)
+    for _ in range(3):
+        alert(w)
+    w.fake.queue(*["connect"] * 3)
+    old = w.emit(severity="critical")
+    w.outbox()
+    w.tick()
+    w.tick()
+    assert [r["attempt"] for r in w.rows(old)] == [3]
+    alert(w)  # takes the last place of the hour
+    w.tick()
+    new = alert(w)
+    assert states(w, old, new) == [WAITS] * 2
+    pass_time(w, 3600)
+    w.fake.queue("connect")
+    w.tick()
+    assert [(r["status"], r["attempt"]) for r in w.rows(old) + w.rows(new)] == [("failed", 4), ("retry", 1)]
+    w.tick()
+    assert states(w, new) == [SENT] and w.worker.pending() == 0
+
+
+@pytest.mark.parametrize("limit", [{"per_hour": 1, "per_day": 100}, {"per_hour": 1, "per_day": 1}])
+def test_the_share_of_a_critical_alert_is_never_nothing(w, limit):  # noqa: F811
+    w.ready()
+    pacing(w, **limit)  # 80 % of 1 is 0
+    first, second = alert(w), alert(w)
+    assert states(w, first)[0] == SENT and states(w, second)[0][0] == "retry"
+    assert states(w, alert(w, "alert"))[0][0] == "skipped", "an ordinary one still leaves the number to the others"
+    pass_time(w, 86400)
+    w.tick()
+    assert states(w, second) == [SENT]
+
+
 def test_an_alert_that_waited_twice_is_said_once():
     first, again, other = (wa.Job(str(n), nid, "u", "9", text, severity="critical", line=text) for n, nid, text in ((1, "a", "new"), (2, "a", "reminder"), (3, "b", "other")))
     first.joined = [again]

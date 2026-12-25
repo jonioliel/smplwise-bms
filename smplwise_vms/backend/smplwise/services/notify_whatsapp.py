@@ -606,8 +606,7 @@ class Worker(DelayedWorker):
 
     def _job_failed(self, job: Job) -> None:
         log.exception("whatsapp notification job failed")
-        for j in job.all():
-            _finish(self.db, j, "failed", "channel_error", job.attempt + 1)
+        _all(self.db, job, "failed", "channel_error")
 
 
 _WORKER: Worker | None = None
@@ -662,10 +661,10 @@ def _finish(db: Any, job: Job, status: str, reason: str | None, attempt: int, *,
         log.warning("whatsapp notification audit row failed")
 
 
-def _all(db: Any, job: Job, status: str, reason: str | None, attempt: int, **more: Any) -> None:
-    """The final outcome of a message, for each of the alerts it carries."""
+def _all(db: Any, job: Job, status: str, reason: str | None, **more: Any) -> None:
+    """The final outcome of a message, for each of the alerts it carries (each with the attempts of its own)."""
     for j in job.all():
-        _finish(db, j, status, reason, attempt, **more)
+        _finish(db, j, status, reason, j.attempt + 1, **more)
 
 
 def _set(db: Any, job: Job, status: str, reason: str | None, attempt: int) -> None:
@@ -723,7 +722,7 @@ def _iso_ms(moment: dt.datetime) -> str:
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime) -> dt.datetime | None:
+def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, danger: bool = False) -> dt.datetime | None:
     """Review F3: notifications may use only `budget_pct` (critical / escalation: `budget_critical_pct`) of the account's hourly and daily
     budget, counted over THIS use's ledger rows; the rest stays for the tickets module (messages, verification codes). None = within the
     share, else when a slot of the share frees."""
@@ -733,6 +732,8 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
         waits: list[dt.datetime] = []
         for limit, span in ((pacing.per_hour, dt.timedelta(hours=1)), (pacing.per_day, dt.timedelta(days=1))):
             cap = limit * pct // 100  # re-review R4: no round-up - a share of 0 slots means notifications always wait
+            if danger:  # WA-DANGER-LIMIT-2820: a critical alert waits as long as it takes, so its share is one at the least
+                cap = max(1, cap)
             if cap <= 0:
                 waits.append(now + span)
                 continue
@@ -752,7 +753,7 @@ def _wait(worker: Worker, job: Job, wait: float, reason: str, account_key: str, 
             _finish(db, job, "skipped", "rate_limited", job.attempt, account_key=account_key)
             return
     for j in job.all():
-        _set(db, j, "retry", reason, job.attempt)
+        _set(db, j, "retry", reason, j.attempt)
     if job.danger and not gap:
         first = worker.together.setdefault(job.digits, job)
         if first is not job:
@@ -776,32 +777,32 @@ def run_job(worker: Worker, job: Job) -> None:
         return
     for j, why in verdict:
         if why:
-            _finish(db, j, "skipped", why, job.attempt)
+            _finish(db, j, "skipped", why, j.attempt)
     kept = [j for j, why in verdict if not why]
     if not kept:
         return
     if kept[0] is not job:  # the one that held the others is over: the next holds them
-        kept[0].attempt, kept[0].down_since = job.attempt, job.down_since
+        kept[0].down_since = job.down_since
     job, job.joined = kept[0], kept[1:]
     svc = mr.accounts_service(db)
     account = svc.resolve(USE_KEY)
     if account is None or not account.value:
-        _all(db, job, "failed", "channel_unavailable", job.attempt + 1)
+        _all(db, job, "failed", "channel_unavailable")
         return
     now_m = time.monotonic()
     if not svc.status(account.key).sendable:
         job.down_since = job.down_since or now_m
         if now_m - job.down_since < svc.pacing(account.key).hold_when_down_min * 60:
             for j in job.all():
-                _set(db, j, "retry", "channel_down", job.attempt)
+                _set(db, j, "retry", "channel_down", j.attempt)
             worker.schedule(DOWN_RECHECK_S, job)
         else:
-            _all(db, job, "failed", "channel_down", job.attempt + 1, account_key=account.key)
+            _all(db, job, "failed", "channel_down", account_key=account.key)
         return
     job.down_since = None
     rkey = mr.recipient_key(_messaging_key(db), job.digits)
     now = dt.datetime.now(dt.timezone.utc)
-    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now)
+    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, danger=job.danger)
     if budget_until is not None:  # review F3: notifications have used their share of the account's budget - ticket messages keep the rest
         _wait(worker, job, max(0.5, (budget_until - now).total_seconds()), "budget", account.key)
         return
@@ -814,26 +815,29 @@ def run_job(worker: Worker, job: Job) -> None:
     msg = OutboundMessage(outbox_id=job.delivery_id, channel=CHANNEL, purpose="notify", recipient=Recipient(None, phone=job.digits), text=job.message(), account=account)
     result: SendResult = adapter.send(msg)
     svc.note_result(account.key, result)
-    attempt = job.attempt + 1
     if not result.may_have_left:
         try:
             worker.gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
         except Exception:  # noqa: BLE001
             log.warning("whatsapp send ledger release failed")
     if result.outcome == SENT:
-        _all(db, job, "sent", None, attempt, account_key=account.key, outcome=SENT)
+        _all(db, job, "sent", None, account_key=account.key, outcome=SENT)
     elif result.outcome == REFUSED:
-        _all(db, job, "failed", "provider_refused", attempt, account_key=account.key, outcome=REFUSED)
+        _all(db, job, "failed", "provider_refused", account_key=account.key, outcome=REFUSED)
     elif result.outcome == UNKNOWN:  # it may have left: never retried, never re-routed
-        _all(db, job, "failed", "unknown_outcome", attempt, account_key=account.key, outcome=UNKNOWN)
-    elif result.outcome == NOT_SENT and result.outcome_code != "recipient_not_allowed" and job.attempt < len(RETRY_DELAYS_S):
-        for j in job.all():
-            _set(db, j, "retry", result.outcome_code or "not_sent", attempt)
-        delay = RETRY_DELAYS_S[job.attempt]
-        job.attempt = attempt
-        worker.schedule(delay, job)
+        _all(db, job, "failed", "unknown_outcome", account_key=account.key, outcome=UNKNOWN)
     else:
-        _all(db, job, "failed", result.outcome_code or "not_sent", attempt, account_key=account.key, outcome=NOT_SENT)
+        code, again = result.outcome_code or "not_sent", []
+        for j in job.all():  # each alert has its own three retries, also when it joined one that used them up
+            if result.outcome == NOT_SENT and result.outcome_code != "recipient_not_allowed" and j.attempt < len(RETRY_DELAYS_S):
+                j.attempt += 1
+                _set(db, j, "retry", code, j.attempt)
+                again.append(j)
+            else:
+                _finish(db, j, "failed", code, j.attempt + 1, account_key=account.key, outcome=NOT_SENT)
+        if again:
+            again[0].joined = again[1:]
+            worker.schedule(RETRY_DELAYS_S[min(j.attempt for j in again) - 1], again[0])
 
 
 def recover_orphans(db: Any) -> int:
