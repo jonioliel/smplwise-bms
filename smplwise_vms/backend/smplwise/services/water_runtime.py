@@ -26,7 +26,6 @@ an ALARM is held only when `quiet_includes_alarms` / `mute_includes_alarms` say 
 `clock` is the module's clock (tests replace it, or pass `now`)."""
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import json
 import logging
@@ -35,7 +34,7 @@ import sqlite3
 import statistics
 import time
 from decimal import Decimal
-from typing import Any, Callable, Iterator
+from typing import Any, Callable
 
 from ..db import Database, new_id
 from . import energy_counter as ec
@@ -44,11 +43,13 @@ from . import notify
 from . import water_alerts as wa
 from . import water_meters as wm
 from . import water_settings as ws
+from .background_jobs import JOBS, alone, tried
 from .timeutil import epoch_or_none, iso_from_epoch
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water")
 
+JOB = "water alerts"  # its name in services/janitors.STEPS and in services/background_jobs.py
 BUCKET_S = st.BUCKET_S
 EVAL_GRACE_S = 90              # judge a bucket 90 s after it closed (the sampler writes once a minute)
 MAX_SCAN_BUCKETS = 96          # after a long stop the burst scan looks back one day at most
@@ -148,9 +149,10 @@ def night_window(ref_ts: int, rules: dict[str, Any], tz: Any) -> tuple[int, int]
 def _ev(r: sqlite3.Row) -> dict[str, Any]:
     d = dict(r)
     try:
-        d["value"] = json.loads(d.pop("value_json") or "{}")
+        value = json.loads(d.pop("value_json") or "{}")
     except ValueError:
-        d["value"] = {}
+        value = {}
+    d["value"] = value if isinstance(value, dict) else {}  # one damaged row stops no meter (JOBS-FAIL-SILENT-2820)
     return d
 
 
@@ -298,10 +300,11 @@ def _night_seen(conn: sqlite3.Connection, meter_id: str, window_start: str) -> b
     """A row for this night window already exists (open or closed): the same night never opens twice."""
     for r in conn.execute("SELECT value_json FROM water_alert_events WHERE meter_id = ? AND kind = 'night_flow' ORDER BY opened_at DESC LIMIT 3", (meter_id,)).fetchall():
         try:
-            if json.loads(r[0] or "{}").get("window_start") == window_start:
-                return True
+            value = json.loads(r[0] or "{}")
         except ValueError:
             continue
+        if isinstance(value, dict) and value.get("window_start") == window_start:
+            return True
     return False
 
 
@@ -346,22 +349,6 @@ def _meters(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(f"{wm.AREA_SQL} WHERE m.status <> 'retired' ORDER BY m.id").fetchall()
 
 
-@contextlib.contextmanager
-def _alone(conn: sqlite3.Connection, meter_id: str, out: dict[str, int]) -> Iterator[None]:
-    """WATER-ONE-METER-2811: what is done for one meter. When it fails nothing of it is kept, it is written in the log, and the meters after it are still
-    judged: a leak at one of them is told. Its cursor stays where it was, so the next pass looks at the same quarters of an hour again."""
-    before = dict(out)
-    conn.execute("SAVEPOINT water_meter")
-    try:
-        yield
-    except Exception:  # noqa: BLE001 - one meter never stops the alerts of the others
-        conn.execute("ROLLBACK TO water_meter")
-        out.update(before)
-        out["failed"] += 1
-        log.warning("water alerts: meter %s could not be judged and was skipped", meter_id, exc_info=True)
-    conn.execute("RELEASE water_meter")
-
-
 def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> dict[str, int]:
     """One pass over every live meter (the caller holds the write connection and has checked the module switch)."""
     out = {"meters": 0, "opened": 0, "alarmed": 0, "closed": 0, "notified": 0, "failed": 0}
@@ -372,7 +359,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
     quiet = bool(base["quiet_enabled"]) and in_window(minute, wa.minutes_of(base["quiet_from"]), wa.minutes_of(base["quiet_to"]))
     now = _iso(now_ts)
 
-    def judge(m: sqlite3.Row) -> None:
+    def judge(m: sqlite3.Row, part: list[str]) -> None:
+        """`part`: a rule whose reading failed says so there and leaves its row as it is; the other rules of the meter go on (JOBS-FAIL-SILENT-2820)."""
         evs = open_events(conn, m["id"])
         if m["status"] != "active":  # paused: its rows end (stated, never silent)
             for ev in evs.values():
@@ -390,7 +378,7 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         w = night_window(latest, rules, tz)
         span = 1
         if rules["night_rule"] and w is not None:  # CU5-03: the meter's own resolution, read only while a night window is judged
-            span = night_span(*store.resolution(m["id"], due - RESOLUTION_LOOKBACK_S, due), rules)
+            span = tried(part, "night_flow", m["id"], log, lambda: night_span(*store.resolution(m["id"], due - RESOLUTION_LOOKBACK_S, due), rules)) or 1
         lo = min(scan_from, (w[0] - (span - 1) * BUCKET_S) if w else scan_from, st.day_bounds(st.local_date(due - 1, tz), tz)[0])
         buckets, measured = _split_buckets(store, m["id"], lo, due)
         touched: list[tuple[dict[str, Any], bool]] = []
@@ -398,7 +386,9 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         # -- night flow (CU5-02: measured buckets only - a reporting gap is never a night of flow)
         ev = evs.get("night_flow")
         nf = judge_night(rules, measured, due, tz, span) if rules["night_rule"] else None
-        if not rules["night_rule"]:
+        if "night_flow" in part:
+            pass
+        elif not rules["night_rule"]:
             if ev is not None:
                 _close(conn, m, ev, now_ts, "rule_off", "כלל הלילה כובה")
                 out["closed"] += 1
@@ -461,8 +451,10 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
 
         # -- abnormal daily consumption
         ev = evs.get("abnormal")
-        ab = judge_abnormal(store, m, rules, due, tz) if rules["abnormal_rule"] else None
-        if ev is None:
+        ab = tried(part, "abnormal", m["id"], log, lambda: judge_abnormal(store, m, rules, due, tz)) if rules["abnormal_rule"] else None
+        if "abnormal" in part:
+            pass
+        elif ev is None:
             if ab and ab["fires"]:
                 ev = _open(conn, m["id"], "abnormal", "warning", now, {k: ab[k] for k in ("today_ml", "median_ml", "factor", "date", "baseline_n")})
                 out["opened"] += 1
@@ -477,11 +469,13 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
         #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
         ev = evs.get("offline")
-        cur = store.cursor_info([m["id"]]).get(m["id"])
+        cur = tried(part, "offline", m["id"], log, lambda: store.cursor_info([m["id"]]).get(m["id"]))
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
         off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
-        if ev is None and off:
+        if "offline" in part:
+            pass
+        elif ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1
             touched.append((ev, False))
@@ -510,15 +504,18 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
                         ON CONFLICT(meter_id) DO UPDATE SET last_bucket = MAX(COALESCE(last_bucket, 0), excluded.last_bucket), evaluated_at = excluded.evaluated_at""",
                      (m["id"], latest, now))
 
-    for meter in _meters(conn):
-        with _alone(conn, meter["id"], out):
-            judge(meter)
+    meters = _meters(conn)
+    for meter in meters:
+        with alone(conn, JOB, meter["id"], out, log) as part:
+            judge(meter, part)
     # rows of meters that were retired meanwhile end too
-    for r in conn.execute("""SELECT e.*, m.display_name FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id
-                             WHERE e.closed_at IS NULL AND m.status = 'retired'""").fetchall():
-        with _alone(conn, r["meter_id"], out):
+    ended = conn.execute("""SELECT e.*, m.display_name FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id
+                             WHERE e.closed_at IS NULL AND m.status = 'retired'""").fetchall()
+    for r in ended:
+        with alone(conn, JOB, r["meter_id"], out, log):
             _close(conn, wm.get(conn, r["meter_id"]), _ev(r), now_ts, "meter_retired", "המונה הוצא משימוש")
             out["closed"] += 1
+    JOBS.only(JOB, [m["id"] for m in meters] + [r["meter_id"] for r in ended])
     return out
 
 

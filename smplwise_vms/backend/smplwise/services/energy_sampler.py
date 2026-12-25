@@ -32,6 +32,7 @@ from . import energy_store as st
 from . import meter_limits
 from . import meter_measurements as measurements
 from . import meter_unit
+from .background_jobs import JOBS
 from .timeutil import site_zone
 from ..test_reset import register_reset
 
@@ -133,7 +134,9 @@ def beat(db: Database, settings: Settings, now: float | None = None) -> dict[str
     out = tick(db, settings, now)
     try:
         meter_watch.tick(db, settings, now)
+        JOBS.done("meter alerts")
     except Exception:  # noqa: BLE001 - the next look retries
+        JOBS.failed("meter alerts")
         log.warning("the look at the meters failed", exc_info=True)
     return out
 
@@ -161,8 +164,10 @@ class Sampler:
                 return
             try:
                 self.last = beat(db, settings)
+                JOBS.done("energy sampler")
             except Exception:  # noqa: BLE001 - the sampler never dies; the next minute retries
                 self.errors += 1
+                JOBS.failed("energy sampler")
                 log.warning("energy sampler tick failed", exc_info=True)
 
     def shutdown(self) -> None:

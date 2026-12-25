@@ -29,6 +29,7 @@ from . import meter_limits
 from . import meter_unit
 from . import water_meters as wm
 from . import water_settings as ws
+from .background_jobs import JOBS
 from .timeutil import iso_from_epoch
 from ..test_reset import register_reset
 
@@ -145,10 +146,12 @@ class Sampler:
                 return
             try:
                 self.last = tick(db, settings)
+                JOBS.done("water sampler")
                 if self.last.get("skipped") == "module_off":
                     return  # switched off meanwhile: the thread ends
             except Exception:  # noqa: BLE001 - the sampler never dies; the next minute retries
                 self.errors += 1
+                JOBS.failed("water sampler")
                 log.warning("water sampler tick failed", exc_info=True)
 
     def shutdown(self) -> None:

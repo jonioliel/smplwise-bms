@@ -192,20 +192,19 @@ def _set_every(seconds: float) -> None:
     _CHECK.seconds = max(60.0, seconds)
 
 
-def janitor(db: Any) -> None:
-    """From main.janitor_tick: at most one pass every 15 minutes (the setting) in this process; never raises."""
+def janitor(db: Any) -> dict[str, Any] | None:
+    """From main.janitor_tick: at most one pass every 15 minutes (the setting) in this process; None = not due. A failure goes to the caller
+    (services/janitors.run_steps), which writes it in the log, counts it and goes on with the other steps (JOBS-FAIL-SILENT-2820)."""
     if not _CHECK.due():
-        return
-    try:
-        with db.connection(label="maintenance.reminders") as conn:
-            if not access.module_on(conn):
-                return
-            _set_every(access.check_minutes(conn) * 60.0)  # MAINT215B: the interval is a setting, read at each pass
-            stats = tick(conn)
-        if stats["soon"] or stats["overdue"] or stats["tickets"] or stats["ticket_errors"]:
-            log.info("maintenance reminders: %s", stats)
-    except Exception:  # noqa: BLE001 - housekeeping never stops the janitor
-        log.warning("maintenance reminder pass failed", exc_info=True)
+        return None
+    with db.connection(label="maintenance.reminders") as conn:
+        if not access.module_on(conn):
+            return {"skipped": "module_off"}
+        _set_every(access.check_minutes(conn) * 60.0)  # MAINT215B: the interval is a setting, read at each pass
+        stats = tick(conn)
+    if stats["soon"] or stats["overdue"] or stats["tickets"] or stats["ticket_errors"]:
+        log.info("maintenance reminders: %s", stats)
+    return stats
 
 
 def reset_for_tests() -> None:
