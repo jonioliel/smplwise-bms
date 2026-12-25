@@ -197,3 +197,7 @@ def test_a_merge_leaves_the_picture_of_a_site_that_is_here(settings):
         (settings.data_dir / rels["case"]).write_bytes(JPEG + b"as it is now")
         assert c.post(f"/api/v1/backups/{name}/restore", json={"mode": "merge", "confirm": "RESTORE"}).status_code == 200
         assert (settings.data_dir / rels["case"]).read_bytes() == JPEG + b"as it is now", "the row of a case item says the fingerprint of its file"
+        with app.state.db.connection(mode="read") as conn:
+            new = lambda path: {"sites": [{"id": "a-new-row", "image_path": path}]}
+            assert svc._pictures_here(settings, conn, new(Path(rels["site"]).name)) == {rels["site"]}, "a new row does not write over the picture of another one"
+            assert svc._pictures_here(settings, conn, new("site-a-new-row.jpg")) == set()

@@ -624,14 +624,15 @@ def _picture(table: str, row: dict[str, Any]) -> str | None:
 
 def _pictures_here(settings: Settings, conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> set[str]:
     """A merge leaves a row that is here as it is, so its picture too: the same path in an archive may hold other bytes. Only a picture the row of today
-    names, and whose file is gone, comes back."""
+    names, and whose file is gone, comes back. A row of the archive that is new here does not write over the picture of another one either."""
     kept: set[str] = set()
     for table, column, before in (*(p[:3] for p in PICTURES), ("tenant_inquiry_files", "path", "")):
         rows = data.get(table, [])
         now = {r[0]: r[1] for r in conn.execute(f"SELECT id, {column} FROM {table}").fetchall()} if rows else {}
+        named = set(now.values())
         for r in rows:
-            if isinstance(r, dict) and isinstance(v := r.get(column), str) and isinstance(rid := r.get("id"), str) and rid in now:
-                if now[rid] != v or (settings.data_dir / (before + v)).exists():
+            if isinstance(r, dict) and isinstance(v := r.get(column), str) and isinstance(rid := r.get("id"), str):
+                if now.get(rid, v) != v or (v in named and (settings.data_dir / (before + v)).exists()):
                     kept.add(before + v)
     return kept
 
