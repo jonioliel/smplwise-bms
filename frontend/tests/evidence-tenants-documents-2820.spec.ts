@@ -20,6 +20,9 @@ const S = 'sw-app tenants-documents';
 async function start(page: Page, o: DocsMockOptions = {}, scheme: 'light' | 'dark' = 'light') {
   const m = await installDocuments(page, o);
   await page.goto(url('/tenants/documents', 'classic', scheme));
+  // the first page of a browser on a busy machine takes longer than an assertion waits: the screen's own first answer is waited for here
+  await expect(page.locator(S)).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(`${S} sw-state-panel[state="loading"]`)).toHaveCount(0, { timeout: 30_000 });
   return { m, s: page.locator(S) };
 }
 async function open(s: Locator, id: string) {
@@ -244,6 +247,8 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(s.locator('[data-toast]')).toContainText('גרסה 1 נמחקה');
     expect(m.calls.find((c) => c.method === 'DELETE')!.path).toBe('tenants/documents/d1/versions/1?revision=3&confirm=1');
     await expect(d.locator('[data-version="1"]')).toContainText('אפשר להחזיר עד');
+    // until when it can come back is never cut, on a phone too
+    expect(await d.locator('[data-version="1"] .cut').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     await fits(page, 'version deleted');
     await shot(page, 'version-deleted');
     await d.locator('[data-version-back]').click();

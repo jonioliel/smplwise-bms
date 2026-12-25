@@ -504,7 +504,7 @@ export class TenantsDocuments extends LitElement {
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
       <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
         const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
-        const line = html`<b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small>`;
+        const line = html`<b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span>${v.deleted_at ? nothing : html`<small>${day(v.published_at)}</small>`}`;
         return html`<div class="ver" role="listitem" data-version=${v.n}>${v.deleted_at || !mayOpen ? html`<div class="vo">${line}</div>`
           : html`<button type="button" class="vo" data-version-open aria-label=${tr('פתיחת גרסה {n}, {what}', { n: v.n, what: what || day(v.published_at) })} @click=${() => this.view(v)}>${line}<sw-icon name="eye" size="16"></sw-icon></button>`}${act(v)}</div>`;
       })}</div>`;
