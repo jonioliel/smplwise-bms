@@ -103,6 +103,13 @@ export function missingPartsText(b: Pick<BackupEntry, 'missing_parts'>): string 
   return no('energy') ? (no('water') ? tr('חסרות מדידות חשמל ומים') : tr('חסרות מדידות חשמל')) : no('water') ? tr('חסרות מדידות מים') : '';
 }
 
+/** BACKUP-START-HERE-2830: the last whole backup that was made here, when it misses measurements (what the server compares with). */
+export function measuresGap(list: readonly BackupEntry[]): BackupEntry | null {
+  const own = list.filter((b) => b.valid && !b.without_files && b.kind !== 'upload');
+  const last = own.reduce<BackupEntry | null>((a, b) => (a && a.created_at >= b.created_at ? a : b), null);
+  return last?.missing_parts?.length ? last : null;
+}
+
 export const KIND_LABEL: Record<string, string> = {
   manual: tr('ידני'),
   upload: tr('הועלה'),
@@ -132,7 +139,7 @@ export const TABLE_LABEL: Record<string, string> = {
 export const listBackups = () =>
   get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
     restore_interrupted?: StoppedRestore | null }>('backups');
-export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
+export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string; start_here?: boolean } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
   safety_backup_password?: string }) =>
