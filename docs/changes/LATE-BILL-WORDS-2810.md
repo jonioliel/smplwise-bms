@@ -65,7 +65,10 @@ On the PC, 24.12:
   two different jumps that share one excess, passed there too, as it should: 2 passed.
 - The final code, the whole file in two parts: 6 passed (the limit), 14 passed (the rest).
 
-NOT_RUN: the neighbouring bill and meter tests, ruff, types, screens. They wait for the runner.
+On the runner, 24.12, cf744bcf4d: the file itself 20 passed, `test_bill_*_2800.py` passed, ruff on the changed files clean. The wide round (every bill, energy, water, meter, turnover, resident bill and wire test) was cut by its limit of 50 minutes and finished in a second part.
+2164 and 1005 tests, no failure.
+
+NOT_RUN: screens, which this row does not change.
 
 ## 6. Merging with BILLS-TOGETHER-2810
 
