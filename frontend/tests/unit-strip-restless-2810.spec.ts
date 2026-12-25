@@ -52,7 +52,7 @@ async function open(page: Page, lang: 'he' | 'en', row: boolean) {
   await residents(page, true, lang, BILLS);
   await serveNumber(page, row ? {} : { state: 'none' });
   await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
-  const card = page.locator('tenants-resident-card [data-tenants-card]');
+  const card = page.locator('tenants-resident-card [data-tenants-card="u412-0"]');
   await page.locator('tenants-residents').first().waitFor();
   await expect(card).toBeAttached({ timeout: 20_000 });
   if (row) await expect(page.locator('new-number-bills [data-new-number]')).toBeAttached();
