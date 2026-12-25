@@ -7,6 +7,8 @@ export const en = {
   'גם אתם וגם מישהו אחר שיניתם את "{what}". מה לשמור?': 'You and somebody else both changed "{what}". Which one to keep?',
   'מה שנשמר': 'What was saved',
   'מה שבחרתם': 'What you chose',
+  'להציג הכול': 'Show all',
+  'לקצר': 'Show less',
   'ריק': 'Empty',
   'דלוק': 'On',
   'כבוי': 'Off',
