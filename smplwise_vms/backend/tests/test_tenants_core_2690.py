@@ -435,7 +435,7 @@ def test_the_settings_defaults_are_the_change_request(w):
     assert per_building == {"site.kind", "pairing.phones_per_unit", "pairing.devices_per_phone", "inquiries.address", "payments.enabled",
                             "committee.phones", "committee.payments", "committee.file", "committee.messages", "phase1b.door", "phase1b.guests",
                             "committee.app", "committee.app_messages_per_day", "committee.schedules", "committee.schedules_by",
-                            "committee.app_links"}
+                            "committee.app_links", "documents.enabled", "documents.ask_read", "documents.notify"}  # TENANT-DOCUMENTS-2820
     assert schema["pairing.phones_per_unit"]["min"] == 1 and schema["pairing.phones_per_unit"]["max"] == 20
     assert schema["pairing.devices_per_phone"]["max"] == 10 and schema["site.kind"]["who"] == "sys" and schema["pairing.approval"]["who"] == "mgmt"
     assert doc["revision"] == 0 and doc["buildings"] == {}

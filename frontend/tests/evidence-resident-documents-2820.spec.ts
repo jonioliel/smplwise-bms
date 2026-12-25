@@ -23,8 +23,8 @@ const NOW = '2026-12-24T14:05:00+02:00';
 
 test.skip(!BUNDLE, 'the residents\' page is not built here (npm run build:resident)');
 
-interface Doc { id: string; title: string; kind: string; building: string; version: number; published_at: string; pages: number; what_changed: string; ask_read: boolean; state: string; read_at: string | null; waiting: boolean; reminded_at: string | null }
-const doc = (id: string, over: Partial<Doc> = {}): Doc => ({ id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
+interface Doc { id: string; title: string; kind: string; building: string; version: number; published_at: string; pages: number; what_changed: string; ask_read: boolean; state: string; read_at: string | null; waiting: boolean; unseen: boolean; reminded_at: string | null }
+const doc = (id: string, over: Partial<Doc> = {}): Doc => ({ unseen: over.state === 'new', id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
 const DOCS = (): Doc[] => [
   doc('d1', { version: 3, pages: 12, what_changed: 'נוסף סעיף חניות אורחים, ועודכנו שעות המנוחה.', ask_read: true, state: 'new', waiting: true }),
   doc('d2', { title: 'אסיפת דיירים, דצמבר', kind: 'minutes', pages: 4, state: 'new' }),
@@ -82,6 +82,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       return json(route, 200, { ok: true, id: d.id, version: d.version, read_at: d.read_at });
     }
     if (d.state === 'new') d.state = 'opened';
+    d.unseen = false;
     return json(route, 200, { document: d });
   });
 }

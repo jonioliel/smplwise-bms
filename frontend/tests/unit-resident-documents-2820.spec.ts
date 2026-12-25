@@ -20,10 +20,10 @@ type Answer = { ok: true; value: unknown } | { ok: false; failure: { status: num
 const ok = (value: unknown): Answer => ({ ok: true, value });
 const no = (status: number, why = 'not_found'): Answer => ({ ok: false, failure: { status, code: why, retryAfter: 0, attemptsLeft: null, limit: null, offline: status === 0 } });
 const picture = () => ok(new Blob(['x'], { type: 'image/jpeg' }));
-const doc = (id: string, over: Partial<ResidentDocument> = {}): ResidentDocument => ({ id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
+const doc = (id: string, over: Partial<ResidentDocument> = {}): ResidentDocument => ({ unseen: over.state === 'new', id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
 const ASKED = doc('d1', { version: 3, ask_read: true, state: 'new', waiting: true, what_changed: 'שעות המנוחה' });
 const listOf = (...documents: ResidentDocument[]) => ok({ enabled: true, waiting: documents.filter((d) => d.waiting).length, documents });
-const gateOf = (d: ResidentDocument = ASKED): Record<string, Answer> => ({ documents: listOf(d, doc('d2', { title: 'פרוטוקול', kind: 'minutes' })), [`documents/${d.id}`]: ok({ document: { ...d, state: 'opened' } }),
+const gateOf = (d: ResidentDocument = ASKED): Record<string, Answer> => ({ documents: listOf(d, doc('d2', { title: 'פרוטוקול', kind: 'minutes' })), [`documents/${d.id}`]: ok({ document: { ...d, state: 'opened', unseen: false } }),
   ...Object.fromEntries([1, 2, 3].map((n) => [`documents/${d.id}/versions/${d.version}/pages/${n}`, picture()])),
   [`POST documents/${d.id}/read`]: ok({ ok: true, id: d.id, version: d.version, read_at: '2026-12-24T12:05:00Z' }) });
 
@@ -210,7 +210,7 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     const w = await world(gateOf());
     await w.press('[data-action="doc-open"]');
     w.gate['POST documents/d1/read'] = no(409, 'not_asked');
-    w.gate['documents/d1'] = ok({ document: { ...ASKED, ask_read: false, waiting: false, state: 'opened' } });
+    w.gate['documents/d1'] = ok({ document: { ...ASKED, ask_read: false, waiting: false, state: 'opened', unseen: false } });
     await w.press('[data-action="doc-read"]');
     expect(w.all('[data-note="not-asked"]')).toHaveLength(1);
     expect(w.words()).toContain('כבר לא מבקשים אישור');
