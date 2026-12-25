@@ -149,6 +149,8 @@ export interface ProductSettings {
   'exports.max_mb'?: number;
   /** BACKUP-HASH-ENC: the minimum length of the backup password (8-64, default 12; 8 is the server's hard floor). */
   'backup.password_min'?: number;
+  /** BACKUP-HONEST-REST-2830: how many days the last backup with the older measurements stays after "start from here" (7-365, default 30). */
+  'backup.measurements_hold_days'?: number;
   /** OFFBOX-RESTORE-2300 (owner 2026-10-30): the initial scope of a restore from an off-box copy (default project+access). */
   'backup.offbox_restore_scope'?: 'project' | 'project+access';
   /** OFFBOX-RESTORE-2300 (owner 2026-10-30): a local restore writes the pre-restore safety backup first (default on). */

@@ -118,7 +118,7 @@ def _add_measurements(settings: Any, z: zipfile.ZipFile, was: tuple[int, int] | 
             copy = Path(tmp) / mh.FILE_NAME
             store.copy_to(copy)
             z.write(copy, mh.DB_MEMBER)
-        return backup_measured.history(was, store)
+        return backup_measured.history(was, store, backup_measured.kept_from(settings))
     except Exception as exc:  # noqa: BLE001 - never raises, like the rest
         if backup_space.is_full(exc):
             raise

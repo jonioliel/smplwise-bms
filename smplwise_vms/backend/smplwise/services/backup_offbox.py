@@ -665,9 +665,9 @@ class RetentionPolicy:
     def as_dict(self) -> dict[str, int]:
         return dataclasses.asdict(self)
 
-    def plan(self, names: Iterable[str], hold_before: str | None = None) -> dict[str, list[str]]:
+    def plan(self, names: Iterable[str], hold_before: Iterable[str] = ()) -> dict[str, list[str]]:
         """{keep, delete, unmanaged}: unmanaged = names without a time stamp this module can read (never deleted). The newest copy with everything in
-        it stays beyond every count, until there is a newer one. `hold_before` (an instant, `...Z`): the newest whole one dated before it stays too."""
+        it stays beyond every count, until there is a newer one. `hold_before` (instants, `...Z`): the newest whole one dated before each of them stays too."""
         stamped: list[tuple[dt.datetime, str]] = []
         unmanaged: list[str] = []
         for n in set(names):
@@ -686,8 +686,8 @@ class RetentionPolicy:
         keep = {n for _, n in stamped[: self.keep_last]}
         whole = [(t, n) for t, n in stamped if not LEFT_OUT_RE.search(n)]
         keep.update([n for _, n in whole[:1]])
-        if hold_before:
-            at = dt.datetime.strptime(hold_before, "%Y-%m-%dT%H:%M:%SZ")
+        for instant in hold_before:
+            at = dt.datetime.strptime(instant, "%Y-%m-%dT%H:%M:%SZ")
             keep.update([n for t, n in whole if t < at][:1])
         for count, bucket in ((self.keep_daily, lambda t: t.date()), (self.keep_weekly, lambda t: t.isocalendar()[:2]),
                               (self.keep_monthly, lambda t: (t.year, t.month))):
@@ -724,7 +724,7 @@ _sha256 = sha256_file
 
 
 def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolicy | None = None, dry_run: bool = False,
-         verify: str = "deep", workdir: Path | None = None, left_out: Iterable[str] = (), hold_before: str | None = None) -> dict[str, Any]:
+         verify: str = "deep", workdir: Path | None = None, left_out: Iterable[str] = (), hold_before: Iterable[str] = ()) -> dict[str, Any]:
     """Seal `archive`, upload it, verify the uploaded copy, then prune per `policy`. `dry_run`: list + plan only, nothing written
     anywhere. `verify`: deep | hash (`none` is refused - an unverified copy is not a backup). Never raises for a destination or
     verification problem: the answer says `ok: false` with the `error` code; nothing is pruned unless the new copy verified."""

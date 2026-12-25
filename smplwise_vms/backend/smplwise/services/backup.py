@@ -247,6 +247,7 @@ SETTINGS_KEEP = {"permission_revision", "instance_id", "installation_id", "app.v
                  "access.capture_lease", "access.capture_lease_seconds", "access.lookup_scope",
                  # BACKUP-HASH-ENC: the backup password's minimum length is this installation's policy - never loosened by an archive
                  "backup.password_min",
+                 "backup.measurements_hold_days",  # BACKUP-HONEST-REST-2830: how long this installation keeps the older backup
                  # DATASTORE-295: the monthly restore drill's switch is this installation's own schedule - never exported or restored
                  "backup.drill.monthly",
                  # HARDEN271 item 1 (2.7.0 integration notes, open risk 9): what 2.7.0 added that describes THIS installation.
@@ -688,7 +689,8 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     files = 0
     missing: list[str] = []
     # BACKUP-HONEST-2820: the measurements the last archive had
-    was = backup_measured.Was(since=created_at) if start_here else backup_measured.before(settings, data)
+    was = (backup_measured.Was(starts=(created_at, *backup_measured.starts(settings, own(list_backups(settings))))) if start_here
+           else backup_measured.before(settings, data))
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
@@ -725,7 +727,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "missing_files": missing[:50],
             "missing_files_count": len(missing),
             **({} if with_files else {"without_files": True}),
-            **({"measured_from": was.since} if was.since else {}),
+            **({"measured_from": backup_measured.carried(was.starts)} if was.starts else {}),
             "energy": energy,
             "water": water,
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),

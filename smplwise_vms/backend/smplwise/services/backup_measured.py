@@ -5,14 +5,16 @@ Compared: the daily totals of the year before the newest of them (the retention 
 installation that never had measurements has nothing to compare, and a meter somebody removed is not missed. When more than half of the days are gone the
 part is marked `error`, like one that could not be read. That ends when the days are back (a restore), when the older archive is deleted by hand, or
 when a manager says that it is meant (BACKUP-HONEST-REST-2830): the backup made then is compared with nothing and starts a new count - `measured_from`
-in its manifest and in every later one. The good archive from before it stays HOLD_DAYS more.
+in its manifest and in every later one. The good archive from before it stays for a while (the setting `backup.measurements_hold_days`).
 
 The hourly history of the other measurements (`measure.db`), when the setting puts it in: the hours of the last HOURS_BACK, counted in the manifest."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import logging
+import sqlite3
 import time
 import zipfile
 from collections.abc import Collection, Mapping
@@ -24,7 +26,8 @@ log = logging.getLogger("smplwise.backup")
 PARTS = {"energy": ("energy_meters", "energy/daily.json"), "water": ("water_meters", "water/daily.json")}
 SPAN_DAYS = 360
 HOURS_BACK = 28 * 24  # within the shortest time the hours can be kept for (a month)
-HOLD_DAYS = 30
+HOLD_SETTING = "backup.measurements_hold_days"
+HOLD_DAYS, HOLD_LEAST, HOLD_MOST = 30, 7, 365
 MAX_BYTES = 128 * 1024 * 1024
 
 Days = frozenset[tuple[str, str]]
@@ -35,7 +38,7 @@ class Was(NamedTuple):
 
     days: dict[str, Days] = {}
     hours: tuple[int, int] | None = None  # (how many, the last of them)
-    since: str | None = None  # `measured_from`
+    starts: tuple[str, ...] = ()  # `measured_from`
 
 
 def _said(path: Path) -> dict[str, Any]:
@@ -47,32 +50,56 @@ def _said(path: Path) -> dict[str, Any]:
         return {}
 
 
-def since(settings: Any, mine: list[dict[str, Any]]) -> str | None:
-    """From when on backups are compared, as the newest one made here says."""
+def starts(settings: Any, mine: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Every "start from here" that the backups made here know of, the newest first. All of them are asked: one that was being written at the same time,
+    or that an older version made, does not know of it."""
     from . import backup
 
-    said = _said(backup.backups_dir(settings) / mine[0]["name"]).get("measured_from") if mine else None
-    return backup._date(said)
+    said = [_said(backup.backups_dir(settings) / b["name"]).get("measured_from") for b in mine]
+    return tuple(sorted({d for s in said if isinstance(s, list) for v in s if (d := backup._date(v))}, reverse=True))
+
+
+def _number(settings: Any, key: str, default: int, least: int, most: int) -> int:
+    """A whole number from the settings, for the callers that have no connection. The default when it cannot be read."""
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{Path(settings.db_path).as_posix()}?mode=ro", uri=True, timeout=5)) as conn:
+            return max(least, min(most, int(conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()[0])))
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        return default
+
+
+def hold_days(settings: Any) -> int:
+    return _number(settings, HOLD_SETTING, HOLD_DAYS, HOLD_LEAST, HOLD_MOST)
+
+
+def _recent(found: tuple[str, ...], days: int) -> tuple[str, ...]:
+    from . import backup
+
+    return tuple(s for s in found if time.time() - (backup._iso_epoch(s) or 0) <= days * 86400)
+
+
+def carried(found: tuple[str, ...]) -> list[str]:
+    """What a new manifest says: the newest one, and the others for as long as a backup from before them may be held."""
+    return sorted({*found[:1], *_recent(found, HOLD_MOST)}, reverse=True)
 
 
 def held(settings: Any) -> set[str]:
-    """The names of the archives with the measurements from before `measured_from`, the newest of each kind, for HOLD_DAYS after it."""
+    """The names of the archives with the measurements from before every "start from here" of the last `hold_days`, the newest of each kind."""
     from . import backup
 
     mine = backup.own(backup.list_backups(settings))
-    start = since(settings, mine)
-    if start is None or time.time() - (backup._iso_epoch(start) or 0) > HOLD_DAYS * 86400:
+    recent = _recent(starts(settings, mine), hold_days(settings))
+    if not recent:
         return set()
-    old = [b["name"] for b in mine if b["created_at"] < start]
-    return {n for part in PARTS if (n := next((n for n in old if has_days(backup.backups_dir(settings) / n, part)), None))}
+    good = [[b for b in mine if has_days(backup.backups_dir(settings) / b["name"], part)] for part in PARTS]
+    return {n for start in recent for kind in good if (n := next((b["name"] for b in kind if b["created_at"] < start), None))}
 
 
-def held_before(settings: Any) -> str | None:
-    """The same for the off-box copies: the newest whole one dated before this stays. None when nothing is held."""
+def held_before(settings: Any) -> tuple[str, ...]:
+    """The same for the off-box copies: the newest whole one dated before each of these stays."""
     from . import backup
 
-    start = since(settings, backup.own(backup.list_backups(settings)))
-    return start if start and time.time() - (backup._iso_epoch(start) or 0) <= HOLD_DAYS * 86400 else None
+    return _recent(starts(settings, backup.own(backup.list_backups(settings))), hold_days(settings))
 
 
 def has_days(path: Path, part: str) -> bool:
@@ -91,8 +118,8 @@ def before(settings: Any, data: Mapping[str, list[dict[str, Any]]]) -> Was:
         listed = backup.own(backup.list_backups(settings))
     except OSError:
         return Was()
-    start = since(settings, listed)
-    mine = [backup.backups_dir(settings) / b["name"] for b in listed if not start or b["created_at"] >= start]
+    found = starts(settings, listed)
+    mine = [backup.backups_dir(settings) / b["name"] for b in listed if not found or b["created_at"] >= found[0]]
     for part, (table, member) in PARTS.items():
         meters = {str(r.get("id")) for r in data.get(table, [])}
         for last in (p for p in mine if meters and has_days(p, part)):
@@ -105,7 +132,7 @@ def before(settings: Any, data: Mapping[str, list[dict[str, Any]]]) -> Was:
                 break
             except Exception:  # noqa: BLE001 - the one before it is compared instead
                 log.warning("the measurements of the backup %s could not be compared", last.name, exc_info=True)
-    return Was(out, next((h for p in mine if (h := _hours(_said(p).get("energy")))), None), start)
+    return Was(out, next((h for p in mine if (h := _hours(_said(p).get("energy")))), None), found)
 
 
 def _hours(said: Any) -> tuple[int, int] | None:
@@ -113,13 +140,22 @@ def _hours(said: Any) -> tuple[int, int] | None:
     return (n, last) if type(n) is int and type(last) is int and n > 0 else None
 
 
-def history(was: tuple[int, int] | None, store: Any) -> dict[str, Any]:
-    """What the manifest says of the hourly history (`store`: meter_history.MeasureStore, None = there is no file)."""
+def kept_from(settings: Any) -> int:
+    """The first hour that the retention of the hourly history keeps now."""
+    from . import energy_settings as es
+
+    months = _number(settings, "energy.measure_summary_months", 26, 1, 120)
+    return int(time.time() / 3600 - months * es.DAYS_PER_MONTH * 24)
+
+
+def history(was: tuple[int, int] | None, store: Any, first: int = 0) -> dict[str, Any]:
+    """What the manifest says of the hourly history (`store`: meter_history.MeasureStore, None = there is no file). `first`: `kept_from`; hours of the
+    last backup from before it may be gone by the retention, so nothing is said of them."""
     out: dict[str, Any] = {} if store is None else {"measurements": True}
     last = store.last_hour() if store is not None else None
     if last is not None:
         out |= {"hours": store.hours_in(last - HOURS_BACK, last), "last_hour": last}
-    if was:
+    if was and (store is None or was[1] - HOURS_BACK >= first):
         here = store.hours_in(was[1] - HOURS_BACK, was[1]) if store is not None else 0
         if here * 2 < was[0]:
             log.warning("%d of the %d hours of measurements in the last backup are gone", was[0] - here, was[0])

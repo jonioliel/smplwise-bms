@@ -39,7 +39,7 @@ def test_from_here_on_the_older_measurements_are_not_missed(settings, monkeypatc
     assert svc.entry(zipped(settings, part))["missing_parts"] == [part]
     time.sleep(1.1)
     here = zipped(settings, part, start_here=True)
-    assert svc.entry(here)["missing_parts"] == [] and svc.read_manifest(here)["measured_from"] == svc.entry(here)["created_at"]
+    assert svc.entry(here)["missing_parts"] == [] and svc.read_manifest(here)["measured_from"] == [svc.entry(here)["created_at"]]
     for n in range(10):
         time.sleep(1.1 if n < 2 else 0)
         later = zipped(settings, part)
@@ -63,9 +63,56 @@ def test_what_is_lost_after_the_new_start_is_missed_again(settings, monkeypatch)
 def test_the_good_off_box_copy_stays_for_a_while_too():
     policy = ob.RetentionPolicy(2, 0, 0, 0)
     names = [ob.object_name(f"auto-daily-202611{d:02d}-030000.zip", ("energy",) if 3 <= d < 9 else ()) for d in range(1, 16)]
-    assert names[1] in policy.plan(names, "2026-11-09T03:00:00Z")["keep"], "the last whole one from before"
-    assert policy.plan(names, "2026-11-09T03:00:00Z")["keep"] == [names[1], *names[-2:]]
+    assert policy.plan(names, ["2026-11-09T03:00:00Z"])["keep"] == [names[1], *names[-2:]], "the last whole one from before"
+    assert policy.plan(names, ["2026-11-12T03:00:00Z", "2026-11-09T03:00:00Z"])["keep"] == [names[1], names[10], *names[-2:]], "from before each of them"
     assert policy.plan(names)["keep"] == names[-2:]
+
+
+def test_saying_it_twice_does_not_let_the_good_one_go(settings, monkeypatch):
+    measure(settings, "energy", ["a"], days(60, "2026-06-01"))
+    good = zipped(settings)
+    aged(good, 9000)
+    lose(settings, "energy", monkeypatch)
+    measure(settings, "energy", ["a"], days(1, "2026-08-01"))
+    said = []
+    for n in range(2):
+        time.sleep(1.1)
+        said.append(zipped(settings, start_here=True))
+        aged(said[-1], 8000 - n)
+    first, second = (svc.entry(p)["created_at"] for p in said)
+    for n in range(9):  # both of them go by the count, and the later ones still know of both
+        later = zipped(settings)
+        aged(later, 5000 - n)
+        svc.prune(settings)
+    assert svc.read_manifest(later)["measured_from"] == [second, first] and bm.held_before(settings) == (second, first)
+    assert good.is_file() and not said[1].is_file()
+
+
+def test_a_backup_that_was_written_meanwhile_does_not_forget_it(settings, monkeypatch):
+    measure(settings, "energy", ["a"], days(60, "2026-06-01"))
+    zipped(settings)
+    lose(settings, "energy", monkeypatch)
+    time.sleep(1.1)
+    here = svc.entry(zipped(settings, start_here=True))
+    time.sleep(1.1)
+    with monkeypatch.context() as m:  # it began before the other one was in its place
+        m.setattr(bm, "starts", lambda *_: ())
+        zipped(settings)
+    time.sleep(1.1)
+    last = zipped(settings)
+    assert svc.entry(last)["missing_parts"] == [] and svc.read_manifest(last)["measured_from"] == [here["created_at"]]
+
+
+def test_how_long_the_good_one_stays_is_a_setting(client, settings, monkeypatch):
+    key = "backup.measurements_hold_days"
+    assert client.get("/api/v1/settings").json()["settings"][key] == 30 == bm.hold_days(settings)
+    assert [client.patch("/api/v1/settings", json={key: n}).status_code for n in (6, 366, 7)] == [422, 422, 200]
+    assert bm.hold_days(settings) == 7 and key in svc.SETTINGS_KEEP
+    zipped(settings, start_here=True)
+    assert len(bm.held_before(settings)) == 1
+    week = time.time() + 8 * 86400
+    monkeypatch.setattr(bm.time, "time", lambda: week)
+    assert bm.held_before(settings) == ()
 
 
 def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypatch):  # noqa: F811
@@ -107,6 +154,8 @@ def test_the_hourly_history_that_is_gone_is_missed():
     assert bm.history(None, None) == {} and "error" not in bm.history(was, Hours(4000, 5100)), "what the retention removed is not missed"
     assert bm.history(was, None) == {"error": True, "lost_hours": bm.HOURS_BACK}
     assert bm.history(was, Hours(5001, 5010))["error"] is True and bm.history(was, Hours(0, -1))["error"] is True
+    assert "error" not in bm.history(was, Hours(5001, 5010), first=5000 - bm.HOURS_BACK + 1), "a short retention may have removed them by now"
+    assert bm.history(was, Hours(5001, 5010), first=5000 - bm.HOURS_BACK)["error"] is True
     assert bm._hours(bm.history(was, None)) is None, "a copy without them is not what the next one is compared with"
 
 
