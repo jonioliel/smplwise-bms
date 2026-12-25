@@ -356,11 +356,11 @@ def test_every_destination_kind_round_trips_into_a_fresh_data_directory(world, m
     up = ob.push(archive, dest, key)
     assert up["ok"] and up["verified"], up
     listed = offbox_restore.list_copies(dest)
-    assert [c["name"] for c in listed] == [w.obj]
+    assert [c["name"] for c in listed] == [up["object"]]
     ring = {ob.key_id(key): key}  # B holds only the exported key
     assert w.cb.get("/api/v1/me").status_code == 200  # the administrator of B exists before the restore, as in the screen flow
     with w.app_b.state.db.connection() as conn:
-        meta = offbox_restore.prepare(dest, w.obj, w.sb, current_schema=backup_svc.schema_version(conn), keys=ring)
+        meta = offbox_restore.prepare(dest, up["object"], w.sb, current_schema=backup_svc.schema_version(conn), keys=ring)
         assert meta["plain_sha256"] == ob.sha256_file(archive), "the decrypted archive is byte-identical to the original"
         out = offbox_restore.restore_staged(w.sb, conn, meta["id"], mode="replace", scope="project", actor_user_id=None)
     assert out["result"]["tables"]["floors"] == 2 and out["safety"]["name"].startswith("auto-pre-restore-")

@@ -57,6 +57,19 @@ export function parsePlacement(value: string): { site_id: string | null; buildin
   return { site_id: null, building_id: null };
 }
 
+/** STATION-SAME-NAME-2810: a line for every name that several stations still have, also with their building added (the server marks them,
+ * services/station_names.py): place each under its own building, or - when all of them have one - give one of them another name. */
+export function sameNameLines(map: DoorMap): string[] {
+  const groups = new Map<string, DoorMap['stations']>();
+  for (const s of map.stations.filter((x) => x.same_name)) {
+    const key = s.name.trim().replace(/\s+/g, ' ').toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  return [...groups.values()].map((g) => g.every((s) => s.placement?.building_id)
+    ? tr('כמה תחנות נקראות "{name}", וגם המבנה שלהן זהה. כדי להבחין ביניהן, שנו ב־WisKey את השם של אחת מהן.', { name: g[0].name })
+    : tr('כמה תחנות נקראות "{name}". שייכו כל אחת למבנה שלה, או שנו ב־WisKey את השם של אחת מהן.', { name: g[0].name }));
+}
+
 /** The placement options: the whole installation, every site, every building under its site. */
 export function placementOptions(map: DoorMap): { value: string; label: string }[] {
   const out = [{ value: '', label: tr('כל ההתקנה (ללא שיוך)') }];

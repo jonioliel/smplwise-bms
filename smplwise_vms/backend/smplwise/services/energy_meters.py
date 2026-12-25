@@ -16,7 +16,8 @@ from typing import Any
 
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
-from .natural_name import by_name, name_key
+from .natural_name import by_name
+from .sensor_pick import DEVICE_NAME_SQL, in_order
 from .timeutil import iso_from_epoch_or_none
 
 UNITS = {"kwh": ("kWh", 1000), "wh": ("Wh", 1), "mwh": ("MWh", 1_000_000)}
@@ -146,34 +147,14 @@ def numeric_wh(state: Any, factor: int, ratio: float = 1.0) -> int | None:
 
 # ---------------------------------------------------------------- candidates
 
-# The device's name as the platform shows it: the user's own name when set, else the device's own (same rule as media_store / automation_scope).
-DEVICE_NAME_SQL = "COALESCE(NULLIF(d.name_by_user, ''), NULLIF(d.name, ''))"
-
 def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, include_rejected: bool, limit: int) -> list[dict[str, Any]]:
     """Mirror sensors that could be meters, with their verdict. Searched by name (and entity id); energy-like sensors
     first. Names and the verdict only - never raw attributes."""
-    where = ["e.removed_at IS NULL", "e.disabled = 0", "e.domain = 'sensor'"]
-    args: list[Any] = []
-    if q:
-        where.append("(e.name LIKE ? OR e.original_name LIKE ? OR e.entity_id LIKE ? OR d.name LIKE ? OR d.name_by_user LIKE ?)")
-        like = f"%{q.strip()}%"
-        args += [like, like, like, like, like]
-    if area_id:
-        where.append("e.area_id = ?")
-        args.append(area_id)
-    rows = conn.execute(
-        f"""SELECT e.entity_id, e.unique_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
-                   CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END AS likely
-            FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}""",
-        args,
-    ).fetchall()
-    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
+    likely = "CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END"
     live = {r["source_ref"]: r["id"] for r in conn.execute("SELECT id, source_ref FROM energy_meters WHERE status <> 'retired'").fetchall()}
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for r in in_order(conn, likely, q, area_id, max(limit * 4, limit), limit):
         v = judge(r, same_device_meter=bool(r["device_id"]) and r["device_id"] in devices and r["entity_id"] not in live)
         if v.verdict == "rejected" and not include_rejected:
             continue
@@ -260,12 +241,14 @@ NAME_TAKEN_MESSAGE = "קיים כבר מונה בשם הזה, לא ניתן לה
 
 
 def check_name_free(conn: sqlite3.Connection, name: str, exclude_id: str | None = None) -> None:
-    """A meter name must be unique among the meters that are not retired (active and paused ones count); trimmed, case-insensitive.
+    """A meter name must be unique among the meters that are not retired (active and paused ones count) and the virtual meters; trimmed, case-insensitive.
     Only the NEW name is checked: duplicates that already exist in the data never break a read or another edit."""
     key = name.strip().casefold()
     for r in conn.execute("SELECT id, display_name FROM energy_meters WHERE status != 'retired'").fetchall():
         if r["id"] != exclude_id and (r["display_name"] or "").strip().casefold() == key:
             raise conflict("meter_name_taken", NAME_TAKEN_MESSAGE, fields=["display_name"])
+    if " ".join(key.split()) in {" ".join(r["name"].split()).casefold() for r in conn.execute("SELECT name FROM energy_virtual_meters").fetchall()}:
+        raise conflict("meter_name_taken", NAME_TAKEN_MESSAGE, fields=["display_name"])
 
 
 def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | None, area_id: str | None, max_kw: float | None, actor: str | None,
@@ -323,7 +306,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         status = fields["status"]
         if status == "active":
             row_m = _mirror(conn, row["source_ref"])
-            if row_m is not None and (row_m["unit"] or "").strip().lower() != row["unit"].lower():
+            if row_m is not None and unit_of(row_m["unit"]) is None:  # another unit of energy is converted (METER-UNIT-FLIP-2810)
                 raise ApiError(422, "meter_unit_rejected", "יחידת המדידה של המונה השתנתה. אי אפשר להפעיל אותו מחדש; החליפו מונה.", details={"code": "unit_changed"})
         sets.append("status = ?"); args.append(status)
         sets.append("status_reason = ?"); args.append("manual" if status == "paused" else None)
@@ -339,8 +322,8 @@ def accounts_using(conn: sqlite3.Connection, meter_id: str) -> list[dict[str, An
     """Accounts whose formula uses the meter (contract section 2.3). An account is 'active' or 'paused' (migration 0055 has
     no 'closed'); a paused account still uses its meters, so only a deleted account (deleted_at set) releases them."""
     rows = conn.execute("SELECT DISTINCT a.id, a.name FROM energy_account_meters am JOIN energy_accounts a ON a.id = am.account_id "
-                        "WHERE am.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()
-    return [{"account_id": r[0], "name": r[1]} for r in rows]
+                        "WHERE am.meter_id = ? AND a.deleted_at IS NULL", (meter_id,)).fetchall()
+    return [{"account_id": r["id"], "name": r["name"]} for r in by_name(rows, "name")]
 
 
 def accounts_counts(conn: sqlite3.Connection, meter_ids: list[str]) -> dict[str, int]:
@@ -355,7 +338,7 @@ def retire(conn: sqlite3.Connection, meter_id: str, revision: int) -> None:
         raise conflict("meter_retired", "המונה כבר הוצא משימוש.")
     used = accounts_using(conn, meter_id)
     if used:
-        raise conflict("meter_in_use", "המונה משמש בחשבונות פעילים. הסירו אותו מהנוסחה קודם.", accounts=used)
+        raise conflict("meter_in_use", "המונה נמצא בקבוצות מונים פעילות. הסירו אותו מהנוסחה קודם.", accounts=used)
     now = now_iso()
     conn.execute("UPDATE energy_meters SET status = 'retired', status_reason = NULL, retired_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (now, now, meter_id))
     conn.execute("UPDATE energy_meter_epochs SET ended_at = ? WHERE meter_id = ? AND ended_at IS NULL", (now, meter_id))
@@ -407,8 +390,9 @@ def set_before(conn: sqlite3.Connection, epoch_id: str, quarter_wh: int, day_wh:
                  (quarter_wh, day_wh, int(estimated), epoch_id))
 
 
-def pause_for_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
-    conn.execute("UPDATE energy_meters SET status = 'paused', status_reason = 'unit_changed', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'",
+def resume_after_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
+    """METER-UNIT-FLIP-2810: up to 2.80 one reading in another unit paused the meter. It goes on, and the next reading closes the gap."""
+    conn.execute("UPDATE energy_meters SET status = 'active', status_reason = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'paused' AND status_reason = 'unit_changed'",
                  (now_iso(), meter_id))
 
 

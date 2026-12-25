@@ -38,6 +38,7 @@ const ALLOW_WORDS = {
   בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
   יסתיים: 'a singular verb after a name', תסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
   ends: VERB, returns: VERB, stays: VERB, overlaps: VERB, equals: VERB, decides: VERB, happens: VERB, chooses: VERB, opens: VERB, waits: VERB,
+  fits: VERB, holds: VERB, מתאים: 'a singular verb after a name', פחות: 'a minus between two names',
   needs: VERB, exists: VERB, points: VERB, judges: VERB, takes: VERB, measures: VERB,
   passes: VERB, gets: VERB, hangs: VERB, מוחקים: VERB, towards: 'not a noun', ms: 'a unit', בהתנגשות: JOINED, אימות: 'a singular noun', האפשרות: 'a singular noun',
   mains: '"mains failures": the power network', stairs: '"stairs, ramps and elevators": the heading of a list', pts: 'a unit',

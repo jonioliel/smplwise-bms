@@ -14,7 +14,7 @@ import { zonedDayKey, zonedParts } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
 import { askedOf, type MeterLink } from './model';
 import { meterUseHref } from './routes';
-import { day, whole } from './words';
+import { day, figureOf } from './words';
 
 const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; days: number }[] = [
   { value: 'hours', label: tr('24 שעות'), step: '1h', days: 1 },
@@ -144,7 +144,7 @@ export class CustomerMeterUse extends LitElement {
     if (!this.bars) return html`<p class="none" aria-busy="true">${tr('טוען את הצריכה')}</p>`;
     if (!this.bars.length) return html`<p class="none">${tr('אין קריאות בתקופה הזו.')}</p>`;
     const unit = m.utility === 'water' ? tr('מ״ק') : tr('קוט״ש');
-    const said = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : whole(v));
+    const said = (v: number) => figureOf(v, v < 10 ? 1 : 0);
     return waterBarChart(this.bars.map((b) => ({ ...b, title: `${b.label}: ${said(b.value)} ${unit}` })), tr('צריכת "{meter}", {range}', { meter: m.name, range: RANGES.find((r) => r.value === this.range)?.label ?? '' }), said, this.room.w, this.room.h, true);
   }
 

@@ -24,7 +24,7 @@ const HEBREW_LITERALS: Record<string, { why: string; texts: string[] }> = {
   'electricity/elec-bill-page.ts': { why: 'the watermark of the Hebrew bill paper (the paper compares it)', texts: ['טיוטה', 'בוטל'] },
   'electricity/elec-settings.ts': {
     why: 'the sample bill of the preview: content of the Hebrew bill paper',
-    texts: ['חשבון צריכת חשמל ודרישת תשלום', 'אינו חשבונית מס', 'לקוח לדוגמה', 'רחוב הדוגמה 12, עיר לדוגמה', 'חשבון לדוגמה', 'תעריף', '[מונה]', 'מונה לדוגמה', 'מונה לדוגמה'],
+    texts: ['חשבון צריכת חשמל ודרישת תשלום', 'אינו חשבונית מס', 'לקוח לדוגמה', 'רחוב הדוגמה 12, עיר לדוגמה', 'קבוצה לדוגמה', 'תעריף', '[מונה]', 'מונה לדוגמה', 'מונה לדוגמה'],
   },
   'electricity/elec-tou-editor.ts': { why: 'the name saved for a new season / band (name_he)', texts: ['עונה חדשה', 'פס חדש'] },
   'electricity/elec-tou.ts': { why: 'the names saved with the Israeli tariff template (name_he)', texts: ['קיץ', 'חורף', 'מעבר', 'ימי חול', 'שישי וערבי חג', 'שבת וחג', 'שפל', 'פסגה'] },

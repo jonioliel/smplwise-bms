@@ -34,7 +34,7 @@ async function open(page: Page, tab: 'backup' | 'health', opts: { copies?: [name
         bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }],
         permissions_installation: PERMS, permissions_any: PERMS, has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' });
     }
-    if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
+    if (p === 'me/prefs') return json(opts.en ? { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'], updated_at: null } : { prefs: {}, stored: [], updated_at: null });
     if (p === 'settings') return json({ settings: { 'ui.design': 'a', 'health.banner_warnings': 'true' }, can_edit: true, search_allowed: true });
     if (p === 'health/summary') return json({ status: 'ok', level: 'ok', items: [], checked_at: '2026-12-20T10:00:00Z', version: 'test', banner_warnings: true });
     if (p === 'health/report') {

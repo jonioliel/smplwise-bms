@@ -6,7 +6,7 @@ import { phoneSkipDesktopShot } from './helpers/phone-skip-shots';
 
 // HA 2026.10 compatibility (docs/operations/HA_2026_10_COMPATIBILITY_HE.md plan row 4): the administrator-only card on
 // Settings > Automations (`#/system/automations`) that lists what the read-only scan found. Demo mode (no backend: the mock store
-// answers; `compat: true` in localStorage `sw.demo.automations` stages two automations and one script), RTL, 1440 / 390 (the settings screens keep the installation's theme; the demo's `scheme` control is for the device screens).
+// answers; `compat: true` in localStorage `sw.demo.automations` stages three automations and one script), RTL, 1440 / 390 (the settings screens keep the installation's theme; the demo's `scheme` control is for the device screens).
 // The card is absent when nothing is found (the default demo) and the screen is forbidden to a non-administrator.
 //   SW_BASE_URL=http://127.0.0.1:4711/ npx playwright test tests/evidence-ha2610-compat.spec.ts --project=desktop --workers=1
 // Screenshots: docs/design/evidence/HA2610/.
@@ -35,8 +35,8 @@ test.describe('HA 2026.10 compatibility card', () => {
         await open(page, size, { compat: true });
         const card = page.locator('[data-card="compat"]');
         await expect(card).toBeVisible();
-        await expect(card.locator('[data-compat]')).toHaveCount(3);
-        await expect(card.locator('[data-compat-summary]')).toContainText('3 פריטים דורשים תיקון לפני השדרוג');
+        await expect(card.locator('[data-compat]')).toHaveCount(4);
+        await expect(card.locator('[data-compat-summary]')).toContainText('4 פריטים דורשים תיקון לפני השדרוג');
         await expect(card.locator('[data-compat="automation:demo-compat-1"] [data-compat-code="state_for_list"]')).toHaveText('"במשך" עם כמה מצבים');
         await expect(card.locator('[data-compat="automation:demo-compat-2"] [data-compat-code]')).toHaveCount(2);
         const script = card.locator('[data-compat="script:arm_alarm_mqtt"]');

@@ -153,6 +153,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "mail.both": ("כתובת של משתמש מקבלת רק מה שפתוח לו. יקבלו פחות: {less}. לא שייכות לאף משתמש, וממשיכות לקבל הכול: {nobodys}. כדאי לבדוק שהן עדיין נכונות.",
                   "A user's address now gets only what is open to the user. Getting less: {less}. Of no user, still getting everything: {nobodys}. Check them."),
     "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
+    "health.mail_waiting": ("כתובות בדואר היוצא שמחכות לאישור ולא מקבלות התראות: {n}", "Outgoing mail addresses that wait for approval and get no notifications: {n}"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
@@ -211,6 +212,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "cameras.more": ("{text}, ועוד {n} מצלמות שאינן פתוחות לך", "{text}, and {n} more cameras that are not open to you"),
     # METER-CONTROL-SERVER-2780 (services/meter_alerts.py): the detail of a meter's alert
     "meters.silent": ("אין קריאה כבר {minutes} דק׳", "no reading for {minutes} min"),
+    "meters.silent_unit": ("הקריאות מגיעות ביחידה {unit} ולא נספרות, כבר {minutes} דק׳", "the readings come in {unit} and are not counted, for {minutes} min"),
     "meters.voltage": ("{value} וולט, מחוץ לגבול של {limit}", "{value} V, outside the limit of {limit}"),
     "meters.voltage_phase": ("{value} וולט בפאזה {slot}, מחוץ לגבול של {limit}", "{value} V on phase {slot}, outside the limit of {limit}"),
     "meters.spread": ("הפרש של {value}% בין הפאזות, מעל {limit}%", "{value}% between the phases, above {limit}%"),
@@ -229,6 +231,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "pay.account": ("חשבון הבנק", "bank account"),
     "pay.link": ("הקישור לתשלום", "payment link"),
     "pay.text": ("ההסבר החופשי", "free text"),
+    "pay.footer_note": ("ההערה הקבועה בתחתית החשבון", "fixed note at the bottom of the bill"),
     "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),
     "pay.not_told_any_more": ("לא תישלח יותר הודעה על שינוי של פרטי התשלום", "Changes of the payment details are no longer reported"),
 
@@ -348,25 +351,51 @@ NOTES: dict[str, tuple[str, str]] = {
     # services/water_billing.py. The sealed snapshot keeps the Hebrew in `text_he` (the bill paper and the PDF print it) and the note's
     # key + params in `text_i18n`; the bill's answer and the account status give `text` in the reader's language. The English uses the
     # words of the frontend's electricity catalogue (i18n/lang/en/...: "usage", "spread over time", "kWh").
-    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.",
                              "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the bill "
                              "includes only measured usage."),
     "bill.opening_first_reading": ("קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{at}. צריכה שלפניה לא נמדדה ולא חויבה.",
                                    "The opening reading of meter {name} is the first reading the system captured, on {at}. Usage before it was not "
                                    "measured and not billed."),
-    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החשבון לפי הצריכה שנמדדה.",
                                 "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
                                 "calibration or a manual reading. The bill follows the measured usage."),
     # beside "bill.jump_removed_kwh": only what the false jump does not explain
     "bill.reading_difference_rest": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות, בגלל כיול או קריאה ידנית.",
                                      "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the difference of "
                                      "its readings, because of a calibration or a manual reading."),
+    # METER-LEVEL-SPEED-2810: the same two when nobody knows why, and a reading of the bill that is a false number (both bills)
+    "bill.reading_difference_unknown": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש). החשבון לפי הצריכה שנמדדה.",
+                                        "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh). The bill follows "
+                                        "the measured usage."),
+    "bill.reading_difference_rest_unknown": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
+                                             "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the "
+                                             "difference of its readings. The bill follows the measured usage."),
+    "bill.reading_false_opening": ("קריאת הפתיחה של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
+                                   "The opening reading of meter {name} is a false number that the meter showed, so its usage is not the difference of the "
+                                   "readings. The bill follows the measured usage."),
+    "bill.reading_false_closing": ("קריאת הסוף של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
+                                   "The closing reading of meter {name} is a false number that the meter showed, so its usage is not the difference of the "
+                                   "readings. The bill follows the measured usage."),
+    "bill.reading_false_both": ("קריאות הפתיחה והסוף של המונה {name} הן מספרים שגויים שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
+                                "The opening and closing readings of meter {name} are false numbers that the meter showed, so its usage is not the difference "
+                                "of the readings. The bill follows the measured usage."),
     # the English is the `text_en` CAL-BILL-2580 already stored beside it
     "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
                              "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
                              "The consumption is calculated from the measured quarter-hour data."),
-    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחשבון הבא.",
                            "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
+    # BILL-ONE-WORD-2810: the same three notes in the words of before 2.81. Nothing writes them any more, but issued bills are sealed with them, and a
+    # stored note is known only by its exact Hebrew (sysnote.restore). They stay as they are.
+    "bill.opening_unknown_before_2810": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+                                         "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the "
+                                         "bill includes only measured usage."),
+    "bill.reading_difference_before_2810": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+                                            "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
+                                            "calibration or a manual reading. The bill follows the measured usage."),
+    "bill.not_reporting_before_2810": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+                                       "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
@@ -440,6 +469,17 @@ NOTES: dict[str, tuple[str, str]] = {
                                 "Meter {name} showed a low number on {at} and was back at its level after it. If it began again then, {amount} m³ were not counted."),
     "bill.reset_in_doubt_many_m3": ("המונה {name} הראה {count} פעמים בין {start} ל-{end} מספר נמוך וחזר לרמה שלו. אם הוא התאפס בהן, {amount} מ״ק לא נספרו.",
                                      "Meter {name} showed a low number {count} times between {start} and {end} and was back at its level after each. If it began again then, {amount} m³ were not counted."),
+    # METER-REPLACE-REFUSED-READING-2810: the final reading of a replaced meter that was not counted
+    "bill.final_above_limit_kwh": ("בהחלפת המונה {name} ב-{day} לא נספרו ולא חויבו {amount} קוט״ש: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.",
+                                   "When meter {name} was replaced on {day}, {amount} kWh were not counted and not billed: the final reading was above what the meter can measure."),
+    "bill.final_above_limit_m3": ("בהחלפת המונה {name} ב-{day} לא נספרו ולא חויבו {amount} מ״ק: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.",
+                                  "When meter {name} was replaced on {day}, {amount} m³ were not counted and not billed: the final reading was above what the meter can measure."),
+    "bill.final_above_limit": ("בהחלפת המונה {name} ב-{day} הקריאה הסופית לא נספרה ולא חויבה: היא הייתה מעל מה שהמונה יכול למדוד.",
+                               "When meter {name} was replaced on {day}, its final reading was not counted and not billed: it was above what the meter can measure."),
+    "bill.final_unclear_kwh": ("בהחלפת המונה {name} ב-{day} לא נספרו ולא חויבו {amount} קוט״ש: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.",
+                               "When meter {name} was replaced on {day}, {amount} kWh were not counted and not billed: the last reading before the replacement was not clear."),
+    "bill.final_unclear_m3": ("בהחלפת המונה {name} ב-{day} לא נספרו ולא חויבו {amount} מ״ק: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.",
+                              "When meter {name} was replaced on {day}, {amount} m³ were not counted and not billed: the last reading before the replacement was not clear."),
     "bill.jump_removed_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: קפיצה שגויה של {jump} קוט״ש ב-{at}.",
                               "{amount} kWh were taken off the usage of meter {name}: a false jump of {jump} kWh on {at}."),
     "bill.jump_removed_part_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: החלק של התקופה הזאת בקפיצה שגויה של {jump} קוט״ש ב-{at}.",
@@ -462,6 +502,12 @@ NOTES: dict[str, tuple[str, str]] = {
                             "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
                             "tariff bands."),
     "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
+    # services/bill_ledger.settles (BILL-CORRECTION-PAID-2810): beside the sum of a corrected bill that is to pay; approved by the owner, 24.12.
+    # The bill on the screen, its file and the residents' page all take it from here; the Arabic and the Russian stand beside `settles`.
+    "bill.paid_before_refund": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר {sum} ש״ח.",
+                                "The previous bill was already paid, so only the difference is settled: refund ₪{sum}."),
+    "bill.paid_before_add": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להשלמה {sum} ש״ח.",
+                             "The previous bill was already paid, so only the difference is settled: to add ₪{sum}."),
     # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",

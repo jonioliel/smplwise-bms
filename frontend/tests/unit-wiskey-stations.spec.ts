@@ -45,6 +45,7 @@ import {
   visibleStations,
   weeklyLines,
   ltrRange,
+  nameParts,
   type PlaceMap,
 } from '../src/screens/wiskey-stations-logic';
 
@@ -725,4 +726,11 @@ test.describe('the announcement write (the function S11 binds)', () => {
     await announceToStations({ stationIds: ['a', 'b', 'c'], engine_id: 'e', language: null, message: 'm' }, speak);
     expect(peak).toBe(1);
   });
+});
+
+test('STATION-SAME-NAME-2810: a name that ends with its building is read in two parts', () => {
+  const parts = (n: string) => { const p = nameParts(n); return [p.own, p.building]; };
+  expect(parts('כניסה ראשית (בניין א)')).toEqual(['כניסה ראשית', 'בניין א']);
+  expect(parts('שער (אחורי) (בניין א (ישן))')).toEqual(['שער (אחורי)', 'בניין א (ישן)']);
+  for (const whole of ['כניסה ראשית', 'Gate(2)', '(בניין א)', 'שער (א', '']) expect(parts(whole)).toEqual([whole, '']);
 });

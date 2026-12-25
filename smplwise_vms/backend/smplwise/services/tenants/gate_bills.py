@@ -48,7 +48,8 @@ def card_hook(conn: Any, event: str, before: dict[str, Any], after: dict[str, An
     """registry's card hook. "Receives bills" was given to the person of the number on the card, by whoever keeps the bills; the number may
     be changed without that permission, and the new one may be another person's."""
     if event == "phone_changed" and before.get("phone_key") != (after or {}).get("phone_key"):
-        store.end_marks(conn, before["id"])
+        for customer_id in store.end_marks(conn, before["id"]):
+            store.say_ended(conn, (customer_id, before["id"]), "number")
 
 
 registry.register_card_hook(card_hook)
@@ -239,6 +240,17 @@ def my_bill(request: Request, kind: str, bill_id: str) -> Response:
 @router.get("/api/bills/{kind}/{bill_id}/file")
 def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
     """The PDF. A file that cannot be made is a 409 with a code (never a 5xx: nothing is wrong with the gate)."""
+    return _file(request, kind, bill_id, "he")
+
+
+@router.get("/api/bills/{kind}/{bill_id}/file/en")
+def my_bill_file_in_english(request: Request, kind: str, bill_id: str) -> Response:
+    """BILL-PDF-ENGLISH-2810: the English translation of the same file, for the same person and by the same limits (an address of its own: the gate
+    takes no query)."""
+    return _file(request, kind, bill_id, "en")
+
+
+def _file(request: Request, kind: str, bill_id: str, lang: str) -> Response:
     fam, drawing = request.app.state.family, _drawing(request)
     try:
         with fam.db.connection(mode="read", label="tenants.gate.bills.file") as conn:
@@ -246,9 +258,9 @@ def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
             wait, _scope = drawing.files.take(who.device["phone_key"])
             if wait:
                 return _slow_down(wait)
-            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row)
+            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row, lang)
         if content is None:
-            content = rb.draw(drawing, who.device["phone_key"], snapshot, logo)
+            content = rb.draw(drawing, who.device["phone_key"], snapshot, logo, lang)
     except rb.FileRefused as exc:
         return _slow_down(2) if exc.code == "busy" else _json({"code": exc.code}, 409)
     _log(request, who, row["stay"], "bill.file", k, bill_id)

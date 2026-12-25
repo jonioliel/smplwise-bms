@@ -237,7 +237,7 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     await expect(vr.locator('[data-vr-user]')).toHaveValue(asked.get('user')!);
 
     await vr.locator('[data-vr-kind-chip="refused"]').click();
-    expect(mock.calls.at(-1)!.get('kinds')).toBe('live,playback,export');
+    await expect.poll(() => mock.calls.at(-1)!.get('kinds')).toBe('live,playback,export');
     await period(page, phone, 'today', 'היום');
     await expect.poll(() => mock.calls.at(-1)!.get('from')).toBe('2026-12-10');
     expect(mock.calls.at(-1)!.get('to')).toBe('2026-12-10');

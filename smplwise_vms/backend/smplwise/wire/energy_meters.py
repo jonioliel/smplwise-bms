@@ -64,7 +64,7 @@ class EnergyMeterEpoch(WireModel):
 
 class EnergyReplaceFinal(WireModel):
     """FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
-    the reading only (reason no_counter_data | reported | counter_events | below_counter)."""
+    the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible)."""
     effect: Literal["allocation", "record"]
     reason: str
     from_: str | None = Field(alias="from")
@@ -73,10 +73,12 @@ class EnergyReplaceFinal(WireModel):
     added_kwh: float | None
     typical_daily_kwh: float | None
     expected_kwh: float | None
+    not_counted_kwh: float | None = Field(description="How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know.")
+    possible_kwh: float | None = Field(description="Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one.")
 
 
 class EnergyReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen", "start_jump"]
+    code: Literal["outlier", "reset_seen", "start_jump", "final_not_counted"]
     at: str | None
 
 
@@ -166,9 +168,11 @@ class EnergyMeterList(WireModel):
 # ---------------------------------------------------------------- METERS-RATIO-2790: the transformer ratio of a meter that goes on counting
 
 class EnergyRatioChange(WireModel):
-    """From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place."""
+    """From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place.
+    `starts_at`: it begins at this instant of that day, where the bill of the customer who left ends."""
     id: str
     effective_date: str
+    starts_at: str | None
     ratio: float
     ratio_before: float
     note: str | None
@@ -189,10 +193,12 @@ class EnergyRatioBill(WireModel):
 class EnergyRatioLog(WireModel):
     """GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
     `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1. `stays`: the day the meter was put
-    in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before."""
+    in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before.
+    `first_from`: on the first day a correction begins at this instant, where the bill of the customer who left ends."""
     ratio: float
     included: bool
     first_date: str
+    first_from: str | None
     bills: list[EnergyRatioBill]
     changes: list[EnergyRatioChange]
     stays: str | None
@@ -214,10 +220,11 @@ class EnergyRatioReading(WireModel):
 class EnergyRatioPreview(WireModel):
     """What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again.
     `estimated`: it begins with the meter, and how the quarter hour of the replacement is divided is an estimate. `calibration`: one with a factor that is
-    in force after that date - if it was set because of the wrong ratio, the difference counts twice."""
+    in force after that date - if it was set because of the wrong ratio, the difference counts twice. `starts_at`: as in a correction that is saved."""
     ratio: float
     ratio_before: float
     effective_date: str
+    starts_at: str | None
     until: str | None
     before_kwh: float
     after_kwh: float
