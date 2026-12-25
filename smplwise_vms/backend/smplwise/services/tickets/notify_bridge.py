@@ -209,6 +209,15 @@ def severity_of(conn: sqlite3.Connection, row: dict[str, Any]) -> str:
     return sev if sev in ("info", "alert", "critical") else "alert"
 
 
+def urgent_severity(conn: sqlite3.Connection, department_id: str | None) -> str | None:
+    """INTAKE-URGENT-RINGS-2811: `critical` where a new urgent ticket of this department is critical (the same switches as `severity_of`),
+    else None = the severity of the source's own policy."""
+    prio = store.priority_by_key(conn, department_id, "urgent") if department_id else None
+    dept = store.department_any(conn, department_id) if department_id else None
+    sev = policy.notify_severity(policy.effective(conn, dept or {}), (prio or {}).get("notify_severity") or "critical")
+    return "critical" if sev == "critical" else None
+
+
 def _module_on(conn: sqlite3.Connection) -> bool:
     from .access import module_on
 
