@@ -10,7 +10,7 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 //   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes.
 
 test.use({ serviceWorkers: 'block' });
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'one size: the timing of the reads'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
 
 interface Line {
   calls: Record<string, unknown>[];
@@ -111,16 +111,17 @@ for (const { who, tag, open } of APPS) {
     await quiet(page, l);
     const before = l.reads;
     l.most = 0;
+    const t0 = Date.now();
     for (let i = 0; i < 60; i++) {
       l.notice();
       await page.waitForTimeout(50);
     }
-    const took = 60 * 50;
     await page.waitForTimeout(1000);
+    const took = Date.now() - t0; // as long as it really took: a loaded machine is slower
     const made = l.reads - before;
     expect(l.most).toBeLessThanOrEqual(1);
     expect(made).toBeGreaterThan(0);
-    expect(made).toBeLessThanOrEqual(Math.ceil(took / 500) * 2 + 2); // two a second; the page's timers may run slower than ours
+    expect(made).toBeLessThanOrEqual(Math.floor(took / 500) + 2); // two a second
     await page.waitForTimeout(3000);
     expect(l.reads - before).toBe(made);
   });
