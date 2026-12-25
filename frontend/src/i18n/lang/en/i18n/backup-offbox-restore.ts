@@ -9,6 +9,7 @@ export const en = {
   none: 'This target holds no copies',
   pick: 'Pick a copy (newest first)',
   newest: 'newest',
+  fromOther: 'from another installation',
   prepare: 'Download and verify',
   preparing: 'Downloading and decrypting…',
   verified: 'The copy was downloaded, decrypted and checked. Nothing in the system has changed yet.',

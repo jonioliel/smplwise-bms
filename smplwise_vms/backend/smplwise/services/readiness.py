@@ -228,7 +228,7 @@ def check_notifications(c: Ctx) -> dict[str, Any]:
 
 def check_backup(c: Ctx) -> dict[str, Any]:
     from . import backup as backup_svc
-    from . import backup_drill
+    from . import backup_drill, offbox_keys
 
     backups = backup_svc.own(backup_svc.list_backups(c.settings))
     newest = max((b["created_at"] for b in backups), default=None)
@@ -241,13 +241,21 @@ def check_backup(c: Ctx) -> dict[str, Any]:
             "SELECT 1 FROM backup_offbox_runs r JOIN backup_offbox_targets t ON t.id = r.target_id AND t.enabled = 1 WHERE r.ok = 1 AND r.verified = 1 LIMIT 1").fetchone() is not None
     except sqlite3.OperationalError:
         offbox = False
+    # OFFBOX-OWN-COPIES-2820: a copy that nothing outside this computer can open does not stand for the computer
+    key_kept = True
+    if offbox:
+        try:
+            key_kept = offbox_keys.not_exported(c.conn, c.settings.data_dir) is None
+        except offbox_keys.OffboxError:
+            key_kept = False
+
     def yes_no(ok: bool) -> Any:
         return t("readiness.yes") if ok else t("readiness.no")
 
     facts = [_fact(t("readiness.backup.local", days=c.t['readiness.backup_max_age_days']), yes_no(young), young),
              _fact(t("readiness.backup.sealed"), yes_no(sealed), sealed),
              _fact(t("readiness.backup.drill"), yes_no(drill_ok), drill_ok),
-             _fact(t("readiness.backup.offbox"), yes_no(offbox), offbox)]
+             _fact(t("readiness.backup.offbox"), yes_no(offbox) if key_kept else t("readiness.backup.key_here_only"), offbox and key_kept)]
     f = sum(1 for x in facts if x["ok"]) / 4
     return _res(f, t("readiness.backup.summary", n=sum(1 for x in facts if x['ok'])), facts,
                 None if f >= 1 else {"label": t("readiness.next.backup"), "href": "#/system/diagnostics?tab=backup"})

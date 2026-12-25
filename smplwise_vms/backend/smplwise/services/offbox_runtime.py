@@ -10,6 +10,7 @@ daily backup fails or does not verify, resolved by that target's next verified p
 never an endpoint, a host, a key or a credential. An administrator's own "push now" / "test" answers in the screen instead."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from pathlib import Path
@@ -20,7 +21,7 @@ from ..db import Database
 from ..sysnote import note as sysnote
 from . import backup as backup_svc
 from . import offbox_keys, offbox_store
-from .backup_offbox import CREDENTIAL_FIELDS, Destination, OffboxError, RetentionPolicy, build_destination, check_connection, open_file, push
+from .backup_offbox import CREDENTIAL_FIELDS, Destination, OffboxError, RetentionPolicy, build_destination, check_connection, open_file, owner_of, push
 
 log = logging.getLogger("smplwise.backup.offbox")
 
@@ -77,6 +78,19 @@ def _load(db: Database, settings: Settings, target_id: str) -> tuple[dict[str, A
         if t is None:
             raise OffboxError("target_missing", "no such target")
         return t, offbox_store.secret_lookup(conn, Path(settings.data_dir))
+
+
+def own_mark(db: Database) -> str:
+    """OFFBOX-OWN-COPIES-2820: what the names of this installation's copies carry. Derived from its id, which no backup carries and no restore
+    changes: a computer that was restored from another one's copy sends, and removes, copies of its own."""
+    from .bundle import installation_id
+
+    with db.connection(mode="read", label="offbox.owner") as conn:
+        iid = installation_id(conn)
+    if iid is None:
+        with db.write_aside(label="offbox.owner") as conn:
+            iid = installation_id(conn, create=True)
+    return hashlib.sha256(f"arx off-box copies {iid}".encode()).hexdigest()[:12]
 
 
 def latest_archive(settings: Settings) -> Path | None:
@@ -144,7 +158,7 @@ def run_push(db: Database, settings: Settings, target_id: str, *, trigger: str, 
             else:
                 try:
                     result = push(archive, dest, key, policy=RetentionPolicy(**(target["retention"] or {})), dry_run=dry_run,
-                                  workdir=workdir(settings), left_out=backup_svc.entry(archive)["missing_parts"] if archive.is_file() else ())
+                                  workdir=workdir(settings), left_out=backup_svc.entry(archive)["missing_parts"] if archive.is_file() else (), owner=own_mark(db))
                 finally:
                     dest.close()
         result.pop("destination", None)  # describe() is safe, but the run row and the answer do not need it
@@ -201,7 +215,8 @@ def after_backup(db: Database, settings: Settings, archive_name: str | None = No
 
 
 def fetch_latest_copy(db: Database, settings: Settings, target_id: str, dest_dir: Path) -> dict[str, Any]:
-    """The restore drill's source: the newest copy at the target, downloaded and decrypted with the keyring into `dest_dir`.
+    """The restore drill's source: the newest copy of this installation at the target (the newest of all when it
+    has none there), downloaded and decrypted with the keyring into `dest_dir`.
     Returns {zip, object, key_id, sealed_bytes}; raises OffboxError (no copy, a key the ring does not hold, a damaged copy)."""
     target, lookup = _load(db, settings, target_id)
     keys = offbox_keys.load(Path(settings.data_dir)).key_map()
@@ -212,7 +227,8 @@ def fetch_latest_copy(db: Database, settings: Settings, target_id: str, dest_dir
         objects = dest.list()
         if not objects:
             raise OffboxError("object_missing", "the target holds no copy")
-        newest = max(objects, key=lambda o: (_stamp(o.name), o.name))  # names carry the archive's time stamp
+        mine = own_mark(db)
+        newest = max(objects, key=lambda o: (owner_of(o.name) == mine, _stamp(o.name), o.name))  # names carry the archive's time stamp
         sealed = Path(dest_dir) / newest.name
         dest.get(newest.name, sealed)
     finally:

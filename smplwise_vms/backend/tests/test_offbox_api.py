@@ -135,7 +135,7 @@ def test_daily_push_raises_and_resolves_the_alert(world, tmp_path):
     missing.mkdir()
     res2 = offbox_runtime.after_backup(w.db, w.settings, name)
     assert res2[0]["ok"] and res2[0]["verified"] and _alert(w) == ["resolved"]
-    assert (missing / name.replace(".zip", ".zip.swxb")).is_file()
+    assert res2[0]["object"].startswith(name.removesuffix(".zip")) and (missing / res2[0]["object"]).is_file()
 
 
 def test_the_daily_loop_pushes_after_its_backup(world):
@@ -158,8 +158,8 @@ def test_the_daily_loop_pushes_after_its_backup(world):
 def test_key_export_once_rotation_and_import(world, tmp_path, monkeypatch):
     w = world
     t = w.c.post(f"{URL}/targets", json={"name": "USB", "kind": "local", "enabled": True, "config": {"path": str(w.share)}}).json()
-    first = _backup(w)
-    assert offbox_runtime.run_push(w.db, w.settings, t["id"], trigger="manual")["ok"]
+    _backup(w)
+    first = offbox_runtime.run_push(w.db, w.settings, t["id"], trigger="manual")["object"]
     assert w.c.post(f"{URL}/key/export", json={"confirm": "yes"}).json()["code"] == "confirm_required"
     exp = w.c.post(f"{URL}/key/export", json={"confirm": "EXPORT"})
     assert exp.status_code == 200 and exp.json()["key"].startswith("SWXB-KEY-1:" + exp.json()["key_id"])
@@ -174,21 +174,20 @@ def test_key_export_once_rotation_and_import(world, tmp_path, monkeypatch):
     assert rot["active"] != old_kid and {k["id"] for k in rot["keys"]} >= {old_kid}
     # archive and object names carry the second: the backup clock is moved two seconds ahead instead of sleeping past it (05:P2-18)
     monkeypatch.setattr(backup_svc, "dt", datetime_shim(lambda: dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=2)))
-    second = _backup(w)
-    assert offbox_runtime.run_push(w.db, w.settings, t["id"], trigger="manual")["ok"]
+    _backup(w)
+    second = offbox_runtime.run_push(w.db, w.settings, t["id"], trigger="manual")["object"]
     ring = offbox_keys.load(Path(w.settings.data_dir)).key_map()
     for name in (first, second):
-        sealed = w.share / name.replace(".zip", ".zip.swxb")
-        out = ob.open_file(sealed, tmp_path / f"{name}.out", ring)
+        out = ob.open_file(w.share / name, tmp_path / f"{name}.out", ring)
         assert out["key_id"] == (old_kid if name == first else rot["active"])
     # a new installation that imports only the exported (old) key opens the old copy, not the new one
     fresh = tmp_path / "fresh-data"
     kid = offbox_keys.import_key(fresh, exp.json()["key"])
     assert kid == old_kid
     fresh_ring = offbox_keys.load(fresh).key_map()
-    ob.open_file(w.share / first.replace(".zip", ".zip.swxb"), tmp_path / "f1", fresh_ring)
+    ob.open_file(w.share / first, tmp_path / "f1", fresh_ring)
     with pytest.raises(ob.OffboxError) as e:
-        ob.open_file(w.share / second.replace(".zip", ".zip.swxb"), tmp_path / "f2", fresh_ring)
+        ob.open_file(w.share / second, tmp_path / "f2", fresh_ring)
     assert e.value.code == "key_mismatch"
     assert w.c.post(f"{URL}/key/import", json={"key": "SWXB-KEY-1:0000000000000000:" + "A" * 43 + "="}).json()["code"] == "key_import_invalid"
     assert (Path(w.settings.data_dir) / "keys" / offbox_keys.KEYRING_FILE).is_file()
