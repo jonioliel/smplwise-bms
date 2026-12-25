@@ -98,6 +98,13 @@ test.describe('water', () => {
     await expect(rows(page)).toHaveCount(1);
     await expect(page.locator('[data-filter=""]'), 'the numbers are of this customer also during a search').toContainText('231');
     await shot(page, info, 'water-of-one');
+    await rows(page).first().locator('a').first().click();
+    await page.locator('[data-back]').click();
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.locator('[data-filter=""]'), 'the way back is to the bills he came from').toContainText('231');
+    await page.locator('[data-filter="void"]').click();
+    await expect(page.locator('[data-water="bills"]')).toHaveAttribute('data-state', 'filtered-empty');
+    await expect(page.locator('[data-bills-of="c3"] b'), 'whose they are is said also when none is left').toHaveText(/^החשבונות של \S/);
     await page.locator('[data-bills-of] a').click();
     await expect(page.locator('[data-bills-of]')).toHaveCount(0);
     await expect(page.locator('[data-filter=""]')).toContainText('235');
@@ -162,6 +169,9 @@ test.describe('electricity', () => {
     const his = await of();
     expect(his).toBeGreaterThan(0);
     await shot(page, info, 'electricity-of-one');
+    await rows(page).first().locator('a').first().click();
+    await page.locator('[data-back]').click();
+    await expect(page.locator('[data-bills-of="c1"] b')).toHaveText(/^החשבונות של \S/);
     await page.locator('[data-bills-of] a').click();
     await expect(page.locator('[data-bills-of]')).toHaveCount(0);
     await expect(page.locator('[data-filter=""]')).toContainText('612');
