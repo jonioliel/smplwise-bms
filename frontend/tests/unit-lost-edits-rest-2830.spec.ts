@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { blankTarget } from '../src/api/backup-offbox';
 import { flatTarget, targetFields, targetOf } from '../src/components/offbox-edit';
-import { SharedEdit } from '../src/components/shared-edit';
+import { SharedEdit, part } from '../src/components/shared-edit';
+import { policyChange } from '../src/home/policy-change';
+import { DELIVERY_FIELDS, deliveryForm } from '../src/insights/delivery-edit';
 import { beginEdit, draftOf, flatDraft, widen } from '../src/messaging/accounts-edit';
 import type { Draft } from '../src/messaging/accounts-model';
 
@@ -37,4 +39,25 @@ test('an account that somebody else added joins the draft, and one that I remove
   edit.moved(flatDraft(now));
   expect(edit.both).toEqual([]);
   expect(draftOf(edit.draft, now).accounts.map((a) => a.key)).toEqual(['entry:A', 'manual:c']);
+});
+
+test('a press on a person\'s card sends only what changed, with the value it was pressed on', () => {
+  const row = { home_only: true, kiosk: false, kiosk_area_id: null, rooms: null, modules: ['lights'], building_id: undefined };
+  expect(policyChange(row, { home_only: false, kiosk: false })).toEqual({ changes: { home_only: false }, was: { home_only: true } });
+  expect(policyChange(row, { rooms: ['a'] })).toEqual({ changes: { rooms: ['a'] }, was: { rooms: null } });
+  expect(policyChange(row, { modules: null })).toEqual({ changes: { modules: null }, was: { modules: ['lights'] } });
+  expect(policyChange(row, { building_id: 'b1' })).toEqual({ changes: { building_id: 'b1' }, was: { building_id: null } });
+  expect(policyChange(row, { building_id: '', kiosk: false })).toBeNull();
+});
+
+test('the monthly delivery: a person that I added stays beside the one that the other manager added', () => {
+  const config = { enabled: false, enabled_at: null, dom: 1, at: '08:00', lang: 'he' as const, email: false, whatsapp: false, users: [], email_users: ['a'], attach_pdf: true, attach_certificate: false };
+  const edit = new SharedEdit(DELIVERY_FIELDS, deliveryForm({ config, viewing: null }));
+  edit.set({ email_users: ['a', 'b'], dom: 5 });
+  expect(part(DELIVERY_FIELDS, edit.changed, edit.draft)).toEqual({ dom: 5, email_users: ['a', 'b'] });
+  edit.moved(deliveryForm({ config: { ...config, dom: 7, email_users: ['a', 'c'] }, viewing: null }));
+  expect(edit.both).toEqual(['dom']);
+  expect(edit.draft).toMatchObject({ dom: 7, email_users: ['a', 'c', 'b'] });
+  edit.choose('dom', 'mine');
+  expect([edit.ready, edit.draft.dom]).toEqual([true, 5]);
 });

@@ -20,13 +20,13 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
-from ..errors import ApiError
+from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter
+from ..services import building_filter, shared_edit
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -40,6 +40,7 @@ from ..services.notices.model import PERM_BOARDS, PERM_DELETE, PERM_MANAGE, PERM
 from ..wire import tagged, wire
 from ..wire import notices as W
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..error_text import tpl
 
 ID = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
@@ -598,6 +599,21 @@ def put_items(board_id: str, body: ItemsIn, request: Request, principal: Princip
     audit(conn, actor=principal, action="notices.board.items", decision="allowed", resource_type="notice_board", resource_id=b["id"], request_id=_rid(request),
           details={"count": len(body.notice_ids)})
     return {"notice_ids": [n["id"] for n in store.board_notices(conn, b["id"])]}
+
+
+@router.patch("/notices/boards/{board_id}/items", **wire(W.NoticeBoardItems))
+def change_items(board_id: str, body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: the notices this screen put on the board or took off it, over what is on it now. The order of the others stays, a new
+    one comes last (the PUT sets an order)."""
+    _need_anywhere(conn, principal, PERM_MANAGE)
+    b = _board_or_404(conn, board_id)
+    now = [n["id"] for n in store.board_notices(conn, b["id"])]
+    merged = shared_edit.merge({"notice_ids": now}, body.was, body.changes, lists=("notice_ids",))
+    try:
+        ids = ItemsIn.model_validate(merged).notice_ids
+    except ValidationError:
+        raise field_error("ערך לא תקין.", ["notice_ids"]) from None
+    return put_items(board_id, ItemsIn(notice_ids=[*(i for i in now if i in ids), *(i for i in ids if i not in now)]), request, principal, conn)
 
 
 @router.post("/notices/boards/{board_id}/preview", **wire(W.NoticeBoardFeed))

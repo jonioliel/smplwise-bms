@@ -143,6 +143,7 @@ export interface DeliveryViewing {
 export interface InsightsRoutes {
   "GET /api/v1/reports/building/delivery": DeliveryView;
   "PUT /api/v1/reports/building/delivery": DeliveryView;
+  "PATCH /api/v1/reports/building/delivery": DeliveryView;
   "POST /api/v1/reports/building/delivery/test": DeliveryTestAnswer;
   "POST /api/v1/reports/building/delivery/retry": DeliveryRetryAnswer;
 }

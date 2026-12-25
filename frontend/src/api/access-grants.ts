@@ -2,7 +2,7 @@
  * SHAREDID-293: the typed calls of the external-access screen (routers/access_grants.py). The server decides every permission and
  * filters every list; nothing here grants anything. The entry code never appears in any answer (only its delivery state).
  */
-import { apiBlob, get, post, put, del, query } from './client';
+import { apiBlob, get, patch, post, put, del, query } from './client';
 import type { AccessGrantsRoutes } from './generated/wire-access-grants';
 import type { WireFit, WireFits } from './wire-fit';
 
@@ -259,7 +259,8 @@ export async function exportGrantsCsv(lang: 'he' | 'en', liveOnly = false): Prom
 }
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by SHAREDID-293 (external-access screen).
 export const getScreenSettings = () => get<GrantRules & ScreenSettings>('access-grants/settings');
-export const putScreenSettings = (body: Partial<ScreenSettings>) => put<GrantRules & ScreenSettings>('access-grants/settings', body);
+/** LOST-EDITS-REST-2830: only what the dialog changed, each with the value it had when the dialog was opened (409 `changed_meanwhile`). */
+export const changeScreenSettings = (changes: Partial<ScreenSettings>, was: Partial<ScreenSettings>) => patch<GrantRules & ScreenSettings>('access-grants/settings', { changes, was });
 
 export const approveGrant = (id: string, body: { revision: number; doors?: Record<string, number[]>; valid_from?: string; valid_until?: string; told: boolean; code_mode?: CodeMode }) =>
   post<{ grant: Grant }>(`access-grants/${enc(id)}/approve`, body);
@@ -406,6 +407,7 @@ export type WireContract = WireFits<
   [
     WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/readiness'], Readiness>,
     WireFit<AccessGrantsRoutes['PUT /api/v1/access-grants/settings'], GrantRules & ScreenSettings & PendingPolicy>,
+    WireFit<AccessGrantsRoutes['PATCH /api/v1/access-grants/settings'], GrantRules & ScreenSettings & PendingPolicy>,
     WireFit<AccessGrantsRoutes['GET /api/v1/access-grants'], GrantsReply>,
     WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/{grant_id}'], { grant: Grant }>,
     WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/digest'], { digest: Digest }>,

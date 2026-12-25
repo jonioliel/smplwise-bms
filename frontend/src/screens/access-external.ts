@@ -11,6 +11,8 @@ import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-state-panel';
 import '../components/sw-pager';
+import { SharedEdit, part, type EditFields } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
 import { PageFit } from '../components/page-fit';
 import '../access-external/identity-card';
 import '../access-external/request-dialog';
@@ -21,7 +23,7 @@ import { ApiError, describeError } from '../api/client';
 import { productSettings } from '../api/prefs';
 import {
   acceptContact, approveGrant, attachCard, confirmGone, exportGrantsCsv, getHistory, type HistoryRow, getDigest, getDrift, getGrant, listGrants, listPendingContacts,
-  provisionNow, pushName, putScreenSettings, readNow, refuseGrant, rejectPendingContact, revokeAll, revokeGrant, rotateCode, type Digest, type Drift, type DriftKind,
+  provisionNow, pushName, changeScreenSettings, readNow, refuseGrant, rejectPendingContact, revokeAll, revokeGrant, rotateCode, type Digest, type Drift, type DriftKind,
   type DriftRow, type Grant, type GrantsReply, type PendingReply, type ScreenSettings, getReadiness, setExternalGrants, type Readiness,
 } from '../api/access-grants';
 import {
@@ -51,6 +53,20 @@ const SRC_KEY: Record<string, XtKey> = { rfq_order: 'srcRfq', ticket: 'srcTicket
 const DRIFT_TONE: Record<DriftKind, string> = { missing: 'err', scope: 'err', unknown: 'warn', sync_pending: 'warn', name: 'warn', unverified: 'acc', idle_person: 'off' };
 const DRIFT_ICON: Record<DriftKind, string> = { missing: 'user', scope: 'door', unknown: 'help', sync_pending: 'refresh', name: 'edit', unverified: 'help', idle_person: 'user' };
 const READ_KINDS: DriftKind[] = ['missing', 'scope', 'unknown', 'unverified'];
+
+// LOST-EDITS-REST-2830: the settings dialog as a form that another administrator may be saving too
+type SettingsKey = keyof ScreenSettings;
+type SettingsForm = Required<ScreenSettings>;
+const SETTINGS_FIELDS: EditFields<SettingsForm, SettingsKey> = {
+  placement: { of: ['placement'] }, digest_channel: { of: ['digest_channel'] }, digest_day: { of: ['digest_day'] }, digest_hour: { of: ['digest_hour'] },
+  name_sync: { of: ['name_sync'] }, arrival_after_grant: { of: ['arrival_after_grant'] },
+};
+const settingsForm = (s: ScreenSettings): SettingsForm => ({ ...s, arrival_after_grant: s.arrival_after_grant ?? 'off' });
+const SETTINGS_WORD: Record<SettingsKey, XtKey> = {
+  placement: 'set_placement', digest_channel: 'set_channel', digest_day: 'set_day', digest_hour: 'set_hour', name_sync: 'set_name', arrival_after_grant: 'set_arrival',
+};
+const SETTINGS_VALUE: Partial<Record<SettingsKey, string>> = { placement: 'pl_', digest_channel: 'ch_', name_sync: 'ns_', arrival_after_grant: 'ar_' };
+const hourText = (h: number): string => `${String(h).padStart(2, '0')}:00`;
 
 /** Save a blob under a name through a temporary link (the browser's own download). */
 function saveFile(blob: Blob, name: string): void {
@@ -131,7 +147,10 @@ export class AccessExternalScreen extends LitElement {
   @state() private goneRef = '';
   @state() private word = '';
   // the settings dialog
-  @state() private draft: ScreenSettings | null = null;
+  /** LOST-EDITS-REST-2830: the open settings dialog; null = never opened */
+  private settings: SharedEdit<SettingsForm, SettingsKey> | null = null;
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private settingsStale = false;
   // SHAREDUI-295: when the list shown was read (a failed poll keeps it, marked stale), and the last "read back now" answer per grant
   @state() private loadedAt = 0;
   @state() private stale = false;
@@ -997,7 +1016,8 @@ export class AccessExternalScreen extends LitElement {
   private openSettings(): void {
     const s = this.data?.screen;
     if (!s) return;
-    this.draft = { ...s };
+    this.settings = new SharedEdit(SETTINGS_FIELDS, settingsForm(s));
+    this.settingsStale = false;
     this.dlgError = '';
     this.dialog = { kind: 'settings' };
     this.loadReadiness();
@@ -1030,33 +1050,65 @@ export class AccessExternalScreen extends LitElement {
     </section>`;
   }
 
-  private settingsDialog(): TemplateResult {
-    const d = this.draft!;
+  private setSettings(change: Partial<SettingsForm>): void {
+    this.settings?.set(change);
+    this.settingsStale = false;
+    this.requestUpdate();
+  }
+
+  /** LOST-EDITS-REST-2830: only what this dialog changed is sent. After a refusal the dialog stays open on what is saved now, with what was chosen here. */
+  private async saveSettings(): Promise<void> {
+    const form = this.settings;
+    if (!form || form.both.length) return;
+    const which = form.changed;
+    if (!which.length) return void (this.dialog = null);
+    const sent = form.draft;
+    this.settingsStale = false;
+    await this.act(async () => {
+      try {
+        const saved = await changeScreenSettings(part(SETTINGS_FIELDS, which, sent), part(SETTINGS_FIELDS, which, form.base));
+        this.dialog = null;
+        applyExternalPlacement({ 'access.external.placement': saved.placement }); // owner decision 6: the tab moves at once
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'changed_meanwhile' && !(await this.load()) && this.data?.screen) {
+          form.moved(settingsForm(this.data.screen));
+          this.settingsStale = true;
+        }
+        throw e;
+      }
+    }, 'set_saved');
+    if (this.settingsStale) this.dlgError = ''; // the dialog says what was changed and what to choose
+  }
+
+  private settingsMeanwhile(form: SharedEdit<SettingsForm, SettingsKey>): TemplateResult {
+    const value = (f: SettingsKey, v: SettingsForm): string => (f === 'digest_day' ? xt(`day${v.digest_day}` as XtKey) : f === 'digest_hour' ? hourText(v.digest_hour) : xt(`${SETTINGS_VALUE[f]}${v[f]}` as XtKey));
+    return conflictBox(form, { label: (f) => xt(SETTINGS_WORD[f]), value, disabled: this.busy, refused: this.settingsStale, chosen: () => this.requestUpdate() });
+  }
+
+  private settingsDialog(form: SharedEdit<SettingsForm, SettingsKey>): TemplateResult {
+    const d = form.draft;
     // CR-CMP2-SEGMENTED-C-2450: sw-chip-choice; the values are strings in every one of these settings
-    const seg = <K extends keyof ScreenSettings>(key: K, label: string, items: [ScreenSettings[K], XtKey][]) => html`<sw-chip-choice label=${label} value=${String(d[key])}
-      @change=${(e: CustomEvent<ChipChoiceChange>) => (this.draft = { ...d, [key]: items.find(([v]) => String(v) === e.detail.value)?.[0] ?? d[key] })}
+    const seg = <K extends SettingsKey>(key: K, label: string, items: [SettingsForm[K], XtKey][]) => html`<sw-chip-choice label=${label} value=${String(d[key])}
+      @change=${(e: CustomEvent<ChipChoiceChange>) => this.setSettings({ [key]: items.find(([v]) => String(v) === e.detail.value)?.[0] ?? d[key] } as Partial<SettingsForm>)}
       .options=${items.map(([v, k]) => ({ value: String(v), label: xt(k), attrs: { 'data-setting': `${String(key)}:${String(v)}` } }))}></sw-chip-choice>`;
     const days: DropdownItem[] = DAYS.map((n) => ({ id: String(n), label: xt(`day${n}` as XtKey) }));
-    const hours: DropdownItem[] = Array.from({ length: 24 }, (_, h) => ({ id: String(h), label: `${String(h).padStart(2, '0')}:00` }));
+    const hours: DropdownItem[] = Array.from({ length: 24 }, (_, h) => ({ id: String(h), label: hourText(h) }));
     return html`<sw-dialog open heading=${xt('set_title')} subheading=${xt('set_sub')} data-settings-dialog @close=${() => (this.dialog = null)}>
       <div class="stack">
+        ${this.settingsMeanwhile(form)}
         ${this.activationSection()}
         <section class="sec"><h4>${xt('set_placement')}</h4>${seg('placement', xt('set_placement'), [['access', 'pl_access'], ['tickets', 'pl_tickets'], ['both', 'pl_both']])}</section>
         <section class="sec"><h4>${xt('set_digest')}</h4>
           <div class="field"><label>${xt('set_channel')}</label>${seg('digest_channel', xt('set_channel'), [['app', 'ch_app'], ['app_whatsapp', 'ch_app_whatsapp']])}</div>
-          <div class="two"><sw-dropdown tall label=${xt('set_day')} .items=${days} .value=${String(d.digest_day)} @change=${(e: CustomEvent<{ id: string }>) => (this.draft = { ...d, digest_day: Number(e.detail.id) })}></sw-dropdown>
-          <sw-dropdown tall label=${xt('set_hour')} .items=${hours} .value=${String(d.digest_hour)} @change=${(e: CustomEvent<{ id: string }>) => (this.draft = { ...d, digest_hour: Number(e.detail.id) })}></sw-dropdown></div></section>
+          <div class="two"><sw-dropdown tall label=${xt('set_day')} .items=${days} .value=${String(d.digest_day)} @change=${(e: CustomEvent<{ id: string }>) => this.setSettings({ digest_day: Number(e.detail.id) })}></sw-dropdown>
+          <sw-dropdown tall label=${xt('set_hour')} .items=${hours} .value=${String(d.digest_hour)} @change=${(e: CustomEvent<{ id: string }>) => this.setSettings({ digest_hour: Number(e.detail.id) })}></sw-dropdown></div></section>
         <section class="sec"><h4>${xt('set_name')}</h4>${seg('name_sync', xt('set_name'), [['manual', 'ns_manual'], ['auto', 'ns_auto']])}</section>
         <section class="sec"><h4>${xt('set_arrival')}</h4>${seg('arrival_after_grant', xt('set_arrival'), [['off', 'ar_off'], ['on', 'ar_on']])}</section>
         <section class="sec" data-visits-section><h4>${xt('set_visits')}</h4><wiskey-visits-panel></wiskey-visits-panel></section>
       </div>
       ${this.dlgError ? html`<p class="err-line" role="alert">${this.dlgError}</p>` : nothing}
       <div class="dfoot"><span class="sp"></span><sw-button variant="ghost" @click=${() => (this.dialog = null)}>${xt('back')}</sw-button>
-        <sw-button variant="primary" data-settings-save ?disabled=${this.busy} @click=${() => this.act(async () => {
-          await putScreenSettings(d);
-          this.dialog = null;
-          applyExternalPlacement({ 'access.external.placement': d.placement }); // owner decision 6: the tab moves at once
-        }, 'set_saved')}>${xt('set_save')}</sw-button></div>
+        <sw-button variant="primary" data-settings-save ?disabled=${this.busy || form.both.length > 0} @click=${() => void this.saveSettings()}>${xt('set_save')}</sw-button></div>
     </sw-dialog>`;
   }
 
@@ -1066,7 +1118,7 @@ export class AccessExternalScreen extends LitElement {
     if (dl.kind === 'confirm') return this.confirmDialog(dl.c);
     if (dl.kind === 'digest') return this.digestDialog();
     if (dl.kind === 'drift') return this.driftDialog();
-    if (dl.kind === 'settings') return this.draft ? this.settingsDialog() : nothing;
+    if (dl.kind === 'settings') return this.settings ? this.settingsDialog(this.settings) : nothing;
     if (dl.kind === 'request') return this.requestDialog(dl.noPerm);
     const g = this.data?.grants.find((x) => x.id === dl.id) ?? (this.detail?.id === dl.id ? this.detail : null);
     if (!g) return nothing;

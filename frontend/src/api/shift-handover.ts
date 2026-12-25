@@ -3,7 +3,7 @@
  * the add-on backend. Types are the generated wire types. Read-mostly: the only writes are a handover, its acknowledgement and the settings.
  * Nothing here operates a device; the only message is the automatic sending's test, to the person who pressed. Without a backend (the static demo) the tab is hidden and nothing is called.
  */
-import { get, post, put, query } from './client';
+import { get, patch, post, put, query } from './client';
 import type { ShiftDeliveryTestAnswer, ShiftDeliveryView, ShiftHandoverCurrent, ShiftHandoverDetail, ShiftHandoverPage, ShiftHandoverPending, ShiftHandoverSettings } from './generated/wire-shift-handover';
 import type { ShiftSummary } from './generated/wire-shift-summary';
 
@@ -39,7 +39,8 @@ export const saveShiftSettings = (change: ShiftSettingsChange) => put<ShiftHando
 
 /** SHIFT-AUTO-2670: the summary that sends itself - its setup and last result, a partial change, and "send me a test now" (to the caller only). */
 export type ShiftDeliveryEdit = Partial<{ when: 'handover' | 'morning'; at: string; unattended: boolean; email_users: string[]; whatsapp_users: string[] }>;
+export type ShiftDeliveryChange = ShiftDeliveryEdit & { enabled?: boolean };
 export const shiftDelivery = () => get<ShiftDeliveryView>('shift-handovers/delivery');
-export const saveShiftDelivery = (config: ShiftDeliveryEdit, enabled?: boolean) =>
-  put<ShiftDeliveryView>('shift-handovers/delivery', { config, ...(enabled === undefined ? {} : { enabled }) });
+/** LOST-EDITS-REST-2830: only what the card changed, the switch included, each with the value it had when the card was read (409 `changed_meanwhile`). */
+export const changeShiftDelivery = (changes: ShiftDeliveryChange, was: ShiftDeliveryChange) => patch<ShiftDeliveryView>('shift-handovers/delivery', { changes, was });
 export const testShiftDelivery = (channel: 'email' | 'whatsapp') => post<ShiftDeliveryTestAnswer>('shift-handovers/delivery/test', { channel });

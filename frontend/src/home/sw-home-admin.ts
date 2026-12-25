@@ -17,13 +17,14 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { fill } from '../i18n/core';
 import { live } from 'lit/directives/live.js';
-import { api, apiUrl, describeError, get, post, put } from '../api/client';
+import { ApiError, api, apiUrl, describeError, get, patch, post, put } from '../api/client';
 import type * as V3Wire from '../api/generated/wire-home-v3';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { session } from '../api/session';
 import { dateInputLang } from '../api/day-format';
 import { GALLERY, galleryCss } from './home-wall';
 import { getHomePrefs, getOverview, type HomeModule, type Overview } from './home-api';
+import { policyChange, type PolicyEdit } from './policy-change';
 import '../components/sw-button';
 import '../components/sw-toggle';
 import '../components/sw-view-switch';
@@ -211,13 +212,18 @@ export class SwHomeAdmin extends LitElement {
 
   // FIX-FE-2570 (deep review FE-02): every switch on this page saves at once, so each is `controlled`: a press only asks (the handlers read
   // `detail.checked`) and the switch moves when the saved answer re-renders it; a refused or failed save leaves it on the server's state.
-  private async save(u: PolicyRow, body: Record<string, unknown>) {
+  // LOST-EDITS-REST-2830: only what the press changed goes out, with the value it was pressed on. When somebody else changed the same thing
+  // meanwhile nothing is saved, the card shows what is saved now, and the message asks to look and press again.
+  private async save(u: PolicyRow, press: PolicyEdit) {
+    const body = policyChange(u, press);
+    if (!body) return this.requestUpdate();
     this.busy = true;
     this.message = '';
     try {
-      await put(`home/policies/${encodeURIComponent(u.user_id)}`, body);
+      await patch(`home/policies/${encodeURIComponent(u.user_id)}`, body);
       await this.back.confirm(() => (this.message = tr('נשמר.')));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'changed_meanwhile') await this.load();
       this.error = describeError(err);
     } finally {
       this.busy = false;
@@ -513,8 +519,8 @@ export class SwHomeAdmin extends LitElement {
         <sw-dropdown label="${tr('הבניין שנפתח')}" .items=${[{ id: '', label: tr('האחרון שנבחר במכשיר') }, ...this.data.buildings.map((b) => ({ id: b.id, label: b.name }))]} .value=${u.building_id ?? ''} ?disabled=${this.busy} @change=${(e: CustomEvent<{ id: string }>) => this.save(u, { building_id: e.detail.id })}></sw-dropdown></div>` : nothing}
       <div class="srow"><div><b>${tr('רשאי להזמין אורחים')}</b><div class="note">${u.can_invite ? tr('מופיע בממשק הביתי תחת אינטרקום: אורח מקבל קוד זמני לדלת. דורש שהזמנת מבקרים מופעלת בהתקנה.') : tr('הסימון לבדו לא מספיק: צריך גם הרשאה להזמנת מבקרים (משתמשים והרשאות), והזמנת מבקרים מופעלת בהתקנה.')}</div></div><sw-toggle controlled label="${tr('רשאי להזמין אורחים')}" labelHidden data-home-guests ?checked=${!!u.guests} ?disabled=${this.busy} @change=${(e: CustomEvent<{ checked: boolean }>) => this.save(u, { guests: e.detail.checked })}></sw-toggle></div>
       <div class="cols">
-        <div><b>${tr('מה מופיע בממשק הביתי')}</b>${this.data!.modules.map((m) => html`<label class="chk"><input type="checkbox" .checked=${modOn(m)} @change=${(e: Event) => { const next = toggleList(u.modules, this.data!.modules, m, (e.target as HTMLInputElement).checked); void this.save(u, next == null ? { all_modules: true } : { modules: next }); }}><span>${MODULE_LABEL[m]}</span></label>`)}</div>
-        <div><b>${tr('חדרים שהמשתמש רואה')}</b><div class="note" data-home-rooms-note>${tr('הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.')}</div>${rooms.length ? rooms.map((r) => html`<label class="chk"><input type="checkbox" .checked=${roomOn(r.id)} @change=${(e: Event) => { const next = toggleList(u.rooms, rooms.map((x) => x.id), r.id, (e.target as HTMLInputElement).checked); void this.save(u, next == null ? { all_rooms: true } : { rooms: next }); }}><span>${r.name}</span></label>`) : html`<p class="note">${tr('עוד אין חדרים.')}</p>`}</div>
+        <div><b>${tr('מה מופיע בממשק הביתי')}</b>${this.data!.modules.map((m) => html`<label class="chk"><input type="checkbox" .checked=${live(modOn(m))} @change=${(e: Event) => { const next = toggleList(u.modules, this.data!.modules, m, (e.target as HTMLInputElement).checked); void this.save(u, { modules: next }); }}><span>${MODULE_LABEL[m]}</span></label>`)}</div>
+        <div><b>${tr('חדרים שהמשתמש רואה')}</b><div class="note" data-home-rooms-note>${tr('הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.')}</div>${rooms.length ? rooms.map((r) => html`<label class="chk"><input type="checkbox" .checked=${live(roomOn(r.id))} @change=${(e: Event) => { const next = toggleList(u.rooms, rooms.map((x) => x.id), r.id, (e.target as HTMLInputElement).checked); void this.save(u, { rooms: next }); }}><span>${r.name}</span></label>`) : html`<p class="note">${tr('עוד אין חדרים.')}</p>`}</div>
       </div>
       ${this.siteWideWarning(u, modOn)}
     </section>`;

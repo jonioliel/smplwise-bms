@@ -31,6 +31,7 @@ from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, is_system_admin
 from ..test_reset import register_reset
 from ..error_text import tpl
+from . import shared_edit
 
 INTERFACES = ("home", "full")
 # the home interface's categories an administrator can hide (the mockup's admin page; "scenes" and "security" added: the alarm panel
@@ -361,6 +362,25 @@ def _clean_list(v: Any, allowed: tuple[str, ...] | None, what: str) -> list[str]
             raise HomeInterfaceError(422, "validation", tpl("ערך לא מוכר ברשימת {what}.", what=what))
         if x not in out:
             out.append(x)
+    return out
+
+
+POLICY_FIELDS = ("default_interface", "may_switch", "home_only", "kiosk", "kiosk_area_id", "rooms", "modules", "guests", "building_id")
+
+
+def merge_policy(conn: sqlite3.Connection, user_id: str, was: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: what one administrator changed on a person's card, over what is stored now (services/shared_edit.merge). All the
+    categories (null) are written out for the comparison, so two people who each took one off all of them both get it; "all" stays null."""
+    if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+        raise HomeInterfaceError(404, "not_found", "המשתמש לא נמצא.")
+    now = effective(conn, user_id)
+
+    def full(d: dict[str, Any]) -> dict[str, Any]:
+        return {**d, "modules": list(MODULES)} if "modules" in d and d["modules"] is None else d
+
+    out = shared_edit.merge(full({k: now.get(k) for k in POLICY_FIELDS}), full(was), full(changes), lists=("rooms", "modules"))
+    if "modules" in changes and changes["modules"] is None and set(out["modules"]) == set(MODULES):
+        out["modules"] = None
     return out
 
 

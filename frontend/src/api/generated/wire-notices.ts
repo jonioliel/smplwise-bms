@@ -389,6 +389,7 @@ export interface NoticesRoutes {
   "POST /api/v1/notices/boards/{board_id}/issue-link": NoticeBoardNewToken;
   "DELETE /api/v1/notices/boards/{board_id}": NoticeDeleted;
   "PUT /api/v1/notices/boards/{board_id}/items": NoticeBoardItems;
+  "PATCH /api/v1/notices/boards/{board_id}/items": NoticeBoardItems;
   "POST /api/v1/notices/boards/{board_id}/preview": NoticeBoardFeed;
   "GET /api/v1/notices/boards/{board_id}/preview": NoticeBoardFeed;
   "POST /api/v1/notices/boards/{board_id}/transit": NoticeTransitDigest;

@@ -19,7 +19,7 @@ import { qrSvg } from '../components/sw-second-factor';
 import { ApiError, describeError } from '../api/client';
 import { Latest } from '../api/latest';
 import {
-  audienceOptions, boardControl, boardLink, createBoard, deleteBoard, getBoard, listBoards, listNotices, noticesSettings, patchBoard, patchNoticesSettings, putBoardItems, putTvDefaults,
+  audienceOptions, boardControl, boardLink, createBoard, deleteBoard, getBoard, listBoards, listNotices, noticesSettings, patchBoard, patchNoticesSettings, changeBoardItems, putTvDefaults,
   getBoardLink, rotateBoardToken, type Board, type NewsSource, type Notice, type SettingsResponse,
 } from '../api/notices';
 import { effectiveTv, effectiveTv2, tv2DefaultsOf, tvDefaultsOf, type Display, type Tv2Defaults, type TvDefaults } from '../notice-tv/tv-logic';
@@ -885,7 +885,7 @@ export class SystemNotices extends LitElement {
     return this.queueItems({ remove: id });
   }
 
-  /** LOWS-FRONTEND-2550 (review SCR-46): the board's list is replaced as a whole (PUT), so its changes run one at a time, each built from
+  /** LOWS-FRONTEND-2550 (review SCR-46): the board's list is saved as a whole, so its changes run one at a time, each built from
    * the list as the previous one left it (`boardItemIds`). */
   private queueItems(op: { add: string } | { remove: string }): Promise<void> {
     const run = this.itemsQueue.then(() => this.setItems(op));
@@ -900,9 +900,10 @@ export class SystemNotices extends LitElement {
     const now = this.savedIds?.board === boardId ? this.savedIds.ids : d.notices.map((n) => n.id);
     const ids = boardItemIds(now, op);
     try {
-      await putBoardItems(boardId, ids);
-      // the list as saved - the next change in the queue is built from it even when the read below fails
-      this.savedIds = { board: boardId, ids };
+      const { notice_ids } = await changeBoardItems(boardId, ids, now);
+      // the list as saved, with what somebody else put on or took off meanwhile (LOST-EDITS-REST-2830) - the next change in the queue is
+      // built from it even when the read below fails
+      this.savedIds = { board: boardId, ids: notice_ids };
       const fresh = await getBoard(boardId);
       if (this.detail?.board.id === boardId) {
         this.detail = fresh;

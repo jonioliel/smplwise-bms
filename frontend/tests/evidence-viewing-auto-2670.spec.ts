@@ -101,7 +101,8 @@ test('people are picked and saved, then it is switched on and off at once', asyn
   await expect(page.locator('[data-viewing-next]')).toBeVisible();
   await page.locator('[data-viewing-switch]').click();
   await expect(page.locator('[data-viewing-state]')).toHaveText('כבויה');
-  expect(calls.map((c) => JSON.stringify(c.body))).toEqual(['{"config":{"viewing_users":["dana","yossi"]}}', '{"config":{"viewing":true}}', '{"config":{"viewing":false}}']);
+  expect(calls.map((c) => c.body)).toEqual([
+    { changes: { viewing_users: ['dana', 'yossi'] }, was: { viewing_users: [] } }, { changes: { viewing: true }, was: { viewing: false } }, { changes: { viewing: false }, was: { viewing: true } }]);
 });
 
 test('the test goes to me alone and its result stays', async ({ page }) => {

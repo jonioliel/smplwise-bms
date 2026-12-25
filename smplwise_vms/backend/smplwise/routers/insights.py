@@ -32,8 +32,10 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import insights_common as ic
+from ..services import shared_edit
 from ..wire import insights as W
 from ._common import rid
+from ._form_change import FormChange
 from ..wire import wire
 
 router = APIRouter()
@@ -293,6 +295,23 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
                    "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"],
                    "viewing": cfg["viewing"], "viewing_users": len(cfg["viewing_users"])})
     return _delivery_out(conn, principal)
+
+
+@router.patch("/reports/building/delivery", **wire(W.DeliveryView))
+def change_delivery(body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: the setup, only what the form changed; the lists of people keep what both managers added and took off. 409
+    `changed_meanwhile` when another field moved since the form was opened. The same checks as the PUT."""
+    from ..services import insights_delivery as dl
+
+    _off(conn, ic.SW_REPORT)
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    if set(body.changes) & set(dl.VIEWING_EDITABLE):
+        require(conn, principal, VIEWING_READ, INSTALLATION)
+    saved = dl.load(conn)
+    merged = shared_edit.merge({k: saved[k] for k in (*dl.EDITABLE, *dl.VIEWING_EDITABLE)}, body.was, body.changes, lists=("users", "email_users", "viewing_users"))
+    if isinstance(merged.get("users"), list):  # WhatsApp is on while somebody is chosen for it (the screen's rule), also after two lists were joined
+        merged["whatsapp"] = bool(merged["users"])
+    return put_delivery(DeliveryIn(config=merged), principal, conn)
 
 
 class DeliveryTestIn(BaseModel):

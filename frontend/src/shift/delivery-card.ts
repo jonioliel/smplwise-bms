@@ -7,12 +7,16 @@ import '../components/sw-state-panel';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
-import { describeError } from '../api/client';
+import { SharedEdit, part } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
+import { yesNo } from '../components/edit-words';
+import { ApiError, describeError } from '../api/client';
 import { dateInputLang, dayMonthTimeText } from '../api/day-format';
-import { saveShiftDelivery, shiftDelivery, testShiftDelivery, type ShiftDeliveryConfig, type ShiftDeliveryEdit, type ShiftDeliveryView } from '../api/shift-handover';
+import { changeShiftDelivery, shiftDelivery, testShiftDelivery, type ShiftDeliveryConfig, type ShiftDeliveryEdit, type ShiftDeliveryView } from '../api/shift-handover';
 import { chosenNames, deliveryWhy, missingOf, outcomeText, spanText, withEdits } from '../api/shift-delivery-logic';
 import { docLang } from '../i18n/core';
 import { sh } from '../i18n/shift-handover';
+import { SHIFT_DELIVERY_FIELDS, shiftDeliveryForm, type ShiftDeliveryForm, type ShiftDeliveryKey } from './delivery-edit';
 import { shiftFormCss } from './form-css';
 import './delivery-sheets';
 
@@ -27,8 +31,10 @@ type Channel = 'email' | 'whatsapp';
 @customElement('shift-delivery-card')
 export class ShiftDeliveryCard extends LitElement {
   @state() private data: ShiftDeliveryView | null = null;
-  @state() private edit: ShiftDeliveryEdit = {};
-  @state() private on: boolean | null = null; // the switch's draft; null = as saved
+  /** LOST-EDITS-REST-2830: the card's draft, the switch included; it stands on `data` as it was last read */
+  private form: SharedEdit<ShiftDeliveryForm, ShiftDeliveryKey> | null = null;
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private error = '';
   @state() private note = '';
   @state() private saving = false;
@@ -39,6 +45,7 @@ export class ShiftDeliveryCard extends LitElement {
   static styles = [shiftFormCss, css`
     .tx span { overflow-wrap: anywhere; }
     .tx .bad { color: var(--sw-danger-text); }
+    .meanwhile { padding-block-end: var(--sw-s-2); }
     .ctl { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; }
     input[type='time'] {
       font: inherit; font-size: var(--sw-fs-sm); background: var(--sw-surface); color: var(--sw-text); border: thin solid var(--sw-border-strong);
@@ -63,30 +70,45 @@ export class ShiftDeliveryCard extends LitElement {
   /** Read the card again (also when the page's other card was saved: the switch of the part decides what is missing here). Drafts stay. */
   async load() {
     try {
-      this.data = await shiftDelivery();
+      this.show(await shiftDelivery());
       this.error = '';
     } catch (err) {
       this.error = describeError(err) || sh('sLoadError');
     }
   }
 
-  private change(edit: ShiftDeliveryEdit) {
-    this.edit = { ...this.edit, ...edit };
+  /** What is saved now, whenever it is read: with a draft on the card it comes in under it (LOST-EDITS-REST-2830). */
+  private show(d: ShiftDeliveryView) {
+    this.data = d;
+    if (this.form && (this.form.changed.length || this.form.both.length)) this.form.moved(shiftDeliveryForm(d.config));
+    else this.form = new SharedEdit(SHIFT_DELIVERY_FIELDS, shiftDeliveryForm(d.config));
+  }
+
+  private change(edit: Partial<ShiftDeliveryForm>) {
+    this.form?.set(edit);
+    this.stale = false;
     this.note = '';
     this.error = '';
+    this.requestUpdate();
   }
 
   private async save() {
-    if (!this.data || this.saving) return;
+    const form = this.form;
+    if (!this.data || !form?.ready || this.saving) return;
+    const [sent, which] = [form.draft, form.changed];
     this.saving = true;
+    this.stale = false;
     this.error = '';
     try {
-      this.data = await saveShiftDelivery(this.edit, this.on ?? undefined);
-      this.edit = {};
-      this.on = null;
+      this.data = await changeShiftDelivery(part(SHIFT_DELIVERY_FIELDS, which, sent), part(SHIFT_DELIVERY_FIELDS, which, form.base));
+      form.saved(sent, shiftDeliveryForm(this.data.config));
       this.note = sh('sSaved');
     } catch (err) {
-      this.error = describeError(err) || sh('sSaveError');
+      const now = err instanceof ApiError && err.code === 'changed_meanwhile' ? await shiftDelivery().catch(() => null) : null;
+      if (now) {
+        this.show(now);
+        this.stale = true; // the card says what was changed and what to choose
+      } else this.error = describeError(err) || sh('sSaveError');
     } finally {
       this.saving = false;
     }
@@ -106,10 +128,24 @@ export class ShiftDeliveryCard extends LitElement {
     }
   }
 
+  private meanwhile(d: ShiftDeliveryView, form: SharedEdit<ShiftDeliveryForm, ShiftDeliveryKey>) {
+    if (!form.theirs.length && !form.both.length && !this.stale) return nothing;
+    const label: Record<ShiftDeliveryKey, string> = {
+      enabled: sh('dTitle'), when: sh('dWhen'), at: sh('dAt'), unattended: sh('dUnattended'), email_users: `${sh('dWho')} · ${sh('dTestMail')}`, whatsapp_users: `${sh('dWho')} · ${sh('dTestWa')}`,
+    };
+    const names = new Map(d.recipients.map((p) => [p.id, p.name]));
+    const value = (f: ShiftDeliveryKey, v: ShiftDeliveryForm): string => {
+      const x = v[f];
+      if (f === 'when') return sh(x === 'morning' ? 'dWhenMorning' : 'dWhenHandover');
+      return Array.isArray(x) ? x.map((id) => names.get(id) ?? id).join(', ') : typeof x === 'boolean' ? yesNo(x) : x;
+    };
+    return html`<div class="meanwhile">${conflictBox(form, { label: (f) => label[f], value, disabled: this.saving, refused: this.stale, chosen: () => this.requestUpdate() })}</div>`;
+  }
+
   /** The first row's line: what the saved setup does now, or what is still missing to turn it on. */
   private stateLine(d: ShiftDeliveryView, cfg: ShiftDeliveryConfig, on: boolean) {
     const missing = missingOf(d, cfg);
-    if (missing.length && (on || this.on !== null)) return html`<span class="bad" data-delivery-missing>${sh('dMissing', { what: missing.map((m) => sh(`dMiss_${m}`)).join(', ') })}</span>`;
+    if (missing.length && (on || this.form?.changed.includes('enabled'))) return html`<span class="bad" data-delivery-missing>${sh('dMissing', { what: missing.map((m) => sh(`dMiss_${m}`)).join(', ') })}</span>`;
     if (!d.config.enabled) return html`<span data-delivery-state="off">${missing.length ? sh('dMissing', { what: missing.map((m) => sh(`dMiss_${m}`)).join(', ') }) : sh('dOff')}</span>`;
     const next = d.next_send ? ` · ${sh('dNext', { t: dayMonthTimeText(d.next_send, { timeZone: d.zone, lang: docLang(['en']) }) })}` : '';
     return html`<span data-delivery-state="on">${d.config.when === 'morning' ? sh('dOnMorning', { t: d.config.at }) : sh('dOnHandover')}${next}</span>`;
@@ -133,16 +169,17 @@ export class ShiftDeliveryCard extends LitElement {
   render() {
     const d = this.data;
     if (!d && this.error) return html`<sw-state-panel state="error" heading=${sh('sLoadError')} hint=${this.error} actionLabel=${sh('retry')} @action=${() => void this.load()}></sw-state-panel>`;
-    if (!d) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    const cfg = withEdits(d.config, this.edit);
-    const on = this.on ?? d.config.enabled;
-    const dirty = Object.keys(this.edit).length > 0 || (this.on !== null && this.on !== d.config.enabled);
+    const form = this.form;
+    if (!d || !form) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    const cfg = withEdits(d.config, form.draft);
+    const on = cfg.enabled;
     const blocked = on && missingOf(d, cfg).length > 0;
     const morning = cfg.when === 'morning';
     return html`<div class="card" data-shift-delivery>
+      ${this.meanwhile(d, form)}
       <div class="srow">
         <div class="tx"><b>${sh('dTitle')}</b>${this.stateLine(d, cfg, on)}</div>
-        <sw-toggle .checked=${live(on)} label=${sh('dTitle')} labelHidden data-delivery="enabled" @change=${switchPress(on, () => { this.on = !on; this.note = ''; this.error = ''; })}></sw-toggle>
+        <sw-toggle .checked=${live(on)} label=${sh('dTitle')} labelHidden data-delivery="enabled" @change=${switchPress(on, () => this.change({ enabled: !on }))}></sw-toggle>
       </div>
       <div class="srow wide">
         <div class="tx"><b>${sh('dWhen')}</b></div>
@@ -175,7 +212,7 @@ export class ShiftDeliveryCard extends LitElement {
       </div>
       <div class="foot">
         <span class="msg ${this.error ? 'err' : ''}" role="status">${this.error || this.note}</span>
-        <sw-button variant="primary" data-delivery-save ?disabled=${!dirty || blocked || this.saving} @click=${() => void this.save()}>${sh('sSave')}</sw-button>
+        <sw-button variant="primary" data-delivery-save ?disabled=${!form.ready || blocked || this.saving} @click=${() => void this.save()}>${sh('sSave')}</sw-button>
       </div>
     </div>
     <shift-delivery-people ?open=${this.sheet === 'people'} .data=${d} .config=${cfg} @pick=${(e: CustomEvent<ShiftDeliveryEdit>) => this.change(e.detail)} @close=${() => { this.sheet = ''; }}></shift-delivery-people>

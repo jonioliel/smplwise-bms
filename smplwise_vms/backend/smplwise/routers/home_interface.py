@@ -17,10 +17,11 @@ import sqlite3
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..errors import field_error
 from ..services.timeutil import site_zone_name
 from ..rbac import INSTALLATION, Principal, require
 from ..services import device_bulk as bulk
@@ -34,6 +35,7 @@ from ..services import home_interface as hi
 from ..services import home_shades
 from ..services import switch_protection
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..wire import home_interface as W
 from ..wire import wire
 
@@ -309,6 +311,22 @@ def put_policy(user_id: str, body: PolicyBody, request: Request, principal: Prin
                    # MULTI-BUILDING-HOME-2500 (Q65): the building, only when the request named it
                    **({"building": {"before": (before or {}).get("building_id"), "after": out.get("building_id")}} if "building_id" in data else {})})
     return out
+
+
+@router.patch("/home/policies/{user_id}", **wire(W.HomePolicy))
+def change_policy(user_id: str, body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """LOST-EDITS-REST-2830: one press on a person's card, with the value it was pressed on. The rooms and the categories keep what both
+    administrators added and took off (null = all of them); 409 `changed_meanwhile` when another field moved. The same checks as the PUT."""
+    require(conn, principal, ADMIN, INSTALLATION)
+    merged = hi.merge_policy(conn, user_id, body.was, body.changes)
+    data = {k: v for k, v in merged.items() if v is not None}
+    if "building_id" in merged:
+        data["building_id"] = merged["building_id"] or ""
+    try:
+        checked = PolicyBody.model_validate({**data, "all_rooms": "rooms" in merged and merged["rooms"] is None, "all_modules": "modules" in merged and merged["modules"] is None})
+    except ValidationError as e:
+        raise field_error("ערך לא תקין.", sorted({str(x["loc"][0]) for x in e.errors() if x["loc"]})) from None
+    return put_policy(user_id, checked, request, principal, conn)
 
 
 class SeedBody(BaseModel):

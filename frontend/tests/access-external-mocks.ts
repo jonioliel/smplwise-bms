@@ -1,3 +1,4 @@
+import { MOVED, sharedSave } from './shared-edit-mock';
 import type { Page, Route } from '@playwright/test';
 import { installAccessMock, PERMS, type AccessMock, type Persona } from './access-control-mocks';
 
@@ -221,6 +222,13 @@ export async function installExternalMock(page: Page, o: ExternalOptions = {}): 
         const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>;
         st.settingsPuts.push(body);
         Object.assign(screen, body);
+      }
+      if (method === 'PATCH') {
+        const body = JSON.parse(req.postData() ?? '{}') as Parameters<typeof sharedSave>[1];
+        const r = sharedSave(screen as unknown as Record<string, unknown>, body);
+        st.settingsPuts.push(body.changes);
+        if (r.refused.length) return json(route, { ...MOVED, details: { fields: r.refused } }, 409);
+        Object.assign(screen, r.save);
       }
       return json(route, { external_grants: 'off', go_live_permitted: false, max_days: 14, max_days_cap: 14, max_doors: 4, phone_fresh_days: 180, code_hour: 18, local_approvers: 'off', ...screen });
     }

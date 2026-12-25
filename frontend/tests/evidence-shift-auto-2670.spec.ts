@@ -98,7 +98,9 @@ test.describe('shift delivery evidence', () => {
     await c.locator('sw-toggle[data-delivery="unattended"]').click();
     await c.locator('[data-delivery-save]').click();
     await expect.poll(() => calls.length).toBe(1);
-    expect(calls[0]).toEqual({ method: 'PUT', path: 'shift-handovers/delivery', body: { config: { email_users: ['u0', 'u1'], whatsapp_users: ['u0'], when: 'morning', at: '06:30', unattended: true }, enabled: true } });
+    expect(calls[0]).toEqual({ method: 'PATCH', path: 'shift-handovers/delivery', body: {
+      changes: { email_users: ['u0', 'u1'], whatsapp_users: ['u0'], when: 'morning', at: '06:30', unattended: true, enabled: true },
+      was: { email_users: [], whatsapp_users: [], when: 'handover', at: '07:00', unattended: false, enabled: false } } });
     await expect(c.locator('[data-delivery-state="on"]')).toContainText('נשלח כל בוקר ב־06:30');
   });
 

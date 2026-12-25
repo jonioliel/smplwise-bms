@@ -179,7 +179,8 @@ export const getBoardLink = (id: string) => get<Wire.NoticeBoardLink>(`notices/b
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICEPERM-295 (permanent TV link).
 export const issueBoardLink = (id: string) => post<Omit<Wire.NoticeBoardNewToken, 'board'> & { board: FullBoard }>(`notices/boards/${encodeURIComponent(id)}/issue-link`);
 export const deleteBoard = (id: string) => del(`notices/boards/${encodeURIComponent(id)}`);
-export const putBoardItems = (id: string, notice_ids: string[]) => put<Wire.NoticeBoardItems>(`notices/boards/${encodeURIComponent(id)}/items`, { notice_ids });
+/** LOST-EDITS-REST-2830: the notices of a board after this screen's change, with the ones it was made from; what somebody else put on or took off meanwhile stays. */
+export const changeBoardItems = (id: string, notice_ids: string[], was: string[]) => patch<Wire.NoticeBoardItems>(`notices/boards/${encodeURIComponent(id)}/items`, { changes: { notice_ids }, was: { notice_ids: was } });
 export const boardControl = (id: string, cmd: 'next' | 'prev' | 'pause' | 'play') => post<Wire.NoticeBoardControl>(`notices/boards/${encodeURIComponent(id)}/control`, { cmd });
 
 /** The TV link of a board: the page next to the application root, the token in the fragment (never sent to a server). */

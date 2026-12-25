@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { MOVED, sharedSave } from './shared-edit-mock';
 
 // CR-INSIGHT215 evidence + layout: סקירה ודוחות (the building report, doors, waste) and Settings › תשתיות › תובנות ודוחות from the REAL build against a
 // mocked backend (fake, deterministic data only; the wire contract of routers/insights.py).
@@ -6,6 +7,8 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const err = (route: Route, status: number, code: string, msg: string, details: Record<string, unknown> = {}) =>
   json(route, { code, user_message: msg, retryable: false, correlation_id: 'mock', details }, status);
+/** LOST-EDITS-REST-2830: what the delivery card saved - only what was changed, each with the value it had. */
+const deliverySaves = (m: { calls: { method: string; path: string; body: unknown }[] }) => m.calls.filter((c) => c.method === 'PATCH' && c.path === 'reports/building/delivery').map((c) => c.body);
 const url = (hash: string, scheme: 'light' | 'dark' = 'light') => `/?design=a&skin=classic&scheme=${scheme}#${hash}`;
 
 const ALL = ['reports.building', 'insights.read', 'insights.manage', 'system.configure', 'energy.view', 'devices.read', 'generator.view', 'events.read'];
@@ -182,6 +185,12 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       return json(route, { ...delView(), queued: n });
     }
     if (p === 'reports/building/delivery') {
+      if (method === 'PATCH') {
+        const r = sharedSave(del, body as Parameters<typeof sharedSave>[1], ['users', 'email_users']);
+        if (r.refused.length) return json(route, { ...MOVED, details: { fields: r.refused } }, 409);
+        Object.assign(del, r.save);
+        del.whatsapp = del.users.length > 0;
+      }
       if (method === 'PUT') {
         const b = body as { config?: Partial<typeof del>; enabled?: boolean };
         Object.assign(del, b.config ?? {});
@@ -718,7 +727,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-delivery-dom]').selectOption('5');
     await page.locator('[data-delivery-at]').fill('09:30');
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && c.path === 'reports/building/delivery' && JSON.stringify(c.body) === '{"config":{"email":true,"dom":5,"at":"09:30"}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { email: true, dom: 5, at: '09:30' }, was: { email: false, dom: 1, at: '08:00' } }]);
     await expect(page.locator('[data-delivery-state]')).toHaveText('כבויה');
     expect(m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('"enabled":true'))).toBe(false);
     // the explicit switch
@@ -747,7 +756,7 @@ test.describe('insights - settings', () => {
     await page.locator('[data-delivery-save]').click();
     await expect(page.locator('[data-delivery-note]')).toContainText('ההגדרה נשמרה');
     await expect(page.locator('[data-delivery-problems]')).toHaveCount(0);
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"email_users":["u1"],"users":["u1"],"whatsapp":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { email_users: ['u1'], users: ['u1'] }, was: { email_users: [], users: [] } }]);
   });
 
   test('the PDF attachment is a choice and the card says what is sent', async ({ page }) => {
@@ -758,7 +767,7 @@ test.describe('insights - settings', () => {
     await expect(page.locator('[data-delivery-what]')).toContainText('זמין להורדה');
     await page.locator('[data-delivery-email]').check();
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_pdf":false,"email":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { attach_pdf: false, email: true }, was: { attach_pdf: true, email: false } }]);
   });
 
   test('re-review M3: no recording-certificate switch in a build without the certificate', async ({ page }) => {
@@ -778,7 +787,7 @@ test.describe('insights - settings', () => {
     await expect(sw).not.toHaveAttribute('disabled', '');
     await sw.click();
     await page.locator('[data-delivery-save]').click();
-    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_certificate":true}}')).toBe(true);
+    await expect.poll(() => deliverySaves(m)).toEqual([{ changes: { attach_certificate: true }, was: { attach_certificate: false } }]);
     await expect(sw).toHaveAttribute('checked', '');
     // it goes only with the PDF: with the file off the switch is locked and says why
     await page.locator('[data-delivery-attach]').click();
