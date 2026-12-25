@@ -224,7 +224,7 @@ first (newest first, up to 200), then the last 50 that were closed. `can_record`
 A swap is `waiting`, `agreed`, `declined`, `cancelled` or `expired` (nobody answered before the slot started). The people of the slot do not change until the other
 person agrees. The manager sees every swap and is not asked to approve it. `warnings` is for the person who was asked, before and after they agree: `rest` (with the hours) or `overlap` of their
 own shifts, in the shape of the warnings of a slot. Never a refusal. For everybody else it is empty.
-A worker cannot ask a person who is `busy`; a manager can ask one who works at the same time, and the person decides.
+`day` is at most a year ahead. A worker cannot ask a person who is `busy`; a manager can ask one who works at the same time, and the person decides.
 
 ### `POST /shift/teams` and `POST /shift/plan`
 
@@ -311,7 +311,8 @@ The answer is the slot detail with `warnings`. A slot that ended is **409** `shi
 
 `whatsapp`: `connected`, `waiting` (a number, not confirmed by the person), `none` (no number), `off` (the channel is off in this installation).
 `reach`: `app_whatsapp`, `app`, `whatsapp`, `none`. `app` is true when the person has a phone or a browser that receives notifications. The masked number (two digits)
-is sent to a team manager only, and so is `absence.reason`; others read null. One person answers the same with `next_shifts` (up to 8) and `absences`.
+is sent to a team manager only, and so is `absence.reason`; others read null. `app`, `whatsapp` and `reach` are sent to a manager of the person's team and to the person; others read null, and
+`whatsapp_connected` is then null too. The days of an absence are sent to everybody who reads the team: without them nobody can arrange a swap. One person answers the same with `next_shifts` (up to 8) and `absences`.
 
 `POST .../whatsapp` takes `{"phone": "050-555-0154"}`. A person who has no number gets it recorded in the directory of numbers the system already has, and is
 asked to confirm in the app. When a number is already recorded, a body without `phone` asks again; another number is **409** `shift_phone_exists`
@@ -685,5 +686,6 @@ Corrections since the first commit:
   (`/shift/alerts/steps`, `alerts.take_minutes` is gone from the settings); a holder who was replaced in the middle gives the alert back; whoever comes on duty hears of what nobody took; `running` and
   `from_running` in an absence; `told` and `tells`; a team manager does not lengthen `take_minutes`.
 - 2026-12-25, after the review of the screens, decided by the lead: `can_join` for a worker on the own slot; `warnings` in a swap; the waiting requests beyond the week shown, also in `waiting_swaps`;
-  `can_record` of a team; open events first in `GET /shift/now`; `client_request_id` of an event; `revision` with a photo; an unchanged `at` or `place` is not judged again. The messages
+  `can_record` of a team; open events first in `GET /shift/now`; `client_request_id` of an event; `revision` with a photo; an unchanged `at` or `place` is not judged again; `app`, `whatsapp` and
+  `reach` of a colleague are null for a worker; a swap is at most a year ahead. The messages
   `shift.swap_asked` and `shift.swap_for_you` open `#/shift/board?view=changes&from=<the Sunday of the week>`, `shift.whatsapp_asked` opens `#/system/notifications`.

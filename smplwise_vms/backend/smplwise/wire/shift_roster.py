@@ -350,12 +350,13 @@ class ShiftAbsence(ExactModel):
 
 
 class ShiftPersonRow(ShiftPerson):
+    """`app`, `whatsapp` and `reach` are for the managers and the person; null for others."""
     teams: list[str]
     roles: list[Literal["member", "backup", "manager"]]
-    app: bool
-    whatsapp: Literal["connected", "waiting", "none", "off"]
+    app: bool | None
+    whatsapp: Literal["connected", "waiting", "none", "off"] | None
     whatsapp_masked: str | None
-    reach: Reach
+    reach: Reach | None
     shifts_14_days: int
     next: ShiftNextSlot | None
     absence: ShiftAbsence | None
@@ -374,8 +375,9 @@ class ShiftTeamName(ExactModel):
 
 
 class ShiftPeople(ExactModel):
+    """`whatsapp_connected` is null when the reader does not see it of everybody in the list."""
     total: int
-    whatsapp_connected: int
+    whatsapp_connected: int | None
     teams: list[ShiftTeamName]
     people: list[ShiftPersonRow]
 

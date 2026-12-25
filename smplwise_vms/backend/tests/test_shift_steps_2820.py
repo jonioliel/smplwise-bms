@@ -485,15 +485,17 @@ def test_when_the_message_is_switched_off_every_alert_rings(w):  # noqa: F811
 
 
 def test_the_message_reaches_a_confirmed_whatsapp(w, phones):  # noqa: F811
+    put(w, severities="alert")  # one message and nothing beside it: several to one phone are spaced by the account's own pace
     first, second = two_shifts(w, backup="tamar")
     w.subscribe(first, "tamar", "joni")
     w.at = dt.datetime(2026, 12, 29, 12, 40, tzinfo=dt.timezone.utc)
     phones.connect(second)
-    many(w, 6)
+    many(w, 6, "alert")
     w.at += dt.timedelta(minutes=21)
     phones.tick()
     note = w.rows("SELECT id FROM notifications WHERE source = 'shift.alerts_waiting'")
-    assert len(note) == 1 and phones.got(note[0]["id"], second) == ["sent"]
+    assert len(note) == 1
+    assert [(r["status"], r["reason"]) for r in w.rows("SELECT status, reason FROM notification_deliveries WHERE notification_id = ? AND channel = 'whatsapp'", note[0]["id"])] == [("sent", None)]
 
 
 def test_an_absence_written_after_midnight_says_that_the_night_goes_on(w):  # noqa: F811
@@ -525,7 +527,7 @@ def test_an_absence_leaves_the_running_night_when_nobody_says_otherwise(w):  # n
 def test_how_many_people_were_told(w):  # noqa: F811
     t = w.ok("POST", "/shift/teams", status=201, json={"name": "אבטחה", "place": {"type": "installation", "id": "*"}, "kinds": ["doors"], "manager_user_id": w.ids["lior"],
                                                      "backup_user_id": None, "take_minutes": None, "pattern": w.pattern(("shay", "noa"), EIGHT)})
-    assert t["told"] == 2 and w.ok("GET", f"/shift/teams/{t['id']}")["told"] == 0
+    assert t["told"] == 2 and "told" not in w.ok("GET", f"/shift/teams/{t['id']}")
     more = w.ok("POST", f"/shift/teams/{t['id']}/members", json={"revision": t["revision"], "user_ids": [w.ids["yael"]], "in_order": False})
     assert more["told"] == 1
     w.set(tell_changes=False)

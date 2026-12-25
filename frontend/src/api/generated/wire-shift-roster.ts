@@ -232,9 +232,10 @@ export interface ShiftPattern {
   order: (ShiftPerson | null)[];
 }
 
+/** `whatsapp_connected` is null when the reader does not see it of everybody in the list. */
 export interface ShiftPeople {
   total: number;
-  whatsapp_connected: number;
+  whatsapp_connected: number | null;
   teams: ShiftTeamName[];
   people: ShiftPersonRow[];
 }
@@ -256,10 +257,10 @@ export interface ShiftPersonDetail {
   unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
-  app: boolean;
-  whatsapp: "connected" | "none" | "off" | "waiting";
+  app: boolean | null;
+  whatsapp: "connected" | "none" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;
   next: ShiftNextSlot | null;
   absence: ShiftAbsence | null;
@@ -269,6 +270,7 @@ export interface ShiftPersonDetail {
   absences: ShiftAbsence[];
 }
 
+/** `app`, `whatsapp` and `reach` are for the managers and the person; null for others. */
 export interface ShiftPersonRow {
   user_id: string;
   name: string;
@@ -277,10 +279,10 @@ export interface ShiftPersonRow {
   unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
-  app: boolean;
-  whatsapp: "connected" | "none" | "off" | "waiting";
+  app: boolean | null;
+  whatsapp: "connected" | "none" | "off" | "waiting" | null;
   whatsapp_masked: string | null;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
   shifts_14_days: number;
   next: ShiftNextSlot | null;
   absence: ShiftAbsence | null;

@@ -259,14 +259,16 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
             "planned": planned.view(conn, principal, b, planned.window(b, own, running))}
 
 
-def _asked_of_me(ctx: Ctx, team_ids: list[str]) -> list[tuple[Ctx, dict[str, Any]]]:
-    """The requests that wait for this person's answer, however far ahead, each with the plan of its own days."""
+def _asked_of_me(ctx: Ctx, team_ids: list[str]) -> list[dict[str, Any]]:
+    """The requests that wait for this person's answer, however far ahead. One plan over their days, whatever their number: the shell asks often."""
     if not team_ids:
         return []
     rows = ctx.conn.execute(f"SELECT * FROM shift_swaps WHERE state = 'waiting' AND to_user_id = ? AND day >= ? AND team_id IN ({','.join('?' * len(team_ids))}) ORDER BY day, created_at, id LIMIT 50",
                             (ctx.me, (ctx.board.today - dt.timedelta(days=1)).isoformat(), *team_ids)).fetchall()
-    days = {r["day"]: Ctx(ctx.conn, ctx.principal, day_of(r["day"]), day_of(r["day"])) for r in rows}
-    return [(days[r["day"]], dict(r)) for r in rows if ch.swap_state(dict(r), days[r["day"]].board) == "waiting"]
+    if not rows:
+        return []
+    plan = Board(ctx.conn, day_of(rows[0]["day"]), day_of(rows[-1]["day"]))
+    return [dict(r) for r in rows if ch.swap_state(dict(r), plan) == "waiting"]
 
 
 def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str]) -> list[dict[str, Any]]:
@@ -301,7 +303,9 @@ def board(from_: str | None = Query(None, alias="from", max_length=10), days: in
                 missing.append((s.a, {**{k: h[k] for k in ("team_id", "day", "part", "part_name", "start")}, "team_name": t["name"], "have": b.have(s), "need": s.need}))
     swaps = [x for r in _swap_rows(ctx, [t["id"] for t in teams], (first.isoformat(), last.isoformat())) if (x := _swap(ctx, r)) is not None]
     shown = {x["id"] for x in swaps}
-    swaps += [x for c, r in _asked_of_me(ctx, [t["id"] for t in teams]) if r["id"] not in shown and (x := _swap(c, r)) is not None]
+    more = [r for r in _asked_of_me(ctx, [t["id"] for t in teams]) if r["id"] not in shown]
+    plans = {d: Ctx(conn, principal, day_of(d), day_of(d)) for d in {r["day"] for r in more}}  # each with its own days: the hours of rest look at the days around it only
+    swaps += [x for r in more if (x := _swap(plans[r["day"]], r)) is not None]
     return {"zone": site_zone_name(conn), "from": first.isoformat(), "days": days, "at": iso_utc(b.now), "teams": out, "missing": [m for _a, m in sorted(missing, key=lambda x: x[0])], "swaps": swaps}
 
 
@@ -312,7 +316,7 @@ def people(team_id: str | None = Query(None, max_length=64), principal: Principa
     teams = [ctx.rights.team(team_id)] if team_id else ctx.rights.readable()
     reach = pp.Reachable(conn, ctx.board.active)
     rows = [pp.view(ctx.board, ctx.rights, reach, u, teams) for u in dict.fromkeys(u for t in teams for u in ctx.board.crew(t["id"]))]
-    return {"total": len(rows), "whatsapp_connected": sum(1 for r in rows if r["whatsapp"] == "connected"), "teams": [{"id": t["id"], "name": t["name"]} for t in teams], "people": rows}
+    return {"total": len(rows), "whatsapp_connected": None if any(r["whatsapp"] is None for r in rows) else sum(1 for r in rows if r["whatsapp"] == "connected"), "teams": [{"id": t["id"], "name": t["name"]} for t in teams], "people": rows}
 
 
 def _person(ctx: Ctx, user_id: str) -> list[dict[str, Any]]:
@@ -820,6 +824,9 @@ def cancel_absence(absence_id: str, request: Request, principal: Principal = Dep
 
 # ---------------------------------------------------------------- swaps
 
+SWAP_AHEAD = dt.timedelta(days=366)
+
+
 class SwapIn(_In):
     team_id: Annotated[str, StringConstraints(max_length=64)]
     day: Day
@@ -834,8 +841,8 @@ def _swap_ctx(conn: sqlite3.Connection, principal: Principal, swap_id: str) -> t
     if r is None:
         Ctx(conn, principal)
         raise not_found()
-    d, today = day_of(r["day"]), Board(conn).today
-    ctx = Ctx(conn, principal, min(d, today), max(d, today))
+    d = day_of(r["day"])
+    ctx = Ctx(conn, principal, d, d)
     return ctx, dict(r), ctx.rights.team(r["team_id"])
 
 
@@ -851,8 +858,9 @@ def _swap_answer(ctx: Ctx, swap_id: str) -> dict[str, Any]:
 def ask_swap(request: Request, body: SwapIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: ask another person of the team to take a slot. The slot changes only when they agree."""
     d = _day(body.day, "day")
-    today = Board(conn).today
-    ctx = Ctx(conn, principal, min(d, today), max(d, today))
+    if d > Board(conn).today + SWAP_AHEAD:
+        raise bad("day")
+    ctx = Ctx(conn, principal, d, d)
     found = ctx.rights.team(body.team_id)
     giver = body.from_user_id or ctx.me
     if giver != ctx.me and not ctx.rights.manages(found):

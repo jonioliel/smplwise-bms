@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 import pytest
-from conftest import png_bytes
+from conftest import bind, png_bytes
 from shift_world_2820 import CREW, World
 
 LATER = "2027-01-20"  # weeks after the board of this week
@@ -67,7 +67,8 @@ def test_an_absence_cannot_be_told_from_a_shift_at_the_same_time(w):
     busy = [c["name"] for c in got if c["state"] == "busy"]
     assert busy == sorted(busy)
     a, b = ask(w, t, who, away), ask(w, t, who, works)
-    assert a.status_code == b.status_code == 422 and {k: v for k, v in a.json().items() if k != "request_id"} == {k: v for k, v in b.json().items() if k != "request_id"}
+    same = lambda r: (r.status_code, {k: v for k, v in r.json().items() if k != "correlation_id"})  # noqa: E731
+    assert same(a) == same(b) and a.status_code == 422
     assert ask(w, t, "lior", works, from_user_id=w.ids[who]).status_code == 201  # a manager may, and the person decides
 
 
@@ -87,7 +88,7 @@ def test_who_is_asked_reads_the_short_rest_and_can_agree(w):
 def test_who_is_asked_reads_an_overlap_that_came_later_and_can_agree(w):
     t, second = w.team(), w.team("ב")
     who = giver(w, t)
-    to = next(u for u in CREW if w.ids[u] in [c["user_id"] for c in w.slot(t["id"], user=who)["can_join"] if c["state"] == "free"])
+    to = next(u for u in CREW if w.ids[u] in [c["user_id"] for c in w.slot(t["id"], user=who)["can_join"] if c["state"] != "busy"])
     s = ask(w, t, who, to).json()
     w.put_slot(second["id"], [to])
     mine = next(x for x in w.ok("GET", "/shift/board?from=2026-12-27", to)["swaps"] if x["id"] == s["id"])
@@ -98,7 +99,7 @@ def test_who_is_asked_reads_an_overlap_that_came_later_and_can_agree(w):
 def test_a_request_weeks_ahead_is_counted_shown_and_linked(w):
     t = w.team()
     who = giver(w, t, LATER)
-    to = next(u for u in CREW if w.ids[u] in [c["user_id"] for c in w.slot(t["id"], LATER, user=who)["can_join"] if c["state"] == "free"])
+    to = next(u for u in CREW if w.ids[u] in [c["user_id"] for c in w.slot(t["id"], LATER, user=who)["can_join"] if c["state"] != "busy"])
     s = ask(w, t, who, to, LATER).json()
     assert w.ok("GET", "/shift/access", to)["waiting_swaps"] == 1
     row = [x for x in w.ok("GET", "/shift/board?from=2026-12-27", to)["swaps"] if x["id"] == s["id"]]
@@ -106,6 +107,34 @@ def test_a_request_weeks_ahead_is_counted_shown_and_linked(w):
     assert len([x for x in w.ok("GET", "/shift/board?from=2027-01-17", to)["swaps"] if x["id"] == s["id"]]) == 1
     assert [x for x in w.ok("GET", "/shift/board?from=2026-12-27", who)["swaps"] if x["id"] == s["id"]] == []  # only what waits for the reader
     assert w.rows("SELECT link FROM notifications WHERE source = 'shift.swap_asked'") == [{"link": "#/shift/board?view=changes&from=2027-01-17"}]
+
+
+def test_a_request_is_at_most_a_year_ahead(w):
+    t = w.team()
+    for day, status in (("2027-12-30", 201), ("2027-12-31", 422), ("2099-06-01", 422)):
+        got = w.slot(t["id"], day, user="lior")["slot"]["people"][0]["user_id"]
+        me = next(u for u, i in w.ids.items() if i == got)
+        r = ask(w, t, me, next(u for u in CREW if u != me), day)
+        assert r.status_code == status, (day, r.text)
+
+
+def test_how_an_alert_reaches_a_colleague_is_not_sent_to_a_worker(w):
+    t = w.team()
+    absent(w, "noa", "2026-12-31")
+
+    def of(reader, person):
+        row = next(p for p in w.ok("GET", "/shift/people", reader)["people"] if p["user_id"] == w.ids[person])
+        one = w.ok("GET", f"/shift/people/{w.ids[person]}", reader)
+        assert {k: one[k] for k in row} == row
+        return row, [row[k] for k in ("app", "whatsapp", "reach", "whatsapp_masked")]
+
+    row, ways = of("shay", "noa")
+    assert ways == [None] * 4 and (row["absence"]["from_day"], row["absence"]["reason"]) == ("2026-12-31", None)
+    assert w.ok("GET", f"/shift/people?team_id={t['id']}", "shay")["whatsapp_connected"] is None
+    for reader in ("noa", "lior"):  # the person, the manager
+        row, ways = of(reader, "noa")
+        assert None not in ways[:3] and row["absence"]["reason"] == "sick"
+    assert w.ok("GET", "/shift/people", "lior")["whatsapp_connected"] == 0
 
 
 def test_a_request_for_a_sunday_opens_the_week_that_begins_with_it(w):
@@ -199,3 +228,21 @@ def test_a_photo_over_a_change_of_somebody_else_is_refused(w):
     w.refused("POST", f"{path}?revision=1", "lior", 409, "shift_event_changed", files=file)
     assert w.ok("GET", f"/shift/events/{e['id']}", "lior")["revision"] == 2
     w.refused("PUT", f"/shift/events/{e['id']}", "lior", 409, "shift_event_changed", json={"revision": 1, "title": "אחר"})
+
+
+# ---------------------------------------------------------------- who sees the area
+
+def test_a_team_the_operator_may_not_read_shows_no_area_and_the_summary_stays(w):
+    tree = w.tree()
+    other = w.ok("POST", f"/sites/{tree['site']}/buildings", None, 201, json={"name": "מבנה ב"})["id"]
+    bind(w.c, w.settings, "viki", "operator", "building", tree["building"])
+    w.team(place={"type": "building", "id": other})
+    got = w.ok("GET", "/shift/access", "viki")
+    assert (got["show"], got["tabs"], got["teams"]) == (False, [], 0)
+    w.run("INSERT INTO settings(key, value) VALUES ('reports.shift.enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+    got = w.ok("GET", "/shift/access", "viki")
+    assert (got["show"], got["tabs"], got["teams"]) == (True, ["now"], 0)
+    w.ok("GET", "/shift-handovers/current", "viki")
+    w.team("ב", place={"type": "building", "id": tree["building"]})
+    got = w.ok("GET", "/shift/access", "viki")
+    assert (got["show"], got["tabs"], got["teams"]) == (True, ["now", "board", "team"], 1)
