@@ -1,18 +1,17 @@
 {
   "id": "binding-editor-floor2",
-  "ha_instance_id": "ha-lab-demo",
-  "subject": {
-    "kind": "vms_group",
-    "id": "floor2-editors"
-  },
+  "subject_kind": "group",
+  "subject_id": "floor2-editors",
+  "subject_name": "Floor 2 editors",
   "role_id": "editor",
-  "scope": {
-    "type": "floor",
-    "id": "floor-2"
-  },
+  "role_name": "עורך מפות ותצוגות",
+  "scope_type": "floor",
+  "scope_id": "floor-2",
+  "scope_name": "Floor 2",
   "effect": "allow",
   "permission_revision": 1,
-  "assigned_by_ha_user_id": "demo-admin-user",
+  "assigned_by": "demo-admin-user",
   "created_at": "2026-09-14T10:00:00Z",
-  "expires_at": null
+  "expires_at": null,
+  "via_group": null
 }

@@ -92,7 +92,7 @@ def recompute(app: Any, user_key: str, bill_key: str) -> Iterator[None]:
     g = guards(app)
     with g.lock:
         if bill_key in g.running:
-            raise _refuse("recompute_in_progress", "החישוב של החיוב הזה כבר רץ. אפשר לנסות שוב בעוד רגע.", IN_PROGRESS_RETRY_S, "bill")
+            raise _refuse("recompute_in_progress", "החישוב של החשבון הזה כבר רץ. אפשר לנסות שוב בעוד רגע.", IN_PROGRESS_RETRY_S, "bill")
         wait, scope = g.recompute.take(user_key)
         if wait:
             raise _refuse("rate_limited", tpl("יותר מדי חישובים מחדש בזמן קצר; אפשר לנסות שוב בעוד {wait} שניות.", wait=wait), wait, scope or "user")

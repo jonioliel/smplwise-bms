@@ -7,7 +7,7 @@ import { canAnywhere } from '../api/session';
 import { canOpen } from '../shell/can-open';
 import { tr } from '../i18n/msg/customer-card';
 import { residentsCss } from '../tenants/residents-styles';
-import { askedToConfirm, askedToWithdraw, numberWords } from './new-number-words';
+import { askedToConfirm, askedToWithdraw, changedWords, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
 /** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now. */
@@ -16,7 +16,8 @@ export interface NewNumberSaid { reading: boolean; read: BillsNewNumber | null; 
 /**
  * RESIDENT-BILLS-PHONE-OK-2800: one row on a resident's card and on his customer's card - whether the bills of the days before a new phone number are
  * shown to that number, and the office's word that it is the same resident. The server says the state and who may say it (`may_confirm`,
- * `may_withdraw`); nothing is drawn when no such bill exists, or for whoever may not see it.
+ * `may_withdraw`). Without such a bill it says only that the number was changed, and when (CUSTOMER-NUMBER-CHANGED-2810). Nothing is drawn when no
+ * number was replaced, or for whoever may not see it.
  */
 @customElement('new-number-bills')
 export class NewNumberBills extends LitElement {
@@ -25,12 +26,18 @@ export class NewNumberBills extends LitElement {
   @property({ type: Number }) revision = 0;
   /** On the customer's card, where he has several people: whose number it is. */
   @property() name = '';
+  /** The card around it says by itself that the number was changed: the row of the watch week. */
+  @property({ type: Boolean }) watched = false;
   @state() private n: BillsNewNumber | null = null;
   @state() private failed = false;
   @state() private busy = false;
   @state() private error = '';
   /** Every reading and every answer of a write has its number: what was asked before a newer one is not taken. */
   private turn = 0;
+  /** A reading was asked and did not answer yet. */
+  private reading = false;
+  /** The question is on the screen: a second press asks no second one. */
+  private asking = false;
 
   static styles = [residentsCss, css`
     :host { display: contents; }
@@ -44,8 +51,8 @@ export class NewNumberBills extends LitElement {
     /* on a small screen the card is as tall as the screen: the sentence says by itself that it is about bills, and with the whole width it takes fewer lines */
     @media (max-width: 45em), (max-height: 50em) {
       :host(:not([name])) .row { padding-block: 0; }
-      .row:not([data-new-number='failed']) { grid-template-columns: minmax(0, 1fr) auto; }
-      .row:not([data-new-number='failed']) .k { display: none; }
+      .row:not([data-new-number='failed'], [data-new-number='changed']) { grid-template-columns: minmax(0, 1fr) auto; }
+      .row:not([data-new-number='failed'], [data-new-number='changed']) .k { display: none; }
     }
     :host([name]) .row { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sw-s-2) var(--sw-s-3); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }
     :host([name]) .row[data-new-number='waiting'], :host([name]) .row[data-new-number='withdrawn'] { background: var(--sw-warning-soft); }
@@ -55,72 +62,98 @@ export class NewNumberBills extends LitElement {
     if (changed.has('cardId')) {
       this.n = null;
       this.error = '';
+      this.failed = this.reading = false;
       this.turn++;
     }
     // the answer of a write already has the revision that the card around it reads now
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();
   }
 
-  private say(written: boolean, reading = false) {
-    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
+  protected updated(changed: Map<string, unknown>) {
+    if (changed.has('watched') && this.n && !this.reading) this.say(false); // the week is over, or began: the row came or went without a reading
   }
 
-  private async read(again = false): Promise<void> {
+  /** Only that the number was changed: no bill is of the days before it. On the customer's card it is said in the person's own line. */
+  private get changed() {
+    return this.n && !this.watched && !this.name ? changedWords(this.n) : null;
+  }
+
+  private say(written: boolean, reading = false) {
+    const shown = this.failed || !!(this.n && numberWords(this.n)) || !!this.changed;
+    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown, written } }));
+  }
+
+  /** `written`: the revision that a write of here was answered with. The result is told only with a reading that has it. */
+  private async read(again = false, written = 0): Promise<void> {
     const id = this.cardId;
     // the server answers whoever manages the residents of the building, has their page, and keeps the bills
     if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
     const turn = ++this.turn;
-    this.failed = false;
+    this.reading = true;
     this.say(false, true);
     try {
       const n = await newNumberOf(id);
       if (this.turn !== turn) return;
       // two readings at once share one answer, so this one can be from before the card moved
-      if (n.revision < this.revision && !again) return await this.read(true);
+      if (n.revision < Math.max(this.revision, written) && !again) return await this.read(true, written);
+      this.reading = this.failed = false;
       this.n = n;
     } catch (e) {
       if (this.turn !== turn) return;
+      this.reading = false;
       this.n = null;
       this.failed = !(e instanceof ApiError && (e.status === 403 || e.status === 404)); // he may not see it, or residents get no bills here
     }
-    this.say(false);
+    this.say(written > 0 && !!this.n && this.n.revision >= written);
   }
 
-  private again() {
+  /** The row stays as it is until the answer, and the keyboard with it. */
+  private async again() {
+    const id = this.cardId;
     this.error = '';
-    void this.read();
+    await this.read();
+    if (this.cardId === id && !this.reading) await this.stay();
+  }
+
+  /** The pressed button went: the keyboard goes on from the one that came instead of it, or from the row. */
+  private async stay() {
+    await this.updateComplete;
+    (this.renderRoot.querySelector<HTMLElement>('button') ?? this.renderRoot.querySelector<HTMLElement>('.row'))?.focus();
   }
 
   private async answer(n: BillsNewNumber, yes: boolean) {
-    const sure = await confirmDialog({ ...(yes ? askedToConfirm(n, Date.now()) : askedToWithdraw(n)), focusCancel: true });
-    if (!sure || this.busy || this.cardId !== n.card_id) return;
+    if (this.asking || this.busy) return;
+    this.asking = true;
+    const sure = await confirmDialog({ ...(yes ? askedToConfirm(n, Date.now()) : askedToWithdraw(n, Date.now())), focusCancel: true }).finally(() => (this.asking = false));
+    if (!sure || this.cardId !== n.card_id) return;
     this.busy = true;
     this.error = '';
     try {
       const now = await (yes ? confirmNewNumber(n) : withdrawNewNumber(n));
       if (this.cardId !== n.card_id) return;
-      this.turn++;
-      this.n = now;
-      this.say(true);
+      await this.read(false, now.revision); // the row says the new state when it was read, and not before
     } catch (e) {
       if (this.cardId !== n.card_id) return;
       this.error = describeError(e);
       await this.read(); // somebody else wrote on the card, or it was written and the answer was lost: what is shown is what there is now
+      if (this.n?.state === (yes ? 'confirmed' : 'withdrawn')) this.error = ''; // what was asked for is there, with the name of who said it
     } finally {
       this.busy = false;
     }
-    await this.updateComplete;
-    // the pressed button went: the keyboard goes on from the one that came instead of it, or from the row
-    (this.renderRoot.querySelector<HTMLElement>('button') ?? this.renderRoot.querySelector<HTMLElement>('.row'))?.focus();
+    await this.stay();
   }
 
   render() {
     const { n } = this;
     const words = n && numberWords(n);
     const error = this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
+    const { changed } = this;
+    if (changed) {
+      return html`<div class="row" data-new-number="changed"><span class="k">${changed.label}</span><span class="v">${changed.on}</span></div>${error}`;
+    }
     if (!words || !n) {
       return this.failed ? html`<div class="row" data-new-number="failed"><span class="k">${this.name || tr('חשבונות ישנים')}</span><span class="v">${tr('המצב לא נטען')}</span>
-        <button type="button" class="pill mini" @click=${() => this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;
+        <button type="button" class="pill mini" @click=${() => void this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;
     }
     const act = n.may_confirm ? html`<button type="button" class="pill mini" data-number-confirm ?disabled=${this.busy} @click=${() => void this.answer(n, true)}>${tr('זה אותו דייר')}</button>`
       : n.may_withdraw ? html`<button type="button" class="pill mini" data-number-withdraw ?disabled=${this.busy} @click=${() => void this.answer(n, false)}>${tr('הסרת האישור')}</button>`

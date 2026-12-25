@@ -12,7 +12,7 @@
    then without the actor and without details).
 
 The export is generated on demand and is never stored, so it can never enter a backup or an export archive. Backups: the three settings are
-installation policy (backup.SETTINGS_KEEP) - a restore never switches a purge on."""
+installation policy (backup.SETTINGS_KEEP) - a restore never switches a purge on, and who was purged stays purged (`purge_again`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,6 +20,7 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from ..db import get_setting, now_iso
@@ -128,7 +129,14 @@ def purge_due(conn: sqlite3.Connection, now: dt.datetime | None = None) -> list[
 
 def purge_user(conn: sqlite3.Connection, user_id: str, at: str | None = None) -> dict[str, int]:
     """Purge one local account in the caller's transaction. Returns row counts per table (counts only). Audit rows are not touched."""
-    stamp = at or now_iso()
+    own = conn.execute("SELECT email FROM users WHERE id = ? AND source = 'local'", (user_id,)).fetchone()
+    counts = {**_clear(conn, user_id, at or now_iso()), "users.anonymised": 1}
+    if own is not None and notify_mail_people.leaves(conn, own["email"], erased=True):
+        counts["notify_settings.recipient"] = 1
+    return counts
+
+
+def _clear(conn: sqlite3.Connection, user_id: str, stamp: str) -> dict[str, int]:
     tables = _tables(conn)
     counts: dict[str, int] = {}
     for table, col in DELETE_ROWS:
@@ -141,14 +149,35 @@ def purge_user(conn: sqlite3.Connection, user_id: str, at: str | None = None) ->
             n = conn.execute(f"UPDATE {table} SET {name_col} = ? WHERE {col} = ?", (value, user_id)).rowcount
             if n:
                 counts[table + ".name_cleared"] = n
-    own = conn.execute("SELECT email FROM users WHERE id = ? AND source = 'local'", (user_id,)).fetchone()
     conn.execute("""UPDATE users SET username = ?, display_name = ?, email = NULL, notes = NULL, active = 0,
                            deleted_at = COALESCE(deleted_at, ?), purged_at = ? WHERE id = ? AND source = 'local'""",
                  ("purged-" + user_id[-8:].lower(), ANON_NAME, stamp, stamp, user_id))
-    counts["users.anonymised"] = 1
-    if own is not None and notify_mail_people.leaves(conn, own["email"], erased=True):
-        counts["notify_settings.recipient"] = 1
     return counts
+
+
+def purged(conn: sqlite3.Connection) -> dict[str, str]:
+    """Who was purged, and when: the accounts that say so, and the ones the log names."""
+    log_rows = conn.execute("SELECT resource_id, at FROM audit_log WHERE action = ? AND resource_id IS NOT NULL ORDER BY id DESC", (AUDIT_PURGED,)).fetchall()
+    return {**{r[0]: r[1] for r in log_rows}, **{r[0]: r[1] for r in conn.execute("SELECT id, purged_at FROM users WHERE purged_at IS NOT NULL").fetchall()}}
+
+
+def purge_again(conn: sqlite3.Connection, gone: Mapping[str, str]) -> int:
+    """RESTORE-KEEPS-REMOVED-2810: once a backup's rows are in, whoever was purged before the restore (`purged`) is purged as of then, with the
+    grants the backup has for them. The addresses of the outgoing mail: services/notify_mail_restore. One audit row for each account the backup
+    had something of; returns how many."""
+    from ..audit import audit
+    from .local_identity_store import revoke_user_bindings
+
+    n = 0
+    for uid, at in gone.items():
+        whole = conn.execute("SELECT 1 FROM users WHERE id = ? AND purged_at IS NULL", (uid,)).fetchone() is not None
+        counts = _clear(conn, uid, at)
+        if granted := revoke_user_bindings(conn, uid, at):
+            counts["bindings.revoked"] = granted
+        if whole or any(not k.endswith(".name_cleared") for k in counts):
+            audit(conn, actor=None, action=AUDIT_PURGED, decision="allowed", resource_type="user", resource_id=uid, details={"by": "restore", "rows": counts})
+            n += 1
+    return n
 
 
 def run(db: Any, now: dt.datetime | None = None) -> dict[str, int]:

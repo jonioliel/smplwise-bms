@@ -22057,11 +22057,11 @@
     ]
   },
   {
-    "id": "R-METER-CLOCK-JUMP-2800-1",
+    "id": "R-METER-CLOCK-JUMP-2810-1",
     "title": "The count of a meter goes on when the clock of the server is corrected",
     "statement": "After the clock of the server is corrected, forward or back, the count goes on with the next reading; No consumption is lost and none is counted twice; The same in electricity and in water; The change of the hour in summer and in winter changes nothing",
     "task_ids": [
-      "METER-CLOCK-JUMP-2800"
+      "METER-CLOCK-JUMP-2810"
     ],
     "chapters": [],
     "screens": [],
@@ -22069,7 +22069,7 @@
     "priority": "P1",
     "status": "PLANNED",
     "test_ids": [
-      "AT-METER-CLOCK-JUMP-2800-1"
+      "AT-METER-CLOCK-JUMP-2810-1"
     ]
   },
   {
@@ -22358,6 +22358,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-BILL-JUMP-REMOVE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-REPLACE-REFUSED-READING-2810-1",
+    "title": "A final reading of a replaced meter that is not counted is said before it is saved, and on the bill",
+    "statement": "A final reading that is not counted is said before the replacement is saved, with the amount and the reason, and needs a confirmation; The bill of that time says it, on the screen and on the paper, and does not wait for another approval; A replacement from before the upgrade is said in new drafts; An issued bill does not change; The same in electricity and in water",
+    "task_ids": [
+      "METER-REPLACE-REFUSED-READING-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-REPLACE-REFUSED-READING-2810-1"
     ]
   },
   {
@@ -22806,6 +22822,54 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CUSTOMER-RESTORE-ACCESS-2800-1"
+    ]
+  },
+  {
+    "id": "R-DOCUMENTS-APP-2820-1",
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "statement": "A resident finds a document that waits on home and all of them under Building documents, without a tab; opening is not reading, and 'I have read it' is said only after the gate has answered; a new version, a removed document, no connection and pages that are not ready each have their own words; nothing of a document is saved on the phone",
+    "task_ids": [
+      "DOCUMENTS-APP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOCUMENTS-APP-2820-1"
+    ]
+  },
+  {
+    "id": "R-TENANT-DOCUMENTS-2820-1",
+    "title": "Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server)",
+    "statement": "A resident sees only the published documents whose audience he is in now, as page pictures; opening and the dated confirmation are apart; a new version may ask to read again; a reminder goes only to whoever did not read; files are judged by their content, travel in a backup and are checked again after a restore",
+    "task_ids": [
+      "TENANT-DOCUMENTS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANT-DOCUMENTS-2820-1"
+    ]
+  },
+  {
+    "id": "R-DOCUMENTS-OFFICE-2820-1",
+    "title": "Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo",
+    "statement": "Whoever may publish uploads a file, sees its conversion and a clear reason when it is refused, chooses who sees it and publishes after the server's count; the screen tells who read by the setting of the messages and reminds only the others; a new version says what changed and may ask to read again; a deletion can be undone; nothing scrolls",
+    "task_ids": [
+      "DOCUMENTS-OFFICE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOCUMENTS-OFFICE-2820-1"
     ]
   }
 ]

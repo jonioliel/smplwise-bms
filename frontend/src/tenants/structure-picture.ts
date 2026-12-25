@@ -7,6 +7,7 @@ import { wordsOfKind } from './unit-types-logic';
 import { customersOn } from '../customer-card/switch';
 import { tw, unitsW, type SiteKind } from '../i18n/tenants-structure';
 import { unitName } from '../i18n/unit-name';
+import { unitPeople } from './people-count';
 
 /** The building's picture sets the height of the screen: its panel is on screen, and nothing is left under its last line (panels side by
  * side are as tall as the tallest of them). */
@@ -179,7 +180,7 @@ export class TenantsStructurePicture extends LitElement {
   private cell(f: PicFloor, u: PicUnit) {
     const name = unitName(u);
     const what = u.kind === 'vacant' ? ` · ${tw('k.vacant', this.kind)}` : '';
-    const cards = u.cards ? ` · ${tw('cardsN', this.kind, { n: u.cards })}` : '';
+    const cards = u.cards ? ` · ${unitPeople(u.cards, u, this.kind)}` : '';
     const mark = u.mark === 'new' ? ` · ${tw('lg.new', this.kind)}` : '';
     return html`<button type="button" class="u" data-unit=${u.key} data-label=${u.label} data-k=${u.kind} data-m=${u.mark || nothing} ?data-cards=${u.cards > 0}
       ?disabled=${!this.interactive} aria-current=${this.active === u.key ? 'true' : 'false'}

@@ -58,6 +58,7 @@ export interface EmailSettings {
   password_set: boolean;
   from: string;
   recipients: string[];
+  waiting: string[];
   by_person: boolean;
   people: MailPerson[];
   last_test: EmailLastTest | null;
@@ -73,6 +74,7 @@ export interface EmailSettingsView {
   password_set: boolean;
   from: string;
   recipients: string[];
+  waiting: string[];
   by_person: boolean;
   people: MailPerson[];
   last_test: EmailLastTest | null;

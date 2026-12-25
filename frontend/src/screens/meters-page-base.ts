@@ -363,13 +363,26 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   /** AUDIT30-E5 (round-30 audit #14): the areas list is the shared places tree (sw-place-tree): "all", the floors (fold + pick) and their
    * areas; the chosen row is the soft accent wash of every other tree, not a filled accent key. */
   private placeRows(): PlaceRow[] {
-    const rows: PlaceRow[] = [{ id: 'all', kind: 'all', name: this.texts().allAreas, depth: 0, count: this.scoped().length, dot: null }];
+    const rows: PlaceRow[] = [{ id: 'all', kind: 'all', name: this.texts().allAreas, depth: 0, count: this.scoped().length, dot: null }, ...this.morePlaces()];
     for (const f of this.areaTree()) {
       const open = !this.collapsed.includes(f.floor_id);
       rows.push({ id: `floor:${f.floor_id}`, kind: 'floor', name: f.name, depth: 0, count: f.count, dot: null, open });
       if (open) for (const a of f.areas) rows.push({ id: a.area_id, kind: 'area', name: a.name, depth: 1, count: a.count, dot: null });
     }
     return rows;
+  }
+
+  /** VIRTUAL-METER-UI-2810: what a module lists beside its meters - entries of the tree right after "all areas", ... */
+  protected morePlaces(): PlaceRow[] {
+    return [];
+  }
+  /** ... how many rows of it match what was chosen (a list of such rows alone is not "nothing was found"), ... */
+  protected moreRows(): number {
+    return 0;
+  }
+  /** ... and the button that adds one, before the button that adds a meter. */
+  protected extraAdd(): Slot {
+    return nothing;
   }
 
   private renderTree() {
@@ -380,7 +393,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
   }
 
   private addButton(): Slot {
-    return this.access.manage ? html`<sw-button variant="primary" icon="plus" data-add-meter @click=${() => this.openAdd()}>${this.texts().addMeter}</sw-button>` : nothing;
+    return this.access.manage ? html`${this.extraAdd()}<sw-button variant="primary" icon="plus" data-add-meter @click=${() => this.openAdd()}>${this.texts().addMeter}</sw-button>` : nothing;
   }
 
   private renderHead() {
@@ -392,7 +405,7 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
       <span class="sp"></span>
       <label class="inp phone-only"><select data-area-select aria-label=${t.area} @change=${(e: Event) => this.setParams({ area: (e.target as HTMLSelectElement).value || null })}>
         <option value="" ?selected=${!this.areaFilter}>${t.allAreas}</option>
-        ${tree.flatMap((f) => f.areas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === this.areaFilter}>${a.name}</option>`))}</select></label>
+        ${this.morePlaces().map((p) => html`<option value=${p.id} ?selected=${p.id === this.areaFilter}>${p.name}</option>`)}${tree.flatMap((f) => f.areas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === this.areaFilter}>${a.name}</option>`))}</select></label>
       ${this.addButton()}
     </div>`;
   }
@@ -408,11 +421,11 @@ export abstract class MetersPageBase<M extends { id: string }, A extends MetersA
       const t = this.texts();
       return this.frame('error', html`<sw-state-panel state="error" heading=${t.loadError} hint=${this.error} actionLabel=${t.retry} @action=${() => void this.load(true)}></sw-state-panel>`);
     }
-    if (!this.meters.length) {
+    if (!this.meters.length && !this.morePlaces().length) {
       return this.frame('empty', html`${this.renderEmpty(this.addButton())}${this.renderAdd()}`);
     }
     const list = this.visible();
-    const body = !list.length ? this.renderNoResults() : html`${this.view === 'cards' ? this.renderCards(list) : this.renderTable(list)}${this.renderRows(list)}`;
+    const body = !list.length && !this.moreRows() ? this.renderNoResults() : html`${this.view === 'cards' ? this.renderCards(list) : this.renderTable(list)}${this.renderRows(list)}`;
     return this.frame('ready', html`
       ${this.renderHead()}
       ${this.renderBuildings()}

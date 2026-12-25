@@ -34480,12 +34480,12 @@
     "executed_at": "2026-12-24"
   },
   {
-    "id": "AT-METER-CLOCK-JUMP-2800-1",
+    "id": "AT-METER-CLOCK-JUMP-2810-1",
     "requirement_ids": [
-      "R-METER-CLOCK-JUMP-2800-1"
+      "R-METER-CLOCK-JUMP-2810-1"
     ],
     "task_ids": [
-      "METER-CLOCK-JUMP-2800"
+      "METER-CLOCK-JUMP-2810"
     ],
     "title": "The clock of the server is corrected forward and back while meters report, in electricity and in water",
     "kind": "unit/integration",
@@ -34493,11 +34493,11 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-CLOCK-JUMP-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_clock_jump_2810.py smplwise_vms/backend/tests/test_energy_store.py smplwise_vms/backend/tests/test_energy_counter.py smplwise_vms/backend/tests/test_water_meters_s1.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 for 2.80.",
+    "notes": "Registered 2026-12-23 for 2.80; built for 2.81.",
     "commit": null,
     "environment": null,
     "evidence": [],
@@ -34969,6 +34969,31 @@
     "executed_at": "2026-12-24"
   },
   {
+    "id": "AT-METER-REPLACE-REFUSED-READING-2810-1",
+    "requirement_ids": [
+      "R-METER-REPLACE-REFUSED-READING-2810-1"
+    ],
+    "task_ids": [
+      "METER-REPLACE-REFUSED-READING-2810"
+    ],
+    "title": "The final reading of a replaced meter that is not counted: said before it is saved, confirmed, and on the bill with the exact amount",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_replace_refused_2810.py smplwise_vms/backend/tests/test_util3_replace_2571.py smplwise_vms/backend/tests/test_meter_replace_start_2800.py",
+      "npx playwright test --project=unit tests/unit-fix-util3-2571-ui.spec.ts tests/unit-bill-same-days-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RESIDENT-BILLS-PHONE-OK-2800-1",
     "requirement_ids": [
       "R-RESIDENT-BILLS-PHONE-OK-2800-1"
@@ -35034,7 +35059,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/METER-UNIT-FLIP-2810.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_meter_unit_rules_2810.py smplwise_vms/backend/tests/test_meter_unit_flip_2810.py smplwise_vms/backend/tests/test_energy_api.py smplwise_vms/backend/tests/test_water_meters_s1.py smplwise_vms/backend/tests/test_meter_alerts_server_2780.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -35699,6 +35724,81 @@
     "expected": "All tests pass",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-24. The row is for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-DOCUMENTS-APP-2820-1",
+    "requirement_ids": [
+      "R-DOCUMENTS-APP-2820-1"
+    ],
+    "task_ids": [
+      "DOCUMENTS-APP-2820"
+    ],
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "kind": "unit/ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-documents-2820.spec.ts",
+      "npm run build:resident && npx playwright test -c playwright.resident-documents.config.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANT-DOCUMENTS-2820-1",
+    "requirement_ids": [
+      "R-TENANT-DOCUMENTS-2820-1"
+    ],
+    "task_ids": [
+      "TENANT-DOCUMENTS-2820"
+    ],
+    "title": "Documents for residents: files, versions, audience, confirmations, reminders, access, backup",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "poppler (pdfinfo, pdftoppm) is installed"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_tenant_documents_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-DOCUMENTS-OFFICE-2820-1",
+    "requirement_ids": [
+      "R-DOCUMENTS-OFFICE-2820-1"
+    ],
+    "task_ids": [
+      "DOCUMENTS-OFFICE-2820"
+    ],
+    "title": "Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo",
+    "kind": "unit/ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-documents-office-2820.spec.ts",
+      "npx playwright test tests/evidence-tenants-documents-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.82.",
     "commit": null,
     "environment": null,
     "evidence": [],

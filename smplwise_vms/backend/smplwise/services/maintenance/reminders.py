@@ -4,7 +4,7 @@ whole decision with an explicit instant (tests inject it; nothing sleeps).
 
 Per active task with a due date, on the installation's local date:
   * due soon (D - lead <= today <= D): ONE notification `maintenance.due_soon` for that due date;
-  * overdue (today > D): ONE notification `maintenance.overdue` (the "due soon" row of the same date is resolved);
+  * overdue (today > D, or past the hour of a task that has one): ONE notification `maintenance.overdue` (the "due soon" row of the same date is resolved);
   * `auto_ticket` and a department, from the "due soon" day on: ONE service request through the tickets module's system path
     (services/tickets/create.create_by_rule: placeless, unassigned, author "system", dedupe key `maint:<task>:<due date>`) - only
     while the tickets module is on; otherwise nothing (and `ticket_error` = tickets_off, so Settings can say why).
@@ -26,7 +26,7 @@ from typing import Any
 
 from ..janitors import Every
 from ...sysnote import note as sysnote
-from . import access, model
+from . import access, duty
 from ...test_reset import register_reset
 
 log = logging.getLogger(__name__)
@@ -41,8 +41,8 @@ def _key(task_id: str, due: str, level: str) -> str:
     return f"maint:{task_id}:{due}:{level}"
 
 
-def _fmt(d: date) -> str:
-    return d.strftime("%d.%m.%Y")
+def _fmt(d: date, hhmm: str | None = None) -> str:
+    return d.strftime("%d.%m.%Y") + (f" {hhmm}" if hhmm else "")
 
 
 def _signal(row: Any, due: date, level: str, *, resolve: bool = False):
@@ -50,7 +50,7 @@ def _signal(row: Any, due: date, level: str, *, resolve: bool = False):
 
     return notify.Signal(source=SOURCE_OVERDUE if level == "overdue" else SOURCE_SOON, subject_kind=SUBJECT, subject_id=row["id"],
                          dedupe_key=_key(row["id"], due.isoformat(), level), resolve=resolve, link=f"#/tickets/maintenance?task={row['id']}",
-                         params={"name": row["title"], "date": _fmt(due), "what": (LATE_TEXT if level == "overdue" else DUE_TEXT)[row["kind"]]},
+                         params={"name": row["title"], "date": _fmt(due, row["due_time"]), "what": (LATE_TEXT if level == "overdue" else DUE_TEXT)[row["kind"]]},
                          origin={"maintenance_task_id": row["id"]})
 
 
@@ -92,7 +92,7 @@ def _open_ticket(conn: sqlite3.Connection, row: Any, due: date) -> str | None:
     if not taccess.module_on(conn):
         return "tickets_off"
     items = json.loads(row["checklist_json"] or "[]")
-    lines = [f"{DUE_TEXT[row['kind']]} {_fmt(due)}"] + [f"- {i['label']}" for i in items]
+    lines = [f"{DUE_TEXT[row['kind']]} {_fmt(due, row['due_time'])}"] + [f"- {i['label']}" for i in items]
     if row["notes"]:
         lines += ["", row["notes"]]
     spec = tcreate.TicketSpec(department_id=row["department_id"], title=row["title"][:120], description="\n".join(lines)[:4000], origin="rule",
@@ -131,7 +131,7 @@ def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]
     for row in rows:
         stats["tasks"] += 1
         due = date.fromisoformat(row["due_date"])
-        st = model.due_state(due, row["lead_days"], today)
+        st = duty.state_of(conn, row, today, at)
         level = 2 if st.state == "overdue" else 1 if st.state == "due_soon" else 0
         reached = row["reminded_level"] if row["reminded_due"] == row["due_date"] else 0
         if send and level > reached:
@@ -163,7 +163,7 @@ def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]
 # ---------------------------------------------------------------- the notification centre's two hooks
 
 def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
-    """Recipient rule `maintenance`: the task's responsible person and the holders of maintenance.manage on the task's place
+    """Recipient rule `maintenance`: the task's responsible person (or the shift of its team) and the holders of maintenance.manage on the task's place
     (the centre then intersects with visibility - maintenance.view there - like every rule)."""
     from ...rbac import authorize
     from ..notify_visibility import active_principals
@@ -174,7 +174,7 @@ def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
     from ...rbac import INSTALLATION, permissions_anywhere
 
     target = access.target_of(row)
-    out = [row["owner_user_id"]] if row["owner_user_id"] else []
+    out = [row["owner_user_id"]] if row["owner_user_id"] else duty.Duty(conn).told(row)  # a team: its shift, or its manager when nobody is on it
     for p in active_principals(conn):  # CR-NOTIFY-FANOUT-2436: one statement for the users (was: one more per user), same order
         # a placeless task: maintenance.manage at any scope (owner answer 24.10 q15, like a placeless ticket)
         if (access.MANAGE in permissions_anywhere(conn, p)) if target == INSTALLATION else authorize(conn, p, access.MANAGE, target).allowed:

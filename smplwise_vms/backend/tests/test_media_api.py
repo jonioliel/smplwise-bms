@@ -511,8 +511,8 @@ def test_a_custom_role_gets_the_sensitive_media_permissions_only_by_naming_them(
 def test_multimedia_is_a_navigation_tab_between_the_map_and_wiskey():
     from smplwise.services import user_prefs
 
-    assert user_prefs.NAV_TAB_IDS == ("devices", "security", "explore", "multimedia", "wiskey", "infra", "tickets")  # CR-023 adds the infrastructure area last
-    assert user_prefs.normalize_nav_order(["wiskey", "devices"]) == ["wiskey", "devices", "security", "explore", "multimedia", "infra", "tickets"]
+    assert user_prefs.NAV_TAB_IDS == ("devices", "security", "shift", "explore", "multimedia", "wiskey", "infra", "tickets")  # CR-023 adds the infrastructure area last
+    assert user_prefs.normalize_nav_order(["wiskey", "devices"]) == ["wiskey", "devices", "security", "shift", "explore", "multimedia", "infra", "tickets"]
 
 
 def test_the_personal_layout_needs_screen_personalize_on_write_and_read(m):

@@ -99,6 +99,31 @@ test.describe('incoming call banner', () => {
     expect(m.stations.signals[1]).toMatchObject({ station: 'gate', body: { command: 'hangUp' } });
   });
 
+  // DOOR-FINDINGS-2810: as on the home screen - the open question stays in its place, and its "yes" waits while the door is not offered
+  test('an open question whose door is not offered any more: "yes" waits, says so, and sends nothing', async ({ page }) => {
+    const m = await installCallsMock(page);
+    await openApp(page, '#/explore/floors/f0');
+    await expect(banner(page)).toBeVisible({ timeout: 30_000 });
+    await inBanner(page, '[data-call-door="1"]').click();
+    const yes = inBanner(page, '[data-call-door-yes]');
+    await expect(yes.locator('button')).toBeEnabled();
+    await expect(inBanner(page, '[data-call-door-wait]')).toHaveCount(0);
+    m.active.calls = [{ ...GATE_CALL, online: false }];
+    m.stations.push();
+    await expect(inBanner(page, '[data-call-door]')).toHaveCount(0);
+    await expect(yes.locator('button')).toBeDisabled();
+    await expect(inBanner(page, '[data-call-door-wait]')).toHaveText('אי אפשר לפתוח את הדלת הזו עכשיו');
+    await expect(inBanner(page, '[data-call-door-no]').locator('button')).toBeEnabled();
+    await yes.evaluate((el) => (el as HTMLElement).click()); // a press that reaches the element itself, past its disabled button
+    await expect(inBanner(page, '[data-call-door-ask="1"]')).toBeVisible(); // the question was not answered
+    expect(m.stations.released).toEqual([]);
+    // the station is back: the same question can be answered
+    m.active.calls = [{ ...GATE_CALL }];
+    m.stations.push();
+    await expect(yes.locator('button')).toBeEnabled();
+    await expect(inBanner(page, '[data-call-door-wait]')).toHaveCount(0);
+  });
+
   test('decline is one command; the banner goes when the station stops ringing', async ({ page }) => {
     const m = await installCallsMock(page);
     await openApp(page, '#/explore/floors/f0');

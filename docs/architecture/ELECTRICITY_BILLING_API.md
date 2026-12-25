@@ -38,10 +38,11 @@ audited. Money hiding is server-side: without `energy.bills` the keys listed as 
 | `tou_needs_interval_data` | 422 | EL5: a time-of-use bill for a period whose quarter-hour data is beyond `energy.interval_retention_months` (only daily totals are left; `details.meter_id`) |
 | `vat_missing` | 422 | no VAT rate in force on a date of the period (`details.date`) |
 | `period_invalid` | 422 | from > to, longer than 366 days, before the account's first period, in the future for issue |
+| `meter_not_reported` | 409 | issue, on the day of a turnover at an hour: a meter of the last bill did not report since that hour (`details.meters`, the names). From the next day on it is not asked (2.81) |
 | `period_overlap` | 409 | the period overlaps an issued (not cancelled) bill of the account (`details.bill_id`, `details.number`) |
 | `draft_exists` | 409 | a draft for exactly this period already exists (`details.bill_id`) |
 | `bill_not_draft` | 409 | recalculate / delete / issue on a bill that is not a draft |
-| `draft_stale` | 409 | issue: the fresh computation differs from the draft the user saw (a late reading). The draft is updated in the same call; `details = {old_total, new_total, old_kwh, new_kwh, row_version}`; show the new draft and issue again with the new `row_version` |
+| `draft_stale` | 409 | issue: the fresh computation differs from the draft the user saw (a late reading; since 2.82 also `paid_before`: the previous bill was marked as paid meanwhile, or `paid_correction_to_pay` changed). The draft is updated in the same call; `details = {old_total, new_total, old_kwh, new_kwh, row_version}`; show the new draft and issue again with the new `row_version` |
 | `rate_limited` | 429 | ELECBILL77: too many recalculations (10 per user, 30 per installation per minute) or PDF renders (20 / 60 per minute; a stored PDF is not counted). `retryable`, `details = {retry_after_s, scope: "user"\|"installation"}` |
 | `recompute_in_progress` | 429 | ELECBILL77: the same bill is already being recalculated (`details = {retry_after_s, scope: "bill"}`) |
 | `request_reused` | 409 | a `client_request_id` already used for another account |
@@ -93,7 +94,7 @@ Money (bills only): `tariff.price`, `tariff.price_mode`. EL5: `tariff.kind` (`"f
 | GET | `/accounts/{id}` | view | – | `Account` |
 | PATCH | `/accounts/{id}` | manage | `{base_revision, ...}` | `Account` |
 | DELETE | `/accounts/{id}` | manage | query `base_revision` | 204 (soft; issued bills stay; open drafts are deleted) |
-| GET | `/accounts/{id}/periods` | view | `past` (0-24, default 6), `future` (0-6, default 1) | `{periods: [{from, to, end_exclusive, bill: BillSummary|null, state: "billed"|"draft"|"open"|"future"}]}` |
+| GET | `/accounts/{id}/periods` | view | `past` (0-24, default 6), `future` (0-6, default 1) | `{periods: [{from, to, end_exclusive, bill: BillSummary|null, state: "billed"|"draft"|"open"|"future"}]}`. In every list `after_payment: true` marks a bill that waits and corrects one that was marked as paid, so it is not to pay by its day (2.82, BILL-PAID-DIFFERENCE-2820); on any other bill it is absent |
 | GET | `/accounts/{id}/history` | view | `past` (1-24, default 12) | `{periods: [{from, to, kwh: str\|null, status: "measured"\|"partial"\|"missing", source: "bill"\|"readings"\|null, bill: BillSummary\|null}], comparison: {current, previous, same_period_last_year} \| null}` - ENDED regular periods, oldest first; kWh from an issued bill of exactly that period, else computed from the readings (raw / quarter-hour / daily totals) with the account formula, so periods WITHOUT a bill have a number too; leading periods with no data are trimmed, gaps stay null (never invented). `comparison` is the chart series (same shape as `snapshot.history`) of the latest ended period. Money (`bill.total`) only with bills (owner round 6) |
 | GET | `/accounts/{id}/status` | view | – | `{period: {from, to}, kwh_so_far, meters: [{meter_id, name, kwh, last_report_at, reporting}], notes}`; bills adds `amount_so_far` (estimate, never stored) |
 
@@ -131,7 +132,7 @@ Read: manage or bills. Write: manage.
 | POST | `/tariffs` | `{name, kind?: "fixed"|"tou", price?, definition?, price_mode?, effective_from}` (price: up to 4 decimals, > 0; mode default from settings; `definition` required for `tou`) |
 | PATCH | `/tariffs/{id}` | `{name}` |
 | DELETE | `/tariffs/{id}` | – (409 `tariff_in_use` while an active account uses it) |
-| POST | `/tariffs/{id}/versions` | `{effective_from, price, price_mode, replace_version_id?, base?, confirm?}`. A date with no version adds one (201). A date that has a version, or `replace_version_id`, is a correction: `confirm: false` returns 200 `{applied: false, plan}` and writes nothing; `confirm: true` applies it and returns the tariff plus `{applied: true, plan}`. `plan = {kind: in_place or later_only, applies_from, old, new, message_he}`: when an issued/sent/paid/void bill used the price, the old version stays and the corrected one starts at the end of the last sealed period (`later_only`); 409 `tariff_period_sealed` when a later version leaves no room, `version_exists` when the new date is another version's, `nothing_changed`, `revision_conflict` when `base` no longer matches. Audit `energy.tariff.version.correct` (old and new value). |
+| POST | `/tariffs/{id}/versions` | `{effective_from, price, price_mode, replace_version_id?, base?, confirm?}`. A date with no version adds one (201). A date that has a version, or `replace_version_id`, is a correction: `confirm: false` returns 200 `{applied: false, plan}` and writes nothing; `confirm: true` applies it and returns the tariff plus `{applied: true, plan}`. `plan = {kind: in_place or later_only, applies_from, old, new, message_he}`: when an issued/sent/paid/void bill used the price, the old version stays and the corrected one starts at the end of the last sealed period (`later_only`): on its last day itself, when that bill ends at the hour of a turnover, for the hours after it (2.81); a corrected price that no bill used is replaced on its own day, also when the date asked for was billed already (2.81); 409 `tariff_period_sealed` when a later version leaves no room, `version_exists` when the new date is another version's, `nothing_changed`, `revision_conflict` when `base` no longer matches. Audit `energy.tariff.version.correct` (old and new value). |
 | DELETE | `/tariffs/{id}/versions/{version_id}` | – (409 when an issued bill used it, or it is the only version) |
 | GET | `/vat-rates` | – → `{items: [{id, effective_from, rate_percent}], current}` |
 | POST | `/vat-rates` | `{effective_from, rate_percent}` (0-50, up to 2 decimals) |
@@ -168,17 +169,21 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
   "payment_terms": {"mode": "net_days", "days": 14, "day_of_month": 15},
   "business": {"name": "", "registration_no": "", "address": "", "phone": "", "email": "", "accent_color": "#2767ed", "footer_note": ""},
   "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
-  "auto": {"delay_hours": 6},
+  "auto": {"delay_hours": 6, "hold_climb": true},
   "logo": {"sha256": "...", "mime": "image/png", "width": 400, "height": 120} 
 }
 ```
 - `payment_terms.mode`: `"net_days"` → due = issue date + `days` (0-120); `"day_of_month"` → the first `day_of_month` (1-31,
   clamped to the month's last day) strictly after the issue date.
 - `how_to_pay`: how a customer pays (`services/how_to_pay.py`), and `pay_confirm`: `ask` | `ask_and_tell` | `log`. A PUT that changes the payee, bank,
-  branch, account or link without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` and `details.confirm`
-  (docs/changes/PAY-DETAILS-CONFIRM-2800.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
-  (ELECTRICITY_BILL_SNAPSHOT.md, part 8).
+  branch, account, link or free words, or the fixed note `business.footer_note`, without `pay_confirmed` is answered 409 `pay_details_need_confirm` with
+  `details.changes` and `details.confirm` (docs/changes/PAY-DETAILS-CONFIRM-2800.md, docs/changes/BILL-NOTE-OK-2810.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
+  (ELECTRICITY_BILL_SNAPSHOT.md, part 8). `paid_correction_to_pay` (false): a correction of a bill that was marked as paid is issued as an ordinary bill
+  to pay, with its day; the difference is said either way (part 9).
 - `auto.delay_hours` (0-72): how long after a period ends the automatic draft is made (late readings arrive first).
+- `auto.hold_climb` (true): an automatic electricity bill whose doubtful climbs of a meter are more than a tenth of it stays a draft (`waits_for` =
+  `meter_climb`); false: it is issued, and its events say so (`climb_told`). Either key of `auto` can be sent alone; a change is in the audit log with the
+  new value (docs/changes/ELEC-CLIMB-WARN-2810.md). Water has its own setting, `water.auto_bill_hold_climb`.
 
 Logo: `PUT /billing-settings/logo` (manage) raw body `image/png` or `image/jpeg` (≤ 1 MB; checked by magic bytes, re-encoded
 to PNG, max 800 px, metadata stripped) → `{logo}`; `DELETE /billing-settings/logo` → 204; `GET /billing-settings/logo` (manage
@@ -214,13 +219,14 @@ correction is issued: reason "הוחלף ב-<number>"). A paid bill can only be 
 | POST | `/bills/{id}/paid` | `{at?, reference?}` | `Bill` |
 | POST | `/bills/{id}/correct` | `{client_request_id}` | 201 `Bill` (a new draft, revision + 1, same period, `replaces_bill_id`); 409 `bill_state` when a correction draft already exists (`details.bill_id`) |
 | POST | `/bills/{id}/void` | `{reason}` (1-300 chars) | `Bill` |
-| GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק") | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |
+| GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק"); `lang=en` (the English translation, never stored, `<number>-en.pdf`) | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |
 | GET | `/auto-runs` | query `account_id`, `limit` | `{items: [{account_id, period: {from, to}, status: "created"|"issued"|"skipped"|"failed", bill_id, error_code, attempts, updated_at}]}` |
 
 `row_version` protects against two people acting on one bill at once (409 `revision_conflict`).
 
 Rules: a draft may be made for any period, also a running one (a preview); **issue** needs the period to be over (422
-`period_invalid` otherwise) and `issue_date` between the period end and today. Issue recomputes the bill; if the numbers moved
+`period_invalid` otherwise) and `issue_date` between the period end and today. A bill that ends at the hour of a turnover can be issued on
+its last day, once the quarter of an hour of the turnover is over and its meters reported since (2.81). Issue recomputes the bill; if the numbers moved
 it answers `draft_stale` (above). A correction keeps the period of the bill it replaces; when a later bill of the account
 already exists, the correction keeps the original's per-meter end points (no energy billed twice). Draft retention:
 `energy.draft_retention_days` (30); bill and PDF retention: `energy.bill_retention_years` (7) - the ledger of used numbers is

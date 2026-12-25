@@ -9,7 +9,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { seesMeters } from './meters-access';
 import { meterHref } from './routes';
-import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
+import { turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
 import { day, money, monthBrief, own, whole } from './words';
 
 /**
@@ -23,8 +23,6 @@ export class CustomerUnitStrip extends LitElement {
   /** Where a customer's card opens, by his id. */
   @property({ attribute: false }) hrefOf: (id: string) => string = () => '';
   @property({ type: Boolean, reflect: true }) tight = true;
-  /** This person manages the residents of the building. */
-  @property({ type: Boolean }) manages = false;
   /** The customer of the unit who is being replaced. */
   @state() private turning = '';
   @state() private data: UnitCustomer | null = null;
@@ -133,6 +131,10 @@ export class CustomerUnitStrip extends LitElement {
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
       return;
     }
+    if (Number(inside?.host instanceof HTMLElement ? inside.host.dataset.fit : 0) > 0) { // LOW-SCREEN-CUTS-2810: his card is already short of room
+      this.tight = true;
+      return;
+    }
     const rows = [...card.children] as HTMLElement[];
     const look = getComputedStyle(card);
     const needs = rows.reduce((sum, r) => sum + Math.max(r.offsetHeight, r.scrollHeight), 0) + (Number.parseFloat(look.rowGap) || 0) * Math.max(0, rows.length - 1)
@@ -147,6 +149,7 @@ export class CustomerUnitStrip extends LitElement {
     const power = d.use.power;
     return html`<dl>
       ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
+        ${d.bills.to_refund ? html`<div data-difference><dt>${tr('להחזר')}</dt><dd><bdi>${money(d.bills.to_refund)}</bdi></dd></div>` : nothing}${d.bills.to_add ? html`<div data-difference><dt>${tr('מתוכם להשלמה')}</dt><dd><bdi>${money(d.bills.to_add)}</bdi></dd></div>` : nothing}
         <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
       ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthBrief(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
       ${meter ? html`<div class="of-meter"><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd>${seesMeters(meter.utility) ? html`<a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a>` : html`<span title=${meter.name}>${meter.name}</span>`}</dd></div>` : nothing}
@@ -171,7 +174,7 @@ export class CustomerUnitStrip extends LitElement {
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
         <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}
-        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
+        ${d.turns.includes(c.id) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
       ${turnoverDialog({ unitId: this.unitId, customerId: this.turning, close: (end) => {
         this.turning = '';
         if (!end) return;
@@ -185,8 +188,8 @@ export class CustomerUnitStrip extends LitElement {
     const bills = show === 'sum' ? this.data?.bills : null;
     return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
-      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
-      ${canTurnover(this.manages) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
+      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${bills.to_refund && !Number(bills.to_pay) ? tr('להחזר {sum}', { sum: money(bills.to_refund) }) : tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
+      ${this.data?.turns.includes(c.id) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }
 

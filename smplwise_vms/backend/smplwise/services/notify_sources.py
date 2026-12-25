@@ -208,6 +208,16 @@ _SINCE: dict[str, float] = {}  # dedupe key -> first time seen active (epoch s):
 _since_lock = threading.Lock()
 
 
+STATUS_HOLD_S = 120  # `cameras.status` waits like the alert, and never longer than this (the alert's own hold may be a day)
+JUDGED_FOR_S = 3 * TICK_S  # a check that stopped judging holds no status
+_JUDGED: dict[str, float] = {}  # camera id -> when the last check judged it by a fresh reading (replaced whole by every check)
+
+
+def _judge(judged: dict[str, float]) -> None:
+    global _JUDGED
+    _JUDGED = judged
+
+
 def held(key: str, active: bool, hold_s: int, now_ts: float) -> bool:
     """Whether an `active` condition has been active for `hold_s`; an inactive one forgets its start."""
     with _since_lock:
@@ -222,6 +232,7 @@ def reset() -> None:
     """Tests: forget every held condition, queued signal and the update-check clock."""
     with _since_lock:
         _SINCE.clear()
+    _judge({})
     _take(10_000)
     _UPDATE["checked"] = 0.0
     _HANDLED.clear()
@@ -449,11 +460,30 @@ def _camera_name(row: sqlite3.Row) -> str:
     return str(row["alias"] or row["name_source"] or f"ערוץ {row['channel']}")
 
 
+def settled_status(camera_id: str, stored: str, found: str) -> str:
+    """The status a discovery may store for a camera it knows (MAP-LIVE-STATE-2820). While the minute check judges the camera by a fresh
+    reading of its recorder, the check alone moves it between online and offline: the discovery's `found` is one more look, without the
+    hold, and would blink against the alert. A camera nobody judges (no fresh reading, disabled, the monitor stopped) takes `found`."""
+    judged = _JUDGED.get(camera_id)
+    if judged is None or stored not in ("online", "offline"):
+        return found
+    return stored if abs(notify.now_utc().timestamp() - judged) <= JUDGED_FOR_S else found
+
+
+def _store_status(conn: sqlite3.Connection, camera_id: str, status: str, now: dt.datetime) -> None:
+    conn.execute("UPDATE cameras SET status = ?, updated_at = ? WHERE id = ?", (status, iso_utc(now), camera_id))
+
+
 def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """`camera.offline`. A camera is offline when the last discovery says so, or when the NVR reported a video loss for it after the
     last discovery (the loss event is never closed by the device - a discovery that finds the channel online is what ends it). The
     policy's `after_s` is held by a timer, so a flapping channel makes no row. CR-026: when the recorder health monitor has a fresh
-    reading of the channel (connected or not), that reading decides - camera disconnect / reconnect is noticed within a minute."""
+    reading of the channel (connected or not), that reading decides - camera disconnect / reconnect is noticed within a minute.
+
+    MAP-LIVE-STATE-2820: one state for a camera everywhere. When the condition has held for `after_s`, at most STATUS_HOLD_S, whether or
+    not the policy is switched on, `cameras.status` becomes `offline`, and the reading that ends the condition makes it `online`; every
+    screen reads that column. The alert keeps its whole `after_s` on a timer of its own, so a state stored earlier does not shorten it.
+    Nothing more is asked of any device, and the stored `offline` starts no second alert: it is the same key."""
     from . import recorder_health
 
     ts = now.timestamp()
@@ -480,6 +510,7 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
     ).fetchall()
     due: dict[str, notify.Signal] = {}
     active: set[str] = set()
+    judged: dict[str, float] = {}
     from . import reboot_window  # BULK-REBOOT-2631: a camera Arx just rebooted (or whose recorder it rebooted) is "rebooting", not offline
 
     rebooting = reboot_window.expected(conn, now)
@@ -494,6 +525,9 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
         live = recorder_health.channel_connected(str(r["recorder_id"]), int(r["channel"]), ts)
         if live is not None:  # CR-026: a fresh health read of the recorder (every minute) is newer than discovery and the loss event
             offline = not live
+            judged[str(r["id"])] = ts
+            if live and r["status"] == "offline":
+                _store_status(conn, r["id"], "online", now)
         sig = notify.Signal("camera.offline", "camera", r["id"], params={"name": _camera_name(r), "place": _camera_name(r)}, origin={"camera_id": r["id"], "event_id": r["loss_event"]})
         key = notify.dedupe_key_of(sig)
         if offline or recorder_health.silent(str(r["recorder_id"])):
@@ -501,8 +535,13 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
         elif r["status"] != "online" and r["recorder_id"] in unread:
             active.add(key)  # ... and neither does a restart, before the recorder was read
         # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
-        if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
-            due[key] = sig
+        due_now, down = held(key, offline, hold, ts), held(f"camera.status:{r['id']}", offline, min(hold, STATUS_HOLD_S), ts)
+        if rebooting.camera(r["id"]) is None:
+            if due_now:
+                due[key] = sig
+            if down and r["status"] != "offline":
+                _store_status(conn, r["id"], "offline", now)
+    _judge(judged)
     return {"camera.offline": reconcile(conn, "camera.offline", due, active, now)}
 
 
@@ -664,6 +703,9 @@ def on_stations(old: list[dict[str, Any]] | None, new: list[dict[str, Any]]) -> 
     is a deep link into an in-app confirmation (CR section 9)."""
     before = {s["id"]: s for s in (old or []) if isinstance(s, dict) and s.get("id")}
     n = 0
+    from . import intercom_sync  # the feed imports this module too
+
+    named = intercom_sync.SYNC.namer()  # STATION-SAME-NAME-2810
     for s in new:
         sid = s.get("id") if isinstance(s, dict) else None
         if not sid:
@@ -671,7 +713,7 @@ def on_stations(old: list[dict[str, Any]] | None, new: list[dict[str, Any]]) -> 
         ringing = s.get("call_state") == "ringing" and bool(s.get("online"))
         was = bool(before.get(sid) and before[sid].get("call_state") == "ringing" and before[sid].get("online"))
         if ringing and not was:
-            name: Any = str(s["name"]) if s.get("name") else sysnote("bell.station")  # I18N-FOLLOWUP-2632: the fallback word is a note
+            name: Any = named(sid, str(s["name"])) if s.get("name") else sysnote("bell.station")  # I18N-FOLLOWUP-2632: the fallback word is a note
             submit(notify.Signal("door.ring", "door", str(sid), params={"name": name, "place": name}, origin={"station_id": str(sid)}))
             n += 1
         elif was and not ringing:
@@ -883,4 +925,4 @@ def _reset_all_for_tests() -> None:
     _LAST_FAILED.clear()
 
 
-register_reset(__name__, ("_SINCE", "_UPDATE", "_HANDLED", "_LAST_FAILED"), _reset_all_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_SINCE", "_JUDGED", "_UPDATE", "_HANDLED", "_LAST_FAILED"), _reset_all_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

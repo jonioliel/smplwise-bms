@@ -36,6 +36,8 @@ type EventsPage = { items: WaterEvent[]; summary: EventsSummary; next_cursor: st
 /** UTIL-FOLLOWUPS-2580: the water settings (`water.*` keys) - GET / PUT infra/water/settings; each key has its own permission. */
 export type WaterSettingsWire = Wire.WaterSettings;
 export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';
+/** WATER-CLIMB-WARN-2810: true - an automatic bill with a large doubtful climb stays a draft; false - it is issued. */
+export const HOLD_CLIMB = 'water.auto_bill_hold_climb';
 
 /** The leak rules the screens read (the night window and the night-flow thresholds are always there; the other rules when the server sent them). */
 export type LeakRules = Pick<Wire.WaterRules, 'night_from' | 'night_to' | 'night_min_lph' | 'night_min_intervals'> & Partial<Wire.WaterRules>;
@@ -73,16 +75,20 @@ export const water = {
   meter: async (id: string) => onFloors([await get<MeterDetail>(`${W}meters/${encodeURIComponent(id)}`)])[0],
   candidates: async (q = ''): Promise<Candidate[]> => (isApi() ? (await get<Wire.WaterCandidateList>(`${W}candidates${qs({ q, include_rejected: true })}`)).items : []),
   createMeter: (body: { source_ref: string; display_name?: string; kind?: MeterKind }) => post<MeterDetail & { warning: string | null }>(`${W}meters`, body),
-  patchMeter: (m: Pick<Meter, 'id' | 'revision'>, body: Partial<Pick<Meter, 'display_name' | 'kind' | 'area_id' | 'max_flow_lph'>> & { status?: 'active' | 'paused' }) =>
+  /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on; a place is the two ids together (both null = no place). */
+  places: () => get<Wire.ConnectPlaces>(`${W}places`),
+  patchMeter: (m: Pick<Meter, 'id' | 'revision'>, body: Partial<Pick<Meter, 'display_name' | 'kind' | 'area_id' | 'max_flow_lph'>> & { status?: 'active' | 'paused'; floor_id?: string | null; unit_id?: string | null }) =>
     patch<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}`, { revision: m.revision, ...body }),
   retireMeter: (m: Pick<Meter, 'id' | 'revision'>) => del(`${W}meters/${encodeURIComponent(m.id)}${qs({ revision: m.revision })}`),
-  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string; confirm?: boolean }) =>
+  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string; confirm?: boolean; seen?: string[] }) =>
     post<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}/replace`, { revision: m.revision, ...body }),
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do - the volume the final reading adds, the warnings - nothing is saved. */
   previewReplace: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number }) =>
     post<Wire.WaterReplacePreview>(`${W}meters/${encodeURIComponent(m.id)}/replace/preview`, { revision: m.revision, ...body }),
-  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> =>
-    isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : [],
+  series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> => (isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : []),
+  /** METER-GAP-CAUGHT-UP-2820: with the gaps after which the meter caught up; the server looks for them only here. */
+  use: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<Pick<Wire.WaterSeries, 'items' | 'gaps'>> =>
+    isApi() ? get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket, gaps: 'true' })}`) : { items: [] },
   consumption: async (from: string, to: string, bucket?: '1h' | '1d'): Promise<Consumption> =>
     isApi() ? get<Consumption>(`${W}consumption${qs({ from, to, bucket })}`) : { from, to, items: [], total_litres: null, previous_total_litres: null, series: [] },
   /** FE5-04 (FE5-2580): the usage CSV through the request layer (`apiBlob`: the session refresh and retry of the remote channel, the server clock,

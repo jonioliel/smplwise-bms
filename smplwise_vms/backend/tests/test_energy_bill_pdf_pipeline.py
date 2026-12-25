@@ -111,9 +111,11 @@ def world(settings, monkeypatch):
     points += [(local(2026, 9, 1), wh), (local(2026, 9, 16), wh + 388_100), (local(2026, 10, 1), wh + 776_200),
                (local(2026, 10, 2), wh + 800_000)]
     feed(store, main, points)
-    s = c.put(f"{API}/billing-settings", json={"business": {
+    office = {"business": {
         "name": "ניהול מבנים אורן בע״מ", "registration_no": "515000000", "address": "רחוב הנביאים 12, ירושלים",
-        "phone": "02-0000000", "email": "billing@example.invalid", "footer_note": "התשלום בהעברה בנקאית בלבד."}})
+        "phone": "02-0000000", "email": "billing@example.invalid", "footer_note": "התשלום בהעברה בנקאית בלבד."}}
+    asked = c.put(f"{API}/billing-settings", json=office).json()["details"]  # BILL-NOTE-OK-2810: the note is asked about
+    s = c.put(f"{API}/billing-settings", json={**office, "pay_confirmed": asked["confirm"]})
     assert s.status_code == 200, s.text
     up = c.put(f"{API}/billing-settings/logo", content=logo_png(), headers={"Content-Type": "image/png"})
     assert up.status_code == 200, up.text
@@ -178,7 +180,7 @@ def test_bill_pdf_end_to_end_with_the_real_renderer(world):
     text = text_of(pdf)
     one_line = " ".join(text.split())
     missing = [t for t in ("חשבון צריכת חשמל ודרישת תשלום", "אינו חשבונית מס", "2026-09-0001", "ניהול מבנים אורן בע״מ", "515000000",
-                           "סטודיו אורן לעיצוב", "רחוב יפו", "דירה 4", "תקופת החיוב", "01.09.2026", "30.09.2026",
+                           "סטודיו אורן לעיצוב", "רחוב יפו", "דירה 4", "תקופת החשבון", "01.09.2026", "30.09.2026",
                            "תעריף ביתי", "סה״כ לתשלום", "497.35", "776.20", "421.48", "75.87", "0.5430", "לוח ראשי",
                            "מע״מ 18%", "02.10.2026", "התשלום בהעברה בנקאית בלבד", "SmplWise Arx", "₪") if t not in one_line]
     assert not missing, (missing, one_line)

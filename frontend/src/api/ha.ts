@@ -473,7 +473,16 @@ export type HaPush =
   | { type: 'media_groups_changed' }
   /** CR-028: a cast session started, extended, switched or ended (deliberately without a session id, screen or camera - the frame reaches every socket):
    * the client refetches `GET multimedia/cast/sessions` with its own permissions. */
-  | { type: 'cast_sessions_changed'; reason: string };
+  | { type: 'cast_sessions_changed'; reason: string }
+  /** MAP-LIVE-STATE-2820: cameras this person sees on a map that went down or came back - the same status `GET floors/{id}/map` answers with. */
+  | { type: 'camera_health_changed'; cameras: CameraStatus[] }
+  /** MAP-LIVE-STATE-2820: these floors have a newly published plan or structure (also floors that show a room of the changed one). */
+  | { type: 'plan_published'; floor_ids: string[] };
+
+export interface CameraStatus {
+  id: string;
+  status: 'online' | 'offline' | 'unknown';
+}
 
 /** PAGE-ACCESS-2770: the pages the push belongs to (the server's page table, `/ha/ws`). What the shell itself listens to (a running cast, an alarm
  * panel) needs no push for a person none of whose pages is one of these. */
@@ -485,8 +494,10 @@ export const PUSH_PAGES = [
 /** Subscribe to entity state pushes scoped to what the user may see; returns a stop function.
  * CR-SOCKETS-2439 (07:F6): the shared reconnecting socket (api/reconnecting-socket.ts) with this socket's HOMELIVE-295 timings kept
  * (SILENT_MS, CONNECT_MS, WATCHDOG_MS; back-off 2 s .. 30 s; no reconnect after 4401 / 4403) - now with a small jitter on the back-off
- * and a retry after a constructor that throws. `haPushLive()` counts the OPEN sockets as before. `env`: tests only. */
-export function subscribeHa(onMessage: (m: HaPush) => void, onSocket?: (connected: boolean) => void, env?: SocketEnv): () => void {
+ * and a retry after a constructor that throws. `haPushLive()` counts the OPEN sockets as before. `env`: tests only.
+ * MAP-LIVE-STATE-2820 `forMap`: the floor map's subscription - the server lets in also who sees a map and no device state (the wall role),
+ * and such a socket carries the map's messages alone. */
+export function subscribeHa(onMessage: (m: HaPush) => void, onSocket?: (connected: boolean) => void, env?: SocketEnv, forMap = false): () => void {
   if (!anyPageOpen(...PUSH_PAGES)) return () => undefined; // PAGE-ACCESS-2770: the server refuses him this push
   let counted = false;
   const uncount = () => {
@@ -495,7 +506,7 @@ export function subscribeHa(onMessage: (m: HaPush) => void, onSocket?: (connecte
     liveSockets = Math.max(0, liveSockets - 1);
   };
   const stop = openReconnectingSocket({
-    url: wsUrl('ha/ws'),
+    url: wsUrl(forMap ? 'ha/ws?for=map' : 'ha/ws'),
     env,
     maxDelayMs: 30_000,
     silentMs: SILENT_MS,
@@ -539,6 +550,8 @@ export function subscribeHa(onMessage: (m: HaPush) => void, onSocket?: (connecte
         else if (m.type === 'media_devices_changed') onMessage({ type: 'media_devices_changed', reason: String(m.payload?.reason ?? '') });
         else if (m.type === 'media_groups_changed') onMessage({ type: 'media_groups_changed' });
         else if (m.type === 'cast_sessions_changed') onMessage({ type: 'cast_sessions_changed', reason: String(m.payload?.reason ?? '') });
+        else if (m.type === 'camera_health_changed') onMessage({ type: 'camera_health_changed', cameras: m.payload.cameras as CameraStatus[] });
+        else if (m.type === 'plan_published') onMessage({ type: 'plan_published', floor_ids: (m.payload.floor_ids as unknown[]).map(String) });
       } catch (err) {
         console.error('ha/ws frame handler failed', m.type, err); // the frame was well formed: the handler (or a missing payload) failed
       }

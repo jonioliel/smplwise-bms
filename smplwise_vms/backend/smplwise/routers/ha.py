@@ -909,6 +909,9 @@ def _apply_directory_to_users(conn: sqlite3.Connection, request: Request, pushed
         revocation.mark(disabled)
 
 
+HEARTBEAT_S = 30  # /ha/ws: this long without a frame, and one is sent (the browser replaces a line that is silent for 75 s and more)
+
+
 # ---------------------------------------------------------------- live push
 
 @router.websocket("/ha/ws")
@@ -929,8 +932,14 @@ async def ha_ws(websocket: WebSocket) -> None:
             mw, mf = ha_scope.visible_floors(conn, principal, media_store.PERM_READ)
             return mw, mf, authorize(conn, principal, media_store.CONFIGURE, INSTALLATION).allowed  # the anchor entity id is an administrator's detail
 
+    from ..services import map_live
+
     wide, floors, placements, hidden = await run_in_threadpool(_scope)
-    if not wide and not floors:
+    maps = map_live.Reader(db, principal)
+    # MAP-LIVE-STATE-2820: `?for=map` is the floor map's own subscription. Whoever sees a map but no device state (the wall role) is let in
+    # with it, and hears the map's messages alone
+    map_only = not wide and not floors
+    if map_only and not (websocket.query_params.get("for") == "map" and await run_in_threadpool(maps.admitted)):
         await websocket.close(code=4403)
         return
     mwide, mfloors, madmin = await run_in_threadpool(_media_scope)  # CR-015: media frames follow media.read, not entity.state.read
@@ -942,6 +951,7 @@ async def ha_ws(websocket: WebSocket) -> None:
     seq = 0
     last_scope = time.time()
     access_gen = revocation.generation(principal.user_id)
+    sent = time.monotonic()  # MAP-LIVE-STATE-2820: the heartbeat counts from the last frame SENT - messages kept from this person are silence to him
     try:
         while True:
             if ha_sync.take_overflow(q):
@@ -951,12 +961,15 @@ async def ha_ws(websocket: WebSocket) -> None:
                 resync = {"type": "structure_changed", "reason": "resync", "changed": True, "last_registry_at": ha_sync.STATE.last_registry_at}
                 await websocket.send_text(json.dumps({"version": 1, "type": "structure_changed", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(),
                                                       "received_at": now_iso(), "payload": resync}, ensure_ascii=False, default=str))
+                sent = time.monotonic()
                 continue
             try:
-                msg = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
+                msg = await page_sources.next_item(q, sent + HEARTBEAT_S - time.monotonic(), gate)  # FOLLOWUPS-2406: no executor thread held per socket
             except (asyncio.TimeoutError, queue.Empty):
                 seq += 1
-                await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"sync": ha_sync.STATE.as_dict()}}))
+                await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(),
+                                                      "payload": {"sync": {"connected": ha_sync.STATE.connected} if map_only else ha_sync.STATE.as_dict()}}))
+                sent = time.monotonic()
                 continue
             if msg is page_sources.CLOSED:
                 await websocket.close(code=4403)
@@ -967,7 +980,13 @@ async def ha_ws(websocket: WebSocket) -> None:
                 mwide, mfloors, madmin = await run_in_threadpool(_media_scope)
                 last_scope = time.time()
             payload = msg
-            if msg.get("type") == "entity_state_changed":
+            if msg.get("type") in map_live.TYPES:
+                payload = await run_in_threadpool(maps.payload, msg)
+                if payload is None:
+                    continue
+            elif map_only and not wide and not floors:
+                continue
+            elif msg.get("type") == "entity_state_changed":
                 if msg["entity"]["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, msg["entity"]["entity_id"]):
                     continue
             elif msg.get("type") == "media_state":
@@ -997,6 +1016,7 @@ async def ha_ws(websocket: WebSocket) -> None:
                 payload = {}
             seq += 1
             await websocket.send_text(json.dumps({"version": 1, "type": msg.get("type"), "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": payload}, ensure_ascii=False, default=str))
+            sent = time.monotonic()
     except Exception:
         pass
     finally:

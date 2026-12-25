@@ -17,7 +17,6 @@ from typing import Any
 
 from ..i18n import register, t
 from . import customers, customer_doors
-from . import energy_billing as eb
 from .customers import Reach
 from .tenants import activity, card_units, privacy, store
 from .tenants import settings_doc as tenants_settings
@@ -105,7 +104,7 @@ def _who(reach: Reach, nxt: Mapping[str, Any]) -> tuple[dict[str, str], str]:
         shown = {"name": c["name"], **customers.details(reach, c)}
         kind = c["kind"]
     else:
-        e = eb.get_customer(reach.conn, nxt["energy_customer_id"]) if nxt["energy_customer_id"] else None
+        e = customers.billing_customer(reach, nxt["energy_customer_id"]) if nxt["energy_customer_id"] else None
         shown = {"name": e["name"], **customers.billing_details(reach, e)} if e else {}
         shown |= {k: nxt[k] for k in ("phone", "email") if nxt[k]} | ({} if e else {"name": nxt["name"]})
         kind = nxt["kind"]

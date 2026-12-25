@@ -93,14 +93,31 @@ async function fillCreate(page: Page, username: string, display: string, pw?: st
 async function pickerMatrix(page: Page, tag: string): Promise<{ roles: number; scopes: number; sent: number; refused: string[] }> {
   if (!(await page.locator(`${TAB} [data-local-create]`).count())) await page.locator(`${TAB} [data-local-add]`).click();
   const roles = await page.locator(`${TAB} [data-local-role] option:not([disabled])`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  // the scopes are read for each role: a role that is only for the whole installation offers nothing else (CUSTOMER-ROLE-2800)
+  // the scopes are read for each role: each offers what the server takes for it
   const offered: Record<string, string[]> = {};
   for (const role of roles) {
     await page.locator(`${TAB} [data-local-role]`).selectOption(role);
-    offered[role] = await page.locator(`${TAB} [data-local-scope] option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    offered[role] = await page.locator(`${TAB} [data-local-scope] option:not([disabled])`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(offered[role]!.length, role).toBeGreaterThan(0);
   }
-  if (offered['customers_manager']) expect(offered['customers_manager']).toEqual(['installation:*']);
+  // CUSTOMER-ROLE-BUILDING-2810: the role of the customers is given for a building at least, and picking it does not widen the scope
+  const customers = offered['customers_manager'];
+  if (customers) {
+    const types = (scopes: string[]) => [...new Set(scopes.map((s) => s.split(':')[0]))].sort();
+    expect(types(customers)).toEqual(types(offered['viewer']!).filter((t) => t !== 'floor' && t !== 'camera'));
+    const pick = (what: string, value: string) => page.locator(`${TAB} [data-local-${what}]`).selectOption(value);
+    const building = customers.find((s) => s.startsWith('building:'));
+    const floor = offered['viewer']!.find((s) => s.startsWith('floor:'));
+    for (const [scope, after] of [[building, building], [floor, '']] as const) {
+      if (!scope) continue;
+      await pick('role', 'viewer');
+      await pick('scope', scope);
+      await pick('role', 'customers_manager');
+      await expect(page.locator(`${TAB} [data-local-scope]`)).toHaveValue(after ?? '');
+    }
+    await pick('role', 'viewer');
+    await pick('scope', 'installation:*');
+  }
   const refused = await page.evaluate(async ({ roles, offered, tag }) => {
     const out: string[] = [];
     let n = 0;

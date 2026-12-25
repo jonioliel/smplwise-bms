@@ -103,6 +103,13 @@ export interface MeterCandidate {
 export interface SeriesPoint {
   t: string;
   kwh: number;
+  /** METER-GAP-CAUGHT-UP-2820: a day that is a share of a gap, or has the whole of one */
+  gap?: Wire.EnergySeriesPoint['gap'];
+}
+/** METER-GAP-CAUGHT-UP-2820: the points, and the days in which the meter was not read before it caught up. */
+interface MeterUse {
+  points: SeriesPoint[];
+  gaps: Wire.MeterCaughtUp[];
 }
 export type SeriesStep = '15m' | '1h' | '1d';
 
@@ -172,6 +179,8 @@ interface ReplaceMeterBody {
   ratio?: number;
   /** FIX-UTIL3-2571 (CU3-03): the replacement goes through although the preview warned (an outlier / a recent counter reset). */
   confirm?: boolean;
+  /** METER-REPLACE-REFUSED-READING-2810: the warnings that were shown; the confirmation is for them only. */
+  seen?: string[];
 }
 
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
@@ -212,7 +221,7 @@ interface MeterAdapter {
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
   ratioLog(id: string): Promise<RatioLog>;
   correctRatio(id: string, body: RatioBody, revision: number, dry: boolean): Promise<Wire.EnergyRatioSaved>;
-  series(id: string, step: SeriesStep, from: string, to: string): Promise<SeriesPoint[]>;
+  use(id: string, step: SeriesStep, from: string, to: string, gaps: boolean): Promise<MeterUse>;
   getSettings(): Promise<EnergySettings>;
   patchSettings(p: RetentionPatch): Promise<EnergySettings>;
 }
@@ -400,7 +409,7 @@ const http: MeterAdapter = {
   },
   async replace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
+    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true, seen: body.seen } : {}) });
     return wireDetail(w, new Map());
   },
   async previewReplace(id, body) {
@@ -409,9 +418,10 @@ const http: MeterAdapter = {
   },
   ratioLog: (id) => get<RatioLog>(`energy/meters/${encodeURIComponent(id)}/ratio`),
   correctRatio: (id, body, revision, dry) => post<Wire.EnergyRatioSaved>(`energy/meters/${encodeURIComponent(id)}/ratio`, { ...body, revision, dry_run: dry }),
-  async series(id, step, from, to) {
-    const p = new URLSearchParams({ from, to, step });
-    return items<Wire.EnergySeriesPoint>(await get<Wire.EnergySeries>(`energy/meters/${encodeURIComponent(id)}/series?${p}`)).map((i) => ({ t: i.start, kwh: i.kwh ?? 0 }));
+  async use(id, step, from, to, gaps) {
+    const p = new URLSearchParams({ from, to, step, ...(gaps ? { gaps: 'true' } : {}) });
+    const got = await get<Wire.EnergySeries>(`energy/meters/${encodeURIComponent(id)}/series?${p}`);
+    return { points: items<Wire.EnergySeriesPoint>(got).map((i) => ({ t: i.start, kwh: i.kwh ?? 0, gap: i.gap })), gaps: got.gaps ?? [] };
   },
   async getSettings() {
     return wireSettings(await get<WireSettings>('energy/settings'), 0);
@@ -501,7 +511,7 @@ const demoNow: MeterAdapter = {
   },
   remove: (id) => {
     const m = find(id);
-    if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה משמש בחשבון ולכן אי אפשר להסיר אותו'));
+    if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה נמצא בקבוצת מונים, ולכן אי אפשר להסיר אותו'));
     demoMeters = dm().filter((x) => x.id !== id);
     return delay(undefined);
   },
@@ -524,15 +534,15 @@ const demoNow: MeterAdapter = {
     const up = final >= last;
     const added = Math.max(0, Math.round((final - last) * 1000) / 1000);
     return delay<ReplacePreview>({
-      at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
+      at: fx().FIXTURE_NOW, warnings: up ? [] : [{ code: 'final_not_counted', at: null }], needs_confirm: !up, undo_window_hours: 24,
       final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
-        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null, not_counted_kwh: null, possible_kwh: null },
       start: { ratio: m.ratio ?? 1, reading_kwh: body.start_reading_kwh * (m.ratio ?? 1), shown_kwh: null, added_kwh: null, old_meter_shown: true },
     });
   },
   ratioLog: async (id) => (await import('../electricity/ratio-mock')).demoRatioLog(find(id), fx().FIXTURE_NOW),
   correctRatio: async (id, body, _revision, dry) => (await import('../electricity/ratio-mock')).demoCorrectRatio(find(id), body, dry, fx().FIXTURE_NOW),
-  series: (id, step, from, to) => delay(fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000)),
+  use: (id, step, from, to) => delay({ points: fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000), gaps: [] }),
   getSettings: () => {
     demoSettings ??= fx().fixtureSettings();
     demoSettings.meter_count = dm().length;
@@ -570,7 +580,9 @@ export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<Repla
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
 export const ratioLog = (id: string) => meters().ratioLog(id);
 export const correctRatio = (m: Pick<Meter, 'id' | 'revision'>, body: RatioBody, dry: boolean) => meters().correctRatio(m.id, body, m.revision, dry);
-export const meterSeries = (id: string, step: SeriesStep, from: string, to: string) => meters().series(id, step, from, to);
+/** With the gaps after which the meter caught up: only where they are shown, the server looks for them. */
+export const meterUse = (id: string, step: SeriesStep, from: string, to: string) => meters().use(id, step, from, to, true);
+export const meterSeries = async (id: string, step: SeriesStep, from: string, to: string) => (await meters().use(id, step, from, to, false)).points;
 export const getRetention = () => meters().getSettings();
 export const putRetention = (p: RetentionPatch) => meters().patchSettings(p);
 

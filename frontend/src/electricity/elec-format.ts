@@ -20,7 +20,7 @@ export function openingSource(kind: string): string {
   switch (kind) {
     case 'reading': return tr('קריאה בתחילת התקופה');
     case 'interpolated': return tr('חישוב בין שתי קריאות');
-    case 'carried': return tr('סוף החיוב הקודם');
+    case 'carried': return tr('סוף החשבון הקודם');
     case 'first_reading': return tr('הקריאה הראשונה שנקלטה');
     case 'pruned': return tr('הקריאות של התקופה כבר לא נשמרות');  // CAL-BILL-2580 (CU4-04)
     case 'manual': return tr('קריאה ידנית');
@@ -28,7 +28,7 @@ export function openingSource(kind: string): string {
   }
 }
 /** `497.35 ₪` */
-export const ils = (x: number | string): string => `${f2(x)} ₪`;
+export const ils = (x: number | string): string => `${f2(x)}\u00a0₪`;
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: a value the server may leave null or absent (no period yet, a period that could not be computed, an answer
  * without the money permission) is drawn as a dash - never NaN, never a made-up 0. */
 export const NO_VALUE = '-';

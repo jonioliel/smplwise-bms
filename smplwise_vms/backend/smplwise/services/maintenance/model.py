@@ -36,6 +36,7 @@ LEAD_MAX = 365
 INTERVAL_MAX = 366
 KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TIME_RE = re.compile(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z")
 
 
 class Invalid(ServiceInvalid):
@@ -83,6 +84,15 @@ def parse_date(value: Any, field: str) -> date | None:
     if not 2000 <= d.year <= 2200:
         raise Invalid(field, "date_range")
     return d
+
+
+def clock_time(value: Any, field: str) -> str | None:
+    """SHIFT-MAINTENANCE-2820: 'HH:MM' of a local clock; None or '' = no hour."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not TIME_RE.match(value):
+        raise Invalid(field, "time")
+    return value
 
 
 def iso(d: date | None) -> str | None:

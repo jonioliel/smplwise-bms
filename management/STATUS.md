@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-24T15:16:58.917226+00:00
+Generated: 2026-12-25T00:59:30.440123+00:00
 
-Tasks: 1245 | Requirements: 1361 | Tests: 1378 | Screens: 32
+Tasks: 1249 | Requirements: 1365 | Tests: 1382 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 38
+- BACKLOG: 37
 - BLOCKED: 27
 - DONE: 562
-- IN_PROGRESS: 3
-- REVIEW: 615
+- IN_PROGRESS: 6
+- REVIEW: 617
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 276
+- V2: 280
 - V3: 3
 
 ## Blockers
@@ -1253,7 +1253,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [HISTORY-SIZE-2800](tasks/HISTORY-SIZE-2800.md) | V2 | BACKLOG | The disk space of old readings is given back, without holding the other work | HISTORY-SIZE-2790, HISTORY-DELETE-2800 |
 | [TENANT-COUNT-2800](tasks/TENANT-COUNT-2800.md) | V2 | REVIEW | A person who holds several units is counted once on a floor, in the building and in a search | TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
 | [BILL-DRAFT-CLEANUP-2800](tasks/BILL-DRAFT-CLEANUP-2800.md) | V2 | REVIEW | The monthly cleaning of drafts leaves no day of an account without a bill | CUSTOMER-TURNOVER-2780 |
-| [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
+| [METER-CLOCK-JUMP-2810](tasks/METER-CLOCK-JUMP-2810.md) | V2 | REVIEW | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
 | [CUSTOMER-ROLE-2800](tasks/CUSTOMER-ROLE-2800.md) | V2 | REVIEW | The built-in role "customer management": customers, matching, turnover, accounts and bills, for the whole installation | CUSTOMER-REVIEW-2790 |
 | [VIRTUAL-METER-2810](tasks/VIRTUAL-METER-2810.md) | V2 | BACKLOG | A sum of meters is shown as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
 | [TURNOVER-HOUR-AND-CARD-2800](tasks/TURNOVER-HOUR-AND-CARD-2800.md) | V2 | REVIEW | A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card | CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790 |
@@ -1272,9 +1272,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | REVIEW | A bill with an unusual jump of a meter waits for an approval with a reason | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |
 | [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
 | [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | REVIEW | A false jump of a meter is taken off a draft bill, with an amount and a reason | BILL-JUMP-HOLD-2800 |
+| [METER-REPLACE-REFUSED-READING-2810](tasks/METER-REPLACE-REFUSED-READING-2810.md) | V2 | BACKLOG | A final reading of a replaced meter that is not counted is said before it is saved, and on the bill | BILL-JUMP-REMOVE-2800, METER-REPLACE-START-2800 |
 | [RESIDENT-BILLS-PHONE-OK-2800](tasks/RESIDENT-BILLS-PHONE-OK-2800.md) | V2 | REVIEW | The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server) | RESIDENT-BILLS-2790 |
 | [RELEASE-2800-TRAIN](tasks/RELEASE-2800-TRAIN.md) | V2 | DONE | Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued | — |
-| [METER-UNIT-FLIP-2810](tasks/METER-UNIT-FLIP-2810.md) | V2 | BACKLOG | One reading of a meter in another unit does not stop the meter without a word | METERS-RATIO-2790 |
+| [METER-UNIT-FLIP-2810](tasks/METER-UNIT-FLIP-2810.md) | V2 | REVIEW | One reading of a meter in another unit does not stop the meter without a word | METERS-RATIO-2790 |
 | [CUSTOMER-CARD-RESIDENT-VIEW-2810](tasks/CUSTOMER-CARD-RESIDENT-VIEW-2810.md) | V2 | BACKLOG | The card of a customer shows what the resident sees | RESIDENT-BILLS-2790 |
 | [METERS-RATIO-REST-2810](tasks/METERS-RATIO-REST-2810.md) | V2 | BACKLOG | What is left of the correction of a transformer ratio | METERS-RATIO-2790 |
 | [EMPTY-DAYS-SUM-2800](tasks/EMPTY-DAYS-SUM-2800.md) | V2 | REVIEW | The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press | BILL-DRAFT-CLEANUP-2800 |
@@ -1300,3 +1301,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-WORDS-CLEAR-2800](tasks/BILL-WORDS-CLEAR-2800.md) | V2 | REVIEW | What is said about the bills is true, and the payment details have one name | PAY-DETAILS-CONFIRM-2800, BILL-PAPER-HOW-TO-PAY-2800, RESIDENT-BILLS-UI-2800 |
 | [ROLLBACK-ORDER-2800](tasks/ROLLBACK-ORDER-2800.md) | V2 | REVIEW | Going back to the previous version: restore the copy first, and install the previous version after it | METERS-RATIO-2790, PRE-UPGRADE-COPY-2800 |
 | [CUSTOMER-RESTORE-ACCESS-2800](tasks/CUSTOMER-RESTORE-ACCESS-2800.md) | V2 | BACKLOG | What an erased person leaves behind at a customer, also after a backup is merged | CUSTOMER-RESTORE-CONTACT-2800, BILLS-PAGE-ACCESS-2800, TURNOVER-HOUR-AND-CARD-2800 |
+| [DOCUMENTS-APP-2820](tasks/DOCUMENTS-APP-2820.md) | V2 | IN_PROGRESS | The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation | — |
+| [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | IN_PROGRESS | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
+| [DOCUMENTS-OFFICE-2820](tasks/DOCUMENTS-OFFICE-2820.md) | V2 | IN_PROGRESS | Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo | — |

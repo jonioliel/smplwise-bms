@@ -12,7 +12,7 @@ import { waterBilling, type Customer } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { fmtIls } from '../../water/billing-format';
+import { balanceParts, fmtIls } from '../../water/billing-format';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -21,7 +21,7 @@ import { serverDoors, type Made } from '../../customer-card/door-source';
 import { customersOn } from '../../customer-card/switch';
 import { customersOverview } from '../../api/customers';
 import type { CustomerRow } from '../../api/generated/wire-customer-parts';
-import { placesText } from '../../customer-card/place-words';
+import { notesHidden, placesText } from '../../customer-card/place-words';
 import { tr } from '../../i18n/msg/customer-card';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
@@ -37,6 +37,9 @@ const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the customers as the shared sw-table - the name is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens the card too), the number / phone / e-mail as LTR isolates, the counts and the
  * balance at the reading end. Row hook `data-customer-row`. */
+/** What is to refund or to add of a paid bill that was corrected, under the balance (BILL-CORRECTED-LIST-2820). */
+const beside = (c: Customer) => balanceParts(c).map((p) => html`<div class="t2" data-difference>${p}</div>`);
+
 const customerColumns = (): TableColumn<Customer>[] => [
   { key: 'no', label: wt('colCustNo'), render: (c) => html`<span class="num">${c.customer_number}</span>` },
   { key: 'name', label: wt('colName'), render: (c) => html`<a class="t1" href=${`#${BASE}/${c.id}`} @click=${(e: Event) => e.stopPropagation()}>${c.name}</a>` },
@@ -44,7 +47,7 @@ const customerColumns = (): TableColumn<Customer>[] => [
   { key: 'phone', label: wt('colPhone'), render: (c) => html`<span class="num">${c.phone ?? ''}</span>` },
   { key: 'email', label: wt('colEmail'), render: (c) => html`<span class="num">${c.email ?? ''}</span>` },
   { key: 'accounts', label: wt('colAccounts'), kind: 'num', render: (c) => String(c.account_count) },
-  { key: 'balance', label: wt('colBalance'), kind: 'num', render: (c) => (c.open_balance !== undefined ? fmtIls(c.open_balance) : '') },
+  { key: 'balance', label: wt('colBalance'), kind: 'num', render: (c) => (c.open_balance !== undefined ? html`${fmtIls(c.open_balance)}${beside(c)}` : '') },
 ];
 
 @customElement('water-customers-page')
@@ -113,7 +116,7 @@ export class WaterCustomersPage extends LitElement {
   private everybody(): Customer[] {
     const by = new Map((this.overview ?? []).map((r) => [r.energy_customer_id ?? '', r]));
     const here = this.list.map((c) => ({ ...c, address: [placesText(by.get(c.id)?.places ?? []), c.address].filter(Boolean).join(' · ') }));
-    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0 }));
+    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0, can_edit: false }));
     return [...here, ...rest];
   }
 
@@ -153,6 +156,11 @@ export class WaterCustomersPage extends LitElement {
   }
   private close() {
     navigate(this.editing && this.card ? `${BASE}/${this.card.id}` : BASE);
+  }
+
+  /** Whether the form can be saved: the server says of a customer who may change him. */
+  private get changes(): boolean {
+    return this.access.keeps && this.card?.can_edit !== false;
   }
 
   private validate(): boolean {
@@ -206,7 +214,7 @@ export class WaterCustomersPage extends LitElement {
 
   private field(k: keyof Form, label: WtKey, o: { wide?: boolean; ltr?: boolean; area?: boolean } = {}) {
     return customerField(k, {
-      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.access.keeps, wide: o.wide, ltr: o.ltr, area: o.area,
+      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.changes, wide: o.wide, ltr: o.ltr, area: o.area,
       onInput: (v) => {
         this.form = { ...this.form, [k]: v };
         if (this.errs[k]) this.errs = { ...this.errs, [k]: '' };
@@ -221,13 +229,13 @@ export class WaterCustomersPage extends LitElement {
       <div class="col">
         ${this.cardSt === 'loading' ? skeletonCard(4) : this.cardSt === 'error' ? html`<sw-state-panel state="error" compact heading=${wt('loadCustomerError')} actionLabel=${wt('retry')} @action=${() => void this.loadCard(this.segments[0])}></sw-state-panel>` : html`
           <div class="form">${this.field('name', 'cName', { wide: true })}${this.field('customer_number', 'cNumber', { ltr: true })}${this.field('tax_id', 'cTaxId', { ltr: true })}
-            ${this.field('address', 'cAddress', { wide: true })}${this.field('phone', 'cPhone', { ltr: true })}${this.field('email', 'cEmail', { ltr: true })}${this.field('notes', 'cNotes', { wide: true, area: true })}</div>
+            ${this.field('address', 'cAddress', { wide: true })}${this.field('phone', 'cPhone', { ltr: true })}${this.field('email', 'cEmail', { ltr: true })}${c?.notes_hidden ? notesHidden() : this.field('notes', 'cNotes', { wide: true, area: true })}</div>
           <div class="mut">${wt('cShared')}</div>
           ${c ? html`<b class="h3">${wt('accounts')}</b>
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a class="li" href=${`#/infra/water/accounts/${a.id}`}><div class="grow"><div class="t1">${a.name}</div></div>${a.status === 'paused' ? html`<span class="chip c-mut">${wt('accPaused')}</span>` : nothing}</a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${wt('cNoAccounts')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${wt('cRecentBills')}</b>${billsTable(c.bills.slice(0, 4), true)}` : nothing}` : nothing}
           ${this.error ? html`<div class="alert err" role="alert" data-customer-error>${this.error}</div>` : nothing}
-          ${this.access.keeps ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
+          ${this.changes ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
             ${c && this.access.manage ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>
@@ -283,7 +291,7 @@ export class WaterCustomersPage extends LitElement {
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-customer-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
           <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html`${c.address ? ' · ' : nothing}<span class="num">${c.phone}</span>` : nothing}</div></div>
-          <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
+          <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div>${beside(c)}</div></a>`)}</div>`;
     return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.keeps && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }
 }

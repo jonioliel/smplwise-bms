@@ -68,6 +68,44 @@ for (const lang of ['he', 'en'] as const) {
       });
     });
 
+    test('the form says what will be made for the unit that is chosen now, also when the answer about the one before comes right after the choice', async ({ page }) => {
+      const mock = await bills(page, lang);
+      let asked = false;
+      let answer = () => {};
+      const kept = new Promise<void>((r) => { answer = r; });
+      await page.route('**/api/v1/customers/preview', async (route) => {
+        const { customer: c } = route.request().postDataJSON() as { customer: { place?: { unit_ids?: string[] }; accounts?: { meter_ids: string[] }[] } };
+        const [unit] = c.place?.unit_ids ?? [];
+        if (!unit) return json(route, { makes: ['customer'], more: false, can_contact: false, same: [], customers: [], people: [], accounts: [] });
+        if (unit === 'u407') {
+          asked = true;
+          await kept;
+        }
+        // every unit is free here; as on the server, an account over meters of another place is not in the plan
+        const p = previewWire('u407', { accounts: c.accounts?.filter((x) => x.meter_ids.every((m) => m === `m-${unit}`)) });
+        return json(route, { ...p, accounts: p.accounts.map((x) => ({ ...x, meters: x.meters.map((m) => ({ ...m, id: `m-${unit}`, unit_id: unit })) })) });
+      });
+      await gotoApp(page, at('/infra/electricity/customers/new'));
+      const form = page.locator('customer-create-dialog');
+      const makes = form.locator('[data-makes]');
+      await form.locator('[data-f="name"]').fill('תמר ניב');
+      if (phone()) await form.locator('[data-next]').click();
+      await form.locator('sw-chip-choice').getByText('407').first().click();
+      await expect.poll(() => asked, 'the first unit was asked about').toBe(true);
+      const now = Date.now();
+      await page.clock.install({ time: now });
+      await page.clock.pauseAt(now + 60_000); // the question about the next unit waits for its turn, as on a busy machine
+      await form.locator('sw-chip-choice').getByText('408').first().click();
+      if (phone()) await form.locator('[data-next]').click();
+      answer();
+      await expect(makes, 'the answer about the first unit is in').toHaveAttribute('data-makes', /contact/);
+      await page.clock.resume();
+      await expect.soft(makes).toHaveAttribute('data-makes', /electricity_account/);
+      await form.locator('[data-save]').click();
+      await expect.poll(() => mock.writes.map((w) => w.line)).toEqual(['POST energy/customers']);
+      expect(mock.writes[0]?.body.customer, 'what is saved').toMatchObject({ place: { unit_ids: ['u408'] }, contact: {}, accounts: [{ medium: 'electricity', meter_ids: ['m-u408'], tariff_id: 't1' }] });
+    });
+
     test('"is it the same customer?" does not stay on the screen after going back', async ({ page }) => {
       await bills(page, lang);
       await page.route(/\/api\/v1\/energy\/customers(\?|$)/, (route) => (route.request().method() === 'POST'

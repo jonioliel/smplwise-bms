@@ -39,5 +39,5 @@ class GuestDoor(WireModel):
 
 
 class GuestDoors(WireModel):
-    """At most 24 doors; empty when the caller holds the invite permission on no station."""
+    """Every door the caller may invite a guest to; empty when the caller holds the invite permission on no station."""
     doors: list[GuestDoor]

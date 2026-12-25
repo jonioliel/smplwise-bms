@@ -38,6 +38,7 @@ from ..errors import conflict
 from ..i18n import register, t
 from . import energy_formula as fx
 from . import energy_periods as per
+from . import meter_ratio
 
 KEY = "customers.account."
 HOURS = "customers.account_hours."
@@ -56,7 +57,11 @@ register("account_span", {
                           "This account has days of its current customer, so the customer is not changed here. When somebody else enters, issue the last bill of the current one up to the "
                           "day of the change, pause the account, and open a new account for the next customer from the day after. If the customer was chosen by mistake and no bill was "
                           "issued yet, delete the account and open a new one for the right customer."),
-    "exists": ("ללקוח כבר יש חשבון פעיל שסופר את אותו מונה, \"{name}\", ושני חשבונות היו מחייבים כל יום פעמיים. יש להשהות את החשבון הקיים, או לבחור מונה אחר.",
+    "exists_elsewhere": ("ללקוח כבר יש קבוצת מונים פעילה שסופרת את אותו מונה, ושתי קבוצות היו מחייבות כל יום פעמיים. "
+                         "הקבוצה הזאת לא מוצגת לך, ולכן רק מי שמנהל את כל הלקוחות יכול להשהות אותה. אפשר גם לבחור מונה אחר.",
+                         "The customer already has an active account that counts the same meter, and two accounts would charge every day twice. That account is not shown to you, so only "
+                         "whoever manages all the customers can pause it. Or choose another meter."),
+    "exists": ("ללקוח כבר יש קבוצת מונים פעילה שסופרת את אותו מונה, \"{name}\", ושתי קבוצות היו מחייבות כל יום פעמיים. יש להשהות את הקבוצה הקיימת, או לבחור מונה אחר.",
                "The customer already has an active account that counts the same meter, \"{name}\", and two accounts would charge every day twice. Pause the existing account, or choose another meter."),
 })
 
@@ -152,8 +157,9 @@ def write(conn: sqlite3.Connection, medium: str, account_id: str, span: Span) ->
 
 
 def split_at(conn: sqlite3.Connection, medium: str, meter_id: str | None = None) -> list[Any]:
-    """The instants inside a day at which a meter passed on to another customer (epoch seconds); without a meter, (meter id, instant) of all."""
-    out = set()
+    """The instants inside a day at which a meter passed on to another customer (epoch seconds); without a meter, (meter id, instant) of all.
+    A correction of the transformer ratio that begins where the bill of who left ended cuts the day too, also after the turnover is undone."""
+    out = meter_ratio.cuts(conn, meter_id) if medium == "energy" else set()
     for r in conn.execute(f"SELECT m.meter_id, s.value FROM {medium}_account_meters m JOIN settings s ON s.key = '{HOURS}{medium}.' || m.account_id "
                           "WHERE ? IS NULL OR m.meter_id = ?", (meter_id, meter_id)).fetchall():
         out |= {(r["meter_id"], int(dt.datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp())) for at in json.loads(r["value"]) if at}

@@ -1,5 +1,6 @@
 {
   "id": "anchor-1",
+  "floor_id": "synthetic-floor-1",
   "plan_version_id": "synthetic-plan-v1",
   "resource_type": "camera",
   "resource_id": "camera-1",
@@ -10,7 +11,28 @@
   "rotation_degrees": 90,
   "field_of_view_degrees": 77,
   "layer_id": "cameras",
+  "label": "Lobby",
   "revision": 1,
   "effective_from": "2026-09-12T12:00:00Z",
-  "effective_to": null
+  "effective_to": null,
+  "updated_at": "2026-09-12T12:00:00Z",
+  "coverage_radius": 0.2,
+  "coverage_polygon": [
+    [
+      0.25,
+      0.4
+    ],
+    [
+      0.4,
+      0.3
+    ],
+    [
+      0.4,
+      0.5
+    ]
+  ],
+  "label_pos": "auto",
+  "level_id": null,
+  "mount_height_m": 2.8,
+  "tilt_deg": 15
 }

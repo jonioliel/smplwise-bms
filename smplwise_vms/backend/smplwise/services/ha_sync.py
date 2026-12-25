@@ -255,6 +255,12 @@ def unsubscribe(q: queue.Queue) -> None:
             _subscribers.remove(q)
 
 
+def listened() -> bool:
+    """Whether any socket listens now."""
+    with _sub_lock:
+        return bool(_subscribers)
+
+
 def publish(msg: dict[str, Any]) -> None:
     with _sub_lock:
         subs = list(_subscribers)

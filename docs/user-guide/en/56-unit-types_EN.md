@@ -86,6 +86,12 @@ The pencil beside the type, then a new name. "Back to the original name" brings 
 The bin beside the type. If units have this type, first choose "The type that replaces it". Cards and payments do not change. A built-in type
 cannot be removed.
 
+### Choose how lists count people
+
+At the top of the page: "Counts in lists". "By type" writes "2 residents", "1 business" or "2 residents and 1 business". A shop and an office
+are a business, an apartment and a room are a resident, and a unit, a storeroom and a parking space follow the kind of the site. "One word" writes the
+same word for everyone. The choice is saved at once.
+
 ## Floor: a type, or all the units on it
 
 Two different things are both called a floor:

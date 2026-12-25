@@ -8,6 +8,8 @@ export const en = {
   'messages.r': 'Messages to residents',
   'messages.c': 'Messages to businesses',
   'messages.m': 'Messages to residents and businesses',
+  'documents.r': 'Documents', // DOCUMENTS-OFFICE-2820
+  'documents.c': 'Documents',
   'residents.r': 'Residents',
   'residents.c': 'Businesses',
   'residents.m': 'Residents and businesses',
@@ -42,6 +44,8 @@ export const en = {
   'residentsCount.r': '{n} residents',
   'residentsCount.c': '{n} businesses',
   'residentsCount.m': 'Residents and businesses: {n}',
+  'bothCount.r': '{residents} and {n} businesses',
+  'bothCount.c': '{residents} and {n} businesses',
   'noResidents.r': 'No residents',
   'noResidents.c': 'No businesses',
   'noResidents.m': 'No residents or businesses',

@@ -17,13 +17,13 @@ from ...audit import audit
 from ...db import new_id
 from ...errors import ApiError
 from ...rbac import INSTALLATION
-from . import access, model
+from . import access, duty, model
 from .access import MANAGE, PERFORM, VIEW, Viewer
 
 LIST_MAX = 500
 RECORDS_MAX = 200
 TAGS_MAX = 1000
-EDITABLE = ("title", "category", "notes", "place", "entity_id", "elevator_id", "generator_id", "vendor_id", "doc_type", "owner_user_id",
+EDITABLE = ("title", "category", "notes", "place", "entity_id", "elevator_id", "generator_id", "vendor_id", "doc_type", "owner_user_id", "owner_team_id", "due_time",
             "interval", "anchor_date", "due_date", "lead_days", "checklist", "auto_ticket", "department_id", "active")
 
 
@@ -113,8 +113,7 @@ def _names(conn: sqlite3.Connection, row: Any) -> dict[str, Any]:
 
 
 def task_out(viewer: Viewer, row: Any, today: date, *, detail: bool = False) -> dict[str, Any]:
-    due = _date(row["due_date"])
-    st = model.due_state(due, row["lead_days"], today, active=bool(row["active"]))
+    st = duty.state_of(viewer.conn, row, today)
     out: dict[str, Any] = {
         "id": row["id"], "kind": row["kind"], "title": row["title"], "category": row["category"], "place": _place_out(viewer.conn, row),
         "place_path": _place_path(viewer.conn, row), "checklist_count": len(json.loads(row["checklist_json"] or "[]")),
@@ -124,6 +123,7 @@ def task_out(viewer: Viewer, row: Any, today: date, *, detail: bool = False) -> 
         "anchor_date": row["anchor_date"], "due_date": row["due_date"], "lead_days": row["lead_days"], "state": st.state, "days_left": st.days_left,
         "active": bool(row["active"]), "auto_ticket": bool(row["auto_ticket"]), "department_id": row["department_id"], "ticket_id": row["ticket_id"],
         "last_done_at": row["last_done_at"], "revision": row["revision"], **_names(viewer.conn, row),
+        "due_time": row["due_time"], "owner_team_id": row["owner_team_id"], **viewer.duty.out(row),
         "file_count": viewer.conn.execute("SELECT COUNT(*) FROM maint_files WHERE task_id = ? AND deleted_at IS NULL", (row["id"],)).fetchone()[0],
     }
     if row["kind"] == "round":
@@ -223,7 +223,7 @@ def records(viewer: Viewer, task_id: str, limit: int = 50) -> dict[str, Any]:
 
 
 def record_out(r: Any) -> dict[str, Any]:
-    return {"id": r["id"], "task_id": r["task_id"], "kind": r["kind"], "status": r["status"], "started_by_name": r["started_by_name"],
+    return {"id": r["id"], "task_id": r["task_id"], "kind": r["kind"], "status": r["status"], "started_by_name": r["started_by_name"], "finished_by_name": r["finished_by_name"],
             "started_at": r["started_at"], "finished_at": r["finished_at"], "performed_on": r["performed_on"], "due_before": r["due_before"],
             "due_after": r["due_after"], "valid_until": r["valid_until"], "note": r["note"], "result": r["result"],
             "checklist": json.loads(r["checklist_json"] or "[]"), "answers": json.loads(r["answers_json"] or "{}"),
@@ -317,6 +317,7 @@ def _normalise(viewer: Viewer, kind: str, body: dict[str, Any], current: Any | N
         if v is not None and (not isinstance(v, str) or not v or len(v) > 255):
             raise model.Invalid(name, "invalid")
         out[name] = v or None
+    duty.normalise(viewer, kind, body, out, cur)
     out["doc_type"] = pick("doc_type")
     if kind == "vendor_document":
         if not out["vendor_id"]:
@@ -363,9 +364,9 @@ def _normalise(viewer: Viewer, kind: str, body: dict[str, Any], current: Any | N
     return out
 
 
-def _schedule(kind: str, out: dict[str, Any], body: dict[str, Any], current: Any | None, today: date) -> None:
+def _schedule(conn: sqlite3.Connection, kind: str, out: dict[str, Any], body: dict[str, Any], current: Any | None, today: date) -> None:
     """anchor_date / due_date. A plan or a round needs its first date (anchor); a certificate or a document carries its valid-until
-    date (due_date). A plan whose anchor lies in the past starts at the first occurrence from today."""
+    date (due_date). A plan whose anchor lies in the past starts at the first occurrence from today; with an hour, at the first one still ahead."""
     cur = dict(current) if current is not None else {}
     if kind in ("preventive", "round"):
         if "anchor_date" in body or current is None or ("interval" in body):
@@ -376,7 +377,8 @@ def _schedule(kind: str, out: dict[str, Any], body: dict[str, Any], current: Any
             if "due_date" in body and body["due_date"]:
                 out["due_date"] = model.parse_date(body["due_date"], "due_date").isoformat()
             elif current is None or "anchor_date" in body or "interval" in body:
-                out["due_date"] = model.next_after(anchor, out["interval_unit"], out["interval_count"], today - timedelta(days=1)).isoformat()
+                out["due_date"] = model.next_after(anchor, out["interval_unit"], out["interval_count"],
+                                                   duty.passed(conn, today, out["due_time"]) if out["due_time"] else today - timedelta(days=1)).isoformat()
             else:
                 out["due_date"] = cur.get("due_date")
         else:
@@ -402,7 +404,7 @@ def create_task(viewer: Viewer, body: dict[str, Any], rid: str | None) -> dict[s
     today = _today(viewer)
     try:
         fields = _normalise(viewer, kind, body, None)
-        _schedule(kind, fields, body, None, today)
+        _schedule(conn, kind, fields, body, None, today)
     except model.Invalid as exc:
         raise invalid(exc) from None
     target = access.target_of(fields)
@@ -435,7 +437,7 @@ def update_task(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | N
         raise invalid(model.Invalid(sorted(unknown)[0], "not_editable"))
     try:
         fields = _normalise(viewer, row["kind"], body, row)
-        _schedule(row["kind"], fields, body, row, _today(viewer))
+        _schedule(conn, row["kind"], fields, body, row, _today(viewer))
     except model.Invalid as exc:
         raise invalid(exc) from None
     new_target = access.target_of(fields)
@@ -447,14 +449,16 @@ def update_task(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | N
         _department_gate(viewer, fields["department_id"], rid)
     changed = {k: v for k, v in fields.items() if row[k] != v}
     if changed:
-        if "due_date" in changed or changed.get("active") == 0:
+        if "due_time" in changed:
+            changed.update(reminded_due=None, reminded_level=0)  # another hour: late, or not yet, is judged again
+        if {"due_date", "due_time"} & set(changed) or changed.get("active") == 0:
             from . import reminders
 
-            reminders.resolve_for(conn, task_id, row["due_date"], "rescheduled" if "due_date" in changed else "paused")
+            reminders.resolve_for(conn, task_id, row["due_date"], "rescheduled" if {"due_date", "due_time"} & set(changed) else "paused")
         changed["updated_at"] = access.now_iso()
         conn.execute(f"UPDATE maint_tasks SET {', '.join(f'{k} = ?' for k in changed)}, revision = revision + 1 WHERE id = ?", (*changed.values(), task_id))
         audit(conn, actor=viewer.principal, action="maintenance.task.update", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,
-              details={"fields": sorted(k for k in changed if k != "updated_at")})
+              details={"fields": sorted(k for k in changed if k not in ("updated_at", "reminded_due", "reminded_level"))})
     return get_task(viewer, task_id)
 
 
@@ -516,7 +520,7 @@ def complete(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | None
                     raise model.Invalid("next_due", "not_after_performed_on")
                 due_after = override
             else:
-                due_after = model.advance(_date(row["anchor_date"]), row["interval_unit"], row["interval_count"], due_before, done_on)
+                due_after = duty.next_due(conn, row, due_before, done_on)
     except model.Invalid as exc:
         raise invalid(exc) from None
     now = access.now_iso()
@@ -527,7 +531,7 @@ def complete(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | None
                   model.iso(valid_until), note))
     _advance_task(conn, row, due_after, now)
     audit(conn, actor=viewer.principal, action="maintenance.task.complete", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,
-          details={"record_id": rec_id, "performed_on": done_on.isoformat(), "due_before": model.iso(due_before), "due_after": model.iso(due_after)})
+          details={"record_id": rec_id, "performed_on": done_on.isoformat(), "due_before": model.iso(due_before), "due_after": model.iso(due_after), **viewer.mark})
     return {"record": record_out(conn.execute("SELECT * FROM maint_records WHERE id = ?", (rec_id,)).fetchone()), "task": get_task(viewer, task_id)}
 
 
@@ -555,7 +559,7 @@ def _run(viewer: Viewer, run_id: str) -> tuple[sqlite3.Row, sqlite3.Row]:
 
 def _run_writer(viewer: Viewer, run: Any, task: Any, action: str) -> None:
     """The person who started the run (still holding maintenance.perform there), or a manager of the task."""
-    if run["started_by"] == viewer.uid and viewer.holds_on(PERFORM, task):
+    if viewer.writes(run, task):
         return
     viewer.require_on(MANAGE, task, action=action)
 
@@ -580,7 +584,7 @@ def start_run(viewer: Viewer, task_id: str, rid: str | None) -> dict[str, Any]:
                     VALUES (?, ?, 'run', 'open', ?, ?, ?, ?, ?)""",
                  (run_id, task_id, viewer.uid, _user_name(conn, viewer.uid), now, task["due_date"], task["checklist_json"]))
     audit(conn, actor=viewer.principal, action="maintenance.run.start", decision="allowed", resource_type="maint_task", resource_id=task_id, request_id=rid,
-          details={"run_id": run_id})
+          details={"run_id": run_id, **viewer.mark})
     return run_out(viewer, run_id)
 
 
@@ -588,7 +592,7 @@ def run_out(viewer: Viewer, run_id: str) -> dict[str, Any]:
     run, task = _run(viewer, run_id)
     out = record_out(run)
     out["task"] = {"id": task["id"], "title": task["title"], "entity_id": task["entity_id"], "department_id": task["department_id"]}
-    out["can"] = {"write": run["status"] == "open" and (run["started_by"] == viewer.uid and viewer.holds_on(PERFORM, task) or viewer.holds_on(MANAGE, task)),
+    out["can"] = {"write": run["status"] == "open" and (viewer.writes(run, task) or viewer.holds_on(MANAGE, task)),
                   "open_request": tickets_can_create(viewer)}
     out["request_departments"] = _request_departments(viewer) if out["can"]["open_request"] and run["status"] == "open" else []
     return out
@@ -629,6 +633,9 @@ def save_answers(viewer: Viewer, run_id: str, body: dict[str, Any], rid: str | N
     except model.Invalid as exc:
         raise invalid(exc) from None
     conn.execute("UPDATE maint_records SET answers_json = ?, revision = revision + 1 WHERE id = ?", (json.dumps(answers, ensure_ascii=False), run_id))
+    if viewer.mark:
+        audit(conn, actor=viewer.principal, action="maintenance.run.answer", decision="allowed", resource_type="maint_task", resource_id=task["id"], request_id=rid,
+              details={"run_id": run_id, "items": sorted(raw), **viewer.mark})
     return run_out(viewer, run_id)
 
 
@@ -650,13 +657,14 @@ def finish_run(viewer: Viewer, run_id: str, body: dict[str, Any], rid: str | Non
     today = _today(viewer)
     now = access.now_iso()
     due_before = _date(task["due_date"])
-    due_after = model.advance(_date(task["anchor_date"]), task["interval_unit"], task["interval_count"], due_before, today)
+    due_after = duty.next_due(conn, task, due_before, today)
     result = model.result_of(answers)
-    conn.execute("""UPDATE maint_records SET status = 'done', finished_at = ?, performed_on = ?, due_after = ?, note = ?, result = ?, revision = revision + 1
-                    WHERE id = ?""", (now, today.isoformat(), model.iso(due_after), note, result, run_id))
+    conn.execute("""UPDATE maint_records SET status = 'done', finished_at = ?, performed_on = ?, due_after = ?, note = ?, result = ?, finished_by = ?,
+                    finished_by_name = ?, revision = revision + 1 WHERE id = ?""",
+                 (now, today.isoformat(), model.iso(due_after), note, result, viewer.uid, _user_name(conn, viewer.uid), run_id))
     _advance_task(conn, task, due_after, now)
     audit(conn, actor=viewer.principal, action="maintenance.run.finish", decision="allowed", resource_type="maint_task", resource_id=task["id"], request_id=rid,
-          details={"run_id": run_id, "result": result, "due_after": model.iso(due_after)})
+          details={"run_id": run_id, "result": result, "due_after": model.iso(due_after), **viewer.mark})
     return run_out(viewer, run_id)
 
 
@@ -950,7 +958,7 @@ def options(viewer: Viewer) -> dict[str, Any]:
     except sqlite3.Error:
         elevators, generators = [], []
     return {"places": places, "elevators": elevators, "generators": generators, "placeless": MANAGE in viewer.anywhere, "vendors": vendors(viewer)["items"] if VIEW in viewer.anywhere else [],
-            "departments": depts, "people": people, "categories": list(model.CATEGORIES), "doc_types": list(model.DOC_TYPES),
+            "departments": depts, "people": people, "teams": duty.options(viewer), "categories": list(model.CATEGORIES), "doc_types": list(model.DOC_TYPES),
             "defaults": access.defaults(conn), "tickets_on": _tickets_on(conn)}
 
 
@@ -978,7 +986,7 @@ def _mark_done_from_request(conn: sqlite3.Connection, row: Any, ticket_id: str, 
     today = access.today(conn)
     due_before = _date(row["due_date"])
     if row["kind"] == "preventive":
-        due_after = model.advance(_date(row["anchor_date"]), row["interval_unit"], row["interval_count"], due_before, today)
+        due_after = duty.next_due(conn, row, due_before, today)
         valid_until = None
     else:
         valid_until = model.occurrence(today, row["interval_unit"], row["interval_count"], 1)
@@ -1040,7 +1048,7 @@ def close_proposal(viewer: Viewer, ticket_id: str) -> dict[str, Any]:
     due = _date(row["due_date"])
     today = access.today(conn)
     if row["kind"] == "preventive":
-        nxt = model.advance(_date(row["anchor_date"]), row["interval_unit"], row["interval_count"], due, today)
+        nxt = duty.next_due(conn, row, due, today)
     else:
         nxt = model.occurrence(today, row["interval_unit"], row["interval_count"], 1)
     return {"proposal": {"task_id": row["id"], "title": row["title"], "kind": row["kind"], "due_date": row["due_date"], "next_due": model.iso(nxt)}}

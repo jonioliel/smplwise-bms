@@ -35,9 +35,11 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
     user: { id: 'u-elec', username: 'elec', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [],
     permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done', modules: { customers: true },
   }));
+  const manage = perms.includes('energy.manage'); // as services/customers.py: whoever keeps the bills' side changes all of him, and whoever only reads it nothing
+  const may = { details: manage ? ['address', 'email', 'kind', 'name', 'phone', 'tax_id'] : [], water_details: false, gives_bills: perms.includes('energy.bills'), entry_day: manage, separate: false, turns: [] };
   const card = (id: string, c: Billing) => ({
     id, kind: 'company', name: c.name, revision: c.revision, billing: { id: c.id, customer_number: c.customer_number, closed: false }, phone: c.phone, email: c.email, tax_id: c.tax_id, address: c.address,
-    holdings: [holding(c.id)], contacts: [], elsewhere: false,
+    holdings: [holding(c.id)], contacts: [], elsewhere: false, may, ...(manage ? {} : { partial: true }),
   });
   await page.route(/\/api\/v1\/customers(\/|$)/, async (route) => {
     const [id = '', part = ''] = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\/customers\/?/, '').split('/');
@@ -52,7 +54,7 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
     if (part === 'turnovers') return json(route, { items: [] });
     if (part === 'parts') {
       const { items, last, owed } = await billsOf(c.id);
-      return json(route, { can: { details: true, places: true }, people: [], bills: { ...owed, items }, use: { power: last ? { ends_on: last.ends_on, amount: String(last.kwh) } : null, water: null },
+      return json(route, { can: { details: manage, places: manage }, people: [], bills: { ...owed, items }, use: { power: last ? { ends_on: last.ends_on, amount: String(last.kwh) } : null, water: null },
         meters: (METERS[c.id] ?? []).map(([m, name]) => ({ id: m, utility: 'power', name })), dues: null, inquiries: null });
     }
     return json(route, card(id, c));
@@ -67,7 +69,7 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
         const c = await mockBackend.createCustomer({ ...BLANK, ...said });
         return await json(route, customer ? { ...c, customer: null } : c, 201);
       }
-      if (!id) return await json(route, { items: await mockBackend.listCustomers() });
+      if (!id) return await json(route, { items: (await mockBackend.listCustomers()).map((c) => ({ ...c, can_edit: manage })) });
       if (req.method() === 'DELETE') {
         await mockBackend.deleteCustomer(id, 0);
         return await route.fulfill({ status: 204, body: '' });
@@ -76,7 +78,7 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
         const { base_revision, ...body } = req.postDataJSON() as Body & { base_revision: number };
         return await json(route, await mockBackend.updateCustomer(id, base_revision, body));
       }
-      return await json(route, await mockBackend.getCustomer(id));
+      return await json(route, { ...(await mockBackend.getCustomer(id)), can_edit: manage });
     } catch (e) {
       const x = e as { status?: number; code?: string; message?: string };
       return refuse(route, x.status ?? 500, x.code ?? 'internal', x.message ?? '');

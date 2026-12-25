@@ -75,7 +75,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "all": (),
     "card": ("card.", "consent.", "unit."),
     "app": ("pair.", "device.", "link."),
-    "messages": ("message.",),
+    "messages": ("message.", "document."),
     "inquiries": ("inquiry.",),
     "payments": ("payment.", "charge."),
     "privacy": ("reveal.", "file.", "privacy.", "search."),
@@ -289,7 +289,7 @@ def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
     from .messages import receipts_mode
 
     if receipts_mode(v, b) != "names":
-        cond.append("a.action NOT IN ('message.delivered', 'message.read', 'message.whatsapp')")
+        cond.append("a.action NOT IN ('message.delivered', 'message.read', 'message.whatsapp', 'document.opened', 'document.read')")
     if not v.holds(INBOX, b):
         if v.holds(INBOX_COMMITTEE, b):
             cond.append("(a.action NOT LIKE 'inquiry.%' OR json_extract(a.detail_json, '$.inquiry') IN "
@@ -542,6 +542,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "consent.changed": "שינוי הסכמה לוואטסאפ", "message.delivered": "הודעה התקבלה", "message.read": "הודעה נקראה",
         "message.whatsapp": "הודעת וואטסאפ", "inquiry.opened": "פנייה חדשה", "inquiry.replied": "תשובה בפנייה", "inquiry.closed": "פנייה נסגרה",
         "inquiry.to_ticket": "נפתחה קריאת שירות", "payment.reported": "דיווח תשלום", "payment.approved": "תשלום אושר",
+        "document.opened": "מסמך נפתח", "document.read": "מסמך סומן כנקרא",
         "bill.opened": "חשבון נפתח", "bill.file": "קובץ חשבון נפתח", "bill.reported": "דיווח על תשלום חשבון", "bill.report_declined": "דיווח תשלום נדחה",
         "payment.exempt": "פטור מתשלום", "payment.reset": "תשלום הוחזר ללא שולם", "charge.created": "דרישת תשלום נפתחה",
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
@@ -560,6 +561,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "device.approved": "Phone approved", "consent.changed": "WhatsApp consent changed", "message.delivered": "Message delivered",
         "message.read": "Message read", "message.whatsapp": "WhatsApp message", "inquiry.opened": "New inquiry", "inquiry.replied": "Inquiry answered",
         "inquiry.closed": "Inquiry closed", "inquiry.to_ticket": "Service ticket opened", "payment.reported": "Payment reported",
+        "document.opened": "Document opened", "document.read": "Document marked as read",
         "bill.opened": "Bill opened", "bill.file": "Bill file opened", "bill.reported": "Bill payment reported", "bill.report_declined": "Payment report declined",
         "payment.approved": "Payment approved", "payment.exempt": "Exempt from payment", "payment.reset": "Payment back to unpaid",
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",

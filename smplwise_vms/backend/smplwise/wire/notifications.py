@@ -221,6 +221,8 @@ class EmailSettings(WireModel):
     password_set: bool
     from_: str = Field(alias="from")
     recipients: list[str]
+    waiting: list[str]
+    """RESTORE-KEEPS-REMOVED-2810: addresses a restore brought that get nothing until they are saved among the recipients. A save may leave some out."""
     by_person: bool
     people: list[MailPerson]
     last_test: EmailLastTest | None

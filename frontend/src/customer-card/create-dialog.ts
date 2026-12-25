@@ -13,7 +13,6 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
-import { CUSTOMERS_MANAGE, holdsCustomers } from '../electricity/access';
 import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
@@ -23,7 +22,7 @@ import { accountsOf, savingCustomer, type Ask, type BillsSaid, type Medium } fro
 import type { DoorFloor, DoorSource, Made } from './door-source';
 import { customerCss, formCss } from './styles';
 import { accountsList, madeTags } from './door-parts';
-import { canTurnover, turnoverDialog, turnoverNext, type TurnoverEnd } from './turnover';
+import { turnoverDialog, turnoverNext, type TurnoverEnd } from './turnover';
 import { own } from './words';
 
 export type Where = 'one' | 'some' | 'floor' | 'none';
@@ -185,7 +184,7 @@ export class CustomerCreateDialog extends LitElement {
   /** The one customer of the chosen place, when the new one can only come in his place. */
   private get swaps(): Holder | null {
     const [h, ...more] = this.preview?.customers ?? [];
-    if (!this.placed || this.together || !h || more.length || !canTurnover(!!this.preview?.can_contact || holdsCustomers(CUSTOMERS_MANAGE))) return null;
+    if (!this.placed || this.together || !h || more.length || !h.turns) return null;
     return (h.unit_id ?? h.floor_id) === (this.where === 'floor' ? this.floor : this.picked.length === 1 ? this.picked[0] : '') ? h : null;
   }
   private fromTurnover(end: TurnoverEnd, next: string) {
@@ -227,8 +226,9 @@ export class CustomerCreateDialog extends LitElement {
       if (mine !== this.seq || !this.open) return true;
       const first = JSON.stringify(this.said());
       this.preview = p;
+      if (this.timer) return true; // something else was chosen or typed meanwhile: it is asked about on its own turn, in both steps
       if (again && JSON.stringify(this.said()) !== first) return await this.look(false); // the first answer says which meters and people there are; the second what they make
-      if (!this.timer) this.stale = false; // else something else was typed meanwhile
+      this.stale = false;
       return true;
     } catch (e) {
       if (mine !== this.seq) return true;
@@ -295,7 +295,7 @@ export class CustomerCreateDialog extends LitElement {
       ${this.input('name', company ? tr('שם העסק') : tr('שם'), { error: tr('חובה למלא שם.') })}
       <div class="pairf">${this.input('phone', tr('טלפון'), { ltr: true })}${this.input('tax_id', company ? tr('ח.פ. או מספר עוסק') : tr('מספר זהות (רשות)'), { ltr: true })}</div>
       ${this.input('email', tr('דוא״ל לחשבונות (רשות)'), { ltr: true, error: tr('כתובת דוא״ל לא תקינה.') })}
-      ${this.more ? html`<div class="pairf">${this.input('customer_number', tr('מספר לקוח'), { ltr: true, error: tr('מספר לקוח הוא ספרות בלבד.') })}${this.input('address', tr('כתובת למשלוח החיוב'))}</div>${this.input('notes', tr('הערות'))}`
+      ${this.more ? html`<div class="pairf">${this.input('customer_number', tr('מספר לקוח'), { ltr: true, error: tr('מספר לקוח הוא ספרות בלבד.') })}${this.input('address', tr('כתובת למשלוח החשבון'))}</div>${this.input('notes', tr('הערות'))}`
         : html`<button type="button" class="pill mini" data-more @click=${() => (this.more = true)}><sw-icon name="plus" size="14"></sw-icon>${tr('מספר לקוח, כתובת והערות')}</button>`}
     </fieldset>`;
   }

@@ -18,6 +18,7 @@ import '../components/sw-card';
 import '../components/sw-badge';
 import '../components/sw-button';
 import { toggled } from '../components/sw-toggle';
+import '../shift/ring-mark'; // SHIFT-SCREENS-2820
 import '../components/sw-field';
 import '../components/sw-steps';
 import '../components/sw-tabs';
@@ -280,7 +281,7 @@ export class InvestigateRules extends LitElement {
             : this.rules.length
               ? html`<sw-card class="rulecard list"><div class="list">${this.rules.map((r) => html`<div class="rule" data-rule-row data-rule-id=${r.id} style="--bg:var(--sw-accent-soft);--fg:var(--sw-accent-text)">
                     <div class="ic"><sw-icon name=${r.owner === 'ha' ? 'home' : 'bell'} size=${16}></sw-icon></div>
-                    <div class="txt"><b>${r.name}</b><small>${this.summary(r)}</small><small>${tr('התראות: {open} פתוחות מתוך {total}', { open: r.alerts.open, total: r.alerts.total })} · ${tr('שונה על ידי {user}', { user: r.updated_by_username ?? r.created_by_username ?? '—' })} ${this.fmt(r.updated_at)}</small></div>
+                    <div class="txt"><b>${r.name}</b><small>${this.summary(r)}</small><small>${tr('התראות: {open} פתוחות מתוך {total}', { open: r.alerts.open, total: r.alerts.total })} · ${tr('שונה על ידי {user}', { user: r.updated_by_username ?? r.created_by_username ?? '—' })} ${this.fmt(r.updated_at)}</small><shift-ring-mark key=${`rule:${r.id}`} name=${r.name}></shift-ring-mark></div>
                     <span class="last">${tr('הופעל:')} ${r.last_fired_at ? this.fmt(r.last_fired_at) : '—'}</span>
                     <sw-toggle controlled ?checked=${r.enabled} ?disabled=${this.busy || r.owner === 'ha'} labelHidden label=${tr('פעיל')} data-rule-toggle @change=${(ev: CustomEvent<{ checked: boolean }>) => void this.run(async () => { await updateRule(r.id, { ...ruleBody(r), enabled: ev.detail.checked, revision: r.revision }); })}></sw-toggle>
                     <sw-button size="sm" data-rule-edit @click=${() => this.openEditor(r)}>${tr('עריכה')}</sw-button>

@@ -23,6 +23,8 @@ const he = {
   'messages.r': 'הודעות לדיירים',
   'messages.c': 'הודעות לעסקים',
   'messages.m': 'הודעות לדיירים ולעסקים',
+  'documents.r': 'מסמכים', // DOCUMENTS-OFFICE-2820
+  'documents.c': 'מסמכים',
   'residents.r': 'דיירים',
   'residents.c': 'עסקים',
   'residents.m': 'דיירים ועסקים',
@@ -60,6 +62,8 @@ const he = {
   'residentsCount.r': '{n} דיירים',
   'residentsCount.c': '{n} עסקים',
   'residentsCount.m': 'דיירים ועסקים: {n}',
+  'bothCount.r': '{residents} ו־{n} עסקים', // COUNT-BY-TYPE-2810: `residents` is a whole residentsCount (tenants/people-count.ts)
+  'bothCount.c': '{residents} ו־{n} עסקים',
   'noResidents.r': 'אין דיירים',
   'noResidents.c': 'אין עסקים',
   'noResidents.m': 'אין דיירים או עסקים',

@@ -5,7 +5,7 @@
  */
 import { addDays, daysInclusive } from '../format/day-key';
 import type { AccountRef, NextAsk, ResidentAsk, TurnoverAsk, TypedAsk } from '../api/customer-turnover';
-import type { CustomerHolding } from '../api/generated/wire-customers';
+import type { CustomerCard, CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverReading, TurnoverSame } from '../api/generated/wire-customer-turnover';
 import type { TurnoverStart } from './turnover';
 
@@ -217,6 +217,8 @@ export interface Missing {
 }
 /** The sentences that name an account to change, and not only the account they are about. */
 const ACCOUNT_TO_CHANGE: readonly string[] = ['account_continues', 'account_paused'];
+/** The sentences about a draft that waits for a person: it is opened from them. */
+const DRAFT_TO_ISSUE: readonly string[] = ['draft_waits', 'final_waits', 'final_failed'];
 export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Missing[] {
   const out: Missing[] = [];
   p.missing.forEach((m, i) => {
@@ -225,7 +227,7 @@ export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Mis
     const meter = m.meter_id ? p.accounts.flatMap((a) => a.meters).find((x) => x.meter_id === m.meter_id) : undefined;
     const [same, nobodys] = [m.code === 'card_same', m.code === 'resident_unlinked'];
     out.push({ key: m.meter_id ?? (nobodys && m.card_id ? m.card_id : same ? `same-${m.card_id}` : `${m.code}-${i}`), texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: (same || nobodys) && m.card_id ? m.card_id : '', same, differs: m.code === 'reading_differs', manual: meter?.manual ?? null,
-      opens: (m.code === 'draft_waits' || m.code === 'final_waits') && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
+      opens: DRAFT_TO_ISSUE.includes(m.code) && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
   });
   return out.sort((a, b) => Number(!!a.cardId) - Number(!!b.cardId));
 }
@@ -253,6 +255,9 @@ export const idsOfSame = (same: readonly TurnoverSame[]): string[] => same.flatM
 // ------------------------------------------------------------------------------------------------ after the save
 
 /** A turnover of this stay that this customer left by: the newest one. */
+/** Whether the server lets this person go on with a stay: turn it over, or read (and undo) the turnover that was made of it. */
+export const mayTurn = (card: Pick<CustomerCard, 'may'>, stay: Pick<CustomerHolding, 'id'>, made: Pick<Turnover, 'undo'> | null): boolean =>
+  !!card.may?.turns.includes(stay.id) || (!!made && !made.undo.why.some((w) => w.code === 'not_allowed'));
 export const turnoverOf = (list: readonly Turnover[], holdingId: string): Turnover | null => list.find((t) => t.side === 'leaving' && t.place?.holding_id === holdingId) ?? null;
 export const textsOf = (issues: readonly TurnoverIssue[]): string[] => [...new Set(issues.map((i) => i.text))];
 

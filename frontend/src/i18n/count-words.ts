@@ -11,7 +11,7 @@ export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
   heM: 'תעריף אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
     + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עסק עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
-    + 'תפקיד תריס תשלום ארגומנט זיהוי עובד משרד',
+    + 'שיבוץ תפקיד תריס תשלום ארגומנט זיהוי עובד משרד',
   /** Hebrew nouns, feminine in ה, plural ות */
   heF: 'מדידה פאזה אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
     + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה קפיצה',
@@ -20,7 +20,7 @@ export const COUNT_WORDS = {
   /** Hebrew nouns written out: singular, gender, plural, and the dual where the language has one (two days = יומיים) */
   heOther: 'יום:m:ימים:יומיים שעה:f:שעות:שעתיים שבוע:m:שבועות:שבועיים חודש:m:חודשים:חודשיים שנה:f:שנים:שנתיים פעם:f:פעמים:פעמיים שנייה:f:שניות מילישנייה:f:מילישניות אדם:m:אנשים אור:m:אורות גרסה:f:גרסאות דלת:f:דלתות '
     + 'זוג:m:זוגות לקוח:m:לקוחות חלון:m:חלונות חשבון:m:חשבונות טבלה:f:טבלאות ישות:f:ישויות כתובת:f:כתובות לוח:m:לוחות לילה:m:לילות מבנה:m:מבנים מונה:m:מונים מזהה:m:מזהים מעלה:f:מעלות מקום:m:מקומות מקור:m:מקורות מקרה:m:מקרים '
-    + 'משבצת:f:משבצות ניסיון:m:ניסיונות סימנייה:f:סימניות עדיפות:f:עדיפויות פנייה:f:פניות קו:m:קווים קובץ:m:קבצים קיר:m:קירות רשת:f:רשתות שדה:m:שדות שם:m:שמות תו:m:תווים סיסמה:f:סיסמאות מפתח:m:מפתחות תזכורת:f:תזכורות תנאי:m:תנאים',
+    + 'משבצת:f:משבצות ניסיון:m:ניסיונות סימנייה:f:סימניות עדיפות:f:עדיפויות פנייה:f:פניות קו:m:קווים קובץ:m:קבצים קיר:m:קירות רשת:f:רשתות שדה:m:שדות שם:m:שמות תו:m:תווים סיסמה:f:סיסמאות מפתח:m:מפתחות תזכורת:f:תזכורות תנאי:m:תנאים משמרת:f:משמרות',
   /** Hebrew constructs: the number goes after the word that follows ("איש קשר אחד"): singular, gender, plural - or the whole pair, with _ for
    * the space, where the plural alone does not tell ("שעות" / "שעות צפייה") */
   hePair: 'איש:m:אנשי יום:m:ימי התקן:m:התקני כינוי:m:כינויי כרטיס:m:כרטיסי מנהל:m:מנהלי מתג:m:מתגי סוג:m:סוגי פריט:m:פריטי צעד:m:צעדי קובץ:m:קבצי שינוי:m:שינויי שלב:m:שלבי שרת:m:שרתי '
@@ -62,7 +62,7 @@ export const COUNT_WORDS = {
     + 'permission phone photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '
     + 'reminder repeat request resident reset restart result role room row rule run sample scene schedule screen search season seat second section segment send sensor server session set setting shade sign-in site slide slot source '
     + 'station step still stop stream suggestion switch tab table tag task test thing ticket tile time track tribune trigger type unit update user value valve variable vendor version visit wall warning week window word '
-    + 'year zone bill customer employee invitation office',
+    + 'year zone bill customer employee invitation office worker shift',
   /** English nouns written out: singular:plural */
   enOther: "person:people person's:people's entity:entities child:children half:halves one:ones",
   /** English verbs after the noun: singular:plural */

@@ -24,7 +24,10 @@ export const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH_PX}px)`;
 export type MobileKind = 'structure' | 'layout_editor' | 'wall_arrange' | 'settings_writes' | 'permissions' | 'control_images';
 
 /** `ui.mobile` as the backend stores it (services/mobile_options.py). */
-export type MobileOptions = Record<`hide_${MobileKind}`, boolean>;
+export type MobileOptions = Record<`hide_${MobileKind}`, boolean> & {
+  /** SHIFT-NAV-2820: the bottom menu shows every area in one row (off: the first ones and "עוד", shell/phone-bar.ts). */
+  menu_one_row: boolean;
+};
 
 /** The defaults the backend applies (and what a phone uses until the settings arrive): the structure guard and the
  * control-images button are on, everything else is off. */
@@ -35,6 +38,7 @@ export const DEFAULT_MOBILE_OPTIONS: Readonly<MobileOptions> = {
   hide_settings_writes: false,
   hide_permissions: false,
   hide_control_images: true,
+  menu_one_row: false,
 };
 
 /** The option's label in הגדרות › כללי › אפשרויות נייד (short, one line). */
@@ -46,6 +50,8 @@ export const MOBILE_OPTION_LABEL: Readonly<Record<MobileKind, string>> = {
   permissions: tr('הסתרת ניהול הרשאות ותפקידים בנייד'),
   control_images: tr('הסתרת כפתור תמונות בקרה בנייד'),
 };
+
+export const MENU_ONE_ROW_LABEL = tr('כל האזורים בשורה אחת בתפריט התחתון');
 
 /** What the phone shows instead of a hidden screen. */
 export const STRUCTURE_DESKTOP_ONLY = tr('עריכת מבנה וקומות זמינה במחשב בלבד');

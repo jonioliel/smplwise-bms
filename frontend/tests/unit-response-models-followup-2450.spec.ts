@@ -92,7 +92,7 @@ test.describe('bill totals (EnergyBillSummary.total is absent without energy.bil
     expect(ilsOr(undefined)).toBe(NO_VALUE);
     expect(ilsOr(null)).toBe(NO_VALUE);
     expect(ilsOr('')).toBe(NO_VALUE);
-    expect(ilsOr('497.35')).toBe('497.35 ₪');
+    expect(ilsOr('497.35')).toBe('497.35\u00a0₪');
     expect(f2or('0')).toBe('0.00');
     expect(f0or(0)).toBe('0');
   });

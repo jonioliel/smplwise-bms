@@ -27,7 +27,7 @@ test('a change makes it unsaved, undoing it by hand does not, and a decision abo
   const shut: PageDraft = { ...read, access: withPages(read.access, ['#/live'], false) };
   expect(unsaved(shut, d)).toBe(true);
   expect(unsaved({ ...shut, access: withPages(shut.access, ['#/live'], true) }, d)).toBe(false);
-  expect(unsaved({ ...read, decided: new Set(['#/live/shift']) }, d), 'keep the new page closed: saved as decided').toBe(true);
+  expect(unsaved({ ...read, decided: new Set(['#/shift/now']) }, d), 'keep the new page closed: saved as decided').toBe(true);
   expect(unsaved({ ...read, own: true }, d)).toBe(false);
   expect(unsaved({ ...draftOf(doc('user/noa')), own: true }, doc('user/noa')), 'a choice of his own that says "by permission"').toBe(true);
 });

@@ -426,6 +426,7 @@ def test_the_settings_defaults_are_the_change_request(w):
                 "committee.app": False, "committee.app_devices": "approved", "committee.app_messages_per_day": 2, "committee.schedules": "off",
                 "committee.schedules_by": "chair", "committee.schedules_devices": "app", "committee.schedules_per_day": 4,
                 "committee.undo_hours": 24,
+                "count.words": "by_type",  # COUNT-BY-TYPE-2810
                 "committee.app_links": True}  # TENANTS-COMMITTEE-MODE-2740: the owner's answer to question 8 (links kept, a setting)
     for key, value in expected.items():
         assert v[key] == value, key
@@ -536,10 +537,11 @@ def test_the_registries_exist_and_are_empty(w):
     assert [p.id for p in registry.file_parts()] == ["details", "inquiries", "access", "payments", "messages", "activity"]
     # TENANTS-COMMITTEE-MODE-2740 and TENANTS-COMMITTEE-SCHEDULES-2740: both committee gate modules are present
     assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy",
-                                                                "gate_bills", "gate_committee", "gate_committee_items"]
+                                                                "gate_bills", "gate_documents", "gate_committee", "gate_committee_items"]
     # TENANTS-COMMITTEE-SCREEN-2740: the committee's two gate modules are named for rows MODE and SCHEDULES (absent until they merge)
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy", "gate_committee",
-                                               "gate_committee_items", "gate_bills"}  # RESIDENT-BILLS-2790
+                                               "gate_committee_items", "gate_bills",  # RESIDENT-BILLS-2790
+                                               "gate_documents"}  # TENANT-DOCUMENTS-2820
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}
 

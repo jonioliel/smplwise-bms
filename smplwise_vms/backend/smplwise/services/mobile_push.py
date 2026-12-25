@@ -451,6 +451,7 @@ class _Job:
     attempt: int = 0
     critical_alert: bool = False
     resolved_tone: bool = False
+    in_care: bool = False  # SHIFT-ALERT-2820: an escalation that is wanted although somebody holds the alert
     via: str = "relay"  # ANDROID-PUSH-2550: "relay" | "unifiedpush"
     endpoint: str | None = None
     p256dh: str | None = None
@@ -468,7 +469,7 @@ class _Job:
             if self.notification_id:
                 n = conn.execute("SELECT * FROM notifications WHERE id = ?", (self.notification_id,)).fetchone()
                 p = principal_of(conn, self.user_id)
-                if n is None or p is None or (n["state"] == "resolved" and self.mode != "resolved") or (self.mode == "escalate" and n["state"] != "open") or not Reach(conn, p).can_see(notify._row_note(n)):
+                if n is None or p is None or (n["state"] == "resolved" and self.mode != "resolved") or (self.mode == "escalate" and n["state"] != "open" and not self.in_care) or not Reach(conn, p).can_see(notify._row_note(n)):
                     push.STATS["refused"] += 1
                     return False
             return True
@@ -591,7 +592,7 @@ class AppPushChannel(notify_channels.Channel):
                        d.scratch.get("app_server") or "srv", d.nid, t.delivery_id or None, d.mode,
                        critical_alert=d.mode != "resolved" and notify_settings.critical_sound_for(d.settings, d.n.get("source"), d.n.get("category"), d.severity),
                        resolved_tone=d.mode == "resolved" and notify_settings.resolved_tone_for(d.settings, d.n.get("source"), d.n.get("category"), d.severity),
-                       via=route_of(dev) or "relay", endpoint=dev["push_up_endpoint"], p256dh=dev["push_up_p256dh"], auth=dev["push_up_auth"])
+                       in_care=d.in_care, via=route_of(dev) or "relay", endpoint=dev["push_up_endpoint"], p256dh=dev["push_up_p256dh"], auth=dev["push_up_auth"])
             attempt_job(notifier, notifier.db, job)
 
 

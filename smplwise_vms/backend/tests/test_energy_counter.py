@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from smplwise.services import energy_counter as ec
 
 T0 = 1_790_000_100  # an arbitrary UTC instant (not bucket aligned)
@@ -120,3 +122,37 @@ def test_bucket_split_proportional():
     assert parts == [(0, 500, 900), (900, 500, 900)]
     parts = ec.bucket_split(450, 1350, 1000)
     assert [p[1] for p in parts] == [500, 500] and [p[2] for p in parts] == [450, 450]
+
+
+# ---------------------------------------------------------------- METER-LEVEL-SPEED-2810: the short way of a plain reading
+
+def _states(rnd: random.Random):
+    """States and readings around everything that the short way asks about: what is held, what is remembered, the limit, the clock and the last reset."""
+    for _ in range(20_000):
+        p, t0 = rnd.choice([0, 1, 900, 50_000, 4_000_000]), T0
+        profile = rnd.choice([ec.ENERGY, ec.CounterProfile(20_000, 20_000, 20_000, 1_000_000.0)])
+        held = rnd.random() < 0.2
+        state = ec.CounterState(
+            rnd.choice([t0, t0, t0, t0, None]), rnd.choice([p, p, p, p, None]),
+            t0 + 60 if held else None, p + rnd.choice([-500, 5_000, 90_000]) if held else None, rnd.choice(["up", "down"]) if held else None,
+            rnd.choice([None, "a", "b"]), rnd.choice([None, t0, t0 - 7_200]),
+            rnd.choice([(), (), (), ((t0 - 3_600, p + 700, 40),)]), rnd.choice([(), (), (), ((t0 - 60, p + 9_000),)]), rnd.choice([None, None, None, (t0 - 600, 80.0)]))
+        ts = t0 + rnd.choice([-60, 0, 300, 300, 300, 900, 3_600, 9 * 86_400])
+        cap = ec.cap_wh(10.0, t0, ts, profile)
+        yield state, ts, p + rnd.choice([0, 0, 40, 40, int(cap), int(cap) + 1, -30, -p, 60_000]), 10.0, rnd.choice([None, None, "a", "b"]), profile
+
+
+def test_the_short_way_of_a_plain_reading_says_what_the_rules_say():
+    short = 0
+    for args in _states(random.Random(2810)):
+        assert ec.process(*args) == ec._decided(*args), args
+        state, ts, value, limit, _reset, profile = args
+        short += ec.plain(state, ts, value, limit, profile) and not state.levels and state.proven is None and ts > state.last_ts
+    assert short > 1_000
+
+
+def test_a_plain_reading_does_not_ask_the_rules(monkeypatch):
+    monkeypatch.setattr(ec, "_decided", lambda *_a: pytest.fail("a plain reading goes the short way"))
+    state = ec.CounterState(T0, 1_000)
+    assert ec.process(state, T0 + 300, 1_100, 10.0).state == ec.CounterState(T0 + 300, 1_100, moved=T0 + 300)
+    assert ec.process(state, T0 + 300, 1_000, 10.0).state == ec.CounterState(T0 + 300, 1_000, moved=T0)

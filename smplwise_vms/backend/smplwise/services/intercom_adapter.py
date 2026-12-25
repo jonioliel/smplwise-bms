@@ -904,13 +904,14 @@ def project_sync_status(raw: Any) -> dict[str, Any]:
     operations = raw.get("sync_operations") if isinstance(raw.get("sync_operations"), list) else []
     revocations = raw.get("revocations") if isinstance(raw.get("revocations"), list) else []
     stations = []
+    named = intercom_sync.SYNC.namer()
     for s in raw.get("stations") or []:
         if not isinstance(s, dict) or not ia.valid_id(s.get("id")):
             continue
         sid = s["id"]
         ops = {state: sum(1 for o in operations if isinstance(o, dict) and o.get("station_id") == sid and o.get("state") == state) for state in OPERATION_STATES}
         stations.append({
-            "station_id": sid, "name": _text(s.get("name"), 128) or "", "sync_state": _enum(s.get("sync_state"), STATION_SYNC_STATES),
+            "station_id": sid, "name": named(sid, _text(s.get("name"), 128)) or "", "sync_state": _enum(s.get("sync_state"), STATION_SYNC_STATES),
             "last_error": _code(s.get("last_error")), "reconciled_at": _iso(s.get("reconciled_at")),
             "pending_users": _int(s.get("pending_user_count")), "managed_users": _int(s.get("managed_user_count")),
             "operations": ops,
@@ -957,12 +958,13 @@ def project_alerts(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError("unexpected fleet/alerts answer")
     items = []
+    named = intercom_sync.SYNC.namer()
     for it in (raw.get("items") if isinstance(raw.get("items"), list) else [])[:SCAN_PAGE]:
         if not isinstance(it, dict) or not ia.valid_id(it.get("station_id")):
             continue
         sup = it.get("suppression") if isinstance(it.get("suppression"), dict) else None
         items.append({
-            "id": _code(it.get("id")), "station_id": it["station_id"], "station_name": _text(it.get("station_name"), 128),
+            "id": _code(it.get("id")), "station_id": it["station_id"], "station_name": named(it["station_id"], _text(it.get("station_name"), 128)),
             "kind": _enum(it.get("kind"), ALERT_KINDS), "severity": _enum(it.get("severity"), ("warning", "error")),
             "observed_since": _iso(it.get("observed_since")), "observed_seconds": _int(it.get("observed_seconds")), "online": _bool(it.get("online")),
             "sync_state": _enum(it.get("sync_state"), STATION_SYNC_STATES), "suppressed": bool(it.get("suppressed")),

@@ -6,6 +6,10 @@
       "type": "string",
       "minLength": 1
     },
+    "floor_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "plan_version_id": {
       "type": "string",
       "minLength": 1
@@ -57,6 +61,13 @@
       "type": "string",
       "minLength": 1
     },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 120
+    },
     "revision": {
       "type": "integer",
       "minimum": 1
@@ -77,10 +88,77 @@
           "type": "null"
         }
       ]
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "coverage_radius": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "description": "A fraction of the plan width."
+    },
+    "coverage_polygon": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 3,
+      "maxItems": 40,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "label_pos": {
+      "enum": [
+        "auto",
+        "top",
+        "bottom",
+        "left",
+        "right"
+      ]
+    },
+    "level_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "mount_height_m": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 30,
+      "description": "Metres above the floor of the level; null = the default of the kind."
+    },
+    "tilt_deg": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -90,
+      "maximum": 90,
+      "description": "Positive = down."
     }
   },
   "required": [
     "id",
+    "floor_id",
     "plan_version_id",
     "resource_type",
     "resource_id",
@@ -88,10 +166,20 @@
     "rotation_degrees",
     "field_of_view_degrees",
     "layer_id",
+    "label",
     "revision",
     "effective_from",
-    "effective_to"
+    "effective_to",
+    "updated_at",
+    "coverage_radius",
+    "coverage_polygon",
+    "label_pos",
+    "level_id",
+    "mount_height_m",
+    "tilt_deg"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:smplwise:schema:anchor:1.0"
+  "$id": "urn:smplwise:schema:anchor:1.1",
+  "title": "One place on a floor plan as the server answers it",
+  "description": "What /floors/{id}/anchors and /map-anchors/{id} answer (routers/anchors.anchor_row, wire/anchors.Anchor). The bundle of a floor map adds the camera or the device to each one. No gap against MASTER_SPEC_HE.md."
 }

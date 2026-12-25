@@ -43,6 +43,7 @@ PROJECT: tuple[str, ...] = (
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
+    "tenant_document_files", "tenant_documents", "tenant_document_versions", "tenant_document_reads",  # TENANT-DOCUMENTS-2820 (0272)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0256): committee memberships, restored with the cards
@@ -106,7 +107,7 @@ def leave_out_erased(conn: sqlite3.Connection, data: dict[str, list[dict[str, An
     return left
 
 
-def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[str, str] | None = None,
+def after_restore(conn: sqlite3.Connection, data_dir: Any = None, people: Any = None,
                   numbers: dict[str, tuple[Any, ...]] | None = None) -> dict[str, int]:
     """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
     log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
@@ -115,8 +116,8 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
     (TENANTS-PRIVACY-BEHALF-HARDEN-2720), `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
     number change was filled from the log) and `committee_suspended` / `committee_ended` (TENANTS-COMMITTEE-SCREEN-2740). Never raises
-    on a database before the module's migrations (nothing to end). `marked` (RESIDENT-BILLS-2790): the numbers of the cards that received
-    bills before a restore that keeps the customers; a card that has another number now receives none (`bill_marks_ended`). `numbers`
+    on a database before the module's migrations (nothing to end). `people` (RESIDENT-BILLS-2790), after a restore that replaced the rows: what
+    the cards and the people of the customers were before it (services/customer_restore.today, end_marks; `bill_marks_ended`, also in the counts, when there are any). `numbers`
     (RESIDENT-BILLS-PHONE-OK-2800): what was said of the numbers on the cards before it (`new_numbers`: the cards that got it back)."""
     from ...audit import audit
     from ...db import now_iso
@@ -129,6 +130,10 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
+    if "tenant_document_files" in tables:
+        from . import document_files
+
+        document_files.after_restore(conn)  # TENANT-DOCUMENTS-2820: the originals are checked again and their pages made again before anybody sees them
     from . import gate_bills_store, gate_number_watch, privacy
 
     said, later = gate_bills_store.new_numbers_after_restore(conn, numbers) if numbers else (0, {})  # before the erased are erased again
@@ -150,9 +155,11 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
     # resident's "I did not ask for this" withdrew again; TENANTS-COMMITTEE-SCREEN-2740 (review F5 F1): and the memberships the restore
     # suspended or ended. The answer keeps its counts (its wire model)
-    ended = gate_bills_store.end_marks_of_other_numbers(conn, marked) if marked else 0
+    from .. import customer_restore
+
+    ended = customer_restore.end_marks(conn, people) if people is not None else 0
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
           details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")},
                    "committee_suspended": committee["suspended"], "committee_ended": committee["ended"],
                    **({"bill_marks_ended": ended} if ended else {}), **({"new_numbers": said} if said else {})})
-    return counts
+    return {**counts, **({"bill_marks_ended": ended} if ended else {})}

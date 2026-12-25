@@ -88,6 +88,8 @@ export interface Bar {
   /** inside the night window (the 24-hour view marks it) */
   win?: boolean;
   title?: string;
+  /** beside the value, in the words of the bar */
+  mark?: string;
   /** FE5-06: no reading at all in this bar's period - drawn as a dashed mark on the baseline, never as a zero bar */
   gap?: boolean;
 }
@@ -121,7 +123,7 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
           ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}`;
       }
       const cls = d.leak ? 'bar leak' : last ? 'bar hi' : 'bar';
-      return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>
+      return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}${d.mark ?? ''}`}</title></rect>
         ${nh ? svg`<rect class=${d.leak ? 'bar leak' : 'bar night'} x=${x} y=${H - 22 - nh} width=${barW} height=${nh}><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>` : nothing}
         ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
         ${last || i === hi ? svg`<text x=${x + barW / 2} y=${H - 27 - bh} text-anchor="middle" class="val">${fmt(d.value)}</text>` : nothing}`;

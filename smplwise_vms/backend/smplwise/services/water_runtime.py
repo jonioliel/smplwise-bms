@@ -10,7 +10,7 @@ the state mirror's availability flag - never the mirror's values:
 | night_flow | inside night_from..night_to (local), `night_min_intervals` consecutive buckets each >= `night_min_lph`    | warning; alarm when the flow ran through the whole window |
 | abnormal   | today so far > `abnormal_factor` x the median of the same weekday over `baseline_days`, and > `abnormal_min_l`; no rule for a meter younger than 7 days or without a baseline | warning |
 | burst      | a bucket's rate > `burst_lph` (= the meter's max_flow_lph)                                              | alarm at once      |
-| offline    | no accepted reading for `offline_min` AND the entity unavailable / unknown / gone (a still meter is not offline) | warning |
+| offline    | no accepted reading for `offline_min` AND the entity unavailable / unknown / gone, or a number that cannot be counted (a still meter is not offline) | warning |
 
 Irrigation meters: night rule off by default (owner Q9). One OPEN row per meter and kind (a partial unique index); a row closes when its
 condition ends (night flow: a bucket below the threshold closes, or the window ends - an alarm stays until the flow stops), when the rule
@@ -39,6 +39,7 @@ from typing import Any, Callable
 from ..db import Database, new_id
 from . import energy_counter as ec
 from . import energy_store as st
+from . import meter_gaps
 from . import notify
 from . import water_alerts as wa
 from . import water_meters as wm
@@ -312,6 +313,11 @@ def _day_s(day: dt.date, tz: Any) -> int:
     return int(b - a)
 
 
+def _baseline(rows: dict[dt.date, Any], day: dt.date, tz: Any) -> list[int]:
+    """What the other days of the same weekday used, those that were measured (almost) whole."""
+    return [r[0] for d, r in rows.items() if d != day and d.weekday() == day.weekday() and r[1] >= BASELINE_MIN_COVERAGE * _day_s(d, tz)]
+
+
 def judge_abnormal(store: st.EnergyStore, m: Any, rules: dict[str, Any], due: int, tz: Any) -> dict[str, Any] | None:
     """Today so far vs the median of the same weekday over the baseline (None = no rule: young meter, or no baseline day)."""
     created = _ts(m["created_at"]) or due
@@ -324,13 +330,23 @@ def judge_abnormal(store: st.EnergyStore, m: Any, rules: dict[str, Any], due: in
     # FIX-UTIL-A-2570 (review CU2-25): a baseline day must be (almost) fully covered - a day the sampler or the meter was down for hours
     # (or the meter's first, partial day) would pull the median down and raise a false "abnormal" warning; the day's length is the local
     # day's (DST days are 23 / 25 hours)
-    base = [r[0] for d, r in rows.items() if d.weekday() == today.weekday() and r[1] >= BASELINE_MIN_COVERAGE * _day_s(d, tz)]
+    base = _baseline(rows, today, tz)
     if not base:
         return None
     median = float(statistics.median(base))
-    today_ml = sum(_buckets(store, m["id"], start, due).values())
+    buckets = _buckets(store, m["id"], start, due)
+    today_ml = sum(buckets.values())
     limit = Decimal(str(rules["abnormal_factor"])) * Decimal(str(median))
-    fires = Decimal(today_ml) > limit and today_ml > int(rules["abnormal_min_l"]) * 1000
+    least = int(rules["abnormal_min_l"]) * 1000
+    fires = Decimal(today_ml) > limit and today_ml > least
+    # METER-GAP-CAUGHT-UP-2820: a meter that came back today brought the use of days, and today has an even share of it, or all of it. So
+    # today is unusual by what was measured since, or when all the days of the gap together are
+    if fires and (gaps := meter_gaps.caught_up(store, m["id"], start, due)):
+        own = sum(ml for b, ml in buckets.items() if b >= gaps[-1].end)
+        before = store.daily(m["id"], st.local_date(gaps[-1].start, tz), today)
+        usual = [_baseline(rows, d, tz) for d in before]
+        if not (own > limit and own > least) and all(usual):
+            fires = today_ml + sum(r[0] for r in before.values()) > float(rules["abnormal_factor"]) * (median + sum(statistics.median(u) for u in usual))
     return {"fires": fires, "today_ml": today_ml, "median_ml": median, "factor": str(rules["abnormal_factor"]), "date": today.isoformat(), "baseline_n": len(base)}
 
 
@@ -459,12 +475,12 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
             touched.append((ev, False))
 
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
-        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes)
+        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
         ev = evs.get("offline")
         cur = cursors.get(m["id"])
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
-        off = rules["offline_rule"] and ((cur is not None and cur.held) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
+        off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
         if ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1

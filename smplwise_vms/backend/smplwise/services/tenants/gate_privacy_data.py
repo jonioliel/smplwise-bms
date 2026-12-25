@@ -100,6 +100,9 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
     "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "hold_until", "notice",
                                 "withdrawn_why", "whatsapp_at"),
+    # TENANT-DOCUMENTS-2820: which documents of the building the person opened and confirmed (the document's title under "document")
+    "tenant_document_reads": ("version", "opened_at", "read_at"),
+    "tenant_documents": ("title", "kind"),
     "tenant_card_units": ("lives_from", "created_at"),  # TENANTS-MULTI-UNIT: the person's extra units (the unit's label under "apartment")
     # TENANTS-COMMITTEE-SCREEN-2740: the person's committee memberships and their phones' approvals (section "committee", committee.py)
     "tenant_committee_members": ("capacity", "state", "started_at", "ended_at", "ended_reason"),
@@ -138,6 +141,9 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision",
                                 "created_us"),
     "tenant_card_units": ("id", "card_id", "unit_id"),
+    "tenant_document_reads": ("document_id", "card_id", "unit_id", "building_id"),
+    "tenant_documents": ("id", "building_id", "audience_json", "ask_read", "state", "version", "read_from", "audience_changed", "reminders", "reminded_at", "send_key",
+                         "author_id", "author_kind", "created_at", "updated_at", "deleted_at", "deleted_by", "revision"),
     # who enabled or ended it (a user id), the building id, bookkeeping; the device row's id and who decided
     "tenant_committee_members": ("id", "card_id", "building_id", "started_by", "ended_by", "updated_at", "revision"),
     "tenant_committee_devices": ("id", "member_id", "device_id", "decided_by", "revision"),
@@ -152,6 +158,7 @@ NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     "tenant_committee_items", "tenant_committee_changes",
     # UNIT-TYPES-2780: the installation's words for its units and the types new units take; a person's own unit is exported by its name
     "tenant_unit_types", "tenant_unit_type_defaults",
+    "tenant_document_versions", "tenant_document_files",  # TENANT-DOCUMENTS-2820: what the management published, the same for everybody
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
@@ -367,6 +374,13 @@ def _payments(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dic
     return out
 
 
+def _documents(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = _ids(cards)
+    rows = conn.execute(f"SELECT {_cols('r', 'tenant_document_reads')}, d.title AS d_title, d.kind AS d_kind FROM tenant_document_reads r "
+                        f"JOIN tenant_documents d ON d.id = r.document_id WHERE r.card_id IN ({_marks(ids)}) ORDER BY r.opened_at, d.id, r.version", ids).fetchall()
+    return [{**{k: r[k] for k in EXPORT_COLUMNS["tenant_document_reads"]}, "document": {"title": r["d_title"], "kind": r["d_kind"]}} for r in rows]
+
+
 def _simple(table: str, where: str, order: str,
             stamp: str | None = None) -> Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]]:
     """`stamp` (TENANTS-NUMBER-CHANGE-CLOCK-2750): the table's order-stamp column, read under `ORDER_KEY` for the section's limit."""
@@ -450,6 +464,8 @@ for _part in (
              limit=_consent_since),
     CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),),
              _message_since),
+    CopyPart("documents", "tenant_document_reads", EXPORT_COLUMNS["tenant_document_reads"], _documents, (("document", "tenant_documents"),),
+             _dated("opened_at", after=True)),
     CopyPart("inquiries", "tenant_inquiries", EXPORT_COLUMNS["tenant_inquiries"], _inquiries,
              (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files")), _dated("created_at", ordered=True)),
     CopyPart("payments", "tenant_charge_units", EXPORT_COLUMNS["tenant_charge_units"], _payments, (("charge", "tenant_charges"),), _kept),
@@ -482,7 +498,7 @@ def _checked(row: Any, keys: set[str], children: dict[str, str], where: str) -> 
 
 
 # the sections a withheld word empties whole (the other words take a key or some rows out of a section)
-_WITHHELD_SECTIONS: dict[str, tuple[str, ...]] = {"payments": ("payments", "payment_reports"), "messages": ("messages",)}
+_WITHHELD_SECTIONS: dict[str, tuple[str, ...]] = {"payments": ("payments", "payment_reports"), "messages": ("messages", "documents")}
 
 
 def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withheld: frozenset[str] | set[str] = frozenset(),

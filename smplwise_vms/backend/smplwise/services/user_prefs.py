@@ -15,8 +15,9 @@ from .tickets import table_prefs as tickets_table_prefs  # CR-038 S6b (D24): the
 # The navigation tabs of the app shell in their default order (frontend/src/shell/nav.ts, NAV_A): ראשי (the device
 # overview), אבטחה, מפה, WisKey. The user avatar is always last and is not a tab. A new tab is appended to every stored
 # order at its default place by normalize_nav_order, so an older stored order never hides it.
+# SHIFT-NAV-2820: "shift" stands after "security", also in an order stored before it (the client does the same: nav.ts withShiftArea)
 # CR-038: "tickets" (the optional tickets module, offered only while it is on) is appended last, so no stored order moves
-NAV_TAB_IDS: tuple[str, ...] = ("devices", "security", "explore", "multimedia", "wiskey", "infra", "tickets")  # CR-023: "infra" = תשתיות (מוני חשמל), after WisKey
+NAV_TAB_IDS: tuple[str, ...] = ("devices", "security", "shift", "explore", "multimedia", "wiskey", "infra", "tickets")  # CR-023: "infra" = תשתיות (מוני חשמל), after WisKey
 MAX_LIST = 32
 MAX_ID = 32
 
@@ -31,6 +32,8 @@ def normalize_nav_order(value: Any) -> list[str]:
             raise ValueError("nav.order items must be short strings")
         if item in NAV_TAB_IDS and item not in seen:
             seen.append(item)
+    if "shift" not in seen and "security" in seen:
+        seen.insert(seen.index("security") + 1, "shift")
     return seen + [t for t in NAV_TAB_IDS if t not in seen]
 
 

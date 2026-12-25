@@ -158,7 +158,7 @@ def test_while_off_the_doors_save_what_they_saved_and_nothing_more(g):
     set_switch(g.db, "customers.enabled", False)
     base = saved(g)
     seen = g.rows("SELECT MAX(id) AS n FROM audit_log")[0]["n"]
-    bills = {"id", "customer_number", "name", "revision", "created_at", "updated_at", "account_count", "address", "phone", "email", "tax_id", "notes"}
+    bills = {"id", "customer_number", "name", "revision", "created_at", "updated_at", "account_count", "address", "phone", "email", "tax_id", "notes", "can_edit"}
     assert set(send(g, ELECTRICITY, {"name": "Ofek Studio", "phone": "050-555-0183"})) == bills
     assert "customer" not in send(g, WATER, {"name": "Ofek Studio", "phone": "050-555-0183"}), "the same name twice, and nobody is asked"
     assert set(send(g, CARDS, {"unit_id": g.ids["a6"], "name": "Ofek", "role": "tenant"})) == {"card"}

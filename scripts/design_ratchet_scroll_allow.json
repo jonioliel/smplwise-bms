@@ -1268,6 +1268,12 @@
    "screen": "tickets - calendar legend"
   },
   {
+   "file": "resident/documents.ts",
+   "selector": ".paper.large",
+   "kind": "viewer",
+   "screen": "residents' page - a document's page shown larger, sideways only"
+  },
+  {
    "file": "tickets/cost-styles.ts",
    "selector": ".stage",
    "kind": "viewer",

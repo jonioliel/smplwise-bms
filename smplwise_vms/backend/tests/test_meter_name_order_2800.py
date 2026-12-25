@@ -29,6 +29,12 @@ MONTH = (int(dt.datetime(2026, 8, 31, 21, tzinfo=dt.timezone.utc).timestamp()), 
 @pytest.mark.parametrize("names", [
     ["משרד 1", "משרד 2", "משרד 3", "משרד 10", "משרד 11", "משרד 100"],
     ["לוח קומה -2", "לוח קומה -1", "לוח קומה 0", "לוח קומה 1", "לוח קומה 10"],  # a floor under the ground is before the ground
+    ["קומה (-2)", "קומה (-1)", "קומה 0", "קומה 1", "קומה 10"],  # SENSOR-PICK-FAST-2810: the other ways to write such a floor
+    ["קומה-2", "קומה-1", "קומה 0", "קומה 1", "קומה 10"],
+    ["לוח קומה -3", "לוח קומה (-2)", "לוח קומה\u20131", "לוח קומה 0", "לוח קומה 2"],
+    ["מונה בקומה-2 מזרח", "מונה בקומה (\u22121) מזרח", "מונה בקומה [-1] צפון", "מונה בקומה 3 מזרח"],
+    ["דירה-1", "דירה-2", "דירה-10"], ["Panel-1", "Panel-2", "Panel-10"], ["קומה - 1", "קומה - 2"],  # after another word, or with a space after it, it is a dash
+    ["א (1-2)", "א (1-10)", "א (2-1)"],
     ["א 1-2", "א 1-10", "א 2-1"],  # a dash between two numbers is a dash
     ["חנות 1א", "חנות 1ב", "חנות 2", "חנות 10א"],
     ["משרד 1", "משרד2", "משרד  3", "\u200fמשרד 4", "משרד 10"],  # a space too many, a missing one and a mark of direction do not move a name

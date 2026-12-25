@@ -13,7 +13,7 @@ test('m3 has three decimals, litres under one m3, money in shekels', () => {
   expect(fmtM3(null)).toBe('-');
   expect(fmtVolume('0.250')).toEqual({ value: '250', unit: 'ליטר' });
   expect(fmtVolume('1.5')).toEqual({ value: '1.500', unit: 'מ״ק' });
-  expect(fmtIls('649.95')).toBe('649.95 ₪');
+  expect(fmtIls('649.95')).toBe('649.95\u00a0₪');
   expect(fmtIls(undefined)).toBe('');
 });
 
@@ -71,7 +71,7 @@ test('the head of a bill on the screen follows its state, also when the server s
   expect(head('paid', 'W-1', { title_he: 'חשבון סופי לצריכת מים ודרישת תשלום' })).toEqual({ title: 'חשבון סופי לצריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
   for (const state of ['issued', 'sent', 'paid'] as const) expect(head(state, 'W-1'), state).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
   expect(head('void', 'W-1')).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: 'בוטל' });
-  expect(head('draft', null)).toEqual({ title: 'טיוטת חיוב', note: '', number: '', state: 'טיוטה' });
+  expect(head('draft', null)).toEqual({ title: 'טיוטת חשבון', note: '', number: '', state: 'טיוטה' });
   expect(head('issued', 'W-1', { title_he: 'כותרת של גרסה אחרת' }).title, 'a title this version does not know stays as it was sealed').toBe('כותרת של גרסה אחרת');
 });
 

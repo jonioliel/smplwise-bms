@@ -4,10 +4,18 @@ import { tr } from '../i18n/msg/customer-card';
 import { unitName, type UnitWords } from '../i18n/unit-name';
 import { ROLE_TEXT } from '../tenants/residents-words';
 import type { IconName } from '../components/sw-icon';
-import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
+import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Sides, Utility } from './model';
 
-export const money = (x: number | string): string => `${f2(x)} ₪`;
-export const whole = (x: number | string): string => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(x));
+export const money = (x: number | string): string => `${f2(x)}\u00a0₪`;
+/** SMALL-FINDINGS-2810: a figure of so many digits at most. A small amount is never shown as zero: when these digits would say 0 it is said by its
+ * first digit ("0.004"). Less than half a thousandth is zero (no meter counts it). */
+export function figureOf(x: number | string, digits: number): string {
+  const n = Number(x);
+  if (Math.abs(n) < 0.0005) return '0';
+  const said = new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(n);
+  return Number(said) === 0 ? new Intl.NumberFormat('en-US', { maximumSignificantDigits: 1 }).format(n) : said;
+}
+export const whole = (x: number | string): string => figureOf(x, 0);
 /** A name inside a sentence keeps its own direction: a Hebrew name in an English line never swaps places with the date beside it. */
 export const own = (name: string): string => `\u2068${name}\u2069`;
 export const day = (iso: string): string => fmtDate(iso);
@@ -42,8 +50,10 @@ export const utilityIcon = (u: Utility): IconName => (u === 'power' ? 'bolt' : u
 export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind === 'company' && c.taxId ? tr('מספר עוסק {n}', { n: c.taxId }) : '');
 /** How one person is reached, in the words of the building picture. */
 export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
-export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : tr('שולם'));
-export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : 'ok');
+/** Beside what is to pay: what is to refund, and how much of it is the rest of a bill that was corrected after it was paid (BILL-CORRECTED-LIST-2820). */
+export const sidesText = (s: Sides): string[] => [...(s.refund ? [tr('להחזר {sum}', { sum: money(s.refund) })] : []), ...(s.add ? [tr('מתוכם להשלמה {sum}', { sum: money(s.add) })] : [])];
+export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : s === 'corrected' ? tr('תוקן אחרי תשלום') : tr('שולם'));
+export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : s === 'corrected' ? '' : 'ok');
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
 export const inquiryIcon = (i: Inquiry): IconName => (i.kind === 'ticket' ? 'ticket' : 'mail');
 export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו טלפון') : r === 'tax' ? tr('אותו מספר עוסק') : r === 'name' ? tr('אותו שם') : tr('אותה יחידה'));

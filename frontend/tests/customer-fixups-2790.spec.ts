@@ -144,7 +144,7 @@ for (const lang of ['he', 'en'] as const) {
 
     test('without a part in the bills every card reads alike, and only the telephone and the mail are changed', async ({ page }) => {
       await bills(page, lang, true, { id: 'alona', name: 'אלונה', permissions: RESIDENTS });
-      const closed = { billing: null, partial: true, tax_id: undefined, address: undefined, may: { details: ['email', 'phone'], gives_bills: false, entry_day: false, separate: false } };
+      const closed = { billing: null, partial: true, tax_id: undefined, address: undefined, may: { details: ['email', 'phone'], water_details: false, gives_bills: false, entry_day: false, separate: false, turns: [] } };
       const without = customerOf('c1', 'demo'); // one of the two has bills; nothing here may tell which
       const seen = (c: typeof C2) => ({ ...cardWire(c), ...closed, contacts: cardWire(c).contacts.map((k) => ({ ...k, sees_bills: null, bills_until: null })) });
       await answers(page, 'c2', seen(C2));
@@ -233,7 +233,7 @@ for (const lang of ['he', 'en'] as const) {
     /** The water module on, with the customers of the bills as its customers. */
     async function water(page: Page, overview: unknown) {
       const mock = await bills(page, lang, true, { id: 'uri', name: 'אורי', permissions: WATER });
-      const c = { id: 'e-c2', customer_number: C2.number, name: C2.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: C2.phone, email: C2.email, tax_id: '', notes: '', open_balance: '0.00', accounts: [], bills: [] };
+      const c = { id: 'e-c2', customer_number: C2.number, name: C2.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: C2.phone, email: C2.email, tax_id: '', notes: '', can_edit: true, open_balance: '0.00', accounts: [], bills: [] };
       await page.route('**/api/v1/infra/water/**', (route) => {
         const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\/infra\/water\//, '');
         if (p === 'status') return json(route, { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' });

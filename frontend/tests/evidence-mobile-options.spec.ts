@@ -15,8 +15,8 @@ const DESKTOP = { width: 1280, height: 800 };
 const GUARD = 'עריכת מבנה וקומות זמינה במחשב בלבד';
 const DESKTOP_ONLY = 'הפעולה הזו זמינה במחשב בלבד';
 const ALL_PERMS = ['video.live', 'video.playback', 'video.export', 'map.read', 'map.edit', 'entity.state.read', 'access.read', 'devices.read', 'alarm.view', 'events.read', 'system.configure', 'rbac.assign'];
-const OFF = { hide_structure: false, hide_layout_editor: false, hide_wall_arrange: false, hide_settings_writes: false, hide_permissions: false, hide_control_images: false };
-const DEFAULTS = { hide_structure: true, hide_layout_editor: false, hide_wall_arrange: false, hide_settings_writes: false, hide_permissions: false, hide_control_images: true };
+const OFF = { hide_structure: false, hide_layout_editor: false, hide_wall_arrange: false, hide_settings_writes: false, hide_permissions: false, hide_control_images: false, menu_one_row: false };
+const DEFAULTS = { hide_structure: true, hide_layout_editor: false, hide_wall_arrange: false, hide_settings_writes: false, hide_permissions: false, hide_control_images: true, menu_one_row: false };
 
 async function open(page: Page, hash: string) {
   await page.goto('about:blank');
@@ -111,12 +111,12 @@ test.describe('phone options (ui.mobile)', () => {
     await expect(page.locator('sw-app [data-desktop-only]')).toHaveCount(0);
   });
 
-  test('the settings card lists the six options, shows the defaults, and saves the whole object', async ({ page }) => {
+  test('the settings card lists the seven options, shows the defaults, and saves the whole object', async ({ page }) => {
     const mock = await mockBackend(page, null);
     await open(page, '/system/diagnostics');
     const card = page.locator('system-diagnostics system-mobile-options [data-mobile-options]');
     await expect(card).toBeVisible({ timeout: 15000 });
-    const labels = ['הסתרת ניהול אתרים, מבנים וקומות בנייד', 'הסתרת כפתור תמונות בקרה בנייד', 'הסתרת עורך פריסת האזור בנייד', 'הסתרת סידור קיר המצלמות בנייד', 'הסתרת מסכי הגדרות שיוצרים או מוחקים בנייד', 'הסתרת ניהול הרשאות ותפקידים בנייד'];
+    const labels = ['כל האזורים בשורה אחת בתפריט התחתון', 'הסתרת ניהול אתרים, מבנים וקומות בנייד', 'הסתרת כפתור תמונות בקרה בנייד', 'הסתרת עורך פריסת האזור בנייד', 'הסתרת סידור קיר המצלמות בנייד', 'הסתרת מסכי הגדרות שיוצרים או מוחקים בנייד', 'הסתרת ניהול הרשאות ותפקידים בנייד'];
     await expect(card.locator('[data-mobile-option] .lbl')).toHaveText(labels);
     const on = async (k: string) => (await card.locator(`[data-mobile-toggle="${k}"]`).getAttribute('checked')) !== null;
     expect([await on('structure'), await on('control_images'), await on('layout_editor'), await on('wall_arrange'), await on('settings_writes'), await on('permissions')]).toEqual([true, true, false, false, false, false]);
@@ -127,7 +127,7 @@ test.describe('phone options (ui.mobile)', () => {
     await card.locator('[data-mobile-toggle="structure"]').click();
     await card.locator('[data-mobile-save]').click();
     await expect(card.locator('[data-mobile-message]')).toHaveText('האפשרויות נשמרו');
-    expect(mock.patches).toEqual([{ 'ui.mobile': { hide_structure: false, hide_layout_editor: false, hide_wall_arrange: true, hide_settings_writes: false, hide_permissions: false, hide_control_images: true } }]);
+    expect(mock.patches).toEqual([{ 'ui.mobile': { hide_structure: false, hide_layout_editor: false, hide_wall_arrange: true, hide_settings_writes: false, hide_permissions: false, hide_control_images: true, menu_one_row: false } }]);
     // saving applies at once, without a reload: the plan editor now opens on this phone
     await page.evaluate(() => (location.hash = '#/explore/floors/f1/edit'));
     await expect(page.locator('sw-app [data-desktop-only]')).toHaveCount(0);

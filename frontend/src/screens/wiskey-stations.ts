@@ -199,6 +199,7 @@ export class WiskeyStations extends LitElement {
     signal: (id, command) => signalIntercomCall(id, command),
     station: (id) => this.list().find((s) => s.id === id),
     live: () => this.isLive(),
+    opens: () => this.opens(),
     now: () => Date.now(),
     tick: () => performance.now(),
     after: (fn, ms) => window.setTimeout(fn, ms),
@@ -371,6 +372,12 @@ export class WiskeyStations extends LitElement {
   /** The feed is live and fresh. Nothing physical is offered on a last-known copy (it is for reading). */
   private isLive(): boolean {
     return !this.demo() && this.feed?.state === 'ready' && this.feed.fresh !== false;
+  }
+
+  /** SMALL-FINDINGS-2810: the server opens a door over a live session that has a copy of the stations. A copy that waits for an announcement to end is
+   * not fresh, and the door still opens. */
+  private opens(): boolean {
+    return !this.demo() && this.feed?.state === 'ready' && !!this.feed.stations;
   }
 
   private rights(): Rights {
@@ -729,6 +736,7 @@ export class WiskeyStations extends LitElement {
       now: this.now,
       defaultZone: this.feed?.default_zone ?? null,
       live: this.isLive(),
+      opens: this.opens(),
       rights: this.rights(),
       policy: this.policy,
       places: this.places,
@@ -938,7 +946,7 @@ export class WiskeyStations extends LitElement {
       <p class="sentence" data-wk-release-sentence>${sentence}</p>
       <div slot="footer">
         <wk-action-button data-wk-release-cancel ?disabled=${busy} @click=${() => this.actions.cancelRelease()}>${t.door.cancel}</wk-action-button>
-        <wk-action-button tone="primary" icon="unlock" data-wk-release-confirm ?busy=${busy} ?disabled=${busy || !v.live} @click=${() => void this.actions.confirmRelease()}>${busy ? t.door.sending : t.door.send}</wk-action-button>
+        <wk-action-button tone="primary" icon="unlock" data-wk-release-confirm ?busy=${busy} ?disabled=${busy || !v.opens} @click=${() => void this.actions.confirmRelease()}>${busy ? t.door.sending : t.door.send}</wk-action-button>
       </div>
     </sw-dialog>`;
   }

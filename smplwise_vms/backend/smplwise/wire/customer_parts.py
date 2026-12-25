@@ -11,14 +11,20 @@ UNMODELLED: frozenset[str] = frozenset()
 
 
 class CustomerOwed(ExactModel):
-    """What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them."""
+    """What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. Of a bill that corrects
+    a paid one only the difference waits, and never late. `to_refund`, `to_add` (a part of `to_pay`): the differences of such bills, each side by
+    itself; absent when there is nothing to say."""
     to_pay: str
     open: int
     late: int
+    to_refund: str = None
+    to_add: str = None
 
 
 class CustomerBill(ExactModel):
-    """One bill of the bills screens. `utility`: power / water; `state`: open / late / paid; the last day is included."""
+    """One bill of the bills screens. `utility`: power / water; `state`: open / late / paid / corrected; the last day is included. `to_pay`: only of a corrected one
+    (it corrects a bill that was marked as paid): what is left of its `total`, and `difference`
+    to what was paid, below 0 to refund."""
     id: str
     utility: str
     account_id: str
@@ -28,6 +34,9 @@ class CustomerBill(ExactModel):
     due_date: str | None
     total: str
     state: str
+    to_pay: str = None
+    difference: str = None
+    refund_marked: str = None  # it was marked as paid with this to refund (BILL-CORRECTED-LIST-2820)
 
 
 class CustomerBills(CustomerOwed):
@@ -109,11 +118,13 @@ class CustomerBefore(ExactModel):
 
 
 class UnitCustomer(ExactModel):
-    """The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many)."""
+    """The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many). `turns`: which of them this
+    caller may turn over to somebody else."""
     customer: CustomerHead | None
     holding: CustomerHolding | None
     others: int
     also: list[CustomerHead]
+    turns: list[str]
     bills: CustomerOwed | None
     use: CustomerUse
     meters: list[CustomerMeter]

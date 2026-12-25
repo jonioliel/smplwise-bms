@@ -4,8 +4,8 @@ A person who keeps the customers - the residents' side and the electricity and w
 Base: CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-FIXUPS-2790, BILLS-PAGE-ACCESS-2800. No migration.
 Rules: `services/customer_rights.py`. Tests: `tests/test_customer_role_2800.py`, `tests/test_customer_role_pages_2800.py`.
 
-Two stages. **Stage 1 (this document):** the role for the whole installation. **Stage 2:** the role for one building; until it is in, the
-server refuses to give the role for less than the whole installation.
+Two stages. **Stage 1 (this document):** the role for the whole installation. **Stage 2, `CUSTOMER-ROLE-BUILDING-2810.md`:** the role for a site or a building.
+With it section 1.4 below is no longer in force.
 
 ## 1. The rules
 
@@ -53,7 +53,7 @@ server refuses to give the role for less than the whole installation.
 What an account is made of, by name: `tariffs: [{id, name}]`, `meters: [{id, name}]`. Asks for `energy.manage` / `water.manage`, or
 `customers.manage`. No prices, no readings, no source of a meter: the form needs none of them. 404 for the water while its module is off.
 
-### 1.4 The whole installation
+### 1.4 The whole installation (2.80; replaced by CUSTOMER-ROLE-BUILDING-2810)
 
 A role with one of the two permissions is given for the whole installation only: 422 `scope_not_allowed_for_role` for a site, a building, a
 floor or anything smaller, for an allow and for a block alike, for the built-in role and for a custom one. A custom role that is already given

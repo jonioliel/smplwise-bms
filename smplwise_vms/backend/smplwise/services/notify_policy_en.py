@@ -96,6 +96,16 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'automation.notify': ('Message from an automation', '{name}.', 'Ended'),
     'intercom.message_dropped': ('Message not sent', '{detail}', 'Ended'),
     'bulk.partial': ('Bulk action', '{name}: {detail}.', 'Ended'),
+    'shift.assigned': ('You were added to a shift', '{team}: {when}.', 'Ended'),
+    'shift.changed': ('Your shifts changed', '{team}: {when}.', 'Ended'),
+    'shift.swap_asked': ('You are asked to take a shift', '{team}: {when}. Agree or decline on the shift screen.', 'Ended'),
+    'shift.swap_agreed': ('The swap was agreed', '{team}: {when}.', 'Ended'),
+    'shift.swap_declined': ('The swap was declined', '{team}: {when}. The shift stays yours.', 'Ended'),
+    'shift.alert_passed': ('An alert was passed to you', 'Team {team}. See the shift screen.', 'Ended'),
+    'shift.team_joined': ('You were added to a shift team', 'You were added to the team {team}. Its manager sees when you work and how to reach you.', 'Ended'),
+    'shift.swap_for_you': ('A swap of your shift was asked', '{team}: {when}. The team manager asked, and it waits for the answer.', 'Ended'),
+    'shift.people_missing': ('People are missing in a team after a restore', 'Team {team}: {count} without an account on this system. The names are on the team screen, where you choose who replaces them.', 'Ended'),
+    'shift.whatsapp_asked': ('Connect WhatsApp', 'The team {team} asks to send you alerts on WhatsApp. You can agree in Settings > Notifications.', 'Ended'),
     'security.new_signin': ('New sign-in to your account', 'Sign-in from a new device. If this was not you, sign out that session.', 'Ended'),
     'notify.whatsapp_number': ('Your WhatsApp number changed', 'WhatsApp notifications are paused until you confirm the number in Settings › Notifications. If you did not request this change, contact the system administrator.', 'Ended'),
     'security.lockout': ('Code lockout', 'Incorrect codes were entered and a temporary lockout remains.', 'Ended'),
@@ -161,10 +171,13 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
                   ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
                   ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
-                  ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.'}}
+                  ' היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much electricity may have been counted, because a meter rose at once.',
+                  ' היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much water may have been counted, because a meter rose at once.',
+                  ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.',
+                  ' היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה.': ' It is waiting for approval: something went wrong in the automatic issue.'}}
 
 PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
-    # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE
+    # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE and WATER_WAITS_HE
     'energy.bill_draft': _WAITS,
     'water.bill_draft': _WAITS,
     # MFA-FACTOR-HARDEN-2520 N-6: services/notify_sources.FACTOR_CHANGES_HE (a test keeps the two in step)

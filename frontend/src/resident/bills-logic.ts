@@ -10,15 +10,16 @@ type Period = BillRow['period'];
 type Month = UsageKind['months'][number];
 export type Kind = BillRow['kind'];
 
+const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
 /** The day on this phone, as `YYYY-MM-DD`. */
 export function todayOf(now = new Date()): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return isoDay(+now - now.getTimezoneOffset() * 60_000);
 }
 
 const lastOf = (month: string): string => {
   const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  return isoDay(Date.UTC(y, m, 0));
 };
 
 /** Russian writes "2026 г."; on a phone the two letters fall alone to the next line, and the year reads the same without them. */
@@ -27,10 +28,10 @@ const bare = (words: string): string => words.replace(/\sг\.$/, '');
 /** A calendar day in the page's words. */
 export const dayText = (lang: Lang, day: string): string => bare(dateText(lang, `${day}T12:00:00Z`));
 
+const dateIn = (lang: Lang, day: string, parts: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(localeOf(lang), { ...parts, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
 /** `2026-11` as "November 2026". */
-export function monthText(lang: Lang, month: string): string {
-  return bare(new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`)));
-}
+export const monthText = (lang: Lang, month: string): string => bare(dateIn(lang, `${month}-15`, { month: 'long', year: 'numeric' }));
 
 /** A day, with the hour in it when the person came or left inside it (RESIDENT-BILLS-TURNOVER-HOUR-2810). */
 export const whenText = (lang: Lang, day: string, time?: string | null): string => dayText(lang, day) + (time ? `, ${time}` : '');
@@ -45,7 +46,7 @@ export function rangeText(lang: Lang, p: Period): string {
     return split(p) ? `${one}, ${p.start_time || '00:00'} - ${p.end_time || '24:00'}` : one;
   }
   const start = p.start.slice(0, 4) === p.end.slice(0, 4)
-    ? new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${p.start}T12:00:00Z`)) : dayText(lang, p.start);
+    ? dateIn(lang, p.start, { day: 'numeric', month: 'short' }) : dayText(lang, p.start);
   return `${start}${p.start_time ? `, ${p.start_time}` : ''} - ${whenText(lang, p.end, p.end_time)}`;
 }
 
@@ -73,6 +74,13 @@ export const siteOf = (address: string): string => (/^https:\/\/([^/?#]+)/i.exec
 
 /** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
 export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
+
+/** BILL-CORRECTION-PAID-2810: which way the difference of a corrected bill to the one that was marked as paid goes, and its sum without the sign;
+ *  below 0 is to refund. null: no sum came. */
+export function gapOf(difference: string | undefined): { way: 'refund' | 'add' | 'none'; sum: string } | null {
+  const minor = minorOf(difference ?? '');
+  return Number.isNaN(minor) ? null : { way: minor < 0 ? 'refund' : minor > 0 ? 'add' : 'none', sum: difference!.replace('-', '') };
+}
 
 /** Nothing was used, or the bill gives money back: there is nothing to pay on it. */
 export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(b.total) <= 0;
@@ -110,9 +118,8 @@ export function changeOf(months: readonly Month[], i: number): number | null {
   const now = months[i];
   const before = months[i - 1];
   if (!now || !before || !whole(now) || !whole(before)) return null;
-  const next = new Date(`${before.month}-15T12:00:00Z`);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return next.toISOString().slice(0, 7) === now.month ? Number(now.quantity) - Number(before.quantity) : null;
+  // both begin on the first of their month: the day after the last one of the month before
+  return isoDay(Date.parse(before.period.end!) + 86_400_000) === now.period.start ? Number(now.quantity) - Number(before.quantity) : null;
 }
 
 /** Is the month still running (its days are counted until today)? */
@@ -137,5 +144,8 @@ export function stepOf(quantity: string | null, max: number): number {
   return q > 0 && max > 0 ? Math.max(1, Math.round((q / max) * STEPS)) : 0;
 }
 
+export type FileLang = 'he' | 'en';
+/** The file that is offered first: the one of the page's language, and where there is none the one of the language the page itself falls back to. */
+export const fileLang = (lang: Lang): FileLang => (lang === 'en' || lang === 'ru' ? 'en' : 'he');
 /** The file's name: the bill's own number, in the characters every phone keeps. */
-export const fileName = (number: string): string => `bill-${number.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.pdf`;
+export const fileName = (number: string, lang: FileLang = 'he'): string => `bill-${number.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}${lang === 'en' ? '-en' : ''}.pdf`;
