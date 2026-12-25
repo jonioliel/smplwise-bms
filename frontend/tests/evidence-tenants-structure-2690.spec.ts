@@ -544,6 +544,35 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     expect(sent()).toEqual([{ revision: 1, vacant: false }, { revision: 2, area_centi: 8550 }]);
   });
 
+  test('a waiting save that is not sent names its unit when another one is on the screen (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await s.evaluate((el) => { (el as unknown as { pickUnit: (key: string) => void }).pickUnit('u5'); });
+    await expect(name).toHaveValue('5');
+    renamedMeanwhile(mock);
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name).toHaveValue('5');
+    await expect(s.locator('[data-structure-note]'), 'which unit it was').toContainText(/4ב: .*המבנה השתנה בינתיים/);
+    expect(sent()).toEqual([{ revision: 1, area_centi: 8550 }]);
+  });
+
+  test('a merge that changes the area of a unit does not say that somebody else did (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area } = await slowUnit(page, info.project.name);
+    await area.fill('85.5');
+    mock.unit('u4')!.u.area = 12000; // what the unit has once the next one is part of it
+    await s.locator('[data-merge]').click();
+    await s.locator('[data-ask-yes]').click();
+    await expect.poll(() => mock.calls.filter((c) => c.path.endsWith('/merge')).length).toBe(1);
+    await expect(area).toHaveValue('120');
+    await expect(s.locator('[data-structure-note]')).not.toContainText('המבנה השתנה בינתיים');
+    await expect(s.locator('[data-structure-note]')).toContainText('5');
+  });
+
   test('after a refusal both fields are kept with their unit, and the unit that was chosen since stays (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
     const { s, area, name } = await slowUnit(page, info.project.name);
     const pick = (key: string) => s.evaluate((el, k) => (el as unknown as { pickUnit: (key: string) => void }).pickUnit(k), key);
