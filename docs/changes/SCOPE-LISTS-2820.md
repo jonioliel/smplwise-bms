@@ -28,7 +28,10 @@ A panel and a zone's bypass control are shown to holders of `alarm.view` where t
 `services/ha_scope.alarm_hidden`; the devices area, the catalogue (`/ha/entities`, with its chips), one entity, the search, the map and the
 push socket ask it. A zone's sensor stays a device like any other.
 
-- On the map, whoever places devices keeps the mark of such an entity, without its state; for everybody else it is not on the map.
+- On the map (the live one, the list of its marks, its history and an exported plan), with `alarm.view`: the state alone. Nothing is operated from there, and the
+  card leads to the alarm page only for whoever may arm, disarm or bypass.
+- Without `alarm.view`: nothing. There is no mark and no line about it, neither on the screen nor in the answer of the server. The same for
+  whoever places devices; a mark that is not shown to them stays where it was, and realigning a floor moves it with the others.
 - The built-in wall display role (`kiosk`) has no `alarm.view`, so a panel placed on a map is not drawn there. A display that should show it
   needs a role with `alarm.view`.
 
@@ -41,4 +44,4 @@ page choice, the home interface policy and the required-sensors policy, each thr
 
 ## Tests
 
-`tests/test_scope_lists_2820.py`; `tests/test_bundle_import.py` follows section 1.
+`tests/test_scope_lists_2820.py`; `frontend/tests/evidence-alarm-on-map-2820.spec.ts`; `tests/test_bundle_import.py` follows section 1.

@@ -114,18 +114,21 @@ def room_record(z: dict[str, Any]) -> dict[str, Any]:
 def anchor_visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -> Callable[[str, str], bool]:
     """Security review 2.2.0 M2: which of the floor's live anchors this caller may see - the rules of the anchors list and
     the floor bundle (T055 / CR-024): a camera denied by the caller's camera scope (map.read) is not shown, the cameras of
-    a removed recorder are not on the current map, and a camera-only reader (no binding on the floor) sees no entities."""
+    a removed recorder are not on the current map, and a camera-only reader (no binding on the floor) sees no entities. The alarm's own
+    rows need alarm.view (SCOPE-LISTS-2820)."""
     from ..routers.anchors import removed_recorder_cameras
+    from . import ha_scope
     from .access import camera_scope, floor_reach
 
     scope = camera_scope(conn, principal, "map.read")
     gone = removed_recorder_cameras(conn)
     camera_only = floor_reach(conn, principal, floor_id) != "floor"
+    alarm_hidden = ha_scope.alarm_hidden(conn, principal)
 
     def visible(resource_type: str, resource_id: str) -> bool:
         if resource_type == "camera":
             return scope.allows(resource_id) and resource_id not in gone
-        return not camera_only
+        return not camera_only and resource_id not in alarm_hidden
 
     return visible
 

@@ -172,9 +172,10 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
         anchors = [a for a in anchors if not (a["resource_type"] == "camera" and a["resource_id"] in gone)]
     from ..services import geometry_store, ha_scope, plan_catalog, shared_spaces
 
-    # SCOPE-LISTS-2820: the alarm's own rows need alarm.view on the map too. Whoever places devices keeps the anchor, without the state
+    # SCOPE-LISTS-2820: the alarm's own rows need alarm.view on the map too, for whoever places devices as well: nothing of them is in the
+    # answer. With alarm.view it is the state alone - `actions` of an alarm-managed row is always empty (below)
     alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
-    if alarm_hidden and not can_edit:
+    if alarm_hidden:
         anchors = [a for a in anchors if not (a["resource_type"] == "ha_entity" and a["resource_id"] in alarm_hidden)]
 
     geometry_row = None
@@ -477,7 +478,11 @@ def list_anchors(floor_id: str, principal: Principal = Depends(current_principal
     rows = store.floor_anchors(conn, floor_id)
     scope = camera_scope(conn, principal, "map.read")  # T055: a denied camera's anchor is not listed
     gone = removed_recorder_cameras(conn)  # CR-024: a removed recorder's cameras are not on the current map
-    return {"anchors": [anchor_row(r) for r in rows if r["resource_type"] != "camera" or (scope.allows(r["resource_id"]) and r["resource_id"] not in gone)]}
+    from ..services import ha_scope
+
+    alarm_hidden = ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820: as on the map
+    return {"anchors": [anchor_row(r) for r in rows if (r["resource_id"] not in alarm_hidden if r["resource_type"] != "camera"
+                                                        else scope.allows(r["resource_id"]) and r["resource_id"] not in gone)]}
 
 
 def _shared_error(exc: Exception) -> ApiError:

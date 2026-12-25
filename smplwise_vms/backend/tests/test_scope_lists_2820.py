@@ -7,6 +7,7 @@
 - A page that stays open is asked again what its opening was asked: the home interface policy and the required sensors too."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import time
@@ -159,7 +160,8 @@ PANEL = "alarm_control_panel.risco_house"
 @pytest.fixture()
 def alarm(settings, monkeypatch):
     """The alarm of tests/fake_alarm.py and one lamp. The panel, one bypass switch and the lamp are placed on floor 2. Readers of the whole
-    installation: dev (device states, no alarm.view) and vera (a viewer, with it); guest is a dev of floor 2; placer places devices there."""
+    installation: dev (device states, no alarm.view) and vera (a viewer, with it); guest is a dev of floor 2; placer places devices. watch sees the
+    alarm's state only, hand also operates devices."""
     s = replace(settings, ha_url="http://ha.local:8123", ha_token="t")
     reg, devs, states = fake_alarm.everything()
     lamp = {"entity_id": "light.lobby", "state": "off", "attributes": {"friendly_name": "Lobby light"}, "last_changed": "2026-09-15T10:00:00+00:00",
@@ -183,8 +185,8 @@ def alarm(settings, monkeypatch):
         r = c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": eid, "x": 0.2, "y": 0.2})
         assert r.status_code == 201, r.text
 
-    def role(name: str, *more: str) -> str:
-        r = c.post(f"{API}/access/roles", json={"name": name, "permissions": ["map.read", "entity.state.read", "devices.read", *more]})
+    def role(name: str, *more: str, sensitive: tuple[str, ...] = ()) -> str:
+        r = c.post(f"{API}/access/roles", json={"name": name, "permissions": ["map.read", "entity.state.read", "devices.read", *more], "sensitive": list(sensitive)})
         assert r.status_code in (200, 201), r.text
         return r.json()["id"]
 
@@ -193,6 +195,8 @@ def alarm(settings, monkeypatch):
     bind(c, s, "guest", plain, "floor", floor)
     bind(c, s, "placer", role("מיקום התקנים", "placement.edit"), "installation", "*")
     bind(c, s, "vera", "viewer", "installation", "*")
+    bind(c, s, "watch", role("צפייה באזעקה", "alarm.view"), "installation", "*")
+    bind(c, s, "hand", role("הפעלת התקנים", "alarm.view", sensitive=("ha.entity.control",)), "installation", "*")
     return {"c": c, "app": app, "floor": floor, "bypass": bypass, "own": {e for e in managed if e.split(".")[0] in ("alarm_control_panel", "switch", "select")}}
 
 
@@ -239,16 +243,68 @@ def test_the_search_finds_the_alarm_rows_for_holders_of_the_alarm(alarm):
 def test_the_map_shows_the_alarm_rows_to_holders_of_the_alarm(alarm):
     w, c = alarm, alarm["c"]
 
-    def placed(user: str) -> dict:
-        r = c.get(f"{API}/floors/{w['floor']}/map", headers=as_user(user))
+    def answer(user: str, query: str = "") -> dict:
+        r = c.get(f"{API}/floors/{w['floor']}/map{query}", headers=as_user(user))
         assert r.status_code == 200, r.text
-        return {a["resource_id"]: a["entity"] for a in r.json()["anchors"] if a["resource_type"] == "ha_entity"}
+        return r.json()
 
-    assert set(placed("dev")) == set(placed("guest")) == {"light.lobby"}
-    assert set(placed("vera")) == {PANEL, w["bypass"], "light.lobby"} and placed("vera")[PANEL]["state"]
-    edit = placed("placer")
-    assert set(edit) == {PANEL, w["bypass"], "light.lobby"} and edit[PANEL] is None and edit[w["bypass"]] is None, "whoever places devices keeps the mark, without the state"
-    assert edit["light.lobby"]["state"] == "off"
+    def placed(user: str, query: str = "") -> dict:
+        return {a["resource_id"]: a["entity"] for a in answer(user, query)["anchors"] if a["resource_type"] == "ha_entity"}
+
+    # without a permission of the alarm: no mark, no line about it, not a word of it in the whole answer - for whoever places devices too
+    for user, query in (("dev", ""), ("guest", ""), ("placer", ""), ("placer", "?draft=true")):
+        assert set(placed(user, query)) == {"light.lobby"}, (user, query)
+        whole = json.dumps(answer(user, query), ensure_ascii=False)
+        assert PANEL not in whole and w["bypass"] not in whole and "alarm_not_shown" not in whole, (user, query)
+    # with alarm.view: the state, and nothing to do with it
+    for user in ("vera", "watch", "hand"):
+        got = placed(user)
+        assert set(got) == {PANEL, w["bypass"], "light.lobby"}, user
+        for eid in (PANEL, w["bypass"]):
+            assert got[eid]["state"] and got[eid]["actions"] == [] and got[eid]["alarm_managed"] is True, (user, eid)
+    assert placed("hand")["light.lobby"]["actions"], "a lamp of the same floor is operated as before"
+
+
+def test_an_alarm_row_is_not_operated_from_the_map(alarm):
+    w, c = alarm, alarm["c"]
+    until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for user in ("dev", "watch", "hand"):
+        for eid, action in ((PANEL, "alarm_control_panel.alarm_arm_away"), (PANEL, "alarm_control_panel.alarm_disarm"), (w["bypass"], "switch.turn_on")):
+            body = {"allowed_action_id": action, "client_request_id": f"{user}-{eid}-{action}"[:80], "expires_at": until}
+            r = c.post(f"{API}/ha/entities/{eid}/actions", json=body, headers=as_user(user))
+            assert r.status_code == (409 if user == "hand" else 403), (user, eid, action, r.text)
+            assert user != "hand" or r.json()["code"] == "use_alarm_screen"
+
+
+def test_the_floor_lists_and_its_history_keep_the_same_rule(alarm):
+    w, c = alarm, alarm["c"]
+    assert c.patch(f"{API}/settings", json={"history.timescrub": "true"}).status_code == 200
+    now = dt.datetime.now(dt.timezone.utc)
+    at, before = (now.strftime("%Y-%m-%dT%H:%M:%SZ"), (now - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    for path, params in (("anchors", {}), ("map", {"at": at}), ("history/snapshot", {"at": at}), ("history/range", {"from": before, "to": at})):
+        for user, shown in (("dev", False), ("placer", False), ("watch", True)):
+            r = c.get(f"{API}/floors/{w['floor']}/{path}", params=params, headers=as_user(user))
+            assert r.status_code == 200, (path, user, r.text)
+            assert "light.lobby" in r.text and (PANEL in r.text) is shown and (w["bypass"] in r.text) is shown, (path, user)
+
+
+def test_the_exported_marks_keep_the_same_rule(alarm):
+    from smplwise.services import plan_package
+
+    w = alarm
+    with w["app"].state.db.connection(mode="read") as conn:
+        for user, shown in (("dev", False), ("placer", False), ("watch", True)):
+            ids = {a["resource_id"] for a in plan_package.anchor_records(conn, w["floor"], principal_of(f"dev-{user}"))}
+            assert ids == ({PANEL, w["bypass"], "light.lobby"} if shown else {"light.lobby"}), user
+
+
+def test_a_mark_that_is_not_shown_stays_where_it_was(alarm):
+    w, c = alarm, alarm["c"]
+    lamp = next(a for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"] if a["resource_id"] == "light.lobby")
+    r = c.patch(f"{API}/map-anchors/{lamp['id']}", json={"revision": lamp["revision"], "x": 0.6}, headers=as_user("placer"))
+    assert r.status_code == 200 and r.json()["x"] == 0.6, r.text
+    after = {a["resource_id"]: a["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]}
+    assert after == {PANEL: 0.2, w["bypass"]: 0.2, "light.lobby": 0.6}
 
 
 def test_the_push_socket_sends_the_alarm_rows_to_holders_of_the_alarm(alarm):

@@ -117,6 +117,8 @@ const LAYERS: { id: Layer; icon: 'camera' | 'door' | 'light' | 'sensor' | 'map' 
 ];
 /** Layers that came after the first stored layer lists: stored as "-<id>" when switched off, so an old list still shows them. */
 const LATE_LAYERS = LATE_FLOOR_LAYERS;
+/** SCOPE-LISTS-2820: one of these leads from the card of an alarm row to the alarm page; alarm.view alone shows the state. */
+const ALARM_OPERATE = ['alarm.arm', 'alarm.disarm', 'alarm.bypass'];
 
 /** One build of the 3D scene with what it was built from (T087): the structure keys compare by identity, the live states
  * by a signature string; the camera list and hover labels are built with it. */
@@ -3295,7 +3297,9 @@ export class ExploreFloorMap extends LitElement {
   /** The actions as big buttons inside the card (R3) - the footer keeps only edit / rename. */
   private entityActions(a: Anchor) {
     const e = a.entity;
-    // CR-010 review B1 / M1: the alarm panel and a zone's bypass control are operated only from the alarm screen
+    // CR-010 review B1 / M1: the alarm panel and a zone's bypass control are operated only from the alarm screen. SCOPE-LISTS-2820: whoever
+    // may only see the alarm gets its state here, without a way there
+    if (e?.alarm_managed && !ALARM_OPERATE.some(canAnywhere)) return nothing;
     if (e?.alarm_managed) return html`<div class="eactions" data-entity-actions data-alarm-managed><sw-button block variant="primary" icon="shield" @click=${() => (window.location.hash = e.domain === 'alarm_control_panel' ? `#/security/alarm?panel=${encodeURIComponent(e.entity_id)}` : '#/security/alarm')}>${tr('נשלט ממסך האזעקה · לאזעקה')}</sw-button></div>`;
     const specs = e?.actions ?? [];
     if (!specs.length) return nothing;
