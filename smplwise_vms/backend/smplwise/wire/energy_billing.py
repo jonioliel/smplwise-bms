@@ -611,10 +611,12 @@ class EnergyBillCounts(WireModel):
 
 
 class EnergyBillsPage(WireModel):
-    """A page of bills, the total of the filter, the counts by state (before the state filter) and the live-state revision."""
+    """A page of bills, the total of the filter, the counts by state and the months that bills end in, newest first (both before the state filter), and the
+    live-state revision."""
     items: list[EnergyBillSummary]
     total: int
     counts: EnergyBillCounts
+    months: list[str]
     revision: str
 
 

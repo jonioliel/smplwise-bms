@@ -574,6 +574,10 @@ function seedBills(): void {
   pushBill({ a: 'a4', from: '2026-08-01', to: '2026-08-31', kwh: 13104.9, state: 'paid', issued: '2026-09-02', number: '2026-08-0004', events: ev(['2026-09-02T09:12', 'הונפק']) });
   pushBill({ a: 'a1', from: '2026-07-01', to: '2026-07-31', kwh: 845.0, state: 'paid', issued: '2026-08-03', number: '2026-07-0001', events: ev(['2026-08-03T09:12', 'הונפק']) });
   pushBill({ a: 'a2', from: '2026-07-01', to: '2026-07-31', kwh: 2120.8, state: 'paid', issued: '2026-08-03', number: '2026-07-0002', events: ev(['2026-08-03T09:12', 'הונפק']) });
+  for (let i = 1; i <= (demoControl().history ?? 0); i++) {
+    const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10);
+    pushBill({ a: 'a1', from: `${last.slice(0, 7)}-01`, to: last, kwh: 800, state: 'paid', issued: last, number: `OLD-${String(i).padStart(4, '0')}`, events: [] });
+  }
   if (demoControl().opening) seedOpening(bills[0].snapshot);
   if (demoControl().ratio) seedRatio(bills[0].snapshot);
 }
@@ -1091,14 +1095,16 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     failIf('bills');
-    if (demoControl().empty) return { items: [], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 } };
+    if (demoControl().empty) return { items: [], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, months: [] };
     const s = (q.q ?? '').trim();
     const base = bills.filter((b) => (!q.account_id || b.account_id === q.account_id) && (!q.customer_id || b.customer.id === q.customer_id)
-      && (!q.from || b.period.to >= q.from) && (!q.to || b.period.to <= q.to) && (!s || (b.number ?? '').includes(s) || b.customer.name.includes(s) || b.account_name.includes(s)));
+      && (!q.from || b.period.to >= q.from) && (!q.to || b.period.to <= q.to) && (!q.month || b.period.to.startsWith(q.month)) && (!s || (b.number ?? '').includes(s) || b.customer.name.includes(s) || b.account_name.includes(s)));
     const counts = { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 } as Record<BillState, number>;
     for (const b of base) counts[b.state] += 1;
     const items = base.filter((b) => !q.state || b.state === q.state).sort((x, y) => (x.period.to < y.period.to ? 1 : x.period.to > y.period.to ? -1 : x.id < y.id ? 1 : -1));
-    return { items: items.map(summary), total: items.length, counts };
+    const months = [...new Set(base.map((b) => b.period.to.slice(0, 7)))].sort().reverse();
+    const from = q.offset ?? 0;
+    return { items: items.slice(from, from + (q.limit ?? 500)).map(summary), total: items.length, counts, months };
   },
   async getBill(id) {
     await tick();

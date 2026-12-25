@@ -458,9 +458,10 @@ def formula_preset(request: Request, principal: Principal = Depends(_form), raw:
 def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    rows, total, counts, sums = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
-                                                 only=Span(conn, principal).accounts("water", BILLS))
-    return {"items": [wb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "sums": sums}
+    rows, total, counts, sums, late = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
+                                                       today=_today(_tz(conn)), only=Span(conn, principal).accounts("water", BILLS))
+    fixed = bl.after_payment(wb.KIND, conn, rows)
+    return {"items": [wb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "counts": counts, "sums": sums, "late": late}
 
 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:

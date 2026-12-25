@@ -34,6 +34,7 @@ export type Account = Omit<Wire.WaterAccount, 'formula'> & { formula: AccountFor
 export type AccountStatus = Wire.WaterAccountStatus;
 export type HistoryPeriod = Wire.WaterHistoryPeriod;
 export type BillSummary = Wire.WaterBillSummary;
+export type BillList = Wire.WaterBillsPage;
 
 export interface BillLine {
   component: 'water' | 'sewage';
@@ -115,10 +116,10 @@ export const waterBilling = {
   preset: (preset: 'sum' | 'main_minus_subs' | 'share', meterIds: string[], mainMeterId?: string, percent?: string) =>
     post<Omit<Wire.EnergyFormulaPreset, 'ast'> & { ast: FormulaAst }>(`${W}formula/preset`, { preset, meter_ids: meterIds, main_meter_id: mainMeterId, percent }),
   // bills
-  listBills: (o: { state?: BillState; q?: string; account_id?: string; customer_id?: string } = {}) =>
+  listBills: (o: { state?: BillState | ''; q?: string; account_id?: string; customer_id?: string; limit?: number; offset?: number } = {}) =>
     isApi()
-      ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
-      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } }),
+      ? get<BillList>(`${W}bills${qs(o)}`)
+      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' }, late: 0 }),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */

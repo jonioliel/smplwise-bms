@@ -19,7 +19,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from functools import cached_property
-from typing import Any, Callable, Iterable, Iterator, Mapping, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
 
 from ..errors import ApiError, conflict
 from ..i18n import t
@@ -321,6 +321,16 @@ class _Within:
 
     def list_meters(self, **how: Any) -> list[Any]:
         return [m for m in self._provider.list_meters(**how) if m.id in self._meters]
+
+
+# where a bill is searched: its number, the account, and the customer as he is called now and as the bill has him
+BILL_TEXTS = ("b.number", "a.name", "c.name", "c.customer_number", "json_extract(b.snapshot_json, '$.customer.name')")
+
+
+def typed(q: str, columns: Sequence[str]) -> tuple[str, list[Any]]:
+    """The condition that one of these holds what a person typed in a search; what he typed is only text (WATER-BILLS-200-2820)."""
+    text = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return "(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in columns) + ")", [f"%{text}%"] * len(columns)
 
 
 def among(column: str, ids: Iterable[str] | None) -> tuple[str, list[Any]]:

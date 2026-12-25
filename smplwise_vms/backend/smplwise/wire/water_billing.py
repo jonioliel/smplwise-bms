@@ -268,11 +268,12 @@ class WaterBillSums(WireModel):
 
 
 class WaterBillsPage(WireModel):
-    """A page of bills, the total of the filter, the counts by state (before the state filter) and the open / paid sums."""
+    """A page of bills, the total of the filter, the counts by state, the open / paid sums and how many are late (these three before the state filter)."""
     items: list[WaterBillSummary]
     total: int
     counts: EnergyBillCounts
     sums: WaterBillSums
+    late: int
 
 
 class WaterBillSent(WireModel):

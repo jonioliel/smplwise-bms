@@ -28,6 +28,8 @@ export interface Ctl {
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  /** WATER-BILLS-200-2820: this many older bills, a month each */
+  history?: number;
 }
 export interface Opts {
   skin?: SkinId;

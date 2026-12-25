@@ -3,7 +3,6 @@ import { billsInOrder, owedOf, toPay, unpaid, type Bill } from '../src/customer-
 import { customerFrom } from '../src/customer-card/source';
 import { stateText, stateTone } from '../src/customer-card/words';
 import { billWords } from '../src/home/home-p3-logic';
-import { isLate } from '../src/water/billing-format';
 
 // BILL-PAID-DIFFERENCE-2820: a bill that corrects a paid one is told by its own words and is not a debt of its whole sum. By hand: 743.40 paid
 // and 460.20 now leaves nothing; 460.20 paid and 743.40 now leaves 283.20.
@@ -38,9 +37,4 @@ test('the card takes what is left from the server', () => {
   const [fixed, usual] = customerFrom(card, parts).bills;
   expect([fixed?.state, fixed?.amount, fixed?.left, fixed?.due]).toEqual(['corrected', 743.4, 283.2, '']);
   expect([usual?.state, usual && 'left' in usual]).toEqual(['late', false]);
-});
-
-test('the water bills do not count it as late', () => {
-  const b = { state: 'issued', due_date: '2026-10-01' } as const;
-  expect([isLate({ ...b, after_payment: true }, '2026-10-23'), isLate(b, '2026-10-23')]).toEqual([false, true]);
 });

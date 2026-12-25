@@ -34,6 +34,8 @@ export interface WaterMockOptions {
   places?: Record<string, MeterPlace>;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** WATER-BILLS-200-2820: this many older bills, a month each: every third is a draft, and the others were sent and are late. */
+  olderBills?: number;
   /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
   sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
@@ -165,6 +167,13 @@ const BILLS = [
   { id: 'b4', acc: 'ac1', number: null, state: 'draft', m3: '71.45', total: '1346.40', due: null, period: PERIOD },
   { id: 'b5', acc: 'ac2', number: 'W-2026-0027', state: 'void', m3: '27.40', total: '516.10', due: '2026-10-15', period: { from: '2026-08-01', to: '2026-08-31' } },
 ];
+
+function olderBills(n: number): typeof BILLS {
+  return Array.from({ length: n }, (_, i) => {
+    const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10), draft = i % 3 === 0;
+    return { id: `old${i}`, acc: 'ac3', number: draft ? null : `OLD-${String(i).padStart(4, '0')}`, state: draft ? 'draft' : 'sent', m3: '10.00', total: '100.00', due: draft ? null : last, period: { from: `${last.slice(0, 7)}-01`, to: last } };
+  });
+}
 
 function billSummary(b: (typeof BILLS)[number]) {
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
@@ -349,8 +358,15 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
-      const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
-      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
+      // as the server: the counts, the sums and the late ones are of the search and before the state, and the page comes last
+      const o = url.searchParams, find = o.get('q') ?? '', from = Number(o.get('offset') ?? 0);
+      const base = (empty ? [] : [...BILLS, ...olderBills(opts.olderBills ?? 0)]).map(billSummary).map(waiting).map((x): ReturnType<typeof billSummary> & { after_payment?: boolean } => ({ ...x, ...opts.bill?.[x.id] }))
+        .filter((x) => !find || [x.number ?? '', x.account_name, x.customer.name].some((text) => text.includes(find)));
+      const counts: Record<string, number> = { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 };
+      for (const x of base) counts[x.state] += 1;
+      const late = base.filter((x) => (x.state === 'issued' || x.state === 'sent') && !x.after_payment && !!x.due_date && x.due_date < new Date().toISOString().slice(0, 10)).length;
+      const all = base.filter((x) => !o.get('state') || x.state === o.get('state'));
+      return json(route, { items: all.slice(from, from + Number(o.get('limit') ?? 200)), total: all.length, counts, late, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
