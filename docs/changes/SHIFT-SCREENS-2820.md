@@ -31,7 +31,7 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - A read that fails after the page was drawn is said on the page with the time of what is shown, until one succeeds; "nothing waits for you"
   is said only when the shift and its alerts were read.
 - `can_end` opens the end of the shift to everybody on it (setting `end_by`), without the right to the summary: the sheet then has notes and
-  open events only, and the next shift reads the team's handover (`teams[].handover`) on this page.
+  open events only, and the next shift reads the team's handovers (`teams[].handovers`, all of the last two shifts) on this page, each one whole in a dialog.
 - A list of users is a page of the server's: with more of them the manager, the backup and the replacement are found by a search.
 - An event is `open` or `done`. A handled event is opened again before it changes; the dialog names who changed it last.
 - With overlapping hours (`also`) everybody of the running parts counts as on shift, once.

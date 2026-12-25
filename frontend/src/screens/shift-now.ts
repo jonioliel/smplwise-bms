@@ -28,6 +28,7 @@ import '../shift/event-dialog';
 import '../shift/history-sheet';
 import '../shift/shift-alert';
 import '../shift/task-steps';
+import '../shift/team-handover';
 
 const POLL_MS = 30_000;
 const MAINTENANCE_HREF = '#/tickets/maintenance';
@@ -60,6 +61,7 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private event: ShiftEvent | null = null;
   @state() private end: ShiftEnd | null = null;
   @state() private history = false;
+  @state() private handed: { h: TeamHandover; head: string } | null = null;
   @state() private calling = false;
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
@@ -101,7 +103,14 @@ export class ShiftNowScreen extends ControlScreen {
     .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 0.125rem var(--sw-surface); }
     .mine { background: var(--sw-accent-soft); border-color: color-mix(in srgb, var(--sw-accent) 40%, transparent); }
     .mine strong { font-size: var(--sw-fs-lg); }
-    .left { margin: 0; font-size: var(--sw-fs-sm); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--hv-lines, 3); line-clamp: var(--hv-lines, 3); overflow: hidden; }
+    .left { flex: none; position: relative; box-sizing: border-box; block-size: 5rem; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); overflow: hidden; }
+    .left .open { all: unset; display: grid; inline-size: 100%; min-inline-size: 0; cursor: pointer; }
+    .left .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+    .left .open:focus-visible::after { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: -0.125rem; }
+    .left small { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+    [data-team-hand] { flex: none; }
+    [data-team-hand].grow { flex: 1; }
+    [data-team-hand]:not(.grow) .fit { flex: none; block-size: calc(var(--n) * 5rem + (var(--n) - 1) * var(--sw-s-2)); }
     .hand { --hv-lines: 3; flex: none; }
     :host([data-layout='mid']) .hand { --hv-lines: 2; }
   `];
@@ -247,17 +256,24 @@ export class ShiftNowScreen extends ControlScreen {
     return html`<section class="card hand" data-hand><h2>${sh('handoverTitle')}</h2>${handoverView(h, this.cur.zone, { maxItems: 2 })}
       ${h.can_read ? html`<sw-button block variant="primary" icon="check" ?disabled=${this.busy} data-shift-ack @click=${() => void this.act(async () => { await acknowledgeHandover(h.id); void refreshShift(); await this.loadHandover(false); }, sh('acked'))}>${sh('ack')}</sw-button>` : nothing}</section>`;
   }
-  /** What the team's last shift left, for who does not see it in the handover of the whole site. */
+  /** Every handover of the team's last two shifts. The one that is drawn above as the handover of the whole site is not said twice. */
   private teamHand(d: ShiftNow) {
     const site = this.cur?.access === 'site' ? this.cur.latest : null;
-    const all = d.teams.map((t) => t.handover).filter((h): h is TeamHandover => !!h).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-    const h = all.find((x) => x.team_id === d.mine?.team_id) ?? all[0];
-    if (!h || (site && Date.parse(h.at) - Date.parse(site.created_at) < 60_000)) return nothing; // written together
-    const open = h.open_events.filter((e) => e.state === 'open').map((e) => e.title).join(', ');
-    const notes = h.notes || tr('בלי הערות');
-    return html`<section class="card hand" data-team-hand><h2>${tr('המסירה של {t}', { t: d.teams.find((t) => t.team.id === h.team_id)?.team.name ?? '' })}</h2>
-      <p class="note cut">${[h.by?.name, h.part_name, this.until(d, h.at)].filter(Boolean).join(', ')}</p><p class="left" dir="auto" title=${notes}>${notes}</p>
-      ${open ? html`<p class="note cut" title=${open}>${tr('נשארו פתוחים: {n}', { n: open })}</p>` : nothing}</section>`;
+    const own = d.mine?.team_id;
+    const all = d.teams.flatMap((t) => t.handovers ?? []).filter((h) => !site || h.notes !== site.notes || Math.abs(Date.parse(h.at) - Date.parse(site.created_at)) > 60_000)
+      .sort((a, b) => Number(b.team_id === own) - Number(a.team_id === own) || Date.parse(b.at) - Date.parse(a.at));
+    if (!all.length) return nothing;
+    const phone = this.layout === 'phone';
+    const teamOf = (h: TeamHandover) => d.teams.find((t) => t.team.id === h.team_id)?.team.name ?? '';
+    const many = new Set(all.map((h) => h.team_id)).size > 1;
+    const head = (h: TeamHandover) => [many ? teamOf(h) : '', h.part_name, h.by?.name, this.until(d, h.at)].filter(Boolean).join(', ');
+    const rows = Math.min(all.length, this.layout === 'wide' && !site ? 2 : 1);
+    return html`<section class="card ${phone ? 'grow' : ''}" data-team-hand style=${phone ? nothing : `--n: ${rows}`}><h2>${many || !all[0] ? tr('מסירות של הצוותים') : tr('המסירה של {t}', { t: teamOf(all[0]) })}<small>${all.length > 1 ? all.length : ''}</small></h2>
+      ${this.fitList('hands', all, (h) => {
+        const open = h.open_events.filter((e) => e.state === 'open').map((e) => e.title).join(', ');
+        return html`<div class="left" role="listitem" data-handover=${h.id}><button type="button" class="open" @click=${() => { this.handed = { h, head: head(h) }; }}><strong class="cut">${head(h)}</strong>
+          <span class="cut" dir=${h.notes ? 'auto' : nothing}>${h.notes.split('\n')[0] || tr('בלי הערות')}</span>${open ? html`<small class="cut">${tr('נשארו פתוחים: {n}', { n: open })}</small>` : nothing}</button></div>`;
+      })}</section>`;
   }
   private noSummary(d: ShiftNow) {
     if (this.cur || this.summary || this.teamHand(d) !== nothing) return nothing;
@@ -324,6 +340,7 @@ export class ShiftNowScreen extends ControlScreen {
       ${d.events.can_record ? html`<sw-button slot="primary" variant="primary" icon="plus" data-new-event @click=${() => { this.event = null; this.writing = true; }}>${tr('אירוע חדש')}</sw-button>` : nothing}
       ${this.unread(d)}${phone ? html`<div class="rows">${this.tabRow('shift.now', SHIFT_NOW_VIEWS, asked, tr('עכשיו'), (id) => { this.view = id; })}</div>` : nothing}
       <div class="body" ?data-planned=${!!this.planned(d)}>${parts}</div></sw-page>
+      <shift-team-handover ?phone=${phone} .handover=${this.handed?.h ?? null} .head=${this.handed?.head ?? ''} @close=${() => { this.handed = null; }}></shift-team-handover>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>
       ${this.steps ? html`<shift-task-steps .task=${this.steps} @close=${() => { this.steps = null; void this.load(false); }} @say=${(e: CustomEvent<string>) => this.toaster.show(e.detail)}></shift-task-steps>` : nothing}
       ${ends ? html`<shift-end-sheet .open=${!!this.end} .current=${this.end && (this.end.site === false || !this.cur) ? currentOf(this.end) : this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => t.title)} @close=${() => { this.end = null; }} @moved=${() => void this.endShift(this.end?.team?.id ?? null)} @team=${(e: CustomEvent<string>) => void this.endShift(e.detail)} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>` : nothing}${site ? html`<shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
