@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from smplwise.services.tickets import danger_words
 from smplwise.services.tickets import intake_rules as rules
 
 DANGER = {
@@ -210,6 +211,9 @@ CALM = {
     "C-fire-system": ("מערכת או רכזת, גילוי או כיבוי: רק ביקורת או תחזוקה מתוזמנת. תקולה, לא עובדת, דולפת או מצפצפת דחופה", [
         "כיבוי|גילוי|מערכת|בטיחות אש", "fire safety|panel", "fire alarm|alarms test|inspection",
     ]),
+    "C-flood-sensor": ("חיישן הצפה: סוללה או תקלה, רק עם מילת תחזוקה. חיישן שמצפצף או מתריע דחוף", [
+        "חיישן|חיישני|רגש|גלאי הצפה",
+    ]),
     "C-drill": ("תרגיל או ביקורת", [
         "תרגיל|תרגול אש|שריפה|שרפה", "ביקורת|בדיקת אש", "fire drill|inspection", "تدريب حريق|حرائق",
     ]),
@@ -252,6 +256,7 @@ UPKEEP = {
     ],
     "scheduled": [
         "ביקורת|תחזוקה|שנתי|שנתית|תקופתי|תקופתית|לתאם", "test|inspection|maintenance", "صيانة", "проверка",
+        "בדיקה|בדיקת", "annual",
     ],
     "fault": [
         "לתקן|תיקון|להחליף|החלפה|החלפת|להתקין|התקנה|התקנת", "תוקף של", "פג תוקף|תוקפו", "סוללה|סוללות|בטריה|בטרייה|תוקף|ציר|צירים|צבע|לצבוע|ידית|שלט",
@@ -259,6 +264,7 @@ UPKEEP = {
         "battery|batteries|broken|faulty|missing|repair|replace|replacement|fix|expired|hinge|paint",
         "not|doesnt|wont|isnt close|closing|work|working|latch", "بطارية|ضعيفة|مكسور|مكسورة|ناقص|ناقصة|تغيير|تصليح|معطل|معطلة", "لا يغلق|تغلق|يعمل|تعمل",
         "батаре*", "села|разряжена|сломан|сломана|сломано|заменить|ремонт|починить", "не закрывается|работает",
+        "פתוח|פתוחה|ריק|ריקה|מלוכלך|מלוכלכת|לנקות|ניקוי|רופף|רופפת|חורק|שימון|לשמן", "תקוע|תקועה פתוח|פתוחה", "נטרק|נטרקת|טורקת חזק|ברעש", "נפל|נפלה מהתקרה|מהקיר|מהמקום", "תלוי|תלויה על חוט", "install|installation|loose|empty", "stuck open", "not|doesnt|wont|isnt shut|shutting", "поменять|замена|установить", "تبديل|تركيب",
     ],
 }
 PLAIN = {
@@ -273,6 +279,7 @@ PLAIN = {
     ],
     "equipment": [
         "מטף|מטפים|גלגלון|עמדה|עמדת|ארון|דלת|גלאי",
+        "חיישן|חיישני|רגש|מחזיר|זכוכית", "של|בגלל|במקום", "עד הסוף", "להזמין|לשלוח|טכנאי|נשאר|נשארת|נשארה|נגמר|נגמרה|חלש|חלשה|שמן", "כל כמה|דקה|שעה", "כמה|דקות|שעות|שניות", "משרד|משרדים|ישיבות|משאבות|דירה|שלי|שלנו", "handle|low|meeting|office|apartment|my|keeps", "مقبض",
     ],
     "system": [
         "מערכת|רכזת|לוח",
@@ -325,6 +332,61 @@ NOW_CALM = {
 }
 
 
+# Equipment and ordinary upkeep: no fire, no gas, no flood. Written before the words were added to the seed.
+EQUIPMENT_ROUTINE = {
+    "detector": [
+        "להחליף סוללה בגלאי עשן", "להחליף סוללה בגלאי העשן במשרד", "גלאי עשן נפל מהתקרה", "גלאי העשן בלובי תלוי על חוט", "להזמין בדיקה שנתית לגלאי עשן",
+        "בדיקת גלאי עשן ביום ראשון", "בדיקה תקופתית לגלאי עשן", "להתקין גלאי עשן בחדר ישיבות", "לנקות את גלאי העשן", "גלאי העשן מלוכלך וצריך ניקוי",
+        "גלאי עשן מצפצף בגלל סוללה חלשה", "גלאי העשן בקומה 2 מצפצף כל כמה דקות", "לשלוח טכנאי להחליף סוללה בגלאי עשן", "הסוללה של גלאי העשן נגמרה",
+        "גלאי העשן שלנו מצפצף", "הגלאי עשן בדירה שלי מצפצף", "the smoke detector in my apartment keeps beeping",
+        "smoke detector battery is low", "annual smoke detector test", "install a smoke detector in the meeting room", "поменять батарейку в датчике дыма",
+        "замена батарейки в датчике дыма", "تبديل بطارية كاشف الدخان",
+    ],
+    "fire door": [
+        "ידית דלת האש רופפת", "ציר של דלת אש חורק", "דלת אש צריכה שימון", "fire door handle is loose",
+        "דלת אש לא נסגרת", "דלת אש לא נסגרת עד הסוף", "דלת האש תקועה פתוחה", "דלת האש נשארת פתוחה", "הידית של דלת האש שבורה", "מחזיר השמן של דלת האש דולף",
+        "מחזיר שמן בדלת אש מקולקל", "דלת האש נטרקת חזק", "the fire door is stuck open", "fire door handle is broken", "fire door does not shut",
+        "مقبض باب الحريق مكسور",
+    ],
+    "fire equipment": [
+        "fire extinguisher is empty", "ארון כיבוי אש פתוח", "הזכוכית של ארון כיבוי האש שבורה", "מטף כיבוי אש ריק", "להזמין מטף כיבוי אש חדש במקום מטף שפג תוקפו", "בדיקה שנתית של מערכת כיבוי אש",
+    ],
+    "flood sensor": [
+        "חיישן הצפה צריך סוללה", "להחליף סוללה בגלאי הצפה", "חיישן ההצפה בחדר המשאבות לא עובד",
+    ],
+}
+# The same equipment and the same words, and a danger, or a doubt.
+EQUIPMENT_DANGER = {
+    "smoke": [
+        "יש עשן בחדר מדרגות", "עשן במשרד", "עשן בחדר ישיבות", "יש עשן בגלל סוללה", "עשן כל כמה דקות", "לבדוק עשן במשרד", "הסוללה של גלאי העשן בוערת",
+        "הסוללה בגלאי מעלה עשן", "להחליף סוללה בגלאי עשן, יש עשן במסדרון", "גלאי עשן נפל ויש עשן", "גלאי העשן נפל מהתקרה על ילד", "גלאי עשן צופר כל כמה דקות",
+        "יוצא עשן מהגלאי", "טכנאי לגלאי עשן", "לבדוק את גלאי העשן", "smoke in the meeting room", "smoke from the battery", "smoke detector battery is low and there is smoke",
+        "дым из батарейки", "دخان من البطارية",
+    ],
+    "fire door": [
+        "דלת אש פתוחה ויש עשן", "דלת אש לא נסגרת ויש עשן בחדר מדרגות", "השלט של דלת האש נפל", "דלת האש חמה", "הידית של דלת האש חמה", "דלת האש תקועה", "דלת האש לא נפתחת", "דלת אש נעולה",
+        "הידית של דלת האש שבורה ואי אפשר לצאת", "דלת האש תקועה פתוחה ויוצא עשן", "the fire door is stuck", "the fire door is stuck open and there is smoke",
+    ],
+    "fire equipment": [
+        "ארון כיבוי אש פתוח ויוצא עשן", "מערכת גילוי אש נפלה", "מערכת כיבוי אש ריקה", "בדיקה של מערכת גילוי אש, לא עובדת", "המטף ריק ויש אש", "טכנאי למערכת גילוי אש",
+    ],
+    "gas detector": [
+        "גלאי גז מצפצף", "גלאי הגז במטבח מצפצף", "גלאי הגז צופר", "גלאי גז הופעל", "גלאי הגז מתריע", "אזעקת גז", "gas detector is beeping", "the gas alarm is ringing",
+        "датчик газа пищит", "датчик газа сработал", "كاشف الغاز يصفر",
+    ],
+    "full of": [
+        "המשרד מלא עשן", "חדר המדרגות מלא בעשן", "החדר מלא אש", "הבית מלא גז", "הדירה מלאה גז", "מאין אש",
+    ],
+    "not the ordinary thing": [
+        "גילוי אש זה לא בדיקה", "גלאי עשן מצפצף זה לא הסוללה", "גלאי עשן, זה לא בדיקה", "זה לא עשן סיגריות", "זה לא תרגיל אש", "smoke detector not the battery",
+        "this is not cigarette smoke",
+    ],
+    "flood": [
+        "הצפה בחניון", "חיישן הצפה התריע", "גלאי הצפה מצפצף", "חיישן הצפה צופר", "חיישן ההצפה לא עובד ויש הצפה", "חיישן הצפה",
+    ],
+}
+
+
 def flat(table):
     return [pytest.param(text, id=f"{group}-{i}") for group, texts in table.items() for i, text in enumerate(texts)]
 
@@ -358,6 +420,24 @@ def test_the_shared_function_leaves_an_ordinary_sentence(text):
     from smplwise.services.tickets.danger_words import is_danger
 
     assert is_danger("", text) is False
+
+
+@pytest.mark.parametrize("text", flat(EQUIPMENT_ROUTINE))
+def test_equipment_and_ordinary_upkeep_are_not_urgent(lex, text):
+    assert "safety" not in rules.suggest(text, lex)["flags"] and not danger_words.is_danger("", text)
+
+
+@pytest.mark.parametrize("text", flat(EQUIPMENT_DANGER))
+def test_a_danger_beside_the_same_equipment_is_urgent(lex, text):
+    assert "safety" in rules.suggest(text, lex)["flags"] and danger_words.is_danger("", text)
+
+
+def test_the_new_words_quiet_equipment_only(lex):
+    """"משרד", "טכנאי", "בגלל" and the like are plain beside equipment; beside a person who smokes or a drill they stay unknown, as before."""
+    for text in ("השכן מעשן", "תרגיל אש", "עשן סיגריות", "אסור לעשן"):
+        assert "safety" not in rules.suggest(text, lex)["flags"], text
+        for word in ("בגלל", "טכנאי", "חלשה", "נגמר", "במקום"):
+            assert "safety" in rules.suggest(f"{text} {word}", lex)["flags"], (text, word)
 
 
 def test_stuck_is_a_danger_in_an_elevator_only():
@@ -446,7 +526,7 @@ def test_a_polite_request_is_ordinary_only_with_a_topic_we_know(lex):
 def test_the_calm_lists_are_closed():
     seed = json.loads(rules.SEED_PATH.read_text(encoding="utf-8"))
     assert seed["calm"] == {group: rows for group, (_why, rows) in CALM.items()} and seed["upkeep"] == UPKEEP and seed["plain"] == PLAIN
-    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system"]
+    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system", "C-flood-sensor"]
     assert all(why for why, _rows in CALM.values())
 
 
@@ -493,7 +573,7 @@ def own_lexicon(*rows):
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.executescript("CREATE TABLE ticket_categories(id, name, active, deleted_at); CREATE TABLE ticket_org_locations(id, name, active);"
-                       "CREATE TABLE ticket_intake_lexicon(id, kind, target_id, phrase, created_at);")
+                       "CREATE TABLE ticket_intake_lexicon(id, kind, target_id, phrase, created_at); CREATE TABLE settings(key, value, updated_at);")
     conn.executemany("INSERT INTO ticket_intake_lexicon VALUES (?,?,?,?,'')", [(str(i), *r) for i, r in enumerate(rows)])
     before = [tuple(r) for r in conn.execute("SELECT * FROM ticket_intake_lexicon")]
     lexicon = intake.build_lexicon(conn)

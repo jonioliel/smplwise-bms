@@ -53,6 +53,26 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
    Common mistakes are listed ("אשן", "סריפה", "לחודים", "טקועים", "במעליט"). There is no guessing of other mistakes.
 
+6. **"Full of" is not "no".** Only "and", "that" and "with" come off a negation word ("ולא", "שאין", "בלא"). "המשרד מלא עשן" is urgent. The same change is in 2.81.2 as
+   `DANGER-NEGATION-2812`, which keeps the wider window of 2.81: there "לא רואים אש" is ordinary, here it is urgent by rule 2 (a word between them).
+7. **An explanation that is turned down explains nothing.** "גלאי עשן מצפצף, זה לא הסוללה", "גילוי אש, זה לא בדיקה", "זה לא עשן סיגריות" are urgent.
+8. **A gas detector or a flood sensor that beeps, sounds or is triggered is urgent.** For a smoke detector alone a beep is a flat battery.
+
+## Added on 2026-12-25: equipment and ordinary upkeep (the owner is still to see this list)
+
+More words of ordinary upkeep, so that more plain requests about equipment are not urgent. Those marked "equipment" are plain beside fire equipment and flood sensors only; beside
+a person who smokes or a drill they stay unknown, so the message stays urgent.
+
+| Kind | Words |
+|---|---|
+| Upkeep | בדיקה, בדיקת, ניקוי, לנקות, מלוכלך, ריק, פתוח, רופף, חורק, שימון, לשמן, "תקועה פתוחה", "נטרקת חזק / ברעש", "נפל מהתקרה / מהקיר / מהמקום", "תלוי על חוט" |
+| Equipment | מחזיר, שמן, זכוכית, חיישן, של, בגלל, במקום, "עד הסוף", להזמין, לשלוח, טכנאי, נשאר, נגמר, חלש, "כל כמה", דקות, שעות, שניות, משרד, ישיבות, משאבות, דירה, שלי, שלנו |
+| Other languages | install, loose, empty, annual, "stuck open", "not shut", handle, low, meeting, office, apartment, my, keeps; поменять, замена, установить; تبديل, تركيب, مقبض |
+| A new expression | "חיישן / גלאי הצפה", only beside a word of upkeep |
+
+Still urgent, because it is in doubt: a detector that fell and nothing more ("נפל" may be a person), "לבדוק את גלאי העשן", "טכנאי לגלאי עשן", a fire door that is stuck, locked or does not
+open, a whole system that is faulty, empty or open, "להזמין כיבוי אש".
+
 ## Decisions
 
 | Sentence | Decision | Why |
