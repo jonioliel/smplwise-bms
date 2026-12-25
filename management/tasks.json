@@ -54070,5 +54070,200 @@
     "owner": null,
     "commit": "f2a8a6a7c",
     "actual_cost_usd": null
+  },
+  {
+    "id": "TALK-MIC-TRUTH-2811",
+    "title": "The call sheet says that the entrance hears you only while the microphone is open; a failed or finished talk lets the microphone go",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The sheet says that the entrance hears the person only while the talk is in the state talking, in Hebrew and in English; A setup of the microphone that fails stops every track and closes the audio context; A talk is closed on the user's side two seconds after its end, once"
+    ],
+    "requirement_ids": [
+      "R-TALK-MIC-TRUTH-2811-1"
+    ],
+    "test_ids": [
+      "AT-TALK-MIC-TRUTH-2811-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/home/sw-home-call.ts",
+      "frontend/src/wiskey/talk-mic.ts",
+      "frontend/src/wiskey/talk-session.ts",
+      "docs/changes/TALK-MIC-TRUTH-2811.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81.1; developed on pilot/TALK-MIC-TRUTH-2811. Nothing of it is in 2.81.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2811-TRAIN",
+    "title": "Release 2.81.1: the train, its gate and its publish",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [
+      "RELEASE-2810-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The gate is green in the scope that the train document names, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2811-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2811-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RELEASE-2811-TRAIN.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81.1; developed on pilot/TRAIN-2811. Nothing of it is in 2.81.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RING-DURING-READ-2820",
+    "title": "A ring is not lost while the list of calls is being read",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A ring that came exactly while the screen was reading the list of calls could appear up to 20 seconds late, or not at all. Now the screen reads the list again at once.; When a read of the list of calls hangs or fails, the ring no longer waits a minute: the screen tries again after a few seconds.; Privacy: whoever pressed \"answer\" and left the screen before the talk opened is not left with an open microphone. No microphone opens for a call that has already ended either.; Two calls, on every screen but the home screen: when a second call is answered, the first talk is closed first. As long as the microphone is open at another station, the screen says so with the name of the station, and \"disconnect\" is beside it.; A double press on \"answer\" sends one answer.; On the home screen the second call appears only after the first one has ended.; If one entrance rings while you talk to another through \"Talk to the entrance\", the station's window or another tab, end the open talk first and then answer."
+    ],
+    "requirement_ids": [
+      "R-RING-DURING-READ-2820-1"
+    ],
+    "test_ids": [
+      "AT-RING-DURING-READ-2820-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RING-DURING-READ-2820.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81.1; developed on pilot/RING-DURING-READ-2820. Nothing of it is in 2.81.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WATER-ONE-METER-2811",
+    "title": "An error at one water meter stops the alerts of no other meter",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Water alerts: a fault in one meter no longer stops the leak alerts of the other meters."
+    ],
+    "requirement_ids": [
+      "R-WATER-ONE-METER-2811-1"
+    ],
+    "test_ids": [
+      "AT-WATER-ONE-METER-2811-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/WATER-ONE-METER-2811.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81.1; developed on pilot/WATER-ONE-METER-2811. Nothing of it is in 2.81.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "INTAKE-URGENT-RINGS-2811",
+    "title": "An urgent request that waits for approval rings in the quiet hours",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An urgent report that waits for approval rings in the quiet hours too. Until now such a report did not ring at night. It goes to the system administrator, as before."
+    ],
+    "requirement_ids": [
+      "R-INTAKE-URGENT-RINGS-2811-1"
+    ],
+    "test_ids": [
+      "AT-INTAKE-URGENT-RINGS-2811-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/INTAKE-URGENT-RINGS-2811.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81.1; developed on pilot/INTAKE-URGENT-RINGS-2811. Nothing of it is in 2.81.0"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

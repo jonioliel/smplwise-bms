@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-25T12:35:03.274143+00:00
+Generated: 2026-12-25T18:46:42.361943+00:00
 
-Tasks: 1281 | Requirements: 1397 | Tests: 1414 | Screens: 32
+Tasks: 1286 | Requirements: 1402 | Tests: 1419 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 563
 - IN_PROGRESS: 3
-- REVIEW: 657
+- REVIEW: 662
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 312
+- V2: 317
 - V3: 3
 
 ## Blockers
@@ -1336,3 +1336,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ELEC-CLIMB-WARN-2810](tasks/ELEC-CLIMB-WARN-2810.md) | V2 | REVIEW | An automatic electricity bill with a large doubtful climb of a meter stays a draft, with a setting of its own | WATER-CLIMB-WARN-2810 |
 | [RELEASE-2810-TRAIN](tasks/RELEASE-2810-TRAIN.md) | V2 | DONE | Release 2.81.0: the train, its full gate and its publish | RELEASE-2800-TRAIN |
 | [UNIT-STRIP-RESTLESS-2810](tasks/UNIT-STRIP-RESTLESS-2810.md) | V2 | REVIEW | The line of the customer over a resident's card does not open and close by itself | LOW-SCREEN-CUTS-2810 |
+| [TALK-MIC-TRUTH-2811](tasks/TALK-MIC-TRUTH-2811.md) | V2 | REVIEW | The call sheet says that the entrance hears you only while the microphone is open; a failed or finished talk lets the microphone go | — |
+| [RELEASE-2811-TRAIN](tasks/RELEASE-2811-TRAIN.md) | V2 | REVIEW | Release 2.81.1: the train, its gate and its publish | RELEASE-2810-TRAIN |
+| [RING-DURING-READ-2820](tasks/RING-DURING-READ-2820.md) | V2 | REVIEW | A ring is not lost while the list of calls is being read | — |
+| [WATER-ONE-METER-2811](tasks/WATER-ONE-METER-2811.md) | V2 | REVIEW | An error at one water meter stops the alerts of no other meter | — |
+| [INTAKE-URGENT-RINGS-2811](tasks/INTAKE-URGENT-RINGS-2811.md) | V2 | REVIEW | An urgent request that waits for approval rings in the quiet hours | — |
