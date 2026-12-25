@@ -8,9 +8,12 @@ import re
 from pathlib import Path
 
 import smplwise
+from smplwise.sysnote_text import NOTES
 
 PKG = Path(smplwise.__file__).parent
 WORD = re.compile(r"(?<![א-ת])[בהולמכש]{0,2}חיוב(?:ים|י(?= (?:ה?מים|ה?חשמל)))?(?![א-ת])")
+# what issued bills are sealed with: these exact sentences stay in the catalogue, so that a reader in English still gets them in English
+SEALED = {he for key, (he, _) in NOTES.items() if key.endswith("_before_2810")}
 AMOUNT = re.compile(r"לחיוב \(")  # a column: the part of the usage that is charged
 
 
@@ -37,10 +40,15 @@ def test_the_scan_sees_the_document_and_not_the_amount_or_a_positive_number():
 
 
 def test_no_word_of_the_server_calls_the_document_by_the_other_name():
-    bad = [f"{p.relative_to(PKG).as_posix()}:{line}: {text[:70]}" for p in sorted(PKG.rglob("*.py")) for line, text in _texts(p) if _said(text)]
+    bad = [f"{p.relative_to(PKG).as_posix()}:{line}: {text[:70]}" for p in sorted(PKG.rglob("*.py")) for line, text in _texts(p) if _said(text) and text not in SEALED]
     for name in ("error_text_en.json", "error_text_tpl_en.json"):
         bad += [f"{name}: {key[:70]}" for key in re.findall(r'"((?:[^"\\]|\\.)*)": "', (PKG / name).read_text(encoding="utf-8")) if _said(key)]
     assert not bad, "\n".join(bad)
+
+
+def test_only_three_sealed_sentences_keep_the_other_name():
+    assert len(SEALED) == 3 and all(_said(text) for text in SEALED)
+    assert not [key for key, (he, _) in NOTES.items() if _said(he) and he not in SEALED]
 
 
 def test_a_missing_bill_and_a_missing_group_of_meters_are_two_sentences():

@@ -418,6 +418,30 @@ def test_bill_notes_for_the_reader_keyed_old_and_tampered():
     assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
 
 
+SINCE = {"k": "note.bill.since", "p": {"at": "29.09.2026 07:10"}}
+
+
+@pytest.mark.parametrize("key, params, text, english", [
+    ("opening_unknown", {"name": "לוח א"}, "קריאת הפתיחה של המונה לוח א לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+     "The opening reading of meter לוח א was not captured. An administrator can enter it manually; until then the bill includes only measured usage."),
+    ("reading_difference", {"name": "לוח א", "usage": "13.85", "delta": "13.90"},
+     "הצריכה של המונה לוח א (13.85 קוט״ש) שונה מהפרש הקריאות (13.90 קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+     "The usage of meter לוח א (13.85 kWh) differs from the difference of its readings (13.90 kWh) because of a calibration or a manual reading. "
+     "The bill follows the measured usage."),
+    ("not_reporting", {"name": "לוח א", "since": SINCE}, "המונה לוח א לא מדווח מאז 29.09.2026 07:10. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+     "Meter לוח א has not reported since 29.09.2026 07:10. The usage after that will be billed in the next bill."),
+])
+def test_a_bill_of_before_2810_keeps_its_words_and_its_english(key, params, text, english):
+    """BILL-ONE-WORD-2810 changed the Hebrew of three notes. A bill that was issued before keeps the words it was sealed with, and they are still
+    known: with the key that was sealed beside them and, in an older bill, without it."""
+    from smplwise.services import energy_billing as eb
+
+    keyed = {"code": "x", "text_he": text, "text_i18n": {"k": f"note.bill.{key}", "p": params}}
+    old = {"code": "x", "text_he": text}
+    assert [n["text"] for n in eb.note_texts([keyed, old], "he")] == [text, text]
+    assert [n["text"] for n in eb.note_texts([keyed, old], "en")] == [english, english]
+
+
 # ---------------------------------------------------------------- I18N-SYSNOTES-2631: notes computed per request
 
 
