@@ -26,8 +26,8 @@ are until the owner decides. No rows were opened.
 
 | Specification | The server | What a user misses |
 | --- | --- | --- |
-| Chapter 32: the message `camera_health_changed` | not sent. A camera that stays unavailable raises the alert `camera.offline` after two minutes, and its picture in the live view stops | On a map that is already open, the mark of the camera stays green until the map is loaded again |
-| Chapter 32: `plan_published` | not sent | A map that is already open shows the old plan until it is loaded again |
+| Chapter 32: the message `camera_health_changed` | not sent. A camera that stays unavailable raises the alert `camera.offline` after two minutes, and its picture in the live view stops | On a map that is already open, the mark of the camera stays green until the map is loaded again. **Closed by `MAP-LIVE-STATE-2820.md`** |
+| Chapter 32: `plan_published` | not sent | A map that is already open shows the old plan until it is loaded again. **Closed by `MAP-LIVE-STATE-2820.md`** |
 | Chapter 32: `job_progress` | not sent. The list of exports reads again every 3 seconds while something moves, a case every 5 | Nothing |
 | Chapter 32: `session_state_changed` | not sent. The player learns it from the connection of its own video | Nothing |
 | Chapter 32: `subscription_id` in every message | a wall display gets none | Nothing |

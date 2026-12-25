@@ -23,10 +23,11 @@ import { t } from '../i18n/he';
 import { navigate, replaceRoute } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { PhoneWidth, phoneRestricted } from '../shell/phone';
+import { timeText } from '../api/day-format';
 import { cameraState, entityName, loadMap, updateAnchor, type MapBundle } from '../api/maps';
 import { snapshotUrl, type Transport } from '../api/media';
 import { entryFloor, findFloor, loadTree, type CatalogTree } from '../api/catalog';
-import { can, canAnywhere, cap, isApi, nvrLess } from '../api/session';
+import { can, canAnywhere, cap, isApi, nvrLess, session } from '../api/session';
 import { listCameras } from '../api/maps';
 import { STANDALONE_LABEL, STANDALONE_OFFLINE_TILE, isStandaloneRow, mapCameraAnchors, mapCameraLayerShown, standaloneMapNote } from '../api/camera-visibility';
 import { dimmedActionTitle, mapCardGrantNote } from './lock-reason';
@@ -38,10 +39,11 @@ import type { Anchor } from '../api/types';
 import { pointInPolygon } from '../api/zones';
 import { createView, listViews, wallHref, type SavedView } from '../api/views';
 import { toggled } from '../components/sw-toggle';
-import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, domainLabel, entityMarkerKind, entityTone, fmtTime, runAction, stateLabel, subscribeHa, type HaActionArgSpec, type HaActionRecord, type HaActionSpec, type HaEntity } from '../api/ha';
+import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, domainLabel, entityMarkerKind, entityTone, fmtTime, runAction, stateLabel, subscribeHa, type CameraStatus, type HaActionArgSpec, type HaActionRecord, type HaActionSpec, type HaEntity } from '../api/ha';
 import { geometryFor } from '../api/geometry';
 import { circuitToken, type AnchorPosition, type CatalogLookup, type GeometryDoc } from '../map/geometry';
 import { stateEntitiesOf } from '../map/state-facts';
+import { LiveLine, samePlan, withCameraStatus, withLiveState } from './floor-map-live';
 import { FLOOR_LAYER_IDS, LATE_FLOOR_LAYERS, LoadGeneration, RefMemo, restoredLayers, stateFactsMemo, type FloorLayer, type StateFactsMemo } from './floor-map-state';
 import { DEFAULT_PRESENCE_FADE_MIN, isLightEntity, isOpeningEntity, isPresenceEntity, layerSignature, parsePresenceFade, presenceStepMs, roomStates, type PresenceFade, type RoomStateLayer } from '../map/room-state';
 import { loadLibrary } from '../api/plan-catalog';
@@ -276,6 +278,16 @@ export class ExploreFloorMap extends LitElement {
   @state() private picked: string[] = [];
   @state() private narrow = false;
   @state() private syncConnected = true;
+  /** MAP-LIVE-STATE-2820: the live connection is lost (screens/floor-map-live.ts LiveLine): since when, and no camera is drawn as live. */
+  @state() private liveLostAt: Date | null = null;
+  /** A plan was published while this map is open: `ready` waits for the viewer, `loading` / `failed` follow his press. */
+  @state() private newPlan: '' | 'ready' | 'loading' | 'failed' = '';
+  private liveLine = new LiveLine((down) => (this.liveLostAt = down ? this.lastHeardAt : null));
+  private lastHeardAt = new Date();
+  /** A re-read that failed: the next heartbeat asks again. */
+  private rereadDue = false;
+  /** What was told while a re-read is on its way: newer than its answer. */
+  private heard = { cameras: new Map<string, CameraStatus>(), entities: new Set<string>() };
   /** DOOR-RESULT-2630: `door` - a door opening's result (api/door-result.ts), shown on the entity card and the room card instead of the
    * generic action status (a WisKey door's row is "confirmed" by the door path, which is not "the state updated"). */
   @state() private action: { entityId: string; spec: HaActionSpec; record: HaActionRecord | null; error: string; busy: boolean; door?: DoorResult } | null = null;
@@ -917,6 +929,11 @@ export class ExploreFloorMap extends LitElement {
       border: 1px dashed var(--sw-stale);
       border-radius: var(--sw-r-md);
       color: var(--sw-text);
+    }
+    /* MAP-LIVE-STATE-2820: news, not a fault - the plain surface */
+    .banner.news {
+      background: var(--sw-menu-surface);
+      border: 1px solid var(--sw-border);
     }
     .banner sw-state-panel {
       --sw-accent-soft: transparent;
@@ -1567,6 +1584,7 @@ export class ExploreFloorMap extends LitElement {
     this.focusZoom = true;
     this.stopWs?.();
     this.stopWs = null;
+    this.liveLine.stop();
     this.hudRo?.disconnect();
     this.hudRo = null;
     this.hudKey = '';
@@ -1631,8 +1649,10 @@ export class ExploreFloorMap extends LitElement {
     if (this.stopWs || !isApi()) return;
     this.stopWs = subscribeHa((m) => {
       const b = this.bundle;
+      this.lastHeardAt = new Date();
       if (m.type === 'entity_state_changed' && b) {
         const eid = m.entity.entity_id;
+        this.heard.entities.add(eid);
         const switches = Object.values(b.circuitStates).some((s) => s.entity_id === eid);
         if (!switches && !b.anchors.some((a) => a.resource_type === 'ha_entity' && a.resource_id === eid)) return;
         this.stateNow = Date.now(); // the state layer's instant follows the push (a fade counts from a fresh now)
@@ -1643,8 +1663,88 @@ export class ExploreFloorMap extends LitElement {
           circuitStates: switches ? Object.fromEntries(Object.entries(b.circuitStates).map(([id, s]) => [id, s.entity_id === eid ? { ...s, state: m.entity.state, fresh: m.entity.fresh, available: m.entity.available } : s])) : b.circuitStates,
         };
       } else if (m.type === 'ha_sync_state') this.syncConnected = m.connected;
-      else if (m.type === 'heartbeat') this.syncConnected = m.sync.connected;
-    });
+      else if (m.type === 'heartbeat') {
+        this.syncConnected = m.sync.connected;
+        if (this.rereadDue) void this.rereadLive();
+      } else if (m.type === 'camera_health_changed') {
+        for (const c of m.cameras) this.heard.cameras.set(c.id, c);
+        if (b) this.bundle = withCameraStatus(b, m.cameras);
+      } else if (m.type === 'plan_published') {
+        if (m.floor_ids.includes(this.floorId)) void this.rereadLive();
+      } else if (m.type === 'structure_changed' && m.reason === 'resync') void this.rereadLive(); // messages were lost on the way
+    }, (connected) => {
+      if (connected) this.lastHeardAt = new Date();
+      this.liveLine.socket(connected);
+      if (connected) void this.rereadLive(); // what changed between the load (or the fall) and now
+    }, undefined, true);
+  }
+
+  /** MAP-LIVE-STATE-2820: read the floor again behind the map. The live values go in as they are; another plan does not replace the one on
+   * the screen under the viewer's hands - it is offered - except where nobody stands at the screen, or there was no plan to replace. */
+  private async rereadLive(): Promise<void> {
+    const floor = this.floorId;
+    this.rereadDue = false;
+    const heard = (this.heard = { cameras: new Map(), entities: new Set() });
+    let read: MapBundle;
+    try {
+      read = withCameraStatus(await loadMap(floor), [...heard.cameras.values()]);
+    } catch {
+      this.rereadDue = true;
+      return;
+    }
+    const b = this.bundle;
+    if (!this.isConnected || floor !== this.floorId || b?.floorId !== floor || b.source !== 'api') return;
+    if (samePlan(b, read)) {
+      this.newPlan = '';
+      this.bundle = withLiveState(b, read, heard.entities);
+    } else if (b.planStatus === 'none' || this.unattended) {
+      await this.load(read);
+    } else {
+      this.newPlan = 'ready';
+      this.bundle = withLiveState(b, read, heard.entities);
+    }
+  }
+
+  /** Nobody works at this screen: a browser marked as a wall display, or an account that is only a wall display. */
+  private get unattended(): boolean {
+    const roles = (session.me?.bindings ?? []).filter((x) => x.effect !== 'deny');
+    return isWallDisplay(window.location.hash.split('?')[1] ?? '') || (roles.length > 0 && roles.every((x) => x.role_id === 'kiosk'));
+  }
+
+  /** The viewer asked for the new plan. Until it is here, the plan on the screen stays. */
+  private async takeNewPlan(): Promise<void> {
+    const floor = this.floorId;
+    this.newPlan = 'loading';
+    try {
+      const read = await loadMap(floor);
+      if (floor === this.floorId) await this.load(read);
+    } catch {
+      if (floor === this.floorId) this.newPlan = 'failed';
+    }
+  }
+
+  /** A camera as the map may draw it now: without the live connection nothing is shown as live. */
+  private cameraTone(a: Anchor): StateKind {
+    const s = cameraState(a);
+    return s === 'live' && this.liveLostAt ? 'stale' : s;
+  }
+
+  private cameraStatus(a: Anchor): string | undefined {
+    return a.camera?.status === 'online' && this.liveLostAt ? 'unknown' : a.camera?.status;
+  }
+
+  private get liveValues(): boolean {
+    return this.syncConnected && !this.liveLostAt;
+  }
+
+  private renderLiveNote() {
+    if (this.liveLostAt)
+      return html`<div class="banner" data-live-lost><sw-state-panel compact state="stale" heading=${tr('המידע על המפה לא עדכני')}
+        hint=${tr('החיבור נותק. המפה מציגה את המצב שהיה ב־{time}, ותתעדכן לבד כשהחיבור יחזור.', { time: timeText(this.liveLostAt) })}></sw-state-panel></div>`;
+    const failed = this.newPlan === 'failed';
+    return html`<div class="banner news" data-new-plan><sw-state-panel compact state=${failed ? 'error' : 'empty'} icon="map" heading=${failed ? tr('התוכנית החדשה לא נטענה') : tr('יש תוכנית חדשה')}
+      hint=${failed ? tr('המפה הקודמת נשארה על המסך. אפשר לנסות שוב.') : tr('המפה תוחלף רק כשתטענו אותה.')}
+      actionLabel=${this.newPlan === 'loading' ? tr('טוען…') : tr('טעינת התוכנית')} @action=${() => { if (this.newPlan !== 'loading') void this.takeNewPlan(); }}></sw-state-panel></div>`;
   }
 
   protected updated(changed: Map<string, unknown>) {
@@ -1808,11 +1908,13 @@ export class ExploreFloorMap extends LitElement {
     }
   }
 
-  private async load() {
+  /** `ready`: the floor as it was just read (a new plan that is taken in), instead of reading it here. */
+  private async load(ready?: MapBundle) {
     // 06:RACE-1: `stale()` turns true when a newer load started (another floor in the same element). It is asked after every
     // await: an old answer writes nothing, and an old failure cannot blank the newer floor.
     const stale = this.loads.begin();
     this.loadError = '';
+    this.newPlan = '';
     try {
       let tree = this.tree ?? (await loadTree());
       if (stale()) return;
@@ -1843,7 +1945,7 @@ export class ExploreFloorMap extends LitElement {
       this.restoreLayers();
       this.restorePlanImage();
       this.levelFilter = null;
-      const loaded = await loadMap(this.floorId);
+      const loaded = ready ?? (await loadMap(this.floorId));
       if (stale()) return;
       // NVR-less mode: cameras left over from an earlier NVR (a restored backup, an NVR removed from the options) are not
       // drawn - their live view and history are not available; entities, rooms, structure and the 3D are unaffected.
@@ -1930,7 +2032,7 @@ export class ExploreFloorMap extends LitElement {
   }
 
   private get markers(): PlanMarker[] {
-    return this.memo('markers', [this.bundle, this.layers, this.levelFilter, this.screenState, this.syncConnected], () => this.computeMarkers());
+    return this.memo('markers', [this.bundle, this.layers, this.levelFilter, this.screenState, this.liveValues], () => this.computeMarkers());
   }
 
   private computeMarkers(): PlanMarker[] {
@@ -1962,7 +2064,7 @@ export class ExploreFloorMap extends LitElement {
         polygon: a.coverage_polygon ? a.coverage_polygon.map(([x, y]) => ({ x, y })) : undefined,
         labelPos: a.label_pos ?? undefined,
         level: a.level_id ?? null,
-        state: a.resource_type === 'camera' ? cameraState(a) : stale ? 'stale' : this.entityTone(a.entity),
+        state: a.resource_type === 'camera' ? this.cameraTone(a) : stale ? 'stale' : this.entityTone(a.entity),
       }));
   }
 
@@ -2054,7 +2156,7 @@ export class ExploreFloorMap extends LitElement {
   /** The 3D shows no live state on a stale screen or while the Home Assistant sync is down - the 2D dims its entity pins
    * then too (entityTone with fresh && syncConnected). */
   private get states3dStale(): boolean {
-    return this.screenState === 'stale' || !this.syncConnected;
+    return this.screenState === 'stale' || !this.liveValues;
   }
 
   /** The entity states the 3D reads: null (unknown) when stale or when the entity itself is not fresh. */
@@ -2098,7 +2200,7 @@ export class ExploreFloorMap extends LitElement {
     return {
       id: a.id, resource_type: a.resource_type, resource_id: a.resource_id, x: a.position.x, y: a.position.y, rotation: a.rotation_degrees, fov: a.field_of_view_degrees ?? null, radius: a.coverage_radius ?? null,
       polygon: a.coverage_polygon ?? null, level_id: a.level_id ?? null, layer_id: a.layer_id, label: entityName(a), state: a.resource_type === 'ha_entity' ? states[a.resource_id] ?? null : null,
-      online: a.resource_type === 'camera' ? (a.camera ? a.camera.status === 'online' : null) : null, mount_height_m: a.mount_height_m ?? null, tilt_deg: a.tilt_deg ?? null,
+      online: a.resource_type === 'camera' ? (a.camera && !this.liveLostAt ? a.camera.status === 'online' : null) : null, mount_height_m: a.mount_height_m ?? null, tilt_deg: a.tilt_deg ?? null,
       ...(a.resource_type === 'ha_entity' && a.entity ? { entity_meta: entityMeta(a.entity) } : {}),
     };
   }
@@ -2152,9 +2254,9 @@ export class ExploreFloorMap extends LitElement {
    * room state layer (tints, markers, chips - it steps with the presence fade). */
   private sceneStatesKey(b: MapBundle, layer: RoomStateLayer | null): string {
     if (b.source === 'demo') return '';
-    const cams = b.anchors.filter((a) => a.resource_type === 'camera').map((a) => `${a.id}:${a.camera?.status ?? ''}`).join(',');
+    const cams = b.anchors.filter((a) => a.resource_type === 'camera').map((a) => `${a.id}:${this.cameraStatus(a) ?? ''}`).join(',');
     const metas = b.anchors.filter((a) => a.resource_type === 'ha_entity' && a.entity).map((a) => [a.id, entityMeta(a.entity)]); // PLAN3D-POLISH-2430: the pill words read the unit / brightness too
-    return JSON.stringify([this.entityStates3d, this.circuitStates3d, cams, this.syncConnected, layerSignature(layer), metas]); // the signature: never presenceAge (it ticks per second)
+    return JSON.stringify([this.entityStates3d, this.circuitStates3d, cams, this.liveValues, layerSignature(layer), metas]); // the signature: never presenceAge (it ticks per second)
   }
 
   /** The floor has something to show in 3D - a cheap test for the toggle; the scene itself is built only in 3D. */
@@ -2624,7 +2726,7 @@ export class ExploreFloorMap extends LitElement {
   /** CR-029 S5-B: what the plan shows of the devices, as one string - an idle wall wakes when it changes (plan-change-key.ts). */
   private planChangeKeyOf(b: MapBundle): string {
     const cameras: Record<string, string> = {};
-    for (const a of b.anchors) if (a.resource_type === 'camera') cameras[a.id] = a.camera?.status ?? '?';
+    for (const a of b.anchors) if (a.resource_type === 'camera') cameras[a.id] = this.cameraStatus(a) ?? '?';
     return planChangeKey({ layer: this.roomStateLayer, circuits: this.circuitStates3d, cameras });
   }
 
@@ -2821,7 +2923,7 @@ export class ExploreFloorMap extends LitElement {
       const d = a.entity?.domain ?? a.resource_id.split('.')[0];
       groups.set(d, [...(groups.get(d) ?? []), a]);
     }
-    const dotOf = (a: Anchor) => (a.camera ? (a.camera.status === 'online' ? 'var(--sw-success)' : a.camera.status === 'offline' ? 'var(--sw-danger)' : 'var(--sw-text-3)') : a.entity?.state === 'on' || a.entity?.state === 'unlocked' || a.entity?.state === 'open' ? 'var(--sw-accent)' : 'var(--sw-text-3)');
+    const dotOf = (a: Anchor) => (a.camera ? (this.cameraStatus(a) === 'online' ? 'var(--sw-success)' : a.camera.status === 'offline' ? 'var(--sw-danger)' : 'var(--sw-text-3)') : a.entity?.state === 'on' || a.entity?.state === 'unlocked' || a.entity?.state === 'open' ? 'var(--sw-accent)' : 'var(--sw-text-3)');
     return html`<div class="sidelist ${this.sheetTall ? 'tall' : ''}" data-sidelist data-sheet-tall=${this.sheetTall ? '1' : nothing}>
       <button class="grab" data-sheet-grab aria-label=${this.sheetTall ? tr('הקטן את הרשימה') : tr('הגדל את הרשימה')} @click=${() => (this.sheetTall = !this.sheetTall)}><span></span></button>
       <div class="sh"><sw-icon name="list" size=${14}></sw-icon>${tr('על התוכנית')}<span class="grow"></span><sw-button variant="ghost" size="sm" iconOnly icon="close" label=${tr('סגור')} @click=${() => this.toggleSideList()}></sw-button></div>
@@ -2832,7 +2934,7 @@ export class ExploreFloorMap extends LitElement {
           <sw-icon name="building" size=${12}></sw-icon><span class="nm">${bidi(f.name)}</span><span class="st">${tr('{cameraCount} מצלמות{v}', { cameraCount: f.cameraCount, v: f.hasPlan ? '' : tr(' · אין תוכנית') })}</span></button>`)}`}
         <div class="grp">${tr('מצלמות ({camsCount})', { camsCount: cams.length })}</div>
         ${cams.map((a) => html`<button class="it ${this.selectedId === a.id || this.picked.includes(a.id) ? 'on' : ''}" data-side-camera=${a.resource_id} @click=${() => this.jumpTo(a)}>
-          <span class="dot" style="--dot:${dotOf(a)}"></span><span class="nm">${a.camera?.name ?? a.label ?? a.resource_id}</span><span class="st">${a.camera?.status === 'online' ? tr('חיה') : a.camera?.status === 'offline' ? tr('מנותקת') : ''}</span></button>`)}
+          <span class="dot" style="--dot:${dotOf(a)}"></span><span class="nm">${a.camera?.name ?? a.label ?? a.resource_id}</span><span class="st">${this.cameraStatus(a) === 'online' ? tr('חיה') : a.camera?.status === 'offline' ? tr('מנותקת') : this.liveLostAt ? tr('לא מעודכן') : ''}</span></button>`)}
         ${[...groups.entries()].map(([d, list]) => html`<div class="grp">${domains[d] ?? d} (${list.length})</div>
           ${list.map((a) => html`<button class="it ${this.selectedId === a.id ? 'on' : ''}" data-side-entity=${a.resource_id} @click=${() => this.jumpTo(a)}>
             <span class="dot" style="--dot:${dotOf(a)}"></span><span class="nm">${entityName(a)}</span><span class="st">${a.entity ? stateLabel(a.entity) : ''}</span></button>`)}`)}
@@ -2853,6 +2955,7 @@ export class ExploreFloorMap extends LitElement {
   private pickDot(a: Anchor | undefined): string {
     if (!a?.camera) return 'var(--sw-text-3)';
     if (a.camera.can_view_live === false || a.camera.recorder_enabled === false) return 'var(--sw-text-3)';
+    if (a.camera.status === 'online' && this.liveLostAt) return 'var(--sw-text-3)';
     return a.camera.status === 'online' ? 'var(--sw-success)' : 'var(--sw-danger)';
   }
 
@@ -3002,7 +3105,7 @@ export class ExploreFloorMap extends LitElement {
 
   private entityTone(e: HaEntity | null | undefined): StateKind {
     if (!e) return 'unknown';
-    return entityTone({ ...e, fresh: e.fresh && this.syncConnected });
+    return entityTone({ ...e, fresh: e.fresh && this.liveValues });
   }
 
   // ---- HA actions (through the bridge integration, in the user's own HA identity) ----
@@ -3094,7 +3197,7 @@ export class ExploreFloorMap extends LitElement {
     if (!e) return html`<div class="note">${tr('התקן ·')} <span class="ltr">${a.resource_id}</span> ${tr('— לא נמצא בקטלוג המסונכרן (ייתכן שהוסר).')}</div>`;
     const tone = this.entityTone(e);
     const act = this.action?.entityId === e.entity_id ? this.action : null;
-    const fresh = e.fresh && this.syncConnected;
+    const fresh = e.fresh && this.liveValues;
     const renaming = this.renaming?.id === a.id ? this.renaming : null;
     return html`
       <div class="ecard" data-entity-card>
@@ -3240,9 +3343,9 @@ export class ExploreFloorMap extends LitElement {
 
   private apiCameraBody(a: Anchor, floorName: string) {
     const cam = a.camera;
-    const st = cameraState(a);
+    const st = this.cameraTone(a);
     const scene = SCENES[((cam?.channel ?? 1) - 1) % SCENES.length];
-    const canLive = st === 'live' && !!cam && cam.can_view_live !== false && cam.live_kind !== 'still'; // NN5-F1B: a Frigate camera without a restream is a refreshing still
+    const canLive = cameraState(a) === 'live' && !!cam && cam.can_view_live !== false && cam.live_kind !== 'still'; // NN5-F1B: a Frigate camera without a restream is a refreshing still
     const recorderOff = cam?.recorder_enabled === false; // CR-024: its recorder is disabled - no picture at all
     const zone = this.zoneOf(a);
     const standalone = this.standaloneIds.has(a.resource_id) || isStandaloneRow(cam); // EVIDENCE-CAMERAS-2412: no NVR words for it
@@ -3545,6 +3648,8 @@ export class ExploreFloorMap extends LitElement {
     return html`
       ${this.screenState === 'stale' || this.screenState === 'partial'
         ? html`<div class="banner"><sw-state-panel icon="map" compact state=${this.screenState}></sw-state-panel></div>`
+        : this.liveLostAt || this.newPlan
+        ? this.renderLiveNote()
         : b.needsAlignment
           ? html`<div class="banner"><sw-state-panel compact state="partial" heading=${tr('פריטים הוצבו על גרסת תוכנית קודמת')} hint=${tr('בדוק שהמיקומים עדיין נכונים על הרקע החדש (עורך התוכנית).')}></sw-state-panel></div>`
           : nothing}

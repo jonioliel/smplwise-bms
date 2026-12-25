@@ -178,5 +178,5 @@ def test_every_type_that_the_code_sends_is_in_the_schema():
 
 def test_the_gap_in_the_live_messages_is_told():
     s = schema("event-envelope")
-    for name in ("camera_health_changed", "session_state_changed", "job_progress", "plan_published"):
+    for name in ("session_state_changed", "job_progress"):
         assert name in s["description"] and name not in s["properties"]["type"]["enum"]

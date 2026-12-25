@@ -186,6 +186,10 @@ export interface PerfMock {
   /** Push one entity state over the mocked HA socket (as the add-on does); false while no socket is open. */
   push(entityId: string, state: string): boolean;
   readonly sockets: number;
+  /** Any other frame of the HA socket (MAP-LIVE-STATE-2820). */
+  say(type: string, payload: unknown): void;
+  /** The live connection is gone (every socket closes, a new one as well) or possible again. */
+  line(up: boolean): void;
 }
 
 /** STUDIO-ROOM-OCCLUDE: a floor of a spec's own instead of the generated house - its published structure, its rooms (zones, plan
@@ -211,8 +215,15 @@ export function anchorRow(id: string, level: string | null, x: number, y: number
   };
 }
 
+/** What `map` may change of the floor's answer before it is sent. */
+export interface PerfBundle {
+  plan: { id: string };
+  geometry: { doc_hash: string };
+  anchors: { camera?: { id: string; status: string } | null }[];
+}
+
 /** Installs the mocked API and HA socket on `page` (before the first navigation). `install` is plan.quality. */
-export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor } = {}): Promise<PerfMock> {
+export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor; map?: (bundle: PerfBundle) => void } = {}): Promise<PerfMock> {
   const h = opts.house ?? HOUSE;
   const custom = opts.floor ?? null;
   const doc = custom ? custom.doc : houseDoc(h);
@@ -242,7 +253,12 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
   const view = { style: 'auto', default_view: 'schematic', furniture: 'models', textures: 'files', wall_display: 'live', time_source: 'clock', mouse_mode: 'drag', quality: 'auto', kiosk_idle_s: 30, eye_m: 1.65, dpr_cap: 1.25, section_cut: true, show_temps: true, motion: true, walk_guard: true };
   const { default_view: _dv, ...siteDials } = view;
   const open: WebSocketRoute[] = [];
-  await page.routeWebSocket('**/api/v1/ha/ws', (ws) => {
+  let up = true;
+  await page.routeWebSocket('**/api/v1/ha/ws**', (ws) => {
+    if (!up) {
+      void ws.close({ code: 1001 });
+      return;
+    }
     open.push(ws);
     ws.onClose(() => open.splice(open.indexOf(ws), 1));
   });
@@ -255,7 +271,11 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
     if (p === 'settings') return json(route, { settings, can_edit: false, nvr_channels: [], warnings: [] });
     if (p === 'plan-view/prefs') return json(route, { site: siteDials, own: {}, effective: view, personal_dials: [], can_edit_site: false });
     if (p === 'sites' && url.searchParams.get('tree') === 'true') return json(route, { sites: [site], can_create_site: false });
-    if (p === `floors/${FLOOR}/map`) return json(route, bundle());
+    if (p === `floors/${FLOOR}/map`) {
+      const b = structuredClone(bundle());
+      opts.map?.(b as unknown as PerfBundle);
+      return json(route, b);
+    }
     if (p === `plan-versions/${VERSION}/image.png`) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
     if (p === `plan-versions/${VERSION}/geometry/timeline`) return json(route, { timeline: [{ id: 'g-perf', doc_hash: 'h-perf', published_at: PUBLISHED, archived_at: null }] });
     if (p === `plan-versions/${VERSION}/geometry`) return json(route, { geometry: { id: 'g-perf', plan_version_id: VERSION, floor_id: FLOOR, status: 'published', revision: 1, doc_hash: 'h-perf', created_at: PUBLISHED, updated_at: PUBLISHED, published_at: PUBLISHED, published_by: null, archived_at: null }, doc, issues: [], published_hash: 'h-perf' });
@@ -270,6 +290,13 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
       if (!ws) return false;
       ws.send(JSON.stringify({ type: 'entity_state_changed', payload: { entity: haEntity(entityId, state) } }));
       return true;
+    },
+    say(type: string, payload: unknown): void {
+      for (const ws of open) ws.send(JSON.stringify({ type, payload }));
+    },
+    line(on: boolean): void {
+      up = on;
+      if (!on) for (const ws of open.splice(0)) void ws.close({ code: 1001 });
     },
     get sockets() {
       return open.length;
