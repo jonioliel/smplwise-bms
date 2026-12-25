@@ -254,10 +254,10 @@ def test_a_wrong_number_after_a_stuck_sensor_is_an_unusual_use(alerts_app):  # n
     assert sorted(r["kind"] for r in rows(settings, mid)) == ["abnormal", "burst"]
 
 
-@pytest.mark.parametrize("every,first", [(60, True), (900, False)], ids=["a reading a minute", "a reading a quarter"])
-def test_a_pipe_that_bursts_after_days_without_use_is_told(alerts_app, every, first):  # noqa: F811
+@pytest.mark.parametrize("every,turns,first", [(60, 60, True), (900, 900, False), (60, 900, False)], ids=["a reading a minute", "a reading a quarter", "read each minute, turns each quarter"])
+def test_a_pipe_that_bursts_after_days_without_use_is_told(alerts_app, every, turns, first):  # noqa: F811
     """The number stood still because nobody was there, and then 24 m3 an hour run. Only the one step with which it moved again can be what the sensor kept back, so
-    a meter that is read each minute alarms at once, and one that is read each quarter of an hour with the next reading."""
+    a meter whose number turns each minute alarms at once, and one that turns each quarter of an hour with the next turn, however often it is read."""
     c, settings = alerts_app
     mid = create(c, "sensor.water_a", kind="irrigation")
     age(settings, mid)
@@ -265,7 +265,7 @@ def test_a_pipe_that_bursts_after_days_without_use_is_told(alerts_app, every, fi
     v, back = weeks(store, mid, OFFICE, at(13, 0), at(14, 0, month=9)), at(17, 11, 45)
     store.apply([st.Sample(mid, t, v, 20000.0) for t in range(at(13, 0) + 900, back + 1, 900)], TZ)
     for quarter in (1, 2):
-        store.apply([st.Sample(mid, t, v + (t - back) * 6_000_000 // 900, 20000.0) for t in range(back + (quarter - 1) * 900 + every, back + quarter * 900 + 1, every)], TZ)
+        store.apply([st.Sample(mid, t, v + (t - back) // turns * turns * 6_000_000 // 900, 20000.0) for t in range(back + (quarter - 1) * 900 + every, back + quarter * 900 + 1, every)], TZ)
         run(settings, back + quarter * 900 + 120)
         assert ("burst" in [r["kind"] for r in rows(settings, mid)]) is (first or quarter == 2)
 

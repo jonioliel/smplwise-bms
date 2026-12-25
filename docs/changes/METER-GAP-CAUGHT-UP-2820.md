@@ -69,8 +69,12 @@ No amount and no day was changed. Both cases are explained where the days are sh
 - **"Unusual use" of water** on the day a meter came back: it is told when what was measured since then is unusual by itself, or when all the days of the gap together are above the factor of all their
   ordinary days. When one of these days has nothing to be compared with, the rule is as it was. A day without such a gap is judged as before.
 - **"Burst" of water** reads the flow without the step that caught up: the one rise, from a reading to the next, with which a number that stood still for a day or more moved again, and only
-  when it fits the ordinary use of these days. What runs beside it stays. So a pipe that bursts in a place that stood empty is told at once when the meter is read every minute. A meter that is
-  read once in a quarter of an hour tells of it with its next reading, one quarter of an hour later than before this row. A step that does not fit alarms as before.
+  when it fits the ordinary use of these days. What runs beside it stays. A pipe that bursts in a place that stood empty for a day or more is therefore told
+  one turn of the number later than before this row: a minute for a sensor that turns each minute, an hour for one that turns each hour. Near the limit it can be a quarter of an hour more: 24,000 litres an
+  hour on a sensor that turns every five minutes leave 16,000 in the first quarter, below the 20,000 of the rule. With less than three days known before the standstill nothing is taken out and the alarm is as before.
+  **A limit that is known:** a sensor that brings one rise that fits those days and then stands still again looks the same as a completion, also when it was a burst that broke the sensor. No burst is told then. The
+  number that does not move is stored again every quarter of an hour, so waiting for "the next reading" would not tell the two apart, and an alarm on a number that stands still would come after every
+  ordinary completion. When the sensor becomes unavailable, "not reporting" says so. A step that does not fit alarms as before.
 - **The report of the nights** leaves out the quarter hours of such a gap, so a night inside it is "not known", as a night without readings is.
 
 A gap is told from 24 hours, the length from which an electricity bill tells of it (`energy_consumption.LONG_GAP`).
