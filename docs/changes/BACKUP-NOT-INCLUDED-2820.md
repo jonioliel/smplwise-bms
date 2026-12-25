@@ -11,14 +11,16 @@ buildings were carried, but their pictures were not, so they came back pointing 
 ## 2. What changes
 
 - **Every table is accounted for.** `services/backup_left_out.py` names each of the 370 tables a backup does not carry, once: what a person
-  would look for (23 topics, with the full meter readings), what is set up again (5 topics), or the product's own work (caches, queues,
+  would look for (24 topics, with the full meter readings), what is set up again (5 topics), or the product's own work (caches, queues,
   counters). `tests/test_backup_left_out_2820.py` fails when a migration adds a table that is neither carried nor named.
 - **It is said in four places**: on the backup page (one line that opens to the list), in the restore dialog, after a restore (a copy off the
   machine too), and in the archive - `not_included` in the manifest and `not-included.txt` in Hebrew and English. Only what has rows on
-  this installation is named; the connections are always named.
+  this installation is named; the connections are always named. A row that Arx writes by itself (the usual departments, a policy, where a module
+  stands: `NO_SIGN`) does not say that something is missing.
 - **An archive that was made before this** does not say what it lacks. The restore dialog says so and shows the whole list.
 - **The pictures** of case items, residents' inquiries, sites and buildings are carried and restored. A file under those folders that does not start
-  as a JPEG is not written and is counted in `files_skipped`. A merge leaves the picture of a site or a building that is already here.
+  as a JPEG is not written and is counted in `files_skipped`. A merge does not write over the picture of a row that is already here;
+  it brings back only one whose file is gone. They are stored in the archive as they are: a JPEG does not get smaller.
 - The guides: what does not come back, and what is set up again on a new computer.
 
 ## 3. Wire
@@ -30,7 +32,14 @@ backup made now). The generated types are updated.
 
 - The files of an imported case stay out, as before: the package is imported again.
 - What is carried, apart from the pictures. A full copy of the databases is planned for 2.83.
-- A backup grows by the pictures. The checks of free space (BACKUP-SIZE-2820) count them with the other files.
+
+### For the release notes
+
+- A backup grows by the pictures, and so do the 7 daily and the 5 pre-upgrade copies. The checks of free space (BACKUP-SIZE-2820) count them. A
+  site with many pictures reaches the size limit of an upload sooner; the page says so beside the backup.
+- The pictures of residents' inquiries and of investigation cases are now in the backups too, in the copies off the machine as well. They stay in
+  older copies until those copies are deleted, also after the resident was erased. A restore of such a copy erases that resident again, with the
+  pictures. Whoever downloads a backup keeps it where such pictures may be kept.
 
 ## 5. What ran
 

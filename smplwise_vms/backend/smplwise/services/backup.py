@@ -622,10 +622,18 @@ def _picture(table: str, row: dict[str, Any]) -> str | None:
     return before + v if isinstance(v, str) and v.startswith(starts) and safe_paths.RESTORE_SHAPES[(table, column)].fullmatch(v) else None
 
 
-def _pictures_here(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> set[str]:
-    """A merge leaves a site or a building that is here as it is, so its picture too: the file has the same name in every archive."""
-    here = {(t, r[0]) for t in ("sites", "buildings") if t in data for r in conn.execute(f"SELECT id FROM {t}").fetchall()}
-    return {rel for t in ("sites", "buildings") for r in data.get(t, []) if isinstance(r, dict) and (t, r.get("id")) in here and (rel := _picture(t, r))}
+def _pictures_here(settings: Settings, conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> set[str]:
+    """A merge leaves a row that is here as it is, so its picture too: the same path in an archive may hold other bytes. Only a picture the row of today
+    names, and whose file is gone, comes back."""
+    kept: set[str] = set()
+    for table, column, before in (*(p[:3] for p in PICTURES), ("tenant_inquiry_files", "path", "")):
+        rows = data.get(table, [])
+        now = {r[0]: r[1] for r in conn.execute(f"SELECT id, {column} FROM {table}").fetchall()} if rows else {}
+        for r in rows:
+            if isinstance(r, dict) and isinstance(v := r.get(column), str) and isinstance(rid := r.get("id"), str) and rid in now:
+                if now[rid] != v or (settings.data_dir / (before + v)).exists():
+                    kept.add(before + v)
+    return kept
 
 
 def _rel(settings: Settings, ref: str) -> str | None:
@@ -728,7 +736,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None
             if rel and src and src.is_file():
-                z.write(src, f"files/{rel}")
+                z.write(src, f"files/{rel}", zipfile.ZIP_STORED if rel.startswith(JPEG_ROOTS) else None)  # a JPEG does not get smaller
                 files += 1
             else:
                 missing.append(ref)
@@ -1322,7 +1330,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
         counts: dict[str, int] = {}
-        kept_pictures = _pictures_here(conn, data) if mode == "merge" else set()
+        kept_pictures = _pictures_here(settings, conn, data) if mode == "merge" else set()
         from .tenants import unit_types
 
         untyped = unit_types.without_types(conn, data.get("tenant_units") or [])

@@ -991,9 +991,17 @@ def test_p5_a_restore_erases_again_whoever_was_erased_after_the_archive(g):
     """Review P5: the archive was made before the erasure; the log (merged, never replaced, by a restore) says who was erased, and the
     restore erases them again - with an audit row that counts them."""
     ids = _seed_person_data(g)
+    rel = "tenants/inquiries/ph5/0123456789abcdef.jpg"  # BACKUP-NOT-INCLUDED-2820: the archive carries the photo too
+    photo = Path(g.settings.data_dir) / rel
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"\xff\xd8\xff\xe0 jpeg")
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_inquiry_files(id, inquiry_id, path, sha256, bytes, width, height, created_at) VALUES ('ph5', ?, ?, ?, 9, 10, 10, ?)",
+                     (ids[DANA]["inquiry"], rel, "0" * 64, iso(NOW)))
     e = g.c.post(f"{API}/backups", json={"note": "before"}).json()
     req = _asked_in_app(g, PHONE_A, "erase")
     assert _fulfil(g, req, confirm="ERASE").status_code == 200
+    assert not photo.exists()
     r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
     assert r.status_code == 200, r.text
     c = card_row(g, DANA)
@@ -1003,6 +1011,12 @@ def test_p5_a_restore_erases_again_whoever_was_erased_after_the_archive(g):
     trace = rows(g, "SELECT details_json FROM audit_log WHERE action = 'tenants.restore.after'")
     assert trace and json.loads(trace[-1]["details_json"])["erased"] == 1
     assert card_row(g, ELI)["name"] == ELI
+    gone = "SELECT * FROM tenant_inquiry_files WHERE id = 'ph5'"
+    assert not photo.exists() and rows(g, gone) == [], "a replacement"
+    r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "merge", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    assert not photo.exists() and rows(g, gone) == [], "a merge"
+    assert rows(g, "SELECT * FROM tenant_inquiries WHERE id = ?", ids[DANA]["inquiry"]) == []
 
 
 def test_p6_a_request_is_handled_by_the_manager_of_the_cards_building_now(g):
