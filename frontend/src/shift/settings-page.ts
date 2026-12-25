@@ -11,7 +11,7 @@ import { tr } from '../i18n/msg/shift-area';
 import type { ShiftDeliveryCard } from './delivery-card';
 
 /**
- * SHIFT-AUTO-2670: the two cards of הגדרות › אבטחה › סיכום ומסירת משמרת - the part itself (shift/settings-form.ts) and the summary that sends
+ * SHIFT-AUTO-2670: the two cards of הגדרות › אבטחה › משמרת - the part itself (shift/settings-form.ts) and the summary that sends
  * itself (shift/delivery-card.ts). Side by side from 1200 px; below that one at a time with a two-key control, like the shift screen
  * itself, so the page does not scroll on a tablet or a phone.
  */

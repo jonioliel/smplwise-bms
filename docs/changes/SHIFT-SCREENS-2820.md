@@ -14,7 +14,8 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - **Team** (`#/shift/team`): the people, how alerts reach them, days off, leaving, WhatsApp; the page of a team (hours, team, alerts); the
   setup of a new team in three steps (five on a phone). Its last step names who stops and who starts being woken.
 - **End of the shift**: the open events are listed, the marked ones are closed by the same request as the handover.
-- **Settings** (Settings > Security > Shift): the area, who records and who closes events, rest hours and their switch, telling workers about
+- **Settings** (Settings > Security > Shift; the page was called "סיכום ומסירת משמרת", its address `#/system/security/shift` stays, and the
+  search of the settings now has it, also by "סיכום", "מסירה", summary and handover; the switch of the summary keeps its name): the area, who records and who closes events, rest hours and their switch, telling workers about
   changes, which alerts go to a shift, the times until the backup.
 - **Who has the area** (`shift/area-store.ts`): `GET /shift/access`, read once a minute while the page is visible. A 404 means a server without
   the area. The three pages need no permission of their own; until the server answered, the summary is for holders of `reports.shift`.
