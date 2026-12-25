@@ -106,6 +106,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await f.locator('[data-floor="f7"]').click();
     await expect(f.locator('[data-sees="52"]')).toContainText('44');
     await expect(f.locator('[data-save]')).toContainText('פרסום ל־52 דיירים');
+    await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
     await shot(page, 'new-ready');
     await axe(page, 'new');
     // closed by mistake: the draft waits
@@ -148,6 +149,26 @@ test.describe('Tenant Relations - documents for residents', () => {
     expect(m.calls.find((c) => c.method === 'POST' && c.path === 'tenants/documents/d1/versions')!.body).toMatchObject({ revision: 3, what_changed: 'נוספו כללים לגינה', ask_again: true, notify: true });
     await expect(s.locator('[data-version="3"]')).toContainText('נוספו כללים לגינה');
     await expect(s.locator('[data-done="0"]')).toBeVisible();
+  });
+
+  test('moving to another building that does not answer is said and tried again; nothing of the first building is offered meanwhile', async ({ page }) => {
+    const { m, s } = await start(page);
+    await expect(s.locator('button.doc')).not.toHaveCount(0);
+    const move = async () => {
+      const c = s.locator('[data-building-chooser]').first();
+      if (await c.evaluate((e) => e.tagName === 'SELECT')) await c.evaluate((e: HTMLSelectElement) => { e.value = 'b2'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+      else await c.getByText('בניין התמר').click();
+    };
+    m.refuse.set('GET tenants/documents/compose', { status: 502, code: 'bad_gateway' });
+    await move();
+    const again = s.locator('sw-state-panel').getByRole('button', { name: 'ניסיון חוזר' });
+    await expect(again).toBeVisible();
+    await expect(s.locator('[data-new], [data-bin], [data-kinds]')).toHaveCount(0);
+    await shot(page, 'building-failed');
+    m.refuse.clear();
+    await again.click();
+    await expect(s.locator('[data-new]')).toBeVisible();
+    expect(m.calls.filter((c) => c.path === 'tenants/documents/compose?building_id=b2')).toHaveLength(2);
   });
 
   test('deleting, the undo that puts it back as it was, and the deleted list', async ({ page }) => {

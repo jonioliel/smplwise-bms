@@ -71,6 +71,8 @@ export class TenantsDocuments extends LitElement {
   @state() private busy = '';
   private draft: DocumentDraft | null = null;
   private undo: (() => void) | null = null;
+  /** the building being moved to, until its page came: nothing of the one before it can be used meanwhile */
+  @state() private wanted = '';
   private readonly fit = new DocumentsFit(this);
   private readonly toaster = new ToastController<'err'>(this, { ms: 3200, onChange: () => { this.undo = null; } });
   private composeSeq = 0;
@@ -93,6 +95,7 @@ export class TenantsDocuments extends LitElement {
     .fit { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-1h); overflow: hidden; }
     .fit > * { flex: none; }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    [dir='auto'] { text-align: -webkit-match-parent; text-align: match-parent; }
     .cut[dir='auto'] { text-align: match-parent; } /* another script loses its end, not its beginning */
     button.doc { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 9.5rem; gap: var(--sw-s-3); align-items: center; min-block-size: 4rem; inline-size: 100%; padding: var(--sw-s-2) var(--sw-s-3); box-sizing: border-box;
       border: thin solid transparent; border-radius: var(--sw-r-md); background: transparent; color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -158,6 +161,7 @@ export class TenantsDocuments extends LitElement {
       if (mine !== this.composeSeq) return;
       if (c.building_id !== this.compose?.building_id) this.draft = null; // a file belongs to the building it was uploaded for
       this.compose = c;
+      this.wanted = '';
       this.off = false;
       if (c.building_id) await this.read();
     } catch (err) {
@@ -399,12 +403,13 @@ export class TenantsDocuments extends LitElement {
   private chooser() {
     const c = this.compose!;
     if (c.buildings.length < 2) return nothing;
-    const go = (id: string) => { this.chosen = ''; this.detail = null; this.docs = null; void this.load(id); };
+    const go = (id: string) => { this.chosen = ''; this.detail = null; this.docs = null; this.listSeq += 1; this.detailSeq += 1; this.wanted = id; void this.load(id); };
+    const at = this.wanted || (c.building_id ?? '');
     if (!this.phone && c.buildings.length <= SEGMENTED_MAX) {
-      return html`<sw-segmented size="sm" label=${tm('building')} value=${c.building_id ?? ''} data-building-chooser .options=${c.buildings.map((b) => ({ value: b.id, label: b.name }))} @change=${(e: CustomEvent<SegmentedChange>) => go(String(e.detail.value))}></sw-segmented>`;
+      return html`<sw-segmented size="sm" label=${tm('building')} value=${at} data-building-chooser .options=${c.buildings.map((b) => ({ value: b.id, label: b.name }))} @change=${(e: CustomEvent<SegmentedChange>) => go(String(e.detail.value))}></sw-segmented>`;
     }
-    return html`<sw-field capsule dd-size="sm"><select aria-label=${tm('building')} data-building-chooser .value=${live(c.building_id ?? '')} @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
-      ${c.buildings.map((b) => html`<option value=${b.id} ?selected=${b.id === c.building_id}>${b.name}</option>`)}</select></sw-field>`;
+    return html`<sw-field capsule dd-size="sm"><select aria-label=${tm('building')} data-building-chooser .value=${live(at)} @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
+      ${c.buildings.map((b) => html`<option value=${b.id} ?selected=${b.id === at}>${b.name}</option>`)}</select></sw-field>`;
   }
 
   private row(d: TenantDocument): TemplateResult {
@@ -551,6 +556,7 @@ export class TenantsDocuments extends LitElement {
     if (!c) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!c.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${tr('אין בניין שמותר לך לראות את המסמכים שלו')} quiet data-documents-state="no-buildings"></sw-state-panel>`;
     const phone = this.phone;
+    const moving = !!this.wanted;
     const start = () => { this.dialog = 'new'; };
     const add = !c.may_publish ? nothing : phone && this.docs?.length ? html`<sw-button iconOnly variant="primary" icon="plus" label=${tr('מסמך חדש')} data-new @click=${start}></sw-button>`
       : html`<sw-button variant="primary" icon="plus" data-new @click=${start}>${tr('מסמך חדש')}</sw-button>`;
@@ -561,10 +567,11 @@ export class TenantsDocuments extends LitElement {
     const kinds = html`<sw-segmented size="sm" ?block=${phone} label=${tr('סוג')} value=${this.filter} data-kinds
       .options=${[{ value: 'every', label: tr('הכול') }, { value: 'rules', label: tr('תקנון') }, { value: 'minutes', label: tr('פרוטוקולים') }, { value: 'guide', label: tr('הוראות') }]}
       @change=${(e: CustomEvent<SegmentedChange>) => { this.filter = e.detail.value as Filter; this.docs = null; this.chosen = ''; this.detail = null; void this.read(); }}></sw-segmented>`;
-    const body = none ? html`<sw-state-panel state="empty" icon="inbox" heading=${tr('עוד אין מסמכים')} hint=${tr('תקנון, פרוטוקולים והוראות, במקום אחד לכל הדיירים.')} data-documents-state="empty">${add}</sw-state-panel>`
+    const body = moving ? (this.error ? html`<sw-state-panel state="error" heading=${tr('לא הצלחנו לטעון את המסמכים')} hint=${this.error} actionLabel=${tr('ניסיון חוזר')} @action=${() => void this.load(this.wanted)}></sw-state-panel>` : html`<sw-state-panel state="loading"></sw-state-panel>`)
+      : none ? html`<sw-state-panel state="empty" icon="inbox" heading=${tr('עוד אין מסמכים')} hint=${tr('תקנון, פרוטוקולים והוראות, במקום אחד לכל הדיירים.')} data-documents-state="empty">${add}</sw-state-panel>`
       : html`<div class="cols">${picked ? nothing : this.listPanel()}${phone && !picked ? nothing : this.panel()}</div>`;
     const chooser = this.chooser();
-    return html`${picked ? nothing : html`${phone && chooser !== nothing ? html`<div class="top">${chooser}</div>` : nothing}<div class="top">${phone ? nothing : chooser}${none ? nothing : kinds}<span class="sp"></span>${c.may_publish ? bin : nothing}${none ? nothing : add}</div>`}
+    return html`${picked ? nothing : html`${phone && chooser !== nothing ? html`<div class="top">${chooser}</div>` : nothing}<div class="top">${phone ? nothing : chooser}${none || moving ? nothing : kinds}<span class="sp"></span>${c.may_publish && !moving ? bin : nothing}${none || moving ? nothing : add}</div>`}
       ${body}${this.dialogs()}${this.toast()}`;
   }
 }

@@ -149,4 +149,4 @@ export function joined<T>(have: readonly T[], more: readonly T[], key: (x: T) =>
   return [...have, ...more.filter((x) => !seen.has(key(x)))];
 }
 
-export const notReachedText = (groups: readonly { reason: string; n: number }[]): string => groups.filter((g) => g.n > 0).map((g) => `${tmAny(`why.${g.reason}`)} ${num(g.n)}`).join(' · ');
+export const notReachedText = (groups: readonly { reason: string; n: number }[]): string => groups.filter((g) => g.n > 0).map((g) => `${tmAny(`why.${g.reason}`)} (${num(g.n)})`).join(', ');
