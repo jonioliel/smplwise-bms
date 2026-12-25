@@ -45,6 +45,8 @@ export const en = {
     ended: 'The call ended',
     unread: 'The call state cannot be read right now · showing the last state read',
     mic: { talking: 'Microphone open', muted: 'Microphone muted', starting: 'Opening talk…', mute: 'Mute', unmute: 'Unmute' },
+    micAt: { talking: 'The microphone is open at {name}', muted: 'The microphone is muted at {name}' },
+    disconnect: 'Disconnect',
   },
   log: {
     title: 'Recent calls',
