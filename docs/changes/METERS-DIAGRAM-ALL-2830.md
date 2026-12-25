@@ -60,4 +60,20 @@ name, load, state, when it was read.
 
 ## Tests
 
-TESTS_TABLE
+Run on the development PC on 2026-12-25, while it was very busy (the processor at 100 percent).
+
+| What | Result |
+| --- | --- |
+| `test_diagram_all_2830.py` on the code before the row | 16 failed, as they should. The test of the permission passes on both: the gate was there |
+| `test_diagram_all_2830.py`, `test_meter_control_server_2780.py`, `test_meter_alerts_server_2780.py`, `test_meters_connect_mixed_2800.py`, and the wire tests (ratchet, drift, consumption) | passed |
+| `test_meter_totals_2790.py` | 10 passed, and 17 in a second part that repeats some of them; the rest NOT_RUN |
+| Types (application, tests), ESLint of the changed files | no error |
+| Unit: `unit-diagram-all-2830`, `unit-virtual-meters-2810` | 34 passed |
+| Pages: `unit-diagram-all-pages-2830` | 16 of 17 passed. The 17th (a low window) failed on the frame of the application, which scrolls there with every view; it now looks at the diagram only, and that version is NOT_RUN |
+| Pages that were there: `unit-meter-control-pages-2780`, `unit-meter-control-tabs-2780`, `unit-virtual-meters-pages-2810` | 68 of 70 passed. One ran out of its 90 s at its last line, after every check before it had passed (not run again). One expects a word that the base had already changed; `pilot/TRIAL-2810` has the corrected test |
+| `unit-meters-a11y-extreme-2790`, `-2800`, `unit-meter-now-fit-2790` | NOT_RUN on this row. Their addresses name a board, so they open the view that was there |
+| Design ratchet, missing translations, unused exports, documents | no count above the baseline |
+| Build, bundle budget, and the build of the residents' application | NOT_RUN |
+
+Time, 311 meters, on that PC: the answer of `GET /energy/control` took 1.0 to 1.7 s, 0.7 s of it processor time, in 3,175 questions to the database (before the row: 4,105) and 90 KiB (before: 84).
+The page asks once and draws the tree of 300 meters in 0.16 s.
