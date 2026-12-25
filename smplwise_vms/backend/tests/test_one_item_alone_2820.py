@@ -62,6 +62,25 @@ def test_a_generator_that_fails_stops_the_alerts_of_no_other(gen_app, monkeypatc
     assert evaluate(db, GEN_T0 + 76)["raised"] == 1 and len(gen_rows(db, alerts)) == 3, "it is told in the next look, once"
 
 
+def test_a_late_message_that_was_taken_back_is_sent_in_the_next_look(gen_app, monkeypatch):  # noqa: F811
+    """An alert that was muted is told when the mute ends, once in the life of the process. A look that failed has told nothing."""
+    _c, db, _s = gen_app
+    make_generator(db, "full", model="DSE7320")
+    detect(db)
+    gen_state(db, "sensor.gen_fuel", "18")
+    evaluate(db, GEN_T0)
+    assert evaluate(db, GEN_T0 + 61)["raised"] == 1
+    with db.connection() as conn:
+        conn.execute("UPDATE generator_alerts SET notification_id = NULL")
+    with monkeypatch.context() as broken:
+        broken_after(broken, generator_alerts, "_tell_late", lambda *_a: True)
+        assert evaluate(db, GEN_T0 + 76)["failed"] == 1
+    told = "SELECT notification_id FROM generator_alerts WHERE alert_key = 'low_fuel'"
+    assert [r[0] for r in gen_rows(db, told)] == [None]
+    evaluate(db, GEN_T0 + 91)
+    assert [r[0] is not None for r in gen_rows(db, told)] == [True]
+
+
 # ---------------------------------------------------------------- an elevator
 
 def test_an_elevator_that_fails_stops_the_alerts_of_no_other(owner, monkeypatch):  # noqa: F811

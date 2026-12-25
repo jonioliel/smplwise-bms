@@ -534,8 +534,12 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = T
         _PREV[dev["id"]] = {r: i["value"] for r, i in values.items() if i["available"]}
 
     for one in devices:  # JOBS-FAIL-SILENT-2820: a generator that fails stops the alerts of no other
+        told, failed = set(_TOLD_LATE), out.get("failed", 0)
         with alone(conn, JOB, one["id"], out, log):
             judge(one)
+        if out.get("failed", 0) > failed:  # a late message that was taken back was not told: it is tried again
+            with _lock:
+                _TOLD_LATE.intersection_update(told)
     JOBS.only(JOB, [d["id"] for d in devices])
     if battery_changed:
         core.jset(conn, core.BATTERY_KEY, battery)
