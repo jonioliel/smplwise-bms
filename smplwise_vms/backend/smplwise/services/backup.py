@@ -511,6 +511,7 @@ FILE_MEMBER_MAX_BYTES = 512 * 1024 * 1024
 MEMBERS_MAX = 100_000
 DIRECTORY_MAX_BYTES = 16 * 1024 * 1024
 AHEAD_MAX_S = 2 * 86400  # a backup dated further ahead than this was not made by a computer with a right clock
+WORD_MAX, NOTE_MAX = 40, 1000  # characters the list shows of a manifest's kind and version, and of its note
 
 
 def read_member_capped(z: zipfile.ZipFile, name: str, cap: int) -> bytes:
@@ -738,9 +739,18 @@ def read_manifest(path: Path) -> dict[str, Any]:
 
 
 def _of(m: dict[str, Any], key: str, kind: type) -> Any:
-    """A field of a manifest, None when it is not of its kind (True is no number)."""
+    """A field of a manifest, None when it is not of its kind (True is no number), or a text that no answer can carry (`_sendable`)."""
     v = m.get(key)
-    return v if type(v) is kind else None
+    return v if type(v) is kind and (kind is not str or _sendable(v)) else None
+
+
+def _sendable(text: str) -> bool:
+    """JSON may hold half a pair of characters ("\\ud800"), which UTF-8 cannot write: one such text would fail the whole answer."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _good_date(value: Any) -> bool:
@@ -754,9 +764,9 @@ def _check_manifest(m: Any) -> None:
     if not isinstance(m, dict) or type(m.get("format")) is not int or m["format"] != FORMAT:
         raise ValueError("unsupported backup format")
     for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int)):
-        if m.get(key) is not None and type(m[key]) is not kind:
+        if m.get(key) is not None and _of(m, key, kind) is None:
             raise ValueError(f"the manifest is damaged ({key})")
-    if not all(type(n) is int for n in (m.get("tables") or {}).values()):
+    if not all(type(n) is int and _sendable(t) for t, n in (m.get("tables") or {}).items()):
         raise ValueError("the manifest is damaged (tables)")
     if m.get("created_at") is not None and not _good_date(m["created_at"]):
         raise ValueError("the manifest is damaged, or its date is ahead of this computer's clock (created_at)")
@@ -792,17 +802,19 @@ def entry(path: Path) -> dict[str, Any]:
         m = read_manifest(path)
     except Exception:  # noqa: BLE001 - one file that cannot be read is shown as such and never takes the list down
         m = {}
-    kind = _of(m, "kind", str) or ("upload" if path.name.startswith("upload-") else "manual")
+    kind = _of(m, "kind", str)
+    if not kind or len(kind) > WORD_MAX:
+        kind = "upload" if path.name.startswith("upload-") else "manual"
     tables = _of(m, "tables", dict) or {}
     return {
         "name": path.name,
         "bytes": st.st_size,
         "created_at": (m["created_at"] if _good_date(m.get("created_at")) else None) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "kind": kind,
-        "note": _of(m, "note", str) or "",
-        "app_version": _of(m, "app_version", str),
+        "note": (_of(m, "note", str) or "")[:NOTE_MAX],
+        "app_version": (_of(m, "app_version", str) or "")[:WORD_MAX] or None,
         "schema_version": _of(m, "schema_version", int),
-        "tables": {t: n for t, n in tables.items() if type(n) is int},
+        "tables": {t: n for t, n in tables.items() if type(n) is int and _sendable(t)},
         "files": _of(m, "files", int) or 0,
         "valid": bool(m),
         "without_files": m.get("without_files") is True,
@@ -1329,7 +1341,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     if files_skipped:
         log.warning("restore skipped %s archive file(s) outside the restorable set", files_skipped)
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
-            "kept_current": kept_current, "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": manifest.get("app_version"), "created_at": manifest.get("created_at"),
+            "kept_current": kept_current, "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
@@ -1699,7 +1711,7 @@ DAILY_CHECK_S = 3600  # CORE-02: how often the loop looks whether the daily copy
 def _iso_epoch(value: Any) -> float | None:
     try:
         return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OSError, OverflowError):  # a date the computer's calendar does not reach (Windows: before 1970)
         return None
 
 

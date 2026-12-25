@@ -204,6 +204,9 @@ BAD = {
     "date far ahead": {**GOOD, "created_at": "2999-01-01T00:00:00Z"}, "kind": {**GOOD, "kind": 7}, "note": {**GOOD, "note": ["x"]},
     "tables": {**GOOD, "tables": [1]}, "table count": {**GOOD, "tables": {"sites": "many"}}, "files": {**GOOD, "files": "x"},
     "version": {**GOOD, "app_version": {}}, "schema": {**GOOD, "schema_version": "x"}, "nested": '{"format":' + "[" * 200_000 + "]" * 200_000 + "}",
+    # half a pair of characters: JSON reads it, and no answer can be written with it
+    "note half a pair": {**GOOD, "note": "\ud800"}, "kind half a pair": {**GOOD, "kind": "\ud800"}, "version half a pair": {**GOOD, "app_version": "\ud800"},
+    "table half a pair": {**GOOD, "tables": {"\ud800": 1}},
 }
 
 
@@ -260,6 +263,22 @@ def test_a_wrong_file_that_is_already_there_does_not_break_the_list(client, sett
     long_ago = time.time() - 400 * 86400
     os.utime(folder / f"upload-old-{list(BAD).index('date far ahead')}.zip", (long_ago, long_ago))
     assert backup_drill.latest_archive(settings).name == good and offbox_runtime.latest_archive(settings).name == good
+
+
+@pytest.mark.parametrize("date", ["1969-01-01T00:00:00", "0001-01-01T00:00:00", "9999-12-31T23:59:59"])
+def test_a_date_the_computer_cannot_count_breaks_neither_the_upload_nor_the_list(client, settings, date):
+    """A date without a zone goes through the computer's own calendar, and Windows has none before 1970."""
+    raw = crafted({**GOOD, "created_at": date})
+    assert client.post(f"{API}/upload", files={"file": ("copy.zip", raw, "application/zip")}).status_code in (201, 422)
+    (svc.backups_dir(settings) / "upload-old.zip").write_bytes(raw)
+    r = client.get(API)
+    assert r.status_code == 200 and "upload-old.zip" in {b["name"] for b in r.json()["backups"]}
+
+
+def test_long_texts_of_a_manifest_are_cut_in_the_list(client, settings):
+    (svc.backups_dir(settings) / "upload-old.zip").write_bytes(crafted({**GOOD, "kind": "k" * 5000, "note": "n" * 5000, "app_version": "v" * 5000}))
+    b = client.get(API).json()["backups"][0]
+    assert b["kind"] == "upload" and b["note"] == "n" * svc.NOTE_MAX and len(b["app_version"]) == svc.WORD_MAX
 
 
 def test_a_water_part_that_fails_is_left_out_of_the_backup(settings, monkeypatch):
