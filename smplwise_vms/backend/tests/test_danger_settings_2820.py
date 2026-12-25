@@ -93,7 +93,7 @@ def test_a_change_is_kept_recorded_and_taken_back(w):
 @pytest.mark.parametrize("kind", rules.LIFE_TYPES)
 def test_a_life_type_is_not_turned_off_without_a_confirmation(w, kind):
     r = put(w, {kind: False, "U-flood": False}, {kind: True, "U-flood": True})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "confirm_life_types" and r.json()["error"]["details"]["types"] == [kind]
+    assert r.status_code == 409 and r.json()["code"] == "confirm_life_types" and r.json()["details"]["types"] == [kind]
     assert all(t["on"] for t in w.c.get(URL, headers=w.h("joni")).json()["types"]), "nothing was saved"
     assert put(w, {kind: False}, {kind: True}, confirm_life=True).status_code == 200
     assert put(w, {kind: True}, {kind: False}).status_code == 200, "turning it on asks nothing"
