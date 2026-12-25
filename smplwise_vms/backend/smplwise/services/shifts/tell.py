@@ -11,6 +11,7 @@ from .board import Slot
 
 log = logging.getLogger("smplwise.shifts")
 LINK = "#/shift/now"
+NAMES = 3  # so many names fit in one message; the others are a count
 
 
 def when(slot: Slot, more: int = 0) -> str:
@@ -48,6 +49,22 @@ def kind_words(source: str, place: str) -> dict[str, Any]:
 
     he = BY_KEY[source].label
     return {"name": he, "place": place or "לא ידוע", I18N_PARAM: {"en": {"name": TEMPLATES_EN[source][0] if source in TEMPLATES_EN else he, "place": place or "not known"}}}
+
+
+def few(names: list[str]) -> str:
+    """The first names, short, and how many more."""
+    from ..values import clip
+
+    names = list(dict.fromkeys(names))
+    return ", ".join(clip(x, 28) for x in names[:NAMES]) + (f" (+{len(names) - NAMES})" if len(names) > NAMES else "")
+
+
+def rule_words(names: list[str]) -> dict[str, Any]:
+    """The names of the rules behind the critical alerts that do not ring by themselves, in both languages; nothing when there are none."""
+    from ..notify_policy import I18N_PARAM
+
+    said = few(names)
+    return {"rules": f" לפי הכללים: {said}." if said else "", I18N_PARAM: {"en": {"rules": f" By the rules: {said}." if said else ""}}}
 
 
 def waiting(conn: sqlite3.Connection, user_id: str, source: str, params: dict[str, Any]) -> str | None:

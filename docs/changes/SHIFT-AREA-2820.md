@@ -465,11 +465,13 @@ to receive, so these never reach them.
 The people are read when the alert begins. While nobody took it, whoever comes on duty - the next shift, or a replacement in the middle - hears of it within ten seconds, once in a shift, also after the last step.
 Many at once are put together, person by person:
 
-- A safety alert nobody took always rings by itself: a critical one of the category `safety` (smoke, gas, carbon monoxide, a water leak, an alarm), `water.leak`, `elevator.fire_service`, `door.emergency.*`.
+- A safety alert nobody took always rings by itself: a critical one of the category `safety` (smoke, gas, carbon monoxide, a water leak, an alarm), `water.leak`, `elevator.fire_service`,
+  `door.emergency.*`, and a live event (`incident.opened`). An alert rule the installation made itself is not one, whatever its category.
   Only when more than three of one kind wait in one building they are one message, `shift.safety_waiting`, with the kind, the count and the place.
 - Of the other critical alerts nobody took, the three that wait longest ring one by one.
 - The rest - more critical ones, those that are not critical, those in the care of somebody whose shift ended - is one message, `shift.alerts_waiting`: "30 open alerts from the previous shift, 27 of them
-  critical". The counts are of all that wait for this person. A single one that remains rings for itself.
+  critical". The counts are of all that wait for this person. The rules behind the critical
+  ones that do not ring by themselves are named, up to three and then a count. A single one that remains rings for itself.
 
 Both messages ring like an alert of the shift (the app and a confirmed WhatsApp, no quiet hours) and lead to the shift page. They count as told: the person is `sent` in `people` of each alert, and nobody
 further is called because of them. When the administrator switches such a message off, each alert rings.

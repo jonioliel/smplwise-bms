@@ -9,6 +9,7 @@ from notify_world import fake_push  # noqa: F401 - the fixture
 from test_shift_alerts_2820 import Alerts, w  # noqa: F401 - the fixture
 from test_shift_review_2820 import EIGHT, door, phones, rings, two_shifts  # noqa: F401 - `phones` is a fixture
 
+from smplwise.services import notify, notify_settings
 from smplwise.services.shifts import alerts
 
 PATH = "/shift/alerts/steps"
@@ -128,8 +129,6 @@ def test_switched_off_only_the_first_who_can_be_reached_are_told(w):  # noqa: F8
     assert [s["off"] for s in w.ok("GET", PATH)["now"][0]["steps"]] == [False, True, True]
     w.run("DELETE FROM push_subscriptions WHERE user_id = ?", w.ids["shay"])
     with w.db.connection() as conn:
-        from smplwise.services import notify
-
         other = notify.emit_full(conn, notify.Signal("door.relock_unconfirmed", "door", "second", params={"name": "דלת"})).id
     w.flush()
     assert w.told(other) == {"tamar"} and t  # an alert is never left without a recipient
@@ -162,6 +161,8 @@ def test_the_time_of_a_team_keeps_the_proportion_of_the_third_step(w):  # noqa: 
 def test_a_long_time_of_a_team_never_puts_the_third_step_off(second, third, take, out):
     st = {"alerts": {"escalate": True, "steps": [step(0, "shift"), step(second, "backup"), step(third, "managers")]}}
     assert [(s["to"], s["after"]) for s in alerts.plan_of(st, take)["steps"]] == out
+    st["alerts"]["escalate"] = False  # only the first who can be reached: the backup stays before the managers
+    assert [s["to"] for s in alerts.plan_of(st, take)["steps"]] == ["shift", "backup", "managers"]
 
 
 def test_the_managers_come_before_the_backup_of_a_team_with_a_very_long_time(w):  # noqa: F811
@@ -205,6 +206,43 @@ def test_with_nobody_on_the_shift_the_backup_of_such_a_team_is_called_with_the_m
     assert {"tamar", "joni"} <= w.told(nid) and "dana" not in w.told(nid) and w.alert(nid)["next_step"] is None
     w.tick(5)
     assert rings(w, nid, "joni") == 2 and rings(w, nid, "tamar") == 1
+
+
+def long_team(w: Alerts) -> str:  # noqa: F811
+    t = w.crew("shay")
+    put(w, steps=[step(0, "shift"), step(2, "backup"), step(20, "managers")])
+    w.run("UPDATE shift_teams SET take_minutes = 30 WHERE id = ?", t)
+    return t
+
+
+def test_such_a_team_whose_backup_alone_can_be_reached_does_not_wake_everybody(w):  # noqa: F811
+    w.subscribe("tamar", "dana")
+    long_team(w)
+    assert w.ok("GET", PATH)["now"][0]["everyone"] is False
+    assert w.told(door(w)) == {"tamar"}
+
+
+def test_such_a_team_with_the_later_steps_off_calls_the_backup_alone(w):  # noqa: F811
+    w.subscribe("tamar", "joni")
+    long_team(w)
+    put(w, escalate=False)
+    nid = door(w)
+    w.tick(30)
+    assert w.told(nid) == {"tamar"}
+
+
+def test_the_area_switched_off_in_the_middle_leaves_the_managers_their_call(w):  # noqa: F811
+    w.subscribe("shay", "tamar", "joni")
+    long_team(w)
+    with w.db.connection() as conn:  # the managers are called once, not twice
+        notify_settings.update(conn, {"escalation": {"steps": 1}}, "test")
+    nid = door(w)
+    w.tick(1)
+    w.set(enabled=False)
+    w.tick(0.2)
+    was = rings(w, nid, "joni")  # as without a team, everybody who is woken today hears of it now
+    w.tick(6)
+    assert rings(w, nid, "joni") == was + 1
 
 
 # ---------------------------------------------------------------- "this is how it comes out now"
@@ -351,6 +389,39 @@ def test_many_safety_alerts_of_one_kind_in_one_building_are_one_message_with_the
     assert rang == 1 and body.startswith("4 התראות פתוחות") and "מבנה א" in body and summaries(w, second) == []
     title = w.rows("SELECT title FROM notifications WHERE source = 'shift.safety_waiting'")[0]["title"]
     assert title == "בטיחות: עשן, 4 התראות"
+
+
+def test_many_places_without_a_building_are_a_few_names(w):  # noqa: F811
+    _first, second = before_the_change(w, kinds=("doors", "smoke_gas"))
+    for i in range(5):
+        w.emit("sensor.smoke", "door", f"s{i}", place=f"חדר {i}")
+    w.flush()
+    w.tick(21)
+    assert "מקום: חדר 0, חדר 1, חדר 2 (+2)." in summaries(w, second, "shift.safety_waiting")[0][0]
+
+
+def test_a_live_event_rings_by_itself(w):  # noqa: F811
+    t = w.tree()
+    _first, second = before_the_change(w, kinds=("doors", "break_in"))
+    doors = many(w, 5)
+    event = w.emit("incident.opened", "incident", "i1", origin={"floor_id": t["floor2"]})
+    w.flush()
+    w.tick(21)
+    assert rings(w, event, second) == 1 and [rings(w, i, second) for i in doors] == [1, 1, 1, 0, 0]
+
+
+def test_the_rules_of_the_installation_stay_within_the_three_and_are_named(w):  # noqa: F811
+    _first, second = before_the_change(w, kinds=("doors", "cameras"))
+    names = ["כניסה אסורה", "שער פתוח", "חדר שרתים", "חניון ריק", "גג"]
+    with w.db.connection() as conn:
+        ids = [notify.emit_full(conn, notify.Signal("rule.alert", "door", f"r{i}", severity="critical", category="safety", dedupe_key=f"rule.alert:r{i}",
+                                                    params={"name": x, "message": "זוהתה תנועה"}, origin={"rule_id": f"r{i}"})).id for i, x in enumerate([*names[:3], *names])]
+    w.flush()
+    w.tick(21)
+    heard = [rings(w, i, second) for i in ids]
+    assert heard == [1, 1, 1, 0, 0, 0, 0, 0]
+    (body, rang), = summaries(w, second)
+    assert rang == 1 and "8 מהן קריטיות. לפי הכללים: כניסה אסורה, שער פתוח, חדר שרתים (+2)." in body and "הרשימה במסך המשמרת" in body
 
 
 def test_a_safety_alert_in_somebodys_care_is_in_the_message(w):  # noqa: F811
