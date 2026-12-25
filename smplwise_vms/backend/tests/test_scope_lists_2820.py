@@ -520,6 +520,38 @@ def test_the_alerts_of_a_rule_about_the_alarm_keep_the_same_rule(events):
     assert c.post(f"{API}/rules/alerts/a-e-panel/ack", headers=as_user("both")).status_code == 200
 
 
+def test_no_built_in_role_loses_an_alert_about_the_alarm(events):
+    """Every built-in role that reads events keeps the events of the alarm and a rule's alert about it; every role with alarm.view keeps the
+    alarm's own notifications, on the whole installation and on the floor of the panel."""
+    from pathlib import Path
+
+    import smplwise
+    from smplwise.services.notify_visibility import Reach
+
+    w, c = events, events["c"]
+    s = c.app.state.settings
+    roles = json.loads((Path(smplwise.__file__).parent / "roles.json").read_text(encoding="utf-8"))
+    roles = roles.get("roles", roles)
+    held = {name: set(r["permissions"] if isinstance(r, dict) else r) for name, r in roles.items()}
+    reads = sorted(n for n, p in held.items() if "events.read" in p)
+    alarm_view = sorted(n for n, p in held.items() if "alarm.view" in p)
+    assert reads and set(reads) <= set(alarm_view), "a built-in role that reads events also sees the alarm"
+    rule_note = {"subject_kind": "entity", "subject_id": PANEL, "category": "security",
+                 "origin": {"events_scope": True, "alert_id": "a", "event_id": "e-panel", "entity_id": PANEL}}
+    own_note = {"subject_kind": "alarm_panel", "subject_id": PANEL, "category": "security", "origin": {}}
+    for name in alarm_view:
+        bind(c, s, f"all-{name}", name, "installation", "*")
+        bind(c, s, f"floor-{name}", name, "floor", w["floor"])
+    with w["app"].state.db.connection(mode="read") as conn:
+        for name in alarm_view:
+            everywhere = Reach(conn, principal_of(f"dev-all-{name}"))
+            assert everywhere.can_see(own_note) and Reach(conn, principal_of(f"dev-floor-{name}")).can_see(own_note), name
+            assert everywhere.can_see(rule_note) is (name in reads), name
+    for name in reads:
+        got = c.get(f"{API}/events", headers=as_user(f"all-{name}"))
+        assert got.status_code == 200 and {e["id"] for e in got.json()["events"]} == w["ids"], name
+
+
 def test_a_map_element_of_the_alarm_is_not_attached_by_whoever_is_not_shown_it(alarm):
     from smplwise.routers import tickets_map
 
