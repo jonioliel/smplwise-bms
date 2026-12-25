@@ -537,7 +537,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const days = v.empty?.days ?? 0;
     return html`<div class="over" data-over><div class="out"><small>${tr('הלקוח היוצא')}</small><b title=${v.out}>${v.out}</b><span class="when">${v.ends_time ? tr('עד {date}', { date: at(v.ends_on, v.ends_time) }) : tr('עד {date}, כולל', { date: day(v.ends_on) })}</span></div>
       <div class="gap" data-days=${days} @focusout=${this.onLeave}>${days ? html`<span>${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : emptyText(days)}</span>${v.counted ?? html`<span>${tr('בלי חשבון')}</span>`}` : nothing}</div>
-      <div class="in ${v.starts_on ? '' : 'none-in'}"><small>${tr('הלקוח הבא')}</small><b title=${v.into}>${v.into || (v.starts_on ? tr('לקוח אחר') : tr('המקום נשאר ריק'))}</b><span class="when">${v.starts_on ? tr('מחויב מ־{date}', { date: at(v.starts_on, v.starts_time) }) : tr('אין חיוב')}</span></div></div>`;
+      <div class="in ${v.starts_on ? '' : 'none-in'}"><small>${tr('הלקוח הבא')}</small><b title=${v.into}>${v.into || (v.starts_on ? tr('לקוח אחר') : tr('המקום נשאר ריק'))}</b><span class="when">${v.starts_on ? tr('מחויב מ־{date}', { date: at(v.starts_on, v.starts_time) }) : tr('אין חשבון')}</span></div></div>`;
   }
 
   /** What the empty days counted: a sum of electricity and one of water; behind it, when it holds several accounts, each by its name. */

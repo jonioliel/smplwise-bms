@@ -54,7 +54,7 @@ export const en = {
   'לקוח אחר': 'Another customer',
   'המקום נשאר ריק': 'The place stays empty',
   'מחויב מ־{date}': 'Billed from {date}',
-  'אין חיוב': 'Not billed',
+  'אין חשבון': 'Not billed',
   '{amount}, בלי חשבון': '{amount}, not billed',
   'חסרה קריאה': 'a reading is missing',
   'הצריכה בימים הריקים': 'Consumption of the empty days',

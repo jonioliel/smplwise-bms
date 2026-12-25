@@ -13,6 +13,7 @@
   "test_async_routes_hold_no_write_conn.py": "router registry: no async route depends on the write connection (CR-UPLOAD-SYNC-2436)",
   "test_async_routes_no_inline_db.py": "package walk: no async route body opens db.connection (CR-BE-GATES-2436)",
   "test_automation_blueprints_80.py": "app.routes: no door automation-block route exists",
+  "test_bill_one_word_2810.py": "package walk: no text of the server calls the bill by the other word, except three sealed sentences (BILL-ONE-WORD-2810)",
   "test_body_limit.py": "router registry: every body-limit rule names a real route",
   "test_bustimes_295.py": "package walk: the screens path never imports the HTTP client",
   "test_capabilities.py": "app.routes: the capabilities endpoint has no write route",
