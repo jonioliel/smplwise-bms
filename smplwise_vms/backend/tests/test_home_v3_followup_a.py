@@ -166,7 +166,7 @@ def bill_world(client, monkeypatch):
     c, a, s = client
     state = {"v": "issued"}
     monkeypatch.setattr(eb, "get_bill", lambda conn, bid: _fake_bill(state["v"]))
-    monkeypatch.setattr(pdfseam, "render", lambda snap, logo=None, watermark=None: b"%PDF-1.4\n% home\n%%EOF\n")
+    monkeypatch.setattr(pdfseam, "render", lambda snap, logo=None, watermark=None, lang="he": b"%PDF-1.4\n% home\n%%EOF\n")
     monkeypatch.setattr(eb, "logo_bytes", lambda *a, **k: None)
     return c, s, state
 
