@@ -466,7 +466,7 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     pb_n = len(PB.active())
     checks.append(_check("sessions", t("health.sessions.label"), "ok", t("health.sessions.detail", live=live_n, playback=pb_n), live=live_n, playback=pb_n))
     backups = backup_svc.list_backups(settings)
-    last = backups[0] if backups else None
+    last = next(iter(backup_svc.complete(backups)), None)
     bage = _age_s(last["created_at"]) if last else None
     detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
@@ -1043,11 +1043,12 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)
-    last_age = _age_s(backups[0]["created_at"]) if backups else None
+    whole = backup_svc.complete(backups)
+    last_age = _age_s(whole[0]["created_at"]) if whole else None
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         items.append({"id": "backups", "status": "warn", "label": uncopied})
-    elif not backups:
+    elif not whole:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})

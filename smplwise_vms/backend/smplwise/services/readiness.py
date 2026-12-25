@@ -230,7 +230,7 @@ def check_backup(c: Ctx) -> dict[str, Any]:
     from . import backup as backup_svc
     from . import backup_drill
 
-    backups = [b for b in backup_svc.list_backups(c.settings) if b.get("valid")]
+    backups = backup_svc.complete(backup_svc.list_backups(c.settings))
     newest = max((b["created_at"] for b in backups), default=None)
     young = bool(newest) and newest >= c.ago(days=c.t["readiness.backup_max_age_days"])
     sealed = any((b.get("sensitive") or {}).get("state") == "encrypted" for b in backups)

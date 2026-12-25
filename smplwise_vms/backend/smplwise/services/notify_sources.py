@@ -358,7 +358,7 @@ def _backup_facts(settings: Settings) -> dict[str, Any]:
     from . import backup as backup_svc, health_report
 
     try:
-        items = backup_svc.list_backups(settings)
+        items = backup_svc.complete(backup_svc.list_backups(settings))
     except OSError:
         return {"known": False}
     if items:

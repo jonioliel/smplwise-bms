@@ -98,14 +98,11 @@ def minimal_settings(data_dir: Path) -> Settings:
 
 
 def latest_archive(settings: Settings) -> Path | None:
-    """The newest archive whose manifest reads (an invalid file is never the drill's subject by default)."""
+    """The newest whole archive (one that does not read, or has no files, is never the drill's subject by default)."""
     d = Path(settings.data_dir) / "backups"
     if not d.is_dir():
         return None
-    for e in svc.list_backups(settings):
-        if e.get("valid"):
-            return d / e["name"]
-    return None
+    return next((d / e["name"] for e in svc.complete(svc.list_backups(settings))), None)
 
 
 # ---------------------------------------------------------------- result store

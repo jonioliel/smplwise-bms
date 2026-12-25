@@ -2,8 +2,10 @@
 and the administrators hear about it. docs/changes/BACKUP-SIZE-2820.md"""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import io
+import json
 import os
 import shutil
 import time
@@ -183,3 +185,136 @@ def test_the_record_of_a_failure_is_not_carried_to_another_computer(client, sett
     name = client.post(API, json={}).json()["name"]
     with zipfile.ZipFile(io.BytesIO((svc.backups_dir(settings) / name).read_bytes())) as z:
         assert b"backup.last_failed" not in z.read("data/settings.json")
+
+
+# ---------------------------------------------------------------- what an uploaded file says about itself (security review of 25.12)
+
+def crafted(manifest, members: int = 0, compression: int = zipfile.ZIP_DEFLATED) -> bytes:
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", compression) as z:
+        z.writestr("manifest.json", manifest if isinstance(manifest, str) else json.dumps(manifest))
+        for n in range(members):
+            z.writestr(f"files/{n}", b"")
+    return b.getvalue()
+
+
+GOOD = {"format": 1, "kind": "manual", "created_at": "2026-12-01T00:00:00Z", "tables": {"sites": 1}, "files": 0}
+BAD = {
+    "a list": [1], "format true": {**GOOD, "format": True}, "date a number": {**GOOD, "created_at": 5}, "date no date": {**GOOD, "created_at": "soon"},
+    "date far ahead": {**GOOD, "created_at": "2999-01-01T00:00:00Z"}, "kind": {**GOOD, "kind": 7}, "note": {**GOOD, "note": ["x"]},
+    "tables": {**GOOD, "tables": [1]}, "table count": {**GOOD, "tables": {"sites": "many"}}, "files": {**GOOD, "files": "x"},
+    "version": {**GOOD, "app_version": {}}, "schema": {**GOOD, "schema_version": "x"}, "nested": '{"format":' + "[" * 200_000 + "]" * 200_000 + "}",
+}
+
+
+@pytest.mark.parametrize("which", list(BAD))
+def test_a_file_whose_manifest_is_wrong_is_refused_and_leaves_nothing(client, settings, which):
+    r = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(BAD[which]), "application/zip")})
+    assert r.status_code == 422 and r.json()["code"] == "invalid_backup", r.text
+    assert files_of(settings) == {}
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_only_the_two_ways_of_packing_that_arx_writes_are_read(client, settings, method):
+    r = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD, compression=method), "application/zip")})
+    assert r.status_code == 422 and r.json()["code"] == "invalid_backup" and files_of(settings) == {}
+
+
+def test_a_contents_list_that_is_too_long_is_refused_before_it_is_loaded(client, settings, monkeypatch):
+    good = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD, members=9), "application/zip")})
+    assert good.status_code == 201, good.text
+    client.delete(f"{API}/{good.json()['name']}")
+    raw = crafted(GOOD, members=20)
+    forged = bytearray(raw)
+    forged[-14:-10] = b"\x01\x00\x01\x00"  # the end record says: one member
+    monkeypatch.setattr(svc, "MEMBERS_MAX", 10, raising=False)
+
+    def never(*_a, **_k):
+        raise AssertionError("the contents list was loaded")
+
+    monkeypatch.setattr(svc.zipfile, "ZipFile", never)
+    for data in (raw, bytes(forged)):
+        with pytest.raises(ValueError, match="contents list"):
+            svc.check_upload(io.BytesIO(data))
+    monkeypatch.setattr(svc, "MEMBERS_MAX", 1000, raising=False)
+    monkeypatch.setattr(svc, "DIRECTORY_MAX_BYTES", 500, raising=False)
+    with pytest.raises(ValueError, match="contents list"):
+        svc.check_upload(io.BytesIO(raw))
+
+
+def test_a_wrong_file_that_is_already_there_does_not_break_the_list(client, settings):
+    good = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD), "application/zip")}).json()["name"]
+    folder = svc.backups_dir(settings)
+    for n, which in enumerate(BAD):
+        (folder / f"upload-old-{n}.zip").write_bytes(crafted(BAD[which]))
+    (folder / "upload-old-lzma.zip").write_bytes(crafted(GOOD, compression=zipfile.ZIP_LZMA)[:-60] + b"x" * 60)
+    r = client.get(API)
+    assert r.status_code == 200 and len(r.json()["backups"]) == len(BAD) + 2, r.text
+    assert all(isinstance(b["created_at"], str) and b["created_at"] < "2900" for b in r.json()["backups"])
+    from smplwise.services import backup_drill, offbox_runtime
+
+    for n, which in enumerate(BAD):
+        if which != "date far ahead":
+            (folder / f"upload-old-{n}.zip").unlink()
+    (folder / "upload-old-lzma.zip").unlink()
+    long_ago = time.time() - 400 * 86400
+    os.utime(folder / f"upload-old-{list(BAD).index('date far ahead')}.zip", (long_ago, long_ago))
+    assert backup_drill.latest_archive(settings).name == good and offbox_runtime.latest_archive(settings).name == good
+
+
+def test_a_water_part_that_fails_is_left_out_of_the_backup(settings, monkeypatch):
+    """Any fault but a full disk: the backup is made without the water part, as it always was."""
+    from smplwise.services import water_backup
+    from smplwise.services import water_meters as wm
+
+    (settings.data_dir / wm.FILE_NAME).write_bytes(b"no database")
+
+    def fails(exc: Exception):
+        def store_for(_settings):
+            raise exc
+
+        monkeypatch.setattr(wm, "store_for", store_for)
+        with zipfile.ZipFile(io.BytesIO(), "w") as z:
+            return water_backup.add_to_zip(settings, z, with_history=False)
+
+    assert fails(RuntimeError("damaged")) == {"daily": 0, "history": False, "error": True}
+    with pytest.raises(OSError):
+        fails(OSError(28, "No space left on device"))
+
+
+def test_a_copy_of_the_tables_alone_is_never_taken_for_a_backup(client, settings, disk):
+    """The daily copy failed for lack of space, and then an upgrade made its way back from the tables: there is still no backup."""
+    from smplwise.services import backup_drill, notify_sources, offbox_runtime, readiness
+    from smplwise.services.emergency import engine
+
+    _seed(client)
+    make_big(settings, 3)
+    db = Database(settings.db_path)
+
+    def open_alarm() -> bool:
+        with db.connection() as conn:
+            notify_sources.backup_resolution(conn, notify_sources._backup_facts(settings))
+            return conn.execute("SELECT 1 FROM notifications WHERE source = 'backup.failed' AND state != 'resolved'").fetchone() is not None
+
+    def local_backup() -> tuple[bool, object]:
+        with db.connection(mode="read") as conn:
+            facts = readiness.check_backup(readiness.Ctx(conn, settings, dt.datetime.now(dt.timezone.utc)))["facts"]
+            return facts[0]["ok"], next(f["value"] for f in engine.e16(engine.Ctx(conn, settings))["facts"] if f["key"] == "backup_days")
+
+    disk(5 * MIB)
+    assert svc.daily_tick(db, settings, time.time())["failed"] is True and open_alarm()
+    time.sleep(1.1)  # the copy is newer than the alarm
+    disk(60 * MIB)
+    c = upgrade(settings)
+    disk(10**12)
+    made = c.get(API).json()["backups"]
+    assert [b["without_files"] for b in made] == [True]
+    assert open_alarm(), "the alarm of the missing backup stays"
+    assert notify_sources._backup_facts(settings)["none"] is True
+    assert backup_drill.latest_archive(settings) is None and offbox_runtime.latest_archive(settings) is None
+    assert local_backup() == (False, None)
+    with db.connection() as conn:  # the upgrade's own warning is over: what is left to say is that there is no backup
+        conn.execute("DELETE FROM settings WHERE key = ?", (svc.PRE_UPGRADE_KEY,))
+    assert "backups" in {i["id"] for i in c.get("/api/v1/health/summary").json()["items"]}
+    assert c.post(API, json={}).status_code == 201
+    assert not open_alarm() and backup_drill.latest_archive(settings) is not None and local_backup()[0] is True
