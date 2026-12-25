@@ -46,8 +46,13 @@ The same read serves the other screens that ask for the meters (meter control, t
 | The night flow | `…` | a warning sign; the dash stays for "no number" |
 | Under the list | nothing | one line that says that leaks are not marked now, with "try again" |
 
-The line is under the list and not above it, so the rows do not move. The order of the rows is the server's and does not depend on the alerts. A round that fails later keeps the alerts that
-are known.
+The line is under the list and not above it, so the rows do not move. The order of the rows is the server's and does not depend on the alerts. A round that fails later keeps the
+alerts that are known, and the same line says that they were not updated, until a round succeeds: a page that stays open does not go on saying "0 leaks" in silence.
+
+The night flows (from the second review):
+
+* The leak rules name the night. When their read failed at first, it was not tried again as long as the page was open, and no meter had a night flow. Now every round tries until it succeeds.
+* A meter whose read of the night failed kept the number of an earlier night. Now it is marked as not loaded; a number of the same night stays.
 
 `components/late-read.ts` is the shared part: a read that completes a page, with its own state, 30 s (`LATE_MS`), and a new read for every "try again". The meters themselves keep 60 s.
 

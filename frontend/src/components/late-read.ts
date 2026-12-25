@@ -4,7 +4,7 @@ import { LATE_MS, type CallOptions } from '../api/client';
 /**
  * METERS-LIST-SLOW-2820: a read that completes a page which is already on screen. The page says of each such part whether it is here, on its way or
  * not loaded, so what is missing is never shown as "there is none". Every `again` is a read of its own: it gives up the one before it, which may
- * be stuck, and never joins it. A round that fails leaves the value of the round before.
+ * be stuck, and never joins it. A round that fails leaves the value of the round before, and the part is `stale`: the page says that it is not of now.
  */
 export class LateRead<T> implements ReactiveController {
   value: T | null = null;
@@ -14,18 +14,20 @@ export class LateRead<T> implements ReactiveController {
   constructor(private readonly host: ReactiveControllerHost, private readonly read: (opts: CallOptions) => Promise<T>) {
     host.addController(this);
   }
-  get phase(): 'loading' | 'ready' | 'failed' {
-    return this.value !== null ? 'ready' : this.lost ? 'failed' : 'loading';
+  get phase(): 'loading' | 'ready' | 'failed' | 'stale' {
+    if (this.value === null) return this.lost ? 'failed' : 'loading';
+    return this.lost ? 'stale' : 'ready';
   }
   hostDisconnected(): void {
     this.asked?.abort();
     this.asked = null;
   }
-  /** `pressed`: the person asked for it, so the page says "loading" again; a round of the page leaves "not loaded" until there is an answer. */
+  /** `pressed`: the person asked for it, so the page says "loading" again; a round of the page leaves "not loaded" until there is an answer. What is
+   * stale stays stale until there is one, whoever asked. */
   async again(pressed = false): Promise<void> {
     this.asked?.abort();
     const mine = (this.asked = new AbortController());
-    if (pressed) {
+    if (pressed && this.value === null) {
       this.lost = false;
       this.host.requestUpdate();
     }

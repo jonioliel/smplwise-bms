@@ -218,7 +218,7 @@ export function nightRuleOff(m: Pick<Meter, 'kind' | 'rules'>): boolean {
 
 const nightCache = new Map<string, { at: number; v: number | null }>();
 /** The night flow of each meter (litres per hour; 'off' for a meter whose night rule is off). One series read per meter, cached 10 minutes. A meter
- * whose series did not load is not in the answer: null is "no number". */
+ * whose series did not load is not in the answer (unless it was read before, for the same night): null is "no number". */
 export async function nightFlows(meters: Meter[], rules: NightWindow | null, zone?: string): Promise<Record<string, number | null | 'off'>> {
   const out: Record<string, number | null | 'off'> = {};
   if (!rules) {
@@ -239,7 +239,7 @@ export async function nightFlows(meters: Meter[], rules: NightWindow | null, zon
         nightCache.set(key, { at: Date.now(), v });
         out[m.id] = v;
       } catch {
-        /* not known */
+        if (hit) out[m.id] = hit.v; // of this same night, read more than ten minutes ago
       }
     }),
   );

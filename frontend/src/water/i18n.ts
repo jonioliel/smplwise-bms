@@ -60,6 +60,7 @@ const he = {
   loadMetersError: 'לא ניתן לטעון את המונים',
   notLoaded: 'לא נטען',
   alertsNotLoaded: 'ההתראות לא נטענו. דליפה או צריכה חריגה לא מסומנת כרגע ברשימה.',
+  alertsStale: 'ההתראות לא התעדכנו. דליפה או צריכה חריגה חדשה עדיין לא מסומנת ברשימה.',
   stReporting: 'מדווח',
   stNotReporting: 'לא מדווח',
   stNotReportingSince: 'לא מדווח מ-{t}',

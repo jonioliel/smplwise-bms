@@ -37,6 +37,8 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   /** FIX-FE4-2572 (FE4-08): the stored night window (the rules for water.manage, else the status's window); null = not known to this viewer */
   @state() private rules: NightWindow | null = null;
   @state() private snooze: SnoozeSettings | null = null;
+  /** The leak rules were read (or are not for this viewer). As long as they were not, every round asks for them again. */
+  private rulesRead = false;
   // the add dialog
   @state() private cq = '';
   @state() private cands: Candidate[] = [];
@@ -114,17 +116,21 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     return this.alerts.value ?? [];
   }
 
-  /** The first load also reads the leak rules, for the night flows. */
+  /** The first load also reads the leak rules, for the night flows; a round reads them only when that read failed. */
   protected async afterLoad(initial: boolean, meters: Meter[]) {
     this.nightBusy = true;
-    if (initial) {
-      const cfg = await readableAlerts();
+    if (initial || !this.rulesRead) {
+      const cfg = await readableAlerts(!initial);
       if (cfg) this.snooze = cfg.snooze;
+      this.rulesRead = !!cfg || !waterAccess().manage;
       this.rules = viewerNight(cfg, waterAccess().night);
     }
     // FE5-06 (FE5-2580): on EVERY refresh, not only the first - a page left open keeps the night flow of the night before it was opened, and a meter
     // added from this page shows "-" until a reload. `nightFlows` keeps a ten-minute cache per meter, so the poll asks the server at most that often.
-    this.night = { ...this.night, ...(await nightFlows(meters, this.rules, waterAccess().zone)) }; // FIX-FE4-2572 (FE4-03): the installation's night
+    // METERS-LIST-SLOW-2820: the answer takes the place of the one before it. A meter whose read failed is "not loaded", never with the number of another
+    // night; without the window (its read failed) nothing was asked, and only "the rule is off" is known.
+    const got = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
+    this.night = this.rules || this.rulesRead ? got : Object.fromEntries(Object.entries(got).filter(([, v]) => v === 'off'));
     this.nightBusy = false;
   }
 
@@ -148,7 +154,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   /** The chip says what is known of the meter; as long as its alerts are not, a mark beside it says so. */
   private chip(m: Meter) {
     const late = this.alerts.phase;
-    return html`${meterChip(m, alertOf(m.id, this.open))}${late === 'ready' ? nothing : html`<span data-alerts=${late} style="margin-inline-start:0.25rem">${lateMark(late)}</span>`}`;
+    return html`${meterChip(m, alertOf(m.id, this.open))}${late === 'ready' || late === 'stale' ? nothing : html`<span data-alerts=${late} style="margin-inline-start:0.25rem">${lateMark(late)}</span>`}`;
   }
 
   private nightLate(id: string): Late {
@@ -160,8 +166,9 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected renderBelow() {
-    return this.alerts.phase === 'failed'
-      ? html`<div class="row" role="status" data-alerts-failed><sw-icon name="warning" size="16" style="flex:none"></sw-icon><span>${wt('alertsNotLoaded')}</span><span class="sp"></span><sw-button size="sm" @click=${() => void this.alerts.again(true)}>${wt('retry')}</sw-button></div>`
+    const late = this.alerts.phase;
+    return late === 'failed' || late === 'stale'
+      ? html`<div class="row" role="status" ?data-alerts-failed=${late === 'failed'} ?data-alerts-stale=${late === 'stale'}><sw-icon name="warning" size="16" style="flex:none"></sw-icon><span>${wt(late === 'stale' ? 'alertsStale' : 'alertsNotLoaded')}</span><span class="sp"></span><sw-button size="sm" @click=${() => void this.alerts.again(true)}>${wt('retry')}</sw-button></div>`
       : nothing;
   }
 
@@ -170,7 +177,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     const sum = (k: 'today_l' | 'month_l') => (live.some((m) => m[k] != null) ? live.reduce((s, m) => s + (m[k] ?? 0), 0) / 1000 : null);
     const reporting = live.filter((m) => m.state === 'reporting').length;
     const leaks = live.filter((m) => alertOf(m.id, this.open) === 'leak').length;
-    const late = this.alerts.phase;
+    const late = this.alerts.phase === 'stale' ? 'ready' : this.alerts.phase; // the last known number; the line under the list says that it is not of now
     return html`<div class="tiles" data-tiles>
       <div class="tile"><div class="k">${wt('tToday')}</div><div class="v"><span class="num" data-t="today">${fmtM3(sum('today_l'))}</span><span class="u">${wt('m3')}</span></div></div>
       <div class="tile"><div class="k">${wt('tMonth')}</div><div class="v"><span class="num" data-t="month">${fmtM3(sum('month_l'))}</span><span class="u">${wt('m3')}</span></div></div>
