@@ -1,15 +1,19 @@
 """OFFBOX-OWN-COPIES-2820: a copy outside the computer names the installation that sent it, and an installation removes only its own copies; the key of those copies
-is warned about until it is exported."""
+is warned about until it is exported; a restore does not carry the installation's first-run mark."""
 from __future__ import annotations
 
 import datetime as dt
+import json
+import zipfile
 from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 from test_backup_size_2820 import GOOD, crafted
 
-from smplwise.db import Database
+from smplwise.db import Database, get_setting, set_setting
+from smplwise.main import create_app
 from smplwise.services import backup as svc
 from smplwise.services import offbox_keys, offbox_restore, offbox_runtime, offbox_store
 from smplwise.services.backup_offbox import RetentionPolicy
@@ -165,3 +169,43 @@ def test_a_keyring_that_does_not_read_is_said_too(client, settings, share):
     client.post(f"{URL}/key/export", json={"confirm": "EXPORT"})
     offbox_keys.keyring_path(settings.data_dir).write_text("{", encoding="utf-8")
     assert "לא נקרא" in key_line(client)["detail"] and outside_fact(client)["ok"] is False
+
+
+# ---------------------------------------------------------------- a restore does not carry the installation's first-run mark
+
+MARK = "bootstrap_state"
+
+
+def first_run(s, value: str | None = None) -> str:
+    with s.db.connection() as conn:
+        if value is not None:
+            set_setting(conn, MARK, value)
+        return get_setting(conn, MARK, "pending")
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["a new archive", "an archive from before"])
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_restore_keeps_the_first_run_mark_of_this_installation(one, two, monkeypatch, mode, older):
+    first_run(one, "done:from-the-other-computer")
+    with monkeypatch.context() as m:
+        if older:
+            m.setattr(svc, "SETTINGS_KEEP", svc.SETTINGS_KEEP - {MARK})
+        with one.db.connection() as conn:
+            archive = svc.backups_dir(one.settings) / svc.create(one.settings, conn, "manual")["name"]
+    with zipfile.ZipFile(archive) as z:
+        assert (MARK in {r["key"] for r in json.loads(z.read("data/settings.json"))}) is older
+    for now in ("pending", "done:here"):
+        first_run(two, now)
+        with two.db.connection() as conn:
+            svc.restore(two.settings, conn, archive, mode, "project+access")
+        assert first_run(two) == now
+
+
+def test_after_a_restore_on_a_new_computer_the_administrator_of_the_options_still_gets_in(one, two):
+    first_run(one, "done:from-the-other-computer")
+    with one.db.connection() as conn:
+        archive = svc.backups_dir(one.settings) / svc.create(one.settings, conn, "manual")["name"]
+    with two.db.connection() as conn:
+        svc.restore(two.settings, conn, archive, "replace", "project+access")
+    me = TestClient(create_app(two.settings)).get("/api/v1/me").json()
+    assert [b["role_id"] for b in me["bindings"]] == ["system_admin"] and me["bootstrap_state"].startswith("done:")
