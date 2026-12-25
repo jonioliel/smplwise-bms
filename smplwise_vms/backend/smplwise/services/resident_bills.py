@@ -431,13 +431,13 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
         corrected = {"number": sums.before["number"], "paid_total": f"{sums.received:.2f}", "paid_on": sums.on, "difference": f"{sums.still:.2f}", "settles": None}
     receipt = None
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
-        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": f"{sums.received:.2f}" if sums.written else r["total"], "name": r["customer_name"] or "",
+        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": f"{sums.money:.2f}" if sums.written else r["total"], "name": r["customer_name"] or "",
                    "means": said["means"] if said and said["action"] == REPORTED and not r["paid_ref"] else None}
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": _told(_days_of(r), r["zone"]),
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
             "state": state, "corrected": corrected, "receipt": receipt,
-            "received": f"{sums.received:.2f}" if sums.written else None, "received_on": sums.on if sums.written else None,
+            "received": f"{sums.money:.2f}" if sums.written else None, "credit": f"{sums.credit_in:.2f}" if sums.credit_in else None, "received_on": sums.on if sums.written and sums.money else None,
             "left": f"{sums.left:.2f}" if is_open else None, "payment_cancelled": said is not None and said["action"] == TAKEN_BACK and state != "paid",
             "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open and said["action"] in (REPORTED, DECLINED) else None,
             "can_report": is_open and not waiting, "file": can_file}

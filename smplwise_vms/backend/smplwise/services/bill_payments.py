@@ -54,8 +54,8 @@ def pay(kind: BillKind, conn: sqlite3.Connection, bid: str, amount: str | None, 
     pid = new_id()
     conn.execute("INSERT INTO bill_payments(id, kind, bill_id, direction, amount_agorot, paid_on, reference, client_request_id, by_id, by_name, created_at) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                 (pid, kind.name, bid, direction, n, at, reference, client_request_id, getattr(actor, "user_id", None), _name(actor), now_iso()))
-    _settle(kind, conn, bid)
+                 (pid, kind.name, bid, direction, n, at, reference, client_request_id, getattr(actor, "user_id", None), name_of(actor), now_iso()))
+    settle(kind, conn, bid)
     said = {"amount": _money(n), "direction": direction, "on": at}
     done = row["state"] != "paid" and bl.get_bill(kind, conn, bid)["state"] == "paid"
     bl.event(kind, conn, bid, "paid" if done else "payment", actor, said)
@@ -69,11 +69,13 @@ def cancel(kind: BillKind, conn: sqlite3.Connection, bid: str, payment_id: str, 
     p = next((p for p in _line(kind, conn, bid) if p["id"] == payment_id), None)
     if p is None:
         raise not_found("התשלום הזה לא נמצא.")
+    if p["credit_use"]:
+        raise conflict("payment_is_credit", "זו זכות מחשבון אחר, ולא תשלום. היא חוזרת לבד כשמבטלים את החשבון או את התשלום העודף.")
     reason = _reason(reason)
     if p["cancelled_at"]:
         raise conflict("payment_cancelled", "התשלום הזה כבר בוטל.")
     conn.execute("UPDATE bill_payments SET cancelled_at = ?, cancelled_by_id = ?, cancelled_by_name = ?, cancel_reason = ? WHERE id = ?",
-                 (now_iso(), getattr(actor, "user_id", None), _name(actor), reason, payment_id))
+                 (now_iso(), getattr(actor, "user_id", None), name_of(actor), reason, payment_id))
     _taken_back(kind, conn, p["bill_id"], {"reason": reason, "on": p["paid_on"], "amount": _money(p["amount_agorot"]), "direction": p["direction"]}, actor, request_id)
 
 
@@ -88,18 +90,24 @@ def cancel_mark(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str,
     _taken_back(kind, conn, bid, {"reason": reason, "on": row["paid_at"][:10]}, actor, request_id)
 
 
-def of(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, sealed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def of(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, snapshot: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The payments of a bill and of those it corrected, for its page, the first one first. `recorded`: every payment that counts has a sum; without one
-    it is not said how much was received. `sealed`: what the bill says was paid before it; `paid_before_moved` when that is not so any more."""
+    it is not said how much was received. `snapshot`: the sealed bill, that says what was paid before it; `paid_before_moved` when that is not so any more."""
+    from . import bill_credit  # counts with this module
+
     b = bl.balance(kind, conn, bill)
-    numbers = {r["id"]: r["number"] for r in _bills(kind, conn, bill["id"])}
+    numbers = {r["id"]: r["number"] for r in bills_of(kind, conn, bill["id"])}
     items = [{"id": p["id"], "bill_id": p["bill_id"], "number": numbers[p["bill_id"]], "direction": p["direction"], "amount": _money(p["amount_agorot"]),
               "on": p["paid_on"], "reference": p["reference"], "by": p["by_name"], "at": p["created_at"],
-              "cancelled": {"at": p["cancelled_at"], "by": p["cancelled_by_name"] or "", "reason": p["cancel_reason"]} if p["cancelled_at"] else None}
+              "cancelled": {"at": p["cancelled_at"], "by": p["cancelled_by_name"] or "", "reason": p["cancel_reason"]} if p["cancelled_at"] else None,
+              "credit": {"bill_id": p["credit_bill_id"], "number": p["credit_number"]} if p["credit_use"] else None,
+              "returns": bill_credit.returns(kind, conn, p["bill_id"], Decimal(p["amount_agorot"]) / 100)
+              if b.credit_out and p["direction"] == "in" and not p["cancelled_at"] and not p["credit_use"] else []}
              for p in _line(kind, conn, bill["id"])]
+    sealed = (snapshot or {}).get("paid_before")
     moved = b.waits and sealed is not None and (b.before is None or Decimal(b.before["total"]) != Decimal(sealed["total"]))
-    return {"payments": {"items": items, "recorded": b.written, "received": _str(b.received if b.written else None), "left": _str(b.left), "over": _str(b.over),
-                         "next": b.direction, "to_refund": _str(-b.still) if b.direction == "out" else None}, **({"paid_before_moved": True} if moved else {})}
+    return {"payments": {"items": items, "recorded": b.written, "received": _str(b.money if b.written else None), "credit_in": _str(b.credit_in or None), "credit_out": _str(b.credit_out or None), "over_goes_on": bill_credit.goes_on(conn, bill), "left": _str(b.left), "over": _str(b.over),
+                         "next": b.direction, "to_refund": _str(-b.still) if b.direction == "out" else None}, **bill_credit.of(kind, bill, snapshot or {}, b), **({"paid_before_moved": True} if moved else {})}
 
 
 def _str(value: Decimal | None) -> str | None:
@@ -110,7 +118,7 @@ def _money(n: int) -> str:
     return f"{Decimal(n) / 100:.2f}"
 
 
-def _name(actor: Any) -> str:
+def name_of(actor: Any) -> str:
     return str(getattr(actor, "display_name", None) or getattr(actor, "username", None) or "")
 
 
@@ -120,7 +128,7 @@ def _reason(reason: str) -> str:
     return reason.strip()
 
 
-def _bills(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
+def bills_of(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
     """The bill and those it corrected, of the same customer."""
     return conn.execute(f"WITH RECURSIVE line(id, customer_id) AS (SELECT id, customer_id FROM {kind.table} WHERE id = ? UNION "
                         f"SELECT b.replaces_bill_id, line.customer_id FROM line JOIN {kind.table} b ON b.id = line.id WHERE b.replaces_bill_id IS NOT NULL) "
@@ -128,7 +136,7 @@ def _bills(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.R
 
 
 def _line(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
-    ids = [r["id"] for r in _bills(kind, conn, bid)]
+    ids = [r["id"] for r in bills_of(kind, conn, bid)]
     return conn.execute(f"SELECT * FROM bill_payments WHERE kind = ? AND bill_id IN ({','.join('?' * len(ids))}) ORDER BY created_at, rowid", (kind.name, *ids)).fetchall()
 
 
@@ -137,7 +145,7 @@ def _own(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row
     return conn.execute("SELECT * FROM bill_payments WHERE kind = ? AND bill_id = ? AND cancelled_at IS NULL ORDER BY created_at, rowid", (kind.name, bid)).fetchall()
 
 
-def _settle(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
+def settle(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
     """The mark of a bill after its payments changed. It is paid once its own payments left nothing to pay; what the customer paid above the sum is a
     credit, and a correction that waits for a refund is settled by the refund. Otherwise it goes back to where it was. One that was replaced or voided
     stays so, and its mark goes with its last payment."""
@@ -145,18 +153,30 @@ def _settle(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
     own = _own(kind, conn, bid)
     b, in_force = bl.balance(kind, conn, row), row["state"] in ("issued", "sent", "paid")
     done = bool(own) and (b.still == 0 or (b.still < 0 and not b.asks_all and any(p["direction"] == "in" for p in own))) and bool(in_force or row["paid_at"])
+    last = next((p for p in reversed(own) if p["credit_use"] is None), own[-1] if own else None)  # a credit that was taken from the bill is not its day
     state = row["state"] if not in_force else "paid" if done else "sent" if row["sent_at"] else "issued"
     conn.execute(f"UPDATE {kind.table} SET state = ?, paid_at = ?, paid_ref = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
-                 (state, own[-1]["paid_on"] if done else None, own[-1]["reference"] if done else None, now_iso(), bid))
+                 (state, last["paid_on"] if done else None, last["reference"] if done else None, now_iso(), bid))
 
 
-def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
-    """Count again: the bill the payment was written on, and the one that is in force instead of it."""
-    _settle(kind, conn, bid)
+def touch(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
+    conn.execute(f"UPDATE {kind.table} SET row_version = row_version + 1, updated_at = ? WHERE id = ?", (now_iso(), bid))
+
+
+def recount(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
+    """Count again: the bill whose payments changed, and the one that is in force instead of it."""
+    settle(kind, conn, bid)
     row = bl.get_bill(kind, conn, bid)
     while row["replaced_by_bill_id"]:
         row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
     if row["id"] != bid and (row["state"] != "paid" or _own(kind, conn, row["id"])):  # one marked as paid without a sum stays: nothing says how much that was
-        _settle(kind, conn, row["id"])
+        settle(kind, conn, row["id"])
+
+
+def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
+    from . import bill_credit  # counts with this module
+
+    recount(kind, conn, bid)
+    bill_credit.uncover(kind, conn, bid, actor, request_id)
     bl.event(kind, conn, bid, "payment_cancelled", actor, said)
     bl.audit(kind, conn, actor, "bill.payment_cancelled", bid, request_id, {k: v for k, v in said.items() if k != "reason"})

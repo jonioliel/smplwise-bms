@@ -528,6 +528,7 @@ class EnergyBillingSettings(WireModel):
     to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
     `pay_on_paper`: how to pay is printed on the bills that are issued from now on.
     `paid_correction_to_pay`: a bill that corrects one that was marked as paid is issued as an ordinary bill to pay, with its day; off: without one.
+    `overpaid` (BILL-CREDIT-NEXT-2830): what was paid above a bill comes off the next bill of the customer, or is only shown.
     `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
@@ -540,6 +541,7 @@ class EnergyBillingSettings(WireModel):
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
     pay_on_paper: bool
     paid_correction_to_pay: bool
+    overpaid: Literal["next_bill", "show"]
     pdf_engine: EnergyPdfEngine | None = None
 
 
@@ -590,9 +592,23 @@ class BillPaymentCancelled(WireModel):
     reason: str
 
 
+class BillCreditOther(WireModel):
+    bill_id: str
+    number: str
+
+
+class BillCreditReturn(WireModel):
+    """A bill that will ask for `amount` again when this payment is taken back; `reopens`: it is marked as paid now."""
+    bill_id: str
+    number: str
+    amount: str
+    reopens: bool
+
+
 class BillPayment(WireModel):
     """BILL-PAID-AMOUNT-2830: money that was received for a bill (`in`) or went back to the customer (`out`). `bill_id`, `number`: the bill it was written on,
-    this one or one that it corrected. A payment is never deleted, only cancelled."""
+    this one or one that it corrected. A payment is never deleted, only cancelled. `credit` (BILL-CREDIT-NEXT-2830): no money moved, a credit of the other bill came off
+    this one (`in`), or the credit of this one came off the other (`out`). `returns`: what taking it back does to other bills."""
     id: str
     bill_id: str
     number: str | None
@@ -603,19 +619,38 @@ class BillPayment(WireModel):
     by: str
     at: str
     cancelled: BillPaymentCancelled | None
+    credit: BillCreditOther | None
+    returns: list[BillCreditReturn]
 
 
 class BillPayments(WireModel):
     """`recorded`: every payment that counts has a sum. Without that (a bill that was marked as paid without one) `received` and `over` are null, and so is `left` of a paid bill.
     `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
-    back to the customer."""
+    back to the customer. `received` is money alone: `credit_in` came off this bill from other bills, and `credit_out` of what was received here came off others.
+    `over_goes_on`: what is paid above this bill will come off the next one."""
     items: list[BillPayment]
     recorded: bool
     received: str | None
+    credit_in: str | None
+    credit_out: str | None
+    over_goes_on: bool
     left: str | None
     over: str | None
     next: Literal["in", "out"]
     to_refund: str | None
+
+
+class BillCreditItem(WireModel):
+    bill_id: str
+    number: str
+    amount: str
+
+
+class BillCredit(WireModel):
+    """What was paid above other bills and comes off this one, `to_pay` after it. Of a draft: what is expected; it is taken when the bill is issued."""
+    items: list[BillCreditItem]
+    total: str
+    to_pay: str
 
 
 class EnergyBill(EnergyBillSummary):
@@ -625,6 +660,9 @@ class EnergyBill(EnergyBillSummary):
     sent: EnergyBillSent | None
     paid: EnergyBillPaid | None
     payments: BillPayments
+    credit: BillCredit | None
+    credit_moved: bool = None
+    """What comes off it now is not what the bill says (the payment it came from was cancelled)."""
     paid_before_moved: bool = None
     """Of a bill that waits: what it says was paid before it is not what is known now (a payment was cancelled)."""
     void: EnergyBillVoid | None

@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_payments, bill_removed, bill_unbilled
+from ..services import bill_credit, bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -230,6 +230,7 @@ class SettingsPut(_Body):
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None
     paid_correction_to_pay: StrictBool | None = None
+    overpaid: Literal["next_bill", "show"] | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
@@ -1109,7 +1110,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "bill_not_draft", "החשבון כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
             raise ApiError(409, "revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
-        if stale:
+        if bill_credit.refresh(eb.KIND, w, cur, comp.snapshot) or stale:
             # the numbers moved since the draft was shown (a late reading): store the fresh draft and ask to review it
             eb.store_recalculated(w, cur, comp, principal, _rid(request), body.row_version)
             fresh = eb.get_bill(w, bid)

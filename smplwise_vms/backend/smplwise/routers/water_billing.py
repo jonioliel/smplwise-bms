@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_payments, bill_removed, bill_unbilled
+from ..services import bill_credit, bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
@@ -612,7 +612,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "bill_not_draft", "החשבון כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
             raise ApiError(409, "revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
-        if stale:
+        if bill_credit.refresh(wb.KIND, w, cur, comp.snapshot) or stale:
             wb.store_recalculated(w, cur, comp, principal, _rid(request), body.row_version)
             fresh = wb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",

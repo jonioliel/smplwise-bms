@@ -36,6 +36,7 @@ from ..i18n import DEFAULT_LANG
 from ..sysnote import note
 from . import account_span, bill_gaps
 from . import before_issue
+from . import bill_credit
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_payments
@@ -805,6 +806,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
     if said:  # first, so that it is never the one that has no place left
         notes.insert(0, eb.bill_note("paid_before", said[0], text_in=said[1]))
+    off = bill_credit.expected(KIND, conn, settings, customer["id"], totals["total"], replaces)
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -822,7 +824,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not said), **before,
+        **how_to_pay.for_paper(settings, off["credit"]["to_pay"] if off else totals["total"], bool(before) and not said), **before, **off,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
@@ -1000,7 +1002,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
                 "actions": bill_actions(row), "pdf": {"state": "ready", "error_code": None} if pdfseam.available() else {"state": "unavailable", "error_code": "pdf_unavailable"},
-                **bill_payments.of(KIND, conn, row, snapshot.get("paid_before")), **bl.about_customer(KIND, conn, row)})
+                **bill_payments.of(KIND, conn, row, snapshot), **bl.about_customer(KIND, conn, row)})
     return out
 
 

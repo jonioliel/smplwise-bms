@@ -46,6 +46,8 @@ _EN: dict[str, str] = {
     # a bill that corrects one that was marked as paid (BILL-CORRECTION-PAID-2810)
     "סה״כ החשבון": "Bill total",
     "החשבון הקודם סומן כשולם:": "The previous bill was marked as paid:",
+    "זכות מתשלום עודף בחשבון {}": "Credit from the overpayment of bill {}",
+    "לתשלום": "To pay",
     "על החשבון הקודם התקבלו:": "Received for the previous bill:",
     "נשאר לשלם": "Left to pay",
     "מספר {}": "No. {}",

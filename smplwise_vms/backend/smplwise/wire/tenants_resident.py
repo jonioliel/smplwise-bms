@@ -197,6 +197,7 @@ class ResidentBillRow(ExactModel):
     receipt: ResidentBillReceipt | None
     received: str | None
     received_on: str | None
+    credit: str | None
     left: str | None
     payment_cancelled: bool
     report: ResidentBillReport | None

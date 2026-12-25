@@ -33,6 +33,7 @@ from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
+from . import bill_credit
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_payments
@@ -130,6 +131,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
     "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
+    "overpaid": bill_credit.NEXT_BILL,  # BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, or is only shown
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -171,6 +173,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
+    out["overpaid"] = bill_credit.SHOW if out["overpaid"] == bill_credit.SHOW else bill_credit.NEXT_BILL
     return out
 
 
@@ -227,6 +230,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "paid_correction_to_pay" in patch:
         cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
         changed.append("paid_correction_to_pay")
+    if "overpaid" in patch:
+        cur["overpaid"] = patch["overpaid"]
+        changed.append("overpaid")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
@@ -1346,6 +1352,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
     if said:  # first, so that it is never the one that has no place left
         notes.insert(0, bill_note("paid_before", said[0], text_in=said[1]))
+    off = bill_credit.expected(KIND, conn, settings, customer["id"], totals["total"], replaces)
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1370,7 +1377,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not said), **before,
+        **how_to_pay.for_paper(settings, off["credit"]["to_pay"] if off else totals["total"], bool(before) and not said), **before, **off,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1752,7 +1759,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
         "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
         "actions": bill_actions(row),
         "pdf": pdf_state(conn, row),
-        **bill_payments.of(KIND, conn, row, snapshot.get("paid_before")), **bl.about_customer(KIND, conn, row),
+        **bill_payments.of(KIND, conn, row, snapshot), **bl.about_customer(KIND, conn, row),
     })
     return out
 

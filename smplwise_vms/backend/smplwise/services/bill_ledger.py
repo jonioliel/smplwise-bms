@@ -138,6 +138,7 @@ def void_bill(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str, a
         raise ApiError(422, "reason_required", "חובה לציין סיבת ביטול.", details={})
     if row["state"] not in ("issued", "sent"):
         raise conflict("bill_state", tpl("אי אפשר לבטל חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+    _credit().release(kind, conn, bid, actor, request_id)
     paid = {"payments": left} if (left := payments_left(kind, conn, row)) else {}  # BILL-VOID-AFTER-PAID-2820: no bill in force remembers it from here on
     conn.execute(f"UPDATE {kind.table} SET state = 'void', void_reason = ?, voided_at = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (reason.strip(), now_iso(), now_iso(), bid))
@@ -158,6 +159,13 @@ def check_correctable(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Row
 
 
 # ====================================================================== overlap, numbering and the seal
+
+def _credit():
+    """Imported late: it counts with this module."""
+    from . import bill_credit
+
+    return bill_credit
+
 
 def _eb():
     """The shared helpers of the billing engine (the date / instant formats and the snapshot hash), imported late: energy_billing
@@ -224,6 +232,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     refuse_days(kind, conn, bill)  # said first: nothing to decide about a bill that cannot be issued
     found.check(seen, reason)
     snap = comp.snapshot
+    _credit().refresh(kind, conn, bill, snap)  # by the state now, whatever was expected when it was computed
     number, base, seq = number_for(kind, conn, bill, snap["customer"]["customer_number"])
     due = px.due_date(issue_date, snap["bill"]["payment_terms"])
     at = clock()
@@ -256,6 +265,9 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
             audit(kind, conn, actor, "bill.void", orig["id"], request_id, {"replaced_by": number})
         else:
             conn.execute(f"UPDATE {kind.table} SET replaced_by_bill_id = ? WHERE id = ?", (bill["id"], orig["id"]))
+        _credit().fit(kind, conn, bill["id"], actor, request_id)
+    else:
+        _credit().take(kind, conn, bill["id"], snap.get("credit"), actor, request_id)
 
 
 # ====================================================================== drafts (step B)
@@ -310,6 +322,8 @@ class Mark:
     written: bool
     own: Decimal
     bill: str
+    credit_in: Decimal = Decimal("0.00")  # of `total`: what came off the line's bills from other bills (services/bill_credit.py)
+    credit_out: Decimal = Decimal("0.00")  # taken from the line for other bills, and not in `total` any more
 
     @property
     def said(self) -> dict[str, Any]:
@@ -330,14 +344,17 @@ def _marks(kind: BillKind, conn: sqlite3.Connection, bill_ids: Sequence[str]) ->
                 f"WITH RECURSIVE line(start, customer_id, id) AS (SELECT id, customer_id, id FROM {kind.table} WHERE id IN ({','.join('?' * len(chunk))}) "
                 f"UNION SELECT line.start, line.customer_id, b.replaces_bill_id FROM line JOIN {kind.table} b ON b.id = line.id WHERE b.replaces_bill_id IS NOT NULL) "
                 f"SELECT line.start, b.id, b.number, b.total, b.paid_at, (SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_agorot ELSE -p.amount_agorot END) {_counted(kind)}) AS net, "
-                f"(SELECT MAX(p.paid_on) {_counted(kind)}) AS last FROM line JOIN {kind.table} b ON b.id = line.id AND b.customer_id = line.customer_id "
+                f"(SELECT MAX(p.paid_on) {_counted(kind)}) AS last, "
+                f"(SELECT SUM(p.amount_agorot) {_counted(kind)} AND p.credit_use IS NOT NULL AND p.direction = 'in') AS cin, "
+                f"(SELECT SUM(p.amount_agorot) {_counted(kind)} AND p.credit_use IS NOT NULL AND p.direction = 'out') AS cout FROM line JOIN {kind.table} b ON b.id = line.id AND b.customer_id = line.customer_id "
                 f"WHERE b.paid_at IS NOT NULL OR EXISTS (SELECT 1 {_counted(kind)}) ORDER BY b.revision", chunk).fetchall():
             before = out.setdefault(r["start"], [])
             was = before[-1] if before else None
             unwritten = r["net"] is None
             own = Decimal(r["total"] or "0") if unwritten else Decimal(r["net"]) / 100
             before.append(Mark(r["number"], own if unwritten or was is None else was.total + own, (r["paid_at"] or r["last"])[:10],
-                               not r["paid_at"] and (was is None or was.part), (was is None or was.written) and (not unwritten or (was is not None and was.total == own)), own, r["id"]))
+                               not r["paid_at"] and (was is None or was.part), (was is None or was.written) and (not unwritten or (was is not None and was.total == own)), own, r["id"],
+                               (was.credit_in if was else Decimal("0.00")) + Decimal(r["cin"] or 0) / 100, (was.credit_out if was else Decimal("0.00")) + Decimal(r["cout"] or 0) / 100))
     return out
 
 
@@ -394,7 +411,8 @@ def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, A
     else:
         return []
     lines = {bid: marks[-1] for bid, marks in _marks(kind, conn, [b["id"] for b in ends]).items()}
-    marked = {bid: {"number": m.number, "total": f"{m.total:.2f}", "on": m.on, **({"received": True} if m.written else {})} for bid, m in lines.items()}
+    marked = {bid: {"number": m.number, "total": f"{m.total - m.credit_in:.2f}", "on": m.on, **({"received": True} if m.written else {})}
+              for bid, m in lines.items() if m.total > m.credit_in}  # a credit goes back to the bill it came from
     return [{**marked[b["id"]], "from": b["period_start"], "to": (dt.date.fromisoformat(b["period_end"]) - dt.timedelta(days=1)).isoformat()} for b in ends if b["id"] in marked]
 
 
@@ -418,6 +436,13 @@ class Balance:
     before: Mapping[str, Any] | None  # the last bill before it that was paid, or paid in part: number, sum and day
     part: bool  # no bill of the line was paid in full
     as_usual: bool
+    credit_in: Decimal = Decimal("0.00")  # of `received`: a credit of other bills that came off this one
+    credit_out: Decimal = Decimal("0.00")  # money that was received here and came off other bills; not in `received`
+
+    @property
+    def money(self) -> Decimal:
+        """What arrived for the line, wherever it was used."""
+        return self.received - self.credit_in + self.credit_out
 
     @property
     def waits(self) -> bool:
@@ -473,7 +498,8 @@ def balances(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[s
         last, before = marks[-1] if marks else None, next((m for m in reversed(marks) if m.bill != b["id"]), None)
         zero = Decimal("0.00")
         out[b["id"]] = Balance(b["state"], Decimal(b["total"] or "0"), last.total if last else zero, last.on if last else None, last.own if last and last.bill == b["id"] else zero,
-                               last is None or last.written, before.said if before else None, last is not None and last.part, before is not None and _as_usual(kind, conn, b["id"]))
+                               last is None or last.written, before.said if before else None, last is not None and last.part, before is not None and _as_usual(kind, conn, b["id"]),
+                               last.credit_in if last else zero, last.credit_out if last else zero)
     return out
 
 
@@ -506,16 +532,19 @@ def traces(refunds: Iterable[Decimal], voided: Iterable[Decimal]) -> dict[str, s
 
 def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:
     """Whether the bill as it is computed now is not the draft that was shown: other sums, or another word about a payment that was marked
-    before it (it was marked since, or the setting `paid_correction_to_pay` changed)."""
+    before it (it was marked since, or the setting `paid_correction_to_pay` changed), or another credit to take off."""
     return (comp.total, getattr(comp, kind.quantity)) != (bill["total"], bill[kind.quantity]) or \
-        comp.snapshot.get("paid_before") != json.loads(bill["snapshot_json"]).get("paid_before")
+        any(comp.snapshot.get(k) != json.loads(bill["snapshot_json"]).get(k) for k in ("paid_before", "credit"))
 
 
 def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:
     """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid.
     `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference. Without a
     difference it never does: whoever paid the first one has nothing left to pay. Nor when only a part was paid (`part`): the rest is what it asks for."""
-    marked = marked_paid(kind, conn, [replaces["id"]]) if replaces is not None else {}
+    marked = {}
+    for m in (_marks(kind, conn, [replaces["id"]]) if replaces is not None else {}).values():  # of a credit, only what this bill needs stays with it
+        stays = _credit().kept(Decimal(total), m[-1].total, m[-1].credit_in)
+        marked[m[-1].bill] = {**m[-1].said, "total": f"{m[-1].total - m[-1].credit_in + stays:.2f}"}
     return {"paid_before": {**said, **({"to_pay": True} if to_pay and not said.get("part") and Decimal(said["difference"]) else {})}
             for said in (with_difference(m, total) for m in marked.values())}
 

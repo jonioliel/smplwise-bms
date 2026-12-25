@@ -223,6 +223,14 @@ class PaidBefore:
 
 
 @dataclass(frozen=True)
+class Credit:
+    """What was paid above other bills and comes off this one (services/bill_credit.py, BILL-CREDIT-NEXT-2830)."""
+
+    items: tuple[tuple[str, Decimal], ...]  # the number of the bill it came from, and how much
+    to_pay: Decimal
+
+
+@dataclass(frozen=True)
 class MeterLine:
     name: str
     start_reading: Decimal | None  # None: no reading at the period start (printed as "לא נקלט")
@@ -317,6 +325,7 @@ class BillSnapshot:
     end_time: str = ""
     pay: HowToPay | None = None  # None: the bill was issued without it
     before: PaidBefore | None = None  # a correction of a bill that was marked as paid (BILL-CORRECTION-PAID-2810)
+    credit: Credit | None = None
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
     removed: bool = False  # a false jump was taken off a meter: its consumption is less than its readings say (BILL-REVIEW-FIXES-2800)
     lang: str = bw.HE  # BILL-PDF-ENGLISH-2810: "en" = the translation of the bill, the same numbers with the words of bill_pdf_words
@@ -324,11 +333,13 @@ class BillSnapshot:
     @property
     def asks(self) -> bool:
         """Is the sum to pay by a day? Not where the difference to a bill that was marked as paid is all that is left."""
-        return self.before is None or self.before.to_pay
+        return (self.before is None or self.before.to_pay) and self.credit is None
 
     @property
     def due(self) -> bool:
         """Is there a day to pay by: of the sum, or of what is left after a part was paid?"""
+        if self.credit is not None:
+            return self.credit.to_pay > 0
         return self.asks or (self.before.part and self.before.difference > 0)
 
     @property
@@ -488,7 +499,7 @@ class BillSnapshot:
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
             snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
             tou_bands=tou_bands, tou_daily=tou_daily, pay=_how_to_pay(raw.get("how_to_pay")),
-            before=before)
+            before=before, credit=_credit(raw.get("credit")))
 
 
 def _how_to_pay(value: Any) -> HowToPay | None:
@@ -496,6 +507,15 @@ def _how_to_pay(value: Any) -> HowToPay | None:
         return None
     said = {k: clean_text(v, MAX_PAY_CHARS, multiline=k == "text") for k in HowToPay.__dataclass_fields__ if isinstance(v := value.get(k), str)}
     return HowToPay(**said) if any(said.values()) else None
+
+
+def _credit(value: Any) -> Credit | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not isinstance(value.get("items"), list) or not all(isinstance(x, Mapping) for x in value["items"][:MAX_CHARGE_LINES]):
+        raise BillSnapshotError("credit: object expected")
+    return Credit(tuple((clean_text(x.get("number"), MAX_NAME_CHARS), to_decimal(x.get("amount"), "credit.amount")) for x in value["items"][:MAX_CHARGE_LINES]),
+                  to_decimal(value.get("to_pay"), "credit.to_pay"))
 
 
 def _paid_before(value: Any) -> PaidBefore | None:

@@ -245,6 +245,10 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         write(f"{w(b.label)} {shekel(money(b.total), s.lang)}", 10)
         write(w("מספר {}").format(b.number) + (f", {dmy(b.on)}" if b.on else ""), 9)
         write(f"{w(b.result)} {shekel(money(abs(b.difference)), s.lang)}" if b.result else w("אין הפרש"), 11, True)
+    if s.credit:
+        for no, amount in s.credit.items:
+            write(f'{w("זכות מתשלום עודף בחשבון {}").format(no)} {shekel(money(-amount), s.lang)}', 10)
+        write(f'{w("לתשלום")} {shekel(money(s.credit.to_pay), s.lang)}', 11, True)
     if s.pay:
         write(w("איך משלמים"), 10, True)
         for row in s.pay.lines:
