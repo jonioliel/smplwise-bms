@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 import { mockHome } from './home-simple-mocks';
-import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mocks';
+import { BANNER, GATE_CALL, installCallsMock, LOBBY_CALL, openApp } from './incoming-call-mocks';
 
 // RING-DURING-READ-2820: the notice of a ring says only "something changed", and the screen then reads the list of calls. A notice that came
 // while another read was on its way was dropped: the ring appeared (and sounded) at the next poll, up to 20 s later, or never when it was
@@ -11,7 +11,8 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 //      back in the middle of it shows the ring and reads at one pace;
 //   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s;
 //   6. who answers and leaves before the station's details came (also when they come back, and when the call itself is gone by then) opens no
-//      microphone and sends no answer (staff: on the home sheet the button waits for the details).
+//      microphone and sends no answer (staff: on the home sheet the button waits for the details);
+//   7. a second call is answered only once the server let go of the first talk, and a talk behind the call in front has its line and its end.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -255,3 +256,62 @@ for (const what of ['stays', 'leaves', 'leaves and comes back', 'the call ends']
     expect(await page.evaluate(() => window.location.hash)).toBe(hash);
   });
 }
+
+test('staff: two calls: the talk behind has its line, and the second is answered once the server let go of the first', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'the microphone is made from an audio context');
+  await page.addInitScript(() => {
+    const w = window as unknown as { tracks: MediaStreamTrack[] };
+    w.tracks = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      const { stream } = new AudioContext().createMediaStreamDestination();
+      w.tracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
+  await installCallsMock(page, { media: { gate: 'talk', lobby: 'talk' } });
+  const l = await line(page);
+  const said: string[] = [];
+  let asked = 0;
+  await page.routeWebSocket(/\/access-control\/talk\/[^/]+\/ws/, (ws) => ws.send(JSON.stringify({ type: 'talk/state', value: 'open' })));
+  await page.route('**/api/v1/access-control/stations/*/talk', async (route) => {
+    const id = `talk-${route.request().url().split('/').at(-2)}`;
+    said.push(`start ${id}`);
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ session: id, ws_path: `api/v1/access-control/talk/${id}/ws`, max_seconds: 300 }) });
+  });
+  await page.route('**/api/v1/access-control/talk/*/stop', async (route) => {
+    asked += 1;
+    said.push(asked < 3 ? 'stop asked' : 'closed');
+    if (asked < 3) await route.fulfill({ contentType: 'application/json', body: '{"stopped":true}' });
+    else await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'intercom_talk_not_found', user_message: '', retryable: false, correlation_id: 't', details: {} }) });
+  });
+  await page.route('**/api/v1/intercom/stations/*/call', async (route) => {
+    said.push(`answer ${route.request().url().split('/').at(-2)}`);
+    await route.fallback();
+  });
+  await openApp(page);
+  await quiet(page, l);
+  l.calls = [{ ...GATE_CALL }];
+  l.notice();
+  const call = page.locator(BANNER);
+  await expect(call).toBeVisible();
+  await call.locator('[data-call-answer]').click();
+  await expect(call.locator('[data-call-talk="talking"]')).toBeVisible();
+  l.calls = [{ ...GATE_CALL, state: 'in_call', answered_by_me: true }, { ...LOBBY_CALL }];
+  l.notice();
+  await expect(call.locator('[data-call-next]')).toBeVisible();
+  await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0); // the talk is the one in front
+  await call.locator('[data-call-next]').click();
+  await expect(call).toHaveAttribute('data-station', 'lobby');
+  await expect(call.locator('[data-call-elsewhere]')).toContainText('המיקרופון פתוח בשער ראשי');
+  await expect(call.locator('[data-call-disconnect]')).toBeVisible();
+  const box = (await call.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.screenshot({ path: info.outputPath(`two-calls-${info.project.name}.png`) });
+  await call.locator('[data-call-answer]').click();
+  await expect.poll(() => said.length, { timeout: 10_000 }).toBe(7);
+  expect(said.slice(2, 5)).toEqual(['stop asked', 'stop asked', 'closed']);
+  expect(said.slice(5).sort()).toEqual(['answer lobby', 'start talk-lobby']);
+  expect(await page.evaluate(() => (window as unknown as { tracks: MediaStreamTrack[] }).tracks.map((t) => t.readyState))).toEqual(['ended', 'live']);
+  await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0);
+});

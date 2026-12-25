@@ -20,8 +20,14 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
 - A read that failed after a notice is tried again after 4 seconds, not after 20 or 60: five reads for a notice (`RETRY_READS`), then the usual pace, so a long outage makes no load. A refusal (403) is not tried again.
 - Privacy: who pressed "answer" and left the screen before the station's details came got an open microphone with no button to end it. After every wait `answer()` checks that the element did not leave the page
   (also when it came back): no microphone is opened, no answer is sent, and what was opened is closed. The same when the call itself left the list, was hidden, or its station's own screen opened meanwhile: a microphone is never opened for a call that is not drawn.
+- One talk at a time. Answering a second call during a talk sent the answer while the server still held the first talk: the second station was answered with no sound, and the first went on hearing. Now the open
+  talk ends first, and the answer goes once the server let go of it (`stopTalk` says 404 `intercom_talk_not_found`; asked every 300 ms, 5 seconds at most). If it did not, nothing is sent and the call says
+  "you already talk to another station". The first station gets no hang up: its call stays in the list as answered, with "talk ended" and its own end button.
+- A talk of a call that is not in front has a line of its own over the picture, "the microphone is open at {station}", with "disconnect".
+- The answer button is busy from the press: a second press while the details of the station were on their way sent a second answer.
+- Known limit: a talk opened from the station's own drawer or in another tab is not known here; the server refuses the second one, and the call says so.
 
 ## Tests
 
-- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, and an answer whose screen was left.
+- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, an answer whose screen was left or whose call ended, and two calls.
 - `tests/unit-incoming-calls.spec.ts`: the wait of a notice.
