@@ -23,7 +23,7 @@ import '../electricity/limit-dialog';
 import { storeLimit } from '../electricity/meter-limit';
 import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
 import { waterCss } from './styles';
-import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
+import { alertOf, eventKindLabel, eventValue, kindLabel, lateMark, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar, type Late } from './ui';
 import { wt } from './i18n';
 import { MeterCardBase, meterCardCss, type MeterRange, type MeterSeriesStep } from '../electricity/meter-card-base';
 import { ToastController } from '../components/toast-controller';
@@ -58,6 +58,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @property({ attribute: false }) rules: NightWindow | null = null;
   @property({ attribute: false }) snooze: SnoozeSettings | null = null;
   @property({ attribute: false }) night: number | null | 'off' | undefined = undefined;
+  /** METERS-LIST-SLOW-2820: the night flow is on its way, or did not load */
+  @property({ attribute: false }) nightLate: Late = null;
 
   @state() private bars: Bar[] = [];
   @state() private alerts: WaterEvent[] = [];
@@ -339,7 +341,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
         <dt>${wt('limit')}</dt><dd data-meter-limit-now><span class="num">${d.max_flow_lph.toLocaleString('en-US')}</span> ${wt('lph')}</dd>
         <dt>${wt('fKind')}</dt><dd>${kindLabel(d.kind)}</dd>
-        <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
+        <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.nightLate ? lateMark(this.nightLate) : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
         <dt>${wt('fRules')}</dt><dd data-meter-rules>${!this.rules ? wt('fRulesUnknown') : own ? wt('fRulesOwn', { w }) : wt('fRulesDefault', { w })}</dd>
       </dl>
       <div class="row"><h3 class="sec">${wt('usage')}</h3><span class="sp"></span>

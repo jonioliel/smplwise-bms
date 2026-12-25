@@ -58,6 +58,8 @@ const he = {
   emptyMeters: 'אין מונים עדיין',
   noResults: 'לא נמצאו מונים',
   loadMetersError: 'לא ניתן לטעון את המונים',
+  notLoaded: 'לא נטען',
+  alertsNotLoaded: 'ההתראות לא נטענו. דליפה או צריכה חריגה לא מסומנת כרגע ברשימה.',
   stReporting: 'מדווח',
   stNotReporting: 'לא מדווח',
   stNotReportingSince: 'לא מדווח מ-{t}',

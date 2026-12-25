@@ -197,8 +197,8 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     return this.areaFilter === VIRTUAL ? '' : this.areaFilter;
   }
 
-  protected fetchMeters(): Promise<Meter[]> {
-    return listMeters();
+  protected fetchMeters(anew: boolean): Promise<Meter[]> {
+    return listMeters(anew);
   }
 
   protected async afterLoad(initial: boolean): Promise<void> {

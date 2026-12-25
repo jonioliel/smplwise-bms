@@ -130,8 +130,9 @@ def standing(conn: sqlite3.Connection, scope: Scope, area: str, tree: meter_tree
     """The meters that stand in a chosen place: a floor (`floor:<id>`), one kind of meters on it (`floor:<id>|<kind>`), or a spot."""
     if not area.startswith("floor:"):
         return {r["id"] for r in scope.known if spot_of(r, scope.places[r["id"]]) == area}
+    # METERS-LIST-SLOW-2820: the meters page knows the floors from the meters alone, so it may have a floor of the building by its own id
     floors, (floor, one, kind) = floor_keys(conn, scope), area[6:].partition("|")
-    return {r["id"] for r in scope.known if floors[r["id"]] == floor and (not one or kind_of(r, scope.places[r["id"]], tree) == kind)}
+    return {r["id"] for r in scope.known if floor in (floors[r["id"]], f"place:{(scope.places[r['id']] or {}).get('floor_id')}") and (not one or kind_of(r, scope.places[r["id"]], tree) == kind)}
 
 
 # ---------------------------------------------------------------- what the meters measured

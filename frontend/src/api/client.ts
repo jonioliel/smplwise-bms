@@ -88,6 +88,8 @@ export class ApiUnreachable extends TypeError {
  * after the page gave up would be reported as failed, and a large export may take long. A call opts out (or sets its own) with
  * `timeoutMs` (0 = none). */
 export const GET_DEADLINE_MS = 60_000;
+/** METERS-LIST-SLOW-2820: what completes a page that is already on screen is given up sooner than the page itself (components/late-read.ts). */
+export const LATE_MS = 30_000;
 let getDeadlineMs = GET_DEADLINE_MS;
 /** Tests only: another default deadline for plain reads (0 = none). */
 export function setGetDeadline(ms: number): void {
@@ -423,7 +425,7 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: n
 }
 
 /** CR-API-BLOB-2436 (07:F16): an optional abort signal for the helpers. A GET with a signal is never shared with another caller. */
-interface CallOptions {
+export interface CallOptions {
   signal?: AbortSignal;
   /** CLIENT-RESILIENCE-2540 (FC-05): the own deadline of this read or PUT in ms (0 = none; a read has GET_DEADLINE_MS by default, a PUT none). */
   timeoutMs?: number;

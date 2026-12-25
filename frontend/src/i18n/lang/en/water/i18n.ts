@@ -51,6 +51,8 @@ export const en = {
   emptyMeters: 'No meters yet',
   noResults: 'No meters found',
   loadMetersError: 'The meters could not be loaded',
+  notLoaded: 'Not loaded',
+  alertsNotLoaded: 'The alerts did not load. A leak or abnormal use is not marked in the list now.',
   stReporting: 'Reporting',
   stNotReporting: 'Not reporting',
   stNotReportingSince: 'Not reporting since {t}',
