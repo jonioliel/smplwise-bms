@@ -25,7 +25,7 @@ from .bill_removed import Removal
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
-Compute = Callable[[sqlite3.Row, list[Removal]], Any]  # the correction of an issued bill, with these jumps taken off; it writes nothing
+Compute = Callable[[sqlite3.Row, "list[Removal] | None"], Any]  # the correction of an issued bill, with these jumps taken off (None: as it is now); it writes nothing
 
 
 @dataclass(frozen=True)
