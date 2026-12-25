@@ -213,6 +213,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # review N5: a person with neither a display name nor a username (never the internal id)
     "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
     # MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get (services/notify_mail_unsent.py)
+    "offbox_key.label": ("מפתח ההצפנה של הגיבוי החיצוני", "Encryption key of the off-box backup"),
+    "offbox_key.detail": ("המפתח שמור רק במחשב הזה. אם הדיסק יתקלקל, לא יהיה אפשר לפתוח את עותקי הגיבוי החיצוניים. יש לייצא את המפתח ולשמור אותו במקום אחר.",
+                          "The key is kept only on this computer. If the disk fails, the off-box backup copies cannot be opened. Export the key and keep it somewhere else."),
+    "offbox_key.unreadable": ("קובץ מפתחות ההצפנה לא נקרא, ולכן לא נשלחים עותקי גיבוי חדשים אל מחוץ למחשב.",
+                              "The encryption key file cannot be read, so no new backup copies are sent off this computer."),
     "critical_mail.label": ("התראות קריטיות במייל", "Critical notifications by e-mail"),
     "critical_mail.one": ("התראה קריטית אחת מהשבוע האחרון לא נשלחה במייל, כי היא לא פתוחה לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
                           "One critical notification of the last week was not sent by e-mail, because it is not open to any of the configured addresses. Add the address of a system administrator."),

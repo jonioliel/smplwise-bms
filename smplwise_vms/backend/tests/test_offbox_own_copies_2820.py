@@ -1,4 +1,5 @@
-"""OFFBOX-OWN-COPIES-2820: a copy outside the computer names the installation that sent it, and an installation removes only its own copies."""
+"""OFFBOX-OWN-COPIES-2820: a copy outside the computer names the installation that sent it, and an installation removes only its own copies; the key of those copies
+is warned about until it is exported."""
 from __future__ import annotations
 
 import datetime as dt
@@ -10,9 +11,10 @@ from test_backup_size_2820 import GOOD, crafted
 
 from smplwise.db import Database
 from smplwise.services import backup as svc
-from smplwise.services import offbox_restore, offbox_runtime, offbox_store
+from smplwise.services import offbox_keys, offbox_restore, offbox_runtime, offbox_store
 from smplwise.services.backup_offbox import RetentionPolicy
 
+URL = "/api/v1/backups/offbox"
 THREE = RetentionPolicy(keep_last=1, keep_daily=3, keep_weekly=0, keep_monthly=0)
 DAY = dt.date(2026, 11, 1)
 
@@ -125,3 +127,41 @@ def test_the_list_says_which_copies_came_from_another_installation(one, two, sha
     rows = offbox_restore.list_target_copies(one.db, one.settings, one.target)
     assert {r["name"]: r["owner"] for r in rows} == {mine: "this", other: "other", "manual-20260101-120000.zip.swxb": "unknown"}
     assert all(r["stamp"] for r in rows)
+
+
+# ---------------------------------------------------------------- the key of the copies is held outside this computer too
+
+def key_line(client) -> dict | None:
+    r = client.get("/api/v1/health/report")
+    assert r.status_code == 200, r.text
+    return next((c for c in r.json()["checks"] if c["id"] == "offbox_key"), None)
+
+
+def outside_fact(client) -> dict:
+    checks = client.get("/api/v1/readiness").json()["checks"]
+    return next(f for c in checks if c["id"] == "backup" for f in c["facts"] if f["label"] == "גיבוי מחוץ למכשיר נבדק")
+
+
+def test_the_warning_stays_until_the_key_in_use_is_exported_also_after_it_was_replaced(client, settings, share):
+    assert key_line(client) is None, "no target: nothing to say"
+    here = site(settings, share)
+    assert key_line(client) is None and outside_fact(client)["ok"] is False, "no copy yet"
+    send(here, DAY)
+    for change in (None, "rotate"):
+        if change:
+            assert client.post(f"{URL}/key/rotate", json={"confirm": "ROTATE"}).status_code == 200
+        line = key_line(client)
+        assert (line["status"], line["level"]) == ("warn", "warning") and "לייצא את המפתח" in line["detail"]
+        assert "offbox_key" not in client.get("/api/v1/health/summary").text, "the report only, never the banner"
+        fact = outside_fact(client)
+        assert fact["ok"] is False and "לא יוצא" in fact["value"]
+        assert client.post(f"{URL}/key/export", json={"confirm": "EXPORT"}).status_code == 200
+        assert key_line(client) is None and outside_fact(client)["ok"] is True
+
+
+def test_a_keyring_that_does_not_read_is_said_too(client, settings, share):
+    here = site(settings, share)
+    send(here, DAY)
+    client.post(f"{URL}/key/export", json={"confirm": "EXPORT"})
+    offbox_keys.keyring_path(settings.data_dir).write_text("{", encoding="utf-8")
+    assert "לא נקרא" in key_line(client)["detail"] and outside_fact(client)["ok"] is False

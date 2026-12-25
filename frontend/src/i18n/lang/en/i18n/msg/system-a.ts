@@ -1369,6 +1369,8 @@ export const en = {
   'להגדרות האבטחה': 'Security settings',
   // MAIL-BY-PERSON-2800
   'להגדרות ההתראות': 'Notification settings',
+  // OFFBOX-OWN-COPIES-2820
+  'לגיבוי ושחזור': 'Backup and restore',
   'שירות וידאו': 'Video service',
   'שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת': 'The video services found in the installation, their state, and which one the system uses',
   'נדרשת הרשאת מנהל מערכת.': 'System admin permission is required.',

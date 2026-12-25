@@ -67,6 +67,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backup.sealed": ("גיבוי עם סיסמת גיבוי", "Backup with a backup password"),
     "backup.drill": ("תרגיל שחזור עבר", "Restore drill passed"),
     "backup.offbox": ("גיבוי מחוץ למכשיר נבדק", "Off-device backup checked"),
+    "backup.key_here_only": ("כן, אבל מפתח ההצפנה לא יוצא", "Yes, but the encryption key was not exported"),
     "backup.summary": ("{n} מתוך 4 תנאי הגיבוי מתקיימים.", "{n} of 4 backup conditions are met."),
     "next.backup": ("גיבוי ושחזור", "Backup and restore"),
     # remote access
