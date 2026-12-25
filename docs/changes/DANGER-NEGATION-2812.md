@@ -30,6 +30,11 @@ punctuation. This too can only make a message urgent.
 **Known and accepted:** "אין אש, עשן או ריח" is urgent, although the writer turned all of them down: only the first word is next to the negation. In doubt it is urgent.
 Without punctuation nothing changed: "אין חשמל עשן בלוח" is still read as a negation here; in 2.82 it is urgent.
 
+## A second message (`services/tickets/intake.py`, `_joined_suggestion`)
+
+Messages of one sender within ten minutes join one waiting request. The one that joins is now read by itself as well: "אין חשמל" and then "עשן בלוח" makes the request urgent, and it
+rings once. A request that is urgent stays urgent whatever is written after it, also "אין אש": the handler decides.
+
 ## 2.82
 
 `DANGER-WORDS-2820` (2.82) carries the same change. **One difference is intended:** here a negation up to two words before still counts, as in 2.81, so "לא רואים אש" is ordinary.

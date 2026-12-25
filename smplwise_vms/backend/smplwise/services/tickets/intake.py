@@ -321,7 +321,7 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                               "ORDER BY last_message_at DESC LIMIT 1", (sender, window)).fetchone()
     if open_draft is not None and open_draft["message_count"] < MESSAGES_MAX and len(open_draft["text"] or "") + len(body) + 1 <= TEXT_MAX:
         merged = (open_draft["text"] or "") + "\n" + body
-        sug = suggestion_for(conn, merged)
+        sug = _joined_suggestion(conn, open_draft, merged, body)
         conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, "
                      "urgency_key = ?, flags = ?, revision = revision + 1 WHERE id = ?",
                      (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), open_draft["id"]))
@@ -338,6 +338,23 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
                   _dumps(sug["flags"])))
     _notify_new(conn, did, sug)
     return "intake_draft", did
+
+
+def _joined_suggestion(conn: sqlite3.Connection, draft: Mapping[str, Any], merged: str, body: str) -> dict[str, Any]:
+    """DANGER-NEGATION-2812: the suggestion of a draft with one more message. A message that is a danger by itself makes it urgent whatever was written
+    before it, and an urgent draft stays urgent."""
+    sug = suggestion_for(conn, merged)
+    if "safety" in sug["flags"]:
+        return sug
+    if "safety" in json.loads(draft["flags"] or "[]"):
+        urgency = json.loads(draft["suggestion_json"] or "{}").get("urgency") or {"value": "urgent", "confidence": "high", "evidence": []}
+    else:
+        alone = suggestion_for(conn, body)
+        if "safety" not in alone["flags"]:
+            return sug
+        at = len(merged) - len(body)  # the evidence points into the whole text
+        urgency = {**alone["urgency"], "evidence": [[a + at, b + at, *rule] for a, b, *rule in alone["urgency"]["evidence"]]}
+    return {**sug, "urgency": urgency, "flags": [*(f for f in sug["flags"] if f != "safety_negated"), "safety"]}
 
 
 def _dumps(v: Any) -> str:
