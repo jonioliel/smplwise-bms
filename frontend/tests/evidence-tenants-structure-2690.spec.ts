@@ -412,8 +412,12 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
   });
 
   /** The unit 4 on the floor's step, and its answers held until each is let go. */
-  async function slowUnit(page: Page, project: string) {
+  async function slowUnit(page: Page, project: string, second = false) {
     const mock = await install(page);
+    if (second) await page.route('**/api/v1/tenants/summary', (r) => {
+      const v = mock.summary();
+      return json(r, { ...v, buildings: [...v.buildings, { ...v.buildings[0], id: 'b2', name: 'בניין הזית' }] });
+    });
     const waiting: (() => void)[] = [];
     await page.route('**/api/v1/tenants/units/u4', async (r) => {
       await new Promise<void>((done) => { waiting.push(done); });
@@ -467,13 +471,15 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
   });
 
   test('a save that waits is of the unit in which it was asked, and is not sent after a refusal (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
-    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name, true);
     const pick = (key: string) => s.evaluate((el, k) => (el as unknown as { pickUnit: (key: string) => void }).pickUnit(k), key);
     await name.fill('4 גן');
     await area.fill('85.5');
     await area.press('Enter');
     await expect(name).toHaveJSProperty('readOnly', true);
     await name.press('Enter');
+    // the answers are of this building: another one is not opened under them
+    await expect(s.locator('[data-building-chooser]')).toHaveJSProperty('disabled', true);
     await pick('u5');
     await expect(name).toHaveValue('5');
     await answer();
@@ -481,6 +487,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }]);
     await expect(name).toHaveJSProperty('readOnly', false);
     await expect(name, 'the unit that was chosen since stays, with its own name').toHaveValue('5');
+    await expect(s.locator('[data-building-chooser]')).toHaveJSProperty('disabled', false);
 
     // a refusal of the first: the second is not sent, and is not lost
     await pick('u4');
