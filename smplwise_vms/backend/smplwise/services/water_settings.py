@@ -18,6 +18,7 @@ VIEW, ACK, MANAGE, CONFIGURE, BACKUP = "water.view", "water.ack", "water.manage"
 ENABLED = "water.enabled"
 ALERT_LOG_RETENTION = "water.alert_log_retention_days"
 HOLD_CLIMB = "water.auto_bill_hold_climb"
+HOLD_CATCH_UP, TELL_CATCH_UP = "water.auto_bill_hold_catch_up", "water.bill_tell_catch_up"
 
 SPECS: dict[str, es.SettingSpec] = {s.key: s for s in (
     es.SettingSpec(ENABLED, False, "bool", CONFIGURE, read_permission=VIEW, label_he="מודול מוני מים"),
@@ -33,6 +34,9 @@ SPECS: dict[str, es.SettingSpec] = {s.key: s for s in (
     es.SettingSpec(ALERT_LOG_RETENTION, 730, "int", CONFIGURE, 30, 3650, read_permission=VIEW, label_he="יומן התראות המים (ימים)"),
     # WATER-CLIMB-WARN-2810 (owner, 24.12): an automatic bill whose doubtful climbs are more than a tenth of it stays a draft; off: it is issued, and says so
     es.SettingSpec(HOLD_CLIMB, True, "bool", MANAGE, read_permission=VIEW, label_he="חשבון אוטומטי עם עלייה פתאומית של מונה נשאר טיוטה"),
+    # METER-CATCH-UP-HOLD-2820 (owner, 25.12): a bill with a completion is issued as any other, with a note for the customer (services/bill_catch_up.py)
+    es.SettingSpec(HOLD_CATCH_UP, False, "bool", MANAGE, read_permission=VIEW, label_he="חשבון עם השלמה של מונה מחכה לעובד"),
+    es.SettingSpec(TELL_CATCH_UP, True, "bool", MANAGE, read_permission=VIEW, label_he="הערה על השלמה של מונה מופיעה בחשבון של הלקוח"),
 )}
 
 

@@ -26,7 +26,7 @@ from typing import Any
 from ..db import get_setting
 from ..errors import conflict, not_found
 from ..i18n import register, t
-from . import account_span, bill_gaps, bill_pdf_model, how_to_pay
+from . import account_span, bill_catch_up, bill_gaps, bill_pdf_model, how_to_pay
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
@@ -466,10 +466,12 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told, span: account_span.Span) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
     periods that are his in the units of this bill and that the account tells of his customer. The contact details are not printed on a bill
-    and do not travel. The footer still names the sealed bill. `span`: the hours of the account's turnovers, which its past was read with."""
+    and do not travel, and neither do the notes for the office. The footer still names the sealed bill. `span`: the hours of the account's turnovers, which its past was read with."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
+    if "notes" in mine:
+        mine["notes"] = bill_catch_up.for_customer(mine["notes"])
     hist = mine.get("history") or {}
 
     def seen(p: Mapping[str, Any]) -> bool:

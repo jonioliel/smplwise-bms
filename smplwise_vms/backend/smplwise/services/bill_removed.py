@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import account_span, bill_readings
+from . import account_span, bill_catch_up, bill_readings
 from . import energy_calibration as cal
 from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
 from .energy_consumption import iso, quarter
@@ -435,7 +435,7 @@ def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, jump: Jum
 def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any) -> bill_readings.Readings:
     """What is unusual in a draft as it is now, with whatever other bills took off."""
     return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]),
-                              first(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])))
+                              first(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])), bill_catch_up.choice(kind, conn).hold)
 
 
 # ---------------------------------------------------------------- the act

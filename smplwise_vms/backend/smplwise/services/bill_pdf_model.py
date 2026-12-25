@@ -390,6 +390,8 @@ class BillSnapshot:
         for n in _list(raw, "notes", MAX_NOTES):
             if not isinstance(n, Mapping):
                 raise BillSnapshotError("notes: objects expected")
+            if n.get("staff_only"):  # METER-CATCH-UP-HOLD-2820: this file is what the customer receives
+                continue
             text = clean_text(bw.note(n), 2 * MAX_LINE_CHARS) if english else clean_text(n.get("text_he"), MAX_LINE_CHARS)
             if n.get("code") == "paid_before" and before:
                 before = replace(before, settles=text)

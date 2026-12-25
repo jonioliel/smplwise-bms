@@ -48,7 +48,6 @@ PART = Decimal("0.01")
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
-CATCH_UP_WAITS = True  # METER-CATCH-UP-HOLD-2820: False: a jump that is the use of such days is only told, and holds no bill. Asked of the owner; if yes, a setting is read where this is
 
 
 @dataclass(frozen=True)
@@ -201,10 +200,11 @@ class _Line:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere(), first: Callable[[], bool | None] = lambda: None) -> Readings:
+         elsewhere: Callable[..., Elsewhere] = lambda _meter_id, _back, _since, _steps=(): Elsewhere(), first: Callable[[], bool | None] = lambda: None, hold_catch_up: bool = False) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere). `first`: whether this
-    is the first bill of the account (bill_removed.first)."""
+    is the first bill of the account (bill_removed.first). `hold_catch_up`: a jump that is the use of days in which the number did not move holds the bill as any
+    other; otherwise it is only told (bill_catch_up.choice)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
@@ -265,7 +265,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
             if fast:
                 had = first() if s.stood is not None and s.stood.start < since else None
-                just_told = not CATCH_UP_WAITS and s.stood is not None and s.stood.fits and had is None
+                just_told = not hold_catch_up and s.stood is not None and s.stood.fits and had is None
                 line = put(small if just_told else jumps, (*day, s.stood is not None), meter, s, fast)
                 line.before = None if had is None else (since, had)
                 if not just_told:  # one that is only told is real use: it does not make another, small one hold the bill

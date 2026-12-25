@@ -548,6 +548,7 @@ export interface EnergyBillingSettings {
   business: EnergyBusiness;
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
+  catch_up: EnergyCatchUpSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
   pay_confirm: "ask" | "ask_and_tell" | "log";
@@ -683,6 +684,15 @@ export interface EnergyCandidate {
 
 export interface EnergyCandidateList {
   items: EnergyCandidate[];
+}
+
+/**
+ * METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
+ * their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it.
+ */
+export interface EnergyCatchUpSettings {
+  hold: boolean;
+  tell: boolean;
 }
 
 export interface EnergyChangedDetail {
@@ -1017,7 +1027,7 @@ export interface EnergyNextNumber {
 /**
  * A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
  * paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
- * (a Hebrew reader: the same text). `meter_id` / `at` when the note has them.
+ * (a Hebrew reader: the same text). `meter_id` / `at` when the note has them. `staff_only`: it is not on what the customer receives.
  */
 export interface EnergyNote {
   code: string;
@@ -1025,6 +1035,7 @@ export interface EnergyNote {
   text?: string;
   meter_id?: string;
   at?: string;
+  staff_only?: boolean;
 }
 
 export interface EnergyNumbering {

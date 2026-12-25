@@ -441,6 +441,11 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.overcounted_many_m3": ("המונה {name} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו, בין {start} ל-{end}. נספרו עד {amount} מ״ק יותר ממה שהוא מדד.",
                                    "Meter {name} showed false numbers {count} times and was back at its level, between {start} and {end}. Up to {amount} m³ more than it measured were counted."),
     "bill.meter_subtracted": ("המונה {name} מוחסר בחשבון הזה.", "Meter {name} is subtracted in this bill."),
+    # METER-CATCH-UP-HOLD-2820: the use of days in which the number of the meter did not move. The customer reads it: what happened to the readings is not said
+    "bill.catch_up_kwh": ("הצריכה של המונה {name} מ-{start} עד {end}, {amount} קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.",
+                          "The usage of meter {name} from {start} to {end}, {amount} kWh, was recorded together on the last day. The whole amount was counted once."),
+    "bill.catch_up_m3": ("הצריכה של המונה {name} מ-{start} עד {end}, {amount} מ״ק, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.",
+                         "The usage of meter {name} from {start} to {end}, {amount} m³, was recorded together on the last day. The whole amount was counted once."),
     "bill.jump_counted_kwh": ("הצריכה כוללת קפיצה של {amount} קוט״ש במונה {name} ב-{at}.",
                               "The usage includes a jump of {amount} kWh of meter {name} on {at}."),
     "bill.jump_counted_many_kwh": ("הצריכה כוללת {count} קפיצות של המונה {name} בין {start} ל-{end}, יחד {amount} קוט״ש.",

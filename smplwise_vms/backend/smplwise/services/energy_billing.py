@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from .. import __version__
@@ -33,6 +34,7 @@ from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
+from . import bill_catch_up
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_removed
@@ -125,6 +127,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "business": {"name": "", "registration_no": "", "address": "", "phone": "", "email": "", "accent_color": "#2767ed", "footer_note": ""},
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
+    "catch_up": {"hold": False, "tell": True},  # METER-CATCH-UP-HOLD-2820, the electricity bills alone (water: water_settings; services/bill_catch_up.py)
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
@@ -169,6 +172,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
         out["business"][how_to_pay.NOTE] = ""
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
+    out["catch_up"] = {"hold": out["catch_up"]["hold"] is True, "tell": out["catch_up"]["tell"] is not False}
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
 
@@ -214,6 +218,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
         cur["auto"]["delay_hours"] = h
         cur["auto"]["hold_climb"] = patch["auto"].get("hold_climb", cur["auto"]["hold_climb"])
         changed.append("auto")
+    if "catch_up" in patch:
+        cur["catch_up"].update(patch["catch_up"])
+        changed.append("catch_up")
     if "how_to_pay" in patch:
         cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
         changed.append("how_to_pay")
@@ -955,7 +962,7 @@ def edge_needs_intervals(mid: str) -> ApiError:
 # ---------------------------------------------------------------- a bill's notes (I18N-SYSNOTES-2631)
 
 BILL_FAMILIES = ("bill",)  # the catalogue family of a bill's notes (smplwise/sysnote_text.py `bill.*`)
-NOTE_KEYS = ("code", "meter_id", "at", "text_he", "text")  # a note in an answer (wire EnergyNote): nothing internal leaves
+NOTE_KEYS = ("code", "meter_id", "at", "text_he", "text", "staff_only")  # a note in an answer (wire EnergyNote): nothing internal leaves
 
 
 def bill_note(code: str, text: Msg, **extra: Any) -> dict[str, Any]:
@@ -978,6 +985,8 @@ def note_texts(notes: Any, lang: str = DEFAULT_LANG) -> list[dict[str, Any]]:
         for k in ("meter_id", "at"):
             if isinstance(n.get(k), str):
                 item[k] = n[k]
+        if n.get("staff_only"):
+            item["staff_only"] = True
         item["text"] = str.__str__(sysnote.shown(he, n.get("text_i18n"), lang, BILL_FAMILIES) or he)
         out.append(item)
     return out
@@ -1147,11 +1156,20 @@ def reset_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount:
 JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
 
 
-def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str], caught_up: bill_catch_up.CaughtUp = MappingProxyType({}), tell: bool = True) -> list[dict[str, Any]]:
     """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills).
-    METER-LEVEL-MEMORY-2800: and what is missing if a low number that was dropped was a counter that began again."""
+    METER-LEVEL-MEMORY-2800: and what is missing if a low number that was dropped was a counter that began again. METER-CATCH-UP-HOLD-2820: `caught_up`, the
+    jumps that are the use of days in which the number did not move, each by itself; without `tell` they are for the office only."""
     out: list[dict[str, Any]] = []
-    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt), ("overcounted", w.over)):
+    for at, wh in w.jumps:
+        if at not in caught_up:
+            continue
+        stood, his = caught_up[at]
+        first, last = (_fmt_date(per.local_date(x, tz)) for x in (stood.start, stood.end - dt.timedelta(seconds=1)))
+        # days before the customer came are not named on his bill: there it stays a jump
+        text = note(f"bill.catch_up_{unit}", name=name, start=first, end=last, amount=amount(wh)) if his else note(f"bill.jump_counted_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh))
+        out.append(bill_note("catch_up" if his else "jump_counted", text, meter_id=mid, at=_iso(at), **({} if tell else {"staff_only": True})))
+    for code, found in (("jump_counted", [x for x in w.jumps if x[0] not in caught_up]), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt), ("overcounted", w.over)):
         if len(found) > JUMPS_SHOWN:
             text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
             out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
@@ -1162,7 +1180,8 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
 
 def subtracted_note(mid: str, name: str, coef: Decimal, said: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What the notes say was counted too much or not at all is said of the meter; the bill of a meter that is taken off has it the other way round
-    (both bills, METER-LEVEL-MEMORY-2800)."""
+    (both bills, METER-LEVEL-MEMORY-2800). A completion is neither, and what the customer does not read needs no explanation for him."""
+    said = [n for n in said if n["code"] != "catch_up" and not n.get("staff_only")]
     return [bill_note("meter_subtracted", note("bill.meter_subtracted", name=name), meter_id=mid)] if said and coef < 0 else []
 
 
@@ -1231,6 +1250,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
+    catch_up, first = bill_catch_up.choice(KIND, conn), bill_removed.first(KIND, conn, account["id"], period.start)
     if removals is None:
         removals = bill_removed.of(KIND, conn, account["id"], period, bill_id, replaces, provider)
     taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
@@ -1316,7 +1336,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
-                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))),
+                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first), catch_up.tell),
                  *final_notes(provider, mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
         notes += [*steps, *subtracted_note(mid, name, coef, steps)]
         notes.extend(removed_notes(KIND, mid, name, w, tz))
@@ -1374,7 +1394,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
         snapshot["meta"]["tou_engine"] = tou.ENGINE
-    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot, elsewhere=taken, first=bill_removed.first(KIND, conn, account["id"], period.start)), removals)
+    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot, elsewhere=taken, first=first, hold_catch_up=catch_up.hold), removals)
 
 
 # ---------------------------------------------------------------- EL5: time-of-use

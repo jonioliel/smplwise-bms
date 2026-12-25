@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
+from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -256,7 +256,8 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
                     continue
                 taken = bill_removed.elsewhere(kind, rconn, bill["account_id"], bill_id, bill["replaces_bill_id"])  # as the computation reads it
                 readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken,
-                                              first=bill_removed.first(kind, rconn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])))
+                                              first=bill_removed.first(kind, rconn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])),
+                                              hold_catch_up=bill_catch_up.choice(kind, rconn).hold)
                 if readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:

@@ -242,12 +242,13 @@ class EnergyAccountHistory(WireModel):
 class EnergyNote(WireModel):
     """A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
     paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
-    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them."""
+    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them. `staff_only`: it is not on what the customer receives."""
     code: str
     text_he: str
     text: str = None
     meter_id: str = None
     at: str = None
+    staff_only: bool = None
 
 
 class EnergyStatusMeter(WireModel):
@@ -488,6 +489,13 @@ class EnergyAutoSettings(WireModel):
     """ELEC-CLIMB-WARN-2810: an automatic electricity bill whose doubtful climbs are more than a tenth of it stays a draft (false: it is issued)."""
 
 
+class EnergyCatchUpSettings(WireModel):
+    """METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
+    their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it."""
+    hold: bool
+    tell: bool
+
+
 class EnergyLogo(WireModel):
     sha256: str
     mime: str
@@ -535,6 +543,7 @@ class EnergyBillingSettings(WireModel):
     business: EnergyBusiness
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
+    catch_up: EnergyCatchUpSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
