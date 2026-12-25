@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
 import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
@@ -25,6 +25,31 @@ import { canCall, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../ac
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
+
+/** RING-DURING-READ-2820: the server holds one talk per user, and lets go of it a moment after it was ended. The next talk waits for that, this long. */
+const TALK_CLOSE_MS = 5_000;
+const TALK_ASK_MS = 300;
+/** The talks this page asked for and does not know to be over (the server's id; null: none was given). Of the page, not of the element: the staff
+ * banner and the home sheet replace each other. */
+const openTalks = new Set<Promise<string | null>>();
+const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
+/** Whether the server let go of every one of them. Only its 404 says so: the 200 of a stop means "asked to", any other failure means nothing. */
+async function talksClosed(): Promise<boolean> {
+  const until = performance.now() + TALK_CLOSE_MS;
+  const all = async () => {
+    for (const talk of [...openTalks]) {
+      const id = await talk;
+      while (id && !(await stopTalk(id).then(() => false, (err) => err instanceof ApiError && err.code === 'intercom_talk_not_found'))) {
+        if (performance.now() >= until) return false;
+        await pause(TALK_ASK_MS);
+      }
+      openTalks.delete(talk);
+    }
+    return true;
+  };
+  return Promise.race([all(), pause(TALK_CLOSE_MS).then(() => false)]);
+}
 
 /** DOOR-RESULT-2630: door - the door release's outcome when the note is one (api/door-result.ts), on the line as data-door-outcome. */
 type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorOutcome };
@@ -93,6 +118,8 @@ export class SwIncomingCall extends LitElement {
   protected started = false;
   /** Counts the times the element left the page: what was asked for before that (a microphone above all) is not done after it, also when it came back. */
   protected left = 0;
+  /** Counts the answers that were pressed: only the last one goes on after a wait. */
+  protected turn = 0;
   protected loading = false;
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
@@ -523,7 +550,11 @@ export class SwIncomingCall extends LitElement {
     if (have) return have;
     const frameBytes = Math.max(80, Math.round(((t.sample_rate ?? 8000) * (t.frame_ms ?? 20)) / 1000));
     const deps: TalkDeps = {
-      start: (id, rid) => startTalk(id, rid),
+      start: (id, rid) => {
+        const reply = startTalk(id, rid);
+        openTalks.add(reply.then((r) => r.session, () => null));
+        return reply;
+      },
       stop: (s) => stopTalk(s),
       socket: (path) => new WebSocket(talkSocketUrl(path)) as unknown as ReturnType<TalkDeps['socket']>,
       mic: (codec, bytes, onFrame) => openMic(codec, bytes, onFrame),
@@ -542,20 +573,34 @@ export class SwIncomingCall extends LitElement {
     if (this.busy[c.call_id] || !this.settled(c)) return;
     const t = ict();
     const here = this.left;
+    const turn = ++this.turn;
+    this.setBusy(c.call_id, 'answer'); // from the press on: a second press while the details are on their way sent a second answer
+    this.note(c.call_id, null);
     const have = this.media.get(c.station_id);
     const media = have instanceof Promise || have === undefined ? await this.mediaOf(c.station_id) : have;
     // no microphone, no answer and no other screen for somebody who left meanwhile, or for a call that is not drawn any more (it has no "hang up")
-    if (here !== this.left || !this.shown().some((x) => x.call_id === c.call_id)) return;
+    const off = () => here !== this.left || turn !== this.turn || !this.shown().some((x) => x.call_id === c.call_id);
+    if (off()) return this.setBusy(c.call_id, null);
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)
       this.note(c.call_id, { text: fill(t.banner.noTalk, { why: talkReasonText(plan.reason, t) }), tone: 'warn' });
       this.kept.add(c.call_id);
+      this.setBusy(c.call_id, null);
       window.location.hash = stationDrawerHref(c.station_id);
       return;
     }
-    this.setBusy(c.call_id, 'answer');
-    this.note(c.call_id, null);
+    // one talk at a time: the other one ends, and this call is answered once the server let go of it - answered earlier it had no sound,
+    // while the first station went on hearing
+    for (const s of this.sessions.values()) s.end();
+    if (openTalks.size) {
+      const closed = await talksClosed();
+      if (off()) return this.setBusy(c.call_id, null);
+      if (!closed) {
+        this.note(c.call_id, { text: smt().talk.problems.user_busy, tone: 'error' });
+        return this.setBusy(c.call_id, null);
+      }
+    }
     const session = this.talkFor(c, media!.talk!);
     this.talking.add(c.call_id);
     const opening = session.start(); // the microphone is asked for in the operator's own gesture
@@ -669,11 +714,30 @@ export class SwIncomingCall extends LitElement {
     if (!s) return nothing;
     const t = ict().banner;
     if (s.problem) return html`<p class="line" data-tone="error" data-call-talk="problem">${(smt().talk.problems as Record<string, string>)[s.problem] ?? smt().talk.problems.failed}</p>`;
-    if (s.phase === 'idle') return nothing;
+    if (s.phase === 'idle') return s.outcome ? html`<p class="line" data-call-talk="ended">${smt().talk.ended}</p>` : nothing;
     const word = s.phase === 'starting' ? t.mic.starting : s.muted ? t.mic.muted : t.mic.talking;
     return html`<div class="talk" data-call-talk=${s.phase} data-muted=${s.muted ? 'true' : 'false'}>
       <span class="line">${word}</span>
       ${s.phase === 'starting' ? nothing : html`<wk-action-button icon="mic" data-call-mute @click=${() => s.toggleMute()}>${s.muted ? t.mic.unmute : t.mic.mute}</wk-action-button>`}
+    </div>`;
+  }
+
+  /** The open talk of a call that is not the one in front (null: none): its microphone must not stay open with nothing that says so. */
+  protected talkElsewhere(front: IncomingCall): { call: IncomingCall; muted: boolean } | null {
+    for (const call of this.active?.calls ?? []) {
+      const s = this.sessions.get(call.call_id);
+      if (call.call_id !== front.call_id && s && s.phase !== 'idle') return { call, muted: s.muted };
+    }
+    return null;
+  }
+
+  protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
+    const e = this.talkElsewhere(front);
+    if (!e) return nothing;
+    const t = ict().banner;
+    return html`<div class="talk" data-call-elsewhere=${e.call.call_id}>
+      <span class="line" role="status" data-tone="warn">${fill(e.muted ? t.micAt.muted : t.micAt.talking, { name: e.call.station_name })}</span>
+      <wk-action-button tone="danger" icon="hangup" data-call-disconnect ?disabled=${!!this.busy[e.call.call_id]} @click=${() => void this.signal(e.call, 'hangUp')}>${t.disconnect}</wk-action-button>
     </div>`;
   }
 
@@ -752,6 +816,7 @@ export class SwIncomingCall extends LitElement {
           : nothing}
         ${st === 'ringing' ? html`<button class="icon-btn" data-call-hide aria-label=${t.hide} title=${t.hide} @click=${() => this.hide(c)}><sw-icon name="close" size=${18}></sw-icon></button>` : nothing}
       </div>
+      ${this.elsewhereLine(c)}
       ${this.picture_(c)}
       ${n ? html`<p class="line" data-tone=${n.tone} role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
       ${this.unread ? html`<p class="line" data-tone="warn" role="status" data-call-unread>${t.unread}</p>` : nothing}
