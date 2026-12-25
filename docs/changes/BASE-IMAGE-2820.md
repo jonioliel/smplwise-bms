@@ -86,11 +86,12 @@ What this cannot see: a package's own behaviour on 3.14, timing, and musl. That 
 ## The run
 
 The script for this branch is `base-2820.sh` (kept with the lead's scripts, not in the repository): `setup <commit of the final 2.81>`, `tools`, `smoke`, `image`, `suite 1` to `suite 48`,
-`report`, `again`, `compare`, `arm64`, `cleanup`. `base-2820-window.sh` runs them in one command, the suite on 3.14 first. Window: 26.12.2026, 20:00 to 24:00, if no gate runs then; the base is
-2.81.1 if it is out, otherwise 2.81. What changed between that tree and the final 2.82 is run again. It needs an empty server, 46 GB free (the smoke asks for 40 once more after the first image is built) and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
+`report`, `again`, `compare`, `arm64`, `cleanup`. `base-2820-window.sh` runs them in one command, the suite on 3.14 first. It starts at any hour the lead names, when no gate runs, on the release that
+is the last one then (it was planned for 26.12, 20:00; that evening went to 2.81.2). It takes 4 hours, or as much as is left until 20 minutes before the nightly, which starts at 02:00 UTC. What changed between that tree and the final 2.82 is run again. It needs an empty server, 46 GB free (the smoke asks for 40 once more after the first image is built) and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
 
-`base-2820.sh check` says beforehand whether the server is ready and changes nothing. Every part has a time limit; nothing starts after 23:50 and a part still running is cut at midnight. A red smoke that
-left an image does not stop the suite. An image that does not run Python 3.14 stops everything. `base-2820-window.sh resume` goes on from where it stopped, without what has already passed.
+`base-2820.sh check` says beforehand whether the server is ready and changes nothing. Every part has a time limit; nothing starts after the end of the window and a part still running is cut ten minutes later. A red smoke that
+left an image does not stop the suite. A process of the suite may take 300 s, or 1.6 times the longest single file when that is more: `test_meter_unit_flip_2810.py` alone took 605 s
+in the gate of 2.81 and a file cannot be split, so the fixed limit would have cut it on every run. An image that does not run Python 3.14 stops everything. `base-2820-window.sh resume` goes on from where it stopped, without what has already passed.
 
 **Rehearsed on the workstation on 25.12** with an invented repository, a fake docker and a fake queue (six parts in place of 48; the smoke, suite and compare scripts of this branch are the real ones,
 their containers are not): all green; the build fails; a check of the smoke fails; a part is red; a part hangs; the build hangs; the window ends in the middle and is resumed; it ends while a part waits in

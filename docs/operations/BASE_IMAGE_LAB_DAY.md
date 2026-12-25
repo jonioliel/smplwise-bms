@@ -1,7 +1,7 @@
 # The lab day of the base-image version (CPython 3.14 / Alpine 3.24)
 
 Row: `BASE-IMAGE-2820` (`docs/changes/BASE-IMAGE-2820.md`). Written 25.12.2026, changed the same evening after the owner's answers. The owner approved the planning; **the installation is not approved, and nothing here was run.**
-No write to an installation without the owner's yes on the day itself. The build on the test server on 26.12 is preparation only: it publishes and installs nothing. The owner's guide in Hebrew is kept with the private planning papers; it has no commands, this page says why and what to expect.
+No write to an installation without the owner's yes on the day itself. The build on the test server is preparation only: it publishes and installs nothing. The owner's guide in Hebrew is kept with the private planning papers; it has no commands, this page says why and what to expect.
 
 The lab is a working site with doors. A quiet period of three hours and a person at the place are conditions, not advice.
 
