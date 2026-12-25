@@ -10,6 +10,7 @@ import { JumpWindow } from '../../electricity/bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
+import '../../electricity/bills-not-made';
 import { residentBillsOn } from '../../customer-card/switch';
 import { pdfName, type BillPdfLang } from '../../api/bill-pdf';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
@@ -64,6 +65,9 @@ const eventWords = (e: BillEvent): string => {
  * (a water line and a sewage line per piece, subtotal, VAT, total), the details and the log, and the lifecycle actions the server offers
  * (recalculate, issue, sent, paid, correct, void, delete draft), and the PDF, which the server draws at every request. water.bills only.
  */
+/** BILL-FAIL-SHOWN-2820: over the bills, and over none, as on the electricity bills page */
+const notMade = () => html`<bills-not-made .read=${() => waterBilling.billsNotMade()} .account=${(id: string) => `#/infra/water/accounts/${encodeURIComponent(id)}`}></bills-not-made>`;
+
 @customElement('water-bills-page')
 export class WaterBillsPage extends LitElement {
   readonly bubbleSkin = new SkinController(this);
@@ -270,7 +274,7 @@ export class WaterBillsPage extends LitElement {
     if (this.st === 'loading') return html`<div class="page" data-water="bills" data-state="loading">${skeletonCard(7)}</div>`;
     if (this.st === 'error') return html`<div class="page" data-water="bills" data-state="error"><sw-state-panel state="error" heading=${wt('loadBillsError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel></div>`;
     if (!this.all.length) {
-      return html`<div class="page" data-water="bills" data-state="empty"><sw-state-panel icon="list" state="empty" heading=${wt('emptyBills')}>${canOpen('#/infra/water/accounts') ? html`<sw-button variant="primary" @click=${() => navigate('/infra/water/accounts')}>${wt('toAccounts')}</sw-button>` : nothing}</sw-state-panel></div>`;
+      return html`<div class="page" data-water="bills" data-state="empty">${notMade()}<sw-state-panel icon="list" state="empty" heading=${wt('emptyBills')}>${canOpen('#/infra/water/accounts') ? html`<sw-button variant="primary" @click=${() => navigate('/infra/water/accounts')}>${wt('toAccounts')}</sw-button>` : nothing}</sw-state-panel></div>`;
     }
     const cnt = (s: BillState) => this.all.filter((b) => b.state === s).length;
     const q = this.q.trim();
@@ -278,6 +282,7 @@ export class WaterBillsPage extends LitElement {
     const t = today();
     const late = this.all.filter((b) => isLate(b, t)).length;
     return html`<div class="page" data-water="bills" data-state=${list.length ? 'ready' : 'filtered-empty'}>
+      ${notMade()}
       ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void this.loadList(true)}></resident-bills-desk>` : nothing}
       <div class="row head">
         <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as typeof this.filter)}

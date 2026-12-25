@@ -268,6 +268,11 @@ const he = {
   hOpen: 'פתוחה',
   colChange: 'שינוי',
   colSum: 'סכום',
+  notLoaded: 'לא נטען', // BILL-FAIL-SHOWN-2820
+  statusLost1: 'המצב של קבוצת מונים אחת לא נטען',
+  statusLost: 'המצב של {n} קבוצות מונים לא נטען',
+  loadStatusError: 'מצב קבוצת המונים לא נטען',
+  loadHistoryError: 'ההיסטוריה לא נטענה',
   noHistory: 'אין היסטוריה עדיין',
   noBills: 'אין חשבונות לקבוצת המונים',
   loadAccountError: 'לא ניתן לטעון את קבוצת המונים',

@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import type { ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
+import type { BillNotMade, ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -14,6 +14,9 @@ export interface WaterMockOptions {
   modules?: Record<string, unknown>;
   /** CUSTOMER-ROLE-2800: more permissions the session reports, beside the ones of `rights` */
   holds?: string[];
+  /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made; the reads that fail (500), by the path under `infra/water/` */
+  notMade?: BillNotMade[];
+  fails?: RegExp;
   /** WATER-BILL-WORDS-2800: the last bill of the first account is its draft */
   lastDraft?: boolean;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
@@ -244,6 +247,8 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const placed = (id: string) => (places[id] ? { place: places[id] } : {}); // the server names a place only where one was given
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
+    if (opts.fails?.test(w)) return err(route, 500, 'internal', 'תקלה');
+    if (w === 'bills/not-made') return json(route, { items: opts.notMade ?? [] });
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');

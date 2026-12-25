@@ -9,6 +9,7 @@ import { ElecBase, billCellChip, billChip, n, skeleton, stateBox, type LoadState
 import { customerName, f2or, ils, periodLabel } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { tr } from '../i18n/msg/electricity';
+import { loadFailed } from '../components/load-state';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 
@@ -62,7 +63,7 @@ export class ElecAccountsList extends ElecBase {
     }
   }
 
-  private status = (r: AccountRow) => (r.stale ? html`<span class="chip c-warn">${tr('מונה לא מדווח')}</span>` : html`<span class="chip c-ok">${tr('תקין')}</span>`);
+  private status = (r: AccountRow) => (r.failed ? html`<span class="chip c-warn" data-not-loaded>${tr('לא נטען')}</span>` : r.stale ? html`<span class="chip c-warn">${tr('מונה לא מדווח')}</span>` : html`<span class="chip c-ok">${tr('תקין')}</span>`);
   private last = (r: AccountRow) => {
     const b = r.account.last_bill;
     return b ? html`${b.number ? n(b.number) : tr('טיוטה')} ${billChip(b.state)}` : html`<span class="mut">-</span>`;
@@ -87,7 +88,7 @@ export class ElecAccountsList extends ElecBase {
     cols.push({ key: 'state', label: tr('מצב'), kind: 'status', render: (r) => this.statusCell(r) });
     return cols;
   }
-  private statusCell = (r: AccountRow) => (r.stale ? html`<span class="chip" data-tone="warn">${tr('מונה לא מדווח')}</span>` : html`<span class="chip" data-tone="ok">${tr('תקין')}</span>`);
+  private statusCell = (r: AccountRow) => (r.failed ? html`<span class="chip" data-tone="warn" data-not-loaded>${tr('לא נטען')}</span>` : r.stale ? html`<span class="chip" data-tone="warn">${tr('מונה לא מדווח')}</span>` : html`<span class="chip" data-tone="ok">${tr('תקין')}</span>`);
   private lastCell = (r: AccountRow) => {
     const b = r.account.last_bill;
     return b ? html`${b.number ? n(b.number) : tr('טיוטה')} ${billCellChip(b.state)}` : html`<span class="mut">-</span>`;
@@ -126,8 +127,10 @@ export class ElecAccountsList extends ElecBase {
         .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-account-row': (r as unknown as AccountRow).account.id })}
         @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => go(route.account((e.detail.row as unknown as AccountRow).account.id))}></sw-table>`;
     }
+    const lost = this.st === 'ready' ? this.rows.filter((r) => r.failed).length : 0;
     return html`<div class="page" data-elec="accounts" data-state=${this.st === 'ready' && !rows.length ? 'empty' : this.st}>
       ${this.st === 'ready' || this.st === 'empty' || this.st === 'loading' ? head : nothing}
+      ${lost ? loadFailed({ retry: () => this.load(), heading: lost === 1 ? tr('המצב של קבוצת מונים אחת לא נטען') : tr('המצב של {n} קבוצות מונים לא נטען', { n: lost }) }) : nothing}
       ${body}
     </div>`;
   }
