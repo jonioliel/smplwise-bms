@@ -254,9 +254,9 @@ def test_the_map_shows_the_alarm_rows_to_holders_of_the_alarm(alarm):
 def test_the_push_socket_sends_the_alarm_rows_to_holders_of_the_alarm(alarm):
     w, c = alarm, alarm["c"]
 
-    def pushed(user: str) -> list[str]:
+    def pushed(user: str, query: str = "") -> list[str]:
         out: list[str] = []
-        with c.websocket_connect(f"{API}/ha/ws", headers=as_user(user)) as ws:
+        with c.websocket_connect(f"{API}/ha/ws{query}", headers=as_user(user)) as ws:
             for eid, state in ((PANEL, "armed_away"), (PANEL, "disarmed"), ("light.lobby", "on"), ("light.lobby", "off")):
                 assert c.post(f"{API}/ha/dev/states", json={"states": [{"entity_id": eid, "state": state}]}).status_code == 200
             while out.count("light.lobby") < 2:
@@ -265,7 +265,8 @@ def test_the_push_socket_sends_the_alarm_rows_to_holders_of_the_alarm(alarm):
                     out.append(msg["payload"]["entity"]["entity_id"])
         return out
 
-    assert set(pushed("dev")) == {"light.lobby"} and set(pushed("vera")) == {PANEL, "light.lobby"}
+    for query in ("", "?for=map"):  # the floor map's own subscription (MAP-LIVE-STATE-2820) keeps the same rule
+        assert set(pushed("dev", query)) == {"light.lobby"} and set(pushed("vera", query)) == {PANEL, "light.lobby"}, query
 
 
 # ================================================================ a page that stays open
