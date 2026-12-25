@@ -52616,5 +52616,46 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-HONEST-2820",
+    "title": "Nobody is told that there is a good backup when there is none (server)",
+    "epic": "BACKUP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An uploaded file or a copy of the tables alone does not count as this installation's backup; a backup without its electricity or water measurements is marked, opens the notification and never pushes out the last one that has them, here and off the machine"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-HONEST-2820-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-HONEST-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/backup.py",
+      "smplwise_vms/backend/smplwise/services/backup_measured.py",
+      "smplwise_vms/backend/smplwise/services/backup_offbox.py",
+      "docs/changes/BACKUP-HONEST-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/BACKUP-HONEST-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

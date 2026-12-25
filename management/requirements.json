@@ -22855,5 +22855,21 @@
     "test_ids": [
       "AT-BACKUP-SHARED-FILES-2830-1"
     ]
+  },
+  {
+    "id": "R-BACKUP-HONEST-2820-1",
+    "title": "Nobody is told that there is a good backup when there is none (server)",
+    "statement": "An uploaded file or a copy of the tables alone does not count as this installation's backup; a backup without its electricity or water measurements is marked, opens the notification and never pushes out the last one that has them, here and off the machine",
+    "task_ids": [
+      "BACKUP-HONEST-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-HONEST-2820-1"
+    ]
   }
 ]

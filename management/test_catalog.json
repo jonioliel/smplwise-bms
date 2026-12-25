@@ -35776,5 +35776,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BACKUP-HONEST-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-HONEST-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-HONEST-2820"
+    ],
+    "title": "Honest backups: own, whole, and with their measurements",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_honest_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-26 for 2.82. After BACKUP-SIZE-2820 in the order of merges. The suite has no recorded run on this head.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
