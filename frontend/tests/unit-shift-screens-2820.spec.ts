@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { BoardTeam, PartHours, ShiftTeam, Slot } from '../src/api/shift-area';
 import { heightOf, linesOf, packTeams, partsOf } from '../src/shift/board-fit';
-import { instantOf, offText, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
+import { inOrder, instantOf, offText, rebase, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
 import { draftOf, emptyDraft, moved, patternOf, peopleOf } from '../src/shift/team-draft';
 import { AREA_TABS, SHIFT_HREF, applyShift, applyShiftAccess, areaDot, shiftModuleOn, visibleAreas, visibleTabs, type Can } from '../src/shell/nav';
 
@@ -94,4 +94,24 @@ test('a person of a restored backup is told apart from a disabled one', () => {
   expect(offText({ active: true, unlinked: false })).toBe('');
   expect(offText({ active: false, unlinked: false })).toBe('המשתמש לא פעיל');
   expect(offText({ active: false, unlinked: true })).toBe('אין חשבון במערכת הזו');
+});
+
+test('the hour that the clocks show twice is the first of the two, as the server has it', () => {
+  // 25.10.2026, 02:00 -> 01:00
+  expect(instantOf('Asia/Jerusalem', '2026-10-25', '01:30').toISOString()).toBe('2026-10-24T22:30:00.000Z');
+  expect(instantOf('Asia/Jerusalem', '2026-10-25', '00:30').toISOString()).toBe('2026-10-24T21:30:00.000Z');
+  expect(instantOf('Asia/Jerusalem', '2026-10-25', '02:30').toISOString()).toBe('2026-10-25T00:30:00.000Z');
+});
+
+test('after a save by somebody else: what was typed stands on what they saved, field by field', () => {
+  const base = { name: 'a', kinds: ['doors'], take: null as number | null, state: 'open' };
+  const theirs = { name: 'a', kinds: ['doors', 'smoke_gas'], take: 5, state: 'done' };
+  expect(rebase({ ...base, name: 'b' }, base, theirs)).toEqual({ name: 'b', kinds: ['doors', 'smoke_gas'], take: 5, state: 'done' });
+  expect(rebase({ ...base, kinds: [] }, base, theirs)).toEqual({ name: 'a', kinds: [], take: 5, state: 'done' });
+  expect(rebase(base, base, theirs)).toEqual(theirs);
+});
+
+test('events: the open ones first, each part from the newest to the oldest', () => {
+  const e = (id: string, at: string, state: 'open' | 'done') => ({ id, at, state });
+  expect(inOrder([e('a', '2026-12-29T08:15:00Z', 'done'), e('b', '2026-12-28T22:10:00Z', 'open'), e('c', '2026-12-29T11:40:00Z', 'open'), e('d', '2026-12-29T09:00:00Z', 'done')]).map((x) => x.id)).toEqual(['c', 'b', 'd', 'a']);
 });
