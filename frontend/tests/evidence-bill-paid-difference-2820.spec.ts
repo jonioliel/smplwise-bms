@@ -18,9 +18,9 @@ const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ pat
 const c = customerOf('c1', 'demo');
 const item = { account_id: 'a1', starts_on: '2026-10-01', ends_on: '2026-10-31' };
 const items = [
-  { ...item, id: 'add', utility: 'water', number: '2026-10-1002B', due_date: null, total: '150.00', state: 'corrected', to_pay: '50.00' },
+  { ...item, id: 'add', utility: 'water', number: '2026-10-1002B', due_date: null, total: '150.00', state: 'corrected', to_pay: '50.00', difference: '50.00' },
   { ...item, id: 'usual', utility: 'power', number: '2026-11-1002A', starts_on: '2026-11-01', ends_on: '2026-11-30', due_date: '2027-01-15', total: '300.00', state: 'open' },
-  { ...item, id: 'refund', utility: 'power', number: '2026-10-1002B', due_date: null, total: '460.20', state: 'corrected', to_pay: '0.00' },
+  { ...item, id: 'refund', utility: 'power', number: '2026-10-1002B', due_date: null, total: '460.20', state: 'corrected', to_pay: '0.00', difference: '-283.20' },
 ];
 
 async function card(page: Page, info: TestInfo, lang: 'he' | 'en', theme: 'light' | 'dark') {

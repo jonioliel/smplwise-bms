@@ -193,7 +193,7 @@ export function correctedParts(s: { corrected?: { paid: string; to_refund?: stri
 
 /** Beside the balance of a customer; what is to add is a part of the balance. */
 export const balanceParts = (c: { to_refund?: string; to_add?: string; refund_marked?: string; paid_voided?: string }): string[] =>
-  [...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c.to_add ? [wt('toAddOf', { sum: fmtIls(c.to_add) })] : []),
+  [...(c.to_add ? [wt('toAddOf', { sum: fmtIls(c.to_add) })] : []), ...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []),
     ...(c.refund_marked ? [wt('refundMarked', { sum: fmtIls(c.refund_marked) })] : []), ...(c.paid_voided ? [wt('paidVoided', { sum: fmtIls(c.paid_voided) })] : [])];
 
 /** Bills that are due and unpaid on `today` (YYYY-MM-DD): issued or sent with a due date before today. A bill that corrects a paid one
