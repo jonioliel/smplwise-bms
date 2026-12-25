@@ -38,8 +38,10 @@ Not approved, so not built: a field "how much was paid", and taking back a "paid
 * A bill of the card has `difference`, below 0 to refund, and `refund_marked`. One bill may have both, and both are said: 743.40 paid, 460.20 marked, 500.00 now is 283.20 that were to refund and 39.80 to
   add. They are never 243.40.
 * By the setting "total to pay, with a due date" the bill is counted whole, 460.20, and the difference is said beside it. The setting changes what is asked for and not what is known.
-* Whoever marks a corrected bill as paid reads the sum first: in the dialog of the electricity bill, of the water bill, and in the answer to a resident who reported that he paid (`BillReport.difference`, what
-  the bill sealed). It stops nothing.
+* Whoever marks a corrected bill as paid reads the sum first, in the dialog of the electricity bill and of the water bill. It stops nothing.
+* The answer to a resident who reported that he paid the correction too (possible by the setting alone) promises no refund. By hand: 743.40 were marked and the correction is 460.20. If he paid both,
+  1,203.60 came in for a bill of 460.20, and 743.40 go back, not the 283.20 of the bill. So the dialog says what was marked already (`BillReport.paid_total`), and that whoever paid both has to be
+  checked. An addition says its sum (`BillReport.difference`), and the same about whoever paid the whole bill.
 * Whoever keeps one building is told the differences of that building alone, in the tile, the customers and the card.
 * The electricity bills page has no tile of sums, only counts, so nothing is added there.
 
@@ -49,6 +51,9 @@ One small line under a number that is already there, in the existing sizes and c
 the name, and in the strip of a unit two more figures. A phone shows a refund in the "bills and payments" row when nothing is to pay. Hebrew and English.
 
 The words before the mark: "לפי החשבון יש להחזיר 283.20 ₪. כדאי לסמן אחרי שהכסף הוחזר." and "לפי החשבון יש להשלים 283.20 ₪. כדאי לסמן אחרי שההשלמה שולמה."
+
+The words of the answer to a resident: "החשבון הקודם, על סך 743.40 ₪, כבר סומן כשולם. אם הדייר שילם גם את החשבון הזה, כדאי לבדוק כמה להחזיר." and "החשבון הקודם, על סך 460.20 ₪, כבר סומן כשולם,
+ולפי החשבון יש להשלים 283.20 ₪. אם הדייר שילם את מלוא הסכום של החשבון הזה, כדאי לבדוק כמה להחזיר."
 
 ## 5. Limits
 

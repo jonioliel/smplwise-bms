@@ -5,7 +5,7 @@ import '../components/sw-icon';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
 import { billReports, confirmReport, declineReport, hiddenBills, type BillKind, type BillReport, type BillsHidden } from '../api/resident-bills';
-import { markPaidText } from '../electricity/mark-paid-text';
+import { reportedPaidText } from '../electricity/mark-paid-text';
 import { tr } from '../i18n/msg/customer-card';
 import { meansText } from '../tenants/payments-words';
 import { billHref, meterHref } from './routes';
@@ -81,7 +81,7 @@ export class ResidentBillsDesk extends LitElement {
   private async answer(r: BillReport, arrived: boolean) {
     const said = { number: r.number, name: own(r.customer_name), sum: money(r.total), date: day(dayOf(r.reported_at)) };
     const sure = arrived
-      ? await confirmDialog({ heading: tr('התשלום התקבל?'), body: [tr('חשבון {number} של {name}, {sum}, יסומן כשולם בתאריך {date}. הדייר יראה באפליקציה אישור תשלום.', said), markPaidText(r.difference)].filter(Boolean).join(' '), confirmLabel: tr('סימון כשולם') })
+      ? await confirmDialog({ heading: tr('התשלום התקבל?'), body: [tr('חשבון {number} של {name}, {sum}, יסומן כשולם בתאריך {date}. הדייר יראה באפליקציה אישור תשלום.', said), reportedPaidText(r.paid_total, r.difference)].filter(Boolean).join(' '), confirmLabel: tr('סימון כשולם') })
       : await confirmDialog({ heading: tr('התשלום לא התקבל?'), body: tr('חשבון {number} של {name}, {sum}, יישאר לתשלום. הדייר יראה שהתשלום לא אושר ויוכל לדווח שוב.', said), confirmLabel: tr('לא התקבל') });
     if (!sure || this.busy) return;
     this.busy = r.bill_id;
