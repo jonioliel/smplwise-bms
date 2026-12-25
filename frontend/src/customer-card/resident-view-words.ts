@@ -128,6 +128,9 @@ export function differenceText(b: Pick<ResidentBillRow, 'corrected'>): string {
 /** Such a bill that was issued as one to pay: the server's own sentence that only the difference is settled, also once it is marked as paid. */
 export const settlesText = (b: Pick<ResidentBillRow, 'corrected'>): string => inLang(b.corrected?.settles);
 
+/** The days without a bill that have no line of their own here; the app has a line for each. */
+export const moreUnbilledText = (n: number): string => (n < 1 ? '' : n === 1 ? tr('ועוד תקופה אחת בלי חשבון.') : tr('ועוד {n} תקופות בלי חשבון.', { n }));
+
 /** What the app says of the bill itself. */
 export function billState(b: ResidentBillRow, today: string): { text: string; tone: '' | 'ok' | 'warn' | 'bad' } {
   if (b.state === 'paid') return { text: tr('שולם'), tone: 'ok' };

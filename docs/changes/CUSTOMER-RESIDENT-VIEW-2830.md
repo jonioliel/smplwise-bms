@@ -40,6 +40,14 @@ says what changed when they met 2.81, and what was added.
    bill to pay, and `settles` is the server's sentence that only the difference is settled; it stays once the bill is paid. The panel shows that
    sentence as it is, under the bill, and then does not say the difference a second time.
 
+9. **Nothing is left out in silence.** Two periods without a bill have a line each and the others are counted. Consumption has the thirteen months of the
+   app. A kind that nothing was read of is there too, and says that the app writes "no data".
+
+## Limits
+
+The panel shows the list of bills and the consumption. It does not show the page of a bill, its file or the report "I paid" as the resident sees
+them; a press on a bill opens the office's own bill.
+
 ## The contract, beside what was there
 
 `GET /customers/{customer_id}/resident-view`: `without`. `GET /customers/{customer_id}/resident-view/{card_id}`: `without`, `other_customer`.

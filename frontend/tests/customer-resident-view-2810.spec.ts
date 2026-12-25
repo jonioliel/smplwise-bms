@@ -294,6 +294,25 @@ for (const lang of ['he', 'en'] as const) {
     await picture(page, `changed-panel-${lang}`);
   });
 
+  test(`nothing that the app shows is left out in silence: periods without a bill, thirteen months, a kind that nothing was read of, ${lang}`, async ({ page }) => {
+    const base = FAMILY[0]!;
+    const days = (m: string) => ({ kind: 'electricity' as const, places: [HOME], period: { start: `2026-${m}-01`, end: `2026-${m}-28` } });
+    const year = usageOf('electricity', [402, 470, 390, 402, 560, 690, 720, 575, 405, 386, 390, 402, 386]);
+    await open(page, { lang, people: [{ ...base, one: { ...base.one, bills: { ...base.one!.bills!, unbilled: ['03', '04', '05', '06'].map(days) }, usage: [year, usageOf('water', [null, null])] } }] });
+    const he = lang === 'he';
+    const panel = await watch(page, 'c2-p1');
+    await expect(panel.locator('[data-unbilled]')).toHaveCount(2);
+    await expect(panel.locator('[data-unbilled-more]')).toHaveText(he ? 'ועוד 2 תקופות בלי חשבון.' : 'And 2 more periods without a bill.');
+    await expect(panel.locator('section.use [role="listitem"]')).toHaveCount(13);
+    await expect(panel.locator('section.use [role="listitem"]').first()).toHaveAttribute('aria-label', he ? /^נובמבר 2025: 402/ : /^November 2025: 402/);
+    expect(await whole(page)).toEqual([]);
+    await panel.locator('section.use sw-segmented').getByText(he ? 'מים' : 'Water').click();
+    await expect(panel.locator('[data-no-reading]')).toHaveText(he ? 'מים: באפליקציה כתוב "אין נתונים", כי אין קריאות.' : 'Water: the app says “No data”, because there are no readings.');
+    await expect(panel.locator('section.use [role="listitem"]')).toHaveCount(0);
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `not-left-out-${lang}`);
+  });
+
   test(`one kind of bills and none of it: nobody is told that he has no bills, and what is not here is said, ${lang}`, async ({ page }) => {
     const only = { kinds: ['electricity' as const], without: ['water' as const] };
     const him = { ...FAMILY[0]!, view: { app: true, since: '2026-03-01', why: ['no_bills' as const] } };

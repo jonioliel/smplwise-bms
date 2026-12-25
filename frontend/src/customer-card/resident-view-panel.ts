@@ -15,7 +15,7 @@ import type { Contact } from './model';
 import type { NewNumberSaid } from './new-number';
 import { changedWords, numberWords } from './new-number-words';
 import { residentViewOne, type CustomerResidentView, type ResidentViewOne, type ResidentViewPerson } from './resident-view';
-import { billState, differenceText, hiddenText, noneText, onlyKind, periodText, settlesText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
+import { billState, differenceText, hiddenText, moreUnbilledText, noneText, onlyKind, periodText, settlesText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
 import { billHref, meterHref } from './routes';
 import { customerCss } from './styles';
 import { day, money, placeText } from './words';
@@ -148,15 +148,19 @@ export class CustomerResidentViewPanel extends CustomerScreen {
   private bills(p: ResidentViewPerson, one: ResidentViewOne) {
     const b = one.bills;
     const items = b?.items ?? [];
+    const without = b?.unbilled ?? [];
+    const rest = moreUnbilledText(without.length - 2);
     return html`<section class="bills" aria-label=${tr('החשבונות שלו באפליקציה')}><h3>${tr('חשבונות באפליקציה')}${items.length ? html`<small>${b?.more ? tr('{n} האחרונים', { n: items.length }) : String(items.length)}</small>` : nothing}</h3>
       ${items.length ? this.list('bills', items, (x) => this.bill(x), tr('חשבונות באפליקציה')) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', noneText(this.only))}
       ${withoutText(one) ? html`<p class="gap" data-without>${withoutText(one)}</p>` : nothing}
       ${one.other_customer ? html`<p class="gap" data-other-customer>${tr('יש לו חשבונות גם דרך לקוח אחר, והם בכרטיס של אותו לקוח.')}</p>` : nothing}
-      ${(b?.unbilled ?? []).slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {when}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), when: periodText(u.period) })}</p>`)}</section>`;
+      ${without.slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {when}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), when: periodText(u.period) })}</p>`)}
+      ${rest ? html`<p class="gap" data-unbilled-more>${rest}</p>` : nothing}</section>`;
   }
 
   private usage(one: ResidentViewOne) {
-    const all = one.usage.filter((u) => u.months.some((m) => m.quantity !== null));
+    const all = one.usage.filter((u) => u.months.length); // as the app does: a kind that nothing was read of stands there too, and says so
+    const read = (u: ResidentUsageKind) => u.months.some((m) => m.quantity !== null);
     const gone = one.bills ? withoutUseText(one) : '';
     const said = gone ? html`<p class="gap" data-without-use>${gone}</p>` : nothing;
     if (!all.length) return said;
@@ -166,14 +170,15 @@ export class CustomerResidentViewPanel extends CustomerScreen {
       const kind = u.kind === 'water' ? tr('מים') : tr('חשמל');
       return all.length === kinds.size ? kind : [kind, namesOf(u.places)].filter(Boolean).join(' · ');
     };
-    const now = all.find((u) => id(u) === this.use) ?? (all[0] as ResidentUsageKind);
+    const now = all.find((u) => id(u) === this.use) ?? all.find(read) ?? (all[0] as ResidentUsageKind);
     const options = all.map((u) => ({ value: id(u), label: name(u) }));
     const label = tr('איזו צריכה מוצגת');
     const pick = all.length < 2 ? nothing
       : all.length === 2 && all.length === kinds.size ? html`<sw-segmented size="sm" label=${label} .options=${options} .value=${id(now)} @change=${(e: CustomEvent<{ value: string }>) => (this.use = e.detail.value)}></sw-segmented>`
         : html`<sw-dropdown ?tall=${this.layout === 'phone'} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${label} .items=${options.map((o) => ({ id: o.value, label: o.label }))} .value=${id(now)} @change=${(e: CustomEvent<{ id: string }>) => (this.use = e.detail.id)}></sw-dropdown>`;
     return html`<section class="use" aria-label=${tr('הצריכה שלו באפליקציה')}><h3>${tr('צריכה באפליקציה')}<span class="sp"></span>${pick}</h3>
-      <customer-use-bars class="grow" style="max-inline-size:${3.5 * Math.min(now.months.length, 12)}rem" .months=${now.months.slice(-12).map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars>${said}</section>`;
+      ${read(now) ? html`<customer-use-bars class="grow" style="max-inline-size:${3.5 * now.months.length}rem" .months=${now.months.map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars>`
+        : html`<p class="gap" data-no-reading>${tr('{what}: באפליקציה כתוב "אין נתונים", כי אין קריאות.', { what: name(now) })}</p>`}${said}</section>`;
   }
 
   render() {

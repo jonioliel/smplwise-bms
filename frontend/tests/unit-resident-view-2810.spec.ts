@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, differenceText, hiddenText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
+import { billState, differenceText, hiddenText, moreUnbilledText, noneText, periodText, seeing, seesLine, settlesText, shortName, sinceText, waitingText, whyText, withoutText, withoutUseText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -41,6 +41,10 @@ test('a bill says its days and its difference as the app does', () => {
   const to_pay = { corrected: { number: '1', paid_total: '10.00', paid_on: '2026-12-01', difference: '-12.40', settles } };
   expect([settlesText(to_pay), differenceText(to_pay)], 'the sum is said once').toEqual(['מסדירים רק את ההפרש', '']);
   expect([settlesText({ corrected: null }), settlesText({ corrected: { ...to_pay.corrected, settles: null } })]).toEqual(['', '']);
+});
+
+test('the periods without a bill that have no line here are counted', () => {
+  expect([-1, 0, 1, 4].map(moreUnbilledText)).toEqual(['', '', 'ועוד תקופה אחת בלי חשבון.', 'ועוד 4 תקופות בלי חשבון.']);
 });
 
 test('whoever keeps one kind of bills is told which kind it is, and what is not here', () => {
