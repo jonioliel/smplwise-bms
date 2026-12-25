@@ -13,8 +13,8 @@ import { tr } from '../i18n/msg/system-a';
 @customElement('sw-backup-start-here')
 export class SwBackupStartHere extends LitElement {
   @property({ attribute: false }) backup!: BackupEntry;
-  /** How long the backup that has them is kept (`backup.measurements_hold_days`). */
-  @property({ type: Number }) days = 30;
+  /** How long the backup that has them is kept (`backup.measurements_hold_days`); null: the settings did not load, so no number is promised. */
+  @property({ attribute: false }) days: number | null = null;
   @property({ type: Boolean }) disabled = false;
   @state() private asking = false;
   @state() private busy = false;
@@ -65,11 +65,19 @@ export class SwBackupStartHere extends LitElement {
     }
   }
 
+  private kept(): string {
+    if (this.days === null) return tr('ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר כמספר הימים שנקבע בהגדרות.');
+    return this.days > 10
+      ? tr('ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד {n} יום.', { n: this.days })
+      : tr('ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד {n} ימים.', { n: this.days });
+  }
+
   render() {
     return html`<button type="button" data-start-here ?disabled=${this.disabled} @click=${() => { this.error = ''; this.asking = true; }}>${tr('זה בכוונה, להתחיל מכאן')}</button>
       ${this.asking ? html`<sw-dialog open ?locked=${this.busy} heading=${tr('להתחיל מכאן?')} subheading=${missingPartsText(this.backup)} data-start-here-dialog @close=${() => (this.asking = false)}>
-        <p>${this.days > 10 ? tr('ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד {n} יום.', { n: this.days }) : tr('ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד {n} ימים.', { n: this.days })}</p>
+        <p>${this.kept()}</p>
         <p>${tr('לוחצים רק אם המדידות נמחקו או הוחלפו בכוונה. אם לא ברור למה הן חסרות, קודם מבררים.')}</p>
+        ${this.busy ? html`<p role="status" data-start-here-busy>${tr('הגיבוי נוצר עכשיו. גיבוי גדול יכול לקחת כמה דקות ויותר.')}</p>` : nothing}
         ${this.error ? html`<p class="err" role="alert" data-start-here-error>${this.error}</p>` : nothing}
         <div slot="footer"><sw-button variant="primary" ?disabled=${this.busy} data-start-here-go @click=${() => void this.start()}>${this.busy ? tr('עובד…') : tr('להתחיל מכאן')}</sw-button><sw-button variant="ghost" ?disabled=${this.busy} @click=${() => (this.asking = false)}>${tr('ביטול')}</sw-button></div>
       </sw-dialog>` : nothing}`;

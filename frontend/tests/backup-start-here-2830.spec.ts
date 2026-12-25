@@ -92,6 +92,36 @@ test('how long the older backup is kept is a setting, and the question tells it'
   await shot(page, 'start-here-setting');
 });
 
+test('the settings did not load: the question promises no number of days', async ({ page }) => {
+  const rows = [row('auto-daily-20261225-030000.zip', '25', GAP), row('auto-daily-20261224-030000.zip', '24')];
+  await open(page, { rows, more: async (route, p) => {
+    if (p !== 'settings') return false;
+    await json(route, { code: 'internal', user_message: 'server: settings', retryable: false, correlation_id: 'mock', details: {} }, 500);
+    return true;
+  } });
+  await button(page).click();
+  const dialog = screen(page).locator('[data-start-here-dialog]');
+  await expect(dialog).toContainText('יישמר כמספר הימים שנקבע בהגדרות');
+  await expect(dialog).not.toContainText('30');
+});
+
+test('while the backup is made the dialog says that it can take long', async ({ page }) => {
+  const { w } = await openGap(page, []);
+  const answer = w.more;
+  let go = () => {};
+  const held = new Promise<void>((ok) => { go = ok; });
+  w.more = async (route, p, method) => {
+    if (p === 'backups' && method === 'POST') await held;
+    return (await answer?.(route, p, method)) ?? false;
+  };
+  await button(page).click();
+  await screen(page).locator('[data-start-here-go]').click();
+  await expect(screen(page).locator('[data-start-here-busy]')).toContainText('יכול לקחת כמה דקות');
+  await shot(page, 'start-here-busy');
+  go();
+  await expect(screen(page).locator('[data-start-here-dialog]')).toHaveCount(0);
+});
+
 test('English: the button and the question', async ({ page }) => {
   await openGap(page, [], { lang: 'en' });
   await expect(button(page)).toHaveText('This is intended, start from here');

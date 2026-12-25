@@ -325,7 +325,7 @@ function renderWithoutFiles() {
 function renderMissingParts(b: BackupEntry, h?: SystemDiagnostics) {
   const text = missingPartsText(b);
   const start = h && measuresGap(h.backups ?? [])?.name === b.name
-    ? html` <sw-backup-start-here .backup=${b} .days=${holdDays(h)} ?disabled=${h.backupBusy} @started=${(e: CustomEvent<BackupEntry>) => void startedHere(h, e.detail)}></sw-backup-start-here>` : nothing;
+    ? html` <sw-backup-start-here .backup=${b} .days=${h.settings ? holdDays(h) : null} ?disabled=${h.backupBusy} @started=${(e: CustomEvent<BackupEntry>) => void startedHere(h, e.detail)}></sw-backup-start-here>` : nothing;
   return text ? html`<div class="sub big" data-backup-missing-parts><sw-icon name="warning" size=${13}></sw-icon><span>${text}${start}</span></div>` : nothing;
 }
 

@@ -1845,6 +1845,8 @@ export const en = {
   'לוחצים רק אם המדידות נמחקו או הוחלפו בכוונה. אם לא ברור למה הן חסרות, קודם מבררים.': 'Do this only if the measurements were removed or replaced on purpose. If it is not clear why they are missing, find out first.',
   'מספר הימים צריך להיות בין 7 ל־365.': 'The number of days must be between 7 and 365.',
   'נוצר גיבוי, אבל {what}. קובץ המדידות לא נקרא, והכפתור לא פותר את זה. כדאי לפנות לתמיכה.': 'A backup was made, but: {what}. The file of the measurements could not be read, and the button does not solve that. Contact support.',
+  'ייווצר גיבוי חדש, ומעכשיו משווים אליו. הגיבוי הקודם עם המדידות יישמר כמספר הימים שנקבע בהגדרות.': 'A new backup is made, and from now on backups are compared with it. The previous backup, with the measurements, is kept for the number of days in the settings.',
+  'הגיבוי נוצר עכשיו. גיבוי גדול יכול לקחת כמה דקות ויותר.': 'The backup is being made. A large backup can take several minutes or more.',
   'נוצר גיבוי חדש, ומעכשיו משווים אליו.': 'A new backup was made, and from now on backups are compared with it.',
   'כמה ימים לשמור את הגיבוי הקודם אחרי "להתחיל מכאן"': 'How many days to keep the previous backup after "Start from here"',
   'בין 7 ל־365. אם מקצרים, גיבוי ישן יותר יכול להימחק כבר בניקוי הבא': 'Between 7 and 365. After a shorter time is set, an older backup may be deleted at the next cleanup',
