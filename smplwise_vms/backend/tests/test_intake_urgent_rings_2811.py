@@ -53,6 +53,10 @@ class Night:
         self.intake()
         self.ok(self.c.post(f"{API}/tickets/intake/known", json={"display_name": "דנה כהן", "phone": "0501112233", "org": ""}), 201)
         self.policy({"rule": "managers"})
+        self.managers_too(False)  # INTAKE-URGENT-MANAGERS-2820 has tests of its own; these count the rings of `ticket.intake_new`
+
+    def managers_too(self, on: bool) -> None:
+        self.ok(self.c.put(f"{API}/notify/policies/ticket.intake_urgent", json={"enabled": on}))
 
     @staticmethod
     def ok(r, code: int = 200):

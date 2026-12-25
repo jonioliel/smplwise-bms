@@ -145,6 +145,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "ticket.staff_mobile": ("הנייד שלי לקישורי עבודה השתנה", "My mobile number for work links changed"),
     "ticket.portal_tech_request": ("בקשת ספק לעדכון טכנאי", "Vendor request to update a technician"),
     "ticket.intake_new": ("פנייה חדשה ממתינה לאישור", "New request waiting for approval"),
+    "ticket.intake_urgent": ("פנייה דחופה ממתינה לאישור מנהל המחלקה", "Urgent request waiting for the department manager's approval"),
     "ticket.intake_unlisted": ("סיכום יומי: פניות ממספרים שאינם ברשימה", "Daily summary: requests from numbers not on the list"),
     "rfq.quote_received": ("הצעת מחיר התקבלה או עודכנה", "Quote received or updated"),
     "rfq.declined": ("ספק השיב שאינו מעוניין", "A vendor answered that they are not interested"),
