@@ -23,7 +23,7 @@ Found today, out of the first list of sentences of the test (written before the 
 | Hebrew: gas | 3 of 10 | | | |
 | English / Arabic / Russian | 0 of 27 / 27 / 30 | | | |
 
-All the sentences of danger are found now, and so are those added since. Of the everyday ones six Hebrew and one English were moved to "in doubt, urgent". The lists were written together with the lexicon, so this says that these sentences work, not that
+All the sentences of danger are found now, and so are those added since. Of the everyday ones eight Hebrew and one English were moved to "in doubt, urgent". The lists were written together with the lexicon, so this says that these sentences work, not that
 every sentence will. A better measure: of 62 more sentences of danger, written before they were tried, 56 were found at the first try (2.80.0: 26), and of 29
 everyday ones 28 were left alone. The six are in the lexicon now.
 
@@ -39,7 +39,10 @@ everyday ones 28 were left alone. The six are in the lexicon now.
      is a danger: "גלאי עשן מצפצף והעיניים שורפות". A list of what may go wrong is never complete, so there is none;
    * fire equipment also needs a word of upkeep in its sentence: סוללה, לתקן, להחליף, ביקורת, תוקף, ציר, צבע, תקול, לא נסגרת and the like. "גלאי עשן" alone is urgent, and so
      are a fire door that is locked, stuck or blocked, a system that is active, and waiting for the fire brigade. A beep counts as upkeep
-     for a single detector only: a panel or a system that beeps or flashes ("רכזת גילוי אש מצפצפת") may be an alarm, in every language here.
+     for a single detector only;
+   * **one piece of equipment may be faulty, a system may not.** One extinguisher, detector, door, hose reel or cabinet that is broken or missing is upkeep. A detection
+     or extinguishing system or panel that is faulty, does not work, leaks, beeps or flashes leaves the whole building without protection: urgent. Of a system only
+     its scheduled inspection or maintenance is calm. Several detectors that do not work are urgent too.
 
    It quiets the word inside it only. The exception is a polite request ("помогите пожалуйста"), which is no danger by itself.
 5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
@@ -59,7 +62,11 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 | "גלאי העשן הופעל", "אזעקת אש", "the fire alarm is ringing" | urgent | it may be a fire |
 | "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. A thing that is "מעשן" is urgent, also a neighbour's: "המזגן של השכן מעשן" |
 | "מערכת גילוי אש מצפצפת", "the fire alarm is beeping" | urgent | a panel, not a battery |
-| "דלת אש לא נסגרת", "ביקורת כיבוי אש", "מטף כיבוי אש חסר", "fire door is broken" | not urgent | upkeep |
+| "דלת אש לא נסגרת", "ביקורת כיבוי אש", "מטף כיבוי אש חסר", "fire door is broken" | not urgent | upkeep, of one thing or scheduled |
+| "מערכת גילוי אש תקולה", "רכזת גילוי האש לא עובדת", "מערכת כיבוי אש דולפת", "גילוי אש לא עובד" | urgent | as in 2.80.0: the building is without protection |
+| "ספרינקלרים לא עובדים", "מערכת הכיבוי תקולה", "the sprinkler system is not working" | urgent | the same, and new: 2.80.0 did not mark them, they have no "אש". One "ספרינקלר" that drips stays ordinary |
+| "ציוד כיבוי אש" | urgent | nothing says what about it: in doubt |
+| "האש בכיריים לא נדלקת" | not urgent | with gas or a smell in the same message: urgent |
 | "דלת אש נעולה", "דלת האש תקועה", "צריך מטף כיבוי אש", "גלאי העשן פועל", "כיבוי אש לא עונים" | urgent | a way out, or a word that is not about upkeep |
 | "ראש הוועד", "אשפה", "אשמח", "אשר" | not urgent | whole words only |
 | "ריח שרוף" | urgent | may be a fire in an electrical panel |
@@ -78,22 +85,24 @@ the seed fails the test until it is written there too.
 |---|---|---|
 | A smoke or fire detector | גלאי עשן, גלאי אש | plain message, with a word of upkeep |
 | A fire door, a fire exit | דלת אש, דלתות אש | the same |
-| Fire equipment and systems | כיבוי אש, גילוי אש, מערכת אש, בטיחות אש, ארון אש | the same |
+| One piece of fire equipment | מטף, גלגלון, עמדת or ארון כיבוי אש | the same |
+| A fire system or panel | כיבוי אש, גילוי אש, מערכת אש, בטיחות אש | plain message, with a word of scheduled upkeep (ביקורת, תחזוקה, שנתית, תקופתית, לתאם) and no word of a fault or a beep anywhere in it |
 | A drill or an inspection | תרגיל אש, תרגיל שריפה, ביקורת אש, בדיקת אש | plain message |
 | No smoking, going out to smoke | אסור לעשן, יוצאים לעשן, מעשן סיגריה | plain message |
 | A person who smokes | השכן מעשן, הדייר מעשן, מישהו מעשן | plain message |
 | Cigarette smoke | עשן סיגריות, עשן של סיגריות, עשן נרגילה | plain message |
 | A burnt bulb | נורה, פנס או מנורה שנשרפו | plain message |
-| A stove that does not light | אש בכיריים לא נדלקת | plain message |
+| A stove that does not light | אש בכיריים לא נדלקת | plain message; gas or a smell is not plain |
 | An elevator said to be empty | מעלית תקועה אין אף אחד בפנים | plain message |
 | Not in a hurry | לא בוער, לא כל כך בוער, לא ממש בוער | "לא בוער" always, as in 2.80.0; the others in a plain message |
 | A polite request (not Hebrew) | help us with, помогите пожалуйста, ساعدوني من فضلك | not beside an elevator |
 
-`tests/danger_urgent_2800.json` holds 708 sentences that the rules of 2.80.0 marked urgent: the Hebrew sentences of the tests, those of the reviews among them, and every
-danger phrase of 2.80.0 in sixteen sentences. 672 are still urgent. The other 36 are written in the test one by one.
+`tests/danger_urgent_2800.json` holds 741 sentences that the rules of 2.80.0 marked urgent: the Hebrew sentences of the tests, those of the reviews among them, and every
+danger phrase of 2.80.0 in sixteen sentences. 699 are still urgent. The other 42 are written in the test one by one.
 
 Two earlier versions of this row were stopped by the review: `3e1a63df41` (a calm expression was read over a comma) and `9e01fa8510` (calm beside a word nobody had thought
 of: "גלאי עשן התריע"). A list of such words was tried and dropped: it still quieted 18 of 70 new sentences that 2.80.0 marked urgent. The closed list of plain words quiets none.
+A third change came after the approval of `c9196049a4`: a faulty system stays urgent. The owner is still to see the closed list; until then the row may be in the tree of 2.82, not in the release.
 The price is that a long message about a smoke detector stays urgent, as in 2.80.0.
 
 ## One source

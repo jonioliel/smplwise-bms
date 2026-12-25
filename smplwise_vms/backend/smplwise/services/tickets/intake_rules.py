@@ -33,6 +33,8 @@ GAP_MAX = 1  # unrelated tokens allowed inside a multi-token phrase
 GAP_WIDE = 4  # the same for the seed's `safety_wide` ("תקועים כבר חצי שעה במעלית")
 EXACT_WEIGHT = 3.0  # of the seed's `safety_exact`: "במערכת אש" (fire in the system) stands although "מערכת אש" is calm
 SEED_WEIGHT = 2.0
+SINGLE = "C-fire-single"  # the calm group of one extinguisher, one hose, one cabinet
+SYSTEM = "C-fire-system"  # the calm group of what protects a whole building
 CUSTOM = "U-custom"  # the rule of an urgent word of the installation's own list
 NAME_WEIGHT = 3.0
 PREFIX_LETTERS = "והבלמשכ"
@@ -417,14 +419,21 @@ def _calms(calm: Match, m: Match) -> bool:
 def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list[Match]:
     """The calm expressions that hold. A list of what may go wrong is never complete, so it is the other way round: one holds only when EVERY other word
     of the message is on the closed list of plain words (a place, a number, a day, a courtesy, upkeep). One word we do not know, and it is a danger.
-    Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt. A beep is upkeep for a single detector only,
-    not for a panel or a system ("רכזת")."""
-    upkeep = {toks[m.first].sentence for m in found if m.entry.kind == "upkeep" and m.entry.target != "beep"}
-    beeps = {toks[m.first].sentence for m in found if m.entry.target == "beep"}
-    known = {i for m in found if m.entry.kind in ("calm", "upkeep", "plain") and m.entry.target != "equipment" for i in m.at}
-    parts = {i for m in found if m.entry.target == "equipment" for i in m.at}  # "מערכת", "דלת": plain beside fire equipment, not beside a smoker
+    Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt. One detector, extinguisher or door may be
+    faulty; a whole system ("מערכת", "רכזת", "גילוי אש") that is faulty or beeps leaves the building without protection: only its scheduled upkeep is calm."""
+    at: dict[str, set[int]] = {}  # list of the seed -> token positions
+    for m in found:
+        if m.entry.kind in ("calm", "upkeep", "plain"):
+            at.setdefault("calm" if m.entry.kind == "calm" else m.entry.target, set()).update(m.at)
+
+    def of(*names: str) -> set[int]:
+        return set().union(*(at.get(n, ()) for n in names))
+
     words = lex.place_words | frozenset(lex.numbers) | frozenset(lex.ordinals)
+    known = of("calm", "scheduled", "fault", "beep", "plain")
     other = {i for i, t in enumerate(toks) if not (i in known or t.num is not None or len(t.key) == 1 or words.intersection(t.alts))}
+    single = [set(m.at) for m in found if m.entry.target == SINGLE]  # "כיבוי אש" inside "מטף כיבוי אש" is no system
+    system = bool(at.get("system")) or any(m.entry.target == SYSTEM and not any(set(m.at) <= s for s in single) for m in found)
     uneasy = any(m.entry.kind == "uneasy" for m in found)
 
     def holds(m: Match) -> bool:
@@ -433,10 +442,12 @@ def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list
             return True
         if group in lex.calm_open:
             return not uneasy
-        if group in lex.calm_equipment:
-            at = toks[m.first].sentence
-            return (other <= parts and at in upkeep) or (not other and at in beeps and group in lex.beep_groups)
-        return not other
+        if group not in lex.calm_equipment:
+            return not other
+        if system and of("fault", "beep"):
+            return False
+        upkeep = of("scheduled", "fault", "beep") if group in lex.beep_groups else of("scheduled", "fault")
+        return other <= of("equipment", "system") and toks[m.first].sentence in {toks[i].sentence for i in upkeep}
 
     return [m for m in found if m.entry.kind == "calm" and holds(m)]
 
