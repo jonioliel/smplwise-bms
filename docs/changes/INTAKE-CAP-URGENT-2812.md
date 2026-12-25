@@ -10,12 +10,12 @@ all of them. An ordinary message waits for room as before.
 
 | A message of danger, when an allowance is used up | What happens |
 |---|---|
-| Its number opened fewer than 6 urgent requests in the hour, and all numbers together fewer than 30 | It opens a request and rings, also in the quiet hours, like any urgent one |
+| It is the first of its number in the hour; or its number opened fewer than 6, and all numbers together fewer than 30 | It opens a request and rings, also in the quiet hours, like any urgent one |
 | Past those bounds, and its number has an urgent request that still waits | It joins the newest of them. A full one (10 messages, 2000 characters) keeps its words, and only its time moves |
 | Past those bounds, and there is none (never one that was approved, merged or rejected) | It is not kept |
 
-In the last two rows one notification an hour is made too, "דיווחי סכנה מעבר למכסה: N": it rings once in the hour, also in the quiet hours, and then only its number grows.
-So a report of another fire is never silent. No text and no number of a person are in it.
+In the last two rows one notification an hour is made too, "דיווחי סכנה מעבר למכסה: N": it rings once in the hour, also in the quiet hours, and then only its number grows. It is
+closed by itself a day later. So a report of another fire is never silent. No text and no number of a person are in it.
 
 * A number counts in the common bound up to its own 6, so that nobody fills the 30 alone.
 * Where "urgent" is set not to be critical, the notification follows that setting, like that of a waiting request.

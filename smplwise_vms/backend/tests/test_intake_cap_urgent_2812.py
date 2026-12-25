@@ -98,24 +98,42 @@ def test_it_does_not_join_a_request_that_was_decided(night):  # noqa: F811
 
 
 def test_a_danger_that_finds_no_place_at_all_is_told_once_an_hour(night):  # noqa: F811
-    night.intake(installation_per_hour=10, coalesce_min=1)
-    fill(night, intake.URGENT_OVER_CAP_ALL + 1, FIRE, senders=8)
-    with night.db.connection() as conn:
-        conn.execute("UPDATE ticket_intake_drafts SET sender_key = 'fill-0' WHERE id NOT LIKE 'fill-%'")  # all of them of other people
+    night.intake(sender_per_day=1, coalesce_min=1)
+    fill(night, intake.URGENT_OVER_CAP + 1, FIRE)
+
+    def decided(minutes: int) -> None:
+        with night.db.connection() as conn:
+            conn.execute("UPDATE ticket_intake_drafts SET sender_key = (SELECT sender_key FROM ticket_intake_drafts WHERE id NOT LIKE 'fill-%'), state = 'approved', received_at = ?",
+                         (intake._iso(NOW + dt.timedelta(minutes=minutes)),))
+
+    decided(-30)
     night.send()
     rung = night.ringing()
     for minutes in (0, 1, 2):
         assert take(night, FIRE, minutes) == FULL
         night.send()
     row, = beyond(night)
-    assert (row["severity"], row["title"], row["count"]) == ("critical", "דיווחי סכנה מעבר למכסה: 3", 3)
+    assert (row["severity"], row["title"], row["count"]) == ("critical", "דיווחי סכנה מעבר למכסה: 3", 3) and "לא נשמרו" in row["body"]
     assert night.ringing() == rung + 1 and statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
     assert take(night, PLAIN, 3) == FULL and beyond(night)[0]["count"] == 3, "an ordinary request is not counted"
-    with night.db.connection() as conn:
-        conn.execute("UPDATE ticket_intake_drafts SET received_at = ?", (intake._iso(NOW + dt.timedelta(minutes=50)),))
+    decided(50)
     assert take(night, FIRE, 70) == FULL
     night.send()
     assert [r["count"] for r in beyond(night)] == [3, 1] and night.ringing() == rung + 2, "the next hour rings of its own"
+    for hours, state in ((20, "open"), (25, "resolved")):
+        with night.db.connection() as conn:
+            intake.janitor(conn, dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours))
+        assert {r["state"] for r in beyond(night)} == {state}, hours
+
+
+def test_the_first_danger_of_a_number_always_has_a_place(night):  # noqa: F811
+    night.intake(installation_per_hour=10, coalesce_min=1)
+    fill(night, intake.URGENT_OVER_CAP_ALL + 10, FIRE, senders=8)
+    with night.db.connection() as conn:
+        conn.execute("UPDATE ticket_intake_drafts SET sender_key = 'fill-0' WHERE id NOT LIKE 'fill-%'")  # all of them of other people
+    reason, did = take(night, FIRE)
+    assert reason == "intake_draft"
+    assert take(night, FIRE, 2) == ("intake_coalesced", did), "the second is past the common bound"
 
 
 def test_one_sender_does_not_use_up_the_room_of_the_others(night):  # noqa: F811
