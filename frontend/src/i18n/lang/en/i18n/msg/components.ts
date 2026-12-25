@@ -1376,4 +1376,6 @@ export const en = {
   '{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}': '{address}: gets no notifications. Access to Arx is blocked: {name}',
   '{address}: לא שייכת למשתמש, ומקבלת את כל ההתראות': '{address}: belongs to no user, and gets all notifications',
   'שאר הכתובות: כל ההתראות של ההתקנה': 'The other addresses: all installation notifications',
+  'לא נטען': 'Not loaded',
+  'לנסות שוב': 'Try again',
 };
