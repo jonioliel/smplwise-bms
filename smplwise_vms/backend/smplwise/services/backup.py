@@ -41,6 +41,7 @@ PROJECT_TABLES = PROJECT_TABLES + [t for t in _energy_backup.MAIN_TABLES if t no
 from . import water_backup as _water_backup  # noqa: E402
 
 PROJECT_TABLES = PROJECT_TABLES + [t for t in _water_backup.MAIN_TABLES if t not in PROJECT_TABLES]
+PROJECT_TABLES = PROJECT_TABLES + ["bill_payments"]  # BILL-PAID-AMOUNT-2830: the payments of electricity and water bills, after both lists of bills
 # NN5-F2 (2.2.0 gap): the Frigate write-class tables. The class approvals (frigate_write_policy), the change log with the data to undo
 # (frigate_changes), the alarm-state -> profile mapping (frigate_profile_rules) and the per-user reviewed state with its mirror columns
 # (frigate_review_state: mirrored_at / mirror_error) travel with the project. NOT included: frigate_reviews and frigate_sync_state
@@ -183,6 +184,7 @@ NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
 # policy is NOT kept (an older archive without it leaves every class OFF - the default - never a class that happened to be on).
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"bill_payments"}  # BILL-PAID-AMOUNT-2830: an older archive does not say what was paid, so it does not empty it
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
@@ -1220,6 +1222,11 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import bridge_rotation
 
         bridge_rotation.on_restore()
+    if "bill_payments" in tables and (mode == "merge" or "bill_payments" in kept_current):  # otherwise the bills and their payments are of one moment
+        from . import bill_payments
+
+        if gone := bill_payments.after_restore(conn):
+            log.warning("restore dropped %s payment(s) of bills that the restored project does not have", gone)
     customer_left_over.put_back(conn, asked_now)  # before whoever was erased is erased again: what the office decided holds
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer

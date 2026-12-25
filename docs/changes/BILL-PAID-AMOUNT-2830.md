@@ -59,6 +59,9 @@ taken back without voiding the bill.
 5. A credit is only shown. It is not taken off the next bill.
 6. The report of a resident ("I paid") holds no sum. Confirming it at the desk writes what is left of the bill; another sum is written on the page of the bill.
 
+7. **Backup.** The payments are in every backup and come back with their bills. A restore of an archive from before this version keeps the payments of today and counts their bills again; a payment of a bill
+   that is not in that archive, or is a draft in it, has no bill to belong to and does not stay (a warning in the log says how many). A merge writes no payment twice, and one that was cancelled stays cancelled.
+
 ## 7. Open for the owner (built by the first option of each)
 
 1. A credit after an overpayment: (a) only shown; (b) taken off the next bill.
