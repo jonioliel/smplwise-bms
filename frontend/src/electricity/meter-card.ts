@@ -338,7 +338,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.busy = true;
     this.placeError = '';
     try {
-      await placeMeter(d, { ...(changed.includes('place') ? placeIds(draft.place, this.places) : {}), ...(changed.includes('main') ? { main: draft.main } : {}) });
+      const main = changed.includes('main') ? { main: draft.main } : {};
+      await placeMeter(d, changed.includes('place') ? { ...placeIds(draft.place, this.places), ...main } : main);
       this.closeDialog(d);
       this.fire('changed');
       await this.refresh();
