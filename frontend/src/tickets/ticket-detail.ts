@@ -578,7 +578,7 @@ export class TicketDetailView extends LitElement {
         if (a.kind === 'conv') this.conv.focusComposer(t as ConvTicket, t.assignee?.kind === 'contact' ? 'vendor' : 'team');
         return;
       case 'resend_link':
-        void this.run(() => messagesApi().resendLink(t.id), dwt('a_resend'));
+        void this.run(() => messagesApi().resendLink(t.id, t.revision), dwt('a_resend'));
         return;
       case 'eta':
         this.openDialog({ kind: 'eta' });

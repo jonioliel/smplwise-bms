@@ -59,6 +59,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import commit_now, unlocked
 from ..errors import ApiError
 from ..rbac import Principal, audited_refusal
+from ..services import sent_once
 from ..services.tickets import access, attachments, model, rfq, rfq_attach, rfq_award_notice, rfq_files, rfq_orders, rfq_postpone, rfq_questions, rfq_terms, rfq_vendor_files, store, store_rfq
 from ..services.tickets.image_intake import IntakeError, StorePathError
 from ..services.tickets.access import Viewer, text
@@ -458,6 +459,7 @@ class MessageBody(BaseModel):
     text: str = Field(max_length=5000)
     notify: bool = True
     source: SourceRef | None = None
+    client_request_id: str | None = sent_once.request_id_field()
 
 
 @router.post("/tickets/rfqs/{rfq_id}/vendors/{vendor_id}/messages", status_code=201)
@@ -465,7 +467,15 @@ def post_message(body: MessageBody, request: Request, rfq_id: str = Path(..., pa
                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     viewer = Viewer(conn, principal)
     seen = rfq.require_visible(viewer, rfq_id)
-    return rfq.write_message(conn, viewer, seen, vendor_id, body.text, body.notify, body.source.model_dump() if body.source else None, _rid(request))
+    rfq.need_manager(conn, viewer, seen, "ticket.rfq.message", _rid(request))
+    asked = {"rfq": rfq_id, "vendor": vendor_id, **body.model_dump(exclude={"client_request_id"})}
+    was = sent_once.earlier(conn, viewer.uid, body.client_request_id, "ticket.rfq.message", asked)
+    if was is not None:  # SEND-ONCE-2820: pressed again after a lost answer - the message that was written
+        return {"item": rfq.message_of(conn, vendor_id, was["message_id"]), "notified": was["notified"]}
+    out = rfq.write_message(conn, viewer, seen, vendor_id, body.text, body.notify, body.source.model_dump() if body.source else None, _rid(request))
+    sent_once.keep(conn, viewer.uid, body.client_request_id, "ticket.rfq.message", asked,
+                   {"rfq_id": rfq_id, "message_id": out["item"]["id"], "notified": out["notified"]})
+    return out
 
 
 # ---------------------------------------------------------------- RFQQUESTIONS: a vendor's question (contract section 21)

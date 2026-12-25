@@ -26,7 +26,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter
+from ..services import building_filter, sent_once
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -654,6 +654,7 @@ class NoticeIn(BaseModel):
     boards: list[str] | None = Field(default=None, max_length=50)
     publish: bool = False
     push: bool | None = None  # NOTICEPUSH-295: the author's tick; None = the installation's default (notices.push_default)
+    client_request_id: str | None = sent_once.request_id_field()  # SEND-ONCE-2820: one id while the compose dialog is open
 
 
 class PublishIn(BaseModel):
@@ -821,6 +822,10 @@ def _window(conn: sqlite3.Connection, severity: str, starts: dt.datetime | None,
 @router.post("/notices", **wire(W.NoticeCreated))
 def create_notice(body: NoticeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _need_anywhere(conn, principal, PERM_MANAGE)
+    asked = body.model_dump(exclude={"client_request_id"})
+    first = _stored_before(conn, principal, body.client_request_id, asked)
+    if first is not None:
+        return first
     try:
         severity = body.severity or store.settings(conn)["default_severity"]
         audience = model.clean_audience(body.audience if body.audience is not None else {"everyone": True})
@@ -848,6 +853,26 @@ def create_notice(body: NoticeIn, request: Request, principal: Principal = Depen
     out = {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=True)}  # type: ignore[index]
     if push_res is not None:
         out["push"] = push_res
+    sent_once.keep(conn, principal.user_id, body.client_request_id, "notice.create", asked, {"notice_id": n["id"], "push": push_res})  # type: ignore[index]
+    return out
+
+
+def _stored_before(conn: sqlite3.Connection, principal: Principal, request_id: str | None, asked: dict[str, Any]) -> dict[str, Any] | None:
+    """SEND-ONCE-2820: the answer of the first press was lost and the dialog sent the notice again: the stored notice, with the ring
+    that already went out. A notice changed in between is refused: it is stored, and is edited from the list."""
+    try:
+        seen = sent_once.earlier(conn, principal.user_id, request_id, "notice.create", asked)
+    except ApiError as exc:
+        if exc.code != "request_body_changed":
+            raise
+        raise ApiError(409, exc.code, "ההודעה כבר נשמרה בלחיצה הקודמת, בלי השינוי האחרון. סגרו את החלון ופתחו אותה מהרשימה כדי לשנות.",
+                       details={"notice_id": exc.details.get("notice_id")}) from None
+    if seen is None:
+        return None
+    n = _managed(conn, principal, seen["notice_id"])
+    out = {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [n["id"]])[n["id"]], manager=True)}
+    if seen.get("push") is not None:
+        out["push"] = seen["push"]
     return out
 
 

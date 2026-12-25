@@ -3,6 +3,7 @@
  * dialog's validation and its local date-time fields, the window and audience wording, and the board list's "last seen" state.
  */
 import type { Audience, Board, Notice, NoticeInput, Severity } from '../api/notices';
+import { commandId } from '../api/request-id';
 import { nt, type NtKey } from '../i18n/notices';
 import { inPlace, type AreaOpt, type FloorOpt } from './places-model';
 
@@ -91,6 +92,7 @@ export interface Draft {
   when: string;
   status: 'new' | 'draft' | 'published' | 'archived';
   push: boolean | null; // NOTICEPUSH-295: the push checkbox as the author set it; null = untouched (the suggested value shows)
+  request?: string; // SEND-ONCE-2820: the id of a new notice, made when its dialog opens: pressed again after a lost answer it is published once
 }
 
 /** A Date as the value of a datetime-local input (the browser's local time). */
@@ -106,7 +108,7 @@ export function fromLocalInput(v: string): string | null {
 
 export function newDraft(now: Date, days: number, severity: Severity): Draft {
   const end = new Date(now.getTime() + days * 86_400_000);
-  return { id: '', title: '', body: '', severity, pinned: false, from: toLocalInput(now), to: toLocalInput(end), untilArchived: false, aud: 'all', floors: [], groups: [], roles: [], boards: [], dwell: '', when: '', status: 'new', push: null };
+  return { id: '', title: '', body: '', severity, pinned: false, from: toLocalInput(now), to: toLocalInput(end), untilArchived: false, aud: 'all', floors: [], groups: [], roles: [], boards: [], dwell: '', when: '', status: 'new', push: null, request: commandId() };
 }
 
 /** NOTICEADD-295: a new notice written from a board's "הודעות" tab - tagged to that board and, as written there, for the TV boards only
@@ -167,6 +169,7 @@ export function inputOf(d: Draft): NoticeInput {
   return {
     title: d.title.trim(), body: d.body, severity: d.severity, pinned: d.pinned, starts_at: fromLocalInput(d.from), ends_at: end, until_archived: d.untilArchived || !end,
     audience: audienceOf(d), boards: d.boards, dwell_s: d.dwell ? Number(d.dwell) : null, when_text: d.when.trim(),
+    ...(!d.id && d.request ? { client_request_id: d.request } : {}),
   };
 }
 

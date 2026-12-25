@@ -149,6 +149,8 @@ class OutboxStore(Protocol):
 
     def by_idempotency_key(self, key: str) -> OutboxRow | None: ...
 
+    def resent(self, row_id: str) -> OutboxRow | None: ...  # SEND-ONCE-2820: the row that "send again" made of this one
+
     def by_nonce(self, nonce: str) -> OutboxRow | None: ...
 
     def sent_times(self, channel: str, since: dt.datetime) -> list[dt.datetime]: ...  # sent + unknown rows of a channel
@@ -311,6 +313,9 @@ class MemoryOutboxStore:
 
     def by_idempotency_key(self, key: str) -> OutboxRow | None:
         return next((r for r in self.rows.values() if r.idempotency_key == key), None)
+
+    def resent(self, row_id: str) -> OutboxRow | None:
+        return next((r for r in self.rows.values() if r.resend_of == row_id), None)
 
     def by_nonce(self, nonce: str) -> OutboxRow | None:
         return next((r for r in self.rows.values() if r.reply_nonce == nonce), None)
@@ -498,7 +503,8 @@ class Outbox:
             return self._set(row, state="queued", now=now, send_now=True, held_reason=None, held_since=None, not_before=now.astimezone(UTC))
 
     def resend(self, row_id: str, *, requested_by: str, now: dt.datetime) -> OutboxRow:
-        """"שלח שוב": a NEW row on the current mapping; the old row keeps its state (an `unknown` stays `unknown`)."""
+        """"שלח שוב": a NEW row on the current mapping; the old row keeps its state (an `unknown` stays `unknown`). SEND-ONCE-2820: once
+        per row - pressed again (the first answer was lost) it answers the row that was made; that row has its own "שלח שוב"."""
         with self._lock:
             old = self.p.store.get(row_id)
             if old is None:
@@ -507,6 +513,9 @@ class Outbox:
                 raise OutboxError("not_resendable")
             if old.purpose in CODE_PURPOSES or old.purpose in ("test", "intake_reply"):
                 raise OutboxError("not_resendable")  # a code is asked for again by the vendor; a test is typed again
+            made = self.p.store.resent(old.id)
+            if made is not None:
+                return made
             now = now.astimezone(UTC)
             row = replace(old, id=self.p.new_id(), state="queued", held_reason=None, held_since=None, attempts=0, first_attempt_at=None,
                           outcome_code=None, provider_message_id=None, account_key=None, sent_at=None, created_at=now,

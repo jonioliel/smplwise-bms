@@ -221,6 +221,11 @@ class SqliteOutboxStore:
             r = conn.execute("SELECT * FROM ticket_outbox WHERE idempotency_key = ?", (key,)).fetchone()
         return from_db(r) if r else None
 
+    def resent(self, row_id: str) -> OutboxRow | None:
+        with self._io.read() as conn:
+            r = conn.execute("SELECT * FROM ticket_outbox WHERE resend_of = ? ORDER BY created_at, id LIMIT 1", (row_id,)).fetchone()
+        return from_db(r) if r else None
+
     def by_nonce(self, nonce: str) -> OutboxRow | None:
         with self._io.read() as conn:
             r = conn.execute("SELECT * FROM ticket_outbox WHERE reply_nonce = ?", (nonce,)).fetchone()

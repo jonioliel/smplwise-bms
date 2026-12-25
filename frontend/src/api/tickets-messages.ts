@@ -6,6 +6,7 @@
  * Without a server (the demo) a small in-memory store answers, so the screens render.
  */
 import { api, get, patch, post, put } from './client';
+import { sendOnce } from './request-memo';
 import { isApi } from './session';
 import type { TicketDetail } from './tickets';
 import { tr } from '../i18n/msg/api-notify';
@@ -128,9 +129,9 @@ interface MessagesBackend {
   saveChannel(revision: number, patch: ChannelPatch): Promise<ChannelView>;
   sendNow(ticketId: string, outboxId: string): Promise<TicketWithMessages>;
   resend(ticketId: string, outboxId: string): Promise<TicketWithMessages>;
-  sendUpdate(ticketId: string): Promise<TicketWithMessages>;
+  sendUpdate(ticketId: string, revision: number): Promise<TicketWithMessages>;
   /** the link panel's "send the link again" through the channel (slice 4's `POST tickets/{id}/link/resend`) */
-  resendLink(ticketId: string): Promise<TicketWithMessages>;
+  resendLink(ticketId: string, revision: number): Promise<TicketWithMessages>;
   inbound(): Promise<{ items: InboundItem[] }>;
   claim(id: string): Promise<InboundItem>;
   attach(id: string, ticketId: string): Promise<TicketWithMessages>;
@@ -145,13 +146,17 @@ interface MessagesBackend {
 const T = 'tickets';
 const enc = encodeURIComponent;
 
+/** SEND-ONCE-2820: one send per press. `revision` is part of what the press stands for: after another edit it is a new send. */
+const press = (route: string, revision: number) =>
+  sendOnce(route, { revision }, (client_request_id) => post<TicketWithMessages>(route, { client_request_id }));
+
 const rest: MessagesBackend = {
   channel: () => get<ChannelView>(`${T}/channel`),
   saveChannel: (revision, patch) => put<ChannelView>(`${T}/channel`, { revision, ...patch }),
   sendNow: (ticketId, outboxId) => post<TicketWithMessages>(`${T}/${enc(ticketId)}/outbox/${enc(outboxId)}/send-now`, {}),
   resend: (ticketId, outboxId) => post<TicketWithMessages>(`${T}/${enc(ticketId)}/outbox/${enc(outboxId)}/resend`, {}),
-  sendUpdate: (ticketId) => post<TicketWithMessages>(`${T}/${enc(ticketId)}/send-update`, {}),
-  resendLink: (ticketId) => post<TicketWithMessages>(`${T}/${enc(ticketId)}/link/resend`, {}),
+  sendUpdate: (ticketId, revision) => press(`${T}/${enc(ticketId)}/send-update`, revision),
+  resendLink: (ticketId, revision) => press(`${T}/${enc(ticketId)}/link/resend`, revision),
   inbound: () => get<{ items: InboundItem[] }>(`${T}/inbound`),
   claim: (id) => post<InboundItem>(`${T}/inbound/${enc(id)}/claim`, {}),
   attach: (id, ticketId) => post<TicketWithMessages>(`${T}/inbound/${enc(id)}/attach`, { ticket_id: ticketId }),

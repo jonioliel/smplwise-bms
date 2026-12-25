@@ -189,7 +189,7 @@ export class ConversationTab implements ReactiveController {
           <span class="bi">${tIcon('warning')}</span>
           <div class="bt"><span class="who">${mtt('staleLine')}</span></div>
           <div class="acts"><button type="button" class="btn sm" data-send-update ?disabled=${this.lend.busy()}
-            @click=${() => void this.lend.run(() => messagesApi().sendUpdate(t.id), mtt('queuedNow'))}>${tIcon('send')}${mtt('sendUpdate')}</button></div>
+            @click=${() => void this.lend.run(() => messagesApi().sendUpdate(t.id, t.revision), mtt('queuedNow'))}>${tIcon('send')}${mtt('sendUpdate')}</button></div>
         </div>` : nothing}
         ${win.hidden ? html`<button type="button" class="btn sm quiet cv-older" data-conv-older aria-expanded="false"
           @click=${() => this.set({ ...this.s, expanded: { ...this.s.expanded, [sub]: true } })}>${tIcon('clock')}${cvt('older', { n: win.hidden })}</button>` : nothing}

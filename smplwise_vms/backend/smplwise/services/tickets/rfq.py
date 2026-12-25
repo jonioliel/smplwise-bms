@@ -1445,7 +1445,11 @@ def write_message(conn, viewer: Viewer, seen: RfqSeen, rfq_vendor_id: str, body:
         rfq_notify.answered(conn, seen.row["id"], v["id"])  # TKRFQ5: the vendor's question row is over
     _touch(conn, seen.row, {}, None, now)
     _audit(conn, viewer, "ticket.rfq.message", seen.row, rid, vendor_id=v["id"], message_id=mid, notified=notified["queued"])
-    return {"item": present_message(conn, next(m for m in store_rfq.messages_of_vendor(conn, v["id"]) if m["id"] == mid)), "notified": notified}
+    return {"item": message_of(conn, v["id"], mid), "notified": notified}
+
+
+def message_of(conn, rfq_vendor_id: str, message_id: str) -> dict[str, Any]:
+    return present_message(conn, next(m for m in store_rfq.messages_of_vendor(conn, rfq_vendor_id) if m["id"] == message_id))
 
 
 def store_out_message(conn, viewer: Viewer, seen: RfqSeen, v: Mapping[str, Any], msg: str, notify: bool, now: dt.datetime, *, source_kind: str,

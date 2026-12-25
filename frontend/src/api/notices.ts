@@ -114,6 +114,7 @@ export interface NoticeInput {
   boards?: string[];
   publish?: boolean;
   push?: boolean; // NOTICEPUSH-295: the author's tick (omitted = the installation's default)
+  client_request_id?: string; // SEND-ONCE-2820: of a new notice only, one for as long as its dialog is open
 }
 
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICES106B (notice board).
