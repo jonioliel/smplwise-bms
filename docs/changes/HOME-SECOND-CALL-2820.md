@@ -21,6 +21,8 @@ the call behind is open, with "disconnect"; the home sheet drew neither, althoug
 
 ## Known limits
 
+- Two calls that already ring when the card is first drawn: the spoken "1 more" comes together with the card, and a screen reader may skip it. Going to the next
+  call while the first still rings says it again, with the other entrance.
 - As on the staff card: while the browser still asks for the microphone, the line of the call behind already says "open".
 - The outgoing talk of the doors screen ("talk to the entrance") is a sheet of its own and does not know about a call that rings over it.
 
