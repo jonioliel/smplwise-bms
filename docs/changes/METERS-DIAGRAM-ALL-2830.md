@@ -67,7 +67,7 @@ Run on the development PC on 2026-12-25, while it was very busy (the processor a
 | `test_diagram_all_2830.py` on the code before the row | 16 failed, as they should. The test of the permission passes on both: the gate was there |
 | `test_diagram_all_2830.py`, `test_meter_control_server_2780.py`, `test_meter_alerts_server_2780.py`, `test_meters_connect_mixed_2800.py`, and the wire tests (ratchet, drift, consumption) | passed |
 | `test_meter_totals_2790.py` | 10 passed, and 17 in a second part that repeats some of them; the rest NOT_RUN |
-| Types (application, tests), ESLint of the changed files | no error |
+| Types (application, tests), ESLint of the changed files | no error. Two test files were edited after that (the low windows): NOT_RUN on them |
 | Unit: `unit-diagram-all-2830`, `unit-virtual-meters-2810` | 34 passed |
 | Pages: `unit-diagram-all-pages-2830` | 16 of 17 passed. The 17th (a low window) failed on the frame of the application, which scrolls there with every view; it now looks at the diagram only, and that version is NOT_RUN |
 | Pages that were there: `unit-meter-control-pages-2780`, `unit-meter-control-tabs-2780`, `unit-virtual-meters-pages-2810` | 68 of 70 passed. One ran out of its 90 s at its last line, after every check before it had passed (not run again). One expects a word that the base had already changed; `pilot/TRIAL-2810` has the corrected test |
