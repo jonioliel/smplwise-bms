@@ -1,5 +1,8 @@
 {
 "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
+"השחזור נעצר באמצע: אין מספיק מקום בדיסק. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: there is not enough space on the disk. Everything was put back as it was before the restore.",
+"השחזור נעצר באמצע: אי אפשר לכתוב אחד מהקבצים. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: one of the files cannot be written. Everything was put back as it was before the restore.",
+"השחזור נעצר באמצע בגלל תקלה. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway because of a fault. Everything was put back as it was before the restore.",
 "אין מספיק מקום פנוי בדיסק לשחזור. שום דבר לא השתנה.": "There is not enough free space on the disk for the restore. Nothing changed.",
 "\"כל המפסקים\" חל רק על הדלקת תאורה וכיבוי תאורה.": "\"All switches\" applies only to switching lights on and off.",
 "\"כל המפסקים\" חל רק על רשימת התאורה.": "\"All switches\" applies only to the lights list.",
