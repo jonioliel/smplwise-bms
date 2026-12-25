@@ -35,6 +35,8 @@ const VERSIONS_SHOWN = 3;
 const UNDO_MS = 9000;
 /** Said before a deletion: backups made earlier still hold the file. */
 const inBackups = (): string => tr('בגיבויים שנעשו לפני המחיקה הקובץ נשאר, עד שהם נמחקים.');
+/** The message about a document is a thing of its own: hiding or deleting the document leaves it, with the document's name in it. */
+const messageStays = (): string => tr('אם נשלחה עליו הודעה, היא נשארת עד שמושכים אותה ב"הודעות לדיירים".');
 type Filter = DocumentKind | 'every';
 const ICON: Record<DocumentKind, IconName> = { rules: 'rule', minutes: 'users', guide: 'info' };
 
@@ -128,7 +130,14 @@ export class TenantsDocuments extends LitElement {
     .person span { flex: 1 1 50%; }
     .person small { flex: 0 1 auto; }
     .vers { display: grid; flex: none; }
-    .ver { display: grid; grid-template-columns: auto minmax(0, 1fr) auto var(--sw-ctl-h-sm); gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; font-size: var(--sw-fs-sm); }
+    .ver { display: grid; grid-template-columns: minmax(0, 1fr) var(--sw-ctl-h-sm); gap: var(--sw-s-2); align-items: center; font-size: var(--sw-fs-sm); }
+    .vo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; padding: 0; border: 0; border-radius: var(--sw-r-sm); background: transparent; color: var(--sw-text); font: inherit; text-align: start; }
+    .vo sw-icon { color: var(--sw-text-2); }
+    button.vo { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    button.vo:active { background: var(--sw-surface-2); }
+    button.vo:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(var(--sw-focus-w) * -1); }
+    @media (hover: hover) and (pointer: fine) { button.vo:hover { background: var(--sw-surface-2); } }
+    @media (pointer: coarse) { button.vo { min-block-size: var(--sw-touch); } }
     .ver b { font-variant-numeric: tabular-nums; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); flex: none; }
     .pg { display: flex; justify-content: center; flex: none; }
@@ -278,7 +287,7 @@ export class TenantsDocuments extends LitElement {
   // ---------------------------------------------------------------- changing
 
   private say(text: string, undo: (() => void) | null = null) {
-    this.toaster.show(text, { ms: undo ? UNDO_MS : undefined });
+    this.toaster.show(text, { ms: undo ? UNDO_MS : text.length > 60 ? 6000 : undefined });
     this.undo = undo;
   }
 
@@ -304,7 +313,7 @@ export class TenantsDocuments extends LitElement {
   }
 
   private async removeDoc(doc: TenantDocument) {
-    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: `${tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title })}\n${inBackups()}`, confirmLabel: tr('מחיקה'), danger: true });
+    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: `${tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title })}\n${messageStays()}\n${inBackups()}`, confirmLabel: tr('מחיקה'), danger: true });
     if (!yes) return;
     await this.change('delete', () => deleteDocument(doc.id, doc.revision), (d) => {
       this.leave(d.document.id);
@@ -315,7 +324,7 @@ export class TenantsDocuments extends LitElement {
   /** An earlier version alone (a file that should not have been there): asked twice; it can be brought back until the server's day. */
   private async removeVersion(doc: TenantDocument, v: TenantDocumentVersion) {
     const n = v.n;
-    const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.'), confirmLabel: tr('המשך'), danger: true })
+    const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: `${v.file_name ? `${tr('הקובץ: {name}', { name: v.file_name })}\n` : ''}${tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.')}`, confirmLabel: tr('המשך'), danger: true })
       && await confirmDialog({ heading: tr('בטוח למחוק את גרסה {n}?', { n }), body: `${tr('אפשר להחזיר אותה מרשימת הגרסאות, עד שהיא נמחקת לתמיד.')}\n${inBackups()}`, confirmLabel: tr('מחיקת גרסה {n}', { n }), danger: true, focusCancel: true });
     if (!sure) return;
     await this.change('version', () => deleteVersion(doc.id, n, doc.revision), (d) => this.say(tr('גרסה {n} נמחקה.', { n }), () => void this.versionBack(d.document, n)));
@@ -391,6 +400,11 @@ export class TenantsDocuments extends LitElement {
   private pick(id: string) {
     void this.open(id);
     if (this.phone) void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('[data-back]')?.focus());
+  }
+
+  private view(v: TenantDocumentVersion) {
+    this.viewing = v;
+    this.dialog = 'view';
   }
 
   private back(id: string) {
@@ -483,13 +497,16 @@ export class TenantsDocuments extends LitElement {
     const at = Math.min(this.versionPage, pages);
     const doc = d.document;
     const may = doc.may_change && doc.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
+    const mayOpen = this.compose?.author !== 'committee' || doc.author === 'committee'; // of a document of the management the committee sees what the residents see
     const act = (v: TenantDocumentVersion) => (!may || (!v.deleted_at && !this.compose?.may_delete_version) || v.n === doc.version ? nothing
       : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(doc, v.n)}></sw-button>`
         : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(doc, v)}></sw-button>`);
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
       <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
         const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
-        return html`<div class="ver" role="listitem" data-version=${v.n}><b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small>${act(v)}</div>`;
+        const line = html`<b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small>`;
+        return html`<div class="ver" role="listitem" data-version=${v.n}>${v.deleted_at || !mayOpen ? html`<div class="vo">${line}</div>`
+          : html`<button type="button" class="vo" data-version-open aria-label=${tr('פתיחת גרסה {n}, {what}', { n: v.n, what: what || day(v.published_at) })} @click=${() => this.view(v)}>${line}<sw-icon name="eye" size="16"></sw-icon></button>`}${act(v)}</div>`;
       })}</div>`;
   }
 
@@ -506,11 +523,11 @@ export class TenantsDocuments extends LitElement {
     const now = d.versions.find((v) => v.n === doc.version) ?? d.versions[0];
     const audience = audienceText(doc, tenantsKind());
     const deleted = doc.state === 'deleted';
-    const open = now ? html`<sw-button icon="eye" data-open @click=${() => { this.viewing = now; this.dialog = 'view'; }}>${tr('פתיחה')}</sw-button>` : nothing;
+    const open = now ? html`<sw-button icon="eye" data-open @click=${() => this.view(now)}>${tr('פתיחה')}</sw-button>` : nothing;
     const acts = deleted ? html`${doc.may_change ? html`<sw-button variant="primary" icon="refresh" data-restore ?disabled=${busy} @click=${() => void this.putBack(doc, false)}>${tr('ביטול המחיקה')}</sw-button>` : nothing}${open}`
       : html`${doc.may_change ? html`<sw-button variant="primary" icon="upload" data-new-version ?disabled=${busy} @click=${() => { this.dialog = 'version'; }}>${tr('גרסה חדשה')}</sw-button>` : nothing}${open}
         ${!doc.may_change ? nothing : doc.state === 'hidden' ? html`<sw-button icon="eye" data-show ?disabled=${busy} @click=${() => void this.change('show', () => showDocument(doc.id, doc.revision), () => this.say(tr('הדיירים רואים את המסמך.')))}>${tr('הצגה')}</sw-button>`
-          : html`<sw-button icon="eyeOff" data-hide ?disabled=${busy} @click=${() => void this.change('hide', () => hideDocument(doc.id, doc.revision), () => this.say(tr('הדיירים כבר לא רואים את המסמך.')))}>${tr('הסתרה')}</sw-button>`}`;
+          : html`<sw-button icon="eyeOff" data-hide ?disabled=${busy} @click=${() => void this.change('hide', () => hideDocument(doc.id, doc.revision), () => this.say(`${tr('הדיירים כבר לא רואים את המסמך.')} ${messageStays()}`))}>${tr('הסתרה')}</sw-button>`}`;
     return box(html`<div class="head"><div class="tx"><h2 dir="auto" title=${doc.title}>${doc.title}</h2><div class="meta"><small>${day(doc.published_at)}, ${tr('{n} עמודים', { n: doc.pages })}</small><span class="tag" title=${audience}>${audience}</span>
         ${doc.state === 'hidden' ? html`<span class="tag hid">${tr('מוסתר מהדיירים')}</span>` : nothing}${doc.ask_read && !deleted ? html`<span class="tag ask">${tr('מבקשים אישור קריאה')}</span>` : nothing}</div></div>
         ${doc.may_change && !deleted ? html`<sw-button iconOnly size="sm" variant="ghost" icon="edit" label=${tr('עריכת פרטי המסמך')} data-edit ?disabled=${busy} @click=${() => { this.dialog = 'edit'; }}></sw-button>

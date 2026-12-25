@@ -174,7 +174,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('deleting, the undo that puts it back as it was, and the deleted list', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
-    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
+    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('שמושכים אותה'); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
     await ask();
     await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
     await shot(page, 'deleted-toast');
@@ -192,6 +192,42 @@ test.describe('Tenant Relations - documents for residents', () => {
     expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.state).toBe('hidden');
   });
 
+  test('an earlier version is opened and downloaded beside the current one; one that was deleted is not', async ({ page }) => {
+    const rows = DEFAULT_ROWS();
+    rows[0] = row('d1', { version: 3, revision: 3 }, { versions: [{}, {}, { deleted_at: '2026-12-23T08:00:00Z', purge_at: '2027-01-22T08:00:00Z' }] });
+    const { m, s } = await start(page, { rows });
+    await open(s, 'd1');
+    await expect(s.locator('[data-version-open]')).toHaveCount(2);
+    await expect(s.locator('[data-version="1"] [data-version-open]')).toHaveCount(0);
+    await fits(page, 'versions');
+    await s.locator('[data-version="2"] [data-version-open]').click();
+    const v = s.locator('tenants-document-viewer');
+    await expect(v.locator('img[data-page="1"]')).toBeVisible();
+    await expect(v).toContainText('גרסה 2');
+    expect(m.calls.some((c) => c.path === 'tenants/documents/d1/versions/2/pages/1')).toBe(true);
+    await shot(page, 'version-earlier');
+    const file = page.waitForEvent('download');
+    await v.locator('[data-download]').click();
+    await file;
+    expect(m.calls.some((c) => /^tenants\/documents\/d1\/versions\/2(\/file|\/download|\/original)?$/.test(c.path))).toBe(true);
+  });
+
+  test('a new version of a hidden document: nobody is told, and the form says so', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd4');
+    await s.locator('[data-new-version]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-unseen]')).toContainText('מוסתר');
+    await expect(f.locator('[data-toggle="notify"], [data-sees]')).toHaveCount(0);
+    await f.locator('input[type="file"]').setInputFiles(PDF);
+    await f.locator('[data-what-changed]').fill('שעות חדשות');
+    await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
+    await shot(page, 'version-hidden');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(m.calls.find((c) => c.method === 'POST' && c.path === 'tenants/documents/d4/versions')!.body).toMatchObject({ notify: false });
+  });
+
   test('one earlier version: asked twice, deleted, brought back; the committee has no such button', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
@@ -199,6 +235,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(d.locator('[data-version-delete]')).toHaveCount(1); // never the version the residents see
     await d.locator('[data-version="1"] [data-version-delete]').click();
     const yes = page.getByRole('button', { name: 'המשך', exact: true });
+    await expect(page.locator('sw-dialog[open]').last()).toContainText('rules.pdf');
     await yes.click();
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false);
     await expect(page.locator('sw-dialog[open]').last()).toContainText('בגיבויים שנעשו לפני המחיקה');

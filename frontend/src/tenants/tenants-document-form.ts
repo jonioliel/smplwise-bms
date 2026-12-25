@@ -120,7 +120,7 @@ export class TenantsDocumentForm extends LitElement {
 
   protected willUpdate(ch: PropertyValues<this>) {
     if (!this.hasUpdated || ch.has('mode')) {
-      this.d = this.mode === 'new' ? this.draft ?? newDraft(this.compose) : this.doc ? { ...draftOf(this.doc), notify: this.mode === 'version' && this.compose.defaults.notify } : newDraft(this.compose);
+      this.d = this.mode === 'new' ? this.draft ?? newDraft(this.compose) : this.doc ? { ...draftOf(this.doc), notify: this.mode === 'version' && this.doc.state !== 'hidden' && this.compose.defaults.notify } : newDraft(this.compose);
       this.schedule(true);
     }
   }
@@ -331,7 +331,13 @@ export class TenantsDocumentForm extends LitElement {
     return html`<div class="well"><span>${label}${hint ? html`<br><small>${hint}</small>` : nothing}</span><sw-toggle labelHidden label=${label} data-toggle=${name} .checked=${live(on)} @change=${switchPress(on, () => set(!on))}></sw-toggle></div>`;
   }
 
+  /** The next version of a hidden document: nobody is told, and nobody sees it until it is shown. */
+  private get unseen(): boolean {
+    return this.mode === 'version' && this.doc?.state === 'hidden';
+  }
+
   private notify(): TemplateResult {
+    if (this.unseen) return html`<p class="note" data-unseen>${tr('המסמך מוסתר. הדיירים לא יקבלו הודעה, ויראו את הגרסה רק אחרי "הצגה".')}</p>`;
     return this.toggle('notify', tr('לשלוח הודעה לדיירים'), this.d.notify, (notify) => this.set({ notify }));
   }
 
@@ -343,7 +349,7 @@ export class TenantsDocumentForm extends LitElement {
     const go = this.busy ? (this.mode === 'edit' ? tr('שומרים…') : tr('מפרסמים…')) : version ? tr('פרסום הגרסה') : this.mode === 'edit' ? tr('שמירה') : n ? tr('פרסום {to}', { to: toPeople(n, this.kind) }) : tr('פרסום');
     const what = version ? html`<div class="form one">${this.fileRow()}
         <sw-field label=${tr('מה השתנה')} hint=${tr('הדיירים רואים את זה לפני המסמך')}><input data-what-changed maxlength=${l.what_changed} .value=${live(this.changed)} @input=${(e: Event) => { this.changed = (e.target as HTMLInputElement).value; }}></sw-field>
-        <div>${this.doc?.ask_read ? this.toggle('again', tr('לבקש מכולם לקרוא שוב'), this.again, (v) => { this.again = v; }, this.again ? '' : tr('מי שכבר קרא לא יתבקש שוב')) : nothing}${this.notify()}</div>${this.sum()}</div>`
+        <div>${this.doc?.ask_read ? this.toggle('again', tr('לבקש מכולם לקרוא שוב'), this.again, (v) => { this.again = v; }, this.again ? '' : tr('מי שכבר קרא לא יתבקש שוב')) : nothing}${this.notify()}</div>${this.unseen && !this.previewError ? nothing : this.sum()}</div>`
       : html`<div class="two"><div class="form">${this.mode === 'new' ? this.fileRow() : nothing}
         <sw-field label=${tr('שם')}><input data-title maxlength=${l.title} .value=${live(this.d.title)} @input=${(e: Event) => this.set({ title: (e.target as HTMLInputElement).value })}></sw-field>
         <sw-field label=${tr('סוג')}><sw-segmented block label=${tr('סוג')} value=${this.d.kind} data-kind .options=${this.compose.kinds.map((k) => ({ value: k, label: kindName(k) }))}

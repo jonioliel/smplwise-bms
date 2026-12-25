@@ -27,7 +27,14 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
   whole document: the action on a version is then not shown.
 * **Hiding, correcting the details, deleting.** The undo right after a deletion puts the document back as it was; from "Deleted" it comes back
   hidden, as the server decides, and the screen says so. A deleted document says until when it can be brought back.
-* **Opening** shows the pages as the residents see them; the original file can only be downloaded.
+* **Opening** shows the pages as the residents see them; the original file can only be downloaded. An earlier version opens the same way from its
+  row (not one that was deleted), so what is deleted can be seen first. A committee member opens earlier versions of the committee's documents only.
+* **A hidden document**: a new version says that nobody is told and that residents see it after "Show"; the message switch is not offered.
+* **The message about a document** is a thing of its own: hiding or deleting the document says that a message that was sent stays until it is
+  withdrawn in "Messages to residents".
+* **Moving to another building** that does not answer is said, with "Try again"; nothing of the building before is offered meanwhile.
+* Not here (2.83): marking for a manager a user who still holds the committee role after the residents' app no longer knows them as a member. A
+  user account and a resident's card are not linked today, so it needs the server first.
 
 ## Rules
 
