@@ -69,6 +69,10 @@ export interface Bill {
   amount: number;
   /** What is left to pay of a corrected bill, as the server counted it; of any other bill it is `amount`. */
   left?: number;
+  /** Of a corrected bill: to what was paid before it, below 0 to refund. */
+  difference?: number;
+  /** It was marked as paid with this to refund. */
+  refundMarked?: number;
   state: BillState;
   /** What it is for, when the period does not say it (a charge of the building). */
   title?: string;
@@ -126,6 +130,16 @@ export interface MonthUse {
   value: number | null;
 }
 
+/** The differences of paid bills that were corrected, each side by itself and never one against the other; absent when there is nothing to say. */
+export interface Sides {
+  refund?: number;
+  /** A part of what is to pay. */
+  add?: number;
+}
+
+/** The server's two sums of the corrected bills, as the screens read them. */
+export const sidesOf = (b: { to_refund?: string; to_add?: string }): Sides => ({ ...(b.to_refund ? { refund: Number(b.to_refund) } : {}), ...(b.to_add ? { add: Number(b.to_add) } : {}) });
+
 export interface Customer {
   id: string;
   kind: 'company' | 'person';
@@ -152,7 +166,7 @@ export interface Customer {
   /** Some parts are closed to this reader. It is said of every customer alike, so it tells nothing about this one. */
   partial?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
-  owed?: { toPay: number; open: number; late: boolean };
+  owed?: { toPay: number; open: number; late: boolean } & Sides;
   /** A backup from before him was restored, and his bills are not in it. */
   billsLost?: boolean;
   /** The parts this reader does not get: their module is off, or he may not open their screen. */
@@ -162,7 +176,7 @@ export interface Customer {
 export type CardPart = 'units' | 'people' | 'bills' | 'use' | 'inquiries';
 
 /** What waits for payment in electricity and water; the charges of the building are other money, and are told beside it. */
-export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; open: number; late: boolean } {
+export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; open: number; late: boolean } & Sides {
   const mine = c.bills.filter((b) => b.utility !== 'house');
   return c.owed ?? { toPay: toPay(mine), open: unpaid(mine).length, late: mine.some((b) => b.state === 'late') };
 }

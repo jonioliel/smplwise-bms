@@ -3,7 +3,7 @@ read for his card, for the customers list and beside his unit. Nothing is writte
 
 * a bill is a row of the bills screens (electricity, and water while its module is on); a draft and a cancelled bill are left out, as they
   owe nothing. It is late only by the due date stored on it. Of a bill that corrects a paid one only the difference is owed, and it is never
-  late (bill_ledger.left_after_payment, BILL-PAID-DIFFERENCE-2820).
+  late (bill_ledger.after_payment, BILL-PAID-DIFFERENCE-2820).
 * the consumption is the one printed on his last bill, never a sum of meters made here.
 * a meter has the days it counted for him: it goes on counting for the next customer, and that is not his (CUSTOMER-TURNOVER-2780).
 * a charge of the building and an inquiry belong to whoever held the unit on their day. When the start of a stay is unknown, its day is the
@@ -64,9 +64,11 @@ def _state(b: Mapping[str, Any], today: str) -> str:
 # ---------------------------------------------------------------- bills and consumption
 
 def _owed(rows: Iterable[tuple[str, Decimal]]) -> dict[str, Any]:
-    """The state and what is left to pay of each open bill; a bill with nothing left waits for nobody."""
-    waiting = [(s, x) for s, x in rows if s != "corrected" or x]
-    return {"to_pay": str(sum((x for _, x in waiting), Decimal("0.00"))), "open": len(waiting), "late": sum(s == "late" for s, _ in waiting)}
+    """The state of each open bill with its sum, or with the difference when it corrects a paid one; a bill with nothing left waits for nobody."""
+    rows = list(rows)
+    waiting = [(s, x) for s, x in rows if s != "corrected" or x > 0]
+    return {"to_pay": str(sum((x for _, x in waiting), Decimal("0.00"))), "open": len(waiting), "late": sum(s == "late" for s, _ in waiting),
+            **bl.both_sides(x for s, x in rows if s == "corrected")}
 
 
 def owed(reach: Reach, today: str, customer: str | None = None) -> dict[str, dict[str, Any]] | None:
@@ -79,9 +81,9 @@ def owed(reach: Reach, today: str, customer: str | None = None) -> dict[str, dic
         only, ids = _mine(reach, u, "bills", "account_id")
         found = reach.conn.execute("SELECT id, customer_id, state, total, due_date, replaces_bill_id "
                                    f"FROM {UTILITIES[u][0]}_bills WHERE state IN ('issued', 'sent') AND (? IS NULL OR customer_id = ?){only}", (customer, customer, *ids)).fetchall()
-        left = bl.left_after_payment(KINDS[u], reach.conn, found)
+        differences = bl.after_payment(KINDS[u], reach.conn, found)
         for b in found:
-            rows.setdefault(b["customer_id"], []).append(("corrected", left[b["id"]]) if b["id"] in left else (_state(b, today), Decimal(b["total"] or "0")))
+            rows.setdefault(b["customer_id"], []).append(("corrected", differences[b["id"]]) if b["id"] in differences else (_state(b, today), Decimal(b["total"] or "0")))
     return {eid: _owed(x) for eid, x in rows.items()}
 
 
@@ -94,10 +96,12 @@ def _bills(reach: Reach, c: Mapping[str, Any], today: str) -> dict[str, Any] | N
     for u, (only, ids) in mine.items() if eid else ():
         found = reach.conn.execute(f"SELECT * FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid'){only} "
                                    "ORDER BY state = 'paid', period_end DESC, revision DESC LIMIT ?", (eid, *ids, BILLS_SHOWN)).fetchall()
-        left = bl.left_after_payment(KINDS[u], reach.conn, found)
+        differences, refunds = bl.after_payment(KINDS[u], reach.conn, found), bl.refunds_marked(KINDS[u], reach.conn, found)
         items += [{"id": b["id"], "utility": u, "account_id": b["account_id"], "number": b["number"] or "", "starts_on": b["period_start"],
                    "ends_on": _last_day(b["period_end"]), "due_date": b["due_date"], "total": b["total"] or "0", "state": _state(b, today),
-                   **({"due_date": None, "state": "corrected", "to_pay": str(left[b["id"]])} if b["id"] in left else {})} for b in found]
+                   **({"due_date": None, "state": "corrected", "to_pay": str(max(differences[b["id"]], Decimal("0.00"))), "difference": str(differences[b["id"]])}
+                      if b["id"] in differences else {}),
+                   **({"refund_marked": str(refunds[b["id"]])} if b["id"] in refunds else {})} for b in found]
     items.sort(key=lambda b: b["ends_on"], reverse=True)
     items.sort(key=lambda b: b["state"] == "paid")
     return {**((owed(reach, today, eid) or {}).get(eid or "") or _owed([])), "items": items}
@@ -226,7 +230,7 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(conn, now[0], today) if now else None, "others": len(sharing),
             "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
-            "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
+            "bills": {k: v for k, v in bills.items() if k != "items"} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
 
 

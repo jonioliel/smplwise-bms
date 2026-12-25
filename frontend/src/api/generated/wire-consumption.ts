@@ -2325,14 +2325,27 @@ export interface WaterBillSummary {
   after_payment?: boolean;
 }
 
+/**
+ * `paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
+ * `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+ */
 export interface WaterBillSums {
   open: string;
   paid: string;
+  corrected?: WaterBillsCorrected;
+  refund_marked?: string;
 }
 
 export interface WaterBillVoid {
   at: string | null;
   reason: string | null;
+}
+
+/** `paid`: the paid sum once the bills that correct a paid one take its place; `to_refund`, `to_add`: the way between the two, each side by itself. */
+export interface WaterBillsCorrected {
+  paid: string;
+  to_refund?: string;
+  to_add?: string;
 }
 
 /** A page of bills, the total of the filter, the counts by state (before the state filter) and the open / paid sums. */
@@ -2423,6 +2436,8 @@ export interface WaterCustomer {
   energy_account_count: number;
   account_count: number;
   open_balance?: string;
+  to_refund?: string;
+  to_add?: string;
   accounts?: EnergyAccountRef[];
   bills?: WaterBillSummary[];
   customer?: CustomerDone;

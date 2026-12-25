@@ -12,15 +12,19 @@ UNMODELLED: frozenset[str] = frozenset()
 
 class CustomerOwed(ExactModel):
     """What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. Of a bill that corrects
-    a paid one only the difference waits, and never late."""
+    a paid one only the difference waits, and never late. `to_refund`, `to_add` (a part of `to_pay`): the differences of such bills, each side by
+    itself; absent when there is nothing to say."""
     to_pay: str
     open: int
     late: int
+    to_refund: str = None
+    to_add: str = None
 
 
 class CustomerBill(ExactModel):
     """One bill of the bills screens. `utility`: power / water; `state`: open / late / paid / corrected; the last day is included. `to_pay`: only of a corrected one
-    (it corrects a bill that was marked as paid): what is left of its `total`."""
+    (it corrects a bill that was marked as paid): what is left of its `total`, and `difference`
+    to what was paid, below 0 to refund."""
     id: str
     utility: str
     account_id: str
@@ -31,6 +35,8 @@ class CustomerBill(ExactModel):
     total: str
     state: str
     to_pay: str = None
+    difference: str = None
+    refund_marked: str = None  # it was marked as paid with this to refund (BILL-CORRECTED-LIST-2820)
 
 
 class CustomerBills(CustomerOwed):

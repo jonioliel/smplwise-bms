@@ -283,8 +283,9 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     if money:
         mine, args = among("account_id", only)
         open_ = conn.execute(f"SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
-        left = bl.left_after_payment(KIND, conn, open_)
-        out["open_balance"] = str(px.r2(sum((left.get(r["id"], Decimal(r["total"] or "0")) for r in open_), Decimal("0.00"))))
+        differences = bl.after_payment(KIND, conn, open_)
+        out["open_balance"] = str(px.r2(sum((max(differences.get(r["id"], Decimal(r["total"] or "0")), Decimal("0.00")) for r in open_), Decimal("0.00"))))
+        out.update(bl.both_sides(differences.values()))
     return out
 
 
@@ -979,7 +980,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
-        if bl.left_after_payment(KIND, conn, [row]):
+        if bl.after_payment(KIND, conn, [row]):
             out["after_payment"] = True
     return out
 
