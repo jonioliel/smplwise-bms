@@ -36,6 +36,8 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'camera.self_heal_mass': ('Several cameras not connected', 'Several cameras on recorder {name} are not connected - no automatic restart, needs a check.',
                               'The cameras are back'),
     'camera.source': ('Camera video source not working', '{name}: {detail}.', 'Source is working again'),
+    'sensor.offline': ('Safety detector not reporting', '{name} is not reporting, so it will not warn of danger.', 'The detector reports again'),
+    'alarm.offline': ('Alarm panel not reporting', '{name} is not reporting, so an alarm will not arrive here.', 'The alarm panel reports again'),
     'device.unavailable': ('Device unavailable', '{name} is unavailable.', 'Device is back'),
     'elevator.fire_service': ('Elevator firefighter service', '{name} switched to firefighter service.', 'Elevator left firefighter service'),
     'elevator.fault': ('Elevator fault', '{name} is reporting a fault.', 'Fault ended'),

@@ -44,7 +44,7 @@ KIND_SOURCES: dict[str, tuple[str, ...]] = {
     "generator": ("generator.",),
     "temperature": ("temperature.",),
     "recorders": ("nvr.", "recorder."),
-    "devices": ("device.", "water.offline", "meters."),
+    "devices": ("device.", "sensor.offline", "water.offline", "meters."),
 }
 NOT_HERE = ("door.ring", "door.windows.simulated", "door.emergency.drill")
 

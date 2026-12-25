@@ -1,6 +1,6 @@
 """Notification sources that come from Home Assistant entities (CR-018 section 5): leak / smoke / gas / CO sensors, doors and windows left
-open, low batteries, devices that stay unavailable, the intrusion alarm's triggered state (and, off by default, its arm / disarm changes), and the
-doorbell event entity.
+open, low batteries, devices that stay unavailable (a safety detector or an alarm panel that does is a condition of its own: it cannot warn), the
+intrusion alarm's triggered state (and, off by default, its arm / disarm changes), and the doorbell event entity.
 
 Everything here is STATELESS: a condition is read from the mirrored entity row (`ha_entities`: state, device_class, last_changed), so a restart
 loses no timer and a state seen in the start-up snapshot is handled like a pushed one. Two entry points feed it:
@@ -36,7 +36,8 @@ log = logging.getLogger("smplwise.notify")
 
 SAFETY_CLASSES = {"moisture": "sensor.leak", "smoke": "sensor.smoke", "gas": "sensor.gas", "carbon_monoxide": "sensor.co"}
 BATTERY_LOW, BATTERY_OK = 15.0, 25.0  # low below 15 %, recovered above 25 % (a gap, so one reading never flaps)
-SOURCES = ("sensor.leak", "sensor.smoke", "sensor.gas", "sensor.co", "opening.left_open", "device.battery_low", "device.unavailable", "alarm.triggered")
+SOURCES = ("sensor.leak", "sensor.smoke", "sensor.gas", "sensor.co", "opening.left_open", "device.battery_low", "device.unavailable", "sensor.offline", "alarm.triggered", "alarm.offline")
+UNREACHABLE = ("device.unavailable", "sensor.offline", "alarm.offline")  # not judged while Home Assistant itself is disconnected
 UNAVAILABLE_DOMAINS = ("light", "switch", "cover", "climate", "fan", "lock", "media_player", "camera", "binary_sensor", "sensor", "vacuum", "valve", "siren", "humidifier", "water_heater")
 ARM_STATES_HE = {"disarmed": "מנוטרלת", "armed_home": "דרוכה (בבית)", "armed_away": "דרוכה (מחוץ לבית)", "armed_night": "דרוכה (לילה)", "armed_vacation": "דרוכה (חופשה)",
                  "armed_custom_bypass": "דרוכה (עקיפה)", "arming": "בדריכה", "pending": "ממתינה", "triggered": "הופעלה"}
@@ -51,6 +52,13 @@ class Cond:
     active: bool
     keep: bool = False  # neither announced nor resolved this time (an indeterminate state, the battery's hysteresis band)
     detail: str = ""    # the battery level, for the body
+
+
+def _lost_source(domain: str, device_class: str | None) -> str:
+    """The source that says "this one cannot be reached": a detector that warns of danger and an alarm panel have their own."""
+    if domain == "alarm_control_panel":
+        return "alarm.offline"
+    return "sensor.offline" if domain == "binary_sensor" and (device_class or "").lower() in SAFETY_CLASSES else "device.unavailable"
 
 
 def conditions(domain: str, device_class: str | None, state: str | None) -> list[Cond]:
@@ -77,7 +85,9 @@ def conditions(domain: str, device_class: str | None, state: str | None) -> list
             out.append(Cond("device.battery_low", low, keep=(not low and level <= BATTERY_OK), detail=f"{int(round(level))}%"))
     elif domain == "alarm_control_panel":
         out.append(Cond("alarm.triggered", state == "triggered", keep=indeterminate))
-    if domain in UNAVAILABLE_DOMAINS:
+    if (lost := _lost_source(domain, cls)) != "device.unavailable":  # ALERTS-REACH-2820: `unknown` is neither lost nor back
+        out.append(Cond(lost, state == "unavailable", keep=indeterminate and state != "unavailable"))
+    elif domain in UNAVAILABLE_DOMAINS:
         out.append(Cond("device.unavailable", state == "unavailable"))
     return out
 
@@ -87,7 +97,7 @@ def _name(row: sqlite3.Row) -> str:
 
 
 def _subject(source: str) -> str:
-    return "alarm_panel" if source == "alarm.triggered" else "entity"
+    return "alarm_panel" if source in ("alarm.triggered", "alarm.offline") else "entity"
 
 
 def _since(row: sqlite3.Row) -> dt.datetime | None:
@@ -190,7 +200,7 @@ def _apply_push(conn: sqlite3.Connection, old: dict[str, Any] | None, new: dict[
         return
     holds: dict[str, int] = {}
     for c, prev in _transitions(old, new):
-        if c.source == "device.unavailable" and not ha_connected:
+        if c.source in UNREACHABLE and not ha_connected:
             continue
         if c.keep:
             continue
@@ -238,7 +248,9 @@ def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime |
     # an entity that is on / open but whose condition is "indeterminate" never lands here (state = 'on'); an open row of it is judged below
     for row in rows:
         for c in conditions(row["domain"], row["device_class"], row["state"]):
-            if c.source == "device.unavailable" and not ha_connected:
+            if c.source == "alarm.offline" and row["disabled"]:
+                continue  # switched off on purpose
+            if c.source in UNREACHABLE and not ha_connected:
                 continue
             key = f"{c.source}:{_subject(c.source)}:{row['entity_id']}"
             if c.active or c.keep:
@@ -251,7 +263,7 @@ def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime |
     # an open row whose entity is not a candidate any more (the condition ended; the entity vanished or left the catalogue) is resolved by reconcile
     # - except an entity that is indeterminate right now, which must keep its row, and the whole unavailable family while HA is down
     for source in SOURCES:
-        if source == "device.unavailable" and not ha_connected:
+        if source in UNREACHABLE and not ha_connected:
             continue
         for r in conn.execute("SELECT dedupe_key, subject_id FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall():
             if r["dedupe_key"] in active[source]:
@@ -259,9 +271,12 @@ def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime |
             cur = conn.execute("SELECT domain, device_class, state FROM ha_entities WHERE entity_id = ? AND removed_at IS NULL", (r["subject_id"],)).fetchone()
             if cur is not None and cur["state"] in INDETERMINATE and source != "device.unavailable":
                 active[source].add(r["dedupe_key"])  # the sensor dropped off the network: the condition is unknown, not over
+            elif cur is not None and source == "device.unavailable" and cur["state"] == "unavailable" and _lost_source(cur["domain"], cur["device_class"]) != source:
+                # opened before ALERTS-REACH-2820, for a detector that is still lost: `sensor.offline` says it now, and this one does not say "it is back"
+                notify.emit_full(conn, notify.Signal(source, _subject(source), r["subject_id"], dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": "superseded"}))
     out: dict[str, dict[str, int]] = {}
     for source in SOURCES:
-        if source == "device.unavailable" and not ha_connected:
+        if source in UNREACHABLE and not ha_connected:
             continue
         out[source] = notify_sources.reconcile(conn, source, due[source], active[source], now)
     return out

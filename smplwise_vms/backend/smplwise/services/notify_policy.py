@@ -64,6 +64,12 @@ SOURCES: tuple[Source, ...] = (
     _s("sensor.gas", "גז", "safety", "critical", "גז", "{name} זיהה גז.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("sensor.co", "פחמן חד־חמצני", "safety", "critical", "פחמן חד־חמצני", "{name} זיהה פחמן חד־חמצני.", resolve_notice=True, resolve_text="הגלאי נרגע"),
     _s("alarm.triggered", "אזעקה הופעלה", "safety", "critical", "אזעקה הופעלה", "{name} עבר למצב \"הופעלה\".", resolve_notice=True, subject="alarm_panel", resolve_text="האזעקה כובתה"),
+    # ALERTS-REACH-2820: a detector or a panel that cannot be reached cannot warn. Pushed, unlike `device.unavailable`; told again every 12 hours while it
+    # lasts, so what quiet hours held back (they are not sent later) is told during the day
+    _s("sensor.offline", "גלאי בטיחות לא מדווח", "safety", "alert", "גלאי בטיחות לא מדווח", "{name} לא מדווח, ולכן לא יזהיר מפני סכנה.", after_s=900, window_s=43200, resolve_notice=True,
+       resolve_text="הגלאי חזר לדווח"),
+    _s("alarm.offline", "לוח האזעקה לא מדווח", "safety", "alert", "לוח האזעקה לא מדווח", "{name} לא מדווח, ולכן אזעקה לא תגיע לכאן.", after_s=900, window_s=43200, resolve_notice=True,
+       subject="alarm_panel", resolve_text="לוח האזעקה חזר לדווח"),
     _s("alarm.arm_failed", "דריכת האזעקה נכשלה", "safety", "alert", "דריכת האזעקה נכשלה", "{name} לא אישר את הדריכה.", window_s=60, subject="alarm_panel", resolves=False),
     _s("alarm.state", "דריכה וניטרול של האזעקה", "doors", "info", "מצב האזעקה השתנה", "{name}: {state}.", window_s=60, push=False, enabled=False, subject="alarm_panel", resolves=False),
     # ---- faults
