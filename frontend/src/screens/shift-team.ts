@@ -268,6 +268,7 @@ export class ShiftTeamScreen extends ControlScreen {
   }
   /** WhatsApp of one person: connected and to which number, or the action that connects it. */
   private wa(p: TeamPerson, wide: boolean) {
+    if (!p.whatsapp) return nothing; // not told: not even that nothing is connected
     if (p.whatsapp === 'connected') return html`<span class="tag" data-tone="ok"><sw-icon name="check" size="14"></sw-icon><span class="cut">${wide ? tr('וואטסאפ מחובר') : tr('מחובר')}</span></span>${wide && p.whatsapp_masked && this.layout === 'wide' ? html`<span class="num">${p.whatsapp_masked}</span>` : nothing}`;
     if (p.whatsapp === 'off') return html`<span class="tag">${tr('וואטסאפ כבוי')}</span>`;
     const waiting = p.whatsapp === 'waiting' ? html`<span class="tag" data-tone="warn"><span class="cut">${tr('מחכה לאישור')}</span></span>` : nothing;
@@ -283,7 +284,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const cut = list.filter((p) => p.reach === 'none' && p.active);
     const teams = (p: TeamPerson) => p.teams.map((id) => d.teams.find((t) => t.id === id)?.name ?? '').filter(Boolean).join(', ');
     return html`<div class="body"><section class="card" data-people>
-        <h2>${tr('עובדים')}<small>${tr('{n}, מתוכם {a} עם וואטסאפ', { n: d.total, a: d.whatsapp_connected })}</small></h2>
+        <h2>${tr('עובדים')}<small>${d.whatsapp_connected === null ? d.total : tr('{n}, מתוכם {a} עם וואטסאפ', { n: d.total, a: d.whatsapp_connected })}</small></h2>
         ${cut.length ? html`<div class="alarm" role="status" data-cut><sw-icon name="warning" size="20"></sw-icon><span><b>${cut.length === 1 ? tr('ההתראות לא מגיעות אל {n}.', { n: cut[0]?.name ?? '' }) : tr('ההתראות לא מגיעות אל {n} עובדים.', { n: cut.length })}</b>${phone ? nothing : html` ${tr('אין אפליקציה ואין וואטסאפ, ולכן ההתראה הולכת רק לשאר המשמרת ולגיבוי.')}`}</span></div>` : nothing}
         ${list.length ? this.fitList('team', list, (p) => html`<div class="row" role="listitem" data-person=${p.user_id} ?data-on=${p.user_id === chosen?.user_id && !phone}><sw-avatar name=${p.name} size="36" decorative></sw-avatar>
             <button type="button" class="open" aria-pressed=${String(p.user_id === chosen?.user_id)} @click=${() => void this.open(p.user_id)}><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${!p.active ? offText(p) : p.roles.includes('manager') ? tr('מנהל הצוות: {t}', { t: teams(p) }) : p.roles.includes('member') ? teams(p) : tr('גיבוי: {t}', { t: teams(p) })}</small></button>
@@ -297,14 +298,14 @@ export class ShiftTeamScreen extends ControlScreen {
     const more = this.detail?.user_id === p.user_id ? this.detail : null;
     const next = (more?.next_shifts ?? (p.next ? [p.next] : [])).slice(0, 4);
     const absences = (more?.absences ?? (p.absence ? [p.absence] : [])).slice(0, 2);
-    const wa = { connected: tr('וואטסאפ {n}', { n: p.whatsapp_masked ?? '' }), waiting: tr('וואטסאפ, מחכה לאישור'), none: tr('וואטסאפ, אין מספר'), off: tr('וואטסאפ כבוי במערכת') }[p.whatsapp];
+    const wa = p.whatsapp && { connected: tr('וואטסאפ {n}', { n: p.whatsapp_masked ?? '' }), waiting: tr('וואטסאפ, מחכה לאישור'), none: tr('וואטסאפ, אין מספר'), off: tr('וואטסאפ כבוי במערכת') }[p.whatsapp];
     const team = this.team || (p.teams.length === 1 ? p.teams[0] : '');
     return html`<section class="card side" data-one-person=${p.user_id}>
       <div class="head"><sw-avatar name=${p.name} size="48" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${p.teams.map((id) => d.teams.find((t) => t.id === id)?.name ?? '').join(', ')}</small></span>${p.can_call && !p.me ? html`<sw-button iconOnly icon="phone" label=${tr('חיוג אל {n}', { n: p.name })} @click=${() => void this.call(p)}></sw-button>` : nothing}</div>
       ${p.unlinked ? html`<p class="note">${tr('השם הגיע מגיבוי, ואין לו חשבון כאן. אפשר להוציא אותו מהצוות ולבחור מי נכנס במקומו.')}</p>` : nothing}
-      <h3>${tr('איך ההתראה מגיעה')}: ${reachText(p.reach).text}</h3>
+      ${p.reach ? html`<h3>${tr('איך ההתראה מגיעה')}: ${reachText(p.reach).text}</h3>
       <div><div class="way" ?data-on=${p.app}><sw-icon name=${p.app ? 'check' : 'close'} size="18"></sw-icon><span>${p.app ? tr('אפליקציה') : tr('אפליקציה, עוד לא הופעלה')}</span></div>
-        <div class="way" ?data-on=${p.whatsapp === 'connected'}><sw-icon name=${p.whatsapp === 'connected' ? 'check' : 'close'} size="18"></sw-icon><span>${wa}</span></div></div>
+        <div class="way" ?data-on=${p.whatsapp === 'connected'}><sw-icon name=${p.whatsapp === 'connected' ? 'check' : 'close'} size="18"></sw-icon><span>${wa}</span></div></div>` : nothing}
       ${next.length ? html`<h3>${tr('המשמרות הבאות')}</h3><ul>${next.map((n) => html`<li>${n.now ? tr('עכשיו') : slotText(n)}<span>${n.start}–${n.end}</span></li>`)}</ul>` : nothing}
       ${absences.length ? html`<h3>${tr('היעדרות')}</h3><ul>${absences.map((a) => html`<li>${this.away(a)}${p.manage ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('ביטול ההיעדרות')} data-cancel-absence=${a.id} @click=${() => void this.cancelAbsence(a.id, p.user_id)}></sw-button>` : nothing}</li>`)}</ul>` : nothing}
       ${p.manage ? html`<div class="acts"><sw-button block icon="calendar" data-absence @click=${() => { this.who = p.user_id; this.action = 'absence'; }}>${tr('היעדרות')}</sw-button>${team && p.roles.includes('member') ? html`<sw-button block data-leave @click=${() => { this.who = p.user_id; this.action = 'leave'; }}>${tr('הוצאה מהצוות')}</sw-button>` : nothing}</div>` : nothing}

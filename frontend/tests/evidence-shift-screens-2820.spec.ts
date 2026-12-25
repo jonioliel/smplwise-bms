@@ -865,7 +865,8 @@ test.describe('team', () => {
   test('a worker reads how alerts reach them, and of the others not even that nothing is connected', async ({ page }) => {
     await open(page, '/shift/team?team=t-security', { as: 'worker' });
     const list = team(page).locator('[data-people]');
-    await expect(list.locator('[data-person] .wa .tag')).toHaveCount(1); // their own
+    await expect(list.locator('[data-person="u-shay"]')).toBeVisible();
+    await expect(list.locator('[data-person="u-shay"] .wa .tag')).toHaveCount(0);
     await expect(list).not.toContainText('לא מחובר');
     await expect(list.locator('h2')).not.toContainText('וואטסאפ'); // no sum of what is not told
     await expect(list.locator('[data-cut]')).toHaveCount(0);

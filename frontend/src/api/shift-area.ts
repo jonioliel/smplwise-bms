@@ -86,12 +86,13 @@ export interface TeamIn { name: string; place: { type: string; id: string }; kin
 
 export interface NextShift extends SlotRef { part_name: string; start: string; end: string; from: string; to: string; now: boolean }
 export interface Absence { id: string; from_day: string; to_day: string; reason: AbsenceReason | null }
+/** `app`, `whatsapp`, `reach`: null for a reader who is not told how alerts reach this person. */
 export interface TeamPerson extends Person {
-  teams: string[]; roles: ('member' | 'manager' | 'backup')[]; app: boolean; whatsapp: 'connected' | 'waiting' | 'none' | 'off'; whatsapp_masked: string | null; reach: Reach;
+  teams: string[]; roles: ('member' | 'manager' | 'backup')[]; app: boolean | null; whatsapp: 'connected' | 'waiting' | 'none' | 'off' | null; whatsapp_masked: string | null; reach: Reach | null;
   shifts_14_days: number; next: NextShift | null; absence: Absence | null; manage: boolean; can_call: boolean;
 }
 export interface PersonDetail extends TeamPerson { next_shifts: NextShift[]; absences: Absence[] }
-export interface ShiftPeople { total: number; whatsapp_connected: number; teams: { id: string; name: string }[]; people: TeamPerson[] }
+export interface ShiftPeople { total: number; whatsapp_connected: number | null; teams: { id: string; name: string }[]; people: TeamPerson[] }
 export interface ShiftUser extends Person { reach: Reach }
 
 export type AbsenceReason = 'vacation' | 'sick' | 'reserve' | 'other';

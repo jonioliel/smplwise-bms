@@ -106,7 +106,7 @@ the marked alerts, each a link to its row (`?mark=<key>`); a new team that was l
   changed is named. An event sends only the fields that were changed, so a closed event is not opened again and an old event keeps its hour.
 - "Add worker" and "new team" are of the team that is open: an answer that comes late for another team is not used.
 - A worker may ask to exchange a shift of their own that did not begin. Of the others they see a name, free or busy, and the hours of rest; not
-  why somebody is away, and not by which way they are told. Whoever is asked sees little rest, or a shift at the same hours, before the answer.
+  why somebody is away, and not by which way they are told: the server answers null, and the page draws no mark at all rather than "not connected". Whoever is asked sees little rest, or a shift at the same hours, before the answer.
 - A new event has a key (`client_request_id`): when its answer is lost and the press is repeated, the event is written once.
 - Who may handle an event is whoever is on now in the event's team; the team is chosen when the writer may record in more than one.
 - The first page reads again when the window comes back and when a shift ends, and says after ten seconds that there is no answer.
