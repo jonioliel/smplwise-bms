@@ -14,6 +14,8 @@ from ..timeutil import iso_utc, parse_utc
 from .board import Board, Slot
 from .rights import Rights
 
+SLOTS_SHOWN, ROWS_SHOWN = 2, 50
+
 
 def of_site(conn: sqlite3.Connection, rights: Rights) -> bool:
     """May they write the handover of the whole site, as before the area."""
@@ -42,11 +44,13 @@ def write(conn: sqlite3.Connection, board: Board, team: dict[str, Any], slot: Sl
     return dict(conn.execute("SELECT * FROM shift_team_handovers WHERE id = ?", (hid,)).fetchone())
 
 
-def latest(conn: sqlite3.Connection, board: Board, team_id: str) -> dict[str, Any] | None:
-    """What the shift before left, as long as a handover of the site waits."""
-    r = conn.execute("SELECT * FROM shift_team_handovers WHERE team_id = ? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT 1",
-                     (team_id, iso_utc(board.now - dt.timedelta(hours=site.PENDING_HOURS)))).fetchone()
-    return dict(r) if r else None
+def recent(conn: sqlite3.Connection, board: Board, team_id: str) -> list[dict[str, Any]]:
+    """What was left for the people of now, newest first, as long as a handover of the site waits: every handover of the last two slots that were ended.
+    Of both people who end one shift, and also of the shift before: somebody who ends early, with no words, hides nothing."""
+    rows = [dict(r) for r in conn.execute("SELECT * FROM shift_team_handovers WHERE team_id = ? AND at >= ? ORDER BY at DESC, rowid DESC",
+                                          (team_id, iso_utc(board.now - dt.timedelta(hours=site.PENDING_HOURS)))).fetchall()]
+    slots = list(dict.fromkeys((r["day"], r["part"]) for r in rows))[:SLOTS_SHOWN]
+    return [r for r in rows if (r["day"], r["part"]) in slots][:ROWS_SHOWN]
 
 
 def view(conn: sqlite3.Connection, board: Board, row: dict[str, Any], me: str) -> dict[str, Any]:
