@@ -10,7 +10,7 @@ export const MB = 1024 ** 2;
 const PERMS = ['video.live', 'map.read', 'entity.state.read', 'events.read', 'system.configure', 'backup.manage'];
 export const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const refuse = (route: Route, status: number, code: string, details: unknown) => json(route, { code, user_message: `server: ${code}`, retryable: false, correlation_id: 'mock', details }, status);
-export const backup = (name: string, bytes: number, kind = 'auto-daily') => ({ name, bytes, created_at: '2026-12-24T03:00:00Z', kind, note: '', app_version: '2.82.0', valid: true, tables: { sites: 1, floors: 4 }, files: 12, without_files: false,
+export const backup = (name: string, bytes: number, kind = 'auto-daily') => ({ name, bytes, created_at: '2026-12-24T03:00:00Z', kind, note: '', app_version: '2.82.0', valid: true, tables: { sites: 1, floors: 4 }, files: 12, missing_files: 0, without_files: false,
   sensitive: { state: 'omitted', counts: { password_hashes: 0, settings: 0 } } });
 
 export interface World {
@@ -26,6 +26,7 @@ export interface World {
   more?: (route: Route, path: string, method: string) => Promise<boolean>;
   calls: string[];
   lang: 'he' | 'en';
+  settings?: Record<string, unknown>;
 }
 
 export async function open(page: Page, over: Partial<World> = {}): Promise<World> {
@@ -45,7 +46,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
         bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'system', scope_id: null, expires_at: null, expired: false }], permissions: PERMS, scopes: { all: true } });
     }
     if (p === 'me/prefs') return json(route, { prefs: w.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: w.lang === 'en' ? ['ui.lang'] : [], updated_at: null });
-    if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'backup.password_min': 12 }, can_edit: true });
+    if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'backup.password_min': 12, ...w.settings }, can_edit: true });
     if (p === 'health/summary') return json(route, { status: 'ok', items: [], checked_at: '2026-12-25T00:00:00Z', version: 'test' });
     if (p.startsWith('rules/alerts')) return json(route, { alerts: [], unacked: 0 });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
