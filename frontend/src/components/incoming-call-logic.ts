@@ -66,6 +66,12 @@ export function elapsedNow(call: IncomingCall, fetchedAtMs: number, nowMs: numbe
   return call.elapsed_s + Math.max(0, Math.floor((nowMs - fetchedAtMs) / 1000));
 }
 
+/** RING-DURING-READ-2820: the list of calls is read because of a notice at most once in this time. */
+export const NOTICE_GAP_MS = 500;
+
+/** How long a read asked for by a notice waits, `sinceMs` after the last one began: at once, unless notices come close together. */
+export const noticeWait = (sinceMs: number): number => Math.max(0, NOTICE_GAP_MS - Math.max(0, sinceMs));
+
 /** How often the banner asks again: fast while a call is shown or the change socket is down, slow otherwise; once a minute while off. */
 export function pollDelay(enabled: boolean, socketUp: boolean, anyCall: boolean): number {
   if (!enabled) return 60_000;

@@ -15,7 +15,7 @@ import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, offeredDoors, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -92,6 +92,9 @@ export class SwIncomingCall extends LitElement {
   protected pictureTimer = 0;
   protected started = false;
   protected loading = false;
+  /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
+  protected missed = false;
+  protected askedAt = Number.NEGATIVE_INFINITY; // performance.now()
 
   static styles: CSSResultGroup = css`
     :host {
@@ -356,26 +359,40 @@ export class SwIncomingCall extends LitElement {
     this.stops.push(
       subscribeIntercom(
         (m) => {
-          if (m.type === 'intercom_refresh' || m.type === 'intercom_state') void this.refresh();
+          if (m.type === 'intercom_refresh' || m.type === 'intercom_state') this.notice();
         },
         (up) => {
           this.socketUp = up;
-          if (up) void this.refresh();
+          if (up) this.notice();
         },
       ),
     );
     void this.refresh();
   }
 
+  /** Something changed at the stations (the notice says no more than that): the list is read now, or in a moment when notices come close
+   * together. While a read is on its way the notice is kept: one more read follows it, however many notices came. */
+  protected notice(): void {
+    this.missed = true;
+    if (!this.loading) this.schedule();
+  }
+
   protected schedule(): void {
     window.clearTimeout(this.pollTimer);
     const a = this.active;
-    this.pollTimer = window.setTimeout(() => void this.refresh(), pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
+    const wait = this.missed ? noticeWait(performance.now() - this.askedAt) : pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length);
+    if (wait) this.pollTimer = window.setTimeout(() => void this.refresh(), wait);
+    else void this.refresh();
   }
 
   protected async refresh(): Promise<void> {
-    if (this.loading) return;
+    if (this.loading) {
+      this.missed = true;
+      return;
+    }
     this.loading = true;
+    this.missed = false;
+    this.askedAt = performance.now();
     try {
       const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
       this.active = await getActiveCalls();
