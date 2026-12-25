@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from . import backup_space
 from . import energy_backup as eb
 from . import water_meters as wm
 

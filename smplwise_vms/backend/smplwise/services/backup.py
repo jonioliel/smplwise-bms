@@ -831,6 +831,12 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
     return items
 
 
+def complete(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The backups of the list (`list_backups`) that bring everything back. What asks "is there a backup, and how old is it" counts these alone: a
+    copy of the tables that was made before an upgrade on a full disk (`without_files`) is the way back from that upgrade and nothing more."""
+    return [b for b in backups if b.get("valid", True) and not b.get("without_files")]
+
+
 def prune(settings: Settings) -> list[str]:
     """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
     dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
@@ -1654,7 +1660,7 @@ def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]])
     """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
     try:
         r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
-        if not r or any(b["created_at"] >= r["at"] and b.get("valid", True) and not b["name"].startswith("upload-") and not b.get("without_files") for b in backups):
+        if not r or any(b["created_at"] >= r["at"] and not b["name"].startswith("upload-") for b in complete(backups)):
             return None
         reason = r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"
         return {"to": str(r["to"]), "reason": "without_files" if r.get("without_files") is True else reason}

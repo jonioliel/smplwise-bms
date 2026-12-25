@@ -2,6 +2,7 @@
 and the administrators hear about it. docs/changes/BACKUP-SIZE-2820.md"""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import io
 import json
@@ -259,3 +260,61 @@ def test_a_wrong_file_that_is_already_there_does_not_break_the_list(client, sett
     long_ago = time.time() - 400 * 86400
     os.utime(folder / f"upload-old-{list(BAD).index('date far ahead')}.zip", (long_ago, long_ago))
     assert backup_drill.latest_archive(settings).name == good and offbox_runtime.latest_archive(settings).name == good
+
+
+def test_a_water_part_that_fails_is_left_out_of_the_backup(settings, monkeypatch):
+    """Any fault but a full disk: the backup is made without the water part, as it always was."""
+    from smplwise.services import water_backup
+    from smplwise.services import water_meters as wm
+
+    (settings.data_dir / wm.FILE_NAME).write_bytes(b"no database")
+
+    def fails(exc: Exception):
+        def store_for(_settings):
+            raise exc
+
+        monkeypatch.setattr(wm, "store_for", store_for)
+        with zipfile.ZipFile(io.BytesIO(), "w") as z:
+            return water_backup.add_to_zip(settings, z, with_history=False)
+
+    assert fails(RuntimeError("damaged")) == {"daily": 0, "history": False, "error": True}
+    with pytest.raises(OSError):
+        fails(OSError(28, "No space left on device"))
+
+
+def test_a_copy_of_the_tables_alone_is_never_taken_for_a_backup(client, settings, disk):
+    """The daily copy failed for lack of space, and then an upgrade made its way back from the tables: there is still no backup."""
+    from smplwise.services import backup_drill, notify_sources, offbox_runtime, readiness
+    from smplwise.services.emergency import engine
+
+    _seed(client)
+    make_big(settings, 3)
+    db = Database(settings.db_path)
+
+    def open_alarm() -> bool:
+        with db.connection() as conn:
+            notify_sources.backup_resolution(conn, notify_sources._backup_facts(settings))
+            return conn.execute("SELECT 1 FROM notifications WHERE source = 'backup.failed' AND state != 'resolved'").fetchone() is not None
+
+    def local_backup() -> tuple[bool, object]:
+        with db.connection(mode="read") as conn:
+            facts = readiness.check_backup(readiness.Ctx(conn, settings, dt.datetime.now(dt.timezone.utc)))["facts"]
+            return facts[0]["ok"], next(f["value"] for f in engine.e16(engine.Ctx(conn, settings))["facts"] if f["key"] == "backup_days")
+
+    disk(5 * MIB)
+    assert svc.daily_tick(db, settings, time.time())["failed"] is True and open_alarm()
+    time.sleep(1.1)  # the copy is newer than the alarm
+    disk(60 * MIB)
+    c = upgrade(settings)
+    disk(10**12)
+    made = c.get(API).json()["backups"]
+    assert [b["without_files"] for b in made] == [True]
+    assert open_alarm(), "the alarm of the missing backup stays"
+    assert notify_sources._backup_facts(settings)["none"] is True
+    assert backup_drill.latest_archive(settings) is None and offbox_runtime.latest_archive(settings) is None
+    assert local_backup() == (False, None)
+    with db.connection() as conn:  # the upgrade's own warning is over: what is left to say is that there is no backup
+        conn.execute("DELETE FROM settings WHERE key = ?", (svc.PRE_UPGRADE_KEY,))
+    assert "backups" in {i["id"] for i in c.get("/api/v1/health/summary").json()["items"]}
+    assert c.post(API, json={}).status_code == 201
+    assert not open_alarm() and backup_drill.latest_archive(settings) is not None and local_backup()[0] is True
