@@ -144,7 +144,8 @@ Without `state`: published and hidden. The newest version first. `limit` 1-100, 
  "total": 8, "offset": 0, "limit": 50, "kinds": {"rules": 2, "minutes": 3, "guide": 3}}
 ```
 
-`people` is today's audience. `counted` says what `done` counts: `read` for a document that asks for a confirmation, else `opened`. Only people in
+`people` is today's audience: whoever may open the document now. A resident, or an extra unit, whose first day has not come is not in it, gets no message
+and no reminder, and joins on that day. `counted` says what `done` counts: `read` for a document that asks for a confirmation, else `opened`. Only people in
 today's audience are counted, so `done` never passes `people`.
 
 ### `GET /tenants/documents/{id}`
@@ -174,7 +175,7 @@ A deleted version stays in `versions` with `deleted_at` and `purge_at`, its page
 its file. Its number is not used again, and confirmations given to it still count.
 
 All, the DELETE too, answer 200 with the body of `GET /tenants/documents/{id}`. The state of a file is in `versions[].state` only. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
-`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
+`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted), `document_unreadable` (the file cannot be shown, so nobody can read it). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
 only the first reminder may use it, as in messages.
 
 ### Files
@@ -214,8 +215,10 @@ The feature word in `/api/me` is `documents`. Session as in messages. No query s
 409 `document_changed` when a newer version was published meanwhile (load the document again); 409 `not_asked` when it asks for no confirmation;
 404 as everywhere. Two people of one apartment confirm separately; one person with two cards confirms once.
 
-In the watch week after the management wrote a new number on a card, what the previous holder opened and confirmed is not shown to the new
-phone, and a confirmation given now replaces it (the rule of messages).
+A confirmation belongs to a person, not to a card. After the management wrote a new number on a card, what was opened and confirmed before does not
+count for the new holder: not on the phone, not in `opened`, `read` and `done`, not for a reminder, and with no end - unless the management said it
+is the same person. The earlier rows are kept beside the new holder's. Two cards of one phone are one person: a card added after the phone confirmed counts as
+confirmed too. A document whose file cannot be shown (`document_unreadable`) is never `waiting`.
 
 ## The log
 
@@ -223,3 +226,11 @@ phone, and a confirmation given now replaces it (the rule of messages).
 * Audit: `tenants.document.published`, `.version_published`, `.changed` (field names), `.reminded`, `.hidden`, `.shown`, `.deleted`, `.restored`,
   `.purged`, `.version_deleted`, `.version_restored`, `.version_purged`, `.file_uploaded`, `.file_refused` (the code), `.downloaded` - ids, counts and closed words, never the title or the file name.
 * The message of a publication and of a reminder is an ordinary message of the messages module, in its list, its log and its limits.
+* **Whoever's first day comes later.** Whoever was already registered when the message of a publication went out, with a first day still ahead, gets "a new
+  document" when the day comes: once, between 9:00 and 20:00 by the site's clock, by the channels of any message, for a document that is published
+  then (`services/tenants/document_arrivals.py`, every ten minutes; a server that was off catches up for 7 days; audit `tenants.document.told_later`). Whoever was
+  registered after the publication, or opened the document alone, is not told.
+* **The committee and the title.** A committee member who does not manage the building does not get, in the list of messages, in one message, and
+  in a resident's file, a message about a document that member may not open: it is not in the list or its total, and its id is not found. The message is tied to
+  its document by its send key (`document:<id>:<version>`), so there is no new column.
+* A new version of a hidden document tells nobody, and showing it again does not either.

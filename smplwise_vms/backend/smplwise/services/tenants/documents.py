@@ -3,7 +3,7 @@
 A document is judged like a message to its building: whoever may send messages there manages it, whoever holds `tenants.receipts` there reads
 it, and a committee member who does not manage the building sees only
 what is for the whole building or for the committee, and what the committee published, and changes only the latter. The audience is not fixed: the people of
-a document are today's audience, and only they are counted. The message of a publication and the reminder are ordinary messages of the messages
+a document are today's audience, without whoever's first day has not come, and only they are counted. The message of a publication and the reminder are ordinary messages of the messages
 module (messages.py, delivery.py); names and counts of who read follow `messages.receipts` as they do there."""
 from __future__ import annotations
 
@@ -14,10 +14,11 @@ from typing import Any
 from ...db import new_id, now_iso
 from ...i18n import register, t
 from . import audience as aud
-from . import delivery, document_files, gate_document_store
+from . import delivery, document_files, gate_devices, gate_document_store
 from . import messages as ms
 from . import settings_doc as sd
 from .access import Viewer, live_buildings
+from .document_rules import COMMITTEE_SEES, message_key
 from .model import FieldInvalid
 
 KINDS: tuple[str, ...] = ("rules", "minutes", "guide")
@@ -102,7 +103,7 @@ class Desk:
         key = (d["building_id"], d["audience_json"])
         if key not in self._people:
             rule = gate_document_store.rule_of(d["audience_json"])
-            self._people[key] = aud.resolve(self.conn, d["building_id"], rule) if rule else []
+            self._people[key] = aud.resolve(self.conn, d["building_id"], rule, day=gate_devices.today(self.conn)) if rule else []
         return self._people[key]
 
     def receipts(self, d: dict[str, Any]) -> str:
@@ -113,9 +114,7 @@ class Desk:
 
     def reads(self, d: dict[str, Any]) -> dict[str, bool]:
         """{card id: confirmed} of whoever opened a version that still counts."""
-        return {r[0]: bool(r[1]) for r in self.conn.execute(
-            "SELECT card_id, MAX(read_at IS NOT NULL) FROM tenant_document_reads WHERE document_id = ? AND version >= ? GROUP BY card_id",
-            (d["id"], d["read_from"])).fetchall()}
+        return gate_document_store.reads(self.conn, d, self.people(d))
 
     def missing(self, d: dict[str, Any]) -> list[dict[str, Any]]:
         """Who did not do what the document counts yet, in the building's order; `state` on each."""
@@ -192,7 +191,7 @@ class Desk:
         d = self.read(document_id)
         view, left = self.view(d), self.left(d)
         return {"document": view, "versions": [self.version_view(r) for r in self.versions(d)], "reminders_left": left,
-                "may_remind": bool(d["state"] == "published" and view["may_change"] and left and view["receipts"] in SHOWS and view["done"] < view["people"])}
+                "may_remind": bool(d["state"] == "published" and d["file_state"] != "failed" and view["may_change"] and left and view["receipts"] in SHOWS and view["done"] < view["people"])}
 
 
 def _names(conn: sqlite3.Connection, sql: str, ids: list[str]) -> list[str]:
@@ -204,14 +203,7 @@ def _names(conn: sqlite3.Connection, sql: str, ids: list[str]) -> list[str]:
 
 # ---------------------------------------------------------------- the store
 
-# what a committee member who does not manage the building sees: what the committee published, and the published documents for the whole building
-# or for the committee (never one apartment's or one floor's, never a hidden or a deleted one)
-COMMITTEE_SEES = ("(d.author_kind = 'committee' OR (d.state = 'published' AND CASE WHEN json_valid(d.audience_json) THEN "
-                  "json_array_length(d.audience_json, '$.floors') = 0 AND json_array_length(d.audience_json, '$.units') = 0 AND "
-                  "(json_extract(d.audience_json, '$.rule') = 'committee' OR (json_extract(d.audience_json, '$.rule') = 'all' AND "
-                  "(json_array_length(d.audience_json, '$.roles') = 0 OR json_extract(d.audience_json, '$.roles') = '[\"committee\"]'))) ELSE 0 END))")
-
-_SELECT = ("SELECT d.*, v.published_at, f.pages FROM tenant_documents d JOIN tenant_document_versions v ON v.document_id = d.id AND v.n = d.version "
+_SELECT = ("SELECT d.*, v.published_at, f.pages, f.state AS file_state FROM tenant_documents d JOIN tenant_document_versions v ON v.document_id = d.id AND v.n = d.version "
            "JOIN tenant_document_files f ON f.id = v.file_id")
 
 
@@ -285,10 +277,10 @@ class Draft:
         if delivery.token_plan(token) != self.hash:
             raise Refused("tenants_preview_changed", preview=self.view())
 
-    def send(self, token: str, user_id: str, ask: bool) -> tuple[dict[str, Any], list[ms.Job]] | None:
+    def send(self, document_id: str, version: int, user_id: str, ask: bool) -> tuple[dict[str, Any], list[ms.Job]] | None:
         if not self.notify or not self.plan.people:
             return None
-        return create_message(self.desk, self.building_id, self.rule, self.text(ask), self.plan, self.hash, token, user_id)
+        return create_message(self.desk, self.building_id, self.rule, self.text(ask), self.plan, self.hash, message_key(document_id, version), user_id)
 
 
 def message_text(which: str, title: str, ask: bool) -> dict[str, Any]:
@@ -357,6 +349,8 @@ class Reminder:
     def __init__(self, desk: Desk, d: dict[str, Any]) -> None:
         if d["state"] != "published":
             raise moved(d)
+        if d["file_state"] == "failed":  # nobody can read it
+            raise Refused("document_unreadable")
         receipts = desk.receipts(d)
         if receipts not in SHOWS:  # the reminder's own counts would tell what this reader may not see
             raise Refused("tenants_receipts_small" if receipts == "small" else "tenants_receipts_off")
@@ -380,4 +374,4 @@ class Reminder:
         d = self.d
         set_fields(self.desk.conn, d, reminders=int(d["reminders"]) + 1, reminded_at=now_iso())
         return create_message(self.desk, d["building_id"], json.loads(d["audience_json"]), message_text("reminder", d["title"], bool(d["ask_read"])),
-                              self.plan, self.token, delivery.issue_token(self.token), user_id)
+                              self.plan, self.token, message_key(d["id"], int(d["version"]), f"reminder:{int(d['reminders']) + 1}"), user_id)

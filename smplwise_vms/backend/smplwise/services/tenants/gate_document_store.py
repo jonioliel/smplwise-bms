@@ -5,25 +5,28 @@ ONE road leads to a document: `visible` - published, in a building where the doc
 audience NOW (services/tenants/audience.py, the rule of messages). A list, one document, a page and a confirmation all start there, so a
 document outside the audience is the same as one that does not exist.
 
-After the management wrote a new number on a card, what the previous holder opened and confirmed is not shown to the new phone during the
-watch week (gate_number_watch), and a new opening or confirmation takes its place."""
+A confirmation belongs to a person, not to a card (`COUNTED`): after the management wrote a new number on a card, what was opened and confirmed
+before does not count for the new holder - on the phone, in the counts and for a reminder, with no end - unless the management said it is the
+same person. The earlier rows stay as they were; the new holder's are rows of their own. And two cards of one phone are one person (`reads`)."""
 from __future__ import annotations
 
 import json
 import re
 import sqlite3
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from ...db import now_iso
 from .. import safe_paths
-from . import activity, audience, gate_card_units, gate_number_watch
+from . import activity, audience, gate_card_units
 from . import settings_doc as sd
 
 FOLDER = "tenants/documents"
 LIST_MAX = 200  # for a building, of the documents the resident sees
 _FILE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+# r = tenant_document_reads, c = its card: a row of the change's own second counts as the previous holder's (gate_number_watch.before)
+COUNTED = "(c.same_person_at IS NOT NULL OR r.opened_at > COALESCE(c.phone_changed_at, ''))"
 
 _CURRENT = ("SELECT d.*, v.what_changed, v.published_at, v.file_id, f.pages, f.state AS file_state, b.name AS building_name "
             "FROM tenant_documents d JOIN tenant_document_versions v ON v.document_id = d.id AND v.n = d.version "
@@ -74,7 +77,7 @@ def any_enabled(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> bool:
     return any(enabled(conn, b, doc) for b in {u["building_id"] for u in gate_card_units.units_of_cards(conn, cards)})
 
 
-def visible(conn: sqlite3.Connection, cards: list[dict[str, Any]], hidden: Mapping[str, Any], document_id: str | None = None) -> list[dict[str, Any]]:
+def visible(conn: sqlite3.Connection, cards: list[dict[str, Any]], document_id: str | None = None) -> list[dict[str, Any]]:
     """The documents these live cards see now, those that wait for a confirmation first, then the newest: the row of the current version with
     `places` (card id -> the unit it sees it by) and `done` (`_done`)."""
     here: dict[str, set[tuple[str, str]]] = {}
@@ -98,20 +101,33 @@ def visible(conn: sqlite3.Connection, cards: list[dict[str, Any]], hidden: Mappi
             if mine and n < LIST_MAX:
                 n += 1
                 d = {**dict(r), "places": mine}
-                d["done"] = _done(conn, d, hidden)
+                d["done"] = _done(conn, d)
                 out.append(d)
     out.sort(key=lambda d: d["published_at"], reverse=True)
     out.sort(key=lambda d: not waiting(d))
     return out
 
 
-def _done(conn: sqlite3.Connection, d: dict[str, Any], hidden: Mapping[str, Any]) -> dict[str, Any]:
+def reads(conn: sqlite3.Connection, d: dict[str, Any], cards: list[dict[str, Any]]) -> dict[str, bool]:
+    """{card id: confirmed} of whoever among these cards opened a version that still counts. The phone of two cards shows them one document and
+    confirms once, so what one of them did counts for the other, also for a card added later."""
+    did = {r[0]: bool(r[1]) for r in conn.execute(
+        "SELECT r.card_id, MAX(r.read_at IS NOT NULL) FROM tenant_document_reads r JOIN tenant_cards c ON c.id = r.card_id "
+        f"WHERE r.document_id = ? AND r.version >= ? AND {COUNTED} GROUP BY r.card_id", (d["id"], d["read_from"])).fetchall()}
+    person: dict[str, bool] = {}
+    for c in cards:
+        key = c["phone_key"] or c["id"]
+        if c["id"] in did:
+            person[key] = person.get(key, False) or did[c["id"]]
+    return {c["id"]: person[c["phone_key"] or c["id"]] for c in cards if (c["phone_key"] or c["id"]) in person}
+
+
+def _done(conn: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     """What the resident did: {"read_at", "opened", "to_open": cards with no opening of this version, "to_read": cards with no confirmation
-    that counts}. A row of the previous holder of the number counts as none."""
+    that counts}."""
     ids = list(d["places"])
-    rows = [r for r in conn.execute(f"SELECT card_id, version, opened_at, read_at FROM tenant_document_reads WHERE document_id = ? AND version >= ? "
-                                    f"AND card_id IN ({','.join('?' * len(ids))})", (d["id"], d["read_from"], *ids)).fetchall()
-            if not gate_number_watch.before(hidden.get(r["card_id"]), r["opened_at"])]
+    rows = conn.execute("SELECT r.card_id, r.version, r.read_at FROM tenant_document_reads r JOIN tenant_cards c ON c.id = r.card_id WHERE r.document_id = ? "
+                        f"AND r.version >= ? AND {COUNTED} AND r.card_id IN ({','.join('?' * len(ids))})", (d["id"], d["read_from"], *ids)).fetchall()
     read = {r["card_id"]: r["read_at"] for r in rows if r["read_at"]}
     opened = {r["card_id"] for r in rows if r["version"] == d["version"]}
     return {"read_at": min(read.values(), default=None), "opened": bool(rows), "to_open": [c for c in ids if c not in opened],
@@ -119,7 +135,7 @@ def _done(conn: sqlite3.Connection, d: dict[str, Any], hidden: Mapping[str, Any]
 
 
 def waiting(d: dict[str, Any]) -> bool:
-    return bool(d["ask_read"]) and d["done"]["read_at"] is None
+    return bool(d["ask_read"]) and d["done"]["read_at"] is None and d["file_state"] != "failed"  # nobody waits for a file that cannot be shown
 
 
 def item(d: dict[str, Any]) -> dict[str, Any]:
@@ -134,22 +150,17 @@ def item(d: dict[str, Any]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- what the resident does
 
-def _write(conn: sqlite3.Connection, d: dict[str, Any], card_id: str, now: str, read_at: str | None) -> None:
-    conn.execute("INSERT INTO tenant_document_reads(document_id, version, card_id, unit_id, building_id, opened_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                 "ON CONFLICT(document_id, version, card_id) DO UPDATE SET unit_id = excluded.unit_id, opened_at = excluded.opened_at, "
-                 "read_at = excluded.read_at", (d["id"], d["version"], card_id, d["places"][card_id], d["building_id"], now, read_at))
-
-
 def _log(conn: sqlite3.Connection, d: dict[str, Any], card_id: str, action: str, actor: activity.Actor) -> None:
     activity.record(conn, action=action, actor=actor, card_id=card_id, unit_id=d["places"][card_id], building_id=d["building_id"],
                     detail={"doc": d["id"], "version": int(d["version"])})
 
 
 def mark_opened(conn: sqlite3.Connection, d: dict[str, Any], actor: activity.Actor) -> None:
-    """The first opening of this version by each of the cards (a row of the previous holder is replaced)."""
+    """The first opening of this version by each of the cards (a row of the previous holder stays beside it)."""
     now = now_iso()
     for card_id in d["done"]["to_open"]:
-        _write(conn, d, card_id, now, None)
+        conn.execute("INSERT INTO tenant_document_reads(document_id, version, card_id, unit_id, building_id, opened_at) VALUES (?, ?, ?, ?, ?, ?) "
+                     "ON CONFLICT DO NOTHING", (d["id"], d["version"], card_id, d["places"][card_id], d["building_id"], now))
         _log(conn, d, card_id, "document.opened", actor)
 
 
@@ -160,6 +171,8 @@ def mark_read(conn: sqlite3.Connection, d: dict[str, Any], actor: activity.Actor
     mark_opened(conn, d, actor)
     now = now_iso()
     for card_id in d["done"]["to_read"]:
-        conn.execute("UPDATE tenant_document_reads SET read_at = ? WHERE document_id = ? AND version = ? AND card_id = ?", (now, d["id"], d["version"], card_id))
+        mine = (d["id"], d["version"], card_id)
+        conn.execute("UPDATE tenant_document_reads SET read_at = ? WHERE document_id = ? AND version = ? AND card_id = ? AND opened_at = "
+                     "(SELECT MAX(opened_at) FROM tenant_document_reads WHERE document_id = ? AND version = ? AND card_id = ?)", (now, *mine, *mine))
         _log(conn, d, card_id, "document.read", actor)
     return now

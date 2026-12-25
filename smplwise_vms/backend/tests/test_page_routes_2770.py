@@ -315,6 +315,7 @@ NOT_SEEN = {
     "camera.ptz": "read from the table of services/frigate_control_svc.py",
     "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
     "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+    "tenants.committee": "asked by methods of the residents' `Viewer` (committee_bound, sees_phones), services/tenants/access.py",
     "customers.manage": "stands instead of energy.manage, water.manage and tenants.manage: the table of services/customer_rights.py",
 }
 

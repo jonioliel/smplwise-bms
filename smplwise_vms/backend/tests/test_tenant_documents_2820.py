@@ -889,3 +889,139 @@ def test_the_system_administrator_decides_whether_one_version_may_be_deleted(g):
     g.put_settings({"documents.delete_scope": "version"})
     act(g, r.json(), "restore")
     assert drop(1).status_code == 200
+
+
+# ---------------------------------------------------------------- a confirmation belongs to a person, a message to whoever may see (review of 25.12)
+
+def _day(days: int) -> str:
+    return (dt.date.today() + dt.timedelta(days=days)).isoformat()
+
+
+def _ago(days: int) -> str:
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _run(g, hour: int = 11) -> int:
+    from smplwise.services.tenants import document_arrivals
+
+    return document_arrivals.tell(g.db, hour=hour)
+
+
+def _titles(g, p) -> list[str]:
+    return [m["title"] for m in g.get(p, "/api/messages").json()["messages"]]
+
+
+def test_the_previous_holders_confirmation_never_becomes_the_new_ones_and_stays_in_the_history(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    confirm(g, dana, doc, 1)
+    card = g.card_now(DANA)
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": "050-000-0177"})
+    assert r.status_code == 200, r.text
+    with g.db.connection() as conn:  # long after the watch week
+        conn.execute("UPDATE tenant_document_reads SET opened_at = ?, read_at = ?", (_ago(40), _ago(40)))
+        conn.execute("UPDATE tenant_cards SET phone_changed_at = ? WHERE id = ?", (_ago(30), card["id"]))
+    assert one(g, doc)["document"]["read"] == 0 and one(g, doc)["document"]["opened"] == 0
+    assert DANA in {p["name"] for p in g.c.get(f"{DOCS}/{doc['document']['id']}/missing").json()["people"]}
+    other = phone(g, "050-000-0177")
+    assert (mine(g, other)[0]["state"], mine(g, other)[0]["waiting"], mine(g, other)[0]["read_at"]) == ("new", True, None)
+    said = confirm(g, other, doc, 1)
+    assert said["read_at"] > _ago(1) and one(g, doc)["document"]["read"] == 1
+    kept = g.rows("SELECT read_at FROM tenant_document_reads ORDER BY read_at")
+    assert len(kept) == 2 and kept[0]["read_at"] < _ago(39) and kept[1]["read_at"] == said["read_at"], "the earlier record stays"
+    with g.db.connection() as conn:
+        conn.execute("DELETE FROM tenant_document_reads WHERE read_at > ?", (_ago(1),))
+        conn.execute("UPDATE tenant_cards SET same_person_at = ? WHERE id = ?", (_ago(29), card["id"]))
+    assert one(g, doc)["document"]["read"] == 1 and mine(g, other)[0]["state"] == "read", "the management said it is the same person"
+
+
+def test_a_second_card_of_whoever_confirmed_is_not_missing(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    confirm(g, dana, doc, 1)
+    before = one(g, doc)["document"]
+    g.card("a9", "דנה לוי, משרד", PHONE_A)
+    after = one(g, doc)["document"]
+    assert (after["people"], after["opened"], after["read"]) == (before["people"] + 1, before["opened"] + 1, before["read"] + 1)
+    left = g.c.get(f"{DOCS}/{doc['document']['id']}/missing").json()["people"]
+    assert not [p for p in left if p["name"].startswith(DANA)]
+    assert mine(g, dana)[0]["state"] == "read"
+
+
+def test_only_whoever_may_see_it_now_is_counted_and_told_and_the_others_when_their_day_comes(g):
+    dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
+    bina = phone(g, PHONE_C, building="building_b")
+    with g.db.connection() as conn:  # Eli's own first day, and an extra unit of Bina here, are ahead
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(20), g.cards[ELI]["id"]))
+        conn.execute("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('l-bina-0000000001', ?, ?, ?, '2026-01-01T00:00:00Z')",
+                     (g.cards[BINA]["id"], g.ids["a9"], _day(20)))
+    doc = publish(g, notify=True)
+    did = doc["document"]["id"]
+    assert doc["document"]["people"] == 2  # Dana and Noam
+    assert {p["name"] for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]} == {DANA, "נועם לוי"}
+    assert g.c.post(f"{DOCS}/{did}/remind/preview").json()["missing"] == 2
+    assert _titles(g, dana) == ["מסמך חדש: תקנון הבית"] and _titles(g, bina) == []
+    assert _run(g) == 0
+    g.card("a9", "דייר שנוסף אחר כך", None)
+    with g.db.connection() as conn:  # the day came
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ? OR name = 'דייר שנוסף אחר כך'", (_day(0), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET created_at = '2099-01-01T00:00:00Z' WHERE name = 'דייר שנוסף אחר כך'")
+        conn.execute("UPDATE tenant_card_units SET lives_from = ?", (_day(0),))
+    assert one(g, doc)["document"]["people"] == 5
+    assert _run(g, hour=3) == 0, "nobody is woken at night"
+    act(g, one(g, doc), "hide")
+    assert _run(g) == 0, "nobody is told of a hidden document"
+    act(g, one(g, doc), "show")
+    assert _run(g) == 2 and _run(g) == 0, "each of them once"
+    assert _titles(g, eli) == _titles(g, bina) == ["מסמך חדש: תקנון הבית"] and len(_titles(g, dana)) == 1
+    names = {r["name"] for r in g.rows("SELECT c.name FROM tenant_message_recipients r JOIN tenant_cards c ON c.id = r.card_id")}
+    assert names == {DANA, ELI, BINA, "נועם לוי"}, "whoever was added after the publication finds the document in the app"
+
+
+def test_whoever_opened_the_document_alone_on_the_first_day_is_not_told_again(g):
+    phone(g, PHONE_A)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(20), g.cards[ELI]["id"]))
+    silent = publish(g, title="בלי הודעה")
+    doc = publish(g, notify=True)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(0), g.cards[ELI]["id"]))
+    eli = phone(g, PHONE_B)
+    confirm(g, eli, doc, 1)
+    assert _run(g) == 0 and _titles(g, eli) == [] and silent["document"]["title"] in {d["title"] for d in mine(g, eli)}
+
+
+def test_the_committee_does_not_learn_a_title_from_the_messages(g):
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    house = publish(g, title="לכולם", notify=True)
+    secret = publish(g, title="פרוטוקול לבעלים", audience={"rule": "owners"}, notify=True)
+    with g.db.connection() as conn:  # an audience of three, so a reminder is possible
+        conn.execute("UPDATE tenant_cards SET role = 'owner'")
+    p = g.c.post(f"{DOCS}/{secret['document']['id']}/remind/preview").json()
+    act(g, one(g, secret), "remind", token=p["token"])
+    everything = g.c.get(f"{API}/tenants/messages").json()
+    assert everything["total"] == 3
+    seen = g.c.get(f"{API}/tenants/messages", headers=h).json()
+    assert [m["title"] for m in seen["messages"]] == ["מסמך חדש: לכולם"] and seen["total"] == 1
+    for m in everything["messages"]:
+        r = g.c.get(f"{API}/tenants/messages/{m['id']}", headers=h)
+        assert r.status_code == (200 if "לכולם" in m["title"] else 404), m["title"]
+    raw = "".join(g.c.get(f"{API}/tenants/{path}", headers=h).text for path in (f"cards/{g.cards[DANA]['id']}", f"cards/{g.cards[DANA]['id']}/file",
+                                                                                "messages", f"messages?building_id={g.ids['building']}"))
+    assert "פרוטוקול" not in raw
+    act(g, one(g, house), "hide")
+    assert g.c.get(f"{API}/tenants/messages", headers=h).json()["total"] == 0
+    own = publish(g, title="של הוועד", audience={"rule": "owners"}, notify=True, headers=h)
+    assert own["document"]["author"] == "committee"
+    assert [m["title"] for m in g.c.get(f"{API}/tenants/messages", headers=h).json()["messages"]] == ["מסמך חדש: של הוועד"]
+
+
+def test_a_document_that_cannot_be_shown_waits_for_nobody(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_document_files SET state = 'failed'")
+    assert mine(g, dana)[0]["waiting"] is False and g.get(dana, "/api/documents").json()["waiting"] == 0
+    assert one(g, doc)["may_remind"] is False
+    r = g.c.post(f"{DOCS}/{doc['document']['id']}/remind/preview")
+    assert (r.status_code, r.json()["code"]) == (409, "document_unreadable")

@@ -269,7 +269,7 @@ def publish(request: Request, body: PublishIn, principal: Principal = Depends(cu
             return str(desk.read(earlier)["id"])
         draft.check(body.token)
         did = docs.publish(desk, draft, file_id=body.file_id, kind=body.kind, ask_read=body.ask_read, token=body.token, user_id=principal.user_id)
-        w.sent = draft.send(body.token, principal.user_id, body.ask_read)
+        w.sent = draft.send(did, 1, principal.user_id, body.ask_read)
         w.audit(desk.conn, "published", did, body.building_id, kind=body.kind, people=draft.plan.people, ask_read=body.ask_read, notify=w.sent is not None,
                 rule=draft.rule["rule"], floors=len(draft.rule["floors"]), units=len(draft.rule["units"]))
         return did
@@ -399,7 +399,7 @@ def new_version(request: Request, document_id: str, body: VersionIn, principal: 
         draft = _next(desk, d, body.notify)
         draft.check(body.token)
         n = docs.add_version(desk, d, file_id=body.file_id, what_changed=changed, ask_again=body.ask_again, token=body.token, user_id=principal.user_id)
-        w.sent = draft.send(body.token, principal.user_id, bool(d["ask_read"]) and body.ask_again)
+        w.sent = draft.send(document_id, n, principal.user_id, bool(d["ask_read"]) and body.ask_again)
         w.audit(desk.conn, "version_published", document_id, d["building_id"], version=n, ask_again=body.ask_again, notify=w.sent is not None)
         return document_id
 
