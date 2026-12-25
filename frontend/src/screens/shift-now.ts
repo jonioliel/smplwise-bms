@@ -155,7 +155,7 @@ export class ShiftNowScreen extends ControlScreen {
   private async load(first: boolean): Promise<boolean> {
     const n = ++this.reads.now;
     void this.loadAlerts();
-    if (canNav('reports.shift')) void this.loadHandover(first);
+    if (canNav('reports.shift')) void this.loadHandover(first || !this.summary); // figures that did not come are asked for again
     try {
       const d = await shiftArea.now();
       if (n !== this.reads.now) return true;

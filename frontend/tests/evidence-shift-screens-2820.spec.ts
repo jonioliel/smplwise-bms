@@ -301,12 +301,14 @@ test.describe('now', () => {
     await page.reload();
     await expect.poll(() => asked).toBe(1);
     await expect(now(page).locator('[data-shift-now], .card').first()).toBeVisible();
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await now(page).locator('[data-events] [data-close]').first().click(); // a read after a write is a request of its own (api/client.ts)
+    await expect.poll(() => asked).toBe(2);
     await expect(now(page).locator('[data-hand]')).toContainText('מסירה חדשה');
     const late = page.waitForResponse('**/api/v1/shift-handovers/current');
     go();
-    await late;
-    await expect(now(page).locator('[data-summary]')).toBeVisible(); // the figures of the first read are still drawn
+    await (await late).finished();
+    await settle(page);
+    await expect(now(page).locator('[data-summary]')).toBeVisible();
     await expect(now(page).locator('[data-hand]')).toContainText('מסירה חדשה');
   });
   test('who took the alert has nobody to call about it', async ({ page }) => {
@@ -985,6 +987,7 @@ test('the second save of the settings does not take back what somebody else save
   await expect(said).toContainText('מישהו שינה');
   await expect(cards.locator('[data-changed-by-other]')).toContainText('כבוי');
   await expect(cards.locator('[data-area-save]')).not.toHaveAttribute('disabled');
+  await noScroll(page);
   await cards.locator('[data-area-save]').click();
   await expect(said).toContainText('נשמר');
   expect(st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
@@ -1003,6 +1006,7 @@ test('two people changed the hours of rest: both are shown, and one is chosen', 
   await expect(cards.locator('[data-area-save]')).toHaveAttribute('disabled', '');
   await noScroll(page);
   await shot(page, 'settings-two-people');
+  await expect(cards.locator('.bar [data-bad]')).toHaveCount(0); // nothing failed: a choice is waiting
   await both.locator('[data-take="mine"]').click();
   await cards.locator('[data-area-save]').click();
   await expect(cards.locator('.bar [role="status"]')).toContainText('נשמר');

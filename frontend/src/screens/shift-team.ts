@@ -335,9 +335,9 @@ export class ShiftTeamScreen extends ControlScreen {
       ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!edit.ready || !draft.name.trim() || (!!own.manager && !draft.manager) || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
       <div class="rows">${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
       <div class="body" data-one><section class="card" ?inert=${!own.manage}>${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
-        ${news ? newsView(edit, { labels: LABELS, say: (k, d) => this.say(k, d), busy: this.busy, alone: phone, changed: () => this.requestUpdate() }) : nothing}
+        ${news ? newsView(edit, { labels: LABELS, say: (k, d) => this.say(k, d), busy: this.busy, alone: phone, changed: () => { if (!hasNews(edit)) this.problem = ''; this.requestUpdate(); } }) : nothing}
         ${news && phone ? nothing : html`<shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { edit.set(e.detail); this.requestUpdate(); }}></shift-team-form>
-        ${part === 'about' && own.administer ? html`<div class="foot"><sw-button variant="ghost" icon="trash" data-close-team @click=${() => { this.closing = true; }}>${tr('סגירת הצוות')}</sw-button></div>` : nothing}`}</section></div></sw-page>
+        ${part === 'about' && own.administer && !(phone && this.problem) ? html`<div class="foot"><sw-button variant="ghost" icon="trash" data-close-team @click=${() => { this.closing = true; }}>${tr('סגירת הצוות')}</sw-button></div>` : nothing}`}</section></div></sw-page>
       ${this.closing ? html`<sw-dialog open heading=${tr('סגירת הצוות')} subheading=${own.name} @close=${() => { this.closing = false; }}><p class="note">${tr('המשמרות הבאות של הצוות יימחקו מהלוח, וההתראות שלו יחזרו להגיע כמו לפני הקמת הצוות. ההיסטוריה נשמרת.')}</p>
         <sw-button slot="footer" @click=${() => { this.closing = false; }}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="danger" ?disabled=${this.busy} data-confirm @click=${() => void this.closeTeam()}>${tr('סגירת הצוות')}</sw-button></sw-dialog>` : nothing}`;
   }

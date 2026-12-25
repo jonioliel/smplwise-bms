@@ -121,7 +121,9 @@ export class ShiftAreaSettingsCards extends LitElement {
       this.failed = true;
       if (!isConflict(e)) return;
       await this.load(true);
-      if (this.edit?.both.length) this.message = ''; // the choice says it, and what to do
+      if (!this.edit?.both.length) return;
+      this.message = ''; // the choice says it, and what to do
+      this.failed = false;
     } finally {
       this.busy = false;
     }
@@ -141,7 +143,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     const toggle = (id: string, label: string, on: boolean, set: (v: boolean) => void) => html`<sw-toggle .checked=${on} label=${label} labelHidden data-setting=${id} @change=${(e: Event) => set(toggled(e))}></sw-toggle>`;
     const n = d.short_rest_next_14_days;
     const news = hasNews(edit);
-    const alone = news && matchMedia('(max-width: 47.9375em)').matches; // a phone has no room for both
+    const alone = news && matchMedia('(max-width: 74.9375em)').matches; // below the width of the two cards there is no room for both
     const same = d.rest.hours === this.data?.rest.hours && d.rest.warn === this.data.rest.warn;
     return html`<div class="panes" ?hidden=${alone}><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים') }, { value: 'events', label: tr('אירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'team' | 'events' | 'alerts'; }}></sw-segmented></div>

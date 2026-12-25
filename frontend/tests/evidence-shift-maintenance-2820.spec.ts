@@ -26,7 +26,7 @@ async function shot(page: Page, name: string) {
 async function openShift(page: Page, o: AreaOpts) {
   const st = await installShiftArea(page, o);
   await page.goto(url('/shift/now', 'classic', o.dark ? 'dark' : 'light'));
-  await expect(now(page).locator('.body')).toBeVisible({ timeout: 30_000 });
+  await expect(now(page).locator('sw-page > .body')).toBeVisible({ timeout: 30_000 });
   await settle(page);
   return st;
 }
