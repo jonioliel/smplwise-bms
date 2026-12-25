@@ -180,7 +180,7 @@ const waterExtraCss = css`
   /* the two files of a bill go to the next line together (BILL-PDF-ENGLISH-2810) */
   .pdfs {
     display: inline-flex;
-    gap: 10px;
+    gap: inherit;
     margin-inline-start: auto;
   }
   .cols.side {
