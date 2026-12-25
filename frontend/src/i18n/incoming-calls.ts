@@ -83,6 +83,8 @@ const he = {
     stationsNone: 'אין עמדות זמינות כרגע',
     sound: 'צלצול',
     soundText: 'בשעות השקט – בלי צליל, לפי הגדרות ההתראות',
+    soundOn: 'עם צלצול',
+    soundOff: 'בלי צלצול',
     save: 'שמירה',
     saved: 'נשמר',
     loading: 'טוען…',

@@ -8,7 +8,7 @@
  * Nothing here acts on a station: answer / reject / hang up stay on `signalIntercomCall` (api/intercom.ts), the door on
  * `releaseIntercomDoor`, talk on `startTalk` (api/station-media.ts) - each with its own server-side checks and audit.
  */
-import { get, put } from './client';
+import { get, patch } from './client';
 import { noteServerTime } from './server-clock';
 import type { IntercomCallsRoutes } from './generated/wire-intercom-calls';
 import type { WireFit, WireFits } from './wire-fit';
@@ -109,7 +109,8 @@ export function getCallLog(stationId: string | null, limit = 10, before?: string
 }
 
 export const getCallBannerSettings = () => get<CallBannerSettingsView>('intercom/calls/settings');
-export const putCallBannerSettings = (s: CallBannerSettings) => put<CallBannerSettingsView>('intercom/calls/settings', s);
+/** LOST-EDITS-2820: only what this form changed, each with the value it had when the form was opened (409 `changed_meanwhile`). */
+export const changeCallBannerSettings = (changes: Partial<CallBannerSettings>, was: Partial<CallBannerSettings>) => patch<CallBannerSettingsView>('intercom/calls/settings', { changes, was });
 
 /** The station screen's drawer of a station (the native screen, or the embedded panel where the native one is off). */
 export const stationDrawerHref = (stationId: string): string => `#/wiskey/devices?station=${encodeURIComponent(stationId)}`;
@@ -122,5 +123,6 @@ export type WireContract = WireFits<
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls'], CallLogPage>,
     WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
     WireFit<IntercomCallsRoutes['PUT /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
+    WireFit<IntercomCallsRoutes['PATCH /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
   ]
 >;

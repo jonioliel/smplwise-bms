@@ -6,7 +6,8 @@
                                  calls this caller answered from Arx, and whether the ring may sound now.
   GET  intercom/calls            the call log, newest first (per row: access.read + access.events.read or access.call on the station).
   GET  intercom/calls/settings   system.configure; the setting + the roles and stations it can name.
-  PUT  intercom/calls/settings   system.configure; audited.
+  PUT  intercom/calls/settings   system.configure; audited. A field that is not sent stays as it is stored.
+  PATCH intercom/calls/settings  the same for one form among several: `{changes, was}` (services/shared_edit.py).
 
 Nothing here sends anything to WisKey: answer / reject / hang up stay on POST intercom/stations/{id}/call, the door on
 POST intercom/stations/{id}/release, talk on POST access-control/stations/{id}/talk - each with its own checks and audit."""
@@ -17,13 +18,14 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict
 
 from ..audit import audit
 from ..auth import current_principal, get_conn, get_read_conn, read_gate, settings_of
 from ..errors import field_error
 from ..i18n import localize_for
 from ..rbac import INSTALLATION, Principal, ROLES, custom_roles, require, role_name
-from ..services import door_authority, intercom_calls, intercom_sync, wiskey_camera
+from ..services import door_authority, intercom_calls, intercom_sync, shared_edit, wiskey_camera
 from ..services import intercom_authority as ia
 from ._common import rid as _rid
 from ..wire import intercom_calls as W
@@ -97,8 +99,28 @@ def get_call_settings(request: Request, principal: Principal = Depends(_admin_ro
 
 @router.put("/intercom/calls/settings", **wire(W.IntercomCallsCallSettings))
 def put_call_settings(request: Request, body: dict[str, Any], principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """`{mode: off|everyone|roles, roles: [role id], stations: [station id] (empty = all), sound: bool}`. Audited with the old and new value."""
+    """`{mode: off|everyone|roles, roles: [role id], stations: [station id] (empty = all), sound: bool}`; a field that is not sent stays as it is.
+    Audited with the old and new value."""
     require(conn, principal, CONFIGURE, INSTALLATION)
+    return _store_call_settings(conn, request, principal, {**intercom_calls.load_settings(conn), **body})
+
+
+class CallSettingsChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: dict[str, Any]
+    was: dict[str, Any]
+
+
+@router.patch("/intercom/calls/settings", **wire(W.IntercomCallsCallSettings))
+def change_call_settings(request: Request, body: CallSettingsChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Only what the form changed, each field with the value it had when the form was opened. 409 `changed_meanwhile` when a field moved meanwhile."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    stored = intercom_calls.load_settings(conn)
+    changed = shared_edit.merge(stored, body.was, body.changes, lists=("roles", "stations"), empty_is_all=("stations",))
+    return _store_call_settings(conn, request, principal, {**stored, **changed})
+
+
+def _store_call_settings(conn: sqlite3.Connection, request: Request, principal: Principal, body: dict[str, Any]) -> dict[str, Any]:
     known = set(ROLES) | set(custom_roles(conn))
     try:
         value = intercom_calls.validate_settings(body, known)
