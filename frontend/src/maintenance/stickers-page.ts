@@ -1,6 +1,8 @@
-import { css, html, nothing, svg, type TemplateResult } from 'lit';
+import { css, html, nothing, svg, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
+import '../components/sw-checkbox';
 import '../components/sw-dialog';
 import '../components/sw-dropdown';
 import '../components/sw-field';
@@ -9,12 +11,14 @@ import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import type { DropdownItem } from '../components/sw-dropdown';
 import type { SegmentedChange } from '../components/sw-segmented';
+import { checkedOf } from '../components/sw-checkbox-logic';
 import { liftRef } from '../components/top-layer';
 import { ToastController } from '../components/toast-controller';
 import { printHtml } from '../access-control/events-print';
 import { describeError } from '../api/client';
 import { maintApi, type StickerKind, type StickerList, type Tag, type TagMedium, type Task } from '../api/maintenance';
 import { CustomerScreen } from '../customer-card/base';
+import { LABEL_INK } from '../design/print-ink';
 import { mt } from '../i18n/maintenance';
 import { STICKER_CALL, STICKER_KINDS, tr } from '../i18n/msg/stickers';
 import { qrPath } from '../tenants/invite-logic';
@@ -70,13 +74,13 @@ export class MaintStickersPage extends CustomerScreen {
     .card { background: var(--sw-surface); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); box-shadow: var(--sw-shadow-1); padding: var(--sw-s-3) var(--sw-s-4); display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; min-block-size: 0; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2); }
     .fit { flex: 1; min-block-size: 0; display: flex; flex-direction: column; overflow: hidden; }
-    .row { display: grid; grid-template-columns: 44px 36px minmax(0, 1fr) 9rem 9.5rem 7.5rem 44px; gap: var(--sw-s-3); align-items: center; min-block-size: 56px; border-block-end: thin solid var(--sw-border); box-sizing: border-box; flex: none; }
-    :host([data-layout='mid']) .row { grid-template-columns: 44px 36px minmax(0, 1fr) 8rem 44px; }
+    .row { display: grid; grid-template-columns: 2.75rem 2.25rem minmax(0, 1fr) 9rem 9.5rem 7.5rem 2.75rem; gap: var(--sw-s-3); align-items: center; min-block-size: 3.5rem; border-block-end: thin solid var(--sw-border); box-sizing: border-box; flex: none; }
+    :host([data-layout='mid']) .row { grid-template-columns: 2.75rem 2.25rem minmax(0, 1fr) 8rem 2.75rem; }
     :host([data-layout='mid']) .row > .wide, :host([data-layout='phone']) .row > .wide { display: none; }
-    :host([data-layout='phone']) .row { grid-template-columns: 44px minmax(0, 1fr) auto 44px; gap: var(--sw-s-2); min-block-size: 64px; }
+    :host([data-layout='phone']) .row { grid-template-columns: 2.75rem minmax(0, 1fr) auto 2.75rem; gap: var(--sw-s-2); min-block-size: 4rem; }
     :host([data-layout='phone']) .row > .ic { display: none; }
     .row.head { min-block-size: 1.75rem; font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
-    .ic { inline-size: 36px; block-size: 36px; border-radius: var(--sw-r-md); display: grid; place-items: center; background: var(--sw-surface-2); color: var(--sw-text-2); }
+    .ic { inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--sw-r-md); display: grid; place-items: center; background: var(--sw-surface-2); color: var(--sw-text-2); }
     .tx { display: grid; min-inline-size: 0; }
     .tx > * { justify-self: start; max-inline-size: 100%; } /* a name in another direction stays beside its icon */
     .tx b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
@@ -84,39 +88,38 @@ export class MaintStickersPage extends CustomerScreen {
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
     .cut[dir='auto'] { text-align: match-parent; } /* another script loses its end, not its beginning */
     .num { font-variant-numeric: tabular-nums; }
-    .scan { justify-self: start; display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 2px var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); background: var(--sw-surface-3); color: var(--sw-text-2); white-space: nowrap; }
+    .scan { justify-self: start; display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0.125rem var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); background: var(--sw-surface-3); color: var(--sw-text-2); white-space: nowrap; }
     .scan[data-all] { background: var(--sw-accent-soft); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
     .scan[data-off] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
-    label.pick { display: grid; place-items: center; inline-size: 44px; block-size: 44px; cursor: pointer; }
-    label.all { display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 12px; gap: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); cursor: pointer; }
-    label.pick input, label.all input { inline-size: 20px; block-size: 20px; accent-color: var(--sw-accent); margin: 0; }
-    label.pick input:disabled { cursor: default; }
+    label.pick { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; cursor: pointer; }
+    .all { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding-inline: var(--sw-s-3); gap: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); cursor: pointer; }
+    label.pick:has(sw-checkbox[disabled]) { cursor: default; }
 
     /* the sheet: an A4 in the proportion of the paper, each label at its size in millimetres (1cqw = 2.1 mm) */
     .sheetroom { flex: 1; min-block-size: 0; display: grid; place-items: center; container-type: size; }
-    .sheet { inline-size: min(100cqw, calc(100cqh * 210 / 297)); aspect-ratio: 210 / 297; background: #fff; color: #111; border: thin solid var(--sw-border-strong, var(--sw-border)); box-shadow: var(--sw-shadow-2); container-type: inline-size; box-sizing: border-box; }
+    .sheet { inline-size: min(100cqw, calc(100cqh * 210 / 297)); aspect-ratio: 210 / 297; background: ${unsafeCSS(LABEL_INK.paper)}; color: ${unsafeCSS(LABEL_INK.ink)}; border: thin solid var(--sw-border-strong, var(--sw-border)); box-shadow: var(--sw-shadow-2); container-type: inline-size; box-sizing: border-box; }
     .cells { display: grid; justify-content: center; align-content: start; }
-    .label { box-sizing: border-box; border: thin dashed #bbb; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; line-height: 1.25; background: #fff; color: #111; padding: 0.667em; gap: 0.667em; border-radius: 0.667em; }
+    .label { box-sizing: border-box; border: thin dashed ${unsafeCSS(LABEL_INK.cut)}; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; line-height: 1.25; background: ${unsafeCSS(LABEL_INK.paper)}; color: ${unsafeCSS(LABEL_INK.ink)}; padding: 0.667em; gap: 0.667em; border-radius: 0.667em; }
     .label svg { display: block; }
     .label .n, .label .p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
     .label .n { font-size: 1.267em; font-weight: 700; }
-    .label .p { color: #333; -webkit-line-clamp: 2; }
+    .label .p { color: ${unsafeCSS(LABEL_INK.muted)}; -webkit-line-clamp: 2; }
     .label .a { font-weight: 700; font-size: 1.133em; margin-block-start: 0.47em; white-space: nowrap; }
     .label .n, .label .p, .label .a bdi { text-align: right; } /* a label is a Hebrew one: its other language stands under the same edge */
     .label .a bdi { display: block; }
     /* one label, enlarged: what will be on the wall */
     .one { container-type: inline-size; flex: none; }
-    .one .label { border-style: solid; border-color: var(--sw-border-strong, #bbb); box-shadow: var(--sw-shadow-1); }
+    .one .label { border-style: solid; border-color: var(--sw-border-strong, ${unsafeCSS(LABEL_INK.cut)}); box-shadow: var(--sw-shadow-1); }
     .hint { margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
 
     .form { display: grid; gap: var(--sw-s-3); }
     .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); }
     .choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2); }
-    .choice button { display: grid; gap: 2px; align-content: start; text-align: start; padding: var(--sw-s-3); border-radius: var(--sw-r-md); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); font: inherit; cursor: pointer; min-block-size: 4.5rem; }
+    .choice button { display: grid; gap: 0.125rem; align-content: start; text-align: start; padding: var(--sw-s-3); border-radius: var(--sw-r-md); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); font: inherit; cursor: pointer; min-block-size: 4.5rem; }
     .choice button b { font-weight: var(--sw-fw-semibold); }
     .choice button span { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
-    .choice button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); box-shadow: inset 0 0 0 1px var(--sw-accent); }
-    .choice button:focus-visible { outline: 2px solid var(--sw-focus); outline-offset: 2px; }
+    .choice button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); box-shadow: inset 0 0 0 0.0625rem var(--sw-accent); }
+    .choice button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .err { margin: 0; color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .p { margin: 0; }
     dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sw-s-2) var(--sw-s-4); }
@@ -181,7 +184,7 @@ export class MaintStickersPage extends CustomerScreen {
   private row(r: Row): TemplateResult {
     const checked = this.picked.has(r.id) && printable(r);
     return html`<div class="row" role="listitem" data-sticker=${r.id}>
-      <label class="pick"><input type="checkbox" .checked=${checked} ?disabled=${!printable(r)} aria-label=${tr('להדפיס את {n}', { n: r.name })} @change=${() => this.mark([r.id], !checked)}></label>
+      <label class="pick"><sw-checkbox in-label labelHidden .checked=${live(checked)} ?disabled=${!printable(r)} label=${tr('להדפיס את {n}', { n: r.name })} @change=${(e: Event) => this.mark([r.id], checkedOf(e))}></sw-checkbox></label>
       <span class="ic"><sw-icon name=${r.icon} size="20"></sw-icon></span>
       <span class="tx"><b class="cut" dir="auto" title=${r.name}>${r.name}</b><small class="cut" dir="auto" title=${r.place}>${r.place}</small></span>
       ${this.who(r)}
@@ -202,7 +205,7 @@ export class MaintStickersPage extends CustomerScreen {
     const q = qrPath(r.url ?? '');
     const side = mm(z.h * 0.72);
     return html`<div class="label" dir="rtl" style=${`inline-size:${mm(z.w)};block-size:${mm(z.h)};font-size:${mm(z.h * 0.075)}`}>
-      ${svg`<svg style=${`inline-size:${side};block-size:${side}`} viewBox=${`0 0 ${q.size} ${q.size}`} role="img" aria-label=${r.name} shape-rendering="crispEdges"><rect width=${q.size} height=${q.size} fill="#fff"></rect><path d=${q.d} fill="#000"></path></svg>`}
+      ${svg`<svg style=${`inline-size:${side};block-size:${side}`} viewBox=${`0 0 ${q.size} ${q.size}`} role="img" aria-label=${r.name} shape-rendering="crispEdges"><rect width=${q.size} height=${q.size} fill=${LABEL_INK.paper}></rect><path d=${q.d} fill=${LABEL_INK.code}></path></svg>`}
       <div><div class="n" dir="auto">${r.name}</div>${r.place ? html`<div class="p" dir="auto">${r.place}</div>` : nothing}
         ${r.scan === 'all' ? html`<div class="a"><bdi dir="rtl" lang="he">${STICKER_CALL.he}</bdi>${this.words === 'both' ? html`<bdi dir="ltr" lang="en">${STICKER_CALL.en}</bdi>` : nothing}</div>` : nothing}</div></div>`;
   }
@@ -350,7 +353,7 @@ export class MaintStickersPage extends CustomerScreen {
     const n = ids.filter((id) => this.picked.has(id)).length;
     return html`<section class="card" data-sticker-list>
       <div class="bar"><sw-segmented size="sm" label=${tr('מי סורק')} value=${this.filter} .options=${[{ value: 'every', label: tr('הכול') }, { value: 'all', label: tr('כל אחד') }, { value: 'team', label: tr('הצוות') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.filter = e.detail.value as Filter; this.goTo('stickers', 1); }}></sw-segmented>
-        <span class="sp"></span>${ids.length ? html`<label class="all"><input type="checkbox" .checked=${n === ids.length} .indeterminate=${n > 0 && n < ids.length} data-sticker-all @change=${() => this.mark(ids, n < ids.length)}>${tr('סימון הכול להדפסה')}</label>` : nothing}</div>
+        <span class="sp"></span>${ids.length ? html`<sw-checkbox class="all" .checked=${live(n === ids.length)} .indeterminate=${live(n > 0 && n < ids.length)} label=${tr('סימון הכול להדפסה')} data-sticker-all @change=${(e: Event) => this.mark(ids, checkedOf(e))}></sw-checkbox>` : nothing}</div>
       ${this.layout === 'wide' && shown.length ? html`<div class="row head" aria-hidden="true"><span></span><span></span><span>${tr('איפה')}</span><span>${tr('מי סורק')}</span><span>${tr('סריקה אחרונה')}</span><span>${tr('דיווחים החודש')}</span><span></span></div>` : nothing}
       ${shown.length ? this.list('stickers', shown, (r) => this.row(r)) : html`<sw-state-panel icon="qr" state="empty" heading=${tr('אין כאן מדבקות')}></sw-state-panel>`}</section>`;
   }

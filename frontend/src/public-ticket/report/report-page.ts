@@ -15,7 +15,7 @@ import { preferredLang, RTL, type Lang } from '../langs';
 import { centerScreen, langPicker, themeToggle } from '../page-frame';
 import { newRequestId } from '../request-id';
 import { applyMode, resolveMode, saveServerMode, storedChoice, storedServerMode, type ThemeMode } from '../theme';
-import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
+import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, retryInMs, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
 import { rt, type ReportKey } from './report-text';
 
 type View = 'loading' | 'unreached' | 'form' | 'known' | 'sent' | 'many' | 'off';
@@ -79,8 +79,10 @@ class ReportPage {
   private note: Note | null = null;
   private busy = false;
   private preparing = false;
-  /** a press that met no network: it goes out by itself when the network is back */
+  /** a press that got no answer: it goes out by itself, by the clock and when the network is back, as long as the page is open */
   private waiting = false;
+  private tries = 0;
+  private again = 0;
   private firstAt = '';
   private minutes = 1;
   private photoSaved = true;
@@ -94,14 +96,18 @@ class ReportPage {
     root.setAttribute('aria-live', 'off'); // the page moves the focus itself; a redraw is not news
     window.addEventListener('online', () => {
       if (this.view === 'unreached') void this.load();
-      else if (this.view === 'form' && this.waiting) void this.send();
+      else this.resend();
+    });
+    // a phone that slept stops the clock of the page
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.resend();
     });
   }
 
   open(hash: string): void {
     this.turn += 1;
     this.code = stickerCode(hash) ?? '';
-    Object.assign(this, { card: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false });
+    Object.assign(this, { card: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false, tries: 0 });
     try {
       history.replaceState(null, '', homePath());
     } catch {
@@ -144,6 +150,10 @@ class ReportPage {
     const o = outcomeOf(a.status, a.data);
     if (o.kind === 'many') this.minutes = o.minutes;
     this.go(o.kind === 'note' ? 'unreached' : o.kind);
+  }
+
+  private resend(): void {
+    if (this.view === 'form' && this.waiting) void this.send();
   }
 
   private async send(): Promise<void> {
@@ -207,6 +217,11 @@ class ReportPage {
     }
     this.note = o.kind === 'note' ? o.note : null;
     this.waiting = this.note === 'offline';
+    if (this.waiting) {
+      window.clearTimeout(this.again);
+      this.again = window.setTimeout(() => this.resend(), retryInMs(this.tries));
+      this.tries += 1;
+    }
     this.go(o.kind === 'note' ? 'form' : o.kind);
   }
 
@@ -226,7 +241,12 @@ class ReportPage {
 
   private change(patch: Partial<Omit<Draft, 'crid'>>): void {
     const next = edited(this.draft, patch);
-    if (next !== this.draft) this.waiting = false; // what waits for the network is the report as it was pressed
+    if (next !== this.draft && this.waiting) {
+      // what waits is the report as it was pressed; a changed one waits for a press, so the page stops promising
+      this.waiting = false;
+      this.note = null;
+      this.root.querySelector('[data-note]')?.remove();
+    }
     this.draft = next;
   }
 
@@ -253,11 +273,12 @@ class ReportPage {
     return n ? h('button', { class: 'btn', attrs: { type: 'button', 'data-call': true }, on: { click: () => window.location.assign(`tel:${n}`) } }, icon('', PHONE_ICON), this.t('call')) : null;
   }
 
-  /** A person in danger comes before the report: in an elevator the bell, always; elsewhere only when there is somebody to call. */
+  /** A person in danger comes before the report: in an elevator the bell, always; elsewhere only when there is somebody to call.
+   * Without a card the page does not know what it stands on, so it says both. */
   private urgent(): HTMLElement | null {
     const elevator = this.card?.kind === 'elevator';
-    if (!elevator && !this.card?.emergency) return null;
-    return h('div', { class: 'urgent', attrs: { role: 'note', 'data-urgent': true } }, h('span', null, this.t(elevator ? 'stuck' : 'trapped')), this.callButton());
+    if (this.card && !elevator && !this.card.emergency) return null;
+    return h('div', { class: 'urgent', attrs: { role: 'note', 'data-urgent': true } }, h('span', null, this.t(!this.card ? 'danger' : elevator ? 'stuck' : 'trapped')), this.callButton());
   }
 
   private button(key: ReportKey, primary: boolean, run: () => void): HTMLElement {
@@ -300,13 +321,13 @@ class ReportPage {
         this.lang === 'ar' || this.lang === 'ru' ? h('div', { class: 'foot' }, h('div', { class: 'prelim', attrs: { 'data-prelim': true } }, this.t('prelim'))) : null),
       h('div', { class: 'bar' },
         this.note ? h('div', { class: `banner ${this.note === 'offline' ? 'info' : 'bad'}`, attrs: { role: 'alert', 'data-note': this.note } }, this.t(this.note)) : null,
-        h('button', { class: 'btn primary', attrs: { type: 'button', disabled: !ready || this.busy, 'aria-busy': this.busy ? 'true' : null, 'data-k': 'send', 'data-report-send': true }, on: { click: () => void this.send() } },
+        h('button', { class: 'btn primary', attrs: { type: 'button', disabled: !ready || this.busy, 'aria-busy': this.busy ? 'true' : null, 'data-k': 'send', 'data-report-send': true }, on: { click: () => { this.tries = 0; void this.send(); } } },
           d.problem && !this.busy ? icon('send') : null, this.t(this.busy ? 'sending' : d.problem ? 'send' : 'pick'))));
   }
 
   private message(ic: string, ok: boolean, title: ReportKey, lines: (string | null)[], ...buttons: (HTMLElement | null)[]): HTMLElement {
     const c = this.view === 'off' ? null : this.card; // a dead sticker says nothing about what it once stood on
-    return centerScreen('page', this.top(), [
+    return centerScreen('page', this.top(), [this.view === 'many' || this.view === 'unreached' ? this.urgent() : null,
       h('div', { class: `msg-icon${ok ? ' ok' : ''}` }, icon(ic)), h('h1', { class: 'msg-title', attrs: { tabindex: -1, 'data-view': this.view } }, this.t(title)),
       ...lines.map((l) => (l ? h('p', { class: 'msg-body' }, l) : null)),
       c ? h('p', { class: 'where' }, icon('pin'), h('span', { attrs: { dir: 'auto' } }, [c.name, c.place].filter(Boolean).join(', '))) : null,
@@ -328,8 +349,8 @@ class ReportPage {
     if (this.view === 'off') return this.message('info', false, 'offTitle', [this.t('offBody')]);
     if (this.view === 'unreached') return this.message('alert', false, 'loadTitle', [this.t('loadBody')], this.button('retry', true, () => void this.load()));
     if (this.view === 'many') {
-      return this.message('clock', false, 'manyTitle', [this.minutes > 1 ? this.t('manyBody', { n: this.minutes }) : this.t('manySoon'), this.card?.emergency ? this.t('urgentCall') : null],
-        this.callButton(), this.button(this.card ? 'back' : 'retry', false, () => (this.card ? this.go('form') : void this.load())));
+      return this.message('clock', false, 'manyTitle', [this.minutes > 1 ? this.t('manyBody', { n: this.minutes }) : this.t('manySoon')],
+        this.button(this.card ? 'back' : 'retry', false, () => (this.card ? this.go('form') : void this.load())));
     }
     if (this.view === 'known') return this.known();
     if (this.view === 'sent') {

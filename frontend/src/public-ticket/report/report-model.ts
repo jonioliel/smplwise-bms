@@ -67,6 +67,9 @@ export function outcomeOf(status: number, data: unknown): Outcome {
   return note('failed');
 }
 
+/** How long a report that got no answer waits before it is tried again, by the number of tries so far. */
+export const retryInMs = (tries: number): number => Math.min(60_000, 10_000 * 2 ** tries);
+
 export interface Draft { problem: Problem | ''; details: string; phone: string; photo: Blob | null; mode: 'join' | 'separate'; /** the report's id, kept until it is answered or changed */ crid: string | null }
 export const EMPTY: Draft = { problem: '', details: '', phone: '', photo: null, mode: 'join', crid: null };
 

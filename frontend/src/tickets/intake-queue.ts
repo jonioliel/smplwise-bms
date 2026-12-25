@@ -48,7 +48,7 @@ export class TicketsIntakeChip extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: contents; }
     .chip { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
-    .tag.st { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-accent-text); border-color: var(--sw-accent); max-inline-size: 12rem; }
+    .tag.st { display: inline-flex; align-items: center; gap: var(--sw-s-1); color: var(--sw-accent-text); border-color: var(--sw-accent); max-inline-size: 12rem; }
     .tag.st bdi { overflow: hidden; text-overflow: ellipsis; }
     .list { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: min(34rem, 80vw); }
     .item { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border);

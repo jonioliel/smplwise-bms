@@ -44,7 +44,7 @@ export class TicketsIntakeSettings extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
     input.in.short { inline-size: 6em; }
-    .set-choice small { display: block; margin-block-start: 2px; font-size: var(--sw-fs-sm); font-weight: normal; color: var(--sw-text-2); }
+    .set-choice small { display: block; margin-block-start: 0.125rem; font-size: var(--sw-fs-sm); font-weight: normal; color: var(--sw-text-2); }
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sw-s-4); }
     @media (max-width: 720px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
     .addrow { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); align-items: end; padding-block: var(--sw-s-2); }

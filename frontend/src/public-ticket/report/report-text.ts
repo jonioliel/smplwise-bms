@@ -7,16 +7,17 @@
 import type { Lang } from '../langs';
 
 const he = {
+  danger: 'מישהו לכוד או נפגע? אל תחכו לדיווח. במעלית לחצו על כפתור הפעמון.',
   stuck: 'מישהו תקוע במעלית? לחצו על כפתור הפעמון בתוכה.', trapped: 'מישהו נפגע או נתקע? אל תחכו לדיווח.', call: 'חיוג למוקד',
   what: 'מה קרה?', details: 'פרטים (לא חובה)', detailsPh: 'מתי זה קרה?', photo: 'צילום', photoWait: 'מכינים את התמונה…', photoOn: 'תמונה אחת צורפה', photoDrop: 'הסרה',
   phone: 'טלפון לעדכון (לא חובה)', phoneFor: 'להודעה אחת בלבד', send: 'שליחת הדיווח', sending: 'שולחים…', pick: 'בחרו מה קרה',
   knownTitle: 'כבר דיווחו על זה', knownBody: 'הדיווח הראשון הגיע {when} והצוות יודע.', today: 'היום ב־{t}', yesterday: 'אתמול ב־{t}', date: 'ב־{d} בשעה {t}',
   me: 'גם אצלי', different: 'זו תקלה אחרת',
   sentTitle: 'תודה, הדיווח התקבל', sentBody: 'הצוות יבדוק אותו.', sentPhone: 'נעדכן בהודעה.', noPhoto: 'התמונה לא נשמרה, אבל הדיווח כן.', sentAgain: 'דיווח נוסף',
-  manyTitle: 'הגיעו הרבה דיווחים מכאן', manyBody: 'אפשר לנסות שוב בעוד {n} דקות.', manySoon: 'אפשר לנסות שוב בעוד דקה.', urgentCall: 'דחוף? חייגו למוקד.', back: 'חזרה לדיווח',
+  manyTitle: 'הגיעו הרבה דיווחים מכאן', manyBody: 'אפשר לנסות שוב בעוד {n} דקות.', manySoon: 'אפשר לנסות שוב בעוד דקה.', back: 'חזרה לדיווח',
   offTitle: 'המדבקה הזאת כבר לא פעילה', offBody: 'ייתכן שהוחלפה. חפשו מדבקה חדשה במקום.',
   loadTitle: 'אין חיבור', loadBody: 'בדקו את הקליטה ונסו שוב.', retry: 'ניסיון חוזר', loading: 'טוענים…',
-  offline: 'אין רשת והדיווח עוד לא נשלח. הוא יישלח לבד כשהרשת תחזור, או בלחיצה נוספת.', failed: 'הדיווח לא נשלח. נסו שוב.',
+  offline: 'הדיווח עוד לא נשלח, כי אין תשובה מהרשת. ננסה שוב לבד כל עוד הדף פתוח, ואפשר גם ללחוץ שוב.', failed: 'הדיווח לא נשלח. נסו שוב.',
   photoBig: 'התמונה גדולה מדי. צלמו שוב או שלחו בלי תמונה.', photoType: 'אי אפשר לפתוח את התמונה. צלמו שוב או שלחו בלי תמונה.', phoneBad: 'מספר הטלפון לא תקין. תקנו או מחקו אותו.',
   themeToDark: 'מעבר למצב כהה', themeToLight: 'מעבר למצב בהיר', prelim: 'תרגום ראשוני, בבדיקה',
   p_no_come: 'לא מגיעה', p_between: 'נעצרת בין קומות', p_door: 'הדלת לא נסגרת', p_noise: 'רעש או רעידות', p_light: 'אין אור', p_other: 'משהו אחר',
@@ -27,16 +28,17 @@ const he = {
 export type ReportKey = keyof typeof he;
 
 const en: Record<ReportKey, string> = {
+  danger: 'Someone trapped or hurt? Do not wait for a report. In an elevator, press the bell button.',
   stuck: 'Someone stuck in the elevator? Press the bell button inside it.', trapped: 'Someone hurt or trapped? Do not wait for a report.', call: 'Call the desk',
   what: 'What happened?', details: 'Details (optional)', detailsPh: 'When did it happen?', photo: 'Photo', photoWait: 'Preparing the photo…', photoOn: 'One photo attached', photoDrop: 'Remove',
   phone: 'Phone for an update (optional)', phoneFor: 'For one message only', send: 'Send report', sending: 'Sending…', pick: 'Choose what happened',
   knownTitle: 'This was already reported', knownBody: 'The first report came {when} and the team knows.', today: 'today at {t}', yesterday: 'yesterday at {t}', date: 'on {d} at {t}',
   me: 'Same for me', different: 'It is a different fault',
   sentTitle: 'Thank you, we got it', sentBody: 'The team will check it.', sentPhone: 'We will send you a message.', noPhoto: 'The photo was not saved, but the report was.', sentAgain: 'Another report',
-  manyTitle: 'Many reports came from here', manyBody: 'You can try again in {n} minutes.', manySoon: 'You can try again in a minute.', urgentCall: 'Urgent? Call the desk.', back: 'Back to the report',
+  manyTitle: 'Many reports came from here', manyBody: 'You can try again in {n} minutes.', manySoon: 'You can try again in a minute.', back: 'Back to the report',
   offTitle: 'This sticker is no longer active', offBody: 'It may have been replaced. Look for a new sticker nearby.',
   loadTitle: 'No connection', loadBody: 'Check your reception and try again.', retry: 'Try again', loading: 'Loading…',
-  offline: 'No network, so the report was not sent yet. It will go by itself when the network is back, or press again.', failed: 'The report was not sent. Try again.',
+  offline: 'Not sent yet: the network gives no answer. We keep trying while this page is open, and you can press again.', failed: 'The report was not sent. Try again.',
   photoBig: 'The photo is too large. Take another one or send without a photo.', photoType: 'The photo cannot be opened. Take another one or send without a photo.', phoneBad: 'This phone number is not valid. Correct it or delete it.',
   themeToDark: 'Switch to dark mode', themeToLight: 'Switch to light mode', prelim: 'Preliminary translation, under review',
   p_no_come: 'It does not come', p_between: 'Stops between floors', p_door: 'Door does not close', p_noise: 'Noise or shaking', p_light: 'No light', p_other: 'Something else',
@@ -46,16 +48,17 @@ const en: Record<ReportKey, string> = {
 };
 
 const ar: Record<ReportKey, string> = {
+  danger: 'هل يوجد شخص عالق أو مصاب؟ لا تنتظروا البلاغ. في المصعد اضغطوا على زر الجرس.',
   stuck: 'هل يوجد شخص عالق في المصعد؟ اضغطوا على زر الجرس بداخله.', trapped: 'هل أصيب أحد أو علق؟ لا تنتظروا البلاغ.', call: 'اتصال بالمركز',
   what: 'ماذا حدث؟', details: 'تفاصيل (اختياري)', detailsPh: 'متى حدث ذلك؟', photo: 'صورة', photoWait: 'جارٍ تجهيز الصورة…', photoOn: 'أُرفقت صورة واحدة', photoDrop: 'إزالة',
   phone: 'هاتف للتحديث (اختياري)', phoneFor: 'لرسالة واحدة فقط', send: 'إرسال البلاغ', sending: 'جارٍ الإرسال…', pick: 'اختاروا ماذا حدث',
   knownTitle: 'تم الإبلاغ عن هذا من قبل', knownBody: 'وصل البلاغ الأول {when} والفريق على علم.', today: 'اليوم الساعة {t}', yesterday: 'أمس الساعة {t}', date: 'في {d} الساعة {t}',
   me: 'عندي أيضًا', different: 'هذا عطل آخر',
   sentTitle: 'شكرًا، وصل البلاغ', sentBody: 'سيفحصه الفريق.', sentPhone: 'سنرسل لكم رسالة.', noPhoto: 'لم تُحفظ الصورة، لكن البلاغ حُفظ.', sentAgain: 'بلاغ آخر',
-  manyTitle: 'وصلت بلاغات كثيرة من هنا', manyBody: 'يمكن المحاولة مجددًا بعد {n} دقيقة.', manySoon: 'يمكن المحاولة مجددًا بعد دقيقة.', urgentCall: 'أمر عاجل؟ اتصلوا بالمركز.', back: 'العودة إلى البلاغ',
+  manyTitle: 'وصلت بلاغات كثيرة من هنا', manyBody: 'يمكن المحاولة مجددًا بعد {n} دقيقة.', manySoon: 'يمكن المحاولة مجددًا بعد دقيقة.', back: 'العودة إلى البلاغ',
   offTitle: 'هذا الملصق لم يعد فعّالًا', offBody: 'ربما تم استبداله. ابحثوا عن ملصق جديد في المكان.',
   loadTitle: 'لا يوجد اتصال', loadBody: 'افحصوا الشبكة وحاولوا مجددًا.', retry: 'محاولة أخرى', loading: 'جارٍ التحميل…',
-  offline: 'لا توجد شبكة ولم يُرسل البلاغ بعد. سيُرسل تلقائيًا عند عودة الشبكة، أو اضغطوا مرة أخرى.', failed: 'لم يُرسل البلاغ. حاولوا مجددًا.',
+  offline: 'لم يُرسل البلاغ بعد، فلا جواب من الشبكة. سنواصل المحاولة ما دامت الصفحة مفتوحة، ويمكنكم الضغط مرة أخرى.', failed: 'لم يُرسل البلاغ. حاولوا مجددًا.',
   photoBig: 'الصورة كبيرة جدًا. التقطوا صورة أخرى أو أرسلوا بدون صورة.', photoType: 'لا يمكن فتح الصورة. التقطوا صورة أخرى أو أرسلوا بدون صورة.', phoneBad: 'رقم الهاتف غير صحيح. صححوه أو احذفوه.',
   themeToDark: 'التبديل إلى الوضع الداكن', themeToLight: 'التبديل إلى الوضع الفاتح', prelim: 'ترجمة أولية، قيد المراجعة',
   p_no_come: 'لا يصل', p_between: 'يتوقف بين الطوابق', p_door: 'الباب لا يُغلق', p_noise: 'ضجيج أو اهتزاز', p_light: 'لا توجد إضاءة', p_other: 'شيء آخر',
@@ -65,16 +68,17 @@ const ar: Record<ReportKey, string> = {
 };
 
 const ru: Record<ReportKey, string> = {
+  danger: 'Кто-то застрял или пострадал? Не ждите ответа на заявку. В лифте нажмите кнопку со звонком.',
   stuck: 'Кто-то застрял в лифте? Нажмите кнопку со звонком внутри.', trapped: 'Кто-то пострадал или застрял? Не ждите ответа на заявку.', call: 'Позвонить дежурному',
   what: 'Что случилось?', details: 'Подробности (необязательно)', detailsPh: 'Когда это случилось?', photo: 'Фото', photoWait: 'Готовим фото…', photoOn: 'Фото добавлено', photoDrop: 'Убрать',
   phone: 'Телефон для ответа (необязательно)', phoneFor: 'Только для одного сообщения', send: 'Отправить', sending: 'Отправляем…', pick: 'Выберите, что случилось',
   knownTitle: 'Об этом уже сообщили', knownBody: 'Первое сообщение пришло {when}, сотрудники знают.', today: 'сегодня в {t}', yesterday: 'вчера в {t}', date: '{d} в {t}',
   me: 'У меня то же самое', different: 'Это другая неисправность',
   sentTitle: 'Спасибо, сообщение получено', sentBody: 'Сотрудники проверят.', sentPhone: 'Мы пришлём вам сообщение.', noPhoto: 'Фото не сохранилось, но сообщение получено.', sentAgain: 'Сообщить ещё',
-  manyTitle: 'Отсюда пришло много сообщений', manyBody: 'Попробуйте снова через {n} мин.', manySoon: 'Попробуйте снова через минуту.', urgentCall: 'Срочно? Позвоните дежурному.', back: 'Вернуться к сообщению',
+  manyTitle: 'Отсюда пришло много сообщений', manyBody: 'Попробуйте снова через {n} мин.', manySoon: 'Попробуйте снова через минуту.', back: 'Вернуться к сообщению',
   offTitle: 'Эта наклейка больше не действует', offBody: 'Возможно, её заменили. Поищите новую наклейку рядом.',
   loadTitle: 'Нет связи', loadBody: 'Проверьте сигнал и попробуйте снова.', retry: 'Попробовать снова', loading: 'Загрузка…',
-  offline: 'Нет сети, сообщение ещё не отправлено. Оно уйдёт само, когда сеть появится, или нажмите ещё раз.', failed: 'Сообщение не отправлено. Попробуйте снова.',
+  offline: 'Сообщение ещё не отправлено: сеть не отвечает. Пока страница открыта, мы пробуем снова. Можно нажать ещё раз.', failed: 'Сообщение не отправлено. Попробуйте снова.',
   photoBig: 'Фото слишком большое. Сделайте другое или отправьте без фото.', photoType: 'Не удалось открыть фото. Сделайте другое или отправьте без фото.', phoneBad: 'Неверный номер телефона. Исправьте или удалите его.',
   themeToDark: 'Тёмный режим', themeToLight: 'Светлый режим', prelim: 'Предварительный перевод, на проверке',
   p_no_come: 'Не приезжает', p_between: 'Останавливается между этажами', p_door: 'Дверь не закрывается', p_noise: 'Шум или тряска', p_light: 'Нет света', p_other: 'Другое',

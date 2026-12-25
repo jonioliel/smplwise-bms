@@ -16,7 +16,7 @@ type IntakeConfidence = 'high' | 'medium' | 'low' | 'none';
 export type RejectReason = 'not_a_request' | 'duplicate' | 'spam' | 'abusive' | 'out_of_scope' | 'test';
 
 export interface IntakeSummary { open: number; can: boolean; enabled: boolean; list?: boolean }
-export interface IntakeSticker { name: string; place: string; kind: string; problem: string }
+interface IntakeSticker { name: string; place: string; kind: string; problem: string }
 /** One report of a sticker's draft that carries more than the problem itself. */
 export interface IntakeReport { id: string; at: string; details: string; lang: string; phone_masked: string | null; has_photo: boolean; /** the words speak of danger: a trapped person, fire, smoke, gas */ danger?: boolean;
   /** this report's own problem: a serious one may have joined the draft of another when there was no room */ problem?: string }

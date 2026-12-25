@@ -11,10 +11,10 @@ export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
   heM: 'תעריף אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
     + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עסק עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
-    + 'תפקיד תריס תשלום ארגומנט זיהוי עובד משרד',
+    + 'תפקיד תריס תשלום ארגומנט זיהוי עובד משרד דיווח',
   /** Hebrew nouns, feminine in ה, plural ות */
   heF: 'מדידה פאזה אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
-    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה קפיצה',
+    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה קפיצה מדבקה',
   /** Hebrew nouns, feminine in ית, plural יות */
   heIt: 'מעלית שקופית תבנית תגית תוכנית',
   /** Hebrew nouns written out: singular, gender, plural, and the dual where the language has one (two days = יומיים) */
@@ -62,7 +62,7 @@ export const COUNT_WORDS = {
     + 'permission phone photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '
     + 'reminder repeat request resident reset restart result role room row rule run sample scene schedule screen search season seat second section segment send sensor server session set setting shade sign-in site slide slot source '
     + 'station step still stop stream suggestion switch tab table tag task test thing ticket tile time track tribune trigger type unit update user value valve variable vendor version visit wall warning week window word '
-    + 'year zone bill customer employee invitation office',
+    + 'year zone bill customer employee invitation office report sheet sticker',
   /** English nouns written out: singular:plural */
   enOther: "person:people person's:people's entity:entities child:children half:halves one:ones",
   /** English verbs after the noun: singular:plural */

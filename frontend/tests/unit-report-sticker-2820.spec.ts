@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cardOf, dialable, EMPTY, edited, fitLongSide, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, received, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
+import { cardOf, dialable, EMPTY, edited, fitLongSide, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, received, retryInMs, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
 import { REPORT_TEXT, rt, type ReportKey } from '../src/public-ticket/report/report-text';
 import { LANGS } from '../src/public-ticket/langs';
 
@@ -32,6 +32,10 @@ test('a dead code is one screen whatever the page was doing; a limit is never "n
   expect(outcomeOf(422, { code: 'invalid', fields: [{ field: 'phone', code: 'format' }] })).toEqual({ kind: 'note', note: 'phoneBad' });
   expect(minutesOf(0)).toBe(1);
   expect(minutesOf(61)).toBe(2);
+});
+
+test('a report without an answer is tried again by the clock, not only when the phone says its network is back', () => {
+  expect([0, 1, 2, 3, 9].map(retryInMs)).toEqual([10_000, 20_000, 40_000, 60_000, 60_000]);
 });
 
 test('a repeat after an unknown outcome is the SAME report; a changed one is a new report', () => {

@@ -37,7 +37,7 @@ export async function installSticker(page: Page, o: Partial<PublicSite> & { kind
     if (raw.startsWith('{')) Object.assign(fields, JSON.parse(raw));
     site.calls.push({ route, token: await req.headerValue('x-ticket-token'), url: req.url(), fields, photo: /name="file"/.test(raw) ? raw.length : 0 });
     if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
-    if (route === 'sticker') return site.card_status === 0 ? r.abort() : json(r, site.card_status === 200 ? site.card : { code: 'link_unavailable' }, site.card_status);
+    if (route === 'sticker') return site.card_status === 0 ? r.abort() : json(r, site.card_status === 200 ? site.card : site.card_status === 429 ? { code: 'rate_limited', retry_after_s: 40 } : { code: 'link_unavailable' }, site.card_status);
     if (route === 'sticker/check') return json(r, { first_at: site.first_at });
     if (site.report === 'offline') return r.abort();
     const a = site.report.length > 1 ? site.report.shift() : site.report[0];

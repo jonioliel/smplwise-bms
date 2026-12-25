@@ -166,6 +166,36 @@ test('no network: a clear word, the words are kept, and it goes by itself as the
   await expect(page.locator('#r-phone')).toHaveValue('');
 });
 
+test('no answer while the phone has a network: tried again by the clock as the same report; an edit takes the promise away', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { report: 'offline' });
+  await open(page);
+  await problem(page, 'other').click();
+  await send(page).click();
+  await page.locator('[data-note="offline"]').waitFor();
+  await page.locator('#r-details').fill('x'); // a changed report does not go by itself, so the page stops saying it will
+  await expect(page.locator('[data-note]')).toHaveCount(0);
+  await send(page).click();
+  await page.locator('[data-note="offline"]').waitFor();
+  site.report = [{ status: 200, body: { state: 'received' } }];
+  await view(page, 'sent').waitFor({ timeout: 30_000 }); // no "online" event and no press
+  const ids = site.calls.filter((c) => c.route === 'sticker/report').map((c) => c.fields.client_request_id);
+  expect(ids).toHaveLength(3);
+  expect(ids[2]).toBe(ids[1]);
+});
+
+for (const [name, status] of [['many', 429], ['unreached', 0]] as const) {
+  test(`a scan that got no card (${name}) still says what a person in danger does`, async ({ page }, info) => {
+    phoneOnly(info);
+    await installSticker(page, { card_status: status });
+    await open(page);
+    await view(page, name).waitFor();
+    await expect(page.locator('main [data-urgent]')).toContainText('כפתור הפעמון');
+    await expect(page.locator('[data-call]')).toHaveCount(0);
+    await save(page, info, `report-${name}-no-card`);
+  });
+}
+
 test('the page itself without a network offers another try', async ({ page }, info) => {
   phoneOnly(info);
   const site = await installSticker(page, { card_status: 0 });
@@ -187,6 +217,7 @@ test('too many reports: when to try again, the bell\'s call, and the way back wi
   await view(page, 'many').waitFor();
   await expect(page.locator('.msg-body').first()).toContainText('20');
   await expect(page.locator('[data-call]')).toBeVisible();
+  await expect(page.locator('main [data-urgent]')).toContainText('כפתור הפעמון');
   await save(page, info, 'report-many');
   await page.locator('[data-k="back"]').click();
   await expect(page.locator('#r-details')).toHaveValue('x');
@@ -274,8 +305,8 @@ for (const [name, mode, lang, scheme] of [['stickers', 'demo', 'he', 'light'], [
     await page.locator(PAGE).waitFor();
     if (mode !== 'empty') {
       await page.locator('[data-sticker="a2"]').waitFor();
-      for (const id of ['a1', 'a2', 'g1']) await page.locator(`[data-sticker="${id}"] input`).check();
-      await expect(page.locator('[data-sticker="a1"] input')).toBeChecked();
+      for (const id of ['a1', 'a2', 'g1']) await page.locator(`[data-sticker="${id}"] [role="checkbox"]`).check();
+      await expect(page.locator('[data-sticker="a1"] [role="checkbox"]')).toBeChecked();
     }
     await save(page, info, name);
     expect(await cut(page, PAGE)).toEqual([]);
@@ -302,7 +333,7 @@ test('a new sticker, its code replaced, turned off and on, and removed', async (
   await page.getByRole('option', { name: 'אחזקה' }).click();
   await save(page, info, 'stickers-new');
   await page.locator('[data-sticker-create]').click();
-  await expect(page.locator('[data-sticker="n1"] input')).toBeChecked(); // ready to be printed
+  await expect(page.locator('[data-sticker="n1"] [role="checkbox"]')).toBeChecked(); // ready to be printed
   expect(site.calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'מעלית 4', place: 'בניין ג׳', kind: 'elevator', department_id: 'dept-maint' });
 
   const more = (id: string) => page.locator(`[data-sticker="${id}"] sw-button`).click();
@@ -315,7 +346,7 @@ test('a new sticker, its code replaced, turned off and on, and removed', async (
   await more('a2');
   await page.locator('[data-sticker-switch]').click();
   await expect(page.locator('[data-sticker="a2"] [data-off]')).toBeVisible();
-  await expect(page.locator('[data-sticker="a2"] input')).toBeDisabled(); // a dead label is not printed
+  await expect(page.locator('[data-sticker="a2"] [role="checkbox"]')).toBeDisabled(); // a dead label is not printed
   await more('a2');
   await page.locator('[data-sticker-remove]').click();
   await page.locator('[data-sticker-yes]').click();
@@ -336,7 +367,7 @@ test('the paper: real millimetres on an A4, one page after another', async ({ pa
   });
   await app(page, 'he', TAGS);
   await page.locator('[data-sticker="a1"]').waitFor();
-  await page.locator('[data-sticker-all]').check();
+  await page.locator('[data-sticker-all] [role="checkbox"]').check();
   if (info.project.name === 'mobile') {
     await page.locator('[data-sticker-print-open]').click();
     await save(page, info, 'stickers-print');

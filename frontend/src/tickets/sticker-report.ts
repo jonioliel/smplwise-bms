@@ -24,25 +24,26 @@ export class TicketsStickerReport extends LitElement {
 
   static styles = css`
     :host { display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
-    .from { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px var(--sw-s-3); align-items: center; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); }
-    .ic { grid-row: 1 / 3; inline-size: 44px; block-size: 44px; border-radius: var(--sw-r-md); background: var(--sw-surface); color: var(--sw-accent-text); display: grid; place-items: center; }
+    .from { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: 0.125rem var(--sw-s-3); align-items: center; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); }
+    .ic { grid-row: 1 / 3; inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--sw-r-md); background: var(--sw-surface); color: var(--sw-accent-text); display: grid; place-items: center; }
+    .from > b, .pl { justify-self: start; }
     b { font-size: var(--sw-fs-lg); color: var(--sw-heading); align-self: end; overflow-wrap: anywhere; }
     .pl { color: var(--sw-text-2); align-self: start; overflow-wrap: anywhere; }
-    .side { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: end; gap: 4px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; text-align: end; }
-    .tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--sw-fs-xs); padding: 1px 8px; border-radius: var(--sw-r-pill); border: 1px solid var(--sw-accent); color: var(--sw-accent-text); background: var(--sw-surface); white-space: nowrap; }
-    .rep { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-3); align-items: start; padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border); border-radius: var(--sw-r-sm); }
+    .side { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: end; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; text-align: end; }
+    .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); font-size: var(--sw-fs-xs); padding: 0.0625rem var(--sw-s-2); border-radius: var(--sw-r-pill); border: thin solid var(--sw-accent); color: var(--sw-accent-text); background: var(--sw-surface); white-space: nowrap; }
+    .rep { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-3); align-items: start; padding: var(--sw-s-2) var(--sw-s-3); border: thin solid var(--sw-border); border-radius: var(--sw-r-sm); }
     .rep .meta { display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .rep[data-danger] { border-color: var(--sw-danger-text); background: var(--sw-danger-soft); }
-    .danger { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-danger-text); }
-    .what { margin: 4px 0 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
-    .words { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .pic { inline-size: 7.5rem; block-size: 5.5rem; padding: 0; border: 1px solid var(--sw-border); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); color: var(--sw-text-3); display: grid; place-items: center; overflow: hidden; font: inherit; font-size: var(--sw-fs-xs); }
+    .danger { display: inline-flex; align-items: center; gap: var(--sw-s-1); color: var(--sw-danger-text); }
+    .what { margin: var(--sw-s-1) 0 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
+    .words { margin: var(--sw-s-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .pic { inline-size: 7.5rem; block-size: 5.5rem; padding: 0; border: thin solid var(--sw-border); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); color: var(--sw-text-3); display: grid; place-items: center; overflow: hidden; font: inherit; font-size: var(--sw-fs-xs); }
     button.pic { cursor: zoom-in; }
-    button.pic:focus-visible { outline: 2px solid var(--sw-focus); outline-offset: 2px; }
+    button.pic:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .pic img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
     .more { margin: 0; color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); }
     .full { display: block; margin-inline: auto; max-inline-size: 100%; max-block-size: 70vh; object-fit: contain; }
-    @media (max-width: 560px) { .from { grid-template-columns: 44px minmax(0, 1fr); } .side { grid-row: 3; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; } }
+    @media (max-width: 35rem) { .from { grid-template-columns: 2.75rem minmax(0, 1fr); } .side { grid-row: 3; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; } }
   `;
 
   private get reports(): IntakeReport[] {
