@@ -87,7 +87,7 @@ What this cannot see: a package's own behaviour on 3.14, timing, and musl. That 
 
 The script for this branch is `base-2820.sh` (kept with the lead's scripts, not in the repository): `setup <commit of the final 2.81>`, `tools`, `smoke`, `image`, `suite 1` to `suite 48`,
 `report`, `again`, `compare`, `arm64`, `cleanup`. `base-2820-window.sh` runs them in one command, the suite on 3.14 first. Window: 26.12.2026, 20:00 to 24:00, if no gate runs then; the base is
-2.81.1 if it is out, otherwise 2.81. What changed between that tree and the final 2.82 is run again. It needs an empty server, 40 GB free and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
+2.81.1 if it is out, otherwise 2.81. What changed between that tree and the final 2.82 is run again. It needs an empty server, 46 GB free (the smoke asks for 40 once more after the first image is built) and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
 
 `base-2820.sh check` says beforehand whether the server is ready and changes nothing. Every part has a time limit; nothing starts after 23:50 and a part still running is cut at midnight. A red smoke that
 left an image does not stop the suite. An image that does not run Python 3.14 stops everything. `base-2820-window.sh resume` goes on from where it stopped, without what has already passed.
@@ -105,10 +105,13 @@ branch `scripts/addon_image/`, `scripts/upgrade_proof.py` and `test_base_image_s
 - The first update downloads the new base (about 43 MB) and every package again, so it takes longer than usual.
 - Back up before updating. Going back with a backup loses what was written after it.
 
-## Still open for the owner
+## Answered by the owner, 25.12 in the evening
 
-1. How the version reaches the lab: as an ordinary release that the lab takes first, or as a trial repository. The two are compared in the plan of the lab day.
-2. The number of the version.
+- The version arrives as an ordinary release, and the lab takes it first. **It is not published before automatic update is known to be off on every installation.**
+- No rehearsal of a restore in the lab. The restore of a Home Assistant backup therefore stays untried (the plan says so).
+- The installation in the lab still needs the owner's yes on the day itself. The build on 26.12 is preparation only.
+
+Still open: the number of the version.
 
 ## Registry lines (for the lead; `management/*.json` is not edited here)
 
