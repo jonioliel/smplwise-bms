@@ -1,0 +1,52 @@
+# RESTORE-SAFE-2820 - a restore happens whole or not at all (server)
+
+| | |
+|---|---|
+| Branch | `pilot/RESTORE-SAFE-2820`, on `pilot/BACKUP-SIZE-2820` (2e1827bbdd); target version 2.82 |
+| Why now | found in the review of BACKUP-UPLOAD-PARTS-2820: it can lose data, and the residents' documents make a restore long and large |
+| Migrations | none. Permissions: none new |
+
+## What was wrong
+
+The rows of a restore were in one transaction, but each stored file was written straight over the one that was there, before the commit. A full disk, a
+file that cannot be written or a later fault rolled the rows back and left the files replaced, one of them cut. The safety archive of the attempt was then
+deleted. A process that died halfway left the same mixture, and nothing said so. The folders of floors that are gone, and the measurement databases, were
+changed before the commit too.
+
+## What happens now (`services/restore_files.py`)
+
+1. Every file that differs is unpacked into `restore_work/<id>/new/` and synced. Nothing of the installation has changed yet. A file that is
+   already here (same size and checksum) is neither written nor counted.
+2. The journal is written. Every old file gets a second name in `old/` (a hard link), then each new file takes its place in one step.
+3. A copy of each measurement database is made before the archive is read into it. What the restore removes is moved to `old/`.
+4. The last row of the transaction names the restore (`backup.restore.done`, never exported or restored). The commit decides.
+5. When the transaction ends, at the next start (before anything reads the files), and before another restore: a journal whose id is in the database is
+   finished, any other is undone.
+
+| What happened | What is left |
+|---|---|
+| a fault or a full disk while unpacking | nothing changed; the safety archive stays |
+| a fault after that | files, measurements and rows are put back; the safety archive stays |
+| the process died before the commit | the next start puts everything back, writes `backup.restore.undone` to the audit and says so |
+| the process died after the commit | the restore is complete; the next start removes the working folder |
+| a file could not be put back | it is named, its old version stays in `restore_work/`, and every start tries again |
+
+A refusal before the unpacking (a wrong password, a newer version, no room) is as it was: nothing changes and its safety archive is removed.
+
+## The contract
+
+- `POST /backups/{name}/restore` and the restore of an off-box copy: `restore_failed`, 507 for a full disk, else 500. `details`: `reason` (`no_space`, `denied`,
+  `failed`), `undone`, `left` (up to 50 paths), `left_count`, `safety` (the name of the safety archive or null).
+- `GET /backups`: `restore_interrupted`, null or `{at, archive, safety, reason, undone, left, left_count}`. `reason` may also be `interrupted`. It is there for
+  a week when everything was put back, otherwise until a restore succeeds. The health page says it in the line of the backups.
+
+## Known limits
+
+- The disk holds the old and the new version of what differs until the commit, and a copy of the measurement databases. The space is asked for before.
+- Readings that arrive between that copy and a fault are lost with the undo. Counters are cumulative, so the next reading carries the amount.
+- On a disk without hard links a file is away for a moment while it is replaced.
+- The whole restore still holds the write lock of the database, as before.
+
+## Tests
+
+`tests/test_restore_safe_2820.py`. NOT RUN yet: `~/work/rsafe.sh` on the runner, after 2.81 is published.

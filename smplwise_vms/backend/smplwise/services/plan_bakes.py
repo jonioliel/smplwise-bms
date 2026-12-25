@@ -36,6 +36,7 @@ import struct
 import threading
 import zlib
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -878,7 +879,14 @@ def delete_floor(settings: Settings, conn: sqlite3.Connection, floor_id: str) ->
     return n
 
 
-def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def sweep_orphans(settings: Settings, conn: sqlite3.Connection, remove: Callable[[Path], None] = _remove) -> int:
     """Rows of floors that are gone (a replace restore, a deleted floor) and rows whose path does not confine; folders under the
     bakes root without a live floor; files of a live floor that no row names (an interrupted replace). Returns rows removed."""
     if not has_table(conn, "plan_bakes"):  # CR-SCHEMA-PROBES-2440 (review 05:P2-10): the cached schema answer
@@ -893,7 +901,7 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
             target = None
         if target is None or r["floor_id"] not in live:
             if target is not None:
-                target.unlink(missing_ok=True)
+                remove(target)
             conn.execute("DELETE FROM plan_bakes WHERE id = ?", (r["id"],))
             n += 1
         else:
@@ -908,11 +916,11 @@ def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
             except BakeStoreError:
                 continue
             if d.name not in live:
-                shutil.rmtree(inside, ignore_errors=True)
+                remove(inside)
                 continue
             for f in inside.iterdir():
                 if f.is_file() and not f.is_symlink() and f.resolve() not in named:
-                    f.unlink(missing_ok=True)
+                    remove(f)
     return n
 
 

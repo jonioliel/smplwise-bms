@@ -42,6 +42,7 @@
   "ערך לא תקין — entity_ids: ההתקן {e} לא נמצא.": "Invalid value — entity_ids: device {e} was not found.",
   "סיסמת הגיבוי צריכה לפחות {n} תווים.": "The backup password needs at least {n} characters.",
   "הסיסמה לגיבוי הביטחון צריכה לפחות {n} תווים.": "The password of the safety backup needs at least {n} characters.",
+  "השחזור נעצר באמצע. הנתונים הוחזרו, אבל {n} קבצים לא הוחזרו למצב שלפני השחזור.": "The restore stopped halfway. The data was put back, but {n} files were not put back as they were before the restore.",
   "השחזור נדחה: {exc}": "The restore was refused: {exc}",
   "הערך אינו תקין: {field_text}": "The value is not valid: {field_text}",
   "כדי להרחיב את הבירור גם למחזיקי הרשאת צפייה באודיט יש להקליד \"{lookup_wide_word}\".": "To widen the lookup to holders of the audit view permission too, type \"{lookup_wide_word}\".",

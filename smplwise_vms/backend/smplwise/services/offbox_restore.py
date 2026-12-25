@@ -36,7 +36,7 @@ from typing import Any
 from ..config import Settings
 from . import backup as backup_svc
 from . import backup_sensitive as sens
-from . import backup_space, offbox_keys, restore_safety
+from . import backup_space, offbox_keys, restore_files, restore_safety
 from .backup_offbox import OBJECT_RE, STAMP_RE, Destination, OffboxError, check_name, header_key_id, open_file, sha256_file
 
 log = logging.getLogger("smplwise.backup.offbox.restore")
@@ -254,7 +254,10 @@ def restore_staged(settings: Settings, conn: sqlite3.Connection, stage_id: str, 
         raise OffboxError("safety_failed", f"the pre-restore safety archive could not be written ({type(exc).__name__})") from None
     try:
         result = backup_svc.restore(settings, conn, archive, mode, scope, actor_user_id=actor_user_id, backup_password=backup_password,
-                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks)
+                                    skip_sensitive=skip_sensitive, process_hooks=process_hooks, safety=safety["name"])
+    except restore_files.RestoreFailed:
+        backup_svc.prune(settings)  # RESTORE-SAFE-2820: this safety archive stays, and the older ones do not pile up
+        raise
     except backup_space.NoSpace:
         restore_safety.remove(settings, safety)
         raise OffboxError("disk_insufficient", "not enough free disk space to restore the copy") from None

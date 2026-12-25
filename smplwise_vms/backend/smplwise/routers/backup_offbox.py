@@ -592,7 +592,8 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
     """STEP 2 (destructive): needs the stage id of step 1 and `confirm == "RESTORE"`. Writes a pre-restore safety archive, then runs
     the existing restore (schema-newer refusal, encrypted sensitive section, capture-lease cancellation, ...)."""
     from ..services import step_up
-    from .backup import _sensitive_error  # the one translation of a backup-password problem
+    from ..services import restore_files
+    from .backup import _sensitive_error, restore_failed  # the one translation of a backup-password problem
 
     step_up.declare_once(request, step_up.ONCE_RESTORE)  # MFA-RESET-HARDENING-2510: a once-proof while step-up applies (see routers/backup)
     require(conn, principal, "backup.manage", INSTALLATION)
@@ -605,7 +606,12 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                                             safety_password=_secret(body.safety_backup_password))
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
+    except restore_files.RestoreFailed as exc:
+        raise restore_failed(conn, exc) from None
     except OffboxError as exc:
+        from ..db import rollback_and_restart
+
+        rollback_and_restart(conn)  # RESTORE-SAFE-2820: "no space" may be known only after rows were written
         raise _err(exc, 409) from None
     except (ValueError, sqlite3.IntegrityError) as exc:
         # CORE-01: a refused restore may have written rows already - an ApiError commits, so roll them back first (nothing restored)
