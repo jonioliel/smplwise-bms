@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { url } from './generator-mocks';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { settle } from './helpers/settle';
-import { DEFAULT_ROWS, installDocuments, people, row, type DocsMockOptions } from './tenant-documents-mocks';
+import { DEFAULT_ROWS, installDocuments, people, row, type DocsMock, type DocsMockOptions, type Row } from './tenant-documents-mocks';
 
 // DOCUMENTS-OFFICE-2820: the documents screen of Tenant Relations on the REAL build against a mocked server of the contract
 // (tests/tenant-documents-mocks.ts; invented names). The list and who did not read, the reminder, a new document with its refusals, a new
@@ -193,6 +193,140 @@ test.describe('Tenant Relations - documents for residents', () => {
     await s.locator('[data-restore]').click();
     await expect(s.locator('[data-toast]')).toContainText('מוסתר');
     expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.state).toBe('hidden');
+  });
+
+  // what another manager saved meanwhile
+  const other = (m: DocsMock, id: string, part: Partial<Row['doc']>) => { const x = m.rows.find((y) => y.doc.id === id)!; x.doc = { ...x.doc, ...part, revision: x.doc.revision + 1 }; };
+  const OWNERS = { audience: { rule: 'owners', floors: [], units: [], roles: [] }, people: 18, done: 9, read: 9 };
+  const patches = (m: DocsMock) => m.calls.filter((c) => c.method === 'PATCH').map((c) => c.body!);
+
+  test('two managers: a corrected name never brings back an audience that the other one narrowed', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הבית');
+    other(m, 'd1', OWNERS);
+    await f.locator('[data-save]').click();
+    await expect(f.locator('[data-changed-by-other]')).toContainText('בעלים');
+    await expect(f.locator('[data-rule="owners"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(f.locator('input[data-title]')).toHaveValue('תקנון הבית');
+    await shot(page, 'edit-changed-by-other');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toEqual({ revision: 4, title: 'תקנון הבית' }); // only what this person changed
+    expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.audience.rule).toBe('owners');
+  });
+
+  test('two managers changed who sees it: nothing is saved until one of the two is chosen', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('[data-rule="tenants"]').click();
+    await expect(f.locator('[data-audience-change]')).toContainText('34');
+    other(m, 'd1', OWNERS);
+    await f.locator('[data-save]').click();
+    await expect(f.locator('[data-conflict="audience"]')).toBeVisible();
+    await expect(f.locator('[data-rule="owners"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(f.locator('[data-save]')).toHaveAttribute('disabled', '');
+    await fits(page, 'conflict');
+    await shot(page, 'edit-conflict');
+    await axe(page, 'conflict');
+    await f.locator('[data-conflict="audience"] [data-take="mine"]').click();
+    await expect(f.locator('[data-audience-change]')).toContainText('18');
+    await expect(f.locator('[data-audience-change]')).toContainText('34');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toEqual({ revision: 4, audience: { rule: 'tenants', floors: [], units: [], roles: [] } });
+  });
+
+  test('a wider audience is said before it is saved', async ({ page }) => {
+    const { m, s } = await start(page, { rows: [row('d1', { ...OWNERS })] });
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-audience-change]')).toHaveCount(0);
+    await f.locator('[data-rule="all"]').click();
+    const said = f.locator('[data-audience-change="wider"]');
+    await expect(said).toContainText('בעלים');
+    await expect(said).toContainText('18');
+    await expect(said).toContainText('כל הדיירים');
+    await expect(said).toContainText('52');
+    await shot(page, 'edit-wider');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m)).toHaveLength(1);
+  });
+
+  test('a floor that is gone from the building: kept and said, and the whole building only after a question', async ({ page }) => {
+    const gone = { audience: { rule: 'all', floors: ['gone1'], units: [], roles: [] }, audience_gone: 1, people: 0, done: 0, read: 0, opened: 0 };
+    const { m, s } = await start(page, { rows: [row('d1', gone)] });
+    await open(s, 'd1');
+    await expect(s.locator('[data-doc-detail]')).not.toContainText('כל הדיירים');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הגג');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m)).toEqual([{ revision: 1, title: 'תקנון הגג' }]);
+    await s.locator('[data-edit]').click();
+    await shot(page, 'edit-floor-gone');
+    await f.locator('[data-gone-clear]').click();
+    await expect(f.locator('[data-audience-change="wider"]')).toContainText('52');
+    await f.locator('[data-save]').click();
+    await page.locator('sw-dialog[open]').last().getByRole('button', { name: 'ביטול', exact: true }).click();
+    expect(patches(m)).toHaveLength(1);
+    await f.locator('[data-save]').click();
+    await page.getByRole('button', { name: 'לפתוח לכל הבניין', exact: true }).click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toMatchObject({ whole_building: true, audience: { rule: 'all', floors: [], units: [] } });
+  });
+
+  test('a document deleted by somebody else while its form is open: the form closes and says so', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הבית');
+    other(m, 'd1', { state: 'deleted', deleted_at: '2026-12-24T08:00:00Z', purge_at: '2027-01-23T08:00:00Z' });
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    await expect(s.locator('[data-toast]')).toContainText('נמחק בינתיים');
+    await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
+  });
+
+  test('a new version: a dialog closed by mistake keeps the file and what changed; a busy server is waited for', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd2'); // asks for no confirmation
+    await s.locator('[data-new-version]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-counts-anew]')).toContainText('מתחילה מחדש');
+    m.refuse.set('POST tenants/documents/files', { status: 429, code: 'busy' });
+    await f.locator('input[type="file"]').setInputFiles(PDF);
+    await expect(f.locator('[data-file="sending"]')).toContainText('קובץ אחר');
+    await expect(f.locator('[data-file="ready"]')).toBeVisible({ timeout: 15_000 }); // by itself
+    await f.locator('[data-what-changed]').fill('נוספו הערות');
+    await page.keyboard.press('Escape');
+    await expect(f).toHaveCount(0);
+    await s.locator('[data-new-version]').click();
+    await expect(f.locator('[data-file="ready"]')).toBeVisible();
+    await expect(f.locator('[data-what-changed]')).toHaveValue('נוספו הערות');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    await expect(s.locator('[data-done="0"]')).toBeVisible();
+    await expect(s.locator('[data-counted-from]')).toContainText('גרסה 2');
+    expect(m.calls.find((c) => c.method === 'POST' && c.path === 'tenants/documents/d2/versions')!.body).toMatchObject({ ask_again: false });
+    await s.locator('[data-new-version]').click(); // published: nothing of it is offered again
+    await expect(f.locator('[data-file="none"]')).toBeVisible();
+  });
+
+  test('confirmations of an earlier version say which version they are of', async ({ page }) => {
+    const { s } = await start(page, { rows: [row('d1', { version: 3, counted_from: 2, opened: 4 })] });
+    await open(s, 'd1');
+    await expect(s.locator('[data-counted-from]')).toContainText('גרסה 2');
+    await fits(page, 'counted from');
+    await shot(page, 'counted-from');
   });
 
   test('an earlier version is opened and downloaded beside the current one; one that was deleted is not', async ({ page }) => {
