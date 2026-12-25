@@ -7,8 +7,8 @@ import type { BillRow } from '../src/resident/api';
 const p = (more: Partial<Payments> = {}): Payments => ({ items: [], recorded: true, received: '0.00', left: '0.30', over: '0.00', next: 'in', to_refund: null, ...more });
 
 test('a typed sum is whole agorot, or none', () => {
-  expect(['100', '0.1', '0.29', '1,234.50', ' 40.00 ₪', '99999999.99'].map(agorot)).toEqual([10000, 10, 29, 123450, 4000, 9999999999]);
-  expect(['', '0', '0.00', '-5', '1.234', '1e3', 'NaN', '.5', '5.', '123456789'].map(agorot)).toEqual(Array(10).fill(null));
+  expect(['100', '0.1', '0.29', '1,234.50', ' 40.00 ₪', '99999999.99', '123,456', '12,345,678.90'].map(agorot)).toEqual([10000, 10, 29, 123450, 4000, 9999999999, 12345600, 1234567890]);
+  expect(['', '0', '0.00', '-5', '1.234', '1e3', 'NaN', '.5', '5.', '123456789', '100,50', '1,00.00', '1,5', '123,456,789'].map(agorot), 'a comma is no point: 100,50 is not 10,050').toEqual(Array(14).fill(null));
   expect([5, 29, 10000].map(money)).toEqual(['0.05', '0.29', '100.00']);
 });
 

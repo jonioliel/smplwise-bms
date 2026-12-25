@@ -118,7 +118,7 @@ export class PaymentWindow implements ReactiveController {
       ${gone ? nothing : this.backButton(x, `${ils(x.amount)}, ${fmtDate(x.on)}`)}</div>`;
   }
   private backButton(x: Payment | null, what: string) {
-    return html`<sw-button size="sm" data-payment-cancel aria-label=${tr('ביטול התשלום: {what}', { what })} @click=${() => this.start('back', x)}>${tr('ביטול')}</sw-button>`;
+    return html`<sw-button size="sm" data-payment-cancel description=${tr('ביטול התשלום: {what}', { what })} @click=${() => this.start('back', x)}>${tr('ביטול')}</sw-button>`;
   }
 
   dialogs(b: Paid): TemplateResult {

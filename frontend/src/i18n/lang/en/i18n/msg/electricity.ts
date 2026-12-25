@@ -217,6 +217,7 @@ export const en = {
   'התשלום של {sum} מ-{day} בוטל': 'The payment of {sum} on {day} was cancelled',
   'על החשבון הקודם התקבלו': 'Received for the previous bill',
   'התקבלו': 'Received',
+  '. הסיבה: {reason}': '. Reason: {reason}',
   'סימון כשולם': 'Mark as paid',
   'חישוב מחדש': 'Recalculate',
   'תצוגת PDF': 'View PDF',

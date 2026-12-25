@@ -69,7 +69,7 @@ test('more than is left is asked about again, and what is no sum of money is not
   const sent = await bill(page, { payments: NONE });
   await page.locator('[data-act="paid"]').click();
   const amount = dialog(page).locator('[data-amount]'), save = dialog(page).locator('[data-confirm]');
-  for (const wrong of ['', '0', '-5', '1.234', 'אלף']) {
+  for (const wrong of ['', '0', '-5', '1.234', '100,50', 'אלף']) {
     await amount.fill(wrong);
     await expect(save, wrong).toBeDisabled();
   }
@@ -77,7 +77,7 @@ test('more than is left is asked about again, and what is no sum of money is not
   await expect(dialog(page).locator('[data-pay-will] .alert')).toContainText('10.00 ₪');
   await expect(save).toContainText('רישום בכל זאת');
   await shot(page, info, 'over-asked');
-  await amount.fill('1,00.00');
+  await amount.fill('100.00');
   await expect(dialog(page).locator('[data-pay-will]')).toContainText('החשבון יסומן כשולם');
   expect(sent).toEqual([]);
 });

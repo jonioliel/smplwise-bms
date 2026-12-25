@@ -7,10 +7,10 @@ import { tr } from '../i18n/msg/electricity';
 export type Payments = NonNullable<Bill['payments']>;
 export type Payment = Payments['items'][number];
 
-/** Whole agorot; null: no sum of money above 0. A thousands separator is no mistake. */
+/** Whole agorot; null: no sum of money above 0. A comma is read only between thousands: "100,50" is refused, and is not ten thousand and fifty. */
 export function agorot(typed: string): number | null {
-  const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(typed.replace(/[,\s₪]/g, ''));
-  const n = m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : 0;
+  const m = /^(\d{1,8}|\d{1,2}(?:,\d{3}){1,2}|\d{3},\d{3})(?:\.(\d{1,2}))?$/.exec(typed.replace(/[\s₪]/g, ''));
+  const n = m ? Number(m[1].replace(/,/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : 0;
   return n > 0 ? n : null;
 }
 export const money = (n: number): string => `${Math.floor(n / 100)}.${String(n % 100).padStart(2, '0')}`;
