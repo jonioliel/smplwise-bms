@@ -226,6 +226,21 @@ def test_replaced_in_the_middle(w):
     finish(w, answer(w, run, other), other)
 
 
+@pytest.mark.parametrize("off", [False, True], ids=["stays to the end", "taken off now"])
+def test_who_leaves_the_team_in_the_middle(w, off):
+    team = w.team()
+    t, on = new(w, owner_team_id=team["id"]), on_now(w)
+    run = begin(w, t["id"], on)
+    path = f"/shift/teams/{team['id']}"
+    body = {"revision": w.ok("GET", path)["revision"], "from_day": "2026-12-29", "mode": "empty", **({"from_running": True} if off else {})}
+    left = w.ok("POST", f"{path}/members/{w.ids[on]}/leave", json=body)
+    assert len(left["running"]) == (0 if off else 1)
+    if not off:
+        run = answer(w, run, on)
+        w.at = AFTER  # the end of the shift is the end of the tasks
+    refused(w, on, t["id"], run)
+
+
 def test_the_backup_and_the_manager_are_not_on_the_shift(w):
     team = w.team(manager="lior", backup="dana")
     t, on = new(w, owner_team_id=team["id"]), on_now(w)
