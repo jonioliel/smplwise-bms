@@ -6,7 +6,8 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 // while another read was on its way was dropped: the ring appeared (and sounded) at the next poll, up to 20 s later, or never when it was
 // shorter. The staff banner and the home sheet are one element; both are checked, and the end of a call too.
 //   1. a ring in the middle of a read is on the screen within 3 s; 2. an ended call leaves within 2 s (its poll is every 3 s);
-//   3. a storm of notices makes one read at a time, few reads, and none after it.
+//   3. a storm of notices makes one read at a time, few reads, and none after it;
+//   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'one size: the timing of the reads'));
@@ -39,9 +40,10 @@ async function line(page: Page): Promise<Line> {
   return l;
 }
 
-const APPS: { who: string; open: (page: Page) => Promise<{ l: Line; call: Locator }> }[] = [
+const APPS: { who: string; tag: string; open: (page: Page) => Promise<{ l: Line; call: Locator }> }[] = [
   {
     who: 'staff',
+    tag: 'sw-incoming-call',
     open: async (page) => {
       await installCallsMock(page);
       const l = await line(page);
@@ -51,6 +53,7 @@ const APPS: { who: string; open: (page: Page) => Promise<{ l: Line; call: Locato
   },
   {
     who: 'home',
+    tag: 'sw-home-call',
     open: async (page) => {
       await mockHome(page);
       const l = await line(page);
@@ -71,7 +74,7 @@ async function quiet(page: Page, l: Line): Promise<void> {
   }
 }
 
-for (const { who, open } of APPS) {
+for (const { who, tag, open } of APPS) {
   test(`${who}: a ring that comes while the list is on its way is shown at once`, async ({ page }) => {
     const { l, call } = await open(page);
     await quiet(page, l);
@@ -120,5 +123,31 @@ for (const { who, open } of APPS) {
     expect(made).toBeLessThanOrEqual(Math.ceil(took / 500) * 2 + 2); // two a second; the page's timers may run slower than ours
     await page.waitForTimeout(3000);
     expect(l.reads - before).toBe(made);
+  });
+
+  test(`${who}: an element that left the page during a read neither reads nor rings`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { chimes: number };
+      w.chimes = 0;
+      const make = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function (this: AudioContext) {
+        w.chimes += 1;
+        return make.call(this);
+      };
+    });
+    const { l } = await open(page);
+    await quiet(page, l);
+    await page.keyboard.press('Shift'); // the first touch of the page: from here on it may sound
+    l.hold = true;
+    l.calls = [{ ...GATE_CALL }];
+    l.notice(); // the ring: the answer with the call is on its way
+    await expect.poll(() => l.waiting.length).toBe(1);
+    const before = l.reads;
+    await page.locator(tag).evaluate((el) => el.remove());
+    l.hold = false;
+    l.waiting.forEach((go) => go());
+    await page.waitForTimeout(7_000); // two polls of a shown call
+    expect(l.reads).toBe(before);
+    expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
   });
 }

@@ -415,8 +415,11 @@ export class SwIncomingCall extends LitElement {
       }
     } finally {
       this.loading = false;
-      this.schedule();
-      this.sync();
+      if (this.started) {
+        // not when it left the page meanwhile (disconnectedCallback): no timer and no tone of an element nobody sees
+        this.schedule();
+        this.sync();
+      }
     }
   }
 
