@@ -116,6 +116,7 @@ def test_the_archive_says_nothing_of_a_sickness_an_event_or_an_alert(w):
     assert [a["reason"] for a in w.rows("SELECT * FROM shift_absences")] == ["sick"]  # this installation still knows its own
     assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == ["בבדיקה רפואית"]
     w.run("DELETE FROM shift_absences")
+    w.run("DELETE FROM shift_swaps")
     load(w, path)
     assert [(a["from_day"], a["reason"]) for a in w.rows("SELECT * FROM shift_absences")] == [("2027-01-04", "other")]
     assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == [None]
