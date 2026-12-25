@@ -282,6 +282,18 @@ export interface BackupRestoreBackupSensitive {
 }
 
 /**
+ * SHIFT-ROSTER-2820: the open teams after the restore. `unlinked`: people of a team who have no account here; they keep their place and their name until
+ * a manager puts somebody there. `uncovered`: teams without one active member - their alerts go to whoever receives them without a team. `left_out`: teams
+ * of a merge that were not added, because a team with that name is here.
+ */
+export interface BackupRestoreBackupShifts {
+  teams: number;
+  unlinked: BackupRestoreShiftPerson[];
+  uncovered: BackupRestoreShiftTeam[];
+  left_out: string[];
+}
+
+/**
  * TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
  * whose re-erasure failed (the next hourly retention pass tries them again). TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed` -
  * residents who left after the archive was made, removed again at the time they left.
