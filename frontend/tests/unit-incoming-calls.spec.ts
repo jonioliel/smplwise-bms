@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { ActiveCalls, CallLogRow, IncomingCall } from '../src/api/intercom-calls';
 import type { StationMedia } from '../src/api/station-media';
-import { answerPlan, callSeconds, clockText, doorLabel, elapsedNow, logLine, noticeWait, pollDelay, shouldRing, talkReason, visibleCalls } from '../src/components/incoming-call-logic';
+import { answerPlan, callSeconds, clockText, doorLabel, elapsedNow, logLine, noticeWait, pollDelay, RETRY_READS, retryWait, shouldRing, talkReason, visibleCalls } from '../src/components/incoming-call-logic';
 import { enIncomingCallText, heIncomingCallText } from '../src/i18n/incoming-calls';
 import { parseRoute } from '../src/router';
 
@@ -114,6 +114,13 @@ test.describe('clocks, polling and labels', () => {
     expect(noticeWait(500)).toBe(0);
     expect(noticeWait(120)).toBe(380);
     expect(noticeWait(-5)).toBe(500);
+  });
+
+  test('RING-DURING-READ-2820: a read that failed after a notice is tried again after 4 s, never later than the usual poll', () => {
+    expect(RETRY_READS).toBe(5);
+    expect(retryWait(4, 20_000)).toBe(4_000);
+    expect(retryWait(4, 3_000)).toBe(3_000);
+    expect(retryWait(0, 20_000)).toBe(20_000);
   });
 
   test('door buttons are named only when the station has more than one', () => {
