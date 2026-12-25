@@ -230,6 +230,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(f.locator('[data-conflict="audience"]')).toBeVisible();
     await expect(f.locator('[data-rule="owners"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(f.locator('[data-save]')).toHaveAttribute('disabled', '');
+    await expect(f.locator('[data-form-error]')).toHaveCount(0); // said once, in the box that asks
     await fits(page, 'conflict');
     await shot(page, 'edit-conflict');
     await axe(page, 'conflict');

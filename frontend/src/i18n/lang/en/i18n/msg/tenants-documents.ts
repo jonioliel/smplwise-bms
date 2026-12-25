@@ -151,7 +151,6 @@ export const en = {
   'נספר מי שקרא את גרסה {n} או גרסה אחריה.': 'Counted: who read version {n} or a later one.',
   'נספר מי שקרא את גרסה {n}.': 'Counted: who read version {n}.',
   'קומה או דירה שנבחרו כבר לא קיימות בבניין. בחרו שוב מי רואה.': 'A floor or apartment that was chosen is no longer in the building. Choose again who sees it.',
-  'המסמך השתנה בינתיים. בחרו מה לשמור.': 'The document changed meanwhile. Choose what to keep.',
   'המסמך השתנה בינתיים. טוענים את המצב המעודכן.': 'The document changed meanwhile. Loading it as it is now.',
   'המסמך השתנה בינתיים, והמצב המעודכן לא נטען. בדקו את החיבור ונסו שוב.': 'The document changed meanwhile, and its new state did not load. Check the connection and try again.',
   'השרת ממיר קובץ אחר. הקובץ הזה יעלה מיד אחריו.': 'The server is converting another file. This one goes right after it.',

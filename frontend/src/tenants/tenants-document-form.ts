@@ -154,7 +154,7 @@ export class TenantsDocumentForm extends LitElement {
       this.edit.moved(draftOf(doc));
       this.d = this.edit.draft;
     }
-    if (this.stale) this.error = this.edit?.both.length ? tr('המסמך השתנה בינתיים. בחרו מה לשמור.') : changeRefusal(this.staleBy);
+    if (this.stale) this.error = this.edit?.both.length ? '' : changeRefusal(this.staleBy); // the box at the top already asks, and holds the save
     this.stale = false;
     this.schedule(true);
   }
