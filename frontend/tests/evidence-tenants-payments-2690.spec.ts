@@ -345,14 +345,16 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     }
     const last = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
     for (const [i, id] of last.entries()) {
+      await s.locator(`[data-charges] [data-charge="${id}"]`).click(); // by name: the notice of the close before may have moved the rows
       await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', id);
       await s.locator('[data-close-charge]').click();
       await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
       await expect.poll(() => calls.closes.length).toBe(i + 1);
     }
+    await expect(s.locator(`[data-charge="${last.at(-1)}"]`)).toHaveCount(0);
     await expect(rows.first()).toBeVisible();
     await expect(s.locator('[data-no-charges]')).toHaveCount(0);
-    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', (await rows.first().getAttribute('data-charge'))!);
+    await expect(s.locator('[data-charges] [data-charge][aria-current="true"]')).toHaveCount(1);
   });
 
   test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {
