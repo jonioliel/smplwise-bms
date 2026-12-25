@@ -20,7 +20,7 @@ import struct
 import time
 import zipfile
 import zlib
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from .. import __version__
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
-from . import backup_space, safe_paths
+from . import backup_measured, backup_space, safe_paths
 
 log = logging.getLogger("smplwise.backup")
 
@@ -686,6 +686,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
+    was = backup_measured.before(settings, data)  # BACKUP-HONEST-2820: the measurements the last archive had
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
@@ -703,10 +704,10 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()))
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()), was=was.get("energy", frozenset()))
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()))
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()), was=was.get("water", frozenset()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -871,22 +872,27 @@ def latest(settings: Settings) -> Path | None:
     return backups_dir(settings) / e["name"] if e else None
 
 
-def prune(settings: Settings) -> list[str]:
-    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. The copies of the tables alone are counted by
-    themselves (N of them too), so they never push out one that has its files; and the newest one with everything in it stays, however many without
-    the measurements came after it: it is what the measurements are brought back from. PRE-UPGRADE-COPY-2800: one that is
-    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
+def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
+    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
+    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays.
+    PRE-UPGRADE-COPY-KEEP-2810: the files named in `held` count among the N before all the others (`_way_back`).
+    BACKUP-HONEST-2820: the copies of the tables alone are counted by themselves (N of them too), so they never push out one that has its files. And
+    beyond every count stay the newest one with everything in it and the newest one with measurements of each kind, however many without them came
+    after it: they are what the measurements are brought back from."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
-        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
+        age = {p: ((m := p.stat().st_mtime) <= ahead, m) for p in backups_dir(settings).glob(f"{kind}-*.zip")}
+        rows = sorted(age, key=lambda p: (p.name in held, *age[p]), reverse=True)
         if len(rows) <= keep:
             continue
         made = {p: entry(p) for p in rows}
         light = [p for p in rows if made[p]["without_files"]]
         full = [p for p in rows if not made[p]["without_files"]]
-        whole = next((p for p in full if made[p]["valid"] and not made[p]["missing_parts"]), None)
-        for p in [p for p in full[keep:] if p != whole] + light[keep:]:
+        newest = sorted(full, key=age.__getitem__, reverse=True)
+        stay = {next((p for p in newest if made[p]["valid"] and not made[p]["missing_parts"]), None)}
+        stay |= {next((p for p in newest if backup_measured.has_days(p, part)), None) for part in backup_measured.PARTS}
+        for p in [p for p in full[keep:] if p not in stay] + light[keep:]:
             try:
                 p.unlink()
                 removed.append(p.name)

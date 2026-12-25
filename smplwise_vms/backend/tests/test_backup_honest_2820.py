@@ -207,3 +207,102 @@ def test_the_number_of_backups_in_the_health_report_leaves_the_tables_alone_out(
     client.post(API, json={})
     put(settings, "auto-pre-upgrade-20200101-000000.zip", kind="auto-pre-upgrade", without_files=True, created_at=at(days=1))
     assert said(client).startswith("1 גיבויים")
+
+
+# ---------------------------------------------------------------- a measurement file that is gone, or was replaced by an empty one
+
+STORES = {"energy": est, "water": wm}
+
+
+def days(n: int, start: str) -> list[str]:
+    return [(dt.date.fromisoformat(start) + dt.timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def measure(settings, part: str, meters: list[str], dates: list[str]) -> None:
+    rows = [{"meter": m, "date": d, "wh": 100, "covered_s": 86400, "day_s": 86400, "quality_max": 0} for m in meters for d in dates]
+    STORES[part].store_for(settings).import_daily(rows, set(meters), False)
+
+
+def lose(settings, part: str, monkeypatch) -> None:
+    """The file is another one from now on (an open file cannot be deleted on every system)."""
+    monkeypatch.setattr(STORES[part], "FILE_NAME", f"other-{STORES[part].FILE_NAME}")
+
+
+def archive(settings, part: str, meters: list[str], kind: str = "auto-daily"):
+    return svc.write_zip(settings, {f"{part}_meters": [{"id": m} for m in meters]}, kind, 1)
+
+
+@pytest.mark.parametrize("since", [0, 1])
+@pytest.mark.parametrize("part", list(STORES))
+def test_measurements_that_are_gone_are_missing_and_the_last_good_copy_stays(settings, monkeypatch, part, since):
+    never = archive(settings, part, ["a", "b"])
+    assert svc.entry(never)["missing_parts"] == [], "an installation that never had measurements misses nothing"
+    measure(settings, part, ["a", "b"], days(60, "2026-06-01"))
+    good = archive(settings, part, ["a", "b"])
+    lose(settings, part, monkeypatch)
+    if since:  # an empty file took its place, and it is counting again
+        measure(settings, part, ["a", "b"], days(since, "2026-08-01"))
+    for n, p in enumerate((never, good)):
+        os.utime(p, (time.time() - 9000 + n,) * 2)
+    for n in range(10):
+        later = archive(settings, part, ["a", "b"])
+        os.utime(later, (time.time() - 5000 + n,) * 2)
+        svc.prune(settings)
+        assert svc.entry(later)["missing_parts"] == [part] and good.is_file(), n
+    assert svc.read_manifest(later)[part]["lost_days"] == 120
+    # the days are brought back: the next copy is whole, and the old one is one of many again
+    measure(settings, part, ["a", "b"], days(60, "2026-06-01"))
+    assert svc.entry(archive(settings, part, ["a", "b"]))["missing_parts"] == []
+    svc.prune(settings)
+    assert not good.is_file()
+
+
+def test_fewer_days_are_missed_only_when_more_than_half_are_gone(settings, monkeypatch):
+    measure(settings, "energy", ["a", "b"], days(60, "2026-06-01"))
+    first = archive(settings, "energy", ["a", "b"])
+    lose(settings, "energy", monkeypatch)
+    measure(settings, "energy", ["a"], days(60, "2026-06-01"))
+    assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == [], "the days of a meter somebody removed are not missed"
+    for p in svc.backups_dir(settings).glob("*.zip"):
+        if p != first:
+            p.unlink()
+    lose(settings, "energy", monkeypatch)
+    measure(settings, "energy", ["a", "b"], days(29, "2026-06-01"))
+    assert svc.entry(archive(settings, "energy", ["a", "b"]))["missing_parts"] == ["energy"]
+    measure(settings, "energy", ["a", "b"], days(30, "2026-06-01"))
+    assert svc.entry(archive(settings, "energy", ["a", "b"]))["missing_parts"] == []
+
+
+def test_what_the_retention_removed_is_not_missed(settings, monkeypatch):
+    measure(settings, "energy", ["a"], days(1500, "2022-06-01"))
+    archive(settings, "energy", ["a"])
+    lose(settings, "energy", monkeypatch)
+    measure(settings, "energy", ["a"], days(1500, "2022-06-01")[-365:])
+    assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == []
+
+
+def test_an_older_copy_that_cannot_be_compared_never_stops_a_backup(settings):
+    measure(settings, "energy", ["a"], days(3, "2026-06-01"))
+    put(settings, "auto-daily-20260601-000000.zip", kind="auto-daily", energy={"daily": 3})  # it says so, and has no such member
+    assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == []
+
+
+def test_the_way_back_of_an_upgrade_and_the_last_good_copy_both_stay(settings):
+    """PRE-UPGRADE-COPY-KEEP-2810 and this row in one rule: the held files count first, each among its own, and the newest whole copy stays beyond them."""
+    def copy(n: int, **fields) -> str:
+        name = f"auto-pre-upgrade-202611{n:02d}-000000.zip"
+        put(settings, name, kind="auto-pre-upgrade", created_at=at(hours=40 - n), **fields)
+        os.utime(svc.backups_dir(settings) / name, (time.time() - (40 - n) * 3600,) * 2)
+        return name
+
+    def left() -> set[str]:
+        return {p.name for p in svc.backups_dir(settings).glob("*.zip")}
+
+    keep = svc.KEEP["auto-pre-upgrade"]
+    oldest, light_old, good = copy(1), copy(2, without_files=True), copy(3)
+    partial = [copy(n, energy={"error": True}) for n in range(4, 6 + keep)]
+    light = [copy(n, without_files=True) for n in range(20, 21 + keep)]
+    svc.prune(settings, {oldest, light_old})
+    assert left() == {oldest, good, *partial[1 - keep:], light_old, *light[1 - keep:]}
+    svc.prune(settings)
+    assert good in left() and oldest not in left(), "a file nobody holds goes by its age"
