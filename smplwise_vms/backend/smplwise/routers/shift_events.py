@@ -102,7 +102,7 @@ def record(request: Request, body: EventIn, principal: Principal = Depends(curre
     _allow(ctx, team, "record")
     if body.state == "done":
         _allow(ctx, team, "close")
-    with _guard():
+    with _guard(conn):
         row = ev.create(conn, ctx.board, team, body.model_dump(), ctx.me)
     ctx.done(request, "shift.event.create", "shift_event", row["id"], team_id=team["id"], state=row["state"], chars=len(row["title"]), handler_user_id=row["handler_user_id"])
     return ev.Viewer(conn, ctx.board, ctx.rights).view(row)
@@ -136,7 +136,7 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
 
         if tickets.visible_by_id(tickets.Viewer(conn, principal), given["ticket_id"]) is None:  # also when the module is off
             raise bad("ticket_id")
-    with _guard():
+    with _guard(conn):
         new = ev.update(conn, ctx.board, team, row, given, ctx.me)
     action = ("shift.event.close" if new["state"] == "done" else "shift.event.reopen") if turned else "shift.event.update"
     handler = {"handler_before": row["handler_user_id"], "handler_after": new["handler_user_id"]} if row["handler_user_id"] != new["handler_user_id"] else {}
@@ -223,15 +223,17 @@ def end(request: Request, body: EndIn, principal: Principal = Depends(current_pr
     ctx = Ctx(conn, principal)
     sh._site_gate(conn, principal)
     now = ctx.board.now.timestamp()
-    with _guard():
+    with _guard(conn):
         if len({c.id for c in body.closed_events}) != len(body.closed_events):
             raise ch.Bad("closed_events")
+        teams = {}
+        for c in body.closed_events:  # all the rights first: a refusal in the middle leaves nothing half done
+            _row, teams[c.id] = _event(ctx, c.id)
+            _allow(ctx, teams[c.id], "close")
         for c in body.closed_events:
-            _row, team = _event(ctx, c.id)
-            _allow(ctx, team, "close")
             ev.close(conn, c.id, c.revision, ctx.me, ctx.board.now)
-            ctx.done(request, "shift.event.close", "shift_event", c.id, team_id=team["id"], changed=["state"])
-    row = sh.write(conn, principal, body, now, _rid(request))
+            ctx.done(request, "shift.event.close", "shift_event", c.id, team_id=teams[c.id]["id"], changed=["state"])
+        row = sh.write(conn, principal, body, now, _rid(request))
     left = _open_events(ctx)
     conn.executemany("INSERT INTO shift_handover_events(handover_id, event_id) VALUES (?,?)", [(row["id"], e["id"]) for e in left])
     return {**sh._detail(conn, row, principal), "events": _short(ctx, left)}

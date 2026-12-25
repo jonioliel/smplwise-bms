@@ -86,12 +86,18 @@ def _day(text: str, name: str) -> dt.date:
 
 
 class _guard:
-    """Turns the services' refusals into answers."""
+    """Turns the services' refusals into answers, and takes back what a refused save already wrote (the request itself is committed after a 4xx: the log of refusals)."""
+
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
 
     def __enter__(self) -> None:
-        return None
+        self.conn.execute("SAVEPOINT shift_save")
 
     def __exit__(self, _t: Any, e: BaseException | None, _tb: Any) -> None:
+        if isinstance(e, (ch.Refused, ch.Bad)) or (isinstance(e, ApiError) and e.status in (409, 422)):
+            self.conn.execute("ROLLBACK TO shift_save")
+        self.conn.execute("RELEASE shift_save")
         if isinstance(e, ch.Refused):
             raise conflict(e.code) from None
         if isinstance(e, ch.Bad):
@@ -491,7 +497,7 @@ def update_team(team_id: str, request: Request, body: TeamChange, principal: Pri
         if body.take_minutes is not None and body.take_minutes > max(usual, now_ or usual):  # to make a critical alert wait longer than the installation does
             ctx.rights.administered(team_id)
         sets["take_minutes"] = body.take_minutes
-    with _guard():
+    with _guard(conn):
         ch.touch(conn, found, body.revision, b)
     if sets:
         conn.execute(f"UPDATE shift_teams SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), team_id))
@@ -506,7 +512,7 @@ def close_team(team_id: str, request: Request, revision: int = Query(...), princ
     """SHIFT-ROSTER-2820: close a team (shift.manage in its place). Its history stays; its kinds go back to whoever receives them without a team."""
     ctx = Ctx(conn, principal)
     found = ctx.rights.administered(team_id)
-    with _guard():
+    with _guard(conn):
         ch.touch(conn, found, revision, ctx.board)
     stamp = iso_utc(ctx.board.now)
     conn.execute("UPDATE shift_teams SET closed_at = ? WHERE id = ?", (stamp, team_id))
@@ -527,7 +533,7 @@ def update_pattern(team_id: str, request: Request, body: PatternChange, principa
     ctx = Ctx(conn, principal, None, Board(conn).today + dt.timedelta(days=31))
     found = ctx.rights.managed(team_id)
     pattern = _checked_pattern(ctx.board, body.pattern)
-    with _guard():
+    with _guard(conn):
         ch.touch(conn, found, body.revision, ctx.board)
         ch.new_pattern(conn, ctx.board, found, pattern, ctx.me)
     after = ctx.again()
@@ -587,7 +593,7 @@ def add_members(team_id: str, request: Request, body: MembersIn, principal: Prin
     b, found = ctx.board, ctx.rights.managed(team_id)
     if len(set(body.user_ids)) != len(body.user_ids) or any(u not in b.active for u in body.user_ids):
         raise bad("user_ids")
-    with _guard():
+    with _guard(conn):
         ch.touch(conn, found, body.revision, b)
     new = ch.join(conn, b, team_id, body.user_ids)
     if body.in_order:
@@ -621,8 +627,15 @@ class LeaveIn(_In):
     mode: Literal["share", "replace", "empty"]
     replace_with: UserId | None = None
     replacements: list[Replacement] | None = Field(None, max_length=500)
+    from_running: StrictBool = False
     dry_run: StrictBool = False
     notify: StrictBool = True
+
+
+def _running(board: Board, team_id: str, user_id: str, day: dt.date) -> list[dict[str, Any]]:
+    """The slots that run now with a person who leaves today: they stay to the end, unless the manager takes them off (`from_running`)."""
+    return [{"slot": {"team_id": s.team_id, "day": s.day.isoformat(), "part": s.part["key"]}, "to": iso_utc(s.b), "alone": not any(u in board.active for u in s.people if u != user_id)}
+            for s in board.running(team_id) if user_id in s.people] if day == board.today else []
 
 
 @router.post("/shift/teams/{team_id}/members/{user_id}/leave", **wire(W.ShiftFreed))
@@ -637,18 +650,22 @@ def leave(team_id: str, user_id: str, request: Request, body: LeaveIn, principal
         raise bad("from_day")
     if (body.mode == "replace") != (body.replace_with is not None) or (body.replace_with is not None and (body.replace_with == user_id or body.replace_with not in b.active)):
         raise bad("replace_with")
+    if body.from_running and day != b.today:
+        raise bad("from_running")
     slots = ch.leave_slots(b, team_id, user_id, day)
     if body.dry_run:
         if body.replace_with and body.replace_with not in b.members[team_id]:
             b.members[team_id][body.replace_with] = ""  # the one who comes instead is a candidate already
-        return {"id": None, "saved": False, "slots": _freed(ctx, slots, user_id, body.replace_with), "warnings": []}
-    with _guard():
+        return {"id": None, "saved": False, "slots": _freed(ctx, slots, user_id, body.replace_with), "warnings": [], "running": _running(b, team_id, user_id, day)}
+    with _guard(conn):
         ch.touch(conn, found, body.revision, b)
-        ch.leave(conn, b, found, user_id, day, body.mode, body.replace_with, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me)
+        ch.leave(conn, b, found, user_id, day, body.mode, body.replace_with, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me,
+                 body.from_running)
     after = ctx.again()
     told = _tell(ctx, after, [team_id], body.notify)
-    ctx.done(request, "shift.member.leave", "shift_team", team_id, user_id=user_id, from_day=body.from_day, mode=body.mode, slots=len(slots), told=told)
-    return {"id": None, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(*(team_id, x.day, x.part["key"]))) is not None])}
+    ctx.done(request, "shift.member.leave", "shift_team", team_id, user_id=user_id, from_day=body.from_day, mode=body.mode, slots=len(slots), from_running=body.from_running, told=told)
+    return {"id": None, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(*(team_id, x.day, x.part["key"]))) is not None]),
+            "running": _running(after.board, team_id, user_id, day)}
 
 
 # ---------------------------------------------------------------- one slot
@@ -684,7 +701,7 @@ def edit_slot(team_id: str, day: str, part: str, request: Request, body: SlotIn,
     ctx = Ctx(conn, principal, min(d, today), ch.horizon(conn, team_id, max(d, today) + dt.timedelta(days=31)) if body.apply == "onward" else max(d, today))
     found = ctx.rights.managed(team_id)
     old = _slot(ctx, team_id, d, part)
-    with _guard():
+    with _guard(conn):
         ch.edit_slot(conn, ctx.board, found, d, part, body.version, body.people, body.need, body.apply == "onward", ctx.me)
     after = ctx.again()
     new = _slot(after, team_id, d, part)
@@ -728,13 +745,13 @@ def absence(request: Request, response: Response, body: AbsenceIn, principal: Pr
     slots = ch.absence_slots(ctx.board, body.user_id, lo, hi)
     if body.dry_run:
         response.status_code = 200
-        return {"id": None, "saved": False, "slots": _freed(ctx, slots, body.user_id), "warnings": []}
-    with _guard():
+        return {"id": None, "saved": False, "slots": _freed(ctx, slots, body.user_id), "warnings": [], "running": []}
+    with _guard(conn):
         aid = ch.absence(conn, ctx.board, body.user_id, lo, hi, body.reason, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me)
     after = ctx.again()
     told = _tell(ctx, after, ids, body.notify)
     ctx.done(request, "shift.absence.create", "shift_absence", aid, user_id=body.user_id, days=(hi - lo).days + 1, slots=len(slots), told=told)
-    return {"id": aid, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(x.team_id, x.day, x.part["key"])) is not None])}
+    return {"id": aid, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(x.team_id, x.day, x.part["key"])) is not None]), "running": []}
 
 
 @router.delete("/shift/absences/{absence_id}", **wire(W.ShiftDone))
@@ -792,7 +809,7 @@ def ask_swap(request: Request, body: SwapIn, principal: Principal = Depends(curr
     if giver != ctx.me and not ctx.rights.manages(found):
         ctx.rights.refuse(found)
     note = clean_notes(body.note) if body.note else None
-    with _guard():
+    with _guard(conn):
         sid = ch.ask_swap(conn, ctx.board, found, d, body.part, giver, body.to_user_id, note or None, ctx.me)
     slot_ = _slot(ctx, body.team_id, d, body.part)
     if body.to_user_id != ctx.me:
@@ -814,7 +831,7 @@ def answer_swap(swap_id: str, request: Request, body: SwapAnswer, principal: Pri
     if row["to_user_id"] != ctx.me:
         ctx.rights.refuse(found)
     slot_ = ctx.board.slot(row["team_id"], day_of(row["day"]), row["part"])
-    with _guard():
+    with _guard(conn):
         ch.answer_swap(conn, ctx.board, row, body.agree)
     if slot_ is not None and row["from_user_id"] in ctx.board.active:
         tl.tell(conn, "shift.swap_agreed" if body.agree else "shift.swap_declined", row["from_user_id"], found, [slot_])

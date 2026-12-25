@@ -319,15 +319,20 @@ adding a stranger to the team opens nothing, and whoever is made a member is alw
 {"id": null, "saved": false,
  "slots": [{"team_id": "t-security", "team_name": "אבטחה", "day": "2026-12-31", "part": "morning", "part_name": "בוקר", "start": "07:00", "version": "77aa00bb11cc22dd",
             "suggested_user_id": "u-lior", "options": [{"user_id": "u-lior", "name": "ליאור חן", "state": "free", "rest_hours": null, "backup": true, "reach": "app_whatsapp"}]}],
- "warnings": []}
+ "warnings": [], "running": []}
 ```
 
 `reason`: `vacation`, `sick`, `reserve`, `other`. The save sends `replacements`: `[{"team_id", "day", "part", "version", "user_id"}]`, one for every slot of the preview;
 `user_id: null` leaves the slot missing. When the slots changed since the preview: 409 `shift_slot_changed`. The absence covers the slots that **start** on its days, in all the
 person's teams; the caller manages every one of these teams, else 403. The suggestion is the free person with the fewest shifts in the two weeks, then the longest rest; the backup last.
 
-`leave` takes `{"revision", "from_day", "mode", "replace_with", "replacements", "dry_run", "notify"}` and answers the same shape. `mode`: `share` (the replacements for 14 days, and after
+`leave` takes `{"revision", "from_day", "mode", "replace_with", "replacements", "from_running", "dry_run", "notify"}` and answers the same shape. `mode`: `share` (the replacements for 14 days, and after
 them the rotation runs without the place), `replace` (`replace_with` takes the place in the order), `empty` (the place stays open). The name stays in the history.
+Whoever leaves today and works now stays to the end of the shift, with its alerts and tasks. The answer says so, in the preview and after the save: `running` is
+`[{"slot": {"team_id", "day", "part"}, "to", "alone"}]`, `alone` when no other active person is in it. `from_running: true` takes them off that shift too (422 `from_running` when `from_day` is not today).
+In an absence `running` is always empty: there the shift that runs is one of `slots`.
+
+A save that is refused (409, 422) writes nothing, also not the revision of the team.
 
 ### Events
 
@@ -405,12 +410,13 @@ A message that was dropped because the server was down for more than an hour is 
   anybody else, also from a wall screen, marks the alert as read for them and the steps go on: they were not woken, so nobody may count on them.
 - `pass` rings at the new person like a step of the shift, also in the quiet hours. A person whom no channel reaches is not in `pass_to`. The new person has `take_minutes` to open it (`open_by`): reading it in
   the inbox or pressing "take" (`already_mine`). Otherwise, or when the sending failed, the steps begin again from the shift.
-- The holder is disabled: the steps begin again.
+- The holder is disabled, or was taken off the running shift and out of the team: the steps begin again.
 - The shift of the holder ended and the alert is not done: the people of the running shift are told once. When nobody of that shift can be
   reached, or no message to them left (one that still waits after `take_minutes` counts as not left), the backup is told, and after the backup, in the same way, the managers. Whoever was told, and the running shift, may take it over (`can_take`, outcome
   `taken`). A backup or a manager who holds it has no shift that ends.
 - A message about an alert that somebody holds is checked before every attempt like any other (ended, account, rights, consent, number); only the condition that nobody took it is left out. WhatsApp calls it an update.
-- The severity rose: the holder and the whole running shift are told again. When the holder is gone, or it was already done, the steps begin again.
+- The severity rose: the holder and the whole running shift are told again. When the holder is gone, or it was already done, the steps begin again. Known limit: here a connected
+  channel counts, not whether the message arrived; the sending itself is tried again like any other.
 
 ### When a team begins to change who is woken
 
