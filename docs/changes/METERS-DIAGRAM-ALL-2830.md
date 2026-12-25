@@ -55,12 +55,13 @@ A virtual meter is a sum and feeds nothing: it is not in the tree, and the modul
 
 | Who | What |
 | --- | --- |
-| The two administrators (`energy.manage` for the installation) | The whole tree and one board |
+| Whoever holds `energy.manage` for the installation: of the built-in roles the two administrators alone, and a role a site made for itself with this permission | The whole tree and one board |
 | Operator (`energy.view`) | The page as it was: one board, the difference, the alerts. `below` is null in every answer to this person, and `tree=whole` in the address or on the device does nothing |
 | Every other role, and an operator of one building | 403, as before |
 
-The server decides (`whole_tree`), and the screen follows its answer. A test asks as every role of the catalogue. What the operator still gets is what the other views of the page need: who feeds whom, and the load
-of every meter. The application of the residents is another build, and nothing of this is in it.
+The server decides (`whole_tree`), and the screen follows its answer. A test asks as every role of the catalogue. What the operator still gets is what the other views of the page need: who feeds whom (also from `GET /energy/meter-tree`), the load
+of every meter and the difference of a board. That difference now reaches through a board that is silent, for everybody. So the permission is about the view and its sums; the structure of
+the tree is not hidden from an operator, and nothing may rely on it as a secret. The application of the residents is another build, and nothing of this is in it.
 
 ## Keyboard and readers
 
