@@ -83,6 +83,8 @@ What ran (24.12, on the PC, one process):
   - 20 in the two files `test_meters_ratio_2790.py` and `test_meters_ratio_swap_2790.py`: a helper of the branch this row is based on asks for one argument more than they give. The train has
     it right since `fdd6bc4e4b`. Again with that helper: all 55 pass. On this branch alone they still fall, until it meets 2.80.
   - 5 because the copy on the test server had no `contracts/` and no `docs/i18n/`, or not all the generated client types. Again with them: all pass.
+- The texts: the English of one sentence was in the table of the electricity screens, and the sentence is said by `src/api/electricity-readings.ts`. It is in the table of the api now.
+  `unit-i18n-api-2442`, `unit-i18n-cal-elec-completeness`, `unit-i18n-en-ratchet-2490` on the PC: 3 failed before, 43 pass after.
 
 Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
 Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-same-days-2800.spec.ts`.

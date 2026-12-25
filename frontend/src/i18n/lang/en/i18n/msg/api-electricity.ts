@@ -129,4 +129,6 @@ export const en = {
   'המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} קוט״ש': 'The meter {meter} was back at its level, which took the jump into account. The {n} kWh are not taken off any more',
   'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}': 'The jump of meter {meter} was put back in the bill, {n} kWh, {name}',
   ', כמו בחשבון {no}': ', as in bill {no}',
+  // METER-REPLACE-REFUSED-READING-2810
+  'הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.': 'The final reading of the replaced meter was above what the meter can measure. The difference was not counted.',
 };
