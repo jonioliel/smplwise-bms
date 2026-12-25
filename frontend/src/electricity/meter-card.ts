@@ -594,12 +594,12 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'place'} heading=${tr('מיקום המונה')} data-meter-place-dialog @close=${() => (this.dlg = '')}>
         <sw-field class="fld" label=${tr('יחידה או קומה')}>
-          <select id="pl" data-place-select ?disabled=${!this.places?.floors.length} @change=${(e: Event) => this.setPlace({ place: (e.target as HTMLSelectElement).value })}>
+          <select id="pl" data-place-select ?disabled=${this.busy || !this.places?.floors.length} @change=${(e: Event) => this.setPlace({ place: (e.target as HTMLSelectElement).value })}>
             <option value="" .selected=${!this.place?.draft.place}>${this.places ? tr('בלי מיקום') : tr('טוען…')}</option>
             ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} .selected=${o.key === this.place?.draft.place}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
         <elec-place-gap .places=${this.places} back=${tr('חזרה למונה')}></elec-place-gap>
         ${this.places?.units.length ? html`<div class="mut">${tr('מונה בלי יחידה הוא משותף, למשל מעלית או תאורת מדרגות.')}</div>` : nothing}
-        <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${!!this.place?.draft.main} @change=${(e: Event) => this.setPlace({ main: checkedOf(e) })}></sw-checkbox>
+        <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${!!this.place?.draft.main} ?disabled=${this.busy} @change=${(e: Event) => this.setPlace({ main: checkedOf(e) })}></sw-checkbox>
         ${this.place ? conflictBox(this.place, { label: (f) => (f === 'place' ? tr('יחידה או קומה') : tr('מונה ראשי')), value: (f, m) => (f === 'main' ? (m.main ? tr('כן') : tr('לא')) : (this.places && placeKeyText(m.place, this.places)) || tr('בלי מיקום')), disabled: this.busy, chosen: () => this.requestUpdate() }) : nothing}
         ${this.placeError ? html`<div class="alert err" role="alert" data-place-error>${this.placeError}</div>` : nothing}
         <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places || !!this.place?.both.length} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>

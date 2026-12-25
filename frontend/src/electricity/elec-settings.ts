@@ -444,8 +444,12 @@ export class ElecSettingsBusiness extends ElecBase {
     this.ok = false;
     this.unconfirmed = false;
     try {
+      const sent = this.edit.draft;
       const saved = await this.put(this.s);
-      if (saved) this.apply(saved);
+      if (saved) {
+        this.edit.saved(sent, businessForm(saved)); // what was typed meanwhile stays
+        this.s = saved;
+      }
       this.ok = !!saved;
       this.unconfirmed = !saved;
     } catch (e) {

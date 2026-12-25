@@ -46,8 +46,8 @@ test.describe('somebody else saved the same form meanwhile', () => {
     }, body);
   const saved = (page: Page) => page.evaluate(async () => ((await import('/src/api/electricity-billing.ts' as string)) as Elec).elec().getSettings());
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  const business = async (page: Page) => {
-    await open(page, '/system/infra/business');
+  const business = async (page: Page, latency = 0) => {
+    await open(page, '/system/infra/business', { ctl: { latency } });
     return screen(page, 'settings-business');
   };
   const pressSave = async (root: Locator) => {
@@ -112,6 +112,19 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await expect(root.locator('[data-conflict]')).toHaveCount(0);
     });
   }
+
+  test('business: what is typed while a save is on its way stays, and nothing is asked about it', async ({ page }) => {
+    const root = await business(page, 700);
+    await root.locator('#b-address').fill('רחוב חדש');
+    await root.locator('[data-save]').click();
+    await root.locator('#b-address').fill('רחוב חדש 5');
+    await expect(root.locator('[data-save]')).toBeEnabled();
+    await expect(root.locator('#b-address')).toHaveValue('רחוב חדש 5');
+    await expect(root.locator('[data-conflict], [data-changed-by-other]')).toHaveCount(0);
+    expect((await saved(page)).business.address).toBe('רחוב חדש');
+    await pressSave(root);
+    expect((await saved(page)).business.address).toBe('רחוב חדש 5');
+  });
 
   // ---------------------------------------------------------------- the place of a meter
   const CARD = 'sw-app elec-meters-page elec-meter-card';
@@ -216,6 +229,26 @@ test.describe('somebody else saved the same form meanwhile', () => {
     await taken(card, 'departments', 'mine').click();
     await save(card);
     await expect.poll(async () => [...((await stored(page)).departments as string[])].sort()).toEqual(['dept-maintenance', ids[1]].sort());
+  });
+
+  test('contact: what is typed while a save is on its way stays, and nothing is asked about it', async ({ page }) => {
+    const card = await contact(page);
+    let go = () => {};
+    const held = new Promise<void>((ok) => (go = ok));
+    await page.route(`**${PATH}`, async (r) => { if (r.request().method() === 'PATCH') await held; await r.fallback(); });
+    const notes = card.locator('[data-field="notes"]');
+    await notes.fill('א');
+    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
+    await save(card);
+    await sent;
+    await notes.fill('אב');
+    go();
+    await expect(card.locator('[data-contact-save]')).toBeEnabled();
+    await expect.poll(async () => (await stored(page)).notes).toBe('א');
+    await expect(notes).toHaveValue('אב');
+    await expect(card.locator('[data-conflict], [data-changed-by-other]')).toHaveCount(0);
+    await save(card);
+    await expect.poll(async () => (await stored(page)).notes).toBe('אב');
   });
 
   for (const whose of ['now', 'mine'] as const) {

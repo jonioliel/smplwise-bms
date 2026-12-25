@@ -279,11 +279,12 @@ export class TicketsContacts extends LitElement {
     }
   }
 
-  private open(c: Contact | null): void {
+  /** `edit`: a form that stays open over the row, with what was typed while it was saved. */
+  private open(c: Contact | null, edit?: ContactEdit): void {
     this.selected = c?.id ?? '';
     this.creating = !c;
     const mgrEdit = this.mgr && (!c || c.manager_editable === true);
-    this.edit = this.canEdit || mgrEdit ? new SharedEdit<Draft, ContactField>(CONTACT_FIELDS, draftOf(c, this.kind || 'person')) : null;
+    this.edit = this.canEdit || mgrEdit ? edit ?? new SharedEdit<Draft, ContactField>(CONTACT_FIELDS, draftOf(c, this.kind || 'person')) : null;
     this.editOf = c;
     if (this.mgr && !c) {
       this.mgrDept = this.dept && this.mine.includes(this.dept) ? this.dept : this.mine[0];
@@ -369,7 +370,9 @@ export class TicketsContacts extends LitElement {
       const revoked = c && before > 0 && (saved.live_links ?? 0) < before ? before - (saved.live_links ?? 0) : 0;
       this.notice({ ok: revoked ? `${tt('setSaved')} · ${tt('ctLinksRevoked', { n: revoked })}` : tt('setSaved') });
       await this.load();
-      this.open(saved);
+      if (this.edit !== e) return; // closed, or another row was opened
+      e.saved(d, draftOf(saved));
+      this.open(saved, e);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         await this.load();
