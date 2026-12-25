@@ -232,7 +232,8 @@ export class SwHomeAdmin extends LitElement {
       this.busy = false;
       await this.updateComplete;
       await (at as Partial<LitElement> | null)?.updateComplete;
-      if (key?.isConnected && document.activeElement === document.body) key.focus(); // not when the person went on to another place
+      // the choice of a list is gone with the list: its button then. Nowhere when the person went on to another place
+      if (document.activeElement === document.body) (key?.isConnected ? key : at?.shadowRoot?.querySelector('button'))?.focus();
     }
   }
 
