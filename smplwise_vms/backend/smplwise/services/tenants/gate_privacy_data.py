@@ -128,7 +128,7 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # the stored path and the file hash (the photo itself is shown in the app's inquiry)
     "tenant_inquiry_files": ("id", "inquiry_id", "message_id", "device_id", "client_request_id", "path", "sha256"),
     "tenant_charges": ("id", "building_id", "audience_json", "opened_periods", "created_by", "created_at", "updated_at", "closed_by", "revision",
-                       "kind_amounts_json"),  # TENANTS-PAY-BY-SIZE-2730: the price of every kind is the building's, like the audience rule
+                       "client_request_id", "request_hash", "kind_amounts_json"),  # TENANTS-PAY-BY-SIZE-2730: the price of every kind is the building's, like the audience rule
     # the treasurer's means, reference and decision, and who reported: the residents' payments tab never shows them (a roommate's or the
     # owner's payment); the person's own report keeps its means in `tenant_payment_reports`
     "tenant_charge_units": ("id", "charge_id", "unit_id", "paid_via", "means", "reference", "reported_at", "decided_by", "decided_at",

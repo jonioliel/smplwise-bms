@@ -32,6 +32,7 @@
 Who may do what is decided by routers/tenants_payments.py (the building of the demand, `Viewer`)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -61,6 +62,8 @@ _PERIOD = re.compile(r"^\d{4}-\d{2}$")
 
 TEXTS: dict[str, tuple[str, str]] = {
     "charge_moved": ("הדרישה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The demand changed in the meantime. Refresh and try again."),
+    "charge_already_opened": ("הדרישה כבר נפתחה בניסיון הקודם, עם הפרטים שנשלחו אז. היא נמצאת ברשימה. לדרישה נוספת יש לפתוח טופס חדש.",
+                              "The demand was already opened by the previous try, with the details sent then. It is in the list. For another demand, open a new form."),
     "charge_closed": ("הדרישה כבר סגורה.", "The demand is already closed."),
     "means_reference": ("אישור תשלום צריך אמצעי תשלום ואסמכתה.", "Approving a payment needs a means of payment and a reference."),
     "card_like": ("אין לרשום מספר כרטיס אשראי או חשבון בנק.", "Do not write a card number or a bank account."),
@@ -175,18 +178,19 @@ def _priced(conn: sqlite3.Connection, building_id: str, f: dict[str, Any]) -> li
                            area_rate_minor=f["area_rate_minor"])
 
 
-def preview(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], on: str) -> dict[str, Any]:
+def preview(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], on: str, request_id: str | None = None) -> dict[str, Any]:
     """TENANTS-PAY-BY-SIZE-2730: what a new demand would open, before it is sent - every unit of its audience in the screen's order
     with its amount (or why it has none), how many units it charges and the total. The same checks as `create_charge`; writes nothing."""
     f = clean_charge(conn, building_id, fields, on)
     units, namer = _priced(conn, building_id, f), names(conn)
     priced = [u for u in units if u["problem"] is None]
     return {"split": f["split"], "currency": f["currency"], "count": len(priced), "total_minor": sum(u["amount_minor"] for u in priced),
-            "problems": len(units) - len(priced),
+            "problems": len(units) - len(priced), "same": same_charges(conn, building_id, f, request_id),
             "units": [{"unit_id": u["id"], "unit_label": u["label"], "unit_kind": u["kind"], "unit_type": namer.type_of(u), "unit_name": namer.of(u), "floor_id": u["floor_id"], "floor_name": u["floor_name"],
                        "area_centi": u["area_centi"], "amount_minor": u["amount_minor"], "problem": u["problem"]} for u in units]}
 
 
+SAME_MAX = 5  # the same demands that are said, the newest
 SPLIT_UNITS_MAX = 50  # the units a refusal names (the preview names them all)
 
 
@@ -298,7 +302,38 @@ def picture(conn: sqlite3.Connection, building_id: str, rows: list[dict[str, Any
 
 # ---------------------------------------------------------------- writes
 
-def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], actor: activity.Actor, on: str) -> dict[str, Any]:
+def request_hash(fields: dict[str, Any]) -> str:
+    """What a new demand asks for, as one value: two requests of one id are the same request only when this is the same."""
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def opened_by(conn: sqlite3.Connection, request_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """PAYMENT-ASK-ONCE-2820: the demand this request opened already, as it stands now; None: it opened none. 409: it was sent with something else in it.
+    Asked before the fields are checked: a day that could be asked for then may be too far now."""
+    row = conn.execute("SELECT id, request_hash FROM tenant_charges WHERE client_request_id = ?", (request_id,)).fetchone()
+    if row is None:
+        return None
+    if row["request_hash"] != request_hash(fields):
+        raise PaymentsError(409, "tenants_charge_already_opened")
+    return get_charge(conn, row["id"])
+
+
+def same_charges(conn: sqlite3.Connection, building_id: str, f: dict[str, Any], request_id: str | None) -> list[dict[str, Any]]:
+    """The demands of this building with the title, the prices and the day of this one (`f`: `clean_charge`), the newest first. It is said and nothing more:
+    two alike may be meant. The one that this very request opened is not told to whoever sends it again."""
+    rows = conn.execute(
+        "SELECT id, title, state, created_at FROM tenant_charges WHERE building_id = ? AND title = ? AND currency = ? AND due_date = ? AND split = ? "
+        "AND (split != 'same' OR amount_minor = ?) AND kind_amounts_json = ? AND area_rate_minor IS ? AND client_request_id IS NOT ? ORDER BY created_at DESC, id LIMIT ?",
+        (building_id, f["title"], f["currency"], f["due_date"], f["split"], f["amount_minor"], _kinds_json(f), f["area_rate_minor"], request_id or "", SAME_MAX))
+    return [dict(r) for r in rows]
+
+
+def _kinds_json(f: dict[str, Any]) -> str:
+    return json.dumps(f["kind_amounts"], separators=(",", ":"), sort_keys=True)
+
+
+def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], actor: activity.Actor, on: str,
+                  request_id: str | None = None) -> dict[str, Any]:
     f = clean_charge(conn, building_id, fields, on)
     units = _priced(conn, building_id, f)
     stuck = [u for u in units if u["problem"] is not None]
@@ -310,10 +345,11 @@ def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, 
     amount = f["amount_minor"] if f["split"] == "same" else min(u["amount_minor"] for u in units)
     cid, stamp = new_id(), now_iso()
     conn.execute("INSERT INTO tenant_charges(id, building_id, title, amount_minor, currency, due_date, recurrence, audience_json, payee, pay_link, "
-                 "split, kind_amounts_json, area_rate_minor, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 "split, kind_amounts_json, area_rate_minor, client_request_id, request_hash, created_by, created_at, updated_at) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (cid, building_id, f["title"], amount, f["currency"], f["due_date"], f["recurrence"],
                   json.dumps(f["audience"], ensure_ascii=False, separators=(",", ":"), sort_keys=True), f["payee"], f["pay_link"],
-                  f["split"], json.dumps(f["kind_amounts"], separators=(",", ":"), sort_keys=True), f["area_rate_minor"], actor.ref, stamp, stamp))
+                  f["split"], _kinds_json(f), f["area_rate_minor"], request_id, request_hash(fields) if request_id else None, actor.ref, stamp, stamp))
     charge = get_charge(conn, cid)
     assert charge is not None
     n = gp.open_period(conn, charge, f["due_date"], stamp)

@@ -12,6 +12,7 @@ import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
+import { commandId } from '../api/request-id';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tenantsStructure } from '../api/tenants';
 import { unitTypes, type TenantUnitType } from '../api/tenants-unit-types';
@@ -53,6 +54,9 @@ const PREVIEW_PER_PAGE = 8; // TENANTS-PAY-BY-SIZE-2730: the preview of a new de
  * kind, or a rate per square metre with the unit's area (set in the building structure), rounded to a whole currency unit - and a
  * preview lists every unit with its amount (paged) before the demand is opened; a unit that cannot be priced is named and stops it.
  * Each unit's row shows its own amount (and the area it was priced by).
+ *
+ * PAYMENT-ASK-ONCE-2820: an open form has one id for as long as it is open, so a demand whose answer was lost is opened once however often
+ * it is sent; the preview says when the building has a demand with the same title, prices and due date.
  */
 @customElement('tenants-payments')
 export class TenantsPayments extends LitElement {
@@ -84,6 +88,7 @@ export class TenantsPayments extends LitElement {
   @state() private newStep: 'form' | 'preview' = 'form';
   @state() private preview: TenantChargePreview | null = null;
   @state() private previewPage = 1;
+  private requestId = '';
   private lists = new LongListsController(this, () => {
     this.listPage = 1;
     this.attentionPage = 1;
@@ -131,6 +136,8 @@ export class TenantsPayments extends LitElement {
     .kgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sw-s-2); } /* TENANTS-UNIT-KIND-PARKING-2740: six kinds */
     .kgrid input { min-inline-size: 0; }
     .pv { display: flex; flex-direction: column; gap: var(--sw-s-2); }
+    .same { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-text); font-size: var(--sw-fs-sm); }
+    .same sw-icon { color: var(--sw-warning-text); flex: none; margin-block-start: var(--sw-s-1); }
     .pv-sum { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
     .pv-list { display: flex; flex-direction: column; gap: var(--sw-s-1); overflow: hidden; }
     .pv-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1h) var(--sw-s-3);
@@ -361,6 +368,7 @@ export class TenantsPayments extends LitElement {
 
   private async openNew() {
     this.form = emptyForm(isoDay());
+    this.requestId = commandId();
     this.formErrors = {};
     this.formRefusal = null;
     this.formMessage = '';
@@ -390,6 +398,10 @@ export class TenantsPayments extends LitElement {
     }
   }
 
+  private newBody(): Record<string, unknown> {
+    return { client_request_id: this.requestId, ...chargeBody(this.buildingId, this.form) };
+  }
+
   /** The form's refusal in the screen's words (the preview and the demand answer the same checks); answers the refusal. */
   private formRefused(e: unknown): Refusal | null {
     const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
@@ -397,6 +409,7 @@ export class TenantsPayments extends LitElement {
     this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
       : r?.key === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
       : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
+      : r?.key === 'already_opened' ? tr('הדרישה כבר נפתחה בניסיון הקודם, עם הפרטים שנשלחו אז. היא נמצאת ברשימה. לדרישה נוספת יש לפתוח טופס חדש.')
       : r?.key === 'split_units' ? tr('יש יחידות שאי אפשר לחשב להן סכום. הן מסומנות בתצוגה המקדימה.')
       : describeError(e);
     return r;
@@ -411,7 +424,7 @@ export class TenantsPayments extends LitElement {
     if (Object.keys(errors).length || this.busy) return;
     this.busy = true;
     try {
-      this.preview = await api.previewCharge(chargeBody(this.buildingId, this.form));
+      this.preview = await api.previewCharge(this.newBody());
       this.previewPage = 1;
       this.newStep = 'preview';
     } catch (e) {
@@ -433,7 +446,7 @@ export class TenantsPayments extends LitElement {
     if (this.busy || !this.preview || this.preview.problems > 0) return;
     this.busy = true;
     try {
-      const r = await api.createCharge(chargeBody(this.buildingId, this.form));
+      const r = await api.createCharge(this.newBody());
       this.newOpen = false;
       this.say(tr('הדרישה "{title}" נפתחה ל-{n} יחידות.', { title: r.charge.title, n: r.charge.counts.total }));
       this.filter = this.filter === 'closed' ? 'open' : this.filter;
@@ -443,7 +456,9 @@ export class TenantsPayments extends LitElement {
       await this.pickCharge(r.charge.id);
     } catch (e) {
       // the building changed since the preview (an area, a unit): show the fresh preview; any other refusal belongs to the form
-      if (this.formRefused(e)?.key === 'split_units') void api.previewCharge(chargeBody(this.buildingId, this.form)).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
+      const r = this.formRefused(e);
+      if (r?.key === 'already_opened') void this.loadList();
+      if (r?.key === 'split_units') void api.previewCharge(this.newBody()).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
       else this.newStep = 'form';
     } finally {
       this.busy = false;
@@ -627,6 +642,16 @@ export class TenantsPayments extends LitElement {
     return html`<sw-field label=${tr('סכום ליחידה')}><input data-f="amount" inputmode="decimal" dir="ltr" .value=${f.amount} @input=${(e: Event) => this.setForm({ amount: (e.target as HTMLInputElement).value })} />${err('amount_minor')}</sw-field>`;
   }
 
+  /** PAYMENT-ASK-ONCE-2820: the building has this demand already. It is said, and another one can be opened all the same. */
+  private samePart(same: TenantChargePreview['same']) {
+    if (!same.length) return nothing;
+    const day = instantOf(same[0].created_at);
+    const text = same.length > 1 ? tr('כבר יש בבניין כמה דרישות עם אותה כותרת, אותו סכום ואותו תאריך יעד. האחרונה נפתחה ב-{day}.', { day })
+      : same[0].state === 'closed' ? tr('כבר הייתה בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day} ונסגרה.', { day })
+      : tr('כבר יש בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day}. אם תיפתח עוד אחת, הדיירים יתבקשו לשלם פעמיים.', { day });
+    return html`<div class="same" role="status" data-preview-same><sw-icon name="warning" size="16"></sw-icon><span>${text}</span></div>`;
+  }
+
   /** TENANTS-PAY-BY-SIZE-2730: every unit of the new demand with its amount (paged), before it is opened. */
   private previewPart(p: TenantChargePreview) {
     const lang = this.textLang();
@@ -636,6 +661,7 @@ export class TenantsPayments extends LitElement {
     const noArea = p.units.some((u) => u.problem === 'no_area');
     return html`<div class="pv" data-preview>
       <p class="pv-sum" data-preview-total>${tr('{n} יחידות · סה"כ {total}', { n: p.count, total: moneyText(p.total_minor, p.currency, lang) })}</p>
+      ${this.samePart(p.same)}
       ${p.problems ? html`<div class="err" role="alert" data-preview-problems>${tr('אי אפשר לחשב סכום ל-{n} יחידות, והן מסומנות ברשימה. הדרישה תיפתח כשלכל יחידה יהיה סכום.', { n: p.problems })}
         ${noArea ? tr('את השטח מזינים במסך "מבנה הבניין".') : tr('אפשר לתת סכום לסוג שלהן או להוציא אותן מהדרישה.')}</div>` : nothing}
       <div class="pv-list" role="list" aria-label=${tr('הסכום של כל יחידה')} data-preview-list>

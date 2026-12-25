@@ -28,7 +28,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -52,6 +52,7 @@ PAYMENTS_MANAGE = "tenants.payments.manage"
 CSV_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_charge_moved": (409, "charge_moved"), "tenants_charge_closed": (409, "charge_closed"),
+    "tenants_charge_already_opened": (409, "charge_already_opened"),
     "tenants_means_reference": (422, "means_reference"), "tenants_charge_has_payments": (409, "charge_has_payments"),
     "tenants_split_units": (422, "split_units"),
 }
@@ -184,8 +185,9 @@ class ChargeIn(BaseModel):
     """A new demand. There is no card, bank or standing-order field: any other key is refused (422). TENANTS-PAY-BY-SIZE-2730: `split`
     says how each unit's amount is set - `same` (`amount_minor`, the default), `kind` (`kind_amounts`: {unit kind: minor units}) or
     `area` (`area_rate_minor`: minor units per square metre, the unit's area rounded to a whole currency unit); a field of another way
-    is refused."""
+    is refused. PAYMENT-ASK-ONCE-2820: `client_request_id` is one id for as long as the form is open; sent again it opens no second demand."""
     model_config = ConfigDict(extra="forbid")
+    client_request_id: StrictStr | None = Field(None, min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     building_id: StrictStr
     title: StrictStr
     amount_minor: StrictInt | None = None
@@ -201,7 +203,7 @@ class ChargeIn(BaseModel):
 
 
 def _fields(body: ChargeIn) -> dict[str, Any]:
-    fields = body.model_dump()
+    fields = body.model_dump(exclude={"client_request_id"})
     fields["audience"] = body.audience.model_dump(exclude_none=True) if body.audience else None
     return fields
 
@@ -215,22 +217,27 @@ def preview_charge(request: Request, body: ChargeIn, principal: Principal = Depe
     _building(v, conn, body.building_id)
     _manage(conn, principal, body.building_id)
     try:
-        return P.preview(conn, body.building_id, _fields(body), gp.today(conn))
+        return P.preview(conn, body.building_id, _fields(body), gp.today(conn), body.client_request_id)
     except FieldInvalid as e:
         raise _invalid(e) from e
 
 
 @router.post("/tenants/charges", status_code=201, **wire(W.TenantChargeAnswer))
-def create_charge(request: Request, body: ChargeIn, principal: Principal = Depends(current_principal),
+def create_charge(request: Request, response: Response, body: ChargeIn, principal: Principal = Depends(current_principal),
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-PAY-2690: open a demand in one building (`tenants.payments.manage` there); one row per unit of its audience, each with
-    the amount the demand's way gives it (TENANTS-PAY-BY-SIZE-2730: refused while a unit of it cannot be priced)."""
+    the amount the demand's way gives it (TENANTS-PAY-BY-SIZE-2730: refused while a unit of it cannot be priced). 200 and the demand that is there: this
+    `client_request_id` opened it already (PAYMENT-ASK-ONCE-2820); 409: it was sent with something else in it."""
     v = Viewer(conn, principal)
     _building(v, conn, body.building_id)
     _manage(conn, principal, body.building_id)
     on = gp.today(conn)
+    fields = _fields(body)
     try:
-        c = P.create_charge(conn, body.building_id, _fields(body), activity.user(principal, _rid(request)), on)
+        if body.client_request_id and (there := P.opened_by(conn, body.client_request_id, fields)):
+            response.status_code = 200
+            return {"charge": _charge_view(conn, there, on)}
+        c = P.create_charge(conn, body.building_id, fields, activity.user(principal, _rid(request)), on, body.client_request_id)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except P.PaymentsError as e:
