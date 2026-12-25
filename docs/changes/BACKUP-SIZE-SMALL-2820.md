@@ -1,0 +1,31 @@
+# BACKUP-SIZE-SMALL-2820 - the backup page tells the size, the limit, and when there is no room
+
+Base: `pilot/TRIAL-2820` (`a82638b889`). The part of BACKUP-SIZE-2820 that stands alone: it is right without the upload in parts
+(`pilot/BACKUP-SIZE-SCREEN-2820`, on top of this one). It needs the small part of the server branch. No migration, no new permission, no setting.
+
+## 1. The finding
+
+The files of the documents (2.82) take a backup over 200 MB. The page let the person choose such a file, sent all of it, and then said
+"the file is not a valid Arx backup". A backup that was not made for want of disk space was said on the health page only, and only for the
+copy before an upgrade.
+
+## 2. What changes
+
+- **The size** is the first thing in the line of every backup.
+- **A backup over the limit** is marked in the list. Its key explains the way that works: a copy off the machine, which the new computer
+  downloads by itself. The target and the key have to be prepared while the old computer still works.
+- **A file over the limit** is refused before anything is sent, with its size and the limit. The two answers of a server for such a file
+  (`backup_too_large`, `payload_too_large`) are told the same way.
+- **No free space** is told with how much is missing: for the last copy that was not made (until a good copy is made), for "create a
+  backup", for an upload, and for a restore or its safety backup.
+- A server that does not name the limit: the page works as before.
+
+## 3. Left as it is
+
+- The limit itself, 200 MB in one request. A file that was downloaded, is larger, and has no copy off the machine cannot be brought to a
+  new computer: that is what the upload in parts is for.
+
+## 4. What ran
+
+NOT_RUN yet: `unit-backup-size-2820.spec.ts`, `backup-size-2820.spec.ts` (desktop, phone), the types and the lint, the existing specs of the
+page (`offbox-backup-ui`, `unit-lows-frontend-2550-settings`, `evidence-diagnostics-defects`).
