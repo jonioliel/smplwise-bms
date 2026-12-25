@@ -839,9 +839,12 @@ test.describe('team', () => {
     await shot(page, 'team-alerts');
   });
   test('the names are of whoever may see such alerts at all: whoever sees some of the cameras receives theirs only, and it is written', async ({ page }) => {
+    if (phone()) await page.setViewportSize({ width: 390, height: 667 }); // the fullest case: three lists and the marked alerts on a low phone
     for (const en of [false, true]) {
       await open(page, '/shift/team?team=t-security&part=alerts', { marked: true, en });
-      await expect(team(page).locator('[data-partial]')).toContainText(en ? 'Whoever sees only some of the cameras or devices will receive only their alerts.' : 'מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
+      for (const id of ['stop', 'start', 'unseen']) await expect(team(page).locator(`[data-impact="${id}"]`)).toBeVisible();
+      await expect(team(page).locator('[data-marked]')).toBeVisible();
+      await expect(team(page).locator('[data-partial]')).toContainText(en ? 'Whoever sees only some of the cameras or devices will receive only the alerts about them.' : 'מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
       await noScroll(page);
       await shot(page, `team-alerts-partial-${en ? 'en' : 'he'}`);
     }
