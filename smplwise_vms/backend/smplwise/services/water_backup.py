@@ -45,7 +45,7 @@ def include_history(conn: sqlite3.Connection) -> bool:
 
 
 def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
-    """Write the water members into an open archive. Never raises (a backup is never lost over the water part)."""
+    """Write the water members into an open archive. Never raises (a backup is never lost over the water part), except for a full disk."""
     path = Path(settings.data_dir) / wm.FILE_NAME
     if not path.exists():
         return {"daily": 0, "history": False}
@@ -61,7 +61,9 @@ def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: 
                 z.write(copy, DB_MEMBER)
             info["history"] = True
         return info
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        if backup_space.is_full(exc):
+            raise  # BACKUP-SIZE-2820: the disk is full, so there is no archive to save
         log.warning("water part of the backup skipped", exc_info=True)
         return {"daily": 0, "history": False, "error": True}
 

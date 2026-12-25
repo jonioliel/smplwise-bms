@@ -4,7 +4,9 @@ encrypted section (local account password hashes, the media HMAC keys); it is a 
 the audit rows record only whether the section was encrypted / restored / skipped."""
 from __future__ import annotations
 
+import contextlib
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from ..db import set_setting, unlocked
 from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_sensitive as sens
+from ..services import backup_space
 from ..services import restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
@@ -92,7 +95,34 @@ def _path(request: Request, name: str) -> Path:
 def list_backups_api(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "backup.manage", INSTALLATION)
     items = svc.list_backups(settings_of(request))
-    return {"backups": items, "policy": svc.KEEP, "bytes": sum(i["bytes"] for i in items), "schema_version": svc.schema_version(conn)}
+    return {"backups": items, "policy": svc.KEEP, "bytes": sum(i["bytes"] for i in items), "schema_version": svc.schema_version(conn),
+            "max_upload_bytes": svc.MAX_UPLOAD, "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items)}
+
+
+def no_space(exc: BaseException) -> ApiError:
+    return ApiError(507, "backup_no_space", "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.", details=backup_space.numbers(exc))
+
+
+def too_large(size: int | None, limit: int) -> ApiError:
+    return ApiError(413, "backup_too_large", tpl("הקובץ גדול מדי: {size}. הגבול הוא {limit}.", size=_mb(size or 0), limit=_mb(limit)),
+                    details={"bytes": size, "max_bytes": limit})
+
+
+def _mb(n: int) -> str:
+    return f"{n / 1024 ** 3:.0f} GB" if n >= 10 * 1024 ** 3 else f"{-(-n // 1024 ** 2)} MB"
+
+
+@contextlib.contextmanager
+def upload_errors() -> Iterator[None]:
+    """What a received file is refused for, as answers."""
+    try:
+        yield
+    except ValueError as exc:
+        raise ApiError(422, "invalid_backup", "הקובץ אינו גיבוי Arx תקין.", details={"error": str(exc)}) from None
+    except OSError as exc:
+        if not backup_space.is_full(exc):
+            raise
+        raise no_space(exc) from None
 
 
 @router.post("/backups", status_code=201, **wire(W.BackupCreateBackup))
@@ -106,8 +136,15 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
     # CORE-RELIABILITY-2540 (deep review CORE-05): the snapshot above was read inside this request's transaction; the archive is
     # compressed with the write lock given up (other writers - HA state updates, recorder alerts, user actions - go on meanwhile),
     # then the lock is taken back for the audit row. Only the restore keeps its safety archive under the lock (restore guarantee).
-    with unlocked(conn):
-        e = svc.write_prepared(settings_of(request), prepared)
+    try:
+        with unlocked(conn):
+            e = svc.write_prepared(settings_of(request), prepared)
+    except (OSError, sqlite3.Error) as exc:
+        if not backup_space.is_full(exc):
+            raise
+        svc.note_failure(conn, "manual", exc)
+        raise no_space(exc) from None
+    svc.forget_failure(conn)
     audit(conn, actor=principal, action="backup.create", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
           details={"bytes": e["bytes"], "tables": e["tables"], "files": e["files"], "sensitive": (e.get("sensitive") or {}).get("state")})
     return e
@@ -199,11 +236,12 @@ def delete_backup(name: str, request: Request, principal: Principal = Depends(cu
 @router.post("/backups/upload", status_code=201, **wire(W.BackupBackupsApiBackup))
 def upload_backup(request: Request, file: UploadFile = File(...), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "backup.manage", INSTALLATION)
-    content = file.file.read(svc.MAX_UPLOAD + 1)
-    try:
-        e = svc.save_upload(settings_of(request), content)
-    except ValueError as exc:
-        raise ApiError(422, "invalid_backup", "הקובץ אינו גיבוי Arx תקין.", details={"error": str(exc)})
+    size = file.file.seek(0, 2)
+    file.file.seek(0)
+    if size > svc.MAX_UPLOAD:
+        raise too_large(size, svc.MAX_UPLOAD)
+    with upload_errors():
+        e = svc.save_upload(settings_of(request), file.file.read())
     audit(conn, actor=principal, action="backup.upload", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request), details={"bytes": e["bytes"], "original_name": file.filename})
     return e
 
@@ -232,7 +270,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
                 raise
             except Exception as exc:  # noqa: BLE001 - a restore without its way back is never started
                 raise ApiError(409, "safety_failed", "לא ניתן היה לכתוב גיבוי ביטחון לפני השחזור, ולכן השחזור לא התחיל.",
-                               details={"error": type(exc).__name__}) from None
+                               details={"error": type(exc).__name__, **({"reason": "no_space", **backup_space.numbers(exc)} if backup_space.is_full(exc) else {})}) from None
         try:
             result = svc.restore(st, conn, p, body.mode, scope, actor_user_id=principal.user_id,
                                  backup_password=_secret(body.backup_password), skip_sensitive=body.skip_sensitive)
@@ -241,6 +279,8 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
             raise
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
+    except backup_space.NoSpace as exc:  # BACKUP-SIZE-2820: asked before the first row was deleted
+        raise ApiError(507, "backup_no_space", "אין מספיק מקום פנוי בדיסק לשחזור. שום דבר לא השתנה.", details=exc.details) from None
     except (ValueError, sqlite3.IntegrityError) as exc:
         # CORE-01: a refused restore may have written rows already - an ApiError commits, so roll them back first (nothing restored)
         from ..db import rollback_and_restart

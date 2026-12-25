@@ -52537,5 +52537,84 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-SIZE-2820",
+    "title": "A backup file that is too large is called so, and the free space is checked before every copy (server)",
+    "epic": "BACKUP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A file over the limit is refused with its size and the limit; without free space no partial file is written, no good copy is lost and the administrators are told; an upgrade without room for the whole copy still gets the tables, and says what is missing"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-SIZE-2820-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-SIZE-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/backup.py",
+      "smplwise_vms/backend/smplwise/services/backup_space.py",
+      "smplwise_vms/backend/smplwise/routers/backup.py",
+      "docs/changes/BACKUP-SIZE-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/BACKUP-SIZE-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKUP-SHARED-FILES-2830",
+    "title": "The stored files of a site are kept once and shared by all its automatic backups (server)",
+    "epic": "BACKUP",
+    "phase": "V2",
+    "dependencies": [
+      "BACKUP-SIZE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Seven daily copies of a site with 5 GiB of files take about as much space as one of them; every copy can still be restored and downloaded whole; no copy a customer has today is deleted or changed"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-SHARED-FILES-2830-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-SHARED-FILES-2830-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/backup.py"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

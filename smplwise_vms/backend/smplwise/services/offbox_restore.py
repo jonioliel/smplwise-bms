@@ -36,7 +36,7 @@ from typing import Any
 from ..config import Settings
 from . import backup as backup_svc
 from . import backup_sensitive as sens
-from . import offbox_keys, restore_safety
+from . import backup_space, offbox_keys, restore_safety
 from .backup_offbox import OBJECT_RE, STAMP_RE, Destination, OffboxError, check_name, header_key_id, open_file, sha256_file
 
 log = logging.getLogger("smplwise.backup.offbox.restore")
@@ -255,6 +255,9 @@ def restore_staged(settings: Settings, conn: sqlite3.Connection, stage_id: str, 
     try:
         result = backup_svc.restore(settings, conn, archive, mode, scope, actor_user_id=actor_user_id, backup_password=backup_password,
                                     skip_sensitive=skip_sensitive, process_hooks=process_hooks)
+    except backup_space.NoSpace:
+        restore_safety.remove(settings, safety)
+        raise OffboxError("disk_insufficient", "not enough free disk space to restore the copy") from None
     except BaseException:
         restore_safety.remove(settings, safety)
         raise

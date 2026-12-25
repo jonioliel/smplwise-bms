@@ -122,6 +122,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
     # PRE-UPGRADE-COPY-2800: an upgrade that went on without its safety copy
     "pre_upgrade.none": ("לא נוצר עותק לפני השדרוג ל־{version}: {reason}", "No copy was made before the upgrade to {version}: {reason}"),
+    "pre_upgrade.without_files": ("העותק לפני השדרוג ל־{version} נוצר בלי הקבצים: אין מספיק מקום בדיסק",
+                                  "The copy before the upgrade to {version} was made without the files: there is not enough space on the disk"),
     "pre_upgrade.until": ("ההודעה תיעלם אחרי הגיבוי התקין הבא", "This goes away after the next good backup"),
     "pre_upgrade.no_space": ("אין מספיק מקום בדיסק", "there is not enough space on the disk"),
     "pre_upgrade.denied": ("אין אפשרות לכתוב לתיקיית הגיבויים", "the backups folder cannot be written to"),

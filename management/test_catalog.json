@@ -35728,5 +35728,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BACKUP-SIZE-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-SIZE-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-SIZE-2820"
+    ],
+    "title": "Backup size: the message, the free space, the copy before an upgrade",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_size_2820.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-25 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKUP-SHARED-FILES-2830-1",
+    "requirement_ids": [
+      "R-BACKUP-SHARED-FILES-2830-1"
+    ],
+    "task_ids": [
+      "BACKUP-SHARED-FILES-2830"
+    ],
+    "title": "Shared files of the automatic backups",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "To be written with the row"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-25 for 2.83.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

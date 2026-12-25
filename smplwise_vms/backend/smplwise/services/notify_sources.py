@@ -524,8 +524,11 @@ def storage_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
 @safe
 def backup_failed(db: Database) -> None:
     """The daily backup raised: `backup.failed` (managers, email by default). Resolved by backup_resolution once a newer backup exists."""
+    from .backup import last_failure
+
     with db.connection(label="notify.backup") as conn:
-        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup"))
+        full = (last_failure(conn, []) or {}).get("reason") == "no_space"  # BACKUP-SIZE-2820: what a person can do something about is said
+        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup", place=sysnote("health.backup_no_space") if full else None))
 
 
 def backup_resolution(conn: sqlite3.Connection, backups: dict[str, Any]) -> dict[str, int]:

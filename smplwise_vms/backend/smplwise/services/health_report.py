@@ -480,6 +480,8 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
 def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
     """PRE-UPGRADE-COPY-2800: the sentence about an upgrade that went on without its safety copy, or None."""
     r = backup_svc.no_pre_upgrade_copy(conn, backups)
+    if r and r["reason"] == "without_files":  # BACKUP-SIZE-2820
+        return t("health.pre_upgrade.without_files", version=r["to"])
     return t("health.pre_upgrade.none", version=r["to"], reason=t(f"health.pre_upgrade.{r['reason']}")) if r else None
 
 
