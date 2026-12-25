@@ -44,4 +44,4 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
 
 ## 6. What ran
 
-RAN_PLACEHOLDER
+NOT_RUN yet: everything waits in the queue of the test server. The tests were written before the code (`2f8bcca7df`), and were not yet seen to fail.
