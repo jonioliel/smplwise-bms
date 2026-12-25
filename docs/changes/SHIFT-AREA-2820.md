@@ -29,7 +29,7 @@ Out: pay, time clock, leave requests with an approval, external calendars, autom
 
 | Subject | Existing mechanism | What this area does with it |
 | --- | --- | --- |
-| End of shift, history, "read" | `services/shift_handover.py`, `/shift-handovers*` | unchanged; `/shift/end` calls the same `create` |
+| End of shift, history, "read" | `services/shift_handover.py`, `/shift-handovers*` | unchanged; `/shift/end` calls the same `create` for who may write it, and writes a handover of the team for who is on the shift |
 | Summary of a shift | `services/shift_summary.py`, `GET /reports/shift` | unchanged, and still behind `reports.shift.enabled` |
 | The summary that sends itself | `services/shift_delivery.py` | unchanged |
 | Alerts, inbox, push, delivery log | `services/notify.py`, `notify_channels.py` | the one pipeline; the shift chooses recipients and the time of the second step |
@@ -49,7 +49,8 @@ existing route changes its answer.
 | being the team's manager | - | that team | hours, numbers, rotation, slots, absences, swaps, WhatsApp requests, events. Not: the team's place, its alert kinds, its manager, its removal |
 | being in the team, or its backup | - | that team | reads the team; asks for and answers own swaps |
 | `system.configure` | system_admin | installation | the settings |
-| `reports.shift` | as today | installation | ends a shift and reads handovers, as today |
+| `reports.shift` | as today | installation | writes and reads the handovers of the site, as today |
+| being on the shift now | - | that team, while the slot runs | ends the shift of the team (setting `end_by`) |
 
 A team belongs to the installation or to one building. With `shift.view` on building A a person reads the teams of building A only: not the teams of
 building B, and not the teams of the whole installation. A team outside a person's reach is **404** `not_found`, the same as a team that does
@@ -120,7 +121,7 @@ All below `/api/v1`. Bodies are strict: an unknown key is 422. "team reader" and
 | POST | `/shift/events` | by the setting `events.record` | records an event |
 | GET, PUT | `/shift/events/{id}` | reader / by the settings | one event; closing and reopening need `events.close` |
 | POST, GET | `/shift/events/{id}/photo` | by `events.record` / reader | one photo (multipart `file`, up to 8 MiB) |
-| GET, POST | `/shift/end` | `reports.shift`, installation | the end of the shift with the open events already in it |
+| GET, POST | `/shift/end?team_id=` | who is on the shift, the team manager (by `end_by`); `reports.shift`, installation | the end of the shift with the open events already in it |
 | GET, PUT | `/shift/settings` | `system.configure` | section 9 |
 | GET | `/shift/alerts?state=open\|all` | who was told, team manager | row `SHIFT-ALERT-2820`: section 8 |
 | POST | `/shift/alerts/impact` | who may administer the team | who will stop being woken, by name |
@@ -169,7 +170,11 @@ real hours before and after this slot to the person's nearest other slot in any 
             "version": "0a1b2c3d4e5f6071",
             "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "via": "rotation", "active": true, "unlinked": false, "rest_hours": 16.0, "rest_short": false}]},
    "also": [], "next": null,
-   "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false}}],
+   "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false},
+   "can_end": true,
+   "handover": {"id": "th1", "team_id": "t-security", "day": "2026-12-28", "part": "night", "part_name": "לילה", "at": "2026-12-29T05:01:00Z", "notes": "השער הצפוני נתקע פעמיים",
+                "by": {"user_id": "u-oren", "name": "אורן דקל", "me": false, "active": true, "unlinked": false}, "open_events": [{"id": "e1", "title": "נזילה מהתקרה", "state": "open"}]}}],
+ "can_end": true,
  "mine": {"team_id": "t-security", "role": "shift", "part_name": "בוקר", "start": "07:00", "end": "15:00", "from": "2026-12-29T05:00:00Z",
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
  "events": {"open": 3, "can_record": true, "items": []},
@@ -266,10 +271,11 @@ kinds go to whoever receives them without a team. `unlinked` of a person: sectio
           "version": "5b1f0c9a7e3d2468", "people": []},
  "manage": true,
  "can_join": [{"user_id": "u-david", "name": "דוד אזולאי", "state": "free", "rest_hours": 16.0, "backup": false, "reach": "app_whatsapp"},
-              {"user_id": "u-noa", "name": "נועה פרידמן", "state": "no_rest", "rest_hours": 0.0, "backup": false, "reach": "app"}]}
+              {"user_id": "u-noa", "name": "נועה פרידמן", "state": "no_rest", "rest_hours": 0.0, "backup": false, "reach": "app"}],
+ "tells": true}
 ```
 
-`state` of a candidate: `free`, `no_rest`, `busy` (works at the same time), `absent`. The order is: free first, the longest rest first. The members, the backup
+`tells`: whoever is added or taken out is told (the setting `tell_changes`, up to 31 days ahead). `state` of a candidate: `free`, `no_rest`, `busy` (works at the same time), `absent`. The order is: free first, the longest rest first. The members, the backup
 and the manager are listed. `rest_hours` is null when there is no other slot within 7 days.
 
 ```json slot-body
@@ -356,11 +362,25 @@ tickets module off, `ticket_id` is refused and always null in answers. This even
 ```json end
 {"zone": "Asia/Jerusalem", "from": "2026-12-29T05:00:00Z", "source": "last_handover", "default_hours": 12, "previous_id": "h1", "items": ["תאורת הכניסה כבויה"],
  "events": [{"id": "e1", "title": "נזילה מהתקרה ליד המעלית", "place_name": "חניון, מפלס 1", "at": "2026-12-29T12:05:00Z", "revision": 1, "ticket_id": null, "from_earlier_shift": false}],
- "next_people": ["אורן דקל", "נועה פרידמן"]}
+ "next_people": ["אורן דקל", "נועה פרידמן"], "site": true, "team": {"id": "t-security", "name": "אבטחה"}, "teams": [{"id": "t-security", "name": "אבטחה"}]}
 ```
 
-`POST` takes the body of `POST /shift-handovers` and `closed_events`: `[{"id", "revision"}]`. In one transaction the named events are closed, the handover is written by the
-existing service with its existing rules and errors, and the events that stay open are kept with it. The answer is the existing handover detail with `events`.
+There are two handovers, decided on 2026-12-25:
+
+- **Of the team** (`shift_team_handovers`): whoever is in a slot that runs now ends the shift of their own team, from the phone, with no right to the summary of the site. It holds their words and the events that
+  stay open. Whoever reads the team reads the last one in `GET /shift/now` (`teams[].handover`, up to 72 hours back); nobody else does. It works also while `reports.shift.enabled` is off.
+- **Of the site**, as before the area: only with `reports.shift` at the installation and while the summary is on. `site` in the form says that it will be written.
+
+Without `team_id` it is the shift the person is on. A person with the right to the site who is on no shift writes the handover of the site only, as before (`team: null`); with `team_id` a manager ends the
+shift of that team. For a person without the right to the site `items` is empty, `previous_id` is null, `from` is the beginning of the slot (`source: shift`), and a body with `items`, `closed` or `previous_id` is 422:
+nothing of the handovers of the site is read, and nothing can be guessed. A person who holds both writes both with the same words; the items of the site never go to the team.
+
+`end_by` (settings): `on_shift` = everybody who is on the shift, `manager` = the manager of the team, `shift.manage` in its place, and who holds the right to the site. After the slot has ended:
+409 `shift_not_running`. Ending takes nobody off the shift: the alerts go to the people of the plan until its hour, and an alert that somebody holds goes on as in section 8. Audit: `shift.end` with the team,
+the slot and counts, never the words. One person writes at most one a minute (`shift_handover_too_soon`).
+
+`POST` takes `team_id`, the body of `POST /shift-handovers` and `closed_events`: `[{"id", "revision"}]`. In one transaction the named events are closed, the handover is written by the
+existing service with its existing rules and errors, and the events that stay open are kept with it. The answer is the existing handover detail (`handover`, null when only the team's was written), `team_handover` and `events`.
 `POST /shift-handovers` keeps working and knows nothing about events. The handover stays one chain for the installation, as today, and not one for each team.
 
 ## 8. An alert to the whole shift
@@ -470,6 +490,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 ```json settings
 {"enabled": true, "events": {"record": {"on_shift": true, "manager": true, "backup": false, "members": false},
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
+ "end_by": "on_shift",
  "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "critical", "ring_everyone": []}, "tell_changes": true, "revision": 1,
  "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60]}, "short_rest_next_14_days": 0,
  "alert_choices": [{"key": "door.relock_unconfirmed", "name": "חלון פתיחה: חזרה למצב רגיל לא אושרה", "kind": "doors", "severity": "critical", "rule": false, "on": false},
@@ -480,6 +501,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | --- | --- | --- |
 | `enabled` | true | the area. Off: hidden, and alerts behave as if there were no teams |
 | `events.record.*`, `events.close.*` | on_shift and manager | who records and who closes. A holder of `shift.manage` always may |
+| `end_by` | `on_shift` | who ends the shift of a team: everybody who is on it, or `manager` = only the team manager and who is authorised |
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
 | `alerts.take_minutes` | 5 | the time until the backup, 1 to 60; a team can have its own |
 | `alerts.severities` | `critical` | `critical` = only critical alerts go through the shift; `alert` = alert and critical |
@@ -490,7 +512,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 ## 10. Errors
 
-The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_event_closed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_swap_closed` (all 409: somebody
+The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_event_closed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_not_running`, `shift_swap_closed` (all 409: somebody
 answered, it was withdrawn, or the slot changed or started), `shift_name_taken` (409). Existing codes: `not_found` 404, `validation` 422 with `fields`, `settings_conflict` 412, `no_address` 409.
 
 ## 11. Storage and audit
@@ -508,12 +530,13 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_swaps` | a request to swap and its answer; one waiting request for a person in a slot |
 | `shift_events` | a recorded event |
 | `shift_handover_events` | the open events that were handed over with a handover |
+| `shift_team_handovers` | the end of a team's shift: who, when, the words for the next shift |
 
 Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
 Both migrations are additive. Going back to an older version needs nothing: it never reads these tables.
 
 **The project archive** carries the plan: `shift_teams`, `shift_members`, `shift_patterns`, `shift_slots`, `shift_slot_people`, `shift_absences`, `shift_swaps`, and the settings row. It does not carry
-what happened: events and their photos, `shift_handover_events`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
+what happened: events and their photos, `shift_handover_events`, `shift_team_handovers`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
 not change (`services/shifts/backup_lists.py`).
 
 - The kind of an absence never leaves the installation. A restore keeps the kind of an absence it still knows; any other comes back as `other`. The note of a swap is free text
@@ -527,13 +550,13 @@ not change (`services/shifts/backup_lists.py`).
 - A merge adds whole teams that are not here. Nothing is added to a team that is here, and a team whose name an open team here has stays out and is named in `left_out`.
 - An archive is unsigned: a damaged row is left out and counted in `skipped_unsafe`.
 
-Closed events, swaps and past slots are kept as long as the handovers (`keep_days`, 365 days by default) and removed by the existing housekeeping.
+Closed events, handovers of teams, swaps and past slots are kept as long as the handovers (`keep_days`, 365 days by default) and removed by the existing housekeeping.
 
 The rows of the settings and of a team hold the old and the new value; the marks of `ring_everyone` as `ring_added` and `ring_removed`; the rows of a swap name both people and who asked.
 Audit rows hold ids, days and counts, never a phone number, the reason of an absence or the text of an event:
 `shift.team.create`, `shift.team.update`, `shift.team.close`, `shift.pattern.update`, `shift.member.add`, `shift.member.leave`, `shift.slot.update`, `shift.absence.create`, `shift.absence.cancel`,
 `shift.swap.request`, `shift.swap.answer`, `shift.swap.cancel`, `shift.event.create`, `shift.event.update`, `shift.event.close`, `shift.event.reopen`, `shift.event.photo`, `shift.phone.view`,
-`shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`, `shift.alert.take_over`, `shift.alert.release`, `shift.restore`. The end of a shift keeps `shift.handover.create`.
+`shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`, `shift.alert.take_over`, `shift.alert.release`, `shift.restore`. The end of a shift is `shift.end`; the handover of the site keeps `shift.handover.create`.
 
 New notification sources, each to the person it concerns only, in the app and on WhatsApp when the administrator turned WhatsApp on for that source: `shift.assigned`, `shift.changed`,
 `shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager).
@@ -581,3 +604,6 @@ Corrections since the first commit:
 - 2026-12-25, after the security review of the server: section 8 "When somebody holds it", `open_by`, taking over, who may acknowledge; everybody of overlapping parts is on the shift (`also`); a longer
   `take_minutes` needs `shift.manage`; a stranger's number; closed events and `updated_by`; `asked_by` in a swap; more in the audit rows. Known and left as it is: a manager who plans a person sees that
   they are busy in another team at that time (the warning the owner approved), without the team; the impact screen names people of the whole installation to a manager of one building.
+- 2026-12-25, decided by the lead from the approved mockup: whoever is on the shift ends it from the phone, also without `reports.shift` and with the summary off. A handover of the team
+  (`shift_team_handovers`, `services/shifts/ends.py`) beside the handover of the site; the setting `end_by`; `can_end` and `handover` in `GET /shift/now`; `team_id`, `site`, `team`, `teams` in the form and
+  `team_handover` in the answer; `shift_not_running`; the audit row `shift.end`.

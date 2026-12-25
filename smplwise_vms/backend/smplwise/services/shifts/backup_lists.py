@@ -20,7 +20,7 @@ from .settings import KEY
 TEAM_TABLES = ("shift_members", "shift_patterns", "shift_slots", "shift_slot_people", "shift_swaps")
 PROJECT = ["shift_teams", *TEAM_TABLES, "shift_absences"]
 KEEP_WHEN_ABSENT = frozenset(PROJECT)
-NEVER = frozenset({"shift_events", "shift_handover_events", "shift_alerts", "shift_alert_people"})
+NEVER = frozenset({"shift_events", "shift_handover_events", "shift_team_handovers", "shift_alerts", "shift_alert_people"})
 KEPT_SETTINGS = (KEY,)  # with the teams, when the archive does not know them
 Rows = dict[str, list[dict[str, Any]]]
 

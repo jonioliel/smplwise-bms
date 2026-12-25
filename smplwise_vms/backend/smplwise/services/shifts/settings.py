@@ -14,12 +14,13 @@ _WHO_DEFAULT = {"on_shift": True, "manager": True, "backup": False, "members": F
 DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "events": {"record": dict(_WHO_DEFAULT), "close": dict(_WHO_DEFAULT)},
+    "end_by": "on_shift",
     "rest": {"warn": True, "hours": 11},
     "alerts": {"take_minutes": 5, "severities": "critical", "ring_everyone": []},
     "tell_changes": True,
 }
 RANGES = {"rest_hours": [1, 24], "take_minutes": [1, 60]}
-CHOICES = {"alerts.severities": ("critical", "alert")}
+CHOICES = {"alerts.severities": ("critical", "alert"), "end_by": ("on_shift", "manager")}
 RING_MAX = 500
 
 
