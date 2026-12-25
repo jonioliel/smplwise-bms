@@ -350,7 +350,7 @@ export class SwIncomingCall extends LitElement {
     :host([screen]) .sheet .clock {
       font-size: clamp(1.05rem, 1.4vw, 1.6rem);
     }
-    @media (min-width: 601px) {
+    @media (min-width: 37.6rem) {
       :host([screen]) .sheet {
         inset-block-start: max(9vh, env(safe-area-inset-top));
         inset-inline: 0;
