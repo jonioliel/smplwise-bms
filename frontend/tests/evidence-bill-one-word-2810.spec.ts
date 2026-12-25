@@ -11,7 +11,7 @@ import { at } from './page-access-mock';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // BILL-ONE-WORD-2810: the pictures the owner approves by, of every screen whose words change (invented data only). The same file runs on the
-// base and on the branch, so it looks for places and never for words. Off unless asked for:
+// base and on the branch, so it looks for places and never for words. Needs the Vite DEV server (the electricity harness page). Off unless asked for:
 //   SW_EVIDENCE=1 SW_SHOTS=<folder> npx playwright test tests/evidence-bill-one-word-2810.spec.ts --workers=1
 const OUT = process.env.SW_SHOTS || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'BILL-ONE-WORD-2810');
 const LANGS = (process.env.SW_LANGS ?? 'he,en').split(',') as ('he' | 'en')[];

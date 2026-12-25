@@ -4,6 +4,7 @@
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-virtual-meters-pages-2810.spec.ts
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { settle } from './helpers/settle';
 
 const SIZES = { desktop: [1440, 900], tablet: [1024, 768], upright: [768, 1024], phone: [390, 844] } as const;
 type Size = keyof typeof SIZES;
@@ -35,6 +36,10 @@ async function go(page: Page, words: string): Promise<void> {
   await page.evaluate((w) => void (location.hash = `#/infra/electricity/${w}`), words);
   await settled(page);
 }
+/** The mark of an alert joins the rows of the meters page a moment after them and makes the table wider: the page is measured with it. */
+const marked = (page: Page): Promise<void> => expect(page.locator('[data-meter-alert]').first()).toBeAttached({ timeout: 60_000 });
+/** The numbers of the tiles have come: until then a tile says that it is loading. */
+const summed = (page: Page): Promise<void> => expect(page.locator('[data-tiles]')).not.toContainText(/טוען|Loading/, { timeout: 60_000 });
 const flat = async (l: Locator): Promise<string> => ((await l.textContent()) ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 const visible = (page: Page, sel: string) => page.locator(sel).filter({ visible: true });
 const pick = async (page: Page, side: 'add' | 'subtract', name: string): Promise<void> => {
@@ -81,6 +86,7 @@ test.describe('the meters page', () => {
   test('the virtual meters stand first under a heading of their own, and are in no number of the page', async ({ page }) => {
     await open(page, 'meters', { q: '' });
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
+    await summed(page);
     const tiles = await flat(page.locator('[data-tiles]'));
     const all = await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first());
     await expect(page.locator('[data-virtual-mark]')).toHaveCount(0);
@@ -88,6 +94,7 @@ test.describe('the meters page', () => {
 
     await open(page, 'meters');
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
+    await summed(page);
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     expect(await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first())).toBe(all);
     await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
@@ -107,6 +114,7 @@ test.describe('the meters page', () => {
   test('the area of the virtual meters lists them alone; the numbers above stay those of the building', async ({ page }) => {
     await open(page, 'meters');
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
+    await summed(page);
     const tiles = await flat(page.locator('[data-tiles]'));
     await go(page, 'meters?area=_virtual');
     await expect(page.locator('sw-table tr.group').first()).toContainText('מונים וירטואליים'); // their list comes after that of the meters
@@ -538,7 +546,7 @@ test.describe('an account', () => {
     await e.locator('[data-add-virtual]').click();
     await e.locator('[data-virtual-option="vm-offices"]').click();
     await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לקבוצת המונים');
-    await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את החשבון');
+    await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את הקבוצה');
     // the nine offices, one chain as the server makes it: pluses and no brackets
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(9);
     expect(new Set(await e.locator('[data-tok="op"]').allInnerTexts())).toEqual(new Set(['+']));
@@ -583,6 +591,7 @@ test.describe('an account', () => {
         const warning = page.locator('[data-virtual-doubled]');
         await expect(warning).toContainText(lang === 'he' ? 'תחויב פעמיים' : 'charged twice');
         await expect(warning).toHaveCount(1);
+        await settle(page);
         await expect(warning).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => (document.scrollingElement as HTMLElement).scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
         expect(await warning.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
@@ -647,6 +656,7 @@ test.describe('every size, both languages, the names that break a screen', () =>
           const c = { size, lang, q: `&virtual=some${data}` };
           // what the building without virtual meters shows at this size is the measure: they do not make anything wider (long names scroll in the table of the meters page)
           await open(page, 'meters', { ...c, q: data });
+          await marked(page);
           const before = await cut(page, true);
           const bare: Record<string, string[]> = {};
           for (const words of ['control', 'control?values=energy', 'control?dense=1']) {
@@ -668,6 +678,7 @@ test.describe('every size, both languages, the names that break a screen', () =>
             if (lang === 'en' && !data) expect.soft(await hebrew(page, 'vm-page, mc-compare .pick'), words).toEqual([]);
           }
           await go(page, 'meters');
+          await marked(page);
           expect.soft(await cut(page, true), `meters${data}`).toEqual(before);
           await go(page, 'meters?dlg=virtual');
           await page.locator('vm-dialog [data-offer]').first().click();
