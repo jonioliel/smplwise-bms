@@ -14,6 +14,7 @@ import { refreshShiftAccess } from './area-store';
 import { failText, isConflict } from './area-text';
 import { hasNews, newsView } from './edit-conflict';
 import { shiftFormCss } from './form-css';
+import { navigate } from '../router';
 import './need-stepper';
 
 const WHO: readonly { id: keyof WhoMay; name: string; hint: string }[] = [
@@ -53,6 +54,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     sw-edit-conflict { margin-block-end: var(--sw-s-3); }
     .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-4); align-items: start; }
     .card { max-inline-size: none; }
+    [data-card='summary'] { grid-column: 1 / -1; padding-block: var(--sw-s-1); }
     @media (max-width: 74.9375em) {
       .panes { display: block; }
       .cards { grid-template-columns: minmax(0, 1fr); }
@@ -167,7 +169,9 @@ export class ShiftAreaSettingsCards extends LitElement {
         <div class="srow" data-setting="steps"><div class="tx"><b>${tr('שלבי ההתראה')}</b><span>${tr('אילו התראות, למי, ואחרי כמה דקות')}</span></div><a href="#/system/notifications?section=esc">${tr('הסלמה')}</a></div>
         <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>
         <div class="srow" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
-          <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section></div>
+          <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section>
+      <section class="card" data-card="summary"><div class="srow"><div class="tx"><b>${tr('סיכום ומסירת משמרת')}</b><span>${tr('אורך המשמרת בסיכום, שליחה אוטומטית וכמה זמן נשמרת ההיסטוריה')}</span></div>
+        <sw-button size="sm" description=${tr('סיכום ומסירת משמרת')} data-open-summary @click=${() => navigate('/system/shift', { pane: 'summary' })}>${tr('פתיחה')}</sw-button></div></section></div>
       <div class="bar"><span role="status" ?data-bad=${this.failed}>${this.message || (dirty ? tr('יש שינויים שלא נשמרו') : '')}</span><sw-button variant="primary" ?disabled=${!edit?.ready || this.busy} data-area-save @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>`;
   }
 }

@@ -126,6 +126,17 @@ The first read of the handover also reads the figures, so it is the slow one: wh
 figures that did not come at all are asked for again with the next read. While they are on their way they are not asked for a second time, so figures that
 are slower than the refresh still come.
 
+## The settings page, as in the approved picture
+
+- The last card of Settings > Shift is "סיכום ומסירת משמרת" with "פתיחה". It opens the summary and the handover (`#/system/shift?pane=summary`), and
+  the arrow beside the heading, or the browser's own "back", leads back. The settings of the teams stay in the page meanwhile, so what was
+  changed and not saved is still there. Whoever may not configure the teams, and a server without the area, has the summary as the whole page.
+- Who hid the tab of the shift in Settings > Security (`ui.tabs`, `system.security`) keeps it hidden: `normalizeTabsConfig` moves the mark to
+  `system`, as it does from the live pages to the areas. Showing it again in the tabs editor is final.
+- The names of the area and of its three pages are in `i18n/nav-labels.ts` in four languages. Arabic and Russian are an initial translation that
+  needs a native review. The interface offers Hebrew and English only (`UI_LANGS`), so nobody sees the two until it offers them.
+  `docs/i18n/EN_RATCHET.json` `keptTotal` 1019 -> 1023: the four Hebrew names of that table.
+
 ## A short window
 
 The first full run in the three sizes (0155778715) found boxes that scrolled. The end of a shift holds one row less when it also says which team
