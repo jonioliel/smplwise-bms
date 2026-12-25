@@ -121,3 +121,19 @@ marks. With them, limit 1 can be closed too: the lists count what is left.
 | merged at `4cf45e6ff`: the tests of the three rows (server 133, screens 60), ruff, types, eslint | green, none skipped |
 | merged at `4cf45e6ff`: every test of bills, payment details, formulas and the tenants' gate; words, routes, inventory, wire types, audit and backup | green, one skipped (it asks for the image of the add-on) |
 | merged at `6184e63e1`: types, eslint, every unit test, the neighbouring screens, the residents' page | types and eslint clean; units 7667 passed, 36 skipped, 1 failed (the count of Hebrew that is kept on purpose; its new limit is in `469927cbe` of BILL-CORRECTION-PAID-2810, where that file is green, PC); screens 148 passed, 8 skipped; residents 62 passed, 10 skipped |
+
+The setting, the zero rule and the sentence, all on the test server unless it says PC:
+
+| what | result |
+|---|---|
+| the setting, tests alone (`f9979f42d`) | red: 15 server tests and 5 unit tests failed |
+| the zero rule and the sentence, tests alone (`548b6cbe5`), server tests | red: 16 failed |
+| `039465f9c`: the server tests of the three rows, ruff, wire types | green |
+| `039465f9c`: `bill-correction-paid-2810.spec.ts`, three sizes | green, 39 passed |
+| `039465f9c`: the residents' page | green, 86 passed, 18 skipped; the bills part is 10,123 bytes of 10,240 |
+| `039465f9c`: types of the app and of the tests, eslint on the changed files | green |
+| `039465f9c`: every unit test | 7735 passed, 36 skipped. Before it `unit-pay-words-2800` failed: `ef3c6cd7b` had moved two words to `section-payments.ts` |
+| `039465f9c`: the neighbouring screens | 208 passed, 8 skipped. Before it one test of `electricity-accounts` ran out of time while its page loaded |
+| `039465f9c`: the example of the contract had no `settles` (found on the merged tree of the train) | red; corrected in `956edd666`, which changes only that example and two documents |
+| `956edd666`: every test of bills, payment details and formulas | green, 1453 passed, 1 skipped (it asks for the image of the add-on) |
+| `956edd666`: words, routes, inventory, the tenants' gate and the other wide server tests | green, 3014 passed |
