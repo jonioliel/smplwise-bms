@@ -114,6 +114,7 @@ export interface NoticeInput {
   boards?: string[];
   publish?: boolean;
   push?: boolean; // NOTICEPUSH-295: the author's tick (omitted = the installation's default)
+  revision?: string; // LOST-EDITS-2820: of the notice the form was opened on (409 `changed_meanwhile`); an older server gives none
 }
 
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICES106B (notice board).
@@ -143,12 +144,13 @@ export const removeCompanyLogo = () => del('notices/settings/logo');
 
 export const listNotices = (scope: 'mine' | 'all') => get<NoticesList>(`notices?scope=${scope}`);
 export const createNotice = (body: NoticeInput) => post<{ notice: Notice; push?: NoticePush }>('notices', body);
+export const getNotice = (id: string) => get<{ notice: Notice }>(`notices/${encodeURIComponent(id)}`);
 export const patchNotice = (id: string, body: Partial<NoticeInput>) => patch<{ notice: Notice }>(`notices/${encodeURIComponent(id)}`, body);
-export const publishNotice = (id: string, push?: boolean) =>
-  post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/publish`, push === undefined ? undefined : { push });
+export const publishNotice = (id: string, push?: boolean, revision?: string) =>
+  post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/publish`, push === undefined && !revision ? undefined : { ...(push === undefined ? {} : { push }), ...(revision ? { revision } : {}) });
 /** BOARD-MGMT-2381 (owner 03.11, answer 6A): the manual "שלח שוב" of a published notice - never called automatically after an edit. */
-export const resendNotice = (id: string) =>
-  post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/resend`);
+export const resendNotice = (id: string, revision?: string) =>
+  post<{ notice: Notice; push: NoticePush }>(`notices/${encodeURIComponent(id)}/resend`, revision ? { revision } : undefined);
 export const archiveNotice = (id: string) => post<{ notice: Notice }>(`notices/${encodeURIComponent(id)}/archive`);
 /** NOTICEDEL-295: `confirmLive` is the extra step for a notice that is on air (the server answers 409 `confirm_live_required` without it). */
 export const deleteNotice = (id: string, confirmLive = false) => del(`notices/${encodeURIComponent(id)}${confirmLive ? '?confirm_live=true' : ''}`);

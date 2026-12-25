@@ -6,11 +6,14 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-icon';
 import '../components/sw-dialog';
-import { describeError } from '../api/client';
-import { archiveNotice, audiencePreview, createNotice, deleteNotice, patchNotice, publishNotice, resendNotice, type Board, type Severity } from '../api/notices';
+import { ApiError, describeError } from '../api/client';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit } from '../components/shared-edit';
+import { archiveNotice, audiencePreview, createNotice, deleteNotice, getNotice, patchNotice, publishNotice, resendNotice, type Board, type Severity } from '../api/notices';
 import { nt } from '../i18n/notices';
+import { tr } from '../i18n/msg/components';
 import { audienceBuildings, buildingState, toggleBuilding } from './building-audience';
-import { SEV_KEY, audienceOf, inputOf, pushState, validate, type Draft } from './model';
+import { NOTICE_PARTS, SEV_KEY, audienceOf, changesOf, draftOf, inputOf, pushState, validate, type Draft, type NoticePart } from './model';
 import { canResendDraft, resendOutcome } from './resend-model';
 import { noticesCss } from './styles';
 import { dateInputLang } from '../api/day-format';
@@ -43,7 +46,11 @@ export class NoticeCompose extends LitElement {
   /** NOTICEDEL-295: the writer holds notices.delete - a published notice then offers "מחיקה" (the screen asks once more in its own dialog). */
   @property({ attribute: false }) canDelete = false;
   @property({ attribute: false }) pushDefault: 'by_severity' | 'always' | 'never' = 'by_severity';
-  @state() private d: Draft | null = null;
+  /** LOST-EDITS-2820: the open form, beside what somebody else may save meanwhile. */
+  private form: SharedEdit<Draft, NoticePart> | null = null;
+  private get d(): Draft | null {
+    return this.form?.draft ?? null;
+  }
   @state() private err = '';
   @state() private audCount: number | null = null;
   @state() private audScope = true;
@@ -55,7 +62,7 @@ export class NoticeCompose extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has('draft')) {
-      this.d = this.draft ? { ...this.draft } : null;
+      this.form = this.draft ? new SharedEdit(NOTICE_PARTS, this.draft) : null;
       this.err = '';
       this.confirming = false;
       this.confirmResend = false;
@@ -76,12 +83,8 @@ export class NoticeCompose extends LitElement {
 
   private set(p: Partial<Draft>): void {
     if (!this.d) return;
-    const next = { ...this.d, ...p };
-    if (p.severity === 'critical') {
-      next.pinned = true;
-      next.untilArchived = false;
-    }
-    this.d = next;
+    this.form?.set(p.severity === 'critical' ? { ...p, pinned: true, untilArchived: false } : p);
+    this.requestUpdate();
     this.err = '';
     this.confirming = false;
     this.confirmResend = false;
@@ -108,9 +111,31 @@ export class NoticeCompose extends LitElement {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
   }
 
+  /** Only what this person changed goes to the server, with the revision it was opened on. The answer is what the form stands on from here. */
+  private async saveChanges(form: SharedEdit<Draft, NoticePart>): Promise<void> {
+    const sent = form.draft;
+    const push = (sent.status === 'draft' && this.canPush && sent.push !== null) ? { push: sent.push } : {};
+    const body = { ...changesOf(sent, form.changed), ...(form.changed.includes('push') ? push : {}) };
+    if (!Object.keys(body).length) return;
+    const { notice } = await patchNotice(sent.id, { ...body, ...(sent.revision ? { revision: sent.revision } : {}) });
+    form.saved(sent, { ...draftOf(notice), push: sent.push });
+  }
+
+  /** A refusal because the notice moved: what is saved now comes in under the open form, and the person looks again before anything is sent. */
+  private async refused(form: SharedEdit<Draft, NoticePart>, e: unknown): Promise<void> {
+    this.err = describeError(e);
+    if (!(e instanceof ApiError) || e.status !== 409 || !form.draft.id) return;
+    const r = await getNotice(form.draft.id).catch(() => null);
+    if (!r?.notice.audience || this.form !== form) return;
+    form.moved(draftOf(r.notice));
+    this.audCount = null;
+    this.refreshAudience();
+  }
+
   private async save(publish: boolean): Promise<void> {
+    const form = this.form;
     const d = this.d;
-    if (!d) return;
+    if (!form || !d || form.both.length) return;
     const bad = validate(d);
     if (bad) {
       this.err = nt(bad);
@@ -118,21 +143,20 @@ export class NoticeCompose extends LitElement {
     }
     this.busy = true;
     try {
-      const body = inputOf(d);
       // NOTICEPUSH-295: only a writer with notices.push sends the tick; a published notice never pushes again, so nothing is sent for it.
       // Publishing sends the value the checkbox shows (the default included); saving a draft remembers only what the author touched.
       const editable = d.status === 'new' || d.status === 'draft';
       const tick = !this.canPush || !editable ? undefined : publish ? pushState(d, this.pushDefault, true).checked : d.push ?? undefined;
       let sent = 0;
-      if (!d.id) sent = (await createNotice({ ...body, publish, ...(tick === undefined ? {} : { push: tick }) })).push?.recipients ?? 0;
+      if (!d.id) sent = (await createNotice({ ...inputOf(d), publish, ...(tick === undefined ? {} : { push: tick }) })).push?.recipients ?? 0;
       else {
-        await patchNotice(d.id, { ...body, ...(editable && this.canPush && d.push !== null ? { push: d.push } : {}) });
-        if (publish && d.status === 'draft') sent = (await publishNotice(d.id, tick)).push?.recipients ?? 0;
+        await this.saveChanges(form);
+        if (publish && d.status === 'draft') sent = (await publishNotice(d.id, tick, form.draft.revision)).push?.recipients ?? 0;
       }
       // BOARD-MGMT-2381 (owner 03.11, answer 6A): saving a published notice never re-sends it; the message says how to send it again
       this.done(publish ? (sent ? nt('pushDone', { n: sent }) : nt('published')) : d.status === 'published' ? nt(canResendDraft(d, this.canPush) ? 'savedNoResend' : 'saved') : nt('savedDraft'));
     } catch (e) {
-      this.err = describeError(e);
+      await this.refused(form, e);
     } finally {
       this.busy = false;
     }
@@ -141,8 +165,9 @@ export class NoticeCompose extends LitElement {
   /** BOARD-MGMT-2381: "שמירה ושליחה שוב" on a published notice - the first click asks (the button shows the recipient count), the second
    * saves the edit and then sends the saved notice once more. Never automatic: a plain "שמירה" sends nothing. */
   private async saveAndResend(): Promise<void> {
+    const form = this.form;
     const d = this.d;
-    if (!d?.id) return;
+    if (!form || !d?.id || form.both.length) return;
     const bad = validate(d);
     if (bad) {
       this.err = nt(bad);
@@ -154,11 +179,11 @@ export class NoticeCompose extends LitElement {
     }
     this.busy = true;
     try {
-      await patchNotice(d.id, inputOf(d));
-      const out = resendOutcome((await resendNotice(d.id)).push);
+      await this.saveChanges(form);
+      const out = resendOutcome((await resendNotice(d.id, form.draft.revision)).push);
       this.done(nt(out.key, { n: out.n }));
     } catch (e) {
-      this.err = describeError(e);
+      await this.refused(form, e);
     } finally {
       this.busy = false;
       this.confirmResend = false;
@@ -215,6 +240,24 @@ export class NoticeCompose extends LitElement {
     })}</div>`;
   }
 
+  private meanwhile(form: SharedEdit<Draft, NoticePart>) {
+    const label: Record<NoticePart, string> = { title: nt('fTitle'), body: nt('fBody'), severity: nt('fSeverity'), pinned: nt('fPinned'), start: nt('fFrom'), end: nt('fTo'), audience: nt('fAudience'), boards: nt('fBoards'), dwell: nt('fDwell'), when: nt('fWhen'), push: nt('pushTick') };
+    const names = (ids: string[], of: readonly { id: string; name: string }[]) => ids.map((id) => of.find((x) => x.id === id)?.name ?? id).join(', ');
+    const at = (v: string) => (v ? v.slice(8, 10) + '.' + v.slice(5, 7) + '.' + v.slice(0, 4) + ' ' + v.slice(11, 16) : '');
+    const yes = (v: boolean | null) => (v ? tr('כן') : tr('לא'));
+    const value = (f: NoticePart, d: Draft): string => {
+      if (f === 'severity') return nt(SEV_KEY[d.severity]);
+      if (f === 'start') return at(d.from);
+      if (f === 'end') return d.untilArchived ? nt('fUntilArchived') : at(d.to);
+      if (f === 'boards') return names(d.boards, this.boards);
+      if (f === 'pinned' || f === 'push') return yes(d[f]);
+      if (f !== 'audience') return d[f];
+      if (d.aud === 'place') return names(d.floors, this.floors.map((x) => ({ id: x.id, name: `${x.building} · ${x.name}` })));
+      return d.aud === 'group' ? [names(d.groups, this.groups), names(d.roles, this.roles)].filter(Boolean).join(', ') : nt(d.aud === 'all' ? 'audAll' : 'audTv');
+    };
+    return conflictBox(form, { label: (f) => label[f], value, disabled: this.busy, refused: !!this.err, chosen: () => { this.err = ''; this.confirmResend = false; this.refreshAudience(); this.requestUpdate(); } });
+  }
+
   /** " · מגדל א" after a board that belongs to a building (MULTI-BUILDING-HOME-2500, Q68). */
   private boardBuilding(id: string | null | undefined) {
     const name = id ? this.boardBuildings.find((x) => x.id === id)?.name : undefined;
@@ -222,13 +265,16 @@ export class NoticeCompose extends LitElement {
   }
 
   render() {
+    const form = this.form;
     const d = this.d;
-    if (!d) return html`<sw-dialog></sw-dialog>`;
+    if (!form || !d) return html`<sw-dialog></sw-dialog>`;
+    const wait = this.busy || form.both.length > 0;
     const sevs: Severity[] = ['info', 'alert', 'critical'];
     const auds: Draft['aud'][] = ['all', 'place', 'group', 'tv'];
     const editable = d.status === 'new' || d.status === 'draft';
     const removeKey = d.status === 'draft' ? 'deleteDraft' : 'archive';
     return html`<sw-dialog open wide data-compose-dialog heading=${d.id ? nt('editTitle') : nt('composeTitle')} subheading=${nt('composeSub')} @close=${() => this.close()}>
+      ${this.meanwhile(form)}
       <div class="two">
         <div class="form">
           <div class="fld"><label for="nt-title">${nt('fTitle')}</label><input id="nt-title" class="inp" maxlength="120" .value=${d.title} @input=${(e: Event) => this.set({ title: (e.target as HTMLInputElement).value })}></div>
@@ -272,10 +318,10 @@ export class NoticeCompose extends LitElement {
       ${d.status === 'new' ? html`<sw-button slot="footer" variant="ghost" @click=${() => this.close()}>${nt('cancel')}</sw-button>` : nothing}
       ${d.id && d.status !== 'archived' ? html`<sw-button slot="footer" variant=${this.confirming ? 'danger' : 'ghost'} ?disabled=${this.busy} data-remove-notice @click=${() => this.removeNotice()}>${this.confirming ? nt(d.status === 'draft' ? 'confirmDelete' : 'confirmArchive') : nt(removeKey)}</sw-button>` : nothing}
       ${d.id && d.status === 'published' && this.canDelete ? html`<sw-button slot="footer" variant="ghost" ?disabled=${this.busy} data-delete-notice @click=${() => this.dispatchEvent(new CustomEvent('notice-delete', { detail: { id: d.id }, bubbles: true, composed: true }))}>${nt('delete')}</sw-button>` : nothing}
-      ${canResendDraft(d, this.canPush) ? html`<sw-button slot="footer" variant=${this.confirmResend ? 'primary' : 'secondary'} ?disabled=${this.busy} data-save-resend @click=${() => this.saveAndResend()}>${this.confirmResend
+      ${canResendDraft(d, this.canPush) ? html`<sw-button slot="footer" variant=${this.confirmResend ? 'primary' : 'secondary'} ?disabled=${wait} data-save-resend @click=${() => this.saveAndResend()}>${this.confirmResend
         ? (this.audCount !== null ? nt('resendConfirmN', { n: this.audCount }) : nt('resendConfirm')) : nt('saveResend')}</sw-button>` : nothing}
-      ${editable ? html`<sw-button slot="footer" ?disabled=${this.busy} data-save-draft @click=${() => this.save(false)}>${nt('saveDraft')}</sw-button>` : nothing}
-      ${d.status !== 'archived' ? html`<sw-button slot="footer" variant="primary" ?disabled=${this.busy} data-publish @click=${() => this.save(editable)}>${d.status === 'published' ? nt('save') : nt('publish')}</sw-button>` : nothing}
+      ${editable ? html`<sw-button slot="footer" ?disabled=${wait} data-save-draft @click=${() => this.save(false)}>${nt('saveDraft')}</sw-button>` : nothing}
+      ${d.status !== 'archived' ? html`<sw-button slot="footer" variant="primary" ?disabled=${wait} data-publish @click=${() => this.save(editable)}>${d.status === 'published' ? nt('save') : nt('publish')}</sw-button>` : nothing}
     </sw-dialog>`;
   }
 }

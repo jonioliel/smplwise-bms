@@ -201,6 +201,8 @@ class NoticeRow(WireModel):
     push_requested: bool = False
     pushed_at: str | None = None
     push_generation: int = 0
+    revision: str = ""
+    """Of what the compose dialog edits; sent back with the change (LOST-EDITS-2820)."""
     reads: int = 0
     # MULTI-BUILDING-FILTER-2520: the buildings the notice's audience serves - only when the answer carries `building_filter`
     buildings: list[str] | None = None
