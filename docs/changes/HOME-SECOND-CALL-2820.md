@@ -15,6 +15,10 @@ the call behind is open, with "disconnect"; the home sheet drew neither, althoug
 - One code for both screens: `micBehind()` and `moreCalls()` of `sw-incoming-call.ts` give the words, the state and the action; each screen only draws them. The staff card draws what it drew before.
 - Answering the second call was already shared: the first talk ends, and the answer goes once the server let go of it. No new words: they are those of the staff card.
 
+- SECOND-CALL-SPOKEN-2820: when a second entrance rings, a screen reader hears "1 more: incoming call from {entrance}", on both screens, once. When only the talk
+  is behind, nothing is added: the line of the microphone is already read out. The key's name begins with the words that are seen ("1 more, next call"), also on
+  the staff card. No new words. Test: `tests/evidence-second-call-spoken-2820.spec.ts` (NOT_RUN so far).
+
 ## Known limits
 
 - As on the staff card: while the browser still asks for the microphone, the line of the call behind already says "open".

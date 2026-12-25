@@ -17,6 +17,7 @@ import type { TalkSession } from '../wiskey/talk-session';
 import { smt } from '../i18n/wiskey-station-media';
 import { homeMockupStyles } from './home-styles';
 import { homeExtraStyles } from './home-styles-extra';
+import { srOnlyStyles } from '../styles/fragments';
 import { hi } from './home-icons';
 import '../components/sw-camera-tile';
 import { tr } from '../i18n/msg/home';
@@ -26,7 +27,7 @@ export interface HomeCallsState { ringing: number; waiting: number }
 
 @customElement('sw-home-call')
 export class SwHomeCall extends SwIncomingCall {
-  static styles: CSSResultGroup = [homeMockupStyles, homeExtraStyles];
+  static styles: CSSResultGroup = [homeMockupStyles, homeExtraStyles, srOnlyStyles];
 
   /** Show again every ringing call this person ignored (the strip's "מחכים בדלת"). */
   unhideRinging(): void {
@@ -137,7 +138,8 @@ export class SwHomeCall extends SwIncomingCall {
     }
     return html`<div class="ovl"><div class="hscrim solid"></div><section class="call" role="dialog" aria-modal="true" aria-label="${tr('אינטרקום')}" data-incoming-call=${c.call_id} data-state=${mine ? 'in_call' : 'ringing'}>
       <div class="call-video">${this.video(c)}${c.online ? html`<span class="live onpic"><i class="dot"></i>${tr('חי')}</span>` : nothing}
-        ${more ? html`<button class="hbtn call-next${more.rings ? ' strong' : ''}" data-call-next aria-label="${more.text}, ${more.next}" @click=${more.go}>${hi(more.rings ? 'bell' : 'phone')}${more.text}</button>` : nothing}
+        <span class="sr" role="status" data-call-more-said>${more?.said ?? ''}</span>
+        ${more ? html`<button class="hbtn call-next${more.rings ? ' strong' : ''}" data-call-next aria-label=${more.label} @click=${more.go}>${hi(more.rings ? 'bell' : 'phone')}${more.text}</button>` : nothing}
         ${mic ? html`<div class="call-mic" data-call-elsewhere=${mic.id}>${hi('mic')}<span role="status">${mic.text}</span><button class="hbtn call-cut" data-call-disconnect ?disabled=${mic.busy} @click=${mic.stop}>${mic.end}</button></div>` : nothing}
       </div><div class="call-side">${side}</div></section></div>`;
   }
