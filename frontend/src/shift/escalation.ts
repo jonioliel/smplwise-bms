@@ -34,6 +34,8 @@ export class ShiftEscalation extends LitElement {
   @state() private rows: readonly Row[] = [];
   @state() private view: 'teams' | 'rest' = 'teams';
   @state() private team = '';
+  /** On a phone one of the two columns is shown. */
+  @state() private part: 'steps' | 'now' = 'steps';
   /** The step whose users are being chosen, and who is chosen so far. */
   @state() private choosing: { step: number; users: Row['users'] } | null = null;
   @state() private error = '';
@@ -68,10 +70,13 @@ export class ShiftEscalation extends LitElement {
     li[data-skipped] .dot { background: none; box-shadow: inset 0 0 0 0.125rem var(--sw-border-strong); }
     li[data-skipped] strong { color: var(--sw-text-2); }
     .now a { display: inline-flex; align-items: center; gap: var(--sw-s-2); min-block-size: 2.75rem; color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; justify-self: start; }
+    .parts { display: none; }
     .chosen { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     @media (max-width: 60em) { .two { grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-3); } }
     @media (max-width: 47.9375em) {
       .card { padding: var(--sw-s-2) var(--sw-s-3) var(--sw-s-3); }
+      .parts { display: block; margin-block-end: var(--sw-s-2); }
+      .two[data-shown='steps'] > .now, .two[data-shown='now'] > .steps { display: none; }
       .row { min-block-size: 0; gap: var(--sw-s-2); }
       .row[data-step] { flex-wrap: wrap; }
       .row .tx small { display: none; }
@@ -179,7 +184,8 @@ export class ShiftEscalation extends LitElement {
   private teamsCard(d: AlertSteps) {
     return html`<section class="card" data-shift-steps><header><sw-icon name="bell" size="22"></sw-icon><h2>${tr('הסלמה')}</h2><span class="note" role="status">${this.message}</span>
         <sw-toggle .checked=${d.escalate} label=${tr('הסלמה')} labelHidden data-escalate @change=${(e: Event) => this.save({ escalate: toggled(e) })}></sw-toggle></header>
-      <div class="two"><div>
+      <sw-segmented class="parts" block label=${tr('הסלמה')} value=${this.part} data-part .options=${[{ value: 'steps', label: tr('השלבים') }, { value: 'now', label: tr('כך זה יוצא עכשיו') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.part = e.detail.value as 'steps' | 'now'; }}></sw-segmented>
+      <div class="two" data-shown=${this.part}><div class="steps">
         <div class="row"><div class="tx"><strong>${tr('אילו התראות')}</strong></div><sw-segmented size="sm" label=${tr('אילו התראות')} value=${d.severities} data-severities .options=${[{ value: 'critical', label: tr('רק קריטיות') }, { value: 'alert', label: tr('גם חשובות') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => this.save({ severities: e.detail.value as AlertSteps['severities'] })}></sw-segmented></div>
         ${this.rows.map((r, i) => this.stepRow(d, r, i))}

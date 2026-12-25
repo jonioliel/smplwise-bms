@@ -340,6 +340,7 @@ export const en = {
   'שלבי ההתראה': 'Steps of an alert',
   'אילו התראות, למי, ואחרי כמה דקות': 'Which alerts, to whom, and after how many minutes',
   'מי שנבחר בחלק „שאר ההתראות”': 'Whoever is chosen under "Other alerts"',
+  'השלבים': 'The steps',
   'חיוג': 'Call',
   'נשמר.': 'Saved.',
   'עובד אחד קיבל הודעה.': 'One person was told.',

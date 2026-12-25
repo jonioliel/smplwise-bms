@@ -737,6 +737,8 @@ test.describe('settings', () => {
 test.describe('the steps of an alert', () => {
   const at = '/system/notifications?section=esc';
   const card = (p: Page) => p.locator('sw-app shift-escalation');
+  /** On a phone the two columns are two parts. */
+  const seeNow = async (p: Page) => { if (phone()) await card(p).locator('[data-part]').getByText('כך זה יוצא עכשיו').click(); };
   for (const v of LOOKS) {
     test(`three steps, each with its people, and how it goes out now: ${v.name}`, async ({ page }) => {
       await open(page, at, v);
@@ -750,6 +752,11 @@ test.describe('the steps of an alert', () => {
       }
       await noScroll(page);
       await shot(page, `steps-${v.name}`);
+      if (phone() && !v.en) {
+        await seeNow(page);
+        await noScroll(page);
+        await shot(page, `steps-now-${v.name}`);
+      }
     });
   }
   test('the minutes and the people are saved at once; a role that moves leaves its place to the other', async ({ page }) => {
@@ -778,6 +785,7 @@ test.describe('the steps of an alert', () => {
   });
   test('a team without a backup goes on to the next step at once, and says so; the team is chosen', async ({ page }) => {
     await open(page, at);
+    await seeNow(page);
     await card(page).locator('[data-team]').getByText('אחזקה').click();
     await expect(card(page).locator('[data-now]')).toContainText('נועם ברק');
     await expect(card(page).locator('[data-now] [data-skipped]')).toContainText('אין גיבוי');
@@ -786,11 +794,14 @@ test.describe('the steps of an alert', () => {
   });
   test('nobody can be reached: everybody who receives it today', async ({ page }) => {
     await open(page, at, { steps: 'nobody' });
+    await seeNow(page);
     await expect(card(page).locator('[data-now]')).toContainText('כל מי שמקבל אותה היום');
     await noScroll(page);
   });
   test('twelve teams and a full shift fit, nothing scrolls', async ({ page }) => {
     await open(page, at, { worst: true, steps: 'many', names: 'long' });
+    await noScroll(page);
+    await seeNow(page);
     await expect(card(page).locator('[data-now] [data-line]').first()).toContainText('ועוד');
     await noScroll(page);
     await shot(page, 'steps-worst');
