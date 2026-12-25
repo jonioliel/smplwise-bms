@@ -431,6 +431,7 @@ export const en = {
   '{v1} ₪ {v2} מהחשבון הקודם': '₪{v1} {v2} than the previous bill',
   'בהכנה': 'In preparation',
   'לתשלום': 'To pay',
+  'תוקן אחרי תשלום': 'Corrected after payment',
   'שולם': 'Paid',
   'בוטל': 'Cancelled',
   'פועלת': 'Running',

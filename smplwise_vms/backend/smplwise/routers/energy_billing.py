@@ -890,8 +890,10 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     before = eb.read_settings(conn)
     by = principal.display_name or principal.username
     out, changed = eb.update_settings(conn, patch, base, by, confirmed)
-    audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request),
-          details={"sections": changed, **({"hold_climb": climb} if (climb := out["auto"]["hold_climb"]) != before["auto"]["hold_climb"] else {})})
+    if changed:
+        audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request),
+              # what each became, for the log; the words of the business and how to pay hold details that are not for it (the second has a row of its own)
+              details={"sections": changed, "values": {k: out[k] for k in changed if k not in ("business", "how_to_pay")}})
     enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
@@ -1097,7 +1099,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     comp = eb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     named = _named(rconn, principal)
     hours = bill_unbilled.read(eb.KIND, rconn, provider, bill, comp.snapshot, named=named, compute=_correction(rconn, provider))
-    stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
+    stale = bl.to_look_at_again(eb.KIND, bill, comp)
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":

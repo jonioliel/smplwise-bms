@@ -180,6 +180,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     was, asks = how_to_pay.words(cur), cur["pay_confirm"] != "log"  # the setting that is there, whatever this request makes of it
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
+    patch = {k: v for k, v in patch.items() if v != {}}  # BILL-PAID-DIFFERENCE-2820: a section with nothing in it changes nothing
+    if not patch:
+        return cur, []
     changed: list[str] = []
     if "default_price_mode" in patch:
         if patch["default_price_mode"] not in ("ex_vat", "inc_vat"):
@@ -1341,7 +1344,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
     asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
     if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, bill_note("paid_before", bl.settles(before["paid_before"]["difference"])))
+        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1692,6 +1695,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if bl.left_after_payment(KIND, conn, [row]):
+            out["after_payment"] = True
     return out
 
 

@@ -193,7 +193,7 @@ def test_who_may_choose_and_what_is_kept(auto):
     # the delay is saved from another page, which does not know the choice
     auto.ok(auto.c.put(SETTINGS, json={"auto": {"delay_hours": 7}}))
     assert settings() == {"delay_hours": 7, "hold_climb": False}
-    assert _audit(auto) == [{"sections": ["auto"], "hold_climb": False}, {"sections": ["auto"]}]
+    assert _audit(auto) == [{"sections": ["auto"], "values": {"auto": {"delay_hours": h, "hold_climb": False}}} for h in (6, 7)]
 
 
 def test_water_and_electricity_have_each_its_own_choice(auto):

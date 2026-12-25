@@ -22,7 +22,10 @@ export interface CustomerBefore {
   ends_on: string;
 }
 
-/** One bill of the bills screens. `utility`: power / water; `state`: open / late / paid; the last day is included. */
+/**
+ * One bill of the bills screens. `utility`: power / water; `state`: open / late / paid / corrected; the last day is included. `to_pay`: only of a corrected one
+ * (it corrects a bill that was marked as paid): what is left of its `total`.
+ */
 export interface CustomerBill {
   id: string;
   utility: string;
@@ -33,6 +36,7 @@ export interface CustomerBill {
   due_date: string | null;
   total: string;
   state: string;
+  to_pay?: string;
 }
 
 /** The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`. */
@@ -124,7 +128,10 @@ export interface CustomerMeter {
   ends_on: string | null;
 }
 
-/** What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. */
+/**
+ * What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. Of a bill that corrects
+ * a paid one only the difference waits, and never late.
+ */
 export interface CustomerOwed {
   to_pay: string;
   open: number;

@@ -88,6 +88,13 @@ export const BILL_STATE: Record<string, [string, string]> = {
   draft: [tr('בהכנה'), 'neutral'], issued: [tr('לתשלום'), 'warn'], sent: [tr('לתשלום'), 'warn'], paid: [tr('שולם'), 'ok'], void: [tr('בוטל'), 'neutral'],
 };
 
+/** The words and the tone of a bill in the list, with the day to pay by. A bill that corrects a paid one is not to pay by a day (BILL-PAID-DIFFERENCE-2820). */
+export function billWords(b: Pick<Wire.EnergyBillSummary, 'state' | 'due_date' | 'after_payment'>): [string, string] {
+  if (b.after_payment) return [tr('תוקן אחרי תשלום'), 'neutral'];
+  const [text, tone] = BILL_STATE[b.state] ?? ['', 'neutral'];
+  return [b.due_date && tone === 'warn' ? text + tr(' עד {v1}.{v2}', { v1: b.due_date.slice(8, 10), v2: +b.due_date.slice(5, 7) }) : text, tone];
+}
+
 const HE_MONTH = new Intl.DateTimeFormat(uiLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** "אוקטובר 2026" for a period that is one calendar month, else "1.9 - 30.9". */
 export function periodName(from: string, to: string): string {

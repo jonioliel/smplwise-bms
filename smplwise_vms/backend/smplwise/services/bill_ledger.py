@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -318,6 +318,23 @@ def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
     return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
 
 
+def left_after_payment(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
+    """{bill id: what is left to pay} of those among these bills that wait and correct a bill that was marked as paid: the difference when it is to
+    add, else nothing (BILL-PAID-DIFFERENCE-2820). They have no day to pay by, so they are never late. A bill that was sealed to be paid as any
+    bill (`paid_correction_to_pay`) is not here: it is counted whole, as every bill that is not here. Every sum of debts reads this."""
+    waiting = {b["id"]: Decimal(b["total"] or "0") for b in bills if b["replaces_bill_id"] and b["state"] in ("issued", "sent")}
+    marked = marked_paid(kind, conn, list(waiting)) if waiting else {}
+    return {bid: max(waiting[bid] - Decimal(m["total"] or "0"), Decimal("0.00")) for bid, m in marked.items()
+            if not conn.execute(f"SELECT json_extract(snapshot_json, '$.paid_before.to_pay') FROM {kind.table} WHERE id = ?", (bid,)).fetchone()[0]}
+
+
+def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:
+    """Whether the bill as it is computed now is not the draft that was shown: other sums, or another word about a payment that was marked
+    before it (it was marked since, or the setting `paid_correction_to_pay` changed)."""
+    return (comp.total, getattr(comp, kind.quantity)) != (bill["total"], bill[kind.quantity]) or \
+        comp.snapshot.get("paid_before") != json.loads(bill["snapshot_json"]).get("paid_before")
+
+
 def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:
     """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid.
     `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference. Without a
@@ -342,6 +359,12 @@ def settles_in(difference: str) -> dict[str, str]:
     """The same in the four languages of the residents' page."""
     said, more = settles(difference), _SETTLES_MORE["refund" if Decimal(difference) < 0 else "add"]
     return {"he": said.render("he"), "en": said.render("en"), **{k: v.format(sum=f"{abs(Decimal(difference)):,.2f}") for k, v in more.items()}}
+
+
+def settles_sealed(note: str | None, difference: str) -> dict[str, str]:
+    """What the residents' page says: the words that were sealed. A bill of 2.81 has only the Hebrew, and its other languages are the ones of today."""
+    was = json.loads(note) if note else {}
+    return {**settles_in(difference), **({"he": was["text_he"]} if was.get("text_he") else {}), **(was.get("text_in") or {})}
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,

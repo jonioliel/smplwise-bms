@@ -282,8 +282,9 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        open_ = conn.execute(f"SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
-        out["open_balance"] = str(px.r2(sum((Decimal(r["total"] or "0") for r in open_), Decimal("0.00"))))
+        open_ = conn.execute(f"SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
+        left = bl.left_after_payment(KIND, conn, open_)
+        out["open_balance"] = str(px.r2(sum((left.get(r["id"], Decimal(r["total"] or "0")) for r in open_), Decimal("0.00"))))
     return out
 
 
@@ -799,7 +800,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
     asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
     if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, eb.bill_note("paid_before", bl.settles(before["paid_before"]["difference"])))
+        notes.insert(0, eb.bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -978,6 +979,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if bl.left_after_payment(KIND, conn, [row]):
+            out["after_payment"] = True
     return out
 
 

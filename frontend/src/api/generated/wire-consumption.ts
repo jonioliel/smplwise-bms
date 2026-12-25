@@ -418,6 +418,7 @@ export interface EnergyBill {
   total?: string;
   waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
+  after_payment?: boolean;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
@@ -504,6 +505,7 @@ export interface EnergyBillSummary {
   total?: string;
   waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
+  after_payment?: boolean;
 }
 
 export interface EnergyBillVoid {
@@ -2253,6 +2255,7 @@ export interface WaterBill {
   total?: string;
   waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
+  after_payment?: boolean;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
@@ -2319,6 +2322,7 @@ export interface WaterBillSummary {
   total?: string;
   waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
+  after_payment?: boolean;
 }
 
 export interface WaterBillSums {
