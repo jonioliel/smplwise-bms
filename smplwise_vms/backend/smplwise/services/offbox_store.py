@@ -139,8 +139,7 @@ def finish_run(conn: sqlite3.Connection, run_id: int, result: dict[str, Any]) ->
     sealed = result.get("sealed") or {}
     detail = {k: result[k] for k in ("timings_ms", "steps", "message", "bad_copy_removed", "dry_run", "objects", "detail", "drill_result") if k in result}
     if isinstance(result.get("plan"), dict):
-        detail["plan"] = {"keep": len(result["plan"].get("keep") or []), "delete": len(result["plan"].get("delete") or []),
-                          "unmanaged": len(result["plan"].get("unmanaged") or [])}
+        detail["plan"] = {k: len(result["plan"].get(k) or []) for k in ("keep", "delete", "unmanaged", "unmarked", "others")}
     conn.execute("UPDATE backup_offbox_runs SET finished_at = ?, ok = ?, error = ?, object = ?, key_id = ?, sealed_bytes = ?, verified = ?, "
                  "deleted_count = ?, detail_json = ? WHERE id = ?",
                  (now_iso(), int(bool(result.get("ok"))), result.get("error"), result.get("object"), sealed.get("key_id"), sealed.get("sealed_bytes"),

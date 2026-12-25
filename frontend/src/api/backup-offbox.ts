@@ -29,6 +29,8 @@ export interface OffboxRun {
   sealed_bytes: number | null;
   verified: boolean;
   deleted_count: number;
+  /** OFFBOX-OWN-COPIES-2820: the copies the push left where they are - from before the installation's mark, and of another installation. */
+  detail?: { plan?: { unmarked?: number; others?: number } };
 }
 
 export interface OffboxTarget {
@@ -232,6 +234,8 @@ export interface OffboxCopy {
   bytes: number;
   /** The archive time stamp from the object name (ISO, UTC), or null. */
   stamp: string | null;
+  /** The installation that sent it, by the mark in the name; `unknown`: a copy from before the mark. */
+  owner?: 'this' | 'other' | 'unknown';
 }
 
 export interface OffboxPrepared {
