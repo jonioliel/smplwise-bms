@@ -85,5 +85,8 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 | "A band below zero", on the code before the change | the workstation | failed as expected (`formula_negative`) |
 | The three test files of this row on `b11e00dbfb` | the test server | 7 failed: mistakes of the tests, which are corrected in `6b38b686b4` |
 | ruff, and `gen_wire_types.py --check` on `521cbfa941` | the test server | clean |
-| The new cases of 6 | - | NOT_RUN |
+| A first reading after the beginning of the bill, on `521cbfa941`, electricity and water | the workstation, by the reviewer who found it | wrong as reported: the draft stopped waiting and was issued without a reason at 240 hours instead of 144; an automatic bill was issued by itself; an opening reading after the issue was only a record, and the correction stayed at 240 |
+| Ten tests that `6b38b686b4` corrected or that this change touches (never reported, the reason, reports again, the band, the automatic run, the residents' application) | the workstation, while the last texts were edited | 10 passed |
+| The new cases of 6, on `b7263a0157` | the workstation | 10 passed; 2 failed after the check itself, by a mistake of the test (the answer of the list has no snapshot), which is corrected |
+| What an opening reading does, a late first reading and silence before the end, deleted readings | the test server | NOT_RUN, in the queue |
 | The three test files, the 414 near files, the types, eslint, the unit tests and the screens on `521cbfa941` | the test server | NOT_RUN, in the queue |

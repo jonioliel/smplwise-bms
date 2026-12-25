@@ -350,7 +350,7 @@ def test_an_automatic_bill_with_a_late_first_reading_waits(fresh, monkeypatch):
     feed(fresh, fresh.at + 1, 755, (265, 755))
     created, issued, failed, [bill] = auto(fresh, monkeypatch)
     assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", WAITS)
-    assert [n["code"] for n in eb.bill_catch_up.for_customer(bill["snapshot"]["notes"]) if n["code"] == OPENING] == [], "for the office, as the note about a silent meter"
+    assert [n["code"] for n in eb.bill_catch_up.for_customer(fresh.now(bill)["snapshot"]["notes"]) if n["code"] == OPENING] == [], "for the office, as the note about a silent meter"
 
 
 @pytest.mark.parametrize("off,waits", [(100, None), (150, WAITS)], ids=["together", "the other one later"])
