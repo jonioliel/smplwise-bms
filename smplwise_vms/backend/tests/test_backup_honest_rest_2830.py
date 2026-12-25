@@ -120,7 +120,8 @@ def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypa
         conn.execute("""INSERT INTO energy_meters(id, source_kind, source_ref, display_name, unit, unit_factor, status, max_kw, revision, created_at, updated_at)
                         VALUES ('a', 'ha_entity', 'sensor.a', 'a', 'kWh', 1000, 'active', 100, 1, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')""")
     measure(settings, "energy", ["a"], days(60, "2026-06-01"))
-    assert client.post(API, json={}).json()["missing_parts"] == []
+    good = client.post(API, json={}).json()
+    assert good["missing_parts"] == []
     lose(settings, "energy", monkeypatch)
     time.sleep(1.1)
     assert svc.daily_tick(db, settings, time.time())["backup"]
@@ -133,7 +134,8 @@ def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypa
     assert alarm(db, settings) is None and summary_label(client) == ""
     with db.connection(mode="read") as conn:
         rows = conn.execute("SELECT resource_id, details_json FROM audit_log WHERE action = 'backup.measurements.start_here'").fetchall()
-    assert [(r[0], json.loads(r[1])) for r in rows] == [(made.json()["name"], {"missing_parts": []})]
+    assert [(r[0], json.loads(r[1])) for r in rows] == [
+        (made.json()["name"], {"missing_before": ["energy"], "missing_parts": [], "held": [good["name"]], "hold_days": 30})], "what was given up, and what is kept"
 
 
 class Hours:

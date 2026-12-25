@@ -7,12 +7,16 @@ On top of BACKUP-HONEST-2820. No migration. After OFFBOX-OWN-COPIES-2820 and BAC
 1. **"It is meant, start from here".** `POST /backups` with `start_here: true` (permission `backup.manage`, like every backup) makes a backup that is
    compared with nothing. Its manifest has `measured_from` (a list: its own time, and the earlier ones of the last year), and every later backup
    carries it on, so once there is a later one that backup itself may be deleted. All the backups made here are asked for it, not only the newest. Backups from before that date are not compared any more: the notification closes, and what is lost after it is missed as before. A part
-   that cannot be read stays missing: the action is not for a damaged file. Audit: `backup.create`, and `backup.measurements.start_here`.
+   that cannot be read stays missing: the action is not for a damaged file. Audit: `backup.create`, and `backup.measurements.start_here` with
+   what the last backup missed (`missing_before`), what the new one misses, the names of the backups that are held and for how many days.
    The newest archive with the measurements from before that date, and from before every earlier one, stays 30 days more, here and at every off-box
-   target (`RetentionPolicy.plan(names, hold_before)`). The setting `backup.measurements_hold_days` (7-365) changes that. After that it goes by the counts, unless no newer one has any measurements.
+   target (`RetentionPolicy.plan(names, hold_before)`). The setting `backup.measurements_hold_days` (7-365) changes that; it goes by the
+   permission of the settings, not by `backup.manage`, and a shorter time counts from the next clean-up. After that it goes by the counts, unless no newer one has any measurements.
 2. **The hourly history** (`measure.db`, only when the setting puts it into the backup). The manifest says how many hours of the last 28 days are in it
    (`energy.hours`, `energy.last_hour`). When the next backup has less than half of the same hours, electricity is a missing part (`lost_hours`).
    When the retention of the hours may have removed some of them by now, nothing is compared.
+   Limit: with the shortest retention (a month) that is so after two or three days, and the notification of lost hours then closes by itself. With the
+   default (26 months) it does not happen, and a file that is gone altogether stays missed.
    A backup from before 2.83 has no such number, so the first one to compare with is made by 2.83.
 3. **Files on record that are gone from the disk.** `missing_files` of an entry is their number (the manifest names the first 50, and has the count in
    `missing_files_count`). The health page adds the number to the line of the backups. No warning and no notification.
