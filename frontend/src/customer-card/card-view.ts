@@ -184,7 +184,7 @@ export class CustomerCardView extends CustomerScreen {
     // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, so only that it was changed, and when
     const changed = seen.new_number && changedWords(seen.new_number)?.text;
     return html`<div class="well person ${p.left ? 'past' : ''}" role="listitem" data-person=${p.id}><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-      <div class="tx ttl">${p.href ? html`<a class="to" dir="auto" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b dir="auto" title=${p.name}>${p.name}</b>`}${role || changed ? html`<small>${role}${changed ? html`${role ? ' · ' : ''}<span data-number-changed>${changed}</span>` : nothing}</small>` : nothing}</div>${reach}
+      <div class="tx ttl">${p.href ? html`<a class="to" dir="auto" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b dir="auto" title=${p.name}>${p.name}</b>`}${role ? html`<small>${role}</small>` : nothing}</div>${reach}${changed ? html`<small class="moved" data-number-changed>${changed}</small>` : nothing}
       <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${this.view?.app_on && (tone === 'ok' || seen.bills.count) ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span><sw-icon class="go" name="chevron" size="13"></sw-icon></button></div>`;
   }
 

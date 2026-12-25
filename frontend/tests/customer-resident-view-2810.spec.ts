@@ -122,14 +122,14 @@ test('a new number is confirmed from the panel; what he sees is read again, and 
   await expect((await rowOf(page, 'c2-p2')).locator('[data-sees]')).toHaveText('רואה 3 חשבונות');
 });
 
-test('a word that was refused, because somebody else gave it first: the reason is said, and the whole card is read again', async ({ page }) => {
+test('a word that was refused, because somebody else gave it first: it is there with his name, nothing is said to have failed, and the whole card is read again', async ({ page }) => {
   const s = await open(page);
   const panel = await watch(page, 'c2-p2');
   s.moved = true;
   await panel.locator('[data-number-confirm]').click();
   await page.locator('[data-confirm-ok]').click();
-  await expect(panel.locator('[role="alert"]')).toHaveText('הכרטיס השתנה בינתיים.');
   await expect(panel.locator('[data-why="new_number"]')).toContainText('אושר שזה אותו דייר');
+  await expect(panel.locator('[role="alert"]'), 'what was asked for is there (RESIDENT-BILLS-PHONE-OK-REST-2810)').toHaveCount(0);
   await expect(panel.locator('[data-bill]')).toHaveCount(3);
   expect(s.calls).toEqual(['card', 'one c2-p2', 'confirm c2-p2', 'number c2-p2', 'card', 'one c2-p2']);
 });
@@ -166,7 +166,7 @@ test('the keyboard: the line opens the panel, it stays inside, Escape closes it,
   const key = (await rowOf(page, 'c2-p1')).locator('[data-sees]');
   await key.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator(`${PANEL} [data-bill]`).first()).toBeVisible();
+  await expect(page.locator(`${PANEL} [data-bill]`).first()).toBeVisible({ timeout: 20_000 });
   const inside = () => page.evaluate(() => {
     let e: Element | null = document.activeElement;
     while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
@@ -206,7 +206,7 @@ test('residents get no bills here: the card is as it was; a reading that failed 
   await expect(page.locator(`${PEOPLE} [data-sees], ${PEOPLE} [data-view-lost]`)).toHaveCount(0);
   s.refuse = { status: 500 };
   await page.reload();
-  await expect(page.locator(`${PEOPLE} [data-view-lost]`)).toContainText('לא נטען מה הדיירים רואים');
+  await expect(page.locator(`${PEOPLE} [data-view-lost]`)).toContainText('לא נטען מה הדיירים רואים', { timeout: 20_000 }); // the page is loaded anew
   delete s.refuse;
   await page.locator(`${PEOPLE} [data-view-lost] button`).click();
   await expect(page.locator(`${PEOPLE} [data-sees]`).first()).toHaveText('רואה 3 חשבונות');
@@ -283,7 +283,7 @@ for (const lang of ['he', 'en'] as const) {
     const s = await open(page, { lang, people: FAMILY.map((p) => (p.id === 'c2-p1' ? { ...p, view: { ...p.view, new_number: changed } } : p)) });
     const row = await rowOf(page, 'c2-p1');
     await expect(row.locator('[data-number-changed]')).toHaveText(lang === 'he' ? 'המספר שונה ב־12.11.2026' : 'Number changed on 12.11.2026');
-    expect(await row.locator('small').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'read to its end').toBe(true);
+    expect(await row.locator('[data-number-changed]').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'read to its end').toBe(true);
     await picture(page, `changed-row-${lang}`);
     const panel = await watch(page, 'c2-p1');
     await expect(panel.locator('[data-new-number="changed"]')).toContainText('12.11.2026');

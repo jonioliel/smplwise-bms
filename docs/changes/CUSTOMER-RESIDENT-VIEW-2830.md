@@ -24,7 +24,7 @@ says what changed when they met 2.81, and what was added.
 3. **Consumption** is told only to whoever sees every account of the customer in that kind.
 4. **What is missing is said.** `without`: the kinds of bills that exist here and are not told to this caller; the line of a person then names the
    kind that it counts. `other_customer`: his app shows bills through another customer too, told only to whoever keeps the bills of that one.
-5. **A number that was changed** (CUSTOMER-NUMBER-CHANGED-2810) is said on the person's row and in his panel from the card's one answer. The card
+5. **A number that was changed** (CUSTOMER-NUMBER-CHANGED-2810) is said on the person's row, in a line of its own, and in his panel from the card's one answer. The card
    does not ask for each person any more. After a confirmation, or its withdrawal, the row shows the server's answer of that write and the whole card
    is read once; no request is made for the one person. This is what CUSTOMER-CARD-ONE-REQUEST-2810 was for: that branch is not merged by itself. Its
    last change (ask only where a row can stand, `17009088f1`) does not fit here, because the card asks about every person and not only those rows.

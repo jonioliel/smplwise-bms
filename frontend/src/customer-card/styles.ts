@@ -76,6 +76,7 @@ export const customerCss = css`
   .person .to { color: inherit; text-decoration: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--sw-r-xs); }
   .person .ttl small { flex: none; max-inline-size: 40%; }
   .fit .well.person .ttl small { white-space: nowrap; }
+  .person .moved { grid-column: 2 / -1; white-space: normal; }
   .person .see { grid-column: 2 / -1; justify-self: start; font-weight: var(--sw-fw-medium); }
   .person .see > span { white-space: normal; overflow-wrap: anywhere; }
   .person .see[data-sees='calm'] { color: var(--sw-text-2); }

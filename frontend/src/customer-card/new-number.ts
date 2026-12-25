@@ -10,7 +10,8 @@ import { residentsCss } from '../tenants/residents-styles';
 import { askedToConfirm, askedToWithdraw, changedWords, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
-/** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now. */
+/** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now
+ * (with a `value` also when the write was refused: whoever drew the row reads the card again). */
 export interface NewNumberSaid { reading: boolean; read: BillsNewNumber | null; shown: boolean; written: boolean }
 
 /**
@@ -71,7 +72,7 @@ export class NewNumberBills extends LitElement {
       this.turn++;
     }
     if (this.value !== undefined) {
-      if (changed.has('value') || changed.has('cardId')) this.n = this.value;
+      if (changed.has('value') || changed.has('cardId')) [this.n, this.failed] = [this.value, false];
       return;
     }
     // the answer of a write already has the revision that the card around it reads now
@@ -151,6 +152,7 @@ export class NewNumberBills extends LitElement {
       this.error = describeError(e);
       await this.read(); // somebody else wrote on the card, or it was written and the answer was lost: what is shown is what there is now
       if (this.n?.state === (yes ? 'confirmed' : 'withdrawn')) this.error = ''; // what was asked for is there, with the name of who said it
+      if (this.value !== undefined) this.say(true);
     } finally {
       this.busy = false;
     }
