@@ -257,7 +257,11 @@ def begin(conn: sqlite3.Connection, nid: str) -> None:
     except Exception:  # noqa: BLE001 - an alert is worth more than the rule about it
         conn.execute("ROLLBACK TO shift_alert")
         log.exception("shift rule failed for notification %s: told as without a team", nid)
-        _give_back(conn, nid)
+        try:
+            _give_back(conn, nid)
+        except Exception:  # noqa: BLE001
+            conn.execute("ROLLBACK TO shift_alert")
+            log.exception("notification %s stays with whoever holds it", nid)
     conn.execute("RELEASE shift_alert")
 
 

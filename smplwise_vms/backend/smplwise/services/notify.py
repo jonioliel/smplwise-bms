@@ -387,6 +387,8 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
     )
     _event(conn, nid, "created", stamp)
     n = _row_note(conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone())
+    if s.silent:  # its end is not sent either (_resolve): an e-mail address would hear of an end without a beginning
+        conn.execute("UPDATE notifications SET origin_json = ? WHERE id = ?", (json.dumps({**s.origin, "silent": True}, ensure_ascii=False), nid))
     users = recipients_for(conn, policy, n)
     for uid in users:
         conn.execute("INSERT INTO notification_recipients(notification_id, user_id, decision, added_at) VALUES (?,?,?,?)", (nid, uid, policies.effective_recipients(policy, nsettings.failures_audience(conn))["rule"], stamp))
@@ -505,7 +507,8 @@ def _resolve(conn: sqlite3.Connection, row: sqlite3.Row, policy: dict[str, Any],
     _event(conn, nid, "resolved", stamp)
     _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "resolved"}}])
     rang = row["source"] == "system.health" and row["severity"] == "critical"  # ALERTS-REACH-2820: whom it woke hears that the detectors are connected again
-    if notice and (policy.get("resolve_notice") or rang) and resolution != "superseded":
+    silent = json.loads(row["origin_json"] or "{}").get("silent") is True
+    if notice and not silent and (policy.get("resolve_notice") or rang) and resolution != "superseded":
         _enqueue(conn, "dispatch", nid, {"mode": "resolved", "text": text})
 
 

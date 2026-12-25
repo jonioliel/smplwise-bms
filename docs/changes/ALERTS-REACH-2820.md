@@ -18,7 +18,7 @@ dropped off was nothing at all. Two new sources, category `safety`, severity `al
   hours after a moment of the night is daytime. It also comes after an acknowledge, as with the battery.
 - **Back** is half an hour of reports without a break. One that comes and goes is one notification. One that was removed, disabled or hidden ends as `superseded`.
 - **Many together.** Five or more that nobody was told of yet send one notification, `sensor.offline_many`, with their number, to whoever may see one of them. Each still has its
-  own row in the inbox with its own end; that row is not sent. When they drop off one after the other the first wait up to ten minutes for the others. The common one ends with
+  own row in the inbox with its own end; neither that row nor its end is sent. When they drop off one after the other the first wait up to ten minutes for the others. The common one ends with
   the last of its detectors, and says "they are back" only when every one reports. With `sensor.offline_many` switched off each one is sent.
 - The hand-over report lists a detector and a panel that do not report, as it did when they were `device.unavailable`.
 - Not changed: `heat`, `safety` and `problem` sensors are still ordinary devices.

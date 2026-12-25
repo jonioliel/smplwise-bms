@@ -156,6 +156,17 @@ def test_a_hub_that_dropped_off_is_one_notification_with_the_number(w, clock, fa
     assert _sent(fake_push, w, "ops2") == 2, "one that they are lost, one that all are back"
 
 
+def test_the_end_of_a_row_that_was_not_sent_is_not_sent(w, clock):  # noqa: F811
+    """An e-mail address gets every end that is dispatched: six ends without a beginning."""
+    for x in _lost(w, clock):
+        w.push(x, "unavailable", "off", "smoke")
+    clock.advance(minutes=31)
+    w.scan()
+    with w.db.connection(mode="read") as conn:
+        ends = [r[0] for r in conn.execute("SELECT n.source FROM notify_outbox o JOIN notifications n ON n.id = o.notification_id WHERE o.kind = 'dispatch' AND o.payload_json LIKE '%resolved%'")]
+    assert ends == ["sensor.offline_many"]
+
+
 @pytest.mark.parametrize("how", ["unknown", "disabled", "removed"])
 def test_a_hub_whose_detectors_do_not_report_is_not_back(w, clock, fake_push, how):  # noqa: F811
     w.subscribe("ops2")
