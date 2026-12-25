@@ -132,11 +132,11 @@ class CounterState:
     moved: int | None = None  # when the number last changed
     levels: tuple[tuple[int, int, int], ...] = ()  # (when, value, counted since) before each restart and rebase, the oldest first
     run: tuple[tuple[int, int], ...] = ()  # (when, value) of the readings above P that were held one after the other, each above the one before
+    proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
     gaps: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value): the accepted readings around each time without readings that can still be sent again
     old: tuple[int, int] | None = None  # (when, value) of the last reading that waits as an old report
     sent: int | None = None  # the last old number before the held one, when live ones came in between
     waited: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value) of old reports that a still lower number came after: a second fall, or sent twice
-    proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
 
 
 @dataclass
