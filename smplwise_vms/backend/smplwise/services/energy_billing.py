@@ -1164,11 +1164,11 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     for at, wh in w.jumps:
         if at not in caught_up:
             continue
-        stood, his = caught_up[at]
+        stood, named = caught_up[at]
         first, last = (_fmt_date(per.local_date(x, tz)) for x in (stood.start, stood.end - dt.timedelta(seconds=1)))
-        # days before the customer came are not named on his bill: there it stays a jump
-        text = note(f"bill.catch_up_{unit}", name=name, start=first, end=last, amount=amount(wh)) if his else note(f"bill.jump_counted_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh))
-        out.append(bill_note("catch_up" if his else "jump_counted", text, meter_id=mid, at=_iso(at), **({} if tell else {"staff_only": True})))
+        # days before the customer came are not named on his bill, and an amount that does not fit is not called a completion: there it stays a jump
+        text = note(f"bill.catch_up_{unit}", name=name, start=first, end=last, amount=amount(wh)) if named else note(f"bill.jump_counted_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh))
+        out.append(bill_note("catch_up" if named else "jump_counted", text, meter_id=mid, at=_iso(at), **({} if tell else {"staff_only": True})))
     for code, found in (("jump_counted", [x for x in w.jumps if x[0] not in caught_up]), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt), ("overcounted", w.over)):
         if len(found) > JUMPS_SHOWN:
             text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
@@ -1336,7 +1336,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
-                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first), catch_up.tell),
+                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first, catch_up.tell), catch_up.tell),
                  *final_notes(provider, mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
         notes += [*steps, *subtracted_note(mid, name, coef, steps)]
         notes.extend(removed_notes(KIND, mid, name, w, tz))

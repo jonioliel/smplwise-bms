@@ -138,6 +138,17 @@ def test_a_hidden_note_is_seen_by_the_office_and_by_nobody_else(world):  # noqa:
     assert "נרשמה יחד" in json.dumps(done["snapshot"], ensure_ascii=False), "and the sealed bill was not touched"
 
 
+@pytest.mark.parametrize("tell", [True, False], ids=["on the bill", "for the office"])
+def test_a_number_that_does_not_fit_is_hidden_too(world, tell):  # noqa: F811
+    """Whoever chose that the customer reads nothing of days without readings means these as well. A person approved the bill."""
+    choose(world, tell=tell)
+    stuck(world, extra=150)
+    bill = world.draft()
+    assert [(n["code"], n.get("staff_only")) for n in notes(bill)] == [("jump_counted", None if tell else True)]
+    assert ("קפיצה של" in printed(bill["snapshot"]), "jump of" in printed(bill["snapshot"], "en")) == (tell, tell)
+    assert len(world.said(bill)["readings"]) == 1, "and the bill waits as ever"
+
+
 def test_the_note_in_english(world):  # noqa: F811
     stuck(world)
     bill = world.draft()

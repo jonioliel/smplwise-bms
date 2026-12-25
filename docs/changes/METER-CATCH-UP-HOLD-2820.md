@@ -55,10 +55,12 @@ two choices, one pair for electricity and one for water (`services/bill_catch_up
 | Who reads the note | it is on the customer's bill | the staff only | `catch_up.tell` | `water.bill_tell_catch_up` |
 
 - **Two cases wait whatever is chosen**, and the card says so: an amount that does not fit the ordinary usage, and a completion with days from before the customer came.
+  As with every jump, an amount that does not fit and is not more than one percent of the rest of the bill is only told, and holds nothing.
 - **The note** says nothing of what happened to the readings. Hebrew: "הצריכה של המונה {name} מ-{start} עד {end}, {amount} קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת." English: "The usage of meter
   {name} from {start} to {end}, {amount} kWh, was recorded together on the last day. The whole amount was counted once." It stands where the bill said "The usage includes a jump of ...". When some of the days are
   from before the customer came, the words of the jump stay, because his bill does not name the days of another one; the choice of who reads it is the same.
-- **For the staff only** the note is sealed with `staff_only`. The page of the bill shows it beside the paper: "For the staff only, not on the customer's bill". What a customer receives is made without it: the PDF
+- **For the staff only** the note is sealed with `staff_only`, also that of days without a change whose amount does not fit (it says "a jump of"). A jump without such days before it is no completion, and the
+  customer reads of it as ever. The page of the bill shows it beside the paper: "For the staff only, not on the customer's bill". What a customer receives is made without it: the PDF
   in Hebrew and in English, also of a draft, and the snapshot that a resident's file is drawn from. Read in the code, 2026-12-25: the residents' application has that file and no text of a note, the export of the list of bills has no notes, and
   the product sends no bill by mail or WhatsApp: whoever sends one sends the PDF.
 - **The moment of the issue decides.** A draft is computed again when it is issued, so it takes the choice of that moment. A bill that was issued stays as it is, also when it is printed again, because the

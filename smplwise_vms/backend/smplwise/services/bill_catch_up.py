@@ -23,7 +23,7 @@ class Choice(NamedTuple):
     tell: bool
 
 
-# by the time of the jump: the days it completes, and whether all of them are of this account
+# by the time of the jump: the days it completes, and whether the note names them. It does when the amount fits and all of them are of this account; else it stays a jump
 CaughtUp = Mapping[dt.datetime, tuple[Stood, bool]]
 
 
@@ -36,14 +36,15 @@ def choice(kind: BillKind, conn: sqlite3.Connection) -> Choice:
     return Choice(said["hold"], said["tell"])
 
 
-def found(provider: Any, meter_id: str, jumps: Sequence[tuple[dt.datetime, int]], since: dt.datetime, until: dt.datetime, first: Callable[[], bool | None]) -> CaughtUp:
-    """Which of the jumps that a bill counted are completions. `since`, `until`: what the bill has of the meter; `first`: as of bill_readings.read."""
+def found(provider: Any, meter_id: str, jumps: Sequence[tuple[dt.datetime, int]], since: dt.datetime, until: dt.datetime, first: Callable[[], bool | None], tell: bool) -> CaughtUp:
+    """Which of the jumps that a bill counted are completions. `since`, `until`: what the bill has of the meter; `first`: as of bill_readings.read.
+    Without `tell` also those whose amount does not fit: the customer is not told of days in which nothing came, whatever came after them."""
     steps, counted = getattr(provider, "steps", None), {at for at, _much in jumps}
     if steps is None or not counted:
         return {}
-    return {s.at: (s.stood, s.stood.start >= since or first() is None)
+    return {s.at: (s.stood, s.stood.fits and (s.stood.start >= since or first() is None))
             for s in steps(meter_id, quarter(since), quarter(until) + dt.timedelta(seconds=QUARTER_S))
-            if s.kind == "jump" and s.at in counted and s.stood is not None and s.stood.fits}
+            if s.kind == "jump" and s.at in counted and s.stood is not None and (s.stood.fits or not tell)}
 
 
 def for_customer(notes: Any) -> list[Any]:
