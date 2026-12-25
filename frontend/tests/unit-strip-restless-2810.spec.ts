@@ -71,3 +71,21 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
     expect(got.most, 'one try and back at most').toBeLessThanOrEqual(2);
   });
 }
+
+// The address names the unit. The screen used to open the first unit that has residents, and then the named one: a card stood for a moment and was
+// taken away, with the key that was pressed on it.
+for (const unit of ['u401', 'u412', 'u12']) {
+  test(`the unit that the address names opens alone, and is read once: ${unit}`, async ({ page }) => {
+    const read: string[] = [];
+    page.on('request', (r) => {
+      const [, what] = /\/tenants\/(units\/[^/]+\/cards|cards\/[^/]+)$/.exec(new URL(r.url()).pathname) ?? [];
+      if (what) read.push(what);
+    });
+    await residents(page, true, 'he', BILLS);
+    await serveNumber(page, { state: 'none' });
+    await gotoApp(page, at(`/tenants/residents?building=b1&unit=${unit}`));
+    await expect(page.locator(`tenants-resident-card [data-tenants-card="${unit}-0"]`)).toBeAttached({ timeout: 20_000 });
+    await page.waitForTimeout(500);
+    expect(read).toEqual([`units/${unit}/cards`, `cards/${unit}-0`]);
+  });
+}
