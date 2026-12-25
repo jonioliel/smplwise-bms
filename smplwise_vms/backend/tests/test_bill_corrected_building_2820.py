@@ -9,9 +9,10 @@ import uuid
 import pytest
 from customer_role_world import API
 from test_customer_role_building_2800 import person, two  # noqa: F401
-from test_customer_turnover_2780 import AUGUST, OLD, URL, WATER, w, water  # noqa: F401
+from test_customer_turnover_2780 import OLD, URL, WATER, w, water  # noqa: F401
 
 ENERGY = f"{API}/energy"
+DAYS = {"from": "2026-09-01", "to": "2026-09-14"}  # the water of the building begins in September
 SIDES = ("to_pay", "to_refund", "to_add", "refund_marked")
 
 
@@ -55,7 +56,7 @@ def test_each_building_is_told_its_own_difference(two):  # noqa: F811
 def test_the_tile_and_the_customers_of_the_water(two, water, marked):  # noqa: F811
     """Dana has her water in A. By hand 743.40 - 460.20 = 283.20."""
     w = two  # noqa: F811
-    new = corrected(w, WATER, w.issue(w.draft(water["id"], AUGUST, WATER), WATER), "743.40", "460.20")
+    new = corrected(w, WATER, w.issue(w.draft(water["id"], DAYS, WATER), WATER), "743.40", "460.20")
     if marked:
         w.ask("POST", f"{WATER}/bills/{new['id']}/paid", {"at": "2026-09-12"})
     mine = {"open": "0.00", "paid": "460.20", "refund_marked": "283.20"} if marked else {"open": "0.00", "paid": "743.40", "corrected": {"paid": "460.20", "to_refund": "283.20"}}

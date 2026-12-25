@@ -65,7 +65,8 @@ The words before the mark: "לפי החשבון יש להחזיר 283.20 ₪. כ
 - After the fix (`87f7279cb0`, test server): this file, 15 passed. With the files of paid bills, customers, water bills and the wire: 726 passed, 1 failed; with the corrections and `test_customer_[pr]*`: 751 passed,
   1 failed. The failure is the expectation of `BILL-PAID-DIFFERENCE-2820` in `test_water_billing_s3.py`, corrected since.
 - The refund that was marked: before the fix (`f7eab7f935`) its tests failed; on `3c9c29ca5e` all `test_bill*` files passed except four cases of `BILL-PAID-DIFFERENCE-2820` (its document says why).
-- The difference that is always said, and the reader of one building: before the fix (`b864f5358d`, test server) 14 failed, all of them new or changed by this row.
+- The difference that is always said, and the reader of one building: before the fix (`b864f5358d`, test server) 14 failed, all of them new or changed by this row. Two of the 14, the water of one building, failed on their own dates and not on
+  the finding (the account of that world begins in September); the dates were corrected, and these two were not seen to fail on the finding.
 - NOT_RUN yet: the same after the fix, the wide files again, ruff, types, eslint, unit tests and pictures. They wait in the queue of the test server.
 
 Changed expectations of this row's own file, by the decision that the difference is always said: by the setting the tile says "after the correction 460.20, to refund 283.20" beside the 460.20 that are to pay
