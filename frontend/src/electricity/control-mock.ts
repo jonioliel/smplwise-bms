@@ -98,7 +98,7 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const got = new Map(b.measured().items.map((m) => [m.meter_id, m]));
   const judged = list.map((m): Judged => ({ id: m.id, status: m.status, parent: parentOf(m.id), values: m.status === 'paused' ? {} : readingsOf(got.get(m.id) ?? { state: 'reporting', values: [] }) }));
   const { bills, manage } = energyAccess();
-  const whole = !/[?&]whole=closed\b/.test(window.location.hash); // the answer to a person whose page of meter control is closed
+  const whole = !/[?&]whole=closed\b/.test(typeof window === 'undefined' ? '' : window.location.hash); // the answer to a person whose page of meter control is closed
   const limit = rules();
   const at = (id: string, kind: AlertKind): string => iso(b.since(id, kind) ?? b.now());
   const own = new Map(list.map((m) => [m.id, m.silent_after]));
