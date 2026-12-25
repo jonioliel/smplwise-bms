@@ -49,7 +49,7 @@ export interface WaterMockOptions {
   /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
   paidBefore?: { number: string; total: string; on: string; difference: string; to_pay?: boolean };
   /** a note of the server on every bill, as it is sealed and in the reader's language */
-  note?: { code: string; text_he: string; text: string };
+  note?: { code: string; text_he: string; text: string; staff_only?: boolean };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
   /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */
@@ -316,7 +316,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
-      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage },
+      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true, 'water.auto_bill_hold_catch_up': false, 'water.bill_tell_catch_up': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage, 'water.auto_bill_hold_catch_up': rights.can_manage, 'water.bill_tell_catch_up': rights.can_manage },
         ranges: { [key]: { min: 30, max: 3650, kind: 'int', label_he: 'יומן התראות המים (ימים)', permission: 'system.configure' } }, sampler_running: true });
     }
     if (w === 'alerts') return rights.can_manage || rights.can_configure ? json(route, { rules: RULES, snooze: SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 3, can_edit: rights.can_configure }) : err(route, 403, 'forbidden', 'אין הרשאה');

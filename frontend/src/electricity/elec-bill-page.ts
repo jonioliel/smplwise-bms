@@ -19,7 +19,7 @@ import { JumpWindow } from './bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
-import { billCustomerNotes } from './bill-customer-note';
+import { billCustomerNotes, staffNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
 import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
@@ -222,7 +222,7 @@ export class ElecBillPage extends ElecBase {
     const wm = b.state === 'draft' ? 'טיוטה' : b.state === 'void' ? 'בוטל' : '';
     const actions = html`${b.actions.map((a) => this.btn(a, b))}`;
     // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language; the paper below keeps the sealed Hebrew (like the PDF)
-    const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes;
+    const notes: { code: string; text_he: string; text?: string; staff_only?: boolean }[] = b.notes ?? s.notes;
     const warnings = b.state === 'draft' ? notes.filter((x) => x.code === 'meter_not_reporting' || x.code === 'carried_in') : [];
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('קבוצת מונים')}</dt><dd><a data-content class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
@@ -248,6 +248,7 @@ export class ElecBillPage extends ElecBase {
       ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
+      ${staffNotes(notes)}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
       ${this.dialogs(b)}

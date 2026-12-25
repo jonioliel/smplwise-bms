@@ -45,6 +45,9 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
 /** A completion of days without readings has no proposal, and can be taken off all the same (METER-CATCH-UP-HOLD-2820). */
 const canTakeOff = (x: BeforeIssue['readings'][number]): boolean => !!x.take_off || !!x.stood?.can_take_off;
 
+const takeOffKey = (x: BeforeIssue['readings'][number], jump: JumpWindow): TemplateResult =>
+  html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(x)}>${x.take_off ? tr('הורדה מהחשבון') : tr('הורדה בכל זאת')}</sw-button>`;
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
@@ -54,6 +57,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   // both that a fall can mean take the height of two readings
   const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
+  const quiet = found.small.filter((x) => x.kind !== 'climbed'); // as the rows of `s`
   const climbed = climbedText(found.small, medium);
   const gone = removedText(found.removed, medium);
   const hours = unbilledText(found.unbilled_hours, medium);
@@ -62,12 +66,12 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
-    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${found.readings[i].take_off ? tr('הורדה מהחשבון') : tr('הורדה בכל זאת')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
+    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? takeOffKey(found.readings[i], jump) : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${removedKey(found.removed[i], jump, open)}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
     : nothing}${climbed.rows.length ? html`<div data-climbed>${alertBox('warn', html`${climbed.rows.map((x) => html`<div>${x}</div>`)}${climbed.more ? html`<div class="mut">${climbed.more}</div>` : nothing}`)}</div>` : nothing}${found.unbilled_hours.length
     ? html`<div data-unbilled-hours>${alertBox('warn', html`${hours.rows.map((text) => html`<div>${text}</div>`)}${hours.more ? html`<div class="mut">${hours.more}</div>` : nothing}${hours.changes.rows.map((text) => html`<div data-unbilled-change>${text}</div>`)}${hours.changes.more ? html`<div class="mut">${hours.changes.more}</div>` : nothing}`)}</div>`
-    : nothing}${alsoNotice(found.also, medium)}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
+    : nothing}${alsoNotice(found.also, medium)}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x, i) => (quiet[i].stood?.can_take_off ? html`<div class="row" data-odd-row><span class="grow">${x}</span>${takeOffKey(quiet[i], jump)}</div>` : html`<div>${x}</div>`))}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
 /** Put back here, or in the bill that took it off. */

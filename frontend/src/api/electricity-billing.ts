@@ -248,7 +248,8 @@ export interface BillSnapshot {
   /** EL5: present on a time-of-use bill only */
   tou?: SnapshotTou;
   totals: { currency: string; kwh: string; amount_ex_vat: string; vat_amount: string; total: string; vat_breakdown: { rate_percent: string; base: string; vat: string }[]; price_mode_note_he: string | null };
-  notes: { code: string; text_he: string }[];
+  /** `staff_only`: the customer does not get it (METER-CATCH-UP-HOLD-2820) */
+  notes: { code: string; text_he: string; staff_only?: boolean }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
@@ -338,6 +339,7 @@ type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbac
 type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
+  catch_up?: Partial<BillingSettings['catch_up']>;
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
@@ -460,7 +462,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export function demoControl(): DemoControl {
   try {

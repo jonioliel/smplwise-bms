@@ -169,6 +169,15 @@ def test_a_completion_that_was_taken_off_is_not_told_as_counted(world):  # noqa:
     assert [n["code"] for n in notes(world.now(bill), (*PLAIN, "jump_removed"))] == ["jump_removed"]
 
 
+def test_whoever_checked_can_take_it_off_although_it_waits_for_nobody(world):  # noqa: F811
+    stuck(world)
+    bill = world.draft()
+    [row] = world.said(bill)["small"]
+    assert (row["stood"]["can_take_off"], row["take_off"]) == (True, None), "it can be, and nothing is proposed"
+    world.ok(world.off(bill, 30, at=row["at"]))
+    assert world.now(bill)[world.q] == world.text(210) and [n["code"] for n in notes(world.now(bill), (*PLAIN, "jump_removed"))] == ["jump_removed"]
+
+
 def test_a_false_jump_beside_it_is_told_as_ever(world):  # noqa: F811
     choose(world, tell=False)
     stuck(world, last=179.75)

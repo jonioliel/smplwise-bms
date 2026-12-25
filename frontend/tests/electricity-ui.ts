@@ -27,7 +27,7 @@ export interface Ctl {
   /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export interface Opts {
   skin?: SkinId;

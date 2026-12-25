@@ -335,13 +335,26 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     order = lambda r: (r["at"], r["meter"]["id"], r["kind"])  # noqa: E731
     odd: list[dict[str, Any]] = []
     can: dict[tuple[str, str], Jump] = {}
+
+    def whole_jump(line: _Line, row: dict[str, Any]) -> tuple[Jump, int]:
+        jump = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
+        # `most` is of the whole jump. Another bill that took off its own part of this jump took off the same, and leaves no less of it here
+        return jump, jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
+
+    told_only: list[dict[str, Any]] = []
+    for line in small.values():
+        row = said(line)
+        told_only.append(row)
+        if line.kind == "jump" and line.parts and line.stood is not None:  # METER-CATCH-UP-HOLD-2820: it holds nothing, and whoever checked can take it off all the same
+            jump, most = whole_jump(line, row)
+            if (Decimal(most) / whole).quantize(places):
+                can[(line.meter["id"], row["at"])] = jump if most == jump.counted else replace(jump, most=most)
+                row["stood"]["can_take_off"] = True
     for line in waits.values():
         row = said(line)
         odd.append(row)
         if line.kind == "jump" and line.parts:
-            jump = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
-            # `most` is of the whole jump. Another bill that took off its own part of this jump took off the same, and leaves no less of it here
-            most = jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
+            jump, most = whole_jump(line, row)
             if not (Decimal(most) / whole).quantize(places):
                 row["kind"] = "offset"
                 row.pop("stood", None)
@@ -356,5 +369,5 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)
-    return Readings(sorted(odd, key=order), sorted(map(said, left_out), key=order) + sorted(map(said, small.values()), key=order),
+    return Readings(sorted(odd, key=order), sorted(map(said, left_out), key=order) + sorted(told_only, key=order),
                     (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can, climbed > DOUBTFUL * billed)

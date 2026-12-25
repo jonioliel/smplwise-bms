@@ -364,7 +364,7 @@ export class ElecBillPaper extends LitElement {
           <div class="note">
             ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה${s.meters.some((m) => m.removed?.length) ? ', ופחות מה שהורד ממנה בגלל קפיצה שגויה' : ''}.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
           </div>
-          ${s.notes.filter((x) => x.code !== SETTLES).map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
+          ${s.notes.filter((x) => x.code !== SETTLES && !x.staff_only).map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
           ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${typed(b.footer_note)}</div>` : nothing}
           ${hasComparison(s.history) ? html`<div class="sec">השוואת צריכה</div><elec-chart print .series=${s.history} table="visible" .height=${190}></elec-chart>` : nothing}
           <div class="spacer"></div>

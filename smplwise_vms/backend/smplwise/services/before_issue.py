@@ -226,8 +226,10 @@ def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: R
     readings = _asked_before(kind, conn, readings)
     climb = readings.doubtful and CLIMB in _last(kind, conn, bill_id, HELD)["why"]
     said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb]}
-    if readings.odd and len(readings.jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
-        said["jumps"] = [[meter_id, *jump.steps] for (meter_id, _at), jump in sorted(readings.jumps.items())]
+    asked = {(r["meter"]["id"], r["at"]) for r in readings.odd}
+    jumps = [[meter_id, *jump.steps] for (meter_id, at), jump in sorted(readings.jumps.items()) if (meter_id, at) in asked]  # a completion that is only told is not asked about
+    if readings.odd and len(jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
+        said["jumps"] = jumps
     return said if said != _waits(kind, conn, bill_id) else None
 
 

@@ -9,9 +9,9 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
-import { climbCard } from '../../electricity/climb-choice';
+import { catchUpCard, climbCard } from '../../electricity/climb-choice';
 import { ApiError, describeError } from '../../api/client';
-import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CLIMB, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
+import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CATCH_UP, HOLD_CLIMB, TELL_CATCH_UP, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
@@ -50,6 +50,7 @@ interface VersionForm {
  * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the card "יומן ההתראות" - how many days a CLOSED alert is kept (`water.alert_log_retention_days`,
  * system.configure; read-only otherwise), saved with PUT /settings.
  * WATER-CLIMB-WARN-2810: beside the tariffs, the card "חשבון שיוצא אוטומטית" - whether an automatic bill with a doubtful climb stays a draft (water.manage).
+ * METER-CATCH-UP-HOLD-2820: under it, the card "חשבון עם השלמה של מונה" - whether such a bill waits for a person, and who reads the note about it.
  */
 @customElement('water-settings-page')
 export class WaterSettingsPage extends LitElement {
@@ -162,12 +163,12 @@ export class WaterSettingsPage extends LitElement {
   }
 
   /** WATER-CLIMB-WARN-2810: the choice is saved at once, like the choice of a mode; the server keeps who changed it. */
-  private async saveClimb(hold: boolean) {
-    if (this.busy || this.mod?.values[HOLD_CLIMB] === hold) return;
+  private async saveChoice(key: string, value: boolean) {
+    if (this.busy || this.mod?.values[key] === value) return;
     this.busy = true;
     this.error = '';
     try {
-      this.mod = await water.saveSettings({ [HOLD_CLIMB]: hold });
+      this.mod = await water.saveSettings({ [key]: value });
       this.flash(wt('saved'));
     } catch (e) {
       this.error = describeError(e);
@@ -178,7 +179,15 @@ export class WaterSettingsPage extends LitElement {
 
   private renderClimbCard() {
     const v = this.mod?.values[HOLD_CLIMB];
-    return typeof v === 'boolean' ? climbCard('water', { hold: v, edit: !!this.mod?.editable[HOLD_CLIMB], busy: this.busy, save: (hold) => void this.saveClimb(hold) }) : nothing;
+    return typeof v === 'boolean' ? climbCard('water', { hold: v, edit: !!this.mod?.editable[HOLD_CLIMB], busy: this.busy, save: (hold) => void this.saveChoice(HOLD_CLIMB, hold) }) : nothing;
+  }
+
+  private renderCatchUpCard() {
+    const hold = this.mod?.values[HOLD_CATCH_UP];
+    const tell = this.mod?.values[TELL_CATCH_UP];
+    if (typeof hold !== 'boolean' || typeof tell !== 'boolean') return nothing;
+    return catchUpCard('water', { hold, tell, edit: !!this.mod?.editable[HOLD_CATCH_UP], busy: this.busy,
+      save: (c) => void ('hold' in c ? this.saveChoice(HOLD_CATCH_UP, c.hold) : this.saveChoice(TELL_CATCH_UP, c.tell)) });
   }
 
   /** UTIL-FOLLOWUPS-2580: how long a closed alert stays in the log (an open one always stays). */
@@ -302,7 +311,7 @@ export class WaterSettingsPage extends LitElement {
     const right = html`<div class="card" data-card="shared"><div class="hd"><b>${wt('sharedTitle')}</b></div>
       <div class="mut" style="margin-block-end:10px">${wt('sharedNote')}</div>
       <dl class="kv"><dt>${wt('vatInForce')}</dt><dd class="num" data-vat>${vat === null ? '-' : `${vat}%`}</dd></dl>
-      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>${this.renderClimbCard()}`;
+      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>${this.renderClimbCard()}${this.renderCatchUpCard()}`;
     return html`<div class="cols side"><div class="col">${left}${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}</div><div class="col">${right}</div></div>`;
   }
 

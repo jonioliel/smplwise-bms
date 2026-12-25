@@ -143,6 +143,7 @@ function smallText(s: Step, unit: string, medium: Medium): string {
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המונה {meter} מודד {pace}, הרבה מעל המגבלה שלו. זה כבר אושר בחשבון קודם.', { ...p, pace: paceText(s, medium) });
   if (s.kind !== 'jump') return stepText(s, unit, medium);
+  if (s.stood) return `${stoodText(s, s.stood, unit)} ${tr('אין צורך באישור.')}`;
   return s.count > 1
     ? tr('המונה {meter} עלה מהר מהמגבלה שלו {count} פעמים, {n} {unit} בסך הכול. הכול נספר בחשבון, ואין צורך באישור.', p)
     : tr('המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.', p);
