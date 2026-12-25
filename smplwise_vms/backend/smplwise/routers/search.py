@@ -157,6 +157,7 @@ def search(
     from ..rbac import permissions_anywhere
 
     alarm_view = "alarm.view" in permissions_anywhere(conn, principal)
+    alarm_hidden = ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820: the alarm's own rows, as in the lists
     ent_placed = {r["resource_id"]: r["floor_id"] for r in store.placed_entities(conn)}
     denied_homes = {f["id"] for f in store.live_floor_ids(conn)
                     if authorize(conn, principal, "entity.state.read", ("floor", f["id"])).reason == "explicit_deny"} if mirrored and ent_floors is not None else set()
@@ -170,6 +171,8 @@ def search(
     for e in store.searchable_entities(conn):
         if not (_contains(e["name"], needle) or _contains(e["original_name"], needle) or _contains(e["entity_id"], needle) or _contains(e["area_name"], needle)
                 or _contains(e["friendly_name"] if isinstance(e["friendly_name"], str) else None, needle)):
+            continue
+        if e["entity_id"] in alarm_hidden:
             continue
         fid = ent_placed.get(e["entity_id"])
         if ent_floors is not None and (fid is None or fid not in ent_floors) and e["entity_id"] not in ent_mapped:

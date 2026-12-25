@@ -108,10 +108,11 @@ def list_entities(
 
     managed = alarm_svc.managed_controls(conn)
     media_managed = media_store.managed_entities(conn)  # CR-015: the endpoints of an approved screen are operated from "מולטימדיה"
+    hidden = ha_scope.alarm_hidden(conn, principal, managed)  # SCOPE-LISTS-2820: the alarm's own rows need alarm.view here as in the devices area
     out = []
     for r in rows:
         pl = placements.get(r["entity_id"], [])
-        if not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
+        if r["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
             continue
         if placed is True and not pl:
             continue
@@ -129,14 +130,14 @@ def list_entities(
         out.append(r)
     domains: dict[str, int] = {}
     areas: list[dict[str, Any]] = []
-    if wide:
+    if wide and not hidden:
         for r in store.domain_counts(conn):
             domains[r["domain"]] = r["n"]
         areas = [dict(r) for r in store.area_rows(conn)]
     else:  # floor-scoped readers: the filter chips describe only what they may see (review of 2026-09-30, F1)
         seen_areas: dict[Any, dict[str, Any]] = {}
         for r in store.chip_rows(conn):
-            if not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
+            if r["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, r["entity_id"]):
                 continue
             domains[r["domain"]] = domains.get(r["domain"], 0) + 1
             if r["area_id"] is not None:
@@ -156,6 +157,7 @@ def list_entities(
 def get_entity(entity_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     if not _entity_allowed(conn, principal, entity_id, "entity.state.read"):
         require(conn, principal, "entity.state.read", INSTALLATION)
+        require(conn, principal, ha_scope.ALARM_VIEW, INSTALLATION)  # the states are read everywhere: it is one of the alarm's own rows
     e = _entity(conn, entity_id)
     e["placements"] = _placements(conn).get(entity_id, [])
     e["can_control"] = _entity_allowed(conn, principal, entity_id, "ha.entity.control")
@@ -917,17 +919,17 @@ async def ha_ws(websocket: WebSocket) -> None:
         await websocket.close(code=4401)
         return
 
-    def _scope() -> tuple[bool, set[str], dict[str, list[dict[str, str]]]]:
+    def _scope() -> tuple[bool, set[str], dict[str, list[dict[str, str]]], frozenset[str]]:
         with db.connection() as conn:
             wide, floors = _visible_floors(conn, principal, "entity.state.read")
-            return wide, floors, _placements(conn)
+            return wide, floors, _placements(conn), ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820
 
     def _media_scope() -> tuple[bool, set[str], bool]:
         with db.connection() as conn:
             mw, mf = ha_scope.visible_floors(conn, principal, media_store.PERM_READ)
             return mw, mf, authorize(conn, principal, media_store.CONFIGURE, INSTALLATION).allowed  # the anchor entity id is an administrator's detail
 
-    wide, floors, placements = await run_in_threadpool(_scope)
+    wide, floors, placements, hidden = await run_in_threadpool(_scope)
     if not wide and not floors:
         await websocket.close(code=4403)
         return
@@ -961,12 +963,12 @@ async def ha_ws(websocket: WebSocket) -> None:
                 return
             if time.time() - last_scope > 60 or revocation.generation(principal.user_id) != access_gen:  # T055: at once on an access change
                 access_gen = revocation.generation(principal.user_id)
-                wide, floors, placements = await run_in_threadpool(_scope)
+                wide, floors, placements, hidden = await run_in_threadpool(_scope)
                 mwide, mfloors, madmin = await run_in_threadpool(_media_scope)
                 last_scope = time.time()
             payload = msg
             if msg.get("type") == "entity_state_changed":
-                if not ha_scope.entity_visible(wide, floors, placements, msg["entity"]["entity_id"]):
+                if msg["entity"]["entity_id"] in hidden or not ha_scope.entity_visible(wide, floors, placements, msg["entity"]["entity_id"]):
                     continue
             elif msg.get("type") == "media_state":
                 # CR-015: only to a subscriber who sees the screen's anchor under media.read (contract 4: payload {device_key, entity_id, live})

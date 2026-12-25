@@ -21,3 +21,13 @@ every route under a case use it.
 - Rights to change a case are as they were: editing, closing and deleting need every item of it.
 - A link to evidence is withdrawn by somebody who sees its case: its maker while the case is in reach, or a reader of the whole installation
   with `cases.share`.
+
+## 2. The alarm's own rows
+
+A panel and a zone's bypass control are shown to holders of `alarm.view` where the entity is placed. The rule is
+`services/ha_scope.alarm_hidden`; the devices area, the catalogue (`/ha/entities`, with its chips), one entity, the search, the map and the
+push socket ask it. A zone's sensor stays a device like any other.
+
+- On the map, whoever places devices keeps the mark of such an entity, without its state; for everybody else it is not on the map.
+- The built-in wall display role (`kiosk`) has no `alarm.view`, so a panel placed on a map is not drawn there. A display that should show it
+  needs a role with `alarm.view`.

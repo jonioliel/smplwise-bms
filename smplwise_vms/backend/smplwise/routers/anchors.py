@@ -170,7 +170,12 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
     if not at_iso:  # CR-024: the cameras of a removed recorder leave the current map (their anchors stay for the history view)
         gone = removed_recorder_cameras(conn)
         anchors = [a for a in anchors if not (a["resource_type"] == "camera" and a["resource_id"] in gone)]
-    from ..services import geometry_store, plan_catalog, shared_spaces
+    from ..services import geometry_store, ha_scope, plan_catalog, shared_spaces
+
+    # SCOPE-LISTS-2820: the alarm's own rows need alarm.view on the map too. Whoever places devices keeps the anchor, without the state
+    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
+    if alarm_hidden and not can_edit:
+        anchors = [a for a in anchors if not (a["resource_type"] == "ha_entity" and a["resource_id"] in alarm_hidden)]
 
     geometry_row = None
     if version is not None:
@@ -234,7 +239,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
     from ..services import ha_bridge, ha_history, ha_sync
 
     # CR-009: the members of a shared room anchored on another floor are read like the floor's own
-    entity_ids = sorted({a["resource_id"] for a in [*anchors, *(m[0] for m in mirrored)] if a["resource_type"] == "ha_entity"})
+    entity_ids = sorted({a["resource_id"] for a in [*anchors, *(m[0] for m in mirrored)] if a["resource_type"] == "ha_entity"} - alarm_hidden)
     from ..services import alarm as alarm_svc
 
     # CR-010 review B1 / re-review L-c: what the alarm owns is read-only here - computed ONCE per request (a shared
@@ -296,7 +301,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
             control = bool(not at_iso and e is not None and not e["removed_at"] and not e["disabled"] and _entity_allowed(conn, principal, eid, "ha.entity.control"))
             if control:
                 control = eid not in managed  # CR-010 review B1
-            readable = (not is_draft_geometry) or control or _entity_allowed(conn, principal, eid, "entity.state.read")
+            readable = eid not in alarm_hidden and ((not is_draft_geometry) or control or _entity_allowed(conn, principal, eid, "entity.state.read"))
             past = hist.get(eid, {})
             state = (past.get("state") if at_iso else (e["state"] if e else None)) if readable else None
             known = (bool(past.get("known")) if at_iso else e is not None) if readable else False

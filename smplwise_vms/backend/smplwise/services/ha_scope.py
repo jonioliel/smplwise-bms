@@ -195,11 +195,33 @@ def entity_visible(wide: bool, floors: set[str], placed: Placements, entity_id: 
     return wide or any(p["floor_id"] in floors for p in places) or entity_id in getattr(floors, "mapped", ())
 
 
-def entity_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str, permission: str) -> bool:
-    wide, floors = visible_floors(conn, principal, permission)
+# SCOPE-LISTS-2820: the alarm's own rows - each panel and each zone's bypass control (alarm.managed_controls) - are of these domains
+ALARM_VIEW = "alarm.view"
+ALARM_DOMAINS = frozenset({"alarm_control_panel", "switch", "select"})
+
+
+def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[str] | None = None) -> frozenset[str]:
+    """SCOPE-LISTS-2820: the alarm's own rows this person is not shown. They need `alarm.view` where the entity itself is placed (its own
+    placements: a shared room widens no alarm permission), in every list, on the map, in the search and on the push socket alike; a zone's
+    sensor is a device like any other. Empty for a holder of the whole installation. `managed`: the alarm-managed set when it was read already."""
+    wide, floors = visible_floors(conn, principal, ALARM_VIEW)
     if wide:
-        return True
-    return entity_visible(False, floors, placements(conn), entity_id)
+        return frozenset()
+    if managed is None:
+        from . import alarm
+
+        managed = alarm.managed_controls(conn)
+    owned = [e for e in managed if e.split(".", 1)[0] in ALARM_DOMAINS]
+    placed = own_placements(conn) if owned else {}
+    return frozenset(e for e in owned if not entity_visible(False, floors, placed, e))
+
+
+def entity_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str, permission: str) -> bool:
+    """The placement rule for one entity; reading the state of the alarm's own rows needs `alarm.view` too (`alarm_hidden`)."""
+    wide, floors = visible_floors(conn, principal, permission)
+    if not wide and not entity_visible(False, floors, placements(conn), entity_id):
+        return False
+    return permission != "entity.state.read" or entity_id.split(".", 1)[0] not in ALARM_DOMAINS or entity_id not in alarm_hidden(conn, principal)
 
 
 def control_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str) -> bool:

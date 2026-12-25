@@ -1,15 +1,24 @@
 """SCOPE-LISTS-2820: a list, a count and an open page follow the same scope as the record itself. Fakes only; every name is invented.
 
 - Cases: the list, its counts and the case page show what the reader's cameras are in. The owner of a case, a reader of the whole
-  installation, a case without items and a case with one item in reach stay as they were."""
+  installation, a case without items and a case with one item in reach stay as they were.
+- The alarm's own rows (a panel, a zone's bypass control) need alarm.view in the catalogue, the search, the map and the push socket, as in
+  the devices area."""
 from __future__ import annotations
 
+import json
+import re
+from dataclasses import replace
+
+import fake_alarm
 import pytest
-from conftest import as_user, bind
+from conftest import as_user, bind, png_bytes, seed_tree
 from fastapi.testclient import TestClient
 
 from smplwise.db import now_iso
 from smplwise.main import create_app
+from smplwise.services import alarm as alarm_svc
+from smplwise.services import ha_client, ha_sync
 
 API = "/api/v1"
 FROM, TO = "2026-09-20T10:00:00Z", "2026-09-20T10:05:00Z"
@@ -135,3 +144,120 @@ def test_a_case_of_a_camera_that_was_removed_stays_with_a_reader_of_the_installa
     cid = w["case"]("מצלמה ישנה", "yard")
     _sql(w, "UPDATE case_items SET camera_id = 'gone' WHERE case_id = ?", cid)
     assert w["titles"]("chief") == ["מצלמה ישנה"] and w["titles"]("most") == ["מצלמה ישנה"] and w["titles"]("guard") == []
+
+
+# ================================================================ the alarm's own rows
+
+PANEL = "alarm_control_panel.risco_house"
+
+
+@pytest.fixture()
+def alarm(settings, monkeypatch):
+    """The alarm of tests/fake_alarm.py and one lamp. The panel, one bypass switch and the lamp are placed on floor 2. Readers of the whole
+    installation: dev (device states, no alarm.view) and vera (a viewer, with it); guest is a dev of floor 2; placer places devices there."""
+    s = replace(settings, ha_url="http://ha.local:8123", ha_token="t")
+    reg, devs, states = fake_alarm.everything()
+    lamp = {"entity_id": "light.lobby", "state": "off", "attributes": {"friendly_name": "Lobby light"}, "last_changed": "2026-09-15T10:00:00+00:00",
+            "last_updated": "2026-09-15T10:00:00+00:00"}
+    monkeypatch.setattr(ha_client, "get_states", lambda _s: [*states, lamp])
+    app = create_app(s)
+    ha_sync.STATE.connected = True
+    ha_sync.snapshot(app.state.db, s)
+    with app.state.db.connection() as conn:
+        ha_sync.apply_registry(conn, ha_client.registry_maps(reg, devs, fake_alarm.AREAS, fake_alarm.FLOORS))
+        ha_sync.apply_structure(conn, fake_alarm.AREAS, fake_alarm.FLOORS)
+        managed = alarm_svc.managed_controls(conn)
+    bypass = min(e for e in managed if e.startswith("switch."))
+    c = TestClient(app)
+    ids = seed_tree(c)
+    floor = ids["floor2"]
+    asset = c.post(f"{API}/floors/{floor}/plan-assets", files={"file": ("p.png", png_bytes(), "image/png")}).json()
+    v = c.post(f"{API}/floors/{floor}/plan-versions", json={"asset_id": asset["id"]}).json()
+    assert c.post(f"{API}/plan-versions/{v['id']}/publish").status_code == 200
+    for eid in (PANEL, bypass, "light.lobby"):
+        r = c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": eid, "x": 0.2, "y": 0.2})
+        assert r.status_code == 201, r.text
+
+    def role(name: str, *more: str) -> str:
+        r = c.post(f"{API}/access/roles", json={"name": name, "permissions": ["map.read", "entity.state.read", "devices.read", *more]})
+        assert r.status_code in (200, 201), r.text
+        return r.json()["id"]
+
+    plain = role("התקנים")
+    bind(c, s, "dev", plain, "installation", "*")
+    bind(c, s, "guest", plain, "floor", floor)
+    bind(c, s, "placer", role("מיקום התקנים", "placement.edit"), "installation", "*")
+    bind(c, s, "vera", "viewer", "installation", "*")
+    return {"c": c, "app": app, "floor": floor, "bypass": bypass, "own": {e for e in managed if e.split(".")[0] in ("alarm_control_panel", "switch", "select")}}
+
+
+def _listed(w, user: str) -> dict:
+    r = w["c"].get(f"{API}/ha/entities", params={"limit": 2000}, headers=as_user(user))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_the_catalogue_lists_the_alarm_rows_to_holders_of_the_alarm(alarm):
+    w = alarm
+    for user in ("dev", "guest"):
+        got = _listed(w, user)
+        ids = {e["entity_id"] for e in got["entities"]}
+        assert "light.lobby" in ids and not ids & w["own"], user
+        assert "alarm_control_panel" not in got["domains"] and got["domains"]["light"] == 1, user
+        assert sum(got["domains"].values()) == len(ids), "the chips count what is listed"
+    got = _listed(w, "vera")
+    assert w["own"] <= {e["entity_id"] for e in got["entities"]} and got["domains"]["alarm_control_panel"] >= 1
+    assert any(e["entity_id"].startswith("binary_sensor.") for e in _listed(w, "dev")["entities"]), "a zone's sensor is a device like any other"
+
+
+def test_one_alarm_row_needs_the_alarm_permission(alarm):
+    w, c = alarm, alarm["c"]
+    for eid in (PANEL, w["bypass"]):
+        for user, status in (("dev", 403), ("guest", 403), ("vera", 200)):
+            assert c.get(f"{API}/ha/entities/{eid}", headers=as_user(user)).status_code == status, (eid, user)
+    assert c.get(f"{API}/ha/entities/light.lobby", headers=as_user("dev")).status_code == 200
+
+
+def test_the_search_finds_the_alarm_rows_for_holders_of_the_alarm(alarm):
+    w, c = alarm, alarm["c"]
+
+    def found(user: str, q: str) -> set[str]:
+        r = c.get(f"{API}/search", params={"q": q}, headers=as_user(user))
+        assert r.status_code == 200, r.text
+        return set(re.findall(r'"id": ?"([a-z_]+\.[a-z0-9_]+)"', r.text))
+
+    assert PANEL in found("vera", PANEL) and PANEL not in found("dev", PANEL) and PANEL not in found("guest", PANEL)
+    assert w["bypass"] in found("vera", w["bypass"]) and w["bypass"] not in found("dev", w["bypass"])
+    assert "light.lobby" in found("dev", "light.lobby")
+
+
+def test_the_map_shows_the_alarm_rows_to_holders_of_the_alarm(alarm):
+    w, c = alarm, alarm["c"]
+
+    def placed(user: str) -> dict:
+        r = c.get(f"{API}/floors/{w['floor']}/map", headers=as_user(user))
+        assert r.status_code == 200, r.text
+        return {a["resource_id"]: a["entity"] for a in r.json()["anchors"] if a["resource_type"] == "ha_entity"}
+
+    assert set(placed("dev")) == set(placed("guest")) == {"light.lobby"}
+    assert set(placed("vera")) == {PANEL, w["bypass"], "light.lobby"} and placed("vera")[PANEL]["state"]
+    edit = placed("placer")
+    assert set(edit) == {PANEL, w["bypass"], "light.lobby"} and edit[PANEL] is None and edit[w["bypass"]] is None, "whoever places devices keeps the mark, without the state"
+    assert edit["light.lobby"]["state"] == "off"
+
+
+def test_the_push_socket_sends_the_alarm_rows_to_holders_of_the_alarm(alarm):
+    w, c = alarm, alarm["c"]
+
+    def pushed(user: str) -> list[str]:
+        out: list[str] = []
+        with c.websocket_connect(f"{API}/ha/ws", headers=as_user(user)) as ws:
+            for eid, state in ((PANEL, "armed_away"), (PANEL, "disarmed"), ("light.lobby", "on"), ("light.lobby", "off")):
+                assert c.post(f"{API}/ha/dev/states", json={"states": [{"entity_id": eid, "state": state}]}).status_code == 200
+            while out.count("light.lobby") < 2:
+                msg = json.loads(ws.receive_text())
+                if msg["type"] == "entity_state_changed":
+                    out.append(msg["payload"]["entity"]["entity_id"])
+        return out
+
+    assert set(pushed("dev")) == {"light.lobby"} and set(pushed("vera")) == {PANEL, "light.lobby"}
