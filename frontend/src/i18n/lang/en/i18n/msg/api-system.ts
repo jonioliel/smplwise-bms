@@ -333,4 +333,5 @@ export const en = {
   'המקליט אינו תומך בחיפוש הזה': 'The recorder does not support this search',
   'המקליט עמוס; נסו שוב בעוד כמה דקות': 'The recorder is busy; try again in a few minutes',
   'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
+  'הקובץ נבדק ונדחה: הוא לא גיבוי תקין.': 'The file was checked and refused: it is not a valid backup.',
 };

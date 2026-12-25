@@ -5,18 +5,20 @@ import { MB, backup, choose, json, noSideScroll, open, screen, shot, type World 
 //   SW_BASE_URL=http://127.0.0.1:5262/ npx playwright test tests/backup-upload-parts-2820.spec.ts --workers=1
 
 interface Parts extends World {
-  parts: 'ok' | 'hold' | 'broken';
+  parts: 'ok' | 'hold' | 'broken' | 'checking';
 }
 
 async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts> {
   let total = 0;
   let received = 0;
-  const state = () => ({ id: 'u1', name: 'copy.zip', bytes: total, received, chunk_bytes: 8, backup: null });
+  const state = () => ({ id: 'u1', name: 'copy.zip', bytes: total, received, chunk_bytes: 8, checking: w.parts === 'checking' && received >= total, backup: null });
   const over: Partial<Parts> = { max: 64 * 1024 * MB, parts: how, list: { upload_chunk_bytes: 8 }, more: async (route, p, method) => {
     if (!p.startsWith('backups/uploads')) return false;
     if (p === 'backups/uploads') {
       total = (route.request().postDataJSON() as { bytes: number }).bytes;
       await json(route, state(), 201);
+    } else if (p.endsWith('/finish') && w.parts === 'checking') {
+      await json(route, { code: 'backup_upload_checking', user_message: 'server: checking', retryable: true, correlation_id: 'mock', details: {} }, 409);
     } else if (p.endsWith('/finish')) {
       await json(route, backup('upload-20261225-060000.zip', 32, 'upload'), 201);
     } else if (method === 'DELETE') {
@@ -70,4 +72,16 @@ test('after the connection was lost the upload stops where it was, and "continue
   await row.locator('[data-backup-upload-continue]').click();
   await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
   expect(w.calls.filter((c) => c === 'POST backups/uploads')).toHaveLength(1);
+});
+
+test('while the server checks a large file the row says so and offers no cancel; then the backup is there', async ({ page }) => {
+  const w = await openParts(page, 'checking');
+  await choose(page);
+  const row = screen(page).locator('[data-backup-upload="going"]');
+  await expect(row).toContainText('בודקים את הקובץ. בקובץ גדול זה נמשך כמה דקות.');
+  await expect(row.locator('[data-backup-upload-cancel]')).toHaveCount(0);
+  await noSideScroll(page);
+  await shot(page, 'checking');
+  w.parts = 'ok';
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip', { timeout: 10_000 });
 });

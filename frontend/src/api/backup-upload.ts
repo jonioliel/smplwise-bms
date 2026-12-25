@@ -5,6 +5,7 @@
  */
 import { ApiError, api, del, get, path, post, query } from './client';
 import type { BackupEntry } from './backup';
+import { tr } from '../i18n/msg/api-system';
 
 interface UploadState {
   id: string;
@@ -12,6 +13,8 @@ interface UploadState {
   bytes: number;
   received: number;
   chunk_bytes: number;
+  /** The server reads the file from end to end; until it is done the upload cannot be cancelled. */
+  checking?: boolean;
 }
 
 /** A slow line needs about a minute for a part of 8 MB; a part with no answer after this long is asked about. */
@@ -23,6 +26,11 @@ export const RETRY_WAITS_MS: readonly number[] = [1_000, 3_000, 10_000, 30_000];
 const passing = (err: unknown): boolean => (err instanceof ApiError ? [429, 502, 503, 504].includes(err.status) : err instanceof TypeError);
 /** A long upload outlives the confirmation: a code that was not typed stops it, it does not lose it. */
 const unconfirmed = (err: unknown): boolean => err instanceof ApiError && err.code === 'step_up_required';
+
+/** How often the check of a large file is asked about. */
+const CHECK_MS = 3_000;
+/** A whole file that the server no longer has was checked and turned down (its own answer was lost on the way). */
+const refused = () => new ApiError(422, { code: 'invalid_backup', user_message: tr('הקובץ נבדק ונדחה: הוא לא גיבוי תקין.'), retryable: false, correlation_id: '', details: {} });
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done, stop) => {
@@ -42,7 +50,10 @@ interface SendOptions {
   signal: AbortSignal;
   /** The upload to go on with (after it stopped); one the server no longer has starts from the beginning. */
   id?: string;
+  /** That upload was whole when it stopped. */
+  whole?: boolean;
   waits?: readonly number[];
+  checkMs?: number;
   onState: (s: UploadState) => void;
 }
 
@@ -60,6 +71,7 @@ export async function sendInParts(file: File, o: SendOptions): Promise<BackupEnt
     s = o.id ? await stateOf(o.id, o.signal) : await begin(file, o.signal);
   } catch (err) {
     if (!o.id || !(err instanceof ApiError) || err.status !== 404) throw err;
+    if (o.whole) throw refused();
     s = await begin(file, o.signal);
   }
   o.onState(s);
@@ -86,12 +98,32 @@ export async function sendInParts(file: File, o: SendOptions): Promise<BackupEnt
     }
     o.onState(s);
   }
-  for (let n = 0; ; n += 1) {
+  return finish(s.id, o, waits);
+}
+
+/** The server reads the whole file once. A large one may outlive the request: then its state is asked until the check is over, and the
+ * second call brings the same answer. */
+async function finish(id: string, o: SendOptions, waits: readonly number[]): Promise<BackupEntry> {
+  let failures = 0;
+  const pause = async (err: unknown) => {
+    if (o.signal.aborted || !passing(err) || failures >= waits.length) throw err;
+    await wait(waits[failures], o.signal);
+    failures += 1;
+  };
+  for (;;) {
     try {
-      return await post<BackupEntry>(path`backups/uploads/${s.id}/finish`, undefined, { signal: o.signal });
+      return await post<BackupEntry>(path`backups/uploads/${id}/finish`, undefined, { signal: o.signal });
     } catch (err) {
-      if (o.signal.aborted || !passing(err) || n >= waits.length) throw err; // asked again, the server gives the same answer
-      await wait(waits[n], o.signal);
+      if (!(err instanceof ApiError) || err.code !== 'backup_upload_checking') await pause(err);
+    }
+    for (let checking = true; checking; ) {
+      try {
+        checking = (await stateOf(id, o.signal)).checking === true;
+        if (checking) await wait(o.checkMs ?? CHECK_MS, o.signal);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) throw refused();
+        await pause(err);
+      }
     }
   }
 }
@@ -118,7 +150,7 @@ export async function runUpload(file: File): Promise<BackupEntry | null> {
   running = r;
   changed();
   try {
-    const entry = await sendInParts(file, { signal: r.ctl.signal, id: r.id ?? undefined, onState: (s) => {
+    const entry = await sendInParts(file, { signal: r.ctl.signal, id: r.id ?? undefined, whole: r.received >= file.size, onState: (s) => {
       r.id = s.id;
       r.received = s.received;
       changed();

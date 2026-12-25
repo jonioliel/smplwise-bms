@@ -1611,7 +1611,7 @@ export const en = {
   'אין מקום פנוי להעלאת הקובץ.': 'There is no free space for the file.',
   'מעלים גיבוי': 'Uploading a backup',
   'ההעלאה נעצרה. מה שכבר עלה נשמר.': 'The upload stopped. What was already uploaded is kept.',
-  'בודקים את הקובץ…': 'Checking the file…',
+  'בודקים את הקובץ. בקובץ גדול זה נמשך כמה דקות.': 'Checking the file. A large one takes a few minutes.',
   '{pct}% · {done} מתוך {all}': '{pct}% · {done} of {all}',
   '{counts} · {files} קבצי תוכנית': '{counts} · {files} plan files',
   'הורד': 'Download',

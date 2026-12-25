@@ -15,8 +15,9 @@ still cannot be brought to a new computer.
   and "cancel" removes the file from the server. A part without an answer is asked about and sent again (after 1, 3, 10 and 30 seconds).
   When the connection stays away the row says so, and "continue" goes on from what the server kept. The running upload is kept outside
   the screen, so leaving the page and coming back shows it. A reload of the browser ends it.
-- At the end the server reads the whole file once and checks it; meanwhile the row says "checking the file". An answer that was lost is
-  asked for again, and the server gives the same one.
+- At the end the server reads the whole file once and checks it. Meanwhile the row says so and offers no cancel; the state of the upload is
+  asked every three seconds, however long it takes. A file that was turned down while the connection was away is told as refused.
+- A confirmation (step-up) that ran out in the middle and was not typed again stops the upload, and "continue" goes on from there.
 - With the limit of 64 GB a backup that is marked in the list will be rare.
 - A server that does not name the size of a part: one request, as in the small branch.
 
