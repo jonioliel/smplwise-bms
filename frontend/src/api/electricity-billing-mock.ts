@@ -698,7 +698,7 @@ function toldOf(id: string): BeforeIssue {
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
-  if (ctl === 'quiet') return { ...NOTHING_TOLD, unbilled_hours: [{ meter, from: '2026-09-30T05:00:00Z', to: '2026-09-30T11:00:00Z', amount: null, bill: null, change: null, subtracted: false }] };
+  if (ctl === 'quiet') return { ...NOTHING_TOLD, unbilled_hours: [{ meter, from: '2026-09-30T05:00:00Z', to: '2026-09-30T11:00:00Z', amount: null, bill: null, change: null, correction_id: null, subtracted: false }] };
   const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
   if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
   const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;

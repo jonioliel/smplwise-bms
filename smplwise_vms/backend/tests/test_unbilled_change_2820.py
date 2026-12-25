@@ -53,9 +53,9 @@ def rest(world, monkeypatch):  # noqa: F811
     return world
 
 
-def show(w, meter: str, hour: int, used: int) -> None:
+def show(w, meter: str, hour: int, used: int, times: int = 100) -> None:
     base = w.main_base if meter == w.main else w.base
-    w.store.apply([st.Sample(meter, w.start + hour * 3600, base + used * w.hour, 100 * w.limit)], TZ)
+    w.store.apply([st.Sample(meter, w.start + hour * 3600, base + used * w.hour, times * w.limit)], TZ)
 
 
 @pytest.mark.parametrize("silent, rate, billed, fixed, told", [
@@ -83,9 +83,31 @@ def test_the_change_is_that_of_the_correction(rest, silent, rate, billed, fixed,
     first = rest.draft({"from": "2026-10-10", "to": "2026-10-14"}, rest.new)
     said = rest.said(first)["unbilled_hours"]
     again = rest.correct(last)
+    assert {h["correction_id"] for h in said} == {None} and {h["correction_id"] for h in rest.said(first)["unbilled_hours"]} == {again["id"]}, "the draft that is there"
     assert again[rest.q] == rest.text(fixed)
     assert {name[h["meter"]["id"]]: h["amount"] for h in said} == {k: rest.text(v) for k, v in told.items()}, "what each meter counted itself"
     assert {h["change"] for h in said} == {rest.text(fixed - billed)} == {str(Decimal(again[rest.q]) - Decimal(last[rest.q]))}
+
+
+def test_a_false_jump_that_this_draft_took_off_is_not_in_the_change(rest):
+    """The unit is quiet from noon and comes back 25 hours later with 25 hours of use and 400 false ones. Two of the 25 are of who left: 34 with their part of the
+    jump, so 1380 less 262 and 34 off the bill. Without the 400 it is 1380 less 230, and 2 off. The main meter uses 6 an hour."""
+    back = QUIET + 25
+    for h in range(0 if rest.q == "m3" else -1, OUT + 120):
+        show(rest, rest.main, h, 6 * h)
+        if h <= QUIET:
+            show(rest, rest.mid, h, h)
+    last = rest.issue(rest.draft({"from": "2026-10-01", "to": "2026-10-10"}, rest.out))
+    for h in range(back, OUT + 120):
+        show(rest, rest.mid, h, h + 400, 1)
+    first = rest.draft({"from": "2026-10-10", "to": "2026-10-14"}, rest.new)
+    hours = lambda: [(h["amount"], h["change"]) for h in rest.said(first)["unbilled_hours"]]  # noqa: E731
+    assert (last[rest.q], hours()) == (rest.text(1152), [(rest.text(34), rest.text(-34))])
+    rest.ok(rest.off(first, 400))
+    assert hours() == [(rest.text(2), rest.text(-2))]
+    again = rest.correct(last)
+    assert again[rest.q] == rest.text(1118)
+    assert rest.ok(rest.off(again, 400))[rest.q] == rest.text(1150)
 
 
 def test_a_quiet_meter_that_is_taken_off_is_told_as_one(rest):
@@ -96,6 +118,32 @@ def test_a_quiet_meter_that_is_taken_off_is_told_as_one(rest):
             show(rest, rest.mid, h, h)
     [told] = rest.said(rest.draft({"from": "2026-10-01", "to": "2026-10-10"}, rest.out))["unbilled_hours"]
     assert (told["meter"]["id"], told["amount"], told["bill"], told["change"], told["subtracted"]) == (rest.mid, None, None, None, True)
+
+
+def test_a_correction_that_fails_does_not_stop_the_bill_that_is_issued(rest, monkeypatch, caplog):
+    """The last bill of who left cannot be worked out again. The hours are told without the change, and who entered gets the bill."""
+    for h in range(0 if rest.q == "m3" else -1, OUT + 1):
+        show(rest, rest.main, h, 2 * h)
+        if h <= QUIET:
+            show(rest, rest.mid, h, h)
+    rest.issue(rest.draft({"from": "2026-10-01", "to": "2026-10-10"}, rest.out))
+    for h in range(QUIET + 1, OUT + 120):
+        show(rest, rest.main, h, 2 * h)
+        show(rest, rest.mid, h, h)
+    first = rest.draft({"from": "2026-10-10", "to": "2026-10-14"}, rest.new)
+    module = wb if rest.q == "m3" else eb
+    real = module.compute
+
+    def broken(*a, replaces=None, **k):
+        if replaces is not None:
+            raise ValueError("no such day")
+        return real(*a, replaces=replaces, **k)
+
+    monkeypatch.setattr(module, "compute", broken)
+    [told] = rest.said(first)["unbilled_hours"]
+    assert (told["amount"], told["change"]) == (rest.text(2), None)
+    assert rest.issue(first)["state"] == "issued"
+    assert "could not be worked out" in caplog.text
 
 
 # ---------------------------------------------------------------- a real virtual meter, whose formula an account took

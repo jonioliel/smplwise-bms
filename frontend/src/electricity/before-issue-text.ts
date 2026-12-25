@@ -17,6 +17,8 @@ export type Medium = 'energy' | 'water';
 const ROWS = 4;
 const STEPS = 3;
 const SMALL = 2;
+/** of the bills that a correction changes, each with a key: there is one before this bill, and more only when its meters were of different customers */
+const CHANGES = 1;
 /** of issued bills that were made with another decision about a jump: the one before and the one after */
 const ALSO = 2;
 /** when other bills and readings are both there, with the reason below them */
@@ -138,23 +140,30 @@ export const removedText = (list: Removed[], medium: Medium): { rows: string[]; 
       : tr('הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.', p);
   });
 
-/** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
-/** A correction adds just what this meter counted, and nothing else changes in that bill. */
-const addsIt = (h: Hours, list: Hours[]): boolean => h.change !== null && Number(h.change) === Number(h.amount) && list.filter((x) => x.bill?.id === h.bill?.id).length === 1;
+/** A correction adds just what this meter counted, and nothing else changes in that bill. One that was begun already is told apart: it has a key. */
+const addsIt = (h: Hours, list: Hours[]): boolean => h.change !== null && !h.correction_id && Number(h.change) === Number(h.amount) && list.filter((x) => x.bill?.id === h.bill?.id).length === 1;
 
+interface Changes {
+  rows: string[];
+  more: string;
+  /** for each row, the correction of its bill that was begun already */
+  drafts: ({ id: string; draft: string } | null)[];
+}
 /** UNBILLED-CHANGE-2820: `changes`, for each other bill what its correction does to it. Its formula may take a meter off, multiply it, or have two that cancel out. */
-function changesText(list: Hours[], medium: Medium): { rows: string[]; more: string } {
+function changesText(list: Hours[], medium: Medium): Changes {
   const of = new Map(list.filter((h) => h.bill?.number && !addsIt(h, list)).map((h) => [h.bill!.id, h]));
-  return cut([...of.values()], SMALL, (h) => {
+  const drafts = [...of.values()].slice(0, CHANGES).map((h) => (h.correction_id ? { id: h.bill!.id, draft: h.correction_id } : null));
+  return { drafts, ...cut([...of.values()], CHANGES, (h) => {
     const p = { no: h.bill!.number ?? '', n: (h.change ?? '').replace('-', ''), unit: unitOf(medium) };
     return h.change === null ? tr('כמה ישתנה חשבון {no} ייראה בתיקון שלו.', p)
       : !Number(h.change) ? tr('תיקון של חשבון {no} לא ישנה אותו.', p)
       : h.change.startsWith('-') ? tr('תיקון של חשבון {no} יוריד ממנו {n} {unit}.', p)
       : tr('תיקון של חשבון {no} יוסיף לו {n} {unit}.', p);
-  });
+  }) };
 }
 
-export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: { rows: string[]; more: string } } => ({
+/** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: Changes } => ({
   changes: changesText(list, medium),
   ...cut(list, SMALL, (h) => {
     const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];

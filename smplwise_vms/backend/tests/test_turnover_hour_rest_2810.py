@@ -222,7 +222,8 @@ def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w, monkeypatch):  # 
     quiet(w, utc(2026, 9, 12, 5))
     w.save(**NOON, accept=True)
     said = before_issue(w, last_of(w))
-    assert said["unbilled_hours"] == [{"meter": {"id": "m5", "name": "מונה 5"}, "from": "2026-09-12T05:00:00Z", "to": "2026-09-12T11:00:00Z", "amount": None, "bill": None}]
+    assert said["unbilled_hours"] == [{"meter": {"id": "m5", "name": "מונה 5"}, "from": "2026-09-12T05:00:00Z", "to": "2026-09-12T11:00:00Z", "amount": None, "bill": None,
+                                       "change": None, "correction_id": None, "subtracted": False}]
     assert (said["revision"], said["reason_required"]) == (None, False), "it is said, and stops nothing"
     sealed = w.issue(last_of(w))
     first = first_of(w, {"from": "2026-09-12", "to": "2026-09-16"})
@@ -231,11 +232,11 @@ def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w, monkeypatch):  # 
     quiet(w, utc(2026, 9, 12, 5), utc(2026, 9, 13, 6))
     first = w.ask("POST", f"{ENERGY}/bills/{first['id']}/recalculate", {"row_version": first["row_version"]})
     assert before_issue(w, first)["unbilled_hours"] == [{"meter": {"id": "m5", "name": "מונה 5"}, "from": "2026-09-12T05:00:00Z", "to": "2026-09-12T11:00:00Z", "amount": "6.00",
-                                                         "bill": {"id": sealed["id"], "number": sealed["number"]}}]
+                                                         "bill": {"id": sealed["id"], "number": sealed["number"]}, "change": "6.00", "correction_id": None, "subtracted": False}]
     with monkeypatch.context() as m:  # CUSTOMER-ROLE-BUILDING-2810: the last bill is of an account outside her building
         m.setattr("smplwise.routers.energy_billing._named", lambda _conn, _principal: frozenset({first["account_id"]}))
         [hours] = before_issue(w, first)["unbilled_hours"]
-        assert (hours["amount"], hours["bill"]) == ("6.00", {"id": "other", "number": ""})
+        assert (hours["amount"], hours["bill"], hours["change"]) == ("6.00", {"id": "other", "number": ""}, None)
     again = correction(w, sealed)
     assert float(again["kwh"]) - float(sealed["kwh"]) == 6 and before_issue(w, again)["unbilled_hours"] == []
     w.issue(again)

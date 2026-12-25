@@ -13,10 +13,13 @@ By hand, a main meter less the meter of a unit: 708.500 less 350.083 is 358.42 k
 
 ## What it does now
 
-`unbilled_hours` of `GET .../bills/{id}/before-issue` has two more fields:
+`unbilled_hours` of `GET .../bills/{id}/before-issue` has three more fields:
 
 - `change`: what the correction comes to, less what the bill has. It is computed as the correction itself is, and nothing is written. Every meter of one bill has the same number. Null when
-  the correction cannot be computed (a formula below zero), when the total changes and the amount does not, and when the caller may not read that bill.
+  the correction cannot be computed (a formula below zero; any other failure is written to the log, and the bill that is being issued is issued all the same), when the total changes and the amount does not, and when the caller may not read that bill.
+  What this draft takes off a false jump is taken off there too, as it is in `amount`: the later decision counts, as in BILL-JUMP-MIDNIGHT-2810. The draft of the correction itself still begins
+  with its part of the jump and offers to take it off.
+- `correction_id`: the draft of a correction of that bill, when there is one. The window opens it with "לטיוטת התיקון", because a second one is refused with 409.
 - `subtracted`: the formula of the bill that is asked about takes the meter off. It is for the last bill, while the meter is quiet and nobody knows how much.
 
 | The correction | What is said |
@@ -27,8 +30,8 @@ By hand, a main meter less the meter of a unit: 708.500 less 350.083 is 358.42 k
 | changes nothing | "תיקון של חשבון 7 לא ישנה אותו." |
 | cannot be said | "כמה ישתנה חשבון 7 ייראה בתיקון שלו." |
 
-Before it stands what each meter counted, as before, and the sentence about the bill comes once for each bill, for two bills at most and then
-"ועוד 3", as the meters. Of a bill outside the permission of the caller it says that this can be corrected
+Before it stands what each meter counted, as before, and the sentence about the bill comes once for each bill, for one bill, and then how
+many more ("ועוד 4"): with a key beside each, two did not fit in a low window without scrolling. Of a bill outside the permission of the caller it says that this can be corrected
 there, and no longer that the hours can be added. A quiet meter that the formula takes off gets "המונה הזה מוחסר בחשבון.", the sentence of the unusual readings.
 
 ## What stays
@@ -39,8 +42,21 @@ there, and no longer that the hours can be added. A quiet meter that the formula
 ## Tests
 
 `tests/test_unbilled_change_2820.py`: a main meter less a unit in electricity and in water (one of them quiet, both, both and they cancel out), and an account that took the formula of a real
-virtual meter, made through its own route: the main meter less a unit, a sum, and half of a meter. A correction below zero, and a caller who may not read the other bill.
+virtual meter, made through its own route: the main meter less a unit, a sum, and half of a meter. A correction below zero, and a caller who may not read the other bill. A false jump that this draft took off,
+and a correction that fails while the next bill is issued, both in electricity and in water.
 
 | What | Where | Result |
 | --- | --- | --- |
 | The 15 cases on `b8607fd222`, before the change | the test server | 15 failed, as expected: the bills and the corrections come to the numbers counted by hand, and nothing tells the change |
+| The same 15 on `0ede73d671` | the test server | 15 passed |
+| The tests of the bills, the turnovers and the virtual meters (103 files) on `0ede73d671` | the test server | 2879 passed, 3 skipped, 3 failed: two tests compared the whole answer, which has new fields now |
+| The types, and the generated wire types | the test server | clean |
+| ruff on `smplwise/` and the new tests | the test server | clean |
+
+After `0ede73d671` came what the reviews found: the false jump that this draft took off, `correction_id`, one sentence instead of two, and a correction that fails. On that code:
+
+| What | Where | Result |
+| --- | --- | --- |
+| The false jump on `0ede73d671`, electricity | the workstation | failed as expected: 102.00 instead of 6.00 (the numbers of the test were changed afterwards) |
+| The false jump, electricity, and "both, and one had more" with `correction_id`, before the last edit of `bill_unbilled.py` | the workstation | 2 passed |
+| Everything else: the false jump in water, the correction that fails, the near files with the two tests that were extended, the types, ruff, the units and the screens | | NOT_RUN |
