@@ -10,7 +10,8 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 //   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes, and one that comes
 //      back in the middle of it shows the ring and reads at one pace;
 //   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s;
-//   6. who answers and leaves before the station's details came opens no microphone (staff: on the home sheet the button waits for them).
+//   6. who answers and leaves before the station's details came (also when they come back, and when the call itself is gone by then) opens no
+//      microphone and sends no answer (staff: on the home sheet the button waits for the details).
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -205,8 +206,9 @@ for (const { who, tag, open } of APPS) {
   });
 }
 
-for (const leaves of [false, true]) {
-  test(`staff: answers and ${leaves ? 'leaves before the details of the station came: no microphone' : 'stays: the microphone is asked for once'}`, async ({ page }) => {
+for (const what of ['stays', 'leaves', 'leaves and comes back', 'the call ends']) {
+  const times = what === 'stays' ? 1 : 0;
+  test(`staff: answers, and before the details of the station came: ${what} - ${times ? 'one microphone, one answer' : 'no microphone and no answer'}`, async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { mics: number };
       w.mics = 0;
@@ -216,6 +218,8 @@ for (const leaves of [false, true]) {
       };
     });
     const { l, call } = await APPS[0].open(page);
+    let answers = 0;
+    page.on('request', (r) => void (r.method() === 'POST' && /\/intercom\/stations\/[^/]+\/call$/.test(r.url()) && (answers += 1)));
     let details = () => {};
     const wait = new Promise<void>((r) => (details = r));
     await page.route('**/api/v1/access-control/stations/*/media', async (route) => {
@@ -231,10 +235,23 @@ for (const leaves of [false, true]) {
     await expect(call).toBeVisible();
     await call.locator('[data-call-answer]').click();
     const hash = await page.evaluate(() => window.location.hash);
-    if (leaves) await page.locator('sw-incoming-call').evaluate((el) => el.remove());
+    if (what === 'leaves') await page.locator('sw-incoming-call').evaluate((el) => el.remove());
+    if (what === 'leaves and comes back')
+      await page.locator('sw-incoming-call').evaluate((el) => {
+        const at = el.nextSibling;
+        const home = el.parentNode!;
+        el.remove();
+        home.insertBefore(el, at);
+      });
+    if (what === 'the call ends') {
+      l.calls = [];
+      l.notice();
+      await expect(call).toHaveCount(0);
+    }
     details();
     await page.waitForTimeout(1_500);
-    expect(await page.evaluate(() => (window as unknown as { mics: number }).mics)).toBe(leaves ? 0 : 1);
+    expect(await page.evaluate(() => (window as unknown as { mics: number }).mics)).toBe(times);
+    expect(answers).toBe(times);
     expect(await page.evaluate(() => window.location.hash)).toBe(hash);
   });
 }
