@@ -43,7 +43,7 @@ It can also compare two interpreters without a container (`--old-python`, `--new
 | `test_python314_ready_2810`, `test_route_cache`, `test_python_constraints_2407`, `test_supervisor_build_check`, on 3.12 | workstation | passed |
 | `test_gate_trust_2570` on 3.12 | workstation, Windows | 3 failed: two call `os.killpg`, which Windows has not; the third is not explained. To be read on Linux |
 | `test_base_image_media_2750`, `test_base_image_recorder_auth_2750` | - | NOT_RUN |
-| `test_base_image_site_2820` (the limits really fail) | - | NOT_RUN: waits in the queue of the workstation |
+| `test_base_image_site_2820` (the limits really fail), on 3.12 | workstation | passed |
 | `base_image_site.py` from end to end, `base_image_arm64.sh` | - | NOT_RUN: compiled and read only |
 | the image: build, smoke, size, API document | test server | NOT_RUN |
 
