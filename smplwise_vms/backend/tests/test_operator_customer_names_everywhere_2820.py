@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 from conftest import as_user
 from customer_role_world import API, ask, enter, routes
+from test_customer_role_2800 import holder_of
 from test_customer_role_building_2800 import BINA, BOTH, OREN, two  # noqa: F401
 from test_customer_turnover_2780 import OLD, URL, WATER, w, water  # noqa: F401
 
@@ -104,3 +105,16 @@ def test_a_customer_without_a_number(two):  # noqa: F811
     r = w.c.get(f"{URL}/{made['id']}", headers={**as_user("operator"), "Accept-Language": "he"})
     assert r.status_code == 200 and r.json()["name"] == "לקוח"
     assert customer_names.instead(None) == "לקוח"
+
+
+def test_a_floor_that_is_held_is_refused_with_what_is_told(two):  # noqa: F811
+    """A refusal is an answer too: a role of the site that edits the floors and watches the electricity."""
+    w = two  # noqa: F811
+    holder_of(w, "noga", permissions=("site.content.configure", "energy.view"))
+    refused = lambda: w.c.delete(f"{API}/floors/{w.ids['floor_b1']}", headers=as_user("noga"))  # noqa: E731
+    r = refused()
+    assert (r.status_code, r.json()["code"]) == (409, "floor_held") and BINA in r.text
+    limit(w)
+    r = refused()
+    assert (r.status_code, r.json()["code"]) == (409, "floor_held") and BINA not in r.text and BOTH not in r.text
+    assert len(r.json()["details"]["customers"]) == 2 and w.bina["billing"]["customer_number"] in r.text

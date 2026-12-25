@@ -107,12 +107,12 @@ def _on_floor(conn: sqlite3.Connection, floor_id: str) -> list[dict[str, Any]]:
 
 
 def check_floor(conn: sqlite3.Connection, principal: Principal, floor_id: str) -> None:
-    """409 floor_held while somebody holds the floor or a unit in it; the names are of the customers this caller may see."""
+    """409 floor_held while somebody holds the floor or a unit in it; the names are of the customers this caller may see, as he is told them."""
     stays = _on_floor(conn, floor_id) if customers.enabled(conn) else []
     if stays:
         reach = customers.Reach(conn, principal)
         rows = [conn.execute(f"{customers._SQL} WHERE c.id = ?", (i,)).fetchone() for i in dict.fromkeys(h["customer_id"] for h in stays)]
-        who = [r["name"] for r in rows if reach.sees(dict(r))]
+        who = [reach.named(r)["name"] for r in rows if reach.sees(dict(r))]
         raise conflict("floor_held", t("customer_places.floor_held", who=", ".join(who)) if who else t("customer_places.floor_held_by_somebody"), customers=who)
 
 
