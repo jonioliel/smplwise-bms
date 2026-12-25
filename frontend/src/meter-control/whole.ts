@@ -256,9 +256,10 @@ export class McWhole extends LitElement {
         : html`${state ? html`<span class="off">${state}</span>` : nothing}${t.worked ? nothing : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span>`}<span>${lacks ? sayPart(lacks) : dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
     }
     const all = !!m.below && m.below.measured === m.below.count;
-    const sum = silent && t.value !== null && px >= 160 ? html`<span><span class="num">${showLoad(t.value)}</span> kW</span>${calc(px < 200)}` : nothing;
-    // beside its sum a narrow board says how many are measured only when it is not all of them
-    const under = sum !== nothing && px < 230 && all ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
+    // a narrow board has room for one of the two, the sum: its mark says how many are measured when it is not all of them
+    const narrow = px < 160;
+    const sum = !silent || t.value === null || (narrow && !three) ? nothing : html`<span><span class="num">${showLoad(t.value)}</span>${px < 130 ? nothing : ' kW'}</span>${narrow ? sumMark(m, px < 150) : calc(px < 200)}`;
+    const under = sum !== nothing && (narrow || (px < 230 && all)) ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
     const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : lacks ? html`<span class="cut" title=${sayPart(lacks)}>${told ? quiet.short : metersText(b.under.length)}</span>` : html`<span>${metersText(b.under.length)}</span>`;
     const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
