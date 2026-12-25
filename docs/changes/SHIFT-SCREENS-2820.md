@@ -119,6 +119,11 @@ changed keeps the saved value and shows both values until one is chosen; the sav
 and removals of both hold. The hours of a team (parts, days, turn, first day) are one thing, and so is the order of the rotation. What is typed while a
 save is on its way stays in the form.
 
+On a phone there is no room for both, so in the team and in the settings the choice stands in place of the form (`shift/edit-conflict.ts`), and the form is
+back after the last choice, or after "continue" when something only has to be known.
+
+The first read of the handover also reads the figures, so it is the slow one: when a later read has answered, only its figures are drawn.
+
 ## Who sees the area
 
 The server decides and the menu only reads it: `GET /shift/access` (`show`, `tabs`, `teams`). There is no second rule on the screen.
