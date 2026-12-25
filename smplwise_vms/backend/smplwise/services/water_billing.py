@@ -788,7 +788,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
-            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0))
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, catch_up.tell))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))

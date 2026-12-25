@@ -13,14 +13,18 @@ import pytest
 from bill_ratio_story_2790 import account as energy_account
 from test_bill_removed_and_back_2800 import FIRST, SECOND, TZ, World, energy_app, water_app, world  # noqa: F401 - fixtures
 from test_bill_same_days_2800 import _backdate, _notices
+from test_elec_climb_hold_2810 import SETTINGS
 from test_energy_store import add_meter
 from test_energy_tou_billing import definition
+from test_meter_catch_up_hold_2820 import choose
+from test_meter_catch_up_setting_2820 import printed
 from test_water_billing_s3 import account as water_account
 
 from smplwise.services import before_issue, energy_notify, notify_policy_en
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_store as st
 from smplwise.services import water_billing as wb
+from smplwise.services import water_settings as ws
 
 NOW = dt.datetime(2026, 11, 1, 9, tzinfo=dt.timezone.utc)
 SHARE = 0.4
@@ -78,7 +82,7 @@ def auto(w, monkeypatch) -> tuple[int, int, int, list[dict]]:
         monkeypatch.setattr(module, "now_utc", lambda: NOW)
     table = "energy_accounts" if w.q == "kwh" else "water_accounts"
     with w.db.connection() as conn:
-        conn.execute(f"UPDATE {table} SET first_period_start = '2026-10-01' WHERE id = ?", (w.aid,))
+        conn.execute(f"UPDATE {table} SET first_period_start = '2026-10-01', auto_mode = 'issue' WHERE id = ?", (w.aid,))
         _backdate(conn, table, w.aid)
     if w.q == "m3":
         wb.set_now(NOW.timestamp())
@@ -140,6 +144,20 @@ def test_a_final_bill_does_not_speak_of_a_next_one(pair, monkeypatch):
     assert "מוחסר בחשבון הזה" in text and HIGH in text and NEXT not in text
 
 
+@pytest.mark.parametrize("tell", [True, False], ids=["on the bill", "for the office"])
+def test_who_reads_the_note_is_the_choice_that_is_there_for_a_completion(pair, tell):
+    """No second setting. The office has it on the page of the bill in any case, and the file that the customer receives has it by the choice."""
+    choose(pair, tell=tell)
+    silent(pair)
+    bill = pair.draft()
+    done = pair.ok(post(pair, bill, seen=pair.said(bill)["revision"], reason="the tenant is away"))
+    for b in (bill, done):
+        [note] = [n for n in b["notes"] if n["code"] == "meter_not_reporting"]
+        assert HIGH in note["text_he"] and note.get("staff_only") == (None if tell else True)
+        assert ("ייתכן שהחשבון גבוה מדי" in printed(b["snapshot"]), "may be too high" in printed(b["snapshot"], "en")) == (tell, tell)
+    assert done[pair.q] == pair.text(200)
+
+
 # ---------------------------------------------------------------- by hand
 
 def test_whoever_issues_it_by_hand_sees_it_and_writes_why(pair):
@@ -188,6 +206,21 @@ def test_an_automatic_bill_waits_for_a_person(pair, monkeypatch):
     assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", WAITS)
     [notice] = _notices(pair.db, "energy.bill_draft" if pair.q == "kwh" else "water.bill_draft")
     assert energy_notify.WAITS_HE[WAITS].strip() in notice["body"]
+
+
+@pytest.mark.parametrize("tell", [True, False], ids=["on the bill", "for the office"])
+def test_no_setting_sends_it_by_itself(pair, monkeypatch, tell):
+    """The account issues by itself, and everything that can be chosen is chosen to go out."""
+    choose(pair, hold=False, tell=tell)
+    if pair.q == "kwh":
+        pair.ok(pair.c.put(SETTINGS, json={"auto": {"hold_climb": False}}))
+    else:
+        pair.ok(pair.c.put("/api/v1/infra/water/settings", json={ws.HOLD_CLIMB: False}))
+    silent(pair, last=755)
+    created, issued, failed, [bill] = auto(pair, monkeypatch)
+    assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", WAITS)
+    again = eb.auto_generate(pair.db, now=NOW + dt.timedelta(days=1)) if pair.q == "kwh" else wb.auto_generate(pair.db, pair.c.app.state.settings, now=NOW + dt.timedelta(days=1))
+    assert (again.issued, pair.now(bill)["state"]) == (0, "draft"), "and it is not issued a day later either"
 
 
 def test_an_automatic_bill_whose_meters_all_report_goes_out(pair, monkeypatch):

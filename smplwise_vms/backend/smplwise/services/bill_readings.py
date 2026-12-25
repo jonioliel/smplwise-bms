@@ -23,6 +23,7 @@ any other, and can be taken off like any other (METER-CATCH-UP-HOLD-2820). When 
 
 A meter that the formula takes off and that did not report until the end of the bill is told too, and always waits: what it measured after its last report is
 not taken off, so the bill may be too high. How much nobody knows, and nothing is guessed (BILL-SUBTRACTED-SILENT-2820).
+A meter that goes on sending the number it had is not silent, and is not told here: only the bill in which that number moves says so.
 
 A step is asked in one bill: in the one that has that moment, as its paper says it, and a jump in each bill that has some of it. A held reading is in no bill and
 is always asked (BILL-ASK-ONCE-2820).

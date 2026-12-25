@@ -1038,6 +1038,7 @@ export const en = {
   'חשבון עם השלמה של מונה': 'A bill in which a meter caught up',
   'כשהמספר במונה לא השתנה כמה ימים ואז התעדכן בבת אחת': 'When the number of a meter did not change for some days and then was updated at once',
   'כמות שלא מתאימה לצריכה הרגילה, או השלמה של ימים שלפני כניסת הלקוח, מחכות לעובד בכל מקרה.': 'An amount that does not fit the ordinary usage, or one with days from before the customer moved in, waits for a person in any case.',
+  'גם חשבון שמונה שמוחסר בו לא דיווח מחכה לעובד בכל מקרה. הבחירה כאן למטה קובעת גם אם הלקוח רואה את ההערה על כך.': 'A bill that subtracts a meter which did not report waits for a person in any case too. The choice below also decides whether the customer sees the note about it.',
   'הערה על ההשלמה': 'The note about it',
   'מופיעה בחשבון של הלקוח': "On the customer's bill",
   'רק לצוות': 'For the staff only',

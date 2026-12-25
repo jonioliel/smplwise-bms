@@ -19,6 +19,9 @@ its last report is not known and is not taken off, so the bill is too high. Main
 2. **By hand it is approved with a reason**, as an unusual reading is: a line of its own (`subtracted_silent`) in the issue window, electricity and water.
 3. **The note says what is true**: the meter is subtracted, it has not reported since then, and so the bill may be too high. Also for a meter that never
    reported, and in the last bill of a customer, where there is no next bill. A meter that is added keeps its note.
+   **Who reads it** is the choice that is there for a completion (`catch_up.tell`, `water.bill_tell_catch_up`), not a second setting. As it comes that choice shows
+   the note to the customer too; with "for the staff only" the page of the bill has it and the file that the customer receives does not. There is one file of a bill, so
+   there is no file of the office that has it.
 4. **No amount changes, and nothing is guessed.** How much is missing is not known, and it is not said.
 5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always.
 
@@ -49,7 +52,8 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 ## Limits
 
 - A sensor that goes on sending the same old number is not silent for the system, so nothing here sees it. When the number moves after the end of the bill, this bill was too high and
-  nothing said so. `METER-CATCH-UP-HOLD-2820` tells only about the bill in which it moves.
+  nothing said so. `METER-CATCH-UP-HOLD-2820` tells only about the bill in which it moves. Proposed for 2.83: tell it when the number of a meter that is taken off did not move
+  for more than a day while that of the main meter did.
 - A meter that was taken off the wall and stays in the formula is asked about in every bill. The way out is to correct the formula.
 - A bill that was issued before this version stays as it is.
 
@@ -57,8 +61,7 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 - After `METER-CATCH-UP-HOLD-2820`. `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
   `frontend/src/api/generated/wire-consumption.ts`.
-- `BILL-FAIL-SHOWN-2820`: add `formula_negative_gap` to `SAID` in `frontend/src/electricity/bills-not-made-text.ts`. The words are in
-  `frontend/src/api/electricity-billing.ts` already. Without it the list says "a fault".
+- `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. Nothing to add.
 
 ## Checks
 

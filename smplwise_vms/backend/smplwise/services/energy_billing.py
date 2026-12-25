@@ -1032,13 +1032,14 @@ def hour_notes(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz:
     return out
 
 
-def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False, subtracted: bool = False) -> dict[str, Any]:
+def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False, subtracted: bool = False, tell: bool = True) -> dict[str, Any]:
     """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills). A final
     bill has no next one: it says by which reading the account was closed. `subtracted`: the formula takes the meter off, so what is not known makes
-    the bill too high, and it does not say that anything will be billed (BILL-SUBTRACTED-SILENT-2820)."""
+    the bill too high, and it does not say that anything will be billed (BILL-SUBTRACTED-SILENT-2820). `tell`: that is on the bill of the customer as well
+    (bill_catch_up.choice); otherwise only the office has it."""
     if subtracted:
         said = note("bill.subtracted_silent", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.subtracted_never", name=name)
-        return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
+        return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to), **({} if tell else {"staff_only": True}))
     if final:
         said = note("bill.final_last_reading", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.final_no_reading", name=name)
         return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
@@ -1374,7 +1375,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
-            notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0))
+            notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0, catch_up.tell))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))

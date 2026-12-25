@@ -2,7 +2,10 @@
 
 The owner, 2026-12-25: such an automatic bill is issued by itself, with a note in it, and both can be chosen otherwise. Two settings, one pair for each medium:
 `hold`, a person looks at the bill first, and `tell`, the note is on the bill of the customer. Without `tell` the note is sealed as `staff_only`: the office has
-it on the page of the bill, and nothing that a customer receives is made of it (bill_pdf_model, resident_bills). What was chosen when a bill was issued stays in it."""
+it on the page of the bill, and nothing that a customer receives is made of it (bill_pdf_model, resident_bills). What was chosen when a bill was issued stays in it.
+
+`tell` is also of the note that a meter which the formula takes off did not report, so that the bill may be too high (BILL-SUBTRACTED-SILENT-2820). Such a bill
+waits for a person whatever `hold` is."""
 from __future__ import annotations
 
 import datetime as dt
