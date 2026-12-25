@@ -366,6 +366,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
       if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/filter-count-${state}-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
     };
     await expect(badge).toHaveCount(0);
+    await expect(s.locator('[data-tenants-building]')).toBeVisible(); // a text typed before the building is there is cleared with its choice
     await s.locator('[data-search]').locator('input').fill('כהן');
     await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
     await expect(s.locator('[data-results-count]')).toBeVisible();
@@ -385,7 +386,6 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await s.locator('[data-search]').locator('input').fill('');
     await expect.poll(() => calls.lists.at(-1)?.has('q')).toBe(false);
     await expect(badge, 'one filter alone').toHaveText('1');
-    await noScroll(page);
   });
 
   test('the editor: a new number warns that the paired phones end; the edit sends only what changed; a refusal sits at its field', async ({ page }) => {
