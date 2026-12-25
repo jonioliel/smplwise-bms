@@ -171,8 +171,23 @@ def test_a_reading_that_fails_is_nowhere_and_its_use_is_counted_once(readings, m
     assert JOBS.get(job, ids[1]).failures == 0
     assert [used(store, m, at0) for m in ids] == [5 * unit] * 3, "nothing is lost and nothing is counted twice"
     with store.db.connection(mode="read") as conn:
-        counts = [conn.execute("SELECT COUNT(*) FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.ext_id = ?", (m,)).fetchone()[0] for m in ids]
+        counts = [conn.execute("SELECT COUNT(*) FROM readings r JOIN meter_map m ON m.meter_id = r.meter_id WHERE m.ext_id = ?", (m,)).fetchone()[0] for m in ids]
     assert counts == [6, 4, 6]
+
+
+def test_a_new_meter_that_fails_at_its_first_reading_shares_no_number_with_the_next_new_one(readings, monkeypatch):
+    """The number of a meter in the readings is made with its first one. Taken back, it goes to the meter after it: two meters would be one counter."""
+    ids, store, at0, show, look, _job, unit = readings
+    with monkeypatch.context() as broken:
+        broken_after(broken, st.EnergyStore, "_apply_one", lambda _s, _conn, sample, _tz: sample.ext_id == ids[1])
+        look(at0)
+    for turn, more in enumerate(((1, 2, 3), (2, 4, 6)), start=1):
+        for k in range(3):
+            show(k, 1000 + more[k])
+        look(at0 + turn * 600)
+    with store.db.connection(mode="read") as conn:
+        assert len({r[0] for r in conn.execute("SELECT meter_id FROM meter_map").fetchall()}) == 3
+    assert [used(store, m, at0) for m in ids] == [2 * unit, 2 * unit, 6 * unit], "the second one counts from its first reading that was kept"
 
 
 def test_a_caller_that_does_not_ask_for_the_broken_ones_keeps_nothing_of_the_poll(readings, monkeypatch):

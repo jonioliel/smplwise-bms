@@ -303,10 +303,13 @@ class EnergyStore:
                     out[s.ext_id] = self._apply_one(conn, s, tz)
                     continue
                 conn.execute("SAVEPOINT one_meter")
+                known = set(self._pending[id(conn)])
                 try:
                     out[s.ext_id] = self._apply_one(conn, s, tz)
                 except Exception as exc:  # noqa: BLE001 - one meter never costs the readings of the others
                     conn.execute("ROLLBACK TO one_meter")
+                    for ext in self._pending[id(conn)].keys() - known:  # its number went with its first reading, and the next new meter gets it
+                        del self._pending[id(conn)][ext]
                     if everybody(exc):
                         raise
                     broken.append(s.ext_id)
