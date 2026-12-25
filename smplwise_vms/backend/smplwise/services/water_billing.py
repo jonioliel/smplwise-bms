@@ -1136,7 +1136,7 @@ def janitor(db: Database, settings: Any) -> AutoOutcome | None:
     with db.connection(mode="read", label="water.billing.gate") as conn:
         try:
             if not ws.enabled(conn) or not has_table(conn, "water_bills"):  # CR-SCHEMA-PROBES-2440 (review 05:P2-10): the cached schema answer
-                return None
+                return AutoOutcome()  # nothing to do is an answer; None is "not due" (JOBS-FAIL-SILENT-2820)
         except sqlite3.Error:
             return None
     mono = time.monotonic()

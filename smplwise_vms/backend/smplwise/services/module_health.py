@@ -47,7 +47,7 @@ SLOWEST_MAX = 8
 # module id -> the health-report check ids it owns. A check id not listed (a future check) goes to "core"; a recorder's clock check
 # (`recorder_time_<id>`) and a recorder that does not answer (`recorder_api_<id>`) go to "video".
 MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("core", ("db", "storage", "backups", "process_restarts", "secret_options")),
+    ("core", ("db", "storage", "backups", "process_restarts", "secret_options", "background_jobs")),
     ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions", "self_heal")),
     ("events", ("events_ingest", "events_derive")),
     ("home", ("ha_sync", "bridge")),

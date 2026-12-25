@@ -29,6 +29,7 @@ from . import meter_limits
 from . import meter_unit
 from . import water_meters as wm
 from . import water_settings as ws
+from .background_jobs import JOBS
 from .timeutil import iso_from_epoch
 from ..test_reset import register_reset
 
@@ -78,7 +79,8 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             for mid in stopped:
                 wm.resume_after_unit_change(conn, mid)
                 audit(conn, actor=None, action="infra.water.meter.resume", decision="allowed", resource_type="water_meter", resource_id=mid, reason="unit_changed")
-    for r in rows:
+
+    def sample(r: sqlite3.Row) -> None:
         value = None
         other = None
         last_reset = None
@@ -95,7 +97,18 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             if isinstance(attrs, dict) and str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, float(r["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH), last_reset, r["epoch_id"], other))
-    result = wm.store_for(settings).apply(samples, tz, lambda mid: _billed_until(db, mid))
+
+    broken: list[str] = []  # JOBS-FAIL-SILENT-2820: a meter that fails is not read in this minute, in no database, and the others are. Its next reading
+    for one in rows:        # is of the same counter, so what was used meanwhile is in it.
+        try:
+            sample(one)
+        except Exception:  # noqa: BLE001
+            broken.append(one["id"])
+            log.warning("the water meter %s could not be read", one["id"], exc_info=True)
+    result = wm.store_for(settings).apply(samples, tz, lambda mid: _billed_until(db, mid), broken)
+    for one in rows:
+        (JOBS.failed if one["id"] in broken else JOBS.done)("water sampler", one["id"])
+    JOBS.only("water sampler", [r["id"] for r in rows])
     meter_limits.record(db, "water", meter_limits.proven(result))
     moved = [v["moved_s"] for v in result.values() if "moved_s" in v]
     if moved:  # METER-CLOCK-JUMP-2810
@@ -145,10 +158,12 @@ class Sampler:
                 return
             try:
                 self.last = tick(db, settings)
+                JOBS.done("water sampler")
                 if self.last.get("skipped") == "module_off":
                     return  # switched off meanwhile: the thread ends
             except Exception:  # noqa: BLE001 - the sampler never dies; the next minute retries
                 self.errors += 1
+                JOBS.failed("water sampler")
                 log.warning("water sampler tick failed", exc_info=True)
 
     def shutdown(self) -> None:

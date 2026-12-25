@@ -68,7 +68,7 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
     except (sqlite3.Error, OSError) as exc:  # a full disk costs the chart, never the alerts
         failed = exc
     shown = {i["meter_id"]: ma.Shown(i, t) for i in items}
-    begins, ends = ma.changes(str(db.path), standing, rows, states, {m: ma.judge(shown, m, tree, limits) for m in shown}, limits, t)
+    begins, ends = ma.changes(str(db.path), standing, rows, states, ma.verdicts_of(shown, tree, limits), limits, t)
     ma.write(db, begins, ends, {r["id"]: r["display_name"] for r in rows}, t)
     out.update(began=len(begins), ended=len(ends))
     if failed is not None:
