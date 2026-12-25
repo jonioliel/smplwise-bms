@@ -193,6 +193,11 @@ export class GateClient {
     return this.waits.request_ms + (this.opts.answerGraceMs ?? ANSWER_GRACE_MS);
   }
 
+  /** A picture is large for a slow connection: it may take as long as an upload may (DOCUMENTS-APP-2820). */
+  private get pictureWaitMs(): number {
+    return Math.max(this.answerWaitMs, this.waits.upload_ms);
+  }
+
   private now(): number {
     return this.opts.now ? this.opts.now() : Date.now();
   }
@@ -212,7 +217,7 @@ export class GateClient {
     let res: Response;
     let timedOut = false;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, this.answerWaitMs) : null;
+    const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, init.bytes ? this.pictureWaitMs : this.answerWaitMs) : null;
     let body: unknown = null;
     try {
       try {

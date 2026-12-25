@@ -512,7 +512,7 @@ const AR: Readonly<Record<string, string>> = {
   'The document was updated while you were reading. This is the new version.': 'تم تحديث المستند أثناء قراءتكم. هذا هو الإصدار الجديد.',
   'A confirmation is no longer asked for this document.': 'لم يعد تأكيد قراءة هذا المستند مطلوبًا.',
   'This document is no longer available': 'هذا المستند لم يعد متاحًا',
-  'The building management removed it.': 'أزالته إدارة المبنى.',
+  'It was removed, or it is no longer meant for you.': 'ربما أُزيل، أو لم يعد موجّهًا إليكم.',
   'The pages are not ready yet. Try again in a few minutes.': 'الصفحات ليست جاهزة بعد. حاولوا مرة أخرى بعد بضع دقائق.',
   'This document cannot be shown. Contact the building management.': 'لا يمكن عرض هذا المستند. تواصلوا مع إدارة المبنى.',
   'The page did not load.': 'لم يتم تحميل الصفحة.',

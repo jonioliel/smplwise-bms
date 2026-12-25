@@ -512,7 +512,7 @@ const RU: Readonly<Record<string, string>> = {
   'The document was updated while you were reading. This is the new version.': 'Документ обновили, пока вы читали. Это новая версия.',
   'A confirmation is no longer asked for this document.': 'Подтверждать прочтение этого документа больше не нужно.',
   'This document is no longer available': 'Этот документ больше не доступен',
-  'The building management removed it.': 'Управляющая компания удалила его.',
+  'It was removed, or it is no longer meant for you.': 'Возможно, его удалили или он больше не предназначен для вас.',
   'The pages are not ready yet. Try again in a few minutes.': 'Страницы ещё не готовы. Попробуйте снова через несколько минут.',
   'This document cannot be shown. Contact the building management.': 'Этот документ нельзя показать. Обратитесь в управляющую компанию.',
   'The page did not load.': 'Страница не загрузилась.',

@@ -23,7 +23,11 @@
   answer that was lost says why; the next press carries the same request id, so it is recorded once.
 * The press names the version that is on the screen. When there is a newer one the gate refuses, the new version is shown from its first page,
   the screen says so, and it waits for its own press.
-* A document that was removed while it is open closes its page and says that it is no longer available.
+* A document that is no longer there while it is open closes its page and says so: it was removed, or it is no longer meant for this person
+  (the gate gives one answer for both, whoever published it).
+* A new version is marked "New document" until it is opened, also for whoever confirmed an earlier one and is not asked again (`unseen`).
+* A picture is waited for as long as an upload may take (`timeouts.upload_ms`, 30 seconds unless the installation says otherwise); every other
+  answer keeps its 13 seconds.
 * A file that cannot be shown at all says so, offers nothing to try and nothing to confirm. Home asks for the list once a minute at most, in one
   request, and is drawn without waiting for it. A list that did not come is asked for again after a minute.
 * When the office stopped asking for a confirmation meanwhile, a press on "I have read it" says so.

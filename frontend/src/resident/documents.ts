@@ -25,6 +25,8 @@ export interface ResidentDocument {
   state: 'new' | 'opened' | 'read';
   read_at: string | null;
   waiting: boolean;
+  /** the version of today was not opened yet, also when an earlier one was confirmed */
+  unseen?: boolean;
   reminded_at: string | null;
 }
 export interface ResidentDocuments { enabled: boolean; waiting: number; documents: ResidentDocument[] }
@@ -57,7 +59,7 @@ const DOC_WORDS = {
   newer: { he: 'המסמך עודכן בזמן שקראתם. זו הגרסה החדשה.', en: 'The document was updated while you were reading. This is the new version.' },
   notAsked: { he: 'כבר לא מבקשים אישור למסמך הזה.', en: 'A confirmation is no longer asked for this document.' },
   gone: { he: 'המסמך הזה כבר לא זמין', en: 'This document is no longer available' },
-  goneBody: { he: 'הנהלת הבניין הסירה אותו.', en: 'The building management removed it.' },
+  goneBody: { he: 'ייתכן שהוסר, או שהוא כבר לא מיועד לכם.', en: 'It was removed, or it is no longer meant for you.' },
   preparing: { he: 'העמודים עוד לא מוכנים. נסו שוב בעוד כמה דקות.', en: 'The pages are not ready yet. Try again in a few minutes.' },
   unreadable: { he: 'אי אפשר להציג את המסמך הזה. פנו להנהלת הבניין.', en: 'This document cannot be shown. Contact the building management.' },
   noPage: { he: 'העמוד לא נטען.', en: 'The page did not load.' },
@@ -301,8 +303,8 @@ function about(ctx: SectionCtx, d: ResidentDocument): string {
 }
 
 function list(ctx: SectionCtx): (Node | null)[] {
-  const tag = (d: ResidentDocument): HTMLElement | null => (d.waiting ? h('span', { class: 'tag warn' }, say(ctx, 'open')) : d.ask_read && d.state === 'read' ? h('span', { class: 'tag ok' }, say(ctx, 'read'))
-    : d.state === 'new' ? h('span', { class: 'tag' }, say(ctx, 'fresh')) : null);
+  const tag = (d: ResidentDocument): HTMLElement | null => (d.waiting ? h('span', { class: 'tag warn' }, say(ctx, 'open')) : d.unseen ?? d.state === 'new' ? h('span', { class: 'tag' }, say(ctx, 'fresh'))
+    : d.ask_read && d.state === 'read' ? h('span', { class: 'tag ok' }, say(ctx, 'read')) : null);
   return [h('h2', { class: 'section-title', attrs: { tabindex: -1, 'data-docs-head': '' } }, say(ctx, 'all')),
     ...docs.slice(0, shown).map((d) => h('button', { class: 'doc-row', attrs: { type: 'button', 'data-doc': d.id, 'data-key': d.id }, on: { click: () => show(ctx, d.id) } }, icon(FILE),
       h('span', { class: 'grow' }, h('b', null, h('bdi', null, d.title)), h('small', null, about(ctx, d))), tag(d))),
