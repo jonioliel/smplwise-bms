@@ -111,11 +111,86 @@ def test_only_while_they_are_on_it(w):
     assert not w.ok("GET", "/shift/now", second)["can_end"]
     w.refused("POST", "/shift/end", second, 409, "shift_not_running", json={**BODY, "team_id": t})
     assert w.call("POST", "/shift/end", second, json=BODY).status_code in (403, 404)
-    w.at += dt.timedelta(minutes=56)  # 15:01
+    w.at += dt.timedelta(minutes=116)  # 16:01
     assert not w.ok("GET", "/shift/now", first)["can_end"]
     w.refused("POST", "/shift/end", first, 409, "shift_not_running", json={**BODY, "team_id": t})
     assert w.ok("POST", "/shift/end", second, 201, json=BODY)["team_handover"]["part"] == "evening"
     assert w.rows("SELECT by_user_id FROM shift_team_handovers") == [{"by_user_id": w.ids[second]}]
+
+
+def two(w: World, *hours: str) -> tuple[str, str, str]:
+    """(the team, who works now, who works after them)."""
+    a, b, c = hours or ("07:00", "15:00", "23:00")
+    t = w.team(order=("shay", "noa"), backup="dana", parts=[{"key": "morning", "name": "", "start": a, "end": b, "need": 1}, {"key": "evening", "name": "", "start": b, "end": c, "need": 1}])["id"]
+    first = w.who(w.ok("GET", "/shift/now")["teams"][0]["slot"])[0]
+    return t, first, "noa" if first == "shay" else "shay"
+
+
+def test_an_hour_after_the_end_it_can_still_be_handed_over_and_nothing_else(w):
+    t, first, second = two(w)
+    e = record(w, first)
+    slot = {"day": "2026-12-29", "part": "morning"}
+    assert w.ok("GET", "/shift/end", first)["slot"] == {**slot, "part_name": "בוקר", "start": "07:00", "end": "15:00", "over": False}
+    w.at += dt.timedelta(minutes=56)  # 15:01
+    now = w.ok("GET", "/shift/now", first)
+    assert now["can_end"] and now["mine"] is None
+    form = w.ok("GET", "/shift/end", first)
+    assert form["slot"]["over"] and form["slot"]["part"] == "morning" and [x["can_close"] for x in form["events"]] == [False]
+    w.refused("POST", "/shift/end", first, 403, json={**BODY, "team_id": t, "slot": slot, "closed_events": [{"id": e["id"], "revision": 1}]})
+    w.refused("POST", "/shift/events", first, 403, json={"title": "אחר", "team_id": t})  # not on the shift in any other way
+    for who in (second, "viki"):  # was not in it
+        assert w.call("POST", "/shift/end", who, json={**BODY, "team_id": t, "slot": slot}).status_code in (403, 404, 409)
+    assert w.rows("SELECT 1 FROM shift_team_handovers") == []
+    got = w.ok("POST", "/shift/end", first, 201, json={**BODY, "team_id": t, "slot": slot})["team_handover"]
+    assert (got["part"], got["by"]["user_id"]) == ("morning", w.ids[first])
+    assert not w.ok("GET", "/shift/now", first)["can_end"]
+    w.at += dt.timedelta(minutes=2)
+    w.refused("POST", "/shift/end", first, 409, "shift_already_ended", json={**BODY, "team_id": t, "slot": slot})
+    assert w.ok("GET", "/shift/now", second)["teams"][0]["handovers"][0]["part"] == "morning"
+
+
+@pytest.mark.parametrize(("minutes", "status"), [(55, 201), (114, 201), (115, 409), (116, 409)])  # 15:00, 15:59, 16:00, 16:01
+def test_the_hour_has_an_end(w, minutes, status):
+    t, first, _ = two(w)
+    w.at += dt.timedelta(minutes=minutes)
+    assert w.call("POST", "/shift/end", first, json={**BODY, "team_id": t, "slot": {"day": "2026-12-29", "part": "morning"}}).status_code == status
+
+
+def test_who_is_in_the_next_shift_too_does_not_end_it_in_place_of_the_first(w):
+    t, first, second = two(w)
+    w.put_slot(t, [first], day="2026-12-29", part="evening")
+    morning, evening = {"day": "2026-12-29", "part": "morning"}, {"day": "2026-12-29", "part": "evening"}
+    w.at += dt.timedelta(minutes=57)
+    assert w.ok("GET", "/shift/end", first)["slot"]["part"] == "morning"  # the one that waits for its handover
+    assert w.ok("POST", "/shift/end", first, 201, json={**BODY, "team_id": t, "slot": morning})["team_handover"]["part"] == "morning"
+    w.at += dt.timedelta(minutes=2)
+    w.refused("POST", "/shift/end", first, 409, "shift_already_ended", json={**BODY, "team_id": t, "slot": morning})
+    assert w.ok("GET", "/shift/end", first)["slot"]["part"] == "evening"
+    assert w.ok("POST", "/shift/end", first, 201, json={**BODY, "team_id": t, "slot": evening})["team_handover"]["part"] == "evening"
+    w.refused("POST", "/shift/end", first, 422, json={**BODY, "slot": evening})  # a slot of which team
+
+
+def test_the_hour_after_a_shift_that_ends_at_midnight(w):
+    t, first, _ = two(w, "08:00", "00:00", "08:00")
+    w.at = dt.datetime(2026, 12, 29, 22, 1, tzinfo=dt.timezone.utc)  # 00:01 of the 30th
+    form = w.ok("GET", "/shift/end", first)
+    assert (form["slot"]["day"], form["slot"]["part"], form["slot"]["over"]) == ("2026-12-29", "morning", True)
+    assert w.ok("POST", "/shift/end", first, 201, json=BODY)["team_handover"]["day"] == "2026-12-29"
+
+
+@pytest.mark.parametrize(("start", "end_utc"), [("2027-03-25", dt.datetime(2027, 3, 26, 4, 0)), ("2026-10-24", dt.datetime(2026, 10, 25, 5, 0))])
+def test_the_hour_after_the_night_the_clock_moves(w, start, end_utc):
+    """A night 23:00-07:00 of 7 and of 9 hours: the hour begins at 07:00 on the wall."""
+    end = end_utc.replace(tzinfo=dt.timezone.utc)
+    w.at = dt.datetime.fromisoformat(f"{start}T09:00:00+00:00")
+    t = w.team(order=("shay",), backup="dana", parts=[{"key": "night", "name": "", "start": "23:00", "end": "07:00", "need": 1}], from_day=start)["id"]
+    body = {**BODY, "team_id": t, "slot": {"day": start, "part": "night"}}
+    w.at = end - dt.timedelta(minutes=1)
+    assert w.ok("GET", "/shift/end", "shay")["slot"]["over"] is False
+    w.at = end + dt.timedelta(minutes=61)
+    w.refused("POST", "/shift/end", "shay", 409, "shift_not_running", json=body)
+    w.at = end + dt.timedelta(minutes=1)
+    assert w.ok("POST", "/shift/end", "shay", 201, json=body)["team_handover"]["day"] == start
 
 
 def test_the_setting_leaves_it_to_the_manager_and_the_authorised(w):

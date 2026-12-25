@@ -7,14 +7,16 @@ import sqlite3
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import Field, StringConstraints
+from pydantic import Field, StrictBool, StrictInt, StringConstraints
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError
-from ..rbac import Principal
+from ..rbac import INSTALLATION, Principal, require
 from ..services import notify
 from ..services.shifts import alerts as al
+from ..services.shifts import settings as ss
 from ..services.shifts.rights import not_found
+from ..services.timeutil import iso_utc, site_zone_name
 from ..wire import shift_alerts as W
 from ..wire import wire
 from .shift_roster import Ctx, Kind, PlaceIn, UserId, _checked_place, _In, bad
@@ -63,6 +65,79 @@ def impact(body: ImpactIn, principal: Principal = Depends(current_principal), co
     if body.team_id is not None:
         ctx.rights.administered(body.team_id)
     return al.impact(conn, ctx.board, ctx.me, list(dict.fromkeys(body.kinds)), list(dict.fromkeys(body.people)))
+
+
+class StepIn(_In):
+    after: StrictInt
+    to: Literal["shift", "backup", "managers", "users"]
+    users: list[UserId] = Field(default_factory=list, max_length=ss.STEP_USERS_MAX)
+
+
+Steps = Annotated[list[StepIn], Field(min_length=3, max_length=3)]
+
+
+class StepsIn(_In):
+    revision: StrictInt
+    escalate: StrictBool | None = None
+    severities: Literal["critical", "alert"] | None = None
+    steps: Steps | None = None
+
+
+class StepsDraft(_In):
+    escalate: StrictBool = True
+    steps: Steps
+
+
+def _checked_steps(ctx: Ctx, steps: list[StepIn], known: set[str] = frozenset()) -> list[dict[str, Any]]:  # type: ignore[assignment]
+    out = [s.model_dump() for s in steps]
+    if (wrong := ss.wrong_steps(out)) is not None:
+        raise bad(wrong)
+    if any(u not in ctx.board.active and u not in known for s in out for u in s["users"]):  # one who was chosen and is switched off now may stay
+        raise bad("steps.users")
+    return out
+
+
+def _steps(ctx: Ctx) -> dict[str, Any]:
+    a, b = ctx.board.settings["alerts"], ctx.board
+    top = ss.RANGES["take_minutes"][1]
+    return {"zone": site_zone_name(ctx.conn), "at": iso_utc(b.now), "escalate": a["escalate"], "severities": a["severities"], "revision": b.settings["revision"],
+            "steps": [{**s, "users": [b.person(u, ctx.me) for u in s["users"]]} for s in a["steps"]],
+            "ranges": {"second": [ss.RANGES["step_minutes"][0], top], "third": [ss.RANGES["step_minutes"][0] + 1, ss.RANGES["step_minutes"][1]]}, "now": al.steps_now(ctx.conn, b, ctx.me, a)}
+
+
+@router.get("/shift/alerts/steps", **wire(W.ShiftSteps))
+def steps(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """SHIFT-ALERT-2820: the three steps of an alert and, team by team, who an alert that began now would reach and when (notify.manage, as the escalation it stands beside)."""
+    ctx = Ctx(conn, principal)
+    require(conn, principal, notify.MANAGE, INSTALLATION)
+    return _steps(ctx)
+
+
+@router.put("/shift/alerts/steps", **wire(W.ShiftSteps))
+def put_steps(request: Request, body: StepsIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """SHIFT-ALERT-2820: change the steps (notify.manage; audited). An alert that began goes on with the steps it began with."""
+    ctx = Ctx(conn, principal)
+    require(conn, principal, notify.MANAGE, INSTALLATION)
+    was = ss.load(conn)
+    change = body.model_dump(exclude_none=True, exclude={"revision", "steps"})
+    if body.steps is not None:
+        change["steps"] = _checked_steps(ctx, body.steps, {u for s in was["alerts"]["steps"] for u in s["users"]})
+    try:
+        changed = ss.save(conn, {"alerts": change}, body.revision)
+    except ss.Conflict:
+        raise ApiError(412, "settings_conflict", "ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.") from None
+    ctx.done(request, "shift.settings.update", "settings", ss.KEY, changed=changed, **ss.difference(was, ss.load(conn)))
+    return _steps(ctx.again())
+
+
+@router.post("/shift/alerts/steps/now", **wire(W.ShiftStepsNow))
+def steps_draft(body: StepsDraft, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """SHIFT-ALERT-2820: who steps that are not saved yet would reach now, team by team. Writes nothing."""
+    ctx = Ctx(conn, principal)
+    require(conn, principal, notify.MANAGE, INSTALLATION)
+    kept = {u for s in ctx.board.settings["alerts"]["steps"] for u in s["users"]}
+    draft = {"escalate": body.escalate, "steps": _checked_steps(ctx, body.steps, kept)}
+    return {"zone": site_zone_name(conn), "at": iso_utc(ctx.board.now), "now": al.steps_now(conn, ctx.board, ctx.me, draft)}
 
 
 @router.get("/shift/alerts/{notification_id}", **wire(W.ShiftAlert))

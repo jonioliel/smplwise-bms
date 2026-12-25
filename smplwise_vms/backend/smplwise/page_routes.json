@@ -131,6 +131,8 @@
   {"path": "/shift/now", "pages": ["#/shift/now"]},
   {"path": "/shift/alerts", "pages": ["#/shift/now"]},
   {"path": "/shift/alerts/impact", "pages": ["#/shift/team"]},
+  {"path": "/shift/alerts/steps", "pages": ["#/system/notifications"]},
+  {"path": "/shift/users", "pages": ["#/shift/now", "#/shift/board", "#/shift/team", "#/system/notifications"]},
   {"path": "/shift/events", "pages": ["#/shift/now"]},
   {"path": "/shift/end", "pages": ["#/shift/now"]},
   {"path": "/shift/tasks", "pages": ["#/shift/now"]},

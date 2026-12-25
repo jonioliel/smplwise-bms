@@ -120,8 +120,13 @@ def _strings(text: str) -> list[str]:
     return v
 
 
+# SHIFT-AREA-2820: a page that grew into several. Whoever closed it closed all of it: its new parts stay closed until a choice decides about them.
+GREW: dict[str, tuple[str, ...]] = {"#/shift/now": ("#/shift/board", "#/shift/team")}
+
+
 @lru_cache(maxsize=512)
-def _parse(kind: str, sid: str, mode: str, open_json: str, closed_json: str, home: str, views_json: str, rec_mode: str, rec_all: str, rec_each: str) -> Choice:
+def _parse(kind: str, sid: str, mode: str, open_json: str, closed_json: str, home: str, views_json: str, rec_mode: str, rec_all: str, rec_each: str,
+           decided: str = "[]") -> Choice:
     """A row's own text -> the choice. A pure function of its arguments, so the cache can never be stale."""
     import hashlib
 
@@ -133,14 +138,22 @@ def _parse(kind: str, sid: str, mode: str, open_json: str, closed_json: str, hom
         each = json.loads(rec_each)
         if not isinstance(each, dict):
             raise ValueError("lines")
-        return Choice(kind, sid, mode, frozenset(canon(h) or h for h in _strings(open_json)), frozenset(canon(h) or h for h in _strings(closed_json)),
+        shut = {canon(h) or h for h in _strings(closed_json)}
+        grown = {part for page, parts in GREW.items() if page in shut for part in parts} - shut
+        if grown:
+            grown -= set(_strings(decided))
+        if grown:
+            shut |= grown
+            digest = hashlib.sha256("\x00".join((digest, *sorted(grown))).encode("utf-8")).hexdigest()[:16]
+        return Choice(kind, sid, mode, frozenset(canon(h) or h for h in _strings(open_json)), frozenset(shut),
                       canon(home) or "", tuple(_strings(views_json)), rec_mode, _rights(json.loads(rec_all)), {str(k): _rights(v) for k, v in each.items()}, digest)
     except (ValueError, TypeError):  # a damaged row opens nothing
         return Choice(kind, sid, "only", frozenset(), frozenset(), "", (), "list", NONE, {}, digest)
 
 
 def _choice(r: sqlite3.Row) -> Choice:
-    return _parse(r["subject_kind"], r["subject_id"], r["mode"], r["open_json"], r["closed_json"], r["home"], r["views_json"], r["rec_mode"], r["rec_all_json"], r["rec_each_json"])
+    return _parse(r["subject_kind"], r["subject_id"], r["mode"], r["open_json"], r["closed_json"], r["home"], r["views_json"], r["rec_mode"], r["rec_all_json"], r["rec_each_json"],
+                  r["decided_pages_json"])
 
 
 def _missing_table(exc: sqlite3.OperationalError) -> bool:

@@ -126,8 +126,9 @@ def test_the_old_handover_route_works_as_before(w):
 
 def test_the_settings_are_checked_and_an_old_page_does_not_overwrite(w):
     s = w.ok("GET", "/shift/settings")
-    assert s["alerts"] == {"take_minutes": 5, "severities": "critical", "ring_everyone": []} and s["enabled"] is True
-    for bad in ({"rest": {"hours": 0}}, {"rest": {"hours": 25}}, {"alerts": {"take_minutes": 0}}, {"alerts": {"severities": "info"}}, {"alerts": {"ring_everyone": ["no.such.alert"]}}, {"nope": 1}, {"events": {"record": {"x": True}}}):
+    assert s["alerts"] == {"escalate": True, "severities": "critical", "ring_everyone": [], "steps": [
+        {"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]} and s["enabled"] is True
+    for bad in ({"rest": {"hours": 0}}, {"rest": {"hours": 25}}, {"alerts": {"steps": []}}, {"alerts": {"severities": "info"}}, {"alerts": {"ring_everyone": ["no.such.alert"]}}, {"nope": 1}, {"events": {"record": {"x": True}}}):
         w.refused("PUT", "/shift/settings", None, 422, json={"revision": s["revision"], **bad})
     n = w.ok("PUT", "/shift/settings", json={"revision": s["revision"], "rest": {"hours": 9}})
     assert n["rest"] == {"warn": True, "hours": 9} and n["revision"] == s["revision"] + 1
@@ -136,7 +137,7 @@ def test_the_settings_are_checked_and_an_old_page_does_not_overwrite(w):
 
 
 def test_the_migration_adds_tables_only_and_runs_twice(w):
-    sql = (Path(__file__).resolve().parents[1] / "smplwise/migrations/0271_shift_roster.sql").read_text(encoding="utf-8")
+    sql = next((Path(__file__).resolve().parents[1] / "smplwise/migrations").glob("*_shift_roster.sql")).read_text(encoding="utf-8")  # the number may move when the version is put together
     code = re.sub(r"--.*", "", sql)
     assert set(re.findall(r"^\s*(\w+ \w+)", code, re.M)) >= {"CREATE TABLE"} and not re.search(r"\b(ALTER|DROP|UPDATE|DELETE|INSERT)\b", code)
     with w.db.connection() as conn:
@@ -145,12 +146,13 @@ def test_the_migration_adds_tables_only_and_runs_twice(w):
 
 
 def test_the_examples_of_the_contract_fit_the_models(w):
-    from smplwise.routers import shift_events, shift_roster
+    from smplwise.routers import shift_alerts, shift_events, shift_roster
+    from smplwise.wire import shift_alerts as A
     from smplwise.wire import shift_roster as W
 
     models = {"access": W.ShiftAccess, "slot": W.ShiftSlot, "now": W.ShiftNow, "board": W.ShiftBoard, "plan": W.ShiftPlan, "team": W.ShiftTeam, "slot-detail": W.ShiftSlotDetail, "people": W.ShiftPeople,
               "absence": W.ShiftFreed, "event": W.ShiftEvent, "end": W.ShiftEndForm, "settings": W.ShiftSettings, "team-body": shift_roster.TeamIn, "slot-body": shift_roster.SlotIn,
-              "absence-body": shift_roster.AbsenceIn, "event-body": shift_events.EventIn}
+              "absence-body": shift_roster.AbsenceIn, "event-body": shift_events.EventIn, "alert": A.ShiftAlert, "steps": A.ShiftSteps, "steps-body": shift_alerts.StepsIn}
     found = dict(re.findall(r"```json (\S+)\n(.*?)```", DOC.read_text(encoding="utf-8"), re.S))
     assert set(models) <= set(found)
     for name, model in models.items():

@@ -103,7 +103,7 @@ All below `/api/v1`. Bodies are strict: an unknown key is 422. "team reader" and
 | GET | `/shift/people/{user_id}` | team reader | one person: the ways an alert arrives, the next shifts, absences |
 | POST | `/shift/people/{user_id}/call` | on the same shift, or team manager | the number to dial; audited |
 | POST | `/shift/people/{user_id}/whatsapp` | team manager | records a number and asks the person to confirm |
-| GET | `/shift/users?q=` | `shift.manage` anywhere, or a team manager | active users to choose from |
+| GET | `/shift/users?q=` | `shift.manage` anywhere, a team manager, or `notify.manage` at the installation (to choose people of a step) | active users to choose from |
 | GET | `/shift/places` | team reader | the places a team or an event can name |
 | POST | `/shift/plan` | `shift.manage` anywhere, or a team manager | the board of a pattern that is not saved |
 | POST | `/shift/teams` | `shift.manage` in the place | a new team with its first pattern |
@@ -127,6 +127,8 @@ All below `/api/v1`. Bodies are strict: an unknown key is 422. "team reader" and
 | GET, PUT | `/shift/settings` | `system.configure` | section 9 |
 | GET | `/shift/alerts?state=open\|all` | who was told, team manager | row `SHIFT-ALERT-2820`: section 8 |
 | POST | `/shift/alerts/impact` | who may administer the team | who will stop being woken, by name |
+| GET, PUT | `/shift/alerts/steps` | `notify.manage`, installation | the three steps of an alert, and who they reach now |
+| POST | `/shift/alerts/steps/now` | `notify.manage`, installation | the same for steps that are not saved yet; writes nothing |
 | GET | `/shift/alerts/{notification_id}` | who was told, team manager | one alert |
 | POST | `/shift/alerts/{notification_id}/take` | who was told | takes it |
 | POST | `/shift/alerts/{notification_id}/pass` | who holds it, team manager | gives it to another person |
@@ -137,7 +139,9 @@ uniform 404.
 
 ### `GET /shift/access`
 
-`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area. A holder of `reports.shift` keeps the summary and the handover that
+`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area. `shift.view` alone shows it only when there is a team the person reads
+(`teams` > 0): an upgrade puts nothing in anybody's menu. A holder of `shift.manage` sees it at once; with `teams: 0` and `can_create_team: true` the screen explains in a few words how to begin.
+A holder of `reports.shift` keeps the summary and the handover that
 exist today while `reports.shift.enabled` is on: `show` is true with `tabs: ["now"]`, also when this area is switched off (`enabled: false`).
 
 ```json access
@@ -173,7 +177,7 @@ real hours before and after this slot to the person's nearest other slot in any 
             "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "via": "rotation", "active": true, "unlinked": false, "rest_hours": 16.0, "rest_short": false}]},
    "also": [], "next": null,
    "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false},
-   "can_end": true,
+   "can_record": true, "can_end": true,
    "handovers": [{"id": "th1", "team_id": "t-security", "day": "2026-12-28", "part": "night", "part_name": "לילה", "at": "2026-12-29T05:01:00Z", "notes": "השער הצפוני נתקע פעמיים",
                 "by": {"user_id": "u-oren", "name": "אורן דקל", "me": false, "active": true, "unlinked": false}, "open_events": [{"id": "e1", "title": "נזילה מהתקרה", "state": "open"}]}]}],
  "can_end": true,
@@ -191,8 +195,8 @@ real hours before and after this slot to the person's nearest other slot in any 
 ```
 
 `mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. With overlapping hours `slot` is the part
-that began last and `also` the others that run at this moment: everybody in them is on the shift, for the alerts as for the rights. `events.items` is the first page of
-`GET /shift/events`.
+that began last and `also` the others that run at this moment: everybody in them is on the shift, for the alerts as for the rights. `events.items` is every open event
+first (newest first, up to 200), then the last 50 that were closed. `can_record` of a team: the person may record an event for that team; `events.can_record`: for any of them.
 
 ### `GET /shift/board`
 
@@ -208,8 +212,10 @@ that began last and `also` the others that run at this moment: everybody in them
             "from_user": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
             "to_user": {"user_id": "u-omer", "name": "עומר שלו", "me": false, "active": true, "unlinked": false},
             "asked_by": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
-            "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null}]}
+            "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null, "warnings": []}]}
 ```
+
+`swaps` holds the requests of the days shown, and also every request that waits for the reader's own answer, however far ahead.
 
 `POST /shift/swaps`; the answer (201) is the swap as in the board:
 
@@ -221,7 +227,9 @@ that began last and `also` the others that run at this moment: everybody in them
 `to_user_id` is a member, the backup or the manager of the team who is active, not absent, and not already in the slot.
 
 A swap is `waiting`, `agreed`, `declined`, `cancelled` or `expired` (nobody answered before the slot started). The people of the slot do not change until the other
-person agrees. The manager sees every swap and is not asked to approve it.
+person agrees. The manager sees every swap and is not asked to approve it. `warnings` is for the person who was asked, before and after they agree: `rest` (with the hours) or `overlap` of their
+own shifts, in the shape of the warnings of a slot. Never a refusal. For everybody else it is empty.
+`day` is at most a year ahead. A worker cannot ask a person who is `busy`; a manager can ask one who works at the same time, and the person decides.
 
 ### `POST /shift/teams` and `POST /shift/plan`
 
@@ -262,8 +270,8 @@ alert reaches), `no_backup`. Each is `{"code", "user_id", "name", "team_id", "da
  "next_pattern": null, "members": [{"user_id": "u-david", "name": "דוד אזולאי", "me": false, "active": true, "unlinked": false}], "covers": true}
 ```
 
-`administer` is true for `shift.manage`: only then may the place, the kinds, the manager and the removal change, and only then may `take_minutes` be longer than the setting of the
-installation: a team manager does not make a critical alert wait. `covers` is false when no member of the team is an active user here: such a team takes no alert, and the alerts of its
+`administer` is true for `shift.manage`: only then may the place, the kinds, the manager and the removal change, and only then may `take_minutes` become longer than the one in force (the team's own, else the setting), also by emptying it: a team manager shortens it, and does not
+make a critical alert wait longer nor undo what an administrator shortened. `covers` is false when no member of the team is an active user here: such a team takes no alert, and the alerts of its
 kinds go to whoever receives them without a team. `unlinked` of a person: section 11. `next_pattern` is a version that starts later.
 `PUT` takes any of `name`, `place`, `kinds`, `manager_user_id`, `backup_user_id`, `take_minutes`, and always `revision`.
 `PUT .../pattern` takes `{"revision", "pattern", "notify"}`; `from_day` is today or later, else 422.
@@ -282,6 +290,8 @@ kinds go to whoever receives them without a team. `unlinked` of a person: sectio
 
 `tells`: whoever is added or taken out is told (the setting `tell_changes`, up to 31 days ahead). `state` of a candidate: `free`, `no_rest`, `busy` (works at the same time), `absent`. The order is: free first, the longest rest first. The members, the backup
 and the manager are listed. `rest_hours` is null when there is no other slot within 7 days.
+For a worker (`manage` false) `can_join` is filled only on the own slot, before it starts and while no request of theirs waits for it: whom they can ask to swap. It says less: `state` is `free`,
+`no_rest` or `busy`, an absence reads as `busy`, `rest_hours` of a busy person is null, `reach` is always null and `backup` false. For everybody else it is empty.
 
 ```json slot-body
 {"version": "5b1f0c9a7e3d2468", "people": ["u-shay", "u-ido", "u-david"], "need": 3, "apply": "once", "notify": true}
@@ -306,7 +316,8 @@ The answer is the slot detail with `warnings`. A slot that ended is **409** `shi
 
 `whatsapp`: `connected`, `waiting` (a number, not confirmed by the person), `none` (no number), `off` (the channel is off in this installation).
 `reach`: `app_whatsapp`, `app`, `whatsapp`, `none`. `app` is true when the person has a phone or a browser that receives notifications. The masked number (two digits)
-is sent to a team manager only, and so is `absence.reason`; others read null. One person answers the same with `next_shifts` (up to 8) and `absences`.
+is sent to a team manager only, and so is `absence.reason`; others read null. `app`, `whatsapp` and `reach` are sent to a manager of the person's team and to the person; others read null, and
+`whatsapp_connected` is then null too. The days of an absence are sent to everybody who reads the team: without them nobody can arrange a swap. One person answers the same with `next_shifts` (up to 8) and `absences`.
 
 `POST .../whatsapp` takes `{"phone": "050-555-0154"}`. A person who has no number gets it recorded in the directory of numbers the system already has, and is
 asked to confirm in the app. When a number is already recorded, a body without `phone` asks again; another number is **409** `shift_phone_exists`
@@ -325,7 +336,7 @@ adding a stranger to the team opens nothing, and whoever is made a member is alw
 {"id": null, "saved": false,
  "slots": [{"team_id": "t-security", "team_name": "אבטחה", "day": "2026-12-31", "part": "morning", "part_name": "בוקר", "start": "07:00", "version": "77aa00bb11cc22dd",
             "suggested_user_id": "u-lior", "options": [{"user_id": "u-lior", "name": "ליאור חן", "state": "free", "rest_hours": null, "backup": true, "reach": "app_whatsapp"}]}],
- "warnings": [], "running": []}
+ "warnings": [], "running": [], "tells": true, "told": 0}
 ```
 
 `reason`: `vacation`, `sick`, `reserve`, `other`. The save sends `replacements`: `[{"team_id", "day", "part", "version", "user_id"}]`, one for every slot of the preview;
@@ -336,7 +347,8 @@ person's teams; the caller manages every one of these teams, else 403. The sugge
 them the rotation runs without the place), `replace` (`replace_with` takes the place in the order), `empty` (the place stays open). The name stays in the history.
 Whoever leaves today and works now stays to the end of the shift, with its alerts and tasks. The answer says so, in the preview and after the save: `running` is
 `[{"slot": {"team_id", "day", "part"}, "to", "alone"}]`, `alone` when no other active person is in it. `from_running: true` takes them off that shift too (422 `from_running` when `from_day` is not today).
-In an absence `running` is always empty: there the shift that runs is one of `slots`.
+An absence covers the slots that begin on its days. One that runs now and began on its first day is in `slots`; a night that began on the day before is in `running`, and `from_running: true` takes the person
+off it (422 when today is not inside the absence). `told`: how many people a message went to, new members included, also in the answers of `POST /shift/teams`, `PUT .../pattern` and `POST .../members`; `tells`: the setting.
 
 A save that is refused (409, 422) writes nothing, also not the revision of the team.
 
@@ -351,14 +363,18 @@ A save that is refused (409, 422) writes nothing, also not the revision of the t
 ```
 
 ```json event-body
-{"title": "נזילה מהתקרה ליד המעלית", "place": {"type": "floor", "id": "f-1"}, "at": "2026-12-29T12:05:00Z", "team_id": "t-security", "handler_user_id": "u-noam", "state": "open"}
+{"title": "נזילה מהתקרה ליד המעלית", "place": {"type": "floor", "id": "f-1"}, "at": "2026-12-29T12:05:00Z", "team_id": "t-security", "handler_user_id": "u-noam", "state": "open", "client_request_id": "5f0c2a"}
 ```
 
+`client_request_id` (optional, up to 64 characters): the same key from the same person answers the event recorded the first time, as it is now, and records nothing.
+
 `title` up to 200 characters, cleaned like a handover note. `place` is null, a building or a floor. `at` is up to 72 hours back, never in the future. `team_id` may be left out when the person is
-on shift in one team. An event belongs to the slot in which it happened. An open event moves to the next shift by itself: it stays in the list until it is closed, with `from_earlier_shift: true`.
+on shift in one team, or may record for one team only. An event belongs to the slot in which it happened. An open event moves to the next shift by itself: it stays in the list until it is closed, with `from_earlier_shift: true`.
 A closed event stays as it was closed: to change it, open it again; only a team manager corrects it as it is (409 `shift_event_closed`, `can_edit` says so before). `updated_by` and `updated_at` are the
 last change of what it says; the audit row names the handler before and after.
 `PUT` takes `revision` and any of `title`, `place`, `at`, `handler_user_id`, `state`, `ticket_id`; another change meanwhile is 409 `shift_event_changed`.
+An `at` or a `place` that did not change is not judged again, so an old event, or one at a place that was removed, can still be edited and closed. The minute of the stored time counts as unchanged.
+The photo takes `?revision=` (optional, the same 409) and raises the revision.
 A ticket is opened by the existing `POST /tickets` with its own rights, and its id is then put on the event; the person must be able to see that ticket. With the
 tickets module off, `ticket_id` is refused and always null in answers. This event is a worker's record; it is not the "live event" of an alarm (`/incidents`).
 
@@ -366,8 +382,9 @@ tickets module off, `ticket_id` is refused and always null in answers. This even
 
 ```json end
 {"zone": "Asia/Jerusalem", "from": "2026-12-29T05:00:00Z", "source": "last_handover", "default_hours": 12, "previous_id": "h1", "items": ["תאורת הכניסה כבויה"],
- "events": [{"id": "e1", "title": "נזילה מהתקרה ליד המעלית", "place_name": "חניון, מפלס 1", "at": "2026-12-29T12:05:00Z", "revision": 1, "ticket_id": null, "from_earlier_shift": false}],
- "next_people": ["אורן דקל", "נועה פרידמן"], "site": true, "team": {"id": "t-security", "name": "אבטחה"}, "teams": [{"id": "t-security", "name": "אבטחה"}]}
+ "events": [{"id": "e1", "title": "נזילה מהתקרה ליד המעלית", "place_name": "חניון, מפלס 1", "at": "2026-12-29T12:05:00Z", "revision": 1, "ticket_id": null, "from_earlier_shift": false, "can_close": true}],
+ "next_people": ["אורן דקל", "נועה פרידמן"], "site": true, "team": {"id": "t-security", "name": "אבטחה"},
+ "slot": {"day": "2026-12-29", "part": "morning", "part_name": "בוקר", "start": "07:00", "end": "15:00", "over": false}, "teams": [{"id": "t-security", "name": "אבטחה"}]}
 ```
 
 There are two handovers, decided on 2026-12-25:
@@ -381,8 +398,11 @@ Without `team_id` it is the shift the person is on. A person with the right to t
 shift of that team. For a person without the right to the site `items` is empty, `previous_id` is null, `from` is the beginning of the slot (`source: shift`), and a body with `items`, `closed` or `previous_id` is 422:
 nothing of the handovers of the site is read, and nothing can be guessed. A person who holds both writes both with the same words; the items of the site never go to the team.
 
-`end_by` (settings): `on_shift` = everybody who is on the shift, `manager` = the manager of the team, `shift.manage` in its place, and who holds the right to the site. After the slot has ended:
-409 `shift_not_running`. Ending takes nobody off the shift: the alerts go to the people of the plan until its hour, and an alert that somebody holds goes on as in section 8. Audit: `shift.end` with the team,
+`end_by` (settings): `on_shift` = everybody who is on the shift, `manager` = the manager of the team, `shift.manage` in its place, and who holds the right to the site.
+
+For 60 minutes after the end of a slot (a constant, no setting) whoever was in it may still hand it over, while nobody did. It is only the handover: no alert, no event and no other right of the shift comes with it
+(`can_close` of an event says what may be closed; a `closed_events` without the right is 403). `slot` in the form is the shift that ends, `over` when its hour has passed. `POST` takes it back as `slot: {"day", "part"}` with `team_id`,
+so the next shift is never ended in its place: 409 `shift_already_ended` when somebody handed it over, 409 `shift_not_running` when it is too late. Known limit: a person who also left the team that day has no hour after it. Ending takes nobody off the shift: the alerts go to the people of the plan until its hour, and an alert that somebody holds goes on as in section 8. Audit: `shift.end` with the team,
 the slot and counts, never the words. One person writes at most one a minute (`shift_handover_too_soon`).
 
 `POST` takes `team_id`, the body of `POST /shift-handovers` and `closed_events`: `[{"id", "revision"}]`. In one transaction the named events are closed, the handover is written by the
@@ -414,6 +434,8 @@ installation get it. Several teams of the same level get it together, and there 
 
 ### Who is told, and when
 
+These are the steps of an installation that changed nothing. "The steps as they are set", below, says what can be changed.
+
 1. At once: everybody on the running shift, in the app and on a confirmed WhatsApp. The quiet hours of the installation do not hold it: these people are working.
    Those who receive this alert today see it in the app without a sound, unless the alert (or the alert rule) is marked in `alerts.ring_everyone`: then they are woken as today, beside the shift, and nobody gets it twice.
 2. Nobody took it within `take_minutes` (5): the backup is told, and the alert stays with everybody.
@@ -431,7 +453,7 @@ A message that was dropped because the server was down for more than an hour is 
   anybody else, also from a wall screen, marks the alert as read for them and the steps go on: they were not woken, so nobody may count on them.
 - `pass` rings at the new person like a step of the shift, also in the quiet hours. A person whom no channel reaches is not in `pass_to`. The new person has `take_minutes` to open it (`open_by`): reading it in
   the inbox or pressing "take" (`already_mine`). Otherwise, or when the sending failed, the steps begin again from the shift.
-- The holder is disabled, or was taken off the running shift and out of the team: the steps begin again.
+- The holder is disabled, or is no longer in the plan of the shift on which they were told (replaced, absent, out of the team), and is not the backup or a manager: the steps begin again.
 - The shift of the holder ended and the alert is not done: the people of the running shift are told once. When nobody of that shift can be
   reached, or no message to them left (one that still waits after `take_minutes` counts as not left), the backup is told, and after the backup, in the same way, the managers. Whoever was told, and the running shift, may take it over (`can_take`, outcome
   `taken`). A backup or a manager who holds it has no shift that ends.
@@ -456,13 +478,58 @@ screen says by name who will stop being woken; an alert marked in `alerts.ring_e
 `start`: a person of the team who is not woken by these alerts today and will be, while on shift. `stop`: receives these alerts with a sound today, and will only find them in the inbox. `kinds` holds only the kinds in which at least one alert that wakes this person today is not marked. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
 to receive, so these never reach them.
 
-The people are read when the alert begins. When the shift changes while nobody took it, the people of the new shift are added at the next step.
+The people are read when the alert begins. While nobody took it, whoever comes on duty - the next shift, or a replacement in the middle - hears of it within ten seconds, once in a shift, also after the last step.
+Many at once are put together, person by person:
+
+- A safety alert nobody took always rings by itself: a critical one of the category `safety` (smoke, gas, carbon monoxide, a water leak, an alarm), `water.leak`, `elevator.fire_service`,
+  `door.emergency.*`, and a live event (`incident.opened`). An alert rule the installation made itself is not one, whatever its category.
+  An alert that opened a live event by itself (today: an alarm panel) and that event are one message, `shift.event_waiting`, with both in it. An event a person opened, or whose alert ended, rings by itself.
+  Only when more than three of one kind wait in one building they are one message, `shift.safety_waiting`, with the kind, the count and the place.
+- Of the other critical alerts nobody took, the three that wait longest ring one by one.
+- The rest - more critical ones, those that are not critical, those in the care of somebody whose shift ended - is one message, `shift.alerts_waiting`: "30 open alerts from the previous shift, 27 of them
+  critical". The counts are of all that wait for this person. The rules behind the critical
+  ones that do not ring by themselves are named, up to three and then a count. A single one that remains rings for itself.
+
+These messages ring like an alert of the shift (the app and a confirmed WhatsApp, no quiet hours) and lead to the shift page. They count as told: the person is `sent` in `people` of each alert, and nobody
+further is called because of them. When the administrator switches such a message off, each alert rings. The names and places in them are those the person may see at that moment; a message that was sent stays with that person also when their
+rights are narrowed later. On WhatsApp only the title and the place are sent, so the count and the kind are in the title.
+
+### The steps as they are set
+
+From the mockup the owner approved (escalation), decided by the lead on 2026-12-25. Always three steps; the first is at once; `after` counts from the beginning of the alert and rises from step to step
+(second 1 to 60, third up to 120), else 422 `steps.after`. `to`: `shift`, `backup`, `managers` (the alert managers, or the people the escalation settings name), `users` (1 to 50 chosen people, who are told also when an earlier step told them).
+The same `to` twice is 422 `steps.to`, except `users`.
+
+```json steps
+{"zone": "Asia/Jerusalem", "at": "2026-12-29T12:02:00Z", "escalate": true, "severities": "critical", "revision": 3, "ranges": {"second": [1, 60], "third": [2, 120]},
+ "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []},
+           {"after": 10, "to": "users", "users": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "unlinked": false}]}],
+ "now": [{"team": {"id": "t-security", "name": "אבטחה"}, "covers": true, "everyone": false, "steps": [
+   {"to": "shift", "after": 0, "at": "2026-12-29T12:02:00Z", "skipped": true, "off": false, "people": []},
+   {"to": "backup", "after": 0, "at": "2026-12-29T12:02:00Z", "skipped": false, "off": false, "people": [{"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false, "reach": "app"}]},
+   {"to": "users", "after": 10, "at": "2026-12-29T12:12:00Z", "skipped": false, "off": false, "people": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "unlinked": false, "reach": "app_whatsapp"}]}]}]}
+```
+
+```json steps-body
+{"revision": 3, "escalate": true, "severities": "critical", "steps": [{"after": 0, "to": "shift"}, {"after": 5, "to": "backup"}, {"after": 10, "to": "users", "users": ["u-dana"]}]}
+```
+
+- `now` is what happens to an alert that begins at this moment, team by team: a step that reaches nobody is `skipped` and the next one comes at its time (`after`, `at` are the real ones). `everyone`: nobody of the first two can be
+  reached, so whoever is woken without a team is woken at once. Whether a person may see one certain alert is not known here.
+- `escalate` off: only the first people who can be reached are told (`off` on the second step then, and on the third always). An alert is still never left without a recipient.
+- A team with its own `take_minutes` has its second step then. A shorter time brings the third nearer in the same proportion (5 and 10 with a team time of 2: 2 and 4). A longer one never puts the third
+  off: it keeps the time of the installation (2 and 20 with a team time of 10: 10 and 20), and comes first when the team's time is longer than that too (30: the third step at 20, the backup at 30).
+  The managers then get their usual reminder from 20 on, and when nobody of the shift can be reached the backup is called at once together with them.
+  `now[].steps` are therefore in the order of their time; read `to`, not the place in the list.
+- An alert that began goes on with the steps it began with. Taking it stops them. After the last step the existing escalation repeats only when that step is `managers`.
+- The page stands beside the escalation settings, so the right is theirs: whoever holds `notify.manage` at the installation, without any right of the shift area, may also switch the later
+  steps off or leave the managers out of them. The change is written to the audit log. Those settings go on to serve the alerts that no team takes.
 
 ```json alert
 {"notification_id": "n1", "title": "דלת נשארה פתוחה", "place_name": "חניון, מפלס 1", "severity": "critical", "kind": "doors", "first_at": "2026-12-29T12:02:00Z", "link": "#/devices",
  "state": "waiting", "teams": [{"id": "t-security", "name": "אבטחה"}],
- "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "step": "shift", "status": "read", "at": "2026-12-29T12:02:40Z"},
-            {"user_id": "u-tamar", "name": "תמר גל", "me": false, "step": "shift", "status": "sent", "at": "2026-12-29T12:02:01Z"}],
+ "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "active": true, "unlinked": false, "step": "shift", "status": "read", "at": "2026-12-29T12:02:40Z"},
+            {"user_id": "u-tamar", "name": "תמר גל", "me": false, "active": true, "unlinked": false, "step": "shift", "status": "sent", "at": "2026-12-29T12:02:01Z"}],
  "taken_by": null, "taken_at": null, "next_step": {"step": "backup", "at": "2026-12-29T12:07:00Z", "names": ["ליאור חן"]}, "backup_told_at": null,
  "done_by": null, "done_at": null, "can_take": true, "open_by": null, "can_pass": false, "can_done": false, "pass_to": []}
 ```
@@ -497,8 +564,9 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 {"enabled": true, "events": {"record": {"on_shift": true, "manager": true, "backup": false, "members": false},
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
  "end_by": "on_shift",
- "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "critical", "ring_everyone": []}, "tell_changes": true, "revision": 1,
- "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60]}, "short_rest_next_14_days": 0,
+ "rest": {"warn": true, "hours": 11}, "alerts": {"escalate": true, "severities": "critical", "ring_everyone": [],
+   "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]}, "tell_changes": true, "revision": 1,
+ "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120]}, "short_rest_next_14_days": 0,
  "alert_choices": [{"key": "door.relock_unconfirmed", "name": "חלון פתיחה: חזרה למצב רגיל לא אושרה", "kind": "doors", "severity": "critical", "rule": false, "on": false},
                    {"key": "rule:r1", "name": "תנועה בלילה בחניון", "kind": "cameras", "severity": null, "rule": true, "on": false}]}
 ```
@@ -509,7 +577,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | `events.record.*`, `events.close.*` | on_shift and manager | who records and who closes. A holder of `shift.manage` always may |
 | `end_by` | `on_shift` | who ends the shift of a team: everybody who is on it, or `manager` = only the team manager and who is authorised |
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
-| `alerts.take_minutes` | 5 | the time until the backup, 1 to 60; a team can have its own |
+| `alerts.escalate`, `alerts.steps` | on; 0 shift, 5 backup, 10 managers | the steps, changed through `/shift/alerts/steps` only; a team can have its own time until the second step |
 | `alerts.severities` | `critical` | `critical` = only critical alerts go through the shift; `alert` = alert and critical |
 | `alerts.ring_everyone` | `[]` | single alerts, by key, that go on waking everybody they wake today, beside the shift: a notification source, or `rule:<id>` for one alert rule |
 | `tell_changes` | true | tells people that they were added to or taken out of a slot |
@@ -518,7 +586,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 ## 10. Errors
 
-The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_event_closed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_not_running`, `shift_swap_closed` (all 409: somebody
+The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_event_closed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_not_running`, `shift_already_ended`, `shift_swap_closed` (all 409: somebody
 answered, it was withdrawn, or the slot changed or started), `shift_name_taken` (409). Existing codes: `not_found` 404, `validation` 422 with `fields`, `settings_conflict` 412, `no_address` 409.
 
 ## 11. Storage and audit
@@ -566,7 +634,7 @@ Audit rows hold ids, days and counts, never a phone number, the reason of an abs
 `shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`, `shift.alert.take_over`, `shift.alert.release`, `shift.restore`. The end of a shift is `shift.end`; the handover of the site keeps `shift.handover.create`.
 
 New notification sources, each to the person it concerns only, in the app and on WhatsApp when the administrator turned WhatsApp on for that source: `shift.assigned`, `shift.changed`,
-`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager).
+`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager), `shift.alerts_waiting`, `shift.safety_waiting` and `shift.event_waiting` (many open alerts when a shift begins).
 
 ## 12. For the screens
 
@@ -577,6 +645,10 @@ New notification sources, each to the person it concerns only, in the app and on
 - Every person in an answer is `{user_id, name, me, active, unlinked}`. Draw initials from `name`. Never build a number from `whatsapp_masked`.
 - After any 409, read again and keep what the person typed.
 - On the socket (`/me/ws`) the existing `notification` and `notification_state` frames announce an alert that was taken or done; read `/shift/alerts` again on them.
+
+- A page choice (2.77) saved before this version that closed the old page closes the board and the team as well, until a choice that knows them is saved. This holds for a choice of a person and of
+  a role, in the mode "all but"; in the mode "only", the board and the team stay closed because nobody opened them. `GET /access/page-access/...` lists them in `closed` and still in `new_pages`.
+  An upgrade therefore opens nothing that was closed.
 
 Corrections since the first commit:
 
@@ -589,6 +661,8 @@ Corrections since the first commit:
   keep every slot that somebody had already changed by hand as it is, and stop where a later version that was already saved begins. `PUT .../pattern` cannot start today when a shift of today has already begun (422
   `pattern.from_day`): that shift would vanish from the history.
 - 2026-12-25, the backup of the project, decided by the lead: the plan is in the archive (section 11). Until then no shift table was.
+- 2026-12-25, after the review of the steps: the third step never waits longer than the installation set it, whatever the time of a team; a shift that comes on to many open alerts hears every
+  safety alert, up to three other critical ones and one message. New column `shift_alert_people.via` in 0272: a database that ran an earlier 0272 has to be made again.
 - 2026-12-25, second review: a message about a held alert really leaves on WhatsApp and on a retry; the end of a shift goes on to the backup and the managers when no message left; the note of a swap is not archived.
 - 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
 - 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is
@@ -617,3 +691,10 @@ Corrections since the first commit:
 - 2026-12-25, decided by the lead from the approved mockup: whoever is on the shift ends it from the phone, also without `reports.shift` and with the summary off. A handover of the team
   (`shift_team_handovers`, `services/shifts/ends.py`) beside the handover of the site; the setting `end_by`; `can_end` and `handovers` in `GET /shift/now`; `team_id`, `site`, `team`, `teams` in the form and
   `team_handover` in the answer; `shift_not_running`; the audit row `shift.end`.
+- 2026-12-25, after the second review of the server, decided by the lead: the hour after a shift, only to hand it over, with `slot`; the steps of an alert with their own minutes and people
+  (`/shift/alerts/steps`, `alerts.take_minutes` is gone from the settings); a holder who was replaced in the middle gives the alert back; whoever comes on duty hears of what nobody took; `running` and
+  `from_running` in an absence; `told` and `tells`; a team manager does not lengthen `take_minutes`.
+- 2026-12-25, after the review of the screens, decided by the lead: `can_join` for a worker on the own slot; `warnings` in a swap; the waiting requests beyond the week shown, also in `waiting_swaps`;
+  `can_record` of a team; open events first in `GET /shift/now`; `client_request_id` of an event; `revision` with a photo; an unchanged `at` or `place` is not judged again; `app`, `whatsapp` and
+  `reach` of a colleague are null for a worker; a swap is at most a year ahead. The messages
+  `shift.swap_asked` and `shift.swap_for_you` open `#/shift/board?view=changes&from=<the Sunday of the week>`, `shift.whatsapp_asked` opens `#/system/notifications`.

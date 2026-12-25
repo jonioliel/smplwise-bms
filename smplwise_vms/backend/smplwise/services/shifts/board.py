@@ -234,8 +234,9 @@ class Board:
         return {**self.slot_head(s), "state": s.state(self.now), "need": s.need, "need_changed": s.key in self.needs, "have": have, "missing": max(0, s.need - have),
                 "version": s.version, "people": people}
 
-    def warnings(self, slots: list[Slot], limit: int = 100) -> list[dict[str, Any]]:
-        """What the manager should know and is not stopped by: too few people, too little rest, two places at once."""
+    def warnings(self, slots: list[Slot], limit: int = 100, only: str | None = None) -> list[dict[str, Any]]:
+        """What the manager should know and is not stopped by: too few people, too little rest, two places at once. `only`: what one person who takes the
+        slots should know about their own hours."""
         out: list[dict[str, Any]] = []
 
         def add(code: str, s: Slot, user: str | None = None, hours: float | None = None, count: int | None = None) -> None:
@@ -244,9 +245,9 @@ class Board:
                             "part": s.part["key"], "hours": hours, "count": count})
 
         for s in slots:
-            if (short := s.need - self.have(s)) > 0:
+            if only is None and (short := s.need - self.have(s)) > 0:
                 add("missing", s, count=short)
-            for u in s.people:
+            for u in s.people if only is None else [only]:
                 hours, over = self.rest(u, s)
                 if over:
                     add("overlap", s, u)
