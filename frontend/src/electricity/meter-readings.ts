@@ -4,6 +4,7 @@ import '../components/sw-dialog';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-button';
+import { seen } from '../components/seen';
 import { describeError, fieldsOf } from '../api/client';
 import {
   addCalibration,
@@ -421,7 +422,7 @@ export class ElecReadingDialogs extends LitElement {
           ${this.fieldMsg('value')}</div>
         <div class="fld wide"><label for="rn">${tr('הערה (לא חובה)')}</label><div class="inp"><input id="rn" data-reading-note maxlength="500" .value=${this.note} @input=${(e: Event) => set('note', (e.target as HTMLInputElement).value)} /></div></div>
         <div class="wide">${this.readingPreview()}</div>
-        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error>${this.error}</div>` : nothing}
+        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error ${seen(this.error)}>${this.error}</div>` : nothing}
       </div>
       <sw-button slot="footer" variant="primary" data-reading-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
@@ -463,7 +464,7 @@ export class ElecReadingDialogs extends LitElement {
           : p
             ? html`<div class="pv wide" data-cal-preview><div>${tr('מ-')}<span class="num">${fmtDate(p.effective_date)}</span>: ${tr('מקדם')} <span class="num">${p.factor}</span>, ${tr('הפרש')} <span class="num ltr">${fmtSigned(p.offset_kwh)}</span> ${tr('קוט״ש')}</div></div>`
             : nothing}
-        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error>${this.error}</div>` : nothing}
+        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error ${seen(this.error)}>${this.error}</div>` : nothing}
       </div>
       <sw-button slot="footer" variant="primary" data-cal-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
@@ -479,7 +480,7 @@ export class ElecReadingDialogs extends LitElement {
       <div class="form">
         <div class="wide">${what} ${tr('תבוטל ותישאר ברשימה כמבוטלת.')}</div>
         <div class="fld wide"><label for="ur">${tr('סיבה (לא חובה)')}</label><div class="inp"><input id="ur" data-undo-reason maxlength="300" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLInputElement).value)} /></div></div>
-        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error>${this.error}</div>` : nothing}
+        ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error ${seen(this.error)}>${this.error}</div>` : nothing}
       </div>
       <sw-button slot="footer" variant="danger" data-undo-confirm ?disabled=${this.busy} @click=${() => void this.undo()}>${isReading ? tr('ביטול הקריאה') : tr('ביטול הכיול')}</sw-button>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('חזרה')}</sw-button>
