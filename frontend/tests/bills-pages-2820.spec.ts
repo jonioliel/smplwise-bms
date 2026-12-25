@@ -64,6 +64,46 @@ test.describe('water', () => {
     await expect(page.locator('[data-water="bills"]')).toHaveAttribute('data-state', 'filtered-empty');
   });
 
+  test('a filter that is pressed right after typing takes the search along, and so does the file', async ({ page }) => {
+    await water(page);
+    await page.locator('[data-bill-pager] [data-pager-next]').click();
+    await expect(at(page)).toHaveText(/^2 /);
+    const asked = page.waitForRequest(/infra\/water\/bills\?.*state=sent/);
+    // in one turn of the page, so that no time passes between the typing and the press
+    await page.locator('[data-bill-search]').evaluate((box: HTMLInputElement) => {
+      box.value = 'OLD-022';
+      box.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      const filter = (box.getRootNode() as ShadowRoot).querySelector('[data-bill-filter]');
+      (filter?.shadowRoot ?? filter)?.querySelector<HTMLElement>('[data-filter="sent"]')?.click();
+    });
+    expect(new URL((await asked).url()).searchParams.get('q')).toBe('OLD-022');
+    await expect(rows(page)).toHaveCount(7);
+    await expect(page.locator('[data-bill-search]')).toHaveValue('OLD-022');
+    const file = page.waitForEvent('download');
+    await page.locator('[data-bill-search]').evaluate((box: HTMLInputElement) => {
+      box.value = 'OLD-0229';
+      box.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      (box.getRootNode() as ShadowRoot).querySelector<HTMLElement>('[data-csv]')?.click();
+    });
+    expect((await readFile(await (await file).path(), 'utf8')).trim().split('\r\n'), 'the file is of what is typed').toHaveLength(1 + 1);
+  });
+
+  test('the bills of one customer, with the way back to all of them', async ({ page }, info) => {
+    await installWaterMock(page, { olderBills: OLDER });
+    await page.goto(waterUrl('/infra/water/bills?customer=c3'));
+    await expect(rows(page).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-bills-of="c3"] b')).toHaveText(/^החשבונות של \S/);
+    await expect(page.locator('[data-filter=""]')).toContainText('231');
+    await page.locator('[data-bill-search]').fill('OLD-0229');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.locator('[data-filter=""]'), 'the numbers are of this customer also during a search').toContainText('231');
+    await shot(page, info, 'water-of-one');
+    await page.locator('[data-bills-of] a').click();
+    await expect(page.locator('[data-bills-of]')).toHaveCount(0);
+    await expect(page.locator('[data-filter=""]')).toContainText('235');
+    await expect(page.locator('[data-bill-search]')).toHaveValue('');
+  });
+
   test('an answer that comes late does not take the place of a newer one', async ({ page }) => {
     await water(page);
     let free = () => {};
@@ -114,6 +154,20 @@ test('every customer is in the list of the water customers', async ({ page }) =>
 });
 
 test.describe('electricity', () => {
+  test('the bills of one customer, with the way back to all of them', async ({ page }, info) => {
+    await open(page, `${EL}/bills?customer=c1`, { ctl: { history: 600 } });
+    await screen(page, 'bills');
+    await expect(page.locator('[data-bills-of="c1"] b')).toHaveText(/^החשבונות של \S/);
+    const of = async () => Number((await page.locator('[data-filter=""]').innerText()).match(/\d+/)?.[0]);
+    const his = await of();
+    expect(his).toBeGreaterThan(0);
+    await shot(page, info, 'electricity-of-one');
+    await page.locator('[data-bills-of] a').click();
+    await expect(page.locator('[data-bills-of]')).toHaveCount(0);
+    await expect(page.locator('[data-filter=""]')).toContainText('612');
+    expect(his).toBeLessThan(612);
+  });
+
   test('600 older bills: the numbers, the months and the search are of all of them', async ({ page }, info) => {
     await open(page, `${EL}/bills`, { ctl: { history: 600 } });
     await screen(page, 'bills');

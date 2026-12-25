@@ -11,7 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from resident_bills_world import DANA, OCT, WATER, build, close  # noqa: E402
+from conftest import as_user  # noqa: E402
+from resident_bills_world import DANA, ELI, OCT, WATER, build, close  # noqa: E402
 
 TABLES = {"/energy": "energy_bills", WATER: "water_bills"}
 BOTH = pytest.mark.parametrize("base", ["/energy", WATER], ids=["electricity", "water"])
@@ -137,3 +138,62 @@ def test_the_card_says_how_many_bills_there_are_when_it_does_not_list_them_all(w
     w.sql("DELETE FROM energy_bills WHERE id = 'copy00000'")
     w.sql("UPDATE energy_bills SET state = 'void' WHERE id IN ('copy00001', 'copy00002', 'copy00003', 'copy00004', 'copy00005')")
     assert "of_all" not in parts()
+
+
+@BOTH
+def test_a_reading_of_all_the_bills_is_whole_while_bills_come_and_go(w, base):
+    """A file is read in several answers. By the number of the page, a bill made in the middle gives one twice, and a removed one hides another."""
+    first = make(w, base)
+    copies(w, base, first, [{} for _ in range(20)])
+    there = page(w, base)["total"]
+    seen, after = [], ""
+    for n in range(100):
+        got = page(w, base, limit=3, **({"after": after} if after else {}))
+        assert got["total"] == (there if n < 2 else there - 1), "the numbers are of all the bills, wherever the reading is"
+        seen += [b["id"] for b in got["items"]]
+        if n == 1:
+            copies(w, base, first, [{"id": "new", "number": "T-new", "period_start": "2027-01-01", "period_end": "2027-02-01"}])
+            w.sql(f"DELETE FROM {TABLES[base]} WHERE id IN (?, ?)", seen[2], seen[-1])
+        if (after := got["next"]) is None:
+            break
+    assert len(seen) == len(set(seen)) == there, "each one that was there all along, once"
+    w.api("GET", f"{base}/bills?after=nothing", expect=422)
+
+
+@pytest.mark.parametrize("path", ["/energy/customers", f"{WATER}/customers"], ids=["electricity", "water"])
+def test_every_customer_is_read_while_one_is_removed(w, path):
+    whole = [c["id"] for c in w.api("GET", path)["items"]]
+    assert len(whole) >= 3 and w.api("GET", path)["next"] is None
+    one = w.api("GET", f"{path}?limit=1")
+    w.sql("UPDATE energy_customers SET deleted_at = ? WHERE id = ?", MADE, whole[0])
+    rest = w.api("GET", f"{path}?after={one['next']}")
+    assert [c["id"] for c in one["items"] + rest["items"]] == whole and rest["total"] == len(whole) - 1
+
+
+@BOTH
+def test_whoever_keeps_one_building_gets_the_numbers_of_its_bills_alone(w, base):
+    for name, unit, meter in ((DANA, "a5", "m1"), (ELI, "b1", "m2")):
+        w.stand(meter if base == "/energy" else w.waters[name]["formula"]["ast"]["m"], w.g.ids[unit])
+    w.g.c.get("/api/v1/me", headers=as_user("rona"))
+    w.api("POST", "/access/bindings", {"subject_kind": "user", "subject_id": "dev-rona", "role_id": "customers_manager", "scope_type": "building",
+                                       "scope_id": w.g.ids["building"], "effect": "allow"}, 201)
+    of_eli = w.bill(ELI, OCT) if base == "/energy" else w.water_bill(ELI, OCT)
+    copies(w, base, make(w, base), [{"state": "sent", "due_date": PAST}] * 3)
+    copies(w, base, of_eli, [{"id": "eli", "number": "T-eli", "period_start": "1949-01-01", "period_end": "1949-02-01", "state": "sent", "due_date": PAST}])
+    assert page(w, base)["total"] == (7 if base == "/energy" else 6), "with the bill of whoever was in the flat before"
+    got = w.api("GET", f"{base}/bills?limit=1", headers=as_user("rona"))
+    mine = {"/energy": 5, WATER: 4}[base]
+    assert got["total"] == sum(got["counts"].values()) == mine and got["counts"]["sent"] == 3
+    assert got["late"] == 3 if base == WATER else "1949-01" not in got["months"]
+
+
+@pytest.mark.parametrize(("minute", "late"), [(dt.datetime(2026, 12, 24, 21, 59, tzinfo=dt.timezone.utc), 0), (dt.datetime(2026, 12, 24, 22, 0, tzinfo=dt.timezone.utc), 1)],
+                         ids=["23:59 on the last day", "00:00 on the day after"])
+def test_a_bill_is_late_from_the_midnight_of_the_site(w, monkeypatch, minute, late):
+    """The site is two hours before UTC: at 22:00 UTC the day after has begun there."""
+    from smplwise.services import water_billing as wb
+
+    bill = make(w, WATER)
+    w.sql("UPDATE water_bills SET due_date = '2026-12-24' WHERE id = ?", bill["id"])
+    monkeypatch.setattr(wb, "now_utc", lambda: minute)
+    assert page(w, WATER)["late"] == late
