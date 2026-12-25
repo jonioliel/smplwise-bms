@@ -4,7 +4,7 @@ import { mockP2 } from './home-v3-p2-mocks';
 // LOAD-FAILED-REST-A-2830, second part: the bookmarks of the playback bar, and the shared rooms and "my bookings" of the home calendar.
 // A read that failed is told as such, with a way to read again; it is never "no bookmarks yet", "no rooms" or "you have not booked".
 // Mocked wire, invented people. A page spec:
-//   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/load-failed-rest-a2-2830.spec.ts --workers=1
+//   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-load-failed-rest-a2-2830.spec.ts --workers=1
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const down = (route: Route, status: number) => json(route, {

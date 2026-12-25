@@ -20,4 +20,4 @@ Left as it is: the day view of the home calendar keeps the last events, without 
 
 ## Tests
 
-`load-failed-rest-a2-2830.spec.ts`: a page spec over a mocked wire, written before the change (the first commit of the branch).
+`unit-load-failed-rest-a2-2830.spec.ts`: a page spec over a mocked wire, written before the change (the first commit of the branch).
