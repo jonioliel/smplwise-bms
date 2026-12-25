@@ -139,6 +139,15 @@ test.describe('planned for the shift', () => {
     });
   }
 
+  test('what was not done goes on to the next shift with its hour', async ({ page }) => {
+    const st = await openShift(page, { as: 'manager', planned: [row('garage', 'סיור חניון', { time: '14:30', team: TEAM }), row('day', 'ניקוי מסננים', { time: null })] });
+    await now(page).locator('[data-end]').click();
+    const sheet = now(page).locator('shift-end-sheet');
+    await expect(sheet).toContainText('סיור חניון, 14:30');
+    await sheet.locator('[data-shift-submit]').click();
+    await expect.poll(() => (st.calls.at(-1)?.body as { items?: string[] } | undefined)?.items ?? []).toEqual(expect.arrayContaining(['סיור חניון, 14:30', 'ניקוי מסננים']));
+  });
+
   test('a preventive task is marked as done, with its checklist beside', async ({ page }) => {
     const st = await openShift(page, { as: 'worker', planned: worker({ kind: 'preventive', steps: STEPS }) });
     await now(page).locator('[data-task="garage"] [data-start]').click();
