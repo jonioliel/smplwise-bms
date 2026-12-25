@@ -150,27 +150,31 @@ def _settle(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
                  (state, own[-1]["paid_on"] if done else None, own[-1]["reference"] if done else None, now_iso(), bid))
 
 
-def after_restore(conn: sqlite3.Connection) -> int:
-    """After a restore whose bills and payments may be of two moments (a merge, or an archive from before this table): a payment of a bill that is not there,
-    or is a draft again, goes, and every other bill with payments is counted again. Returns how many went."""
-    from . import energy_billing as eb
-    from . import water_billing as wb
-
-    gone = 0
-    for kind in (eb.KIND, wb.KIND):
-        gone += conn.execute(f"DELETE FROM bill_payments WHERE kind = ? AND bill_id NOT IN (SELECT id FROM {kind.table} WHERE state != 'draft')", (kind.name,)).rowcount
-        for r in conn.execute("SELECT DISTINCT bill_id FROM bill_payments WHERE kind = ? ORDER BY bill_id", (kind.name,)).fetchall():
-            _recount(kind, conn, r["bill_id"])
-    return gone
-
-
-def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
-    """Count again: the bill the payment was written on, and the one that is in force instead of it."""
+def recount(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
+    """Count again: the bill whose payments changed, and the one that is in force instead of it."""
     _settle(kind, conn, bid)
     row = bl.get_bill(kind, conn, bid)
     while row["replaced_by_bill_id"]:
         row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
     if row["id"] != bid and (row["state"] != "paid" or _own(kind, conn, row["id"])):  # one marked as paid without a sum stays: nothing says how much that was
         _settle(kind, conn, row["id"])
+
+
+def after_restore(conn: sqlite3.Connection) -> int:
+    """After a restore whose bills and payments may be of two moments (a merge, or an archive from before this table): a payment of a bill that is not there,
+    or is a draft again, goes, and every other bill with payments that count is counted again (one that has none may be marked as paid without a sum). Returns how many went."""
+    from . import energy_billing as eb
+    from . import water_billing as wb
+
+    gone = 0
+    for kind in (eb.KIND, wb.KIND):
+        gone += conn.execute(f"DELETE FROM bill_payments WHERE kind = ? AND bill_id NOT IN (SELECT id FROM {kind.table} WHERE state != 'draft')", (kind.name,)).rowcount
+        for r in conn.execute("SELECT DISTINCT bill_id FROM bill_payments WHERE kind = ? AND cancelled_at IS NULL ORDER BY bill_id", (kind.name,)).fetchall():
+            recount(kind, conn, r["bill_id"])
+    return gone
+
+
+def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
+    recount(kind, conn, bid)
     bl.event(kind, conn, bid, "payment_cancelled", actor, said)
     bl.audit(kind, conn, actor, "bill.payment_cancelled", bid, request_id, {k: v for k, v in said.items() if k != "reason"})
