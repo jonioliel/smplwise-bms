@@ -73,7 +73,7 @@ export async function connectedHa(page: Page, floorId: string, mutate: (b: Bundl
     for (const c of Object.values(body.circuit_states)) c.fresh = true;
     mutate(body);
   });
-  await page.routeWebSocket('**/api/v1/ha/ws', (ws) => {
+  await page.routeWebSocket('**/api/v1/ha/ws**', (ws) => {
     client = ws;
     const server = ws.connectToServer();
     server.onMessage((m) => {

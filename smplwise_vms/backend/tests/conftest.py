@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # CR-023: the electricity sampler thread stays off in tests (they call energy_sampler.tick with explicit instants)
 os.environ.setdefault("SW_ENERGY_SAMPLER", "0")
 os.environ.setdefault("SW_GENERATOR", "0")
+os.environ.setdefault("SW_MAP_LIVE", "0")  # MAP-LIVE-STATE-2820: tests call map_live.Watch.look with explicit instants
 os.environ.setdefault("SW_ELEVATORS", "0")  # CR-INFRA-ELEVATORS 2.8.0: tests call elevators_runtime.evaluate / tick with explicit instants
 os.environ.setdefault("SW_TEMPERATURE", "0")  # CR-INFRA-TEMPERATURE 2.9.1: tests call temperature_runtime.evaluate / tick with explicit instants
 os.environ.setdefault("SW_WISKEY_JOIN_LIVE_THREAD", "0")  # WISKEY-JOIN-LIVE-2382: tests call wiskey_join_live.MANAGER.evaluate directly

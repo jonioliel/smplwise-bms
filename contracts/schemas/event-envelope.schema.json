@@ -10,6 +10,8 @@
         "event_added",
         "event_updated",
         "entity_state_changed",
+        "camera_health_changed",
+        "plan_published",
         "structure_changed",
         "ha_sync_state",
         "schedules_changed",
@@ -68,5 +70,5 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:smplwise:schema:event-envelope:1.1",
   "title": "One live message, as the server sends it",
-  "description": "Every message of /events/ws, /ha/ws, /intercom/ws, /me/ws and /wall/ws. Gap against MASTER_SPEC_HE.md chapter 32, open until the owner decides: the specification also has camera_health_changed, session_state_changed, job_progress and plan_published, and the server sends none of them; it asks for subscription_id in every message, and a wall display gets none."
+  "description": "Every message of /events/ws, /ha/ws, /intercom/ws, /me/ws and /wall/ws. Gap against MASTER_SPEC_HE.md chapter 32, open until the owner decides: the specification also has session_state_changed and job_progress, and the server sends neither of them; it asks for subscription_id in every message, and a wall display gets none."
 }
