@@ -2571,6 +2571,7 @@
 "הצוות השתנה בינתיים. יש לרענן ולנסות שוב.": "The team changed in the meantime. Refresh and try again.",
 "האירוע השתנה בינתיים. יש לרענן ולנסות שוב.": "The event changed in the meantime. Refresh and try again.",
 "המשמרת הזו כבר עברה.": "This shift has already passed.",
+"אפשר לסיים רק משמרת שפעילה עכשיו, ומי שנמצא בה מסיים אותה.": "Only a shift that is running now can be ended, by whoever is on it.",
 "הבקשה להחלפה כבר לא פתוחה.": "The swap request is no longer open.",
 "האירוע כבר נסגר. כדי לשנות אותו צריך לפתוח אותו מחדש.": "This event is already closed. To change it, open it again.",
 "כבר יש צוות בשם הזה.": "There is already a team with this name.",

@@ -230,7 +230,8 @@ def leave_slots(board: Board, team_id: str, user_id: str, start: dt.date) -> lis
     return [s for s in board.slots(team_id, start, start + dt.timedelta(days=WEEKS - 1)) if user_id in s.people and s.a > board.now]
 
 
-def leave(conn: sqlite3.Connection, board: Board, team: dict[str, Any], user_id: str, start: dt.date, mode: str, other: str | None, given: list[dict[str, Any]] | None, actor: str) -> None:
+def leave(conn: sqlite3.Connection, board: Board, team: dict[str, Any], user_id: str, start: dt.date, mode: str, other: str | None, given: list[dict[str, Any]] | None, actor: str,
+          from_running: bool = False) -> None:
     tid = team["id"]
     slots = leave_slots(board, tid, user_id, start)
     choice = _choices(board, slots, given, user_id, {other} if other else set())
@@ -255,6 +256,10 @@ def leave(conn: sqlite3.Connection, board: Board, team: dict[str, Any], user_id:
         want = [x for x in s.people if x != user_id] + ([u] if u else [])
         if set(now.people) != set(want):
             set_people(conn, after, now, _keep(want), actor)
+    for s in board.running(tid) if from_running else ():
+        now = after.slot(tid, s.day, s.part["key"])
+        if user_id in s.people and now is not None:
+            set_people(conn, after, now, _keep(x for x in s.people if x != user_id), actor)
     # beyond the loaded range: one-slot changes that still name the person
     conn.execute("DELETE FROM shift_slot_people WHERE team_id = ? AND user_id = ? AND action = 'add' AND day > ?", (tid, user_id, board.hi.isoformat()))
     join(conn, board, tid, [u for u in {other, *choice.values()} if u and u not in board.crew(tid)])

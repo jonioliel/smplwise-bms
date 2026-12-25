@@ -13,21 +13,31 @@ export interface ShiftEndEvent {
   from_earlier_shift: boolean;
 }
 
+/** `team`: whose shift ends, null = the handover of the whole site only. `site`: the handover of the site is written too; false = `items` is empty and `source` is `shift`. */
 export interface ShiftEndForm {
   zone: string;
   from: string;
-  source: "clamped" | "default" | "last_handover";
+  source: "clamped" | "default" | "last_handover" | "shift";
   default_hours: number;
   previous_id: string | null;
   items: string[];
   events: ShiftEndEvent[];
   next_people: string[];
+  site: boolean;
+  team: ShiftEndTeam | null;
+  teams: ShiftEndTeam[];
 }
 
-/** The handover everybody knows, with the events that stay open. */
+export interface ShiftEndTeam {
+  id: string;
+  name: string;
+}
+
+/** `handover`: of the whole site, by who may write it. `team_handover`: for the next shift of the team. With the events that stay open. */
 export interface ShiftEnded {
   zone: string;
-  handover: ShiftHandover;
+  handover: ShiftHandover | null;
+  team_handover: ShiftTeamHandover | null;
   events: ShiftEndEvent[];
 }
 
@@ -103,6 +113,12 @@ export interface ShiftHandoverWindow {
   minutes: number;
 }
 
+export interface ShiftOpenEvent {
+  id: string;
+  title: string;
+  state: "done" | "open";
+}
+
 /** `unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself. */
 export interface ShiftPerson {
   user_id: string;
@@ -116,6 +132,19 @@ export interface ShiftPlace {
   type: "building" | "floor";
   id: string;
   name: string | null;
+}
+
+/** What the people of a shift left for the next shift of their team. `open_events`: open when it was written; `state` is of now. */
+export interface ShiftTeamHandover {
+  id: string;
+  team_id: string;
+  day: string;
+  part: string;
+  part_name: string;
+  by: ShiftPerson | null;
+  at: string;
+  notes: string;
+  open_events: ShiftOpenEvent[];
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

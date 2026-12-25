@@ -108,12 +108,13 @@ export interface ShiftEventRules {
   close: ShiftWho;
 }
 
-/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. */
+/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only). */
 export interface ShiftFreed {
   id: string | null;
   saved: boolean;
   slots: ShiftFreedSlot[];
   warnings: ShiftWarning[];
+  running: ShiftRunning[];
 }
 
 export interface ShiftFreedSlot {
@@ -168,6 +169,7 @@ export interface ShiftNow {
   at: string;
   teams: ShiftNowTeam[];
   mine: ShiftMine | null;
+  can_end: boolean;
   events: ShiftNowEvents;
   planned: ShiftNowPlanned;
 }
@@ -186,13 +188,21 @@ export interface ShiftNowPlanned {
   more: number;
 }
 
-/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. */
+/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handover`: the last one of the team, up to 72 hours back. */
 export interface ShiftNowTeam {
   team: ShiftTeamHead;
   slot: ShiftSlot | null;
   also: ShiftSlot[];
   next: ShiftSlot | null;
   backup: ShiftPerson | null;
+  can_end: boolean;
+  handover: ShiftTeamHandover | null;
+}
+
+export interface ShiftOpenEvent {
+  id: string;
+  title: string;
+  state: "done" | "open";
 }
 
 export interface ShiftPart {
@@ -339,9 +349,17 @@ export interface ShiftRest {
   hours: number;
 }
 
+/** A slot that runs now and the person who leaves the team works in; `alone`: no other active person is in it. */
+export interface ShiftRunning {
+  slot: ShiftSlotRef;
+  to: string;
+  alone: boolean;
+}
+
 export interface ShiftSettings {
   enabled: boolean;
   events: ShiftEventRules;
+  end_by: "manager" | "on_shift";
   rest: ShiftRest;
   alerts: ShiftAlertRules;
   tell_changes: boolean;
@@ -375,12 +393,13 @@ export interface ShiftSlot {
   people: ShiftSlotPerson[];
 }
 
-/** `can_join` is empty for a reader who does not manage the team; `warnings` follow a change. */
+/** `can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`). */
 export interface ShiftSlotDetail {
   slot: ShiftSlot;
   manage: boolean;
   can_join: ShiftCandidate[];
   warnings?: ShiftWarning[];
+  tells: boolean;
 }
 
 /** `via`: why the person is in the slot. `rest_hours`: real hours to the person's nearest other slot in any team; null when there is none within a week. */
@@ -393,6 +412,12 @@ export interface ShiftSlotPerson {
   via: "absence" | "change" | "rotation" | "swap";
   rest_hours: number | null;
   rest_short: boolean;
+}
+
+export interface ShiftSlotRef {
+  team_id: string;
+  day: string;
+  part: string;
 }
 
 /** `note` is for the two people and the managers; null for others. */
@@ -435,6 +460,19 @@ export interface ShiftTeam {
   next_pattern: ShiftPattern | null;
   members: ShiftPerson[];
   covers: boolean;
+}
+
+/** What the people of a shift left for the next shift of their team. `open_events`: open when it was written; `state` is of now. */
+export interface ShiftTeamHandover {
+  id: string;
+  team_id: string;
+  day: string;
+  part: string;
+  part_name: string;
+  by: ShiftPerson | null;
+  at: string;
+  notes: string;
+  open_events: ShiftOpenEvent[];
 }
 
 export interface ShiftTeamHead {

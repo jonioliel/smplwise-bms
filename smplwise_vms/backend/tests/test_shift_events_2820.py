@@ -112,7 +112,7 @@ def test_the_end_of_a_shift_closes_what_was_chosen_and_hands_over_the_rest(w):
     assert [x["id"] for x in got["events"]] == [b["id"]] and got["handover"]["notes"] == "שקט"
     assert w.ok("GET", f"/shift/events/{a['id']}", me)["state"] == "done"
     assert w.ok("GET", "/shift-handovers/current", me)["latest"]["id"] == got["handover"]["id"]  # the same handover everybody knows
-    w.refused("POST", "/shift/end", "lior", 403, json=body)
+    w.refused("POST", "/shift/end", "viki", 403, json=body)
 
 
 def test_the_old_handover_route_works_as_before(w):

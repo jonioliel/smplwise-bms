@@ -1,7 +1,8 @@
 """SHIFT-ROSTER-2820 (docs/changes/SHIFT-AREA-2820.md, "Events"): the events of a shift, their photo, and the end of a shift with the open events in it.
 
-Who records and who closes are two settings (services/shifts/events.may). The end of a shift is the handover everybody knows: the same service, the same
-permission (`reports.shift` at the installation), the same row; here the chosen events are closed in the same transaction."""
+Who records and who closes are two settings (services/shifts/events.may). The end of a shift: whoever is on it leaves a handover to the next shift
+of their team (services/shifts/ends.py); the handover of the site stays with `reports.shift` at the installation, the same service and row. The chosen events
+are closed in the same transaction."""
 from __future__ import annotations
 
 import sqlite3
@@ -17,9 +18,12 @@ from ..db import unlocked
 from ..errors import ApiError
 from ..rbac import Principal
 from ..services.shifts import changes as ch
+from ..services.shifts import ends
 from ..services.shifts import events as ev
+from ..services.shifts.board import Slot
 from ..services.shifts.rights import not_found
 from ..services.tickets import attachments
+from ..services.timeutil import iso_utc
 from ..wire import shift_roster as W
 from ..wire import wire
 from . import shift_handover as sh
@@ -102,7 +106,7 @@ def record(request: Request, body: EventIn, principal: Principal = Depends(curre
     _allow(ctx, team, "record")
     if body.state == "done":
         _allow(ctx, team, "close")
-    with _guard():
+    with _guard(conn):
         row = ev.create(conn, ctx.board, team, body.model_dump(), ctx.me)
     ctx.done(request, "shift.event.create", "shift_event", row["id"], team_id=team["id"], state=row["state"], chars=len(row["title"]), handler_user_id=row["handler_user_id"])
     return ev.Viewer(conn, ctx.board, ctx.rights).view(row)
@@ -136,7 +140,7 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
 
         if tickets.visible_by_id(tickets.Viewer(conn, principal), given["ticket_id"]) is None:  # also when the module is off
             raise bad("ticket_id")
-    with _guard():
+    with _guard(conn):
         new = ev.update(conn, ctx.board, team, row, given, ctx.me)
     action = ("shift.event.close" if new["state"] == "done" else "shift.event.reopen") if turned else "shift.event.update"
     handler = {"handler_before": row["handler_user_id"], "handler_after": new["handler_user_id"]} if row["handler_user_id"] != new["handler_user_id"] else {}
@@ -184,8 +188,8 @@ def get_photo(event_id: str, request: Request, principal: Principal = Depends(cu
 
 # ---------------------------------------------------------------- the end of a shift
 
-def _open_events(ctx: Ctx) -> list[dict[str, Any]]:
-    return ev.rows(ctx.conn, [t["id"] for t in ctx.rights.readable()], "open", None, 200)
+def _open_events(ctx: Ctx, team: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    return ev.rows(ctx.conn, [t["id"] for t in ([team] if team else ctx.rights.readable())], "open", None, 200)
 
 
 def _short(ctx: Ctx, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -195,17 +199,51 @@ def _short(ctx: Ctx, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _ending(ctx: Ctx, team_id: str | None) -> tuple[bool, dict[str, Any] | None, Slot | None, list[dict[str, Any]]]:
+    """(is the handover of the site written, the team whose shift ends, its slot, every team this person may end now). Without `team_id`: the shift they are on;
+    a person with the right to the site who is on none writes the site's only, as before the area."""
+    b, rights = ctx.board, ctx.rights
+    site = ends.of_site(ctx.conn, rights)
+    may = [(t, s) for t in rights.readable() if (s := ends.slot_of(b, rights, t, site)) is not None]
+    may.sort(key=lambda x: (rights.me not in x[1].people, x[1].b))
+    if team_id is not None:
+        team = rights.team(team_id)
+        found = next((x for x in may if x[0]["id"] == team_id), None)
+        if found is None:
+            allowed = rights.manages(team) or (rights.belongs(team) and (site or b.settings["end_by"] == "on_shift"))
+            if allowed:  # the shift ended meanwhile, or did not begin
+                raise conflict("shift_not_running")
+            rights.refuse(team)
+    else:
+        found = next((x for x in may if rights.me in x[1].people or not site), None)
+        if found is None:
+            sh._site_gate(ctx.conn, ctx.principal)
+    team, slot = found or (None, None)
+    return site, team, slot, [t for t, _s in may]
+
+
+def _head(team: dict[str, Any]) -> dict[str, str]:
+    return {"id": team["id"], "name": team["name"]}
+
+
 @router.get("/shift/end", **wire(W.ShiftEndForm))
-def end_form(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: the draft of the handover, as `/shift-handovers/current` gives it, and the events that are still open."""
+def end_form(request: Request, team_id: str | None = Query(None, max_length=64), principal: Principal = Depends(current_principal_ro),
+             conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """SHIFT-ROSTER-2820: what the end of a shift shows. The words of the site's last handover only to who may read them (`reports.shift`, installation)."""
     ctx = Ctx(conn, principal)
-    sh._site_gate(conn, principal)
-    last = sh.svc.latest(conn)
-    if last is not None:
-        sh._audit_views(request, conn, principal, [last["id"]])
-    draft = sh.svc.draft(conn, ctx.board.now.timestamp())
-    names = [ctx.board.person(u, ctx.me)["name"] for t in ctx.rights.readable() if (n := ctx.board.around(t["id"])[1]) for u in n.people if u in ctx.board.active]  # type: ignore[index]
-    return {"zone": sh.svc.zone(conn), **draft, "events": _short(ctx, _open_events(ctx)), "next_people": list(dict.fromkeys(names))}
+    site, team, slot, teams = _ending(ctx, team_id)
+    if site:
+        last = sh.svc.latest(conn)
+        if last is not None:
+            sh._audit_views(request, conn, principal, [last["id"]])
+        draft = sh.svc.draft(conn, ctx.board.now.timestamp())
+    else:
+        assert slot is not None
+        draft = {"from": iso_utc(slot.a), "source": "shift", "default_hours": sh.svc.load(conn)["default_hours"], "items": [], "previous_id": None}
+    whose = ctx.rights.readable() if site or team is None else [team]
+    names = [ctx.board.person(u, ctx.me)["name"] for t in whose if (n := ctx.board.around(t["id"])[1]) for u in n.people if u in ctx.board.active]  # type: ignore[index]
+    return {"zone": sh.svc.zone(conn), **draft, "events": _short(ctx, _open_events(ctx, None if site else team)), "next_people": list(dict.fromkeys(names)),
+            "site": site, "team": _head(team) if team else None, "teams": [_head(t) for t in teams]}
 
 
 class ClosedEvent(_In):
@@ -214,24 +252,40 @@ class ClosedEvent(_In):
 
 
 class EndIn(sh.HandoverIn):
+    """`start`, `items`, `closed` and `previous_id` belong to the handover of the site."""
+    start: Literal["since_last", "8h", "12h", "24h"] = "since_last"
+    team_id: Annotated[str, StringConstraints(max_length=64)] | None = None
     closed_events: list[ClosedEvent] = Field(default_factory=list, max_length=200)
 
 
 @router.post("/shift/end", status_code=201, **wire(W.ShiftEnded))
 def end(request: Request, body: EndIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: end the shift: close the chosen events and write the handover, both or neither."""
+    """SHIFT-ROSTER-2820: end the shift: close the chosen events and write the handover, all or nothing. Whoever is on a shift leaves words for the next shift of
+    their team; the handover of the site is written by who holds `reports.shift` at the installation while the summary is on, as before."""
     ctx = Ctx(conn, principal)
-    sh._site_gate(conn, principal)
-    now = ctx.board.now.timestamp()
-    with _guard():
+    site, team, slot, _teams = _ending(ctx, body.team_id)
+    with _guard(conn):
         if len({c.id for c in body.closed_events}) != len(body.closed_events):
             raise ch.Bad("closed_events")
+        if not site and (wrong := [f for f in ("items", "closed", "previous_id") if getattr(body, f)]):
+            raise ch.Bad(*wrong)
+        teams = {}
+        for c in body.closed_events:  # all the rights first: a refusal in the middle leaves nothing half done
+            _row, teams[c.id] = _event(ctx, c.id)
+            _allow(ctx, teams[c.id], "close")
         for c in body.closed_events:
-            _row, team = _event(ctx, c.id)
-            _allow(ctx, team, "close")
             ev.close(conn, c.id, c.revision, ctx.me, ctx.board.now)
-            ctx.done(request, "shift.event.close", "shift_event", c.id, team_id=team["id"], changed=["state"])
-    row = sh.write(conn, principal, body, now, _rid(request))
-    left = _open_events(ctx)
-    conn.executemany("INSERT INTO shift_handover_events(handover_id, event_id) VALUES (?,?)", [(row["id"], e["id"]) for e in left])
-    return {**sh._detail(conn, row, principal), "events": _short(ctx, left)}
+            ctx.done(request, "shift.event.close", "shift_event", c.id, team_id=teams[c.id]["id"], changed=["state"])
+        row = sh.write(conn, principal, body, ctx.board.now.timestamp(), _rid(request)) if site else None
+        left, mine = _open_events(ctx, None if site else team), None
+        if row is not None:
+            conn.executemany("INSERT INTO shift_handover_events(handover_id, event_id) VALUES (?,?)", [(row["id"], e["id"]) for e in left])
+        if team is not None and slot is not None:
+            own = [e["id"] for e in left if e["team_id"] == team["id"]]
+            try:
+                mine = ends.write(conn, ctx.board, team, slot, ctx.me, body.notes, own, row["id"] if row is not None else None)
+            except sh.svc.HandoverError as e:
+                raise sh._refusal(e) from None
+            ctx.done(request, "shift.end", "shift_team", team["id"], day=mine["day"], part=mine["part"], closed=len(body.closed_events), left=len(own), notes_chars=len(mine["notes"]), site=site)
+    detail = sh._detail(conn, row, principal) if row is not None else {"zone": sh.svc.zone(conn), "handover": None}
+    return {**detail, "team_handover": ends.view(conn, ctx.board, mine, ctx.me) if mine else None, "events": _short(ctx, left)}

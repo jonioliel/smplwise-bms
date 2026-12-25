@@ -467,10 +467,11 @@ def test_people_are_told_what_changed_for_them_and_only_them(w):
     w.put_slot(t["id"], [new], user="lior")
     told = {r["user_id"]: r["source"] for r in w.rows("SELECT r.user_id, n.source FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id WHERE n.source LIKE 'shift.%'")}
     assert told == {w.ids[old]: "shift.changed", w.ids[new]: "shift.assigned"}
+    assert w.slot(t["id"])["tells"] is True and w.slot(t["id"], "2027-03-01")["tells"] is False  # so far ahead nobody is told
     s = w.ok("GET", "/shift/settings")
     w.ok("PUT", "/shift/settings", json={"revision": s["revision"], "tell_changes": False})
     w.run("DELETE FROM notifications")
-    w.put_slot(t["id"], [old])
+    assert w.put_slot(t["id"], [old])["tells"] is False
     assert w.rows("SELECT * FROM notifications WHERE source LIKE 'shift.%'") == []
 
 

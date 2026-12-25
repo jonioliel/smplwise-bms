@@ -12,7 +12,8 @@
 -- shift_swaps: at most one waiting request for a person in a slot. "expired" is computed: waiting, and the slot has started.
 -- shift_events: day and part = the slot in which it happened, NULL between two slots.
 --   updated_at / updated_by: the last change of what it says (closing and opening it again are not that).
--- shift_handover_events: the events that were still open when a handover was written.
+-- shift_handover_events: the events that were still open when a handover was written (of the site, or of a team).
+-- shift_team_handovers: the end of a team's shift - who, when, the words for the next shift; handover_id = the site's handover written with it, or NULL.
 -- Instants are UTC ISO ('...Z').
 
 CREATE TABLE IF NOT EXISTS shift_teams (
@@ -130,3 +131,16 @@ CREATE TABLE IF NOT EXISTS shift_handover_events (
   event_id    TEXT NOT NULL,
   PRIMARY KEY (handover_id, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS shift_team_handovers (
+  id          TEXT PRIMARY KEY,
+  team_id     TEXT NOT NULL,
+  day         TEXT NOT NULL,
+  part        TEXT NOT NULL,
+  part_name   TEXT NOT NULL,
+  by_user_id  TEXT NOT NULL,
+  at          TEXT NOT NULL,
+  notes       TEXT NOT NULL DEFAULT '',
+  handover_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_shift_team_handovers_team ON shift_team_handovers(team_id, at);
