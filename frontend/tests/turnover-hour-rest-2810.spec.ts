@@ -5,6 +5,7 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // TURNOVER-HOUR-REST-2810: whoever issues a bill beside a turnover sees the hours of a quiet meter that are on nobody's bill, electricity and water. It is said in
 // the issue window and stops nothing (invented bills only).
+// Needs the Vite DEV server (the electricity harness page). The sizes are set inside.
 //   npx playwright test tests/turnover-hour-rest-2810.spec.ts --workers=2
 
 const dialog = (page: Page) => page.locator('[data-dialog="issue"]');

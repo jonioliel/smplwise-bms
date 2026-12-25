@@ -229,6 +229,7 @@ class SettingsPut(_Body):
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None
+    paid_correction_to_pay: StrictBool | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
