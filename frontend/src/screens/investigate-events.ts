@@ -1299,7 +1299,10 @@ export class InvestigateEvents extends LitElement {
       this.thumbs.cancel(ev.id);
       if (ev.thumbnail === 'ready') this.thumbVersion = new Map(this.thumbVersion).set(ev.id, Date.now());
     }
-    this.events = idx >= 0 ? this.events.map((e, i) => (i === idx ? { ...e, ...row } : e)) : [row, ...this.events];
+    // "handled" is not pushed and never taken back: a message from before it does not clear it
+    const was = idx >= 0 ? this.events[idx] : null;
+    const handled = was?.acked_at && !row.acked_at ? { acked_at: was.acked_at, acked_by_username: was.acked_by_username } : {};
+    this.events = was ? this.events.map((e, i) => (i === idx ? { ...e, ...row, ...handled } : e)) : [row, ...this.events];
   }
 
   private reloadSoon() {
