@@ -99,11 +99,11 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await saveByOther(page, { business: { phone: '03-000-0001' } });
       await root.locator('#b-phone').fill('03-000-0002');
       await root.locator('#b-address').fill('רחוב חדש 5');
-      await pressSave(root);
+      await root.locator('[data-save]').click();
       await expect(taken(root, 'phone', 'now')).toContainText('03-000-0001');
       await expect(taken(root, 'phone', 'mine')).toContainText('03-000-0002');
-      await pressSave(root);
-      expect((await saved(page)).business.phone, 'a second press overwrites nothing unseen').toBe('03-000-0001');
+      await expect(root.locator('[data-save]'), 'no second press before a choice').toBeDisabled();
+      expect((await saved(page)).business.phone).toBe('03-000-0001');
       if (whose === 'now') await fits(page, root.locator('sw-edit-conflict'), 'business');
       await taken(root, 'phone', whose).click();
       await pressSave(root);
@@ -187,10 +187,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
   };
   const PATH = `/api/v1/tickets/contacts/${V}`;
   const stored = (page: Page) => page.evaluate(async (p) => (await (await fetch(p)).json()) as Record<string, unknown>, PATH);
-  const save = async (card: Locator) => {
-    await card.locator('[data-contact-save]').click();
-    await expect(card.locator('[data-contact-save]')).not.toHaveAttribute('data-busy', 'true');
-  };
+  const save = (card: Locator) => card.locator('[data-contact-save]').click();
 
   test('contact: the second press sends the note, and not the old phone, code, departments and state', async ({ page }) => {
     const card = await contact(page);
@@ -206,16 +203,19 @@ test.describe('somebody else saved the same form meanwhile', () => {
     expect([c.phone, c.require_code, c.departments, c.preferred_channel, c.active]).toEqual(['050-000-0099', true, ['dept-maintenance', 'dept-cleaning'], 'email', false]);
   });
 
-  test('contact: each added a department, and both are kept', async ({ page }) => {
+  test('contact: each added a department, and the two choices are shown', async ({ page }) => {
     const card = await contact(page);
     const own = card.locator('[data-field="departments"] [data-dept][aria-pressed="false"]');
     const ids = await own.evaluateAll((b) => b.map((x) => x.getAttribute('data-dept')!));
     await patchByOther(page, PATH, { departments: ['dept-maintenance', ids[0]] });
     await card.locator(`[data-dept="${ids[1]}"]`).click();
+    const names = await Promise.all(ids.map((id) => card.locator(`[data-dept="${id}"]`).innerText()));
     await save(card);
-    await expect(card.locator('[data-changed-by-other]')).toBeVisible();
+    await expect(taken(card, 'departments', 'now')).toContainText(names[0].trim());
+    await expect(taken(card, 'departments', 'mine')).toContainText(names[1].trim());
+    await taken(card, 'departments', 'mine').click();
     await save(card);
-    await expect.poll(async () => [...((await stored(page)).departments as string[])].sort()).toEqual(['dept-maintenance', ids[0], ids[1]].sort());
+    await expect.poll(async () => [...((await stored(page)).departments as string[])].sort()).toEqual(['dept-maintenance', ids[1]].sort());
   });
 
   for (const whose of ['now', 'mine'] as const) {

@@ -335,7 +335,9 @@ export interface PayMove {
 }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business'>> & {
+export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms'>> & {
+  /** the fields that were changed; the others stay */
+  business?: Partial<BillingSettings['business']>;
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
@@ -533,7 +535,7 @@ export interface ElecBackend {
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
   fetchPdf(id: string, lang?: BillPdfLang): Promise<Blob>;
   getSettings(): Promise<BillingSettings>;
-  saveSettings(revision: number, body: BillingSettingsPatch): Promise<BillingSettings>;
+  saveSettings(revision: number, body: SettingsPatch): Promise<BillingSettings>;
   uploadLogo(file: File): Promise<void>;
   removeLogo(): Promise<void>;
   logoUrl(sha: string): string;

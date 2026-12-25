@@ -18,7 +18,7 @@ import { SkinController } from '../design/skin';
 import { bidi } from '../i18n/bidi';
 import { ApiError, describeError, problemsOf } from '../api/client';
 import { ticketsApi } from '../api/tickets';
-import { CONTACT_CHANNELS, CONTACT_LANGS, ticketsS4Api, type Contact, type ContactBody, type ContactChannel, type ContactKind, type ContactLang } from '../api/tickets-s4';
+import { CONTACT_CHANNELS, CONTACT_LANGS, ticketsS4Api, type Contact, type ContactBody, type ContactChannel, type ContactKind } from '../api/tickets-s4';
 import { canAnywhere, isApi } from '../api/session';
 import { deptHandlersApi, type ManagerContactBody, type VendorMatch } from '../api/tickets-dept-handlers';
 import { SHARED_BY_DEFAULT, createdLabel, creatableKinds, lookupReady, mayShare, rowActions } from './dept-handlers-model';
@@ -28,41 +28,19 @@ import { handlersGlass } from './handlers-glass';
 import { tIcon } from './icons';
 import { seesLoad, type MemberLoad } from './handler-load';
 import { ct } from './cost-text';
-import { decimalToMinor, minorToInput } from './cost-model';
+import { decimalToMinor } from './cost-model';
+import { SharedEdit } from '../components/shared-edit';
+import { conflictBox } from '../components/edit-conflict-box';
+import { CONTACT_FIELDS, LANG_NAMES, contactBody, contactLabel, contactValue, draftOf, type ContactEdit, type ContactField, type Draft } from './contact-form';
 import { tt, type TicketTextKey } from './text';
 import { xt } from '../i18n/access-external';
 import { avatarInitials } from '../components/avatar-initials';
 import { MARKER_FILTERS, byMarker, carriesMarker, filterKey, markerView, type MarkerFilter } from './vendor-marker';
 import { hostBlockStyles } from '../styles/fragments';
 
-/** The languages by their own names (the page and the messages of a contact speak it). */
 /** The tile / avatar letters: the one product rule (components/avatar-initials.ts), CR-INITIALS-2443 (review 08:F09, owner O6=a). */
 const initials = avatarInitials;
-// i18n-keep: the Hebrew language own name
-const LANG_NAMES: Record<ContactLang, string> = { he: 'עברית', en: 'English', ar: 'العربية', ru: 'Русский' };
 type KindFilter = 'all' | ContactKind;
-interface Draft {
-  kind: ContactKind; display_name: string; company: string; vendor_id: string; phone: string; email: string; preferred_channel: ContactChannel;
-  require_code: boolean; share_history: 'default' | 'on' | 'off'; lang: ContactLang; notes: string; active: boolean; departments: string[];
-  cost_claim: CostMode | ''; vat_exempt: boolean; vat_default: 'included' | 'excluded'; labor_rate: string; rate_currency: string;
-  /** TKNOTIFOTP: "verify the number with a code" for this row */
-  phone_verify: boolean;
-  /** VENDMARK-295: permanent vendor / technician (false = temporary) */
-  permanent_vendor: boolean;
-}
-
-function draftOf(c: Contact | null, kind: ContactKind = 'person'): Draft {
-  return {
-    kind: c?.kind ?? kind, display_name: c?.display_name ?? '', company: c?.company ?? '', vendor_id: c?.vendor_id ?? '',
-    phone: c?.phone_full ? c.phone ?? '' : '', email: c?.phone_full ? c.email ?? '' : '', preferred_channel: c?.preferred_channel ?? 'whatsapp',
-    require_code: c?.require_code ?? false, share_history: c?.share_history === null || c?.share_history === undefined ? 'default' : c.share_history ? 'on' : 'off',
-    lang: c?.lang ?? 'he', notes: c?.notes ?? '', active: c?.active ?? true, departments: [...(c?.departments ?? [])],
-    cost_claim: c?.cost_claim ?? '', vat_exempt: c?.vat_exempt ?? false, vat_default: c?.vat_default ?? 'excluded',
-    labor_rate: minorToInput(c?.labor_rate_minor), rate_currency: c?.rate_currency ?? 'ILS',
-    phone_verify: c?.phone_verify ?? false,
-    permanent_vendor: c?.permanent_vendor ?? false,
-  };
-}
 
 /**
  * CR-038 slice 4: Settings › the module › "ספקים ואנשי קשר" - the directory of people who are not users (spec 7.2 / 8 / 15.2). A list
@@ -109,7 +87,9 @@ export class TicketsContacts extends LitElement {
   @state() private marker: MarkerFilter = 'all';
   @state() private selected = '';
   @state() private creating = false;
-  @state() private draft: Draft | null = null;
+  /** LOST-EDITS-2820: what is typed, over the row it began from (`editOf`; null: a new one) */
+  @state() private edit: ContactEdit | null = null;
+  private editOf: Contact | null = null;
   @state() private departments: { id: string; name: string }[] = [];
   @state() private busy = false;
   @state() private erasing = false;
@@ -249,7 +229,7 @@ export class TicketsContacts extends LitElement {
     if (changed.has('kind') && this.kind !== this.loadedKind && this.isConnected) {
       this.selected = '';
       this.creating = false;
-      this.draft = null;
+      this.edit = null;
       this.rows = null;
       void this.load();
     } else if (changed.has('query') && changed.get('query') !== undefined && this.isConnected) {
@@ -303,7 +283,8 @@ export class TicketsContacts extends LitElement {
     this.selected = c?.id ?? '';
     this.creating = !c;
     const mgrEdit = this.mgr && (!c || c.manager_editable === true);
-    this.draft = this.canEdit || mgrEdit ? draftOf(c, this.kind || 'person') : null;
+    this.edit = this.canEdit || mgrEdit ? new SharedEdit<Draft, ContactField>(CONTACT_FIELDS, draftOf(c, this.kind || 'person')) : null;
+    this.editOf = c;
     if (this.mgr && !c) {
       this.mgrDept = this.dept && this.mine.includes(this.dept) ? this.dept : this.mine[0];
       this.mgrShared = SHARED_BY_DEFAULT && mayShare(this.kind || 'person');
@@ -333,40 +314,24 @@ export class TicketsContacts extends LitElement {
   }
 
   private set(p: Partial<Draft>): void {
-    if (this.draft) this.draft = { ...this.draft, ...p };
+    this.edit?.set(p);
     this.problem = '';
+    this.requestUpdate();
+  }
+  private get draft(): Draft | null {
+    return this.edit?.draft ?? null;
   }
 
-  private body(c: Contact | null): ContactBody | null {
-    const d = this.draft;
-    if (!d) return null;
-    const out: ContactBody = {};
-    const before = draftOf(c, this.kind || 'person');
-    if (!c || d.kind !== before.kind) out.kind = d.kind;
-    if (!c || d.display_name.trim() !== before.display_name) out.display_name = d.display_name.trim();
-    if (d.company.trim() !== before.company) out.company = d.company.trim();
-    if (d.kind === 'person' && d.vendor_id !== before.vendor_id) out.vendor_id = d.vendor_id || null;
-    // a masked number is never sent back: only what the editor typed replaces it
-    if (d.phone.trim() !== before.phone) out.phone = d.phone.trim() || null;
-    if (d.email.trim() !== before.email) out.email = d.email.trim() || null;
-    if (d.preferred_channel !== before.preferred_channel) out.preferred_channel = d.preferred_channel;
-    if (d.require_code !== before.require_code) out.require_code = d.require_code;
-    if (d.phone_verify !== before.phone_verify) out.phone_verify = d.phone_verify;
-    if (carriesMarker(d.kind) && d.permanent_vendor !== before.permanent_vendor) out.permanent_vendor = d.permanent_vendor;
-    if (d.share_history !== before.share_history) out.share_history = d.share_history === 'default' ? null : d.share_history === 'on';
-    if (d.lang !== before.lang) out.lang = d.lang;
-    if (d.notes !== before.notes) out.notes = d.notes;
-    if (d.active !== before.active) out.active = d.active;
-    // slice 9 (11A.1 / 11A.2): the cost defaults; the rate and its currency travel together
-    if (d.cost_claim !== before.cost_claim) out.cost_claim = d.cost_claim || null;
-    if (d.vat_exempt !== before.vat_exempt) out.vat_exempt = d.vat_exempt;
-    if (d.vat_default !== before.vat_default) out.vat_default = d.vat_default;
-    if (d.labor_rate.trim() !== before.labor_rate || (d.labor_rate.trim() && d.rate_currency !== before.rate_currency)) {
-      out.labor_rate = d.labor_rate.trim() || null;
-      out.rate_currency = d.rate_currency;
-    }
-    if (JSON.stringify([...d.departments].sort()) !== JSON.stringify([...before.departments].sort())) out.departments = d.departments;
-    return out;
+  /** The list was read again under an open form: what the row is now goes under what is typed. True: it is another one, and what changed is shown. */
+  private takeIn(own: readonly ContactField[] = []): boolean {
+    const [e, now] = [this.edit, this.rows?.find((r) => r.id === this.editOf?.id)];
+    if (!e || !now) return false;
+    e.moved(draftOf(now));
+    e.theirs = e.theirs.filter((f) => !own.includes(f));
+    const other = now.revision !== this.editOf?.revision;
+    this.editOf = now;
+    this.requestUpdate();
+    return other && e.theirs.length + e.both.length > 0;
   }
 
   /** CR-DEPT-MANAGER-HANDLERS: the fields a manager may send (the server refuses every other one). */
@@ -382,9 +347,9 @@ export class TicketsContacts extends LitElement {
   }
 
   private async save(c: Contact | null): Promise<void> {
-    const d = this.draft;
-    const b = this.body(c);
-    if (!d || !b || this.busy) return;
+    const [e, d] = [this.edit, this.draft];
+    if (!e || !d || this.busy || e.both.length) return;
+    const [b, revision] = [contactBody(d, e.base, !c), this.editOf?.revision ?? 0];
     if (!d.display_name.trim()) {
       this.problem = tt('required');
       return;
@@ -397,18 +362,21 @@ export class TicketsContacts extends LitElement {
     this.busy = true;
     try {
       const saved = this.mgr
-        ? (c ? await deptHandlersApi().patchContact(this.deptFor(c), c.id, { ...this.mgrBody(c, b), revision: c.revision })
+        ? (c ? await deptHandlersApi().patchContact(this.deptFor(c), c.id, { ...this.mgrBody(c, b), revision })
           : await deptHandlersApi().createContact(this.mgrDept, this.mgrBody(null, b)))
-        : c ? await ticketsS4Api().patchContact(c.id, { ...b, revision: c.revision }) : await ticketsS4Api().createContact(b);
+        : c ? await ticketsS4Api().patchContact(c.id, { ...b, revision }) : await ticketsS4Api().createContact(b);
       const before = this.liveLinks;
       const revoked = c && before > 0 && (saved.live_links ?? 0) < before ? before - (saved.live_links ?? 0) : 0;
       this.notice({ ok: revoked ? `${tt('setSaved')} · ${tt('ctLinksRevoked', { n: revoked })}` : tt('setSaved') });
       await this.load();
       this.open(saved);
-    } catch (e) {
-      const fields = problemsOf(e); // ADR-019 (ADR019-FAMILY45-2520): the shared reader (`details.problems`, the legacy `fields` objects)
-      this.problem = fields.length ? `${describeError(e)} (${fields.map((f) => f.field).join(', ')})` : describeError(e);
-      if (e instanceof ApiError && e.status === 409) await this.load();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        await this.load();
+        if (this.takeIn()) return; // what changed is said, and what both changed is asked
+      }
+      const fields = problemsOf(err); // ADR-019 (ADR019-FAMILY45-2520): the shared reader (`details.problems`, the legacy `fields` objects)
+      this.problem = fields.length ? `${describeError(err)} (${fields.map((f) => f.field).join(', ')})` : describeError(err);
     } finally {
       this.busy = false;
     }
@@ -421,7 +389,7 @@ export class TicketsContacts extends LitElement {
       const r = this.mgr ? await deptHandlersApi().erase(this.deptFor(c), c.id) : await ticketsS4Api().eraseContact(c.id, this.eraseHistory);
       this.notice({ ok: r.links_revoked ? `${tt('ctErased')} · ${tt('ctLinksRevoked', { n: r.links_revoked })}` : tt('ctErased') });
       this.selected = '';
-      this.draft = null;
+      this.edit = null;
       await this.load();
     } catch (e) {
       this.notice({ error: describeError(e) });
@@ -454,6 +422,7 @@ export class TicketsContacts extends LitElement {
       else await deptHandlersApi().detach(deptId, c.id);
       this.notice({ ok: tt('setSaved') });
       await this.load();
+      this.takeIn(['departments']);
     } catch (e) {
       this.notice({ error: describeError(e) });
     } finally {
@@ -504,7 +473,7 @@ export class TicketsContacts extends LitElement {
       const saved = await deptHandlersApi().attachByPhone(this.mgrDept, m.id, this.lkPhone.trim());
       this.notice({ ok: tt('setSaved') });
       this.creating = false;
-      this.draft = null;
+      this.edit = null;
       this.lkMatches = null;
       await this.load();
       this.open(saved);
@@ -698,7 +667,7 @@ export class TicketsContacts extends LitElement {
       ${rates ? html`<label class="fld"><span>${ct('ctRate')}</span><input class="in" inputmode="decimal" dir="ltr" maxlength="20" data-field="labor_rate"
           aria-invalid=${String(rateBad)} .value=${d.labor_rate} @input=${(e: Event) => this.set({ labor_rate: (e.target as HTMLInputElement).value })} /></label>
         <label class="fld"><span>${ct('ctRateCurrency')}</span><select class="in" data-field="rate_currency" ?disabled=${!d.labor_rate.trim()}
-          @change=${(e: Event) => this.set({ rate_currency: (e.target as HTMLSelectElement).value })}>${CURRENCIES.map((cur) => html`<option value=${cur} ?selected=${cur === d.rate_currency}>${cur}</option>`)}</select></label>` : nothing}`;
+          @change=${(e: Event) => this.set({ rate_currency: (e.target as HTMLSelectElement).value })}>${CURRENCIES.map((cur) => html`<option value=${cur} .selected=${cur === d.rate_currency}>${cur}</option>`)}</select></label>` : nothing}`;
   }
 
   private editorCard(c: Contact | null): TemplateResult {
@@ -717,12 +686,12 @@ export class TicketsContacts extends LitElement {
           .value=${d.display_name} @input=${(e: Event) => this.set({ display_name: (e.target as HTMLInputElement).value })} /></label>
         ${employee ? nothing : html`<label class="fld"><span>${tt('ctCompany')}</span><input class="in" maxlength="80" data-field="company" .value=${d.company} @input=${(e: Event) => this.set({ company: (e.target as HTMLInputElement).value })} /></label>`}
         ${d.kind === 'person' ? html`<label class="fld"><span>${tt('ctVendor')}</span><select class="in" data-field="vendor_id" @change=${(e: Event) => this.set({ vendor_id: (e.target as HTMLSelectElement).value })}>
-          <option value="" ?selected=${!d.vendor_id}>${tt('ctVendorNone')}</option>
-          ${vendors.map((v) => html`<option value=${v.id} ?selected=${v.id === d.vendor_id}>${v.display_name}</option>`)}</select></label>` : nothing}
+          <option value="" .selected=${!d.vendor_id}>${tt('ctVendorNone')}</option>
+          ${vendors.map((v) => html`<option value=${v.id} .selected=${v.id === d.vendor_id}>${v.display_name}</option>`)}</select></label>` : nothing}
         <label class="fld"><span>${tt('ctPhone')}</span><input class="in" type="tel" dir="ltr" maxlength="40" autocomplete="off" data-field="phone"
           placeholder=${c && c.has_phone && !c.phone_full ? c.phone ?? '' : ''} .value=${d.phone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
           <span class="hint">${tt('ctPhoneHint')}</span>
-          ${c && this.liveLinks > 0 && (d.phone.trim() !== draftOf(c).phone || d.email.trim() !== draftOf(c).email)
+          ${c && this.liveLinks > 0 && (d.phone.trim() !== this.edit!.base.phone || d.email.trim() !== this.edit!.base.email)
             ? html`<span class="err" role="status" data-contact-links-warning>${tt('ctChangeRevokes', { n: this.liveLinks })}</span>` : nothing}</label>
         ${!this.mgr && c && this.full && this.full.id === c.id ? html`<div class="fld wide"><tickets-phone-verify data-contact-phone-verify .contactId=${c.id} ?hasPhone=${this.full.has_phone}
             ?userLinked=${this.full.user_linked} ?required=${!!this.full.phone_verify_required} ?confirmed=${!!this.full.phone_confirmed}
@@ -735,7 +704,7 @@ export class TicketsContacts extends LitElement {
           @input=${(e: Event) => this.set({ email: (e.target as HTMLInputElement).value })} /></label>
         ${seg(tt('ctChannel'), CONTACT_CHANNELS, d.preferred_channel, (v) => tt(`ch_${v}` as TicketTextKey), (v) => this.set({ preferred_channel: v }), 'channel')}
         <label class="fld"><span>${tt('ctLang')}</span><select class="in" data-field="lang" @change=${(e: Event) => this.set({ lang: (e.target as HTMLSelectElement).value as ContactLang })}>
-          ${CONTACT_LANGS.map((l) => html`<option value=${l} ?selected=${l === d.lang}>${LANG_NAMES[l]}</option>`)}</select></label>
+          ${CONTACT_LANGS.map((l) => html`<option value=${l} .selected=${l === d.lang}>${LANG_NAMES[l]}</option>`)}</select></label>
         ${employee || this.mgr ? nothing : seg(xt('vm_kind'), ['temporary', 'permanent'] as const, d.permanent_vendor ? 'permanent' : 'temporary', (v) => xt(v === 'permanent' ? 'vm_permanent' : 'vm_temporary'), (v) => this.set({ permanent_vendor: v === 'permanent' }), 'marker')}
         ${employee ? nothing : html`${seg(tt('ctHistory'), ['default', 'on', 'off'] as const, d.share_history, (v) => tt(`hist_${v}` as TicketTextKey), (v) => this.set({ share_history: v }), 'history')}
         <div class="row wide"><span class="lbl">${tt('ctRequireCode')}<span class="muted">${tt('ctRequireCodeSub')}</span></span>
@@ -752,10 +721,11 @@ export class TicketsContacts extends LitElement {
         ${c ? html`<div class="row wide"><span class="lbl">${tt('ctActive')}</span>
           <sw-toggle label=${tt('ctActive')} labelHidden .checked=${d.active} data-field="active" @change=${(e: CustomEvent<{ checked: boolean }>) => this.set({ active: e.detail.checked })}></sw-toggle></div>` : nothing}
       </div>
+      ${conflictBox(this.edit!, { label: contactLabel, value: (f, of) => contactValue(f, of, { vendor: (id) => vendors.find((v) => v.id === id)?.display_name ?? '', department: (id) => this.deptName(id) }), disabled: this.busy, chosen: () => this.requestUpdate() })}
       ${this.problem ? html`<div class="err" role="alert" data-contact-problem>${this.problem}</div>` : nothing}
       <div class="foot">
-        <sw-button variant="primary" size="sm" data-contact-save ?disabled=${this.busy} @click=${() => void this.save(c)}>${tt('ctSave')}</sw-button>
-        <sw-button size="sm" variant="ghost" data-contact-cancel ?disabled=${this.busy} @click=${() => { this.selected = ''; this.creating = false; this.draft = null; }}>${tt('ctCancel')}</sw-button>
+        <sw-button variant="primary" size="sm" data-contact-save ?disabled=${this.busy || this.edit!.both.length > 0} @click=${() => void this.save(c)}>${tt('ctSave')}</sw-button>
+        <sw-button size="sm" variant="ghost" data-contact-cancel ?disabled=${this.busy} @click=${() => { this.selected = ''; this.creating = false; this.edit = null; }}>${tt('ctCancel')}</sw-button>
         ${c ? html`<span class="grow"></span>
           ${this.mgr ? nothing : html`<sw-button size="sm" variant="ghost" data-contact-export ?disabled=${this.busy} @click=${() => void this.exportData(c)}>${tt('ctExport')}</sw-button>`}
           <sw-button size="sm" variant="ghost" data-contact-erase ?disabled=${this.busy || this.erasing} @click=${() => (this.erasing = true)}>${tt('ctErase')}</sw-button>` : nothing}
@@ -781,7 +751,7 @@ export class TicketsContacts extends LitElement {
     return html`<div data-contacts>
       ${this.listCard()}
       <sw-drawer modal .open=${editing || !!shownC} heading=${bidi(heading)} subheading=${shownC && !this.kind ? tt(`ctKind_${shownC.kind}` as TicketTextKey) : ''} data-contact-drawer
-        @close=${() => { this.selected = ''; this.creating = false; this.draft = null; }}>${body}</sw-drawer>
+        @close=${() => { this.selected = ''; this.creating = false; this.edit = null; }}>${body}</sw-drawer>
     </div>`;
   }
 }
