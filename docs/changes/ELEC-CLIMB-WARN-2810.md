@@ -28,6 +28,7 @@ The words of the reason named water; electricity has its own: "too much electric
 - As in WATER-CLIMB-WARN-2810, part 3: while the counter is still up nobody can know. A bill that is issued before the counter falls has no warning.
 - A climb of a meter that the formula subtracts holds the bill as well, by its size. If it is false the bill is too small, and the reason still says that too much may have been counted: that is said
   of the meter. The dialog adds that this meter is subtracted.
+- A request to save the settings with an empty `auto` is accepted: it raises the version of the settings and writes a line in the audit log although nothing changed. No amount depends on it; for 2.82.
 
 ## 4. Tests
 
@@ -37,13 +38,33 @@ the page of the bill and the dialog in three sizes, Hebrew and English). The tur
 
 ## 5. What ran
 
-@RAN@
+On the runner, 24-25.12. All but the first line on the merged tree 9d6908e953 (this row with pilot/TRIAL-2810 up to 430c5401bb); what came after it changes this document only.
+
+- Red before: `test_elec_climb_hold_2810.py` on the code without this row (ca8bf71dc9) - 12 failed, 4 passed. The bill was issued where a draft is expected, or the setting did not exist.
+- The row, water, the late bill, the silent meter, the bills of 2.81, notifications and wire: 1382 passed, 1 failed - see below.
+- Wide (bills, energy, water, meters, turnover, resident bills, wire, pay, backup, configuration), six parts: 3781 passed, 3 skipped.
+- `ruff` on the changed files and `gen_wire_types.py --check`: clean. `tsc` of the code and of the tests, `eslint` on the changed files: clean.
+- Unit specs (the sentences, the dictionaries): 124 passed. The new screens of electricity and water: 48 passed. The screens near them: 252 passed.
+- Pictures and layout guards: 201 passed, 183 skipped (specs that run in one project only, or only when a folder for pictures is given).
+
+The one failure: `test_bill_correction_paid_2810.py::test_the_usual_bill_stays_on_one_page[electricity]`, `pdf_timeout` after 20 s, while many other jobs ran. This row changes neither the PDF nor that test.
+The file alone, five times: 35 passed each time. The render, eight rounds in turn with the base 430c5401bb, at a load of 14 to 29 on 16 cores:
+
+| | wall, mean / longest | processor, mean / longest |
+|---|---|---|
+| electricity, this tree | 1.78 / 2.20 s | 1.79 / 2.17 s |
+| electricity, base | 1.84 / 2.18 s | 1.79 / 2.16 s |
+| water, this tree | 1.73 / 2.21 s | 1.67 / 1.88 s |
+| water, base | 1.58 / 1.79 s | 1.59 / 1.81 s |
+
+So a render is about a ninth of the limit at its longest, and this row does not make it slower. The 20 s did not come back; a stall of the busy runner is the likely cause, not a proven one. The limit was not changed.
+
+NOT_RUN: these tests on pilot/ELEC-CLIMB-WARN-2810 by itself (they ran on the merged tree), the full gate, a real site or meter.
 
 ### Beside the other rows of 2.81
 
-A dry merge with pilot/TRIAL-2810 (1e7e7ac5c1): ten files meet, and in each both sides stay. `waitsText` has the medium as its second argument, so its two callers and the unit specs of the other side
-need it too, and the case `auto_failed` is kept; in `energy_notify` `auto_failed` belongs in `WAITS_HE`, from which `WATER_WAITS_HE` takes it; the Literal of `waits_for` has both new values; the demo
-control has the values of both; then run `gen_wire_types.py`.
+Merged with pilot/TRIAL-2810 on pilot/ELEC-CLIMB-WARN-MERGED-2810 (c44bd8b163, then up to 430c5401bb). Ten files met, and in each both sides stay: `waitsText` has the medium as its second argument
+and all its callers pass it; `auto_failed` stands in `WAITS_HE`, from which `WATER_WAITS_HE` takes it; the Literal of `waits_for` has the values of both. The wire types were generated again.
 
 ## 6. For the owner
 

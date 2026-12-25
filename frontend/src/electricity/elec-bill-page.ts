@@ -20,7 +20,7 @@ import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reason
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
-import { paidBefore } from './paid-before';
+import { asksToPay } from './paid-before';
 import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
@@ -224,7 +224,7 @@ export class ElecBillPage extends ElecBase {
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('קבוצת מונים')}</dt><dd><a data-content class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
         <dt>${tr('תקופה')}</dt><dd>${n(fmtDate(b.period.from))} - ${n(fmtDate(b.period.to))}</dd>
-        ${b.issue_date ? html`<dt>${tr('הונפק')}</dt><dd>${n(fmtDate(b.issue_date))}</dd>` : nothing}${b.due_date && !paidBefore(s.paid_before) ? html`<dt>${tr('לתשלום עד')}</dt><dd>${n(fmtDate(b.due_date))}</dd>` : nothing}
+        ${b.issue_date ? html`<dt>${tr('הונפק')}</dt><dd>${n(fmtDate(b.issue_date))}</dd>` : nothing}${b.due_date && asksToPay(s.paid_before) ? html`<dt>${tr('לתשלום עד')}</dt><dd>${n(fmtDate(b.due_date))}</dd>` : nothing}
         ${paidBeforeRows(s.paid_before)}
         ${b.sent ? html`<dt>${tr('נשלח')}</dt><dd><span class="num" data-sent-at>${fmtDate(b.sent.at, s.period.timezone)}</span> · ${HOW[b.sent.how]}</dd>` : nothing}${b.paid ? html`<dt>${tr('שולם')}</dt><dd><span class="num" data-paid-at>${fmtDate(b.paid.at, s.period.timezone)}</span>${b.paid.reference ? html` · ${n(b.paid.reference)}` : nothing}</dd>` : nothing}
         <dt>${tr('מקור')}</dt><dd>${b.origin === 'auto' ? tr('נוצר אוטומטית') : tr('נוצר ידנית')}</dd></dl></div>
@@ -383,7 +383,7 @@ export class ElecBillPage extends ElecBase {
     return html`
       <elec-dialog heading=${tr('הנפקת חשבון')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החשבון יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : tr('סה״כ לתשלום')}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <dl class="kv"><dt>${tr('קבוצת מונים')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${asksToPay(b.snapshot.paid_before) ? tr('סה״כ לתשלום') : billSum}</dt>${paidBeforeAsked(n(ilsOr(b.total)), b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'energy', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('החשבון הונפק')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => this.close()}>

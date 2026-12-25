@@ -20,12 +20,14 @@ export interface ResidentBill {
 /**
  * The bill of this line that was marked as paid: its number, its sum (the mark holds none of its own) and the day of the mark, and the
  * `difference` of the corrected bill to it: below 0 is to refund, above 0 is to add. Nothing is offset by it (BILL-CORRECTION-PAID-2810).
+ * `settles`: on a bill that was issued as one to pay, the sentence that only the difference is settled, in the page's languages.
  */
 export interface ResidentBillCorrected {
   number: string;
   paid_total: string;
   paid_on: string;
   difference: string;
+  settles: UnitName | null;
 }
 
 /** The id of the newest bill of each kind (null: none). */
@@ -75,7 +77,8 @@ export interface ResidentBillReported {
  * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
  * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
  * `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
- * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only.
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
+ * state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";

@@ -43,7 +43,9 @@ export interface WaterMockOptions {
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was sealed into every bill; absent = the bills were issued without it */
   pay?: Record<string, string>;
   /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
-  paidBefore?: { number: string; total: string; on: string; difference: string };
+  paidBefore?: { number: string; total: string; on: string; difference: string; to_pay?: boolean };
+  /** a note of the server on every bill, as it is sealed and in the reader's language */
+  note?: { code: string; text_he: string; text: string };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
   /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */
@@ -360,7 +362,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
+      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

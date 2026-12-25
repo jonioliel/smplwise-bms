@@ -74,6 +74,7 @@ PAY_CSS = """
 # the bill that was marked as paid, and the difference (BILL-CORRECTION-PAID-2810); by the same rule
 BEFORE_CSS = """
 .paidb { display: flex; justify-content: space-between; align-items: baseline; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 10pt; break-inside: avoid; }
+.settles { margin-top: 2.5mm; font-size: 11pt; font-weight: 700; break-inside: avoid; }
 .paidb small { font-size: 8.5pt; color: #5b6a85; }
 .paidb .res { white-space: nowrap; font-size: 11.5pt; }
 """
@@ -458,17 +459,18 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
                  f"{_moment(s.period_start, s.start_time, lang)} - {_moment(s.period_end, s.end_time, lang)} ({counted(s.days, w('ימים'))})"]
     if s.tariff_name:
         per_lines.append(w("תעריף: {}").format(own(s.tariff_name)))
-    if s.due_date and not s.before:  # what is left of a bill that was marked as paid is the difference alone
+    if s.due_date and s.asks:  # what is left of a bill that was marked as paid is the difference alone
         per_lines.append(w("לתשלום עד: {}").format(num(dmy(s.due_date))))
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
-    sum_name = w("סה״כ החשבון" if s.before else "סה״כ לתשלום")
+    sum_name = w("סה״כ לתשלום" if s.asks else "סה״כ החשבון")
     big = f'<div class="big"><span>{sum_name}</span><b>{with_shekel(s.total, lang)}</b></div>'
     before = ""
     if s.before:
         b = s.before
+        settles = f'<div class="settles">{say(b.settles)}</div>' if b.settles else ""
         which = w("מספר {}").format(num(b.number)) + (f", {num(dmy(b.on))}" if b.on else "")
         result = f"{w(b.result)} <b>{with_shekel(abs(b.difference), lang)}</b>" if b.result else w("אין הפרש")
-        before = f'<div class="paidb"><span>{w("החשבון הקודם סומן כשולם:")} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
+        before = f'{settles}<div class="paidb"><span>{w("החשבון הקודם סומן כשולם:")} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
 
     # --- how to pay, beside what is to pay: numbers and addresses from left to right
     pay = ""
