@@ -55,7 +55,7 @@ from ...i18n import Msg, register, t
 from ...test_reset import register_reset
 from .. import customers
 from ..delayed_worker import DelayedWorker
-from . import activity, card_units, gate_devices, gate_number_watch, registry, retention, store, wa
+from . import activity, card_units, gate_devices, gate_number_watch, messages, registry, retention, store, wa
 from . import gate_privacy_data as pd
 from . import settings_doc as sd
 from .gate_inquiry_store import delete_inquiry, remove_file
@@ -980,6 +980,7 @@ def erase_card(conn: sqlite3.Connection, data_dir: Path, card_id: str, actor: ac
             raise PrivacyError(503, "tenants_privacy_files")
         out["inquiries"] += 1
     out["deliveries"] = int(conn.execute("DELETE FROM tenant_message_recipients WHERE card_id = ?", (card_id,)).rowcount or 0)
+    messages.drop_unread_bills(conn)  # BILL-PAYMENT-TELL-2830
     out["link_sends"] = int(conn.execute("DELETE FROM tenant_link_sends WHERE card_id = ?", (card_id,)).rowcount or 0)
     remove_card_anyway(conn, card_id, actor)
     purge_card(conn, card_id, why="erased", keep_request=request_id)

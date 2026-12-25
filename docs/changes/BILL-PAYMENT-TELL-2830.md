@@ -25,6 +25,8 @@ The owner decided on 25.12.2026: after a payment is taken back the resident sees
 The screen of the messages of a building is read also by a committee that may send messages. A neighbour's payment is not theirs, so a message about a bill is not in that list, not open by its id, cannot be withdrawn or
 reminded there, and is not in the resident's file. It is known by its send key (`messages.BILL`). The office reads it in the history of the bill.
 
+The message goes with the last of those it was written to: when a resident is erased his line goes, and when nobody is left the message goes too (`messages.drop_unread_bills`).
+
 ## 4. Limits
 
 1. A message that was sent is not taken back when the payment is written again.

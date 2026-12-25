@@ -187,6 +187,11 @@ def about_a_bill(m: dict[str, Any]) -> bool:
     return str(m["send_key"] or "").startswith(BILL)
 
 
+def drop_unread_bills(conn: sqlite3.Connection) -> int:
+    """A message about a bill goes with the last of those it was written to. One to a building stays: it is not about a person."""
+    return int(conn.execute(f"DELETE FROM tenant_messages WHERE send_key LIKE '{BILL}%' AND id NOT IN (SELECT message_id FROM tenant_message_recipients)").rowcount or 0)
+
+
 def list_for(conn: sqlite3.Connection, building_ids: list[str], *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
     if not building_ids:
         return [], 0

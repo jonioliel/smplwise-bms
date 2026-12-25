@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from resident_bills_world import DANA, ELI, PHONE_A, PHONE_B, WATER, build, close  # noqa: E402
+from resident_bills_world import DANA, ELI, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, WATER, build, close  # noqa: E402
 from tenants_gate_world import API  # noqa: E402
 from test_bill_paid_amount_2830 import BOTH, bill, now, pay, take_back  # noqa: E402
 
@@ -185,3 +185,23 @@ def test_whatsapp_leaves_only_after_it_is_written(w, base, monkeypatch):
     assert seen == [(1, "sent", False, False)]
 
 
+@BOTH
+def test_a_message_about_a_bill_goes_with_the_last_of_its_readers(w, base):
+    """Two of the household read it. A message to the whole building stays when both are erased."""
+    from smplwise.services.tenants import privacy
+    from smplwise.services.tenants.activity import SYSTEM
+
+    w.sign_in(PARTNER, PHONE_PARTNER)
+    w.mark(DANA, PARTNER)
+    b, p = paid(w, base)
+    assert b["payments"]["tell_to"] == 2
+    take_back(w, base, b, p, tell=True)
+    [about] = w.g.rows("SELECT * FROM tenant_messages")
+    ordinary = {**about, "id": "to-the-building", "send_key": None}
+    w.sql(f"INSERT INTO tenant_messages({', '.join(ordinary)}) VALUES ({', '.join('?' * len(ordinary))})", *ordinary.values())
+    left = []
+    for name in (DANA, PARTNER):
+        with w.g.db.connection() as conn:
+            privacy.erase_card(conn, w.g.settings.data_dir, w.g.cards[name]["id"], SYSTEM)
+        left.append({m["id"] for m in w.g.rows("SELECT id FROM tenant_messages")})
+    assert left == [{about["id"], "to-the-building"}, {"to-the-building"}]
