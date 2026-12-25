@@ -1,5 +1,5 @@
 {
-  "_note": "CR-INTAKE99 section 4: the shipped Hebrew seed lexicon (data, reviewed like code). A domain is mapped to an installation category by the configurer (ticket_intake_lexicon kind domain_map). A phrase is a string or [string, weight]; weight defaults to 2. DANGER-WORDS-2820: in safety, safety_wide (up to four words may stand inside), safety_exact (no word inside; stronger than calm), elevator (added when the words are about an elevator) and calm (looks like a danger and is not; no word and no punctuation inside; it holds only in a message whose every other word is plain or upkeep, and calm_equipment only with a word of upkeep in the sentence (a beep is one for beep_groups only; for a whole system only scheduled upkeep is, and no fault or beep may be in the message); calm_open in any message without an uneasy phrase) a|b stands for either word and a star for any ending (not in Hebrew).",
+  "_note": "CR-INTAKE99 section 4: the shipped Hebrew seed lexicon (data, reviewed like code). A domain is mapped to an installation category by the configurer (ticket_intake_lexicon kind domain_map). A phrase is a string or [string, weight]; weight defaults to 2. DANGER-WORDS-2820: in safety, safety_wide (up to four words may stand inside), safety_exact (no word inside; stronger than calm), elevator (added when the words are about an elevator) and calm (looks like a danger and is not; no word and no punctuation inside; it holds only in a message whose every other word is plain or upkeep, and calm_equipment only with a word of upkeep in the sentence (a beep is one for beep_groups only; for a whole system only scheduled upkeep is, and no fault or beep may be in the message); the polite C-polite only when a topic we know is named and nothing we do not know; help_alone is a danger only when the message says nothing else we do not know; lift_doubt only in a message about a stuck elevator, lift_stuck) a|b stands for either word and a star for any ending (not in Hebrew).",
   "domains": {
     "elevator": ["מעלית", "ליפט", "מעלית תקועה", "המעלית לא מגיעה", "כפתור מעלית", "דלת מעלית", "תקוע במעלית", "מעלית שירות"],
     "plumbing": ["נזילה", "דליפה", "טפטוף", "מטפטף", "סתימה", "סתום", "אסלה", "כיור", "ברז", "צנרת", "ביוב", "הצפה", "מים על הרצפה", "אין מים", "לחץ מים", "צינור", ["מים", 1]],
@@ -50,7 +50,7 @@
       "задыха*", "скорая|скорую помощь", "مصاب|مصابة|مصابين|مصابون|مصابان", "جريح|جريحة|جرحى", "فاقد|فقد|فقدت وعي", "اغمي عليه|عليها", "يختنق|تختنق|نختنق|اختنق|اختناق",
       "لا|ما|لم استطيع|اقدر|قادر|نستطيع|يستطيع تنفس|اتنفس|نتنفس|يتنفس", "لا|ما يتنفس|تتنفس|اتنفس", "سيارة اسعاف"],
     "U-security": ["פריצה", "פורץ", "חשוד", "אלימות"],
-    "U-help": ["הצילו|תצילו", "help|save us", "save me", "помогите|спасите", "النجدة", "انقذونا|انقذوني|ساعدونا|ساعدوني"]
+    "U-help": ["הצילו|תצילו", "help", "help|save us", "save me", "помогите|спасите", "нужна помощь", "النجدة", "انقذونا|انقذوني|ساعدونا|ساعدوني", "مساعدة"]
   },
   "safety_exact": {
     "U-fire": ["לא תרגיל|תרגול|בדיקת|ביקורת אש|שריפה|שרפה", "not a fire drill", "דירה|בית|מחסן|מטבח נשרפה|נשרף", "דירה|בית|מחסן|מטבח שלי|שלנו|שלו|שלה|כולה|כולו נשרפה|נשרף", "להזמין|תזמינו|תזמין|תזמיני|לקרוא|תקראו|תקרא|תקראי|צריך|צריכים|צריכה|דרוש כיבוי|לכיבוי אש", "להתקשר|תתקשרו|תתקשר|התקשרו לכיבוי אש",
@@ -71,6 +71,48 @@
       "אני|אנחנו|אנשים|מישהו|מישהי|אישה|ילד|ילדה|ילדים|תינוק בפנים", "לא יכול|יכולה|יכולים|מצליח|מצליחה|מצליחים לצאת", "לא יוצאים", "עזרה|תעזרו",
       "i|im|we|were|people|someone|child inside", "cant|cannot|not get out", "wont let out", "help", "я|мы|люди|ребенок внутри", "не могу|может|можем|могут выйти",
       "انا|نحن|احنا|ناس|شخص الداخل|داخل|جوا", "لا|ما نستطيع|استطيع|نقدر|اقدر الخروج|نطلع|اطلع"]
+  },
+  "lift_stuck": {
+    "lift": ["מעלית|ליפט תקועה|נתקעה|תקוע|נתקע|נעצרה|עצרה|נעצר|עצר",
+      "תקועה|נתקעה|תקוע|נתקע|נעצרה|עצרה מעלית|ליפט",
+      "elevator|lift stuck|stopped|jammed",
+      "stuck elevator|lift",
+      "лифт застрял*|остановился|встал|стоит",
+      "застрял*|остановился|встал лифт",
+      "مصعد|اسانسير عالق|علق|توقف|متوقف|واقف",
+      "توقف|تعطل|علق مصعد|اسانسير"]
+  },
+  "lift_doubt": {
+    "U-trapped": ["לא יודע|יודעת|יודעים|יודעות|בטוח|בטוחה|בטוחים|ברור|רואה|רואים אם|שאין|שיש|שהיא|מי",
+      "אם יש מישהו|מישהי|אנשים|אדם|איש|ילד|ילדים|אחד",
+      "נראה|כנראה|אולי|נדמה|חושב|חושבת|חושבים|לדעתי|מקווה|מניח|מניחה איש|אף|אנשים|מישהו|מישהי|אדם|ריקה|ריק|בפנים|בתוכה",
+      "אין|בלי מענה|תשובה|תגובה|עזרה",
+      "לא עונה|עונים|עונות|מגיב|מגיבה|מגיבים|עוזר|עוזרת|עוזרים",
+      "עזרה|תעזרו|עזרו|יעזור|תעזור|לעזור|עוזר|עוזרים|לחלץ|יחלץ|יחלצו|תחלצו|חילוץ",
+      "צועק|צועקת|צועקים|צעקות|בוכה|בוכים|בכי|דופק|דופקת|דופקים|דפיקות|קולות",
+      "יד|היד|ידי|רגל|הרגל|רגלי|אצבע|האצבע|הראש",
+      "not|dont|cant sure|know|tell|see",
+      "if|whether anyone|someone|anybody|somebody|people",
+      "maybe|perhaps|probably|might|think|seems|guess anyone|someone|anybody|nobody|people|empty|inside|one",
+      "no answer|reply|response",
+      "not|doesnt|dont|isnt|nobody answering|answer|answers|responding|respond",
+      "shouting|screaming|yelling|crying|knocking|banging|voices",
+      "не знаю|знаем|уверен|уверена|понятно|ясно",
+      "может|кажется|наверное|возможно|вроде никого|кто|люди|пустой|внутри",
+      "есть ли кто|люди",
+      "нет ответа",
+      "не отвечает|отвечают",
+      "кричат|кричит|стучат|стучит|плачет|плачут|крики|стук",
+      "помощь",
+      "لا|ما|مش|لست اعرف|ادري|نعرف|متاكد|متاكدة",
+      "ربما|يمكن|اظن|اعتقد احد|فارغ|شخص|ناس|داخله",
+      "اذا كان|في احد|شخص|ناس",
+      "لا يوجد رد|جواب",
+      "لا احد يرد|يجيب",
+      "صراخ|طرق|يصرخ|يصرخون|يبكي"]
+  },
+  "help_alone": {
+    "U-help": ["עזרה|תעזרו|תעזור|תעזרי|עזרו", "תעזרו|תעזור|תעזרי|עזרו לי|לנו"]
   },
   "calm": {
     "C-detector": ["גלאי עשן|אש|עשנים",
@@ -114,14 +156,32 @@
       "מעלית תקועה|נתקעה אין אף אחד בפנים"],
     "C-no-hurry": ["לא כל כך בוער",
       "לא ממש בוער"],
-    "C-polite": ["help us with",
-      "can|could you help us",
+    "C-polite": ["please help",
+      "please help me|us",
+      "help please",
+      "help me",
+      "help me|us|with",
+      "help us with",
+      "can|could you help",
+      "can|could you help me|us",
+      "need|needs help",
       "помогите пожалуйста",
-      "помогите решить|разобраться|с",
-      "ساعدوني|ساعدونا من فضلك"]
+      "пожалуйста помогите",
+      "помогите решить|разобраться|с|со|мне|нам|открыть|оплатить",
+      "нужна помощь с|со",
+      "ساعدوني|ساعدونا من فضلك",
+      "ممكن|اريد|احتاج مساعدة",
+      "مساعدة من فضلك",
+      "مساعدة في|مع"],
+    "C-thanks": ["תודה|רבה על עזרה",
+      "לא צריך|צריכה|צריכים עזרה",
+      "thanks|thank for your|the|all help",
+      "thank you for your|the|all help",
+      "for your help",
+      "شكرا على|للمساعدة|لمساعدتكم",
+      "شكرا على مساعدة"]
   },
   "calm_equipment": ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system"],
-  "calm_open": ["C-polite"],
   "upkeep": {
     "beep": ["מצפצף|מצפצפת",
       "beeping|beeps|chirping",
@@ -159,10 +219,13 @@
       "на|в|у|не|нет|опять|нужно|надо|когда|пожалуйста|здравствуйте|спасибо",
       "этаж*|подъезд*|лестниц*|коридор*|этом"],
     "equipment": ["מטף|מטפים|גלגלון|עמדה|עמדת|ארון|דלת|גלאי"],
-    "system": ["מערכת|רכזת|לוח"]
-  },
-  "uneasy": {
-    "uneasy": ["get|getting out", "in|inside elevator|lift", "в лифте", "في|داخل مصعد|اسانسير"]
+    "system": ["מערכת|רכזת|לוח"],
+    "topic": ["parking|gate|bill|bills|invoice|payment|intercom|key|keys|code|fob|card|app", "password|account|wifi|internet|light|lights|bulb|book|booking|reservation|mailbox|package|permit|garbage|trash",
+      "ключ*|домофон*|счет*|парковк*|шлагбаум*|ворот*|код|кода|кодом|оплат*|пропуск*|лампочк*|приложени*|интернет*",
+      "مفتاح|فاتورة|موقف|بوابة|انتركم|بطاقة|رمز|انترنت|تطبيق|حساب|لمبة|انارة"],
+    "polite": ["with|my|me|us|for|about|i|get|find|open|pay|change|reset|can|could|you",
+      "с|со|мне|нам|по|за|вопрос*|проблем*|открыть|оплатить|оформить|мой|мою|можете|можно",
+      "ممكن|من|فضلك|لو|سمحت|مع|بخصوص|لي|لنا|احتاج|اريد|فتح|دفع"]
   },
   "emergency_rules": ["U-medical", "U-security"],
   "high": ["דחוף", "בדחיפות", "מיידי", "מהר", "בהקדם", "עכשיו", "כבר שעה", "כבר יומיים", "urgent", "asap"],

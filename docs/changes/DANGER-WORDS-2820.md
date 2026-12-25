@@ -44,7 +44,12 @@ everyday ones 28 were left alone. The six are in the lexicon now.
      or extinguishing system or panel that is faulty, does not work, leaks, beeps or flashes leaves the whole building without protection: urgent. Of a system only
      its scheduled inspection or maintenance is calm. Several detectors that do not work are urgent too.
 
-   It quiets the word inside it only. The exception is a polite request ("помогите пожалуйста"), which is no danger by itself.
+   It quiets the word inside it only.
+   A polite request ("please help with", "помогите пожалуйста", "ممكن مساعدة") is calm only when the message names a topic from a closed list (gate, bill, key, intercom and the
+   like) and holds no word we do not know. "help" and "помогите" alone, or about something unclear, are urgent. In Hebrew "עזרה" and "תעזרו לי" are urgent when the message says
+   nothing else; with other words they are ordinary, because that is how people write about anything.
+   **A stuck elevator is ordinary until there is a doubt.** "I do not know if anyone is there", "I think it is empty", "no answer", knocking, shouting or a request for help beside it
+   (`lift_doubt`), and it is urgent, also when the message says that it is empty.
 5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
    Common mistakes are listed ("אשן", "סריפה", "לחודים", "טקועים", "במעליט"). There is no guessing of other mistakes.
 
@@ -54,6 +59,8 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 |---|---|---|
 | "המעלית תקועה בקומה 3 וריקה", "המעלית תקועה" | not urgent | a stuck elevator is a fault; people in it are the danger |
 | "תקוע במעלית", "סגור במעלית", "המעלית תקועה ויש ילד בתוכה" | urgent | also when it is a key that is stuck: in doubt |
+| "המעלית תקועה, לא יודע אם יש מישהו", "כנראה אין אף אחד בפנים", "אין מענה מהמעלית", "אין מי שיעזור" | urgent | in doubt. "חברת המעליות לא עונה" beside a stuck elevator is urgent too: the price |
+| "the elevator is stuck, nobody inside" | urgent | a price: "stuck ... inside" is read first. "stuck and empty" is not urgent |
 | "המעלית תקועה ואין אף אחד בפנים" | not urgent | with a floor between ("תקועה בקומה 3 ואין אנשים בפנים") it stays urgent |
 | "המעלית תקועה אין אף אחד בפנים חוץ ממני" | urgent | "חוץ", "מלבדי", "רק" after it |
 | "ילד נתקע בשער", "היד שלי תקועה בשער" | urgent | a person or a part of the body, at any equipment. "השער תקוע", "השער ליד הבית תקוע" are not |
@@ -72,7 +79,10 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 | "ריח שרוף" | urgent | may be a fire in an electrical panel |
 | "הנורה נשרפה" | not urgent | a burnt bulb. Anything else "נשרף" stays urgent, as before, also a fuse |
 | "לא בוער", "לא כל כך בוער" | not urgent | not in a hurry. "הדוד בוער" is urgent: in doubt |
-| "help me", "can you help us", "помогите пожалуйста" | not urgent alone | the way people ask for anything. "help us", "помогите", "הצילו" are urgent |
+| "help", "please help", "can you help us", "помогите пожалуйста", "תעזרו לי" | urgent alone | nothing says with what |
+| "please help with the gate", "помогите с домофоном", "ممكن مساعدة في الفاتورة" | not urgent | an ordinary topic, named |
+| "please help my mother", "please help with the key, my hand is stuck" | urgent | a word that is not on the list |
+| "thank you for your help", "לא צריך עזרה" | not urgent | thanks |
 | "дверь заперта", "ключ застрял" | not urgent | a door and a key; "в лифте" makes it urgent |
 | "אין שום אש" | urgent | rule 2 is kept simple |
 
@@ -95,7 +105,8 @@ the seed fails the test until it is written there too.
 | A stove that does not light | אש בכיריים לא נדלקת | plain message; gas or a smell is not plain |
 | An elevator said to be empty | מעלית תקועה אין אף אחד בפנים | plain message |
 | Not in a hurry | לא בוער, לא כל כך בוער, לא ממש בוער | "לא בוער" always, as in 2.80.0; the others in a plain message |
-| A polite request (not Hebrew) | help us with, помогите пожалуйста, ساعدوني من فضلك | not beside an elevator |
+| A polite request (not Hebrew) | help us with, помогите пожалуйста, ساعدوني من فضلك | only with a topic we know, and no word we do not know |
+| Thanks for help | תודה על העזרה, לא צריך עזרה | plain message |
 
 `tests/danger_urgent_2800.json` holds 741 sentences that the rules of 2.80.0 marked urgent: the Hebrew sentences of the tests, those of the reviews among them, and every
 danger phrase of 2.80.0 in sixteen sentences. 699 are still urgent. The other 42 are written in the test one by one.
@@ -107,10 +118,10 @@ The price is that a long message about a smoke detector stays urgent, as in 2.80
 
 ## One source
 
-* The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_exact`, `safety_wide`, `elevator`, `calm`, `upkeep`, `plain`).
+* The words: `services/tickets/intake_seed_he.json` (`safety`, `safety_exact`, `safety_wide`, `elevator`, `lift_stuck`, `lift_doubt`, `help_alone`, `calm`, `upkeep`, `plain`).
 * The rules: `services/tickets/intake_rules.py`.
 * For whoever has only a text: `services/tickets/danger_words.py`, `is_danger(kind, words) -> bool`. No database, no setting. `kind` "elevator" adds "stuck", "inside", "cannot get out" and "help".
-  `REPORT-STICKER-2820` replaces its own list with it. Of that list only "help me" and a bare "заперт" are not taken over.
+  `REPORT-STICKER-2820` replaces its own list with it. Of that list only a bare "заперт" is not taken over.
 
 ## An installation that is already running
 

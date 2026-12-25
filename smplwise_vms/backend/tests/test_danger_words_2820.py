@@ -99,6 +99,25 @@ DANGER = {
         "пожарная сигнализация не работает", "спринклеры не работают", "نظام انذار الحريق لا يعمل", "نظام اطفاء الحريق معطل", "ציוד כיבוי אש",
     ],
     "several": ["גלאי עשן תקולים", "גלאי העשן לא עובדים", "smoke detectors are not working", "the smoke alarms are beeping"],  # more than one detector
+    "lift_doubt": [  # an elevator that is stuck, and nobody says plainly that it is empty
+        "המעלית תקועה ואני לא יודע אם יש מישהו", "המעלית תקועה, לא יודע אם יש מישהו בפנים", "המעלית תקועה ואני לא יודעת אם יש בה אנשים",
+        "המעלית תקועה, לא יודעים אם יש שם מישהו", "המעלית תקועה, לא בטוח שאין אף אחד בפנים", "המעלית תקועה, נראה לי שאין אף אחד בפנים",
+        "המעלית תקועה, נראה לי שאין בה איש", "המעלית תקועה, כנראה אין אף אחד בפנים", "המעלית תקועה ונראה לי שהיא ריקה", "המעלית תקועה, אולי יש מישהו בפנים",
+        "המעלית תקועה, אין מענה מהמעלית", "המעלית תקועה ואין מענה מבפנים", "המעלית תקועה ולא עונים מבפנים", "המעלית תקועה ואין מי שיעזור",
+        "המעלית תקועה אין מי שיעזור לי", "המעלית תקועה ואף אחד לא עוזר", "המעלית תקועה, אין אף אחד שיעזור", "המעלית תקועה אין אף אחד בפנים שיכול לעזור לי",
+        "המעלית תקועה, אין איש שיחלץ אותי", "המעלית תקועה ושומעים דפיקות", "המעלית תקועה ומישהו צועק", "the elevator is stuck, not sure if anyone is inside",
+        "elevator stuck, no answer from inside", "лифт застрял, не знаю есть ли кто внутри", "المصعد عالق ولا اعرف اذا كان احد بداخله", "המעלית תקועה תעזרו",
+        "the elevator is stuck, nobody inside",
+    ],
+    "help": [  # a request for help that names nothing, or something we do not know
+        "help", "please help", "help please", "help me", "please help me", "can you help us", "could you help us", "помогите пожалуйста", "помогите с этим",
+        "ممكن مساعدة", "ساعدوني", "ساعدوني من فضلك", "please help it is getting worse", "please help my mother", "помогите пожалуйста маме плохо",
+        "помогите решить это", "help us with this", "can you help us now", "ساعدونا من فضلك بسرعة", "ممكن مساعدة اليوم", "צריך עזרה דחוף", "תעזרו לי",
+        "עזרה", "עזרה!", "תעזרו לי בבקשה", "צריך עזרה בקומה 3", "please help, room 5", "please help now", "I need help", "need help fast",
+        "help us, stuck in the lobby", "please help with my father", "can you help, there is a man on the floor", "помогите маме", "нужна помощь",
+        "нужна помощь срочно", "ممكن مساعدة بسرعة", "احتاج مساعدة", "please help with the key, my hand is stuck", "help with the gate, it fell on me",
+        "помогите с ключом, ребенок внутри", "помогите пожалуйста, не горит свет", "ساعدوني من فضلك الباب عالق",
+    ],
     "stove": [  # a stove that does not light, with gas or a smell in the same message
         "האש בכיריים לא נדלקת ויש גז", "האש בכיריים לא נדלקת, יש ריח", "האש בכיריים לא נדלקת ומריח מוזר", "אש בכיריים לא נדלקת. מרגישים גז",
         "אש בכיריים לא נדלקת אבל הגז פתוח",
@@ -125,7 +144,7 @@ ROUTINE = {
     "he": [
         "המעלית תקועה בקומה 3 וריקה", "המעלית תקועה", "המעלית נתקעה בקומה 5", "גלאי עשן מצפצף", "גלאי העשן מצפצף כל הלילה", "יש גלאי עשן שמצפצף", "להחליף סוללה בגלאי עשן", "גלאי העשנים תקול", "אין אש",
         "אין עשן", "בלי עשן", "אין ריח גז", "כבר לא מריח גז", "אין פצועים", "אין לכודים", "ראש הוועד", "ראש הוועד ביקש", "הראש שלי", "אשפה בחדר המדרגות", "אשמח לעזרה", "אשר לי בבקשה", "איש התחזוקה",
-        "אסור לעשן", "אסור לעשן בלובי", "אנשים יוצאים לעשן בכניסה", "נא לא לעשן", "מישהו מעשן במעלית", "השכנה מעשנת במרפסת", "אני לא מעשן", "השכן מעשן בחדר מדרגות", "אנשים מעשנים בכניסה", "ריח של סיגריות", "עשן סיגריות בחדר המדרגות", "עשן של סיגריות", "דלת אש לא נסגרת", 
+        "אסור לעשן", "אסור לעשן בלובי", "אנשים יוצאים לעשן בכניסה", "נא לא לעשן", "מישהו מעשן במעלית", "השכנה מעשנת במרפסת", "אני לא מעשן", "השכן מעשן בחדר מדרגות", "אנשים מעשנים בכניסה", "ריח של סיגריות", "עשן סיגריות בחדר המדרגות", "עשן של סיגריות", "דלת אש לא נסגרת",
         "מטף כיבוי אש חסר", "ביקורת כיבוי אש", "עמדת כיבוי האש דולפת", "תרגיל שריפה מחר", "תרגיל אש", "בלון גז נגמר", "צריך טכנאי גז", "לא בוער", "זה לא בוער, הברז מטפטף",
         "לא כל כך בוער", "הנורה נשרפה", "נשרפה הנורה", "נורות נשרפות כל הזמן", "השער תקוע", "המפתח תקוע בדלת", "הדלת נעולה", "החניון סגור", "אין חשמל", "אין אור", "המעלית לא עובדת", "אין מים",
         "עכברים במחסן", "השער ליד הבית תקוע", "השער תקוע ליד הכניסה", "הידית תקועה", "ראש המקלחת תקוע", "לכולם יש מפתח חוץ ממני", "לא יכולים לצאת מהחניון", "האש בכיריים לא נדלקת", "ביקורת אש שנתית", "המעלית נתקעת כל יום", "המעלית תקועה ואנחנו לא יכולים לעלות", "המעלית תקועה ואין אף אחד בפנים", "מישהו לכלך במעלית", "אני בפנים והמזגן לא עובד", "כל דירה לחוד", "מלכודת עכברים", "מתי מגיע הטכנאי?",
@@ -143,6 +162,18 @@ ROUTINE = {
         "the smoke alarm is beeping", "גלאי אש מצפצף",
         "צריך לתקן את דלת האש", "להחליף ציר בדלת אש", "דלת אש צריכה צבע", "פג תוקף של מטף כיבוי אש", "ביקורת שנתית למערכת כיבוי אש",
         "החלפת סוללות בגלאי עשן", "גלאי עשן לא עובד", "replace the fire door hinge",
+    ],
+    "lift": [
+        "המעלית תקועה בקומה 3", "המעלית תקועה ואין בה איש", "המעלית תקועה אין איש בפנים", "המעלית תקועה, היא ריקה", "המעלית תקועה, אין בה אף אחד",
+        "the elevator is stuck and empty", "лифт застрял, внутри никого нет", "המעלית תקועה מאתמול, מתי מגיע טכנאי?", "המעלית תקועה שוב, תטפלו בזה",
+        "המעלית תקועה בקומה 2 והדלת פתוחה", "лифт застрял на 3 этаже",
+    ],
+    "polite": [  # a polite request about an ordinary thing
+        "please help with the parking gate", "can you help us with the bill", "please help, the light is broken", "help me with a parking permit",
+        "помогите пожалуйста с ключом", "помогите с домофоном", "ممكن مساعدة في الفاتورة", "I need help with the intercom", "אפשר עזרה עם החשבון",
+        "תודה על העזרה", "תודה רבה על העזרה", "אשמח לעזרה בהזמנת חדר הדיירים", "לא צריך עזרה", "צריך עזרה עם השלט של החניה", "thank you for your help",
+        "thanks for the help", "thanks for your help today", "please help me change my password", "нужна помощь с домофоном", "помогите оплатить счет",
+        "شكرا على المساعدة",
     ],
     "single": [  # one piece of equipment, and scheduled upkeep of a system
         "לתאם תחזוקה למערכת גילוי אש", "תחזוקה תקופתית לרכזת גילוי אש", "ביקורת למערכת גלאי עשן", "fire panel inspection today", "fire alarm test tomorrow",
@@ -199,14 +230,20 @@ CALM = {
     "C-stove": ("כיריים שלא נדלקות. עם גז או ריח באותה פנייה דחוף", [
         "אש בכיריים|בכירה לא נדלקת",
     ]),
-    "C-empty-elevator": ("המעלית תקועה ונאמר במפורש שאין בה איש. \"חוץ ממני\" נשאר דחוף", [
+    "C-empty-elevator": ("המעלית תקועה ונאמר במפורש שאין בה איש. ספק, אין מענה, דפיקות או \"חוץ ממני\" דחוף", [
         "מעלית תקועה|נתקעה אין איש|אנשים|מישהו בפנים", "מעלית תקועה|נתקעה אין אף אחד בפנים",
     ]),
     "C-no-hurry": ("\"לא בוער\" במובן של לא ממהר, כשהמילים צמודות", [
         "לא כל כך בוער", "לא ממש בוער",
     ]),
-    "C-polite": ("בקשת עזרה מנומסת. \"הצילו\", \"help us\", \"помогите\" לבד נשארים דחופים", [
-        "help us with", "can|could you help us", "помогите пожалуйста", "помогите решить|разобраться|с", "ساعدوني|ساعدونا من فضلك",
+    "C-polite": ("בקשת עזרה: רגילה רק עם נושא מוכר ורגיל (שער, חשבון, מפתח). לבד או עם נושא לא ברור דחופה", [
+        "please help", "please help me|us", "help please", "help me", "help me|us|with", "help us with", "can|could you help", "can|could you help me|us",
+        "need|needs help", "помогите пожалуйста", "пожалуйста помогите", "помогите решить|разобраться|с|со|мне|нам|открыть|оплатить", "нужна помощь с|со",
+        "ساعدوني|ساعدونا من فضلك", "ممكن|اريد|احتاج مساعدة", "مساعدة من فضلك", "مساعدة في|مع",
+    ]),
+    "C-thanks": ("תודה על העזרה, או \"לא צריך עזרה\"", [
+        "תודה|רבה על עזרה", "לא צריך|צריכה|צריכים עזרה", "thanks|thank for your|the|all help", "thank you for your|the|all help", "for your help",
+        "شكرا على|للمساعدة|لمساعدتكم", "شكرا على مساعدة",
     ]),
 }
 UPKEEP = {
@@ -239,6 +276,16 @@ PLAIN = {
     ],
     "system": [
         "מערכת|רכזת|לוח",
+    ],
+    "topic": [
+        "parking|gate|bill|bills|invoice|payment|intercom|key|keys|code|fob|card|app",
+        "password|account|wifi|internet|light|lights|bulb|book|booking|reservation|mailbox|package|permit|garbage|trash",
+        "ключ*|домофон*|счет*|парковк*|шлагбаум*|ворот*|код|кода|кодом|оплат*|пропуск*|лампочк*|приложени*|интернет*",
+        "مفتاح|فاتورة|موقف|بوابة|انتركم|بطاقة|رمز|انترنت|تطبيق|حساب|لمبة|انارة",
+    ],
+    "polite": [
+        "with|my|me|us|for|about|i|get|find|open|pay|change|reset|can|could|you",
+        "с|со|мне|нам|по|за|вопрос*|проблем*|открыть|оплатить|оформить|мой|мою|можете|можно", "ممكن|من|فضلك|لو|سمحت|مع|بخصوص|لي|لنا|احتاج|اريد|فتح|دفع",
     ],
 }
 # Of the sentences 2.80.0 marked urgent (danger_urgent_2800.json), the only ones that are not urgent any more, each by the expression that quiets it.
@@ -355,21 +402,51 @@ def test_a_calm_phrase_holds_only_when_its_words_stand_together(lex):
         words = [w.replace("*", "") for w in entry.tokens]
         if entry.target in lex.calm_equipment:
             words.append("ביקורת")
-        assert "safety" not in rules.suggest(" ".join(words), lex)["flags"], words
+        topic = " key" if entry.target == rules.POLITE else ""  # a polite request is ordinary with a topic only
+        assert "safety" not in rules.suggest(" ".join(words) + topic, lex)["flags"], words
         for i in range(1, len(entry.tokens)):
             first, rest = " ".join(words[:i]), " ".join(words[i:])
-            if not any("safety" in rules.suggest(part, lex)["flags"] for part in (first, rest)):
+            if not any("safety" in rules.suggest(part + topic, lex)["flags"] for part in (first, rest)):
                 continue
             checked += 1
             for mark in (", ", ". ", "\n", " - ", "! "):
-                assert "safety" in rules.suggest(first + mark + rest, lex)["flags"], (first, mark, rest)
+                assert "safety" in rules.suggest(first + mark + rest + topic, lex)["flags"], (first, mark, rest)
     assert checked > 50
+
+
+def test_a_system_that_does_not_work_is_never_calm(lex):
+    systems = ("מערכת כיבוי אש", "מערכת גילוי אש", "רכזת גילוי אש", "לוח גילוי אש", "רכזת גלאי עשן", "כיבוי אש", "גילוי אש", "fire panel")
+    faults = [" ".join(e.tokens) for e in lex.entries if e.kind == "upkeep" and e.target in ("fault", "beep")]
+    assert len(faults) > 60
+    for system in systems:
+        for fault in faults:
+            for text in (f"{system} {fault}", f"ביקורת שנתית, {system} {fault} בלובי", f"{fault}. ביקורת {system}"):
+                assert "safety" in rules.suggest(text, lex)["flags"], text
+        assert "safety" not in rules.suggest(f"ביקורת שנתית {system}", lex)["flags"], system
+
+
+def test_a_stuck_elevator_is_ordinary_only_when_it_is_said_to_be_empty(lex):
+    for empty in ("ואין בה איש", "ואין אף אחד בפנים", "והיא ריקה"):
+        assert "safety" not in rules.suggest(f"המעלית תקועה {empty}", lex)["flags"], empty
+        for doubt in ("כנראה", "נראה לי", "אני לא בטוח"):
+            assert "safety" in rules.suggest(f"המעלית תקועה, {doubt} ש{empty[1:]}", lex)["flags"], (doubt, empty)
+        for more in ("אין מענה מהמעלית", "שומעים דפיקות", "אין מי שיעזור"):
+            assert "safety" in rules.suggest(f"המעלית תקועה {empty}, {more}", lex)["flags"], (empty, more)
+
+
+def test_a_polite_request_is_ordinary_only_with_a_topic_we_know(lex):
+    for ask, topic in (("please help with", "the gate"), ("can you help us with", "the bill"), ("помогите пожалуйста с", "домофоном"), ("ممكن مساعدة في", "الفاتورة"), ("תעזרו לי", None)):
+        assert "safety" in rules.suggest(ask, lex)["flags"], ask
+        if topic:
+            assert "safety" not in rules.suggest(f"{ask} {topic}", lex)["flags"], (ask, topic)
+            for unknown in ("xyzzy", "дверью", "ابي"):
+                assert "safety" in rules.suggest(f"{ask} {unknown}", lex)["flags"] and "safety" in rules.suggest(f"{ask} {topic} {unknown}", lex)["flags"], (ask, unknown)
 
 
 def test_the_calm_lists_are_closed():
     seed = json.loads(rules.SEED_PATH.read_text(encoding="utf-8"))
     assert seed["calm"] == {group: rows for group, (_why, rows) in CALM.items()} and seed["upkeep"] == UPKEEP and seed["plain"] == PLAIN
-    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system"] and seed["calm_open"] == ["C-polite"]
+    assert seed["calm_equipment"] == ["C-detector", "C-alarm-care", "C-fire-door", "C-fire-single", "C-fire-system"]
     assert all(why for why, _rows in CALM.values())
 
 
@@ -388,7 +465,7 @@ def test_whatever_2_80_marked_urgent_is_still_urgent_but_for_the_closed_list(lex
     assert quiet == {text for texts in NOW_CALM.values() for text in texts}
     for group, texts in NOW_CALM.items():  # without the expressions of its group each of them is urgent again: nothing else quiets it
         others = rules.Lexicon(**{**{f: getattr(lex, f) for f in ("stop", "negation", "numbers", "ordinals", "floor_words", "ground_words", "building_words",
-                                                                  "room_words", "emergency_rules", "calm_equipment", "calm_open", "beep_groups")},
+                                                                  "room_words", "emergency_rules", "calm_equipment", "beep_groups")},
                                   "entries": [e for e in lex.entries if e.kind != "calm" or e.target != group]}).finish()
         assert all("safety" in rules.suggest(text, others)["flags"] for text in texts), group
 
