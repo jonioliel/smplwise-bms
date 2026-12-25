@@ -376,6 +376,41 @@ test.describe('team', () => {
     await dlg.locator('[data-save]').click();
     await expect.poll(() => st.calls.at(-1)).toMatchObject({ path: 'people/u-ido/whatsapp', body: { phone: '050-000-0000' } });
   });
+  test('leaving the team in the middle of a shift: the running shift is kept until its end unless it is marked', async ({ page }) => {
+    const st = await open(page, '/shift/team?team=t-security');
+    const leave = async (id: string) => {
+      await team(page).locator(`[data-person="${id}"] .open`).click();
+      await team(page).locator('[data-leave]').click();
+    };
+    const dlg = team(page).locator('shift-person-dialog');
+    await leave('u-david');
+    await expect(dlg.locator('[data-running]')).toContainText('15:00');
+    await expect(dlg.locator('[data-alone]')).toHaveCount(0);
+    await expect(dlg.locator('[data-from-running]')).toHaveJSProperty('checked', false);
+    await noScroll(page);
+    await shot(page, 'leave-running');
+    await dlg.locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ dry_run: false, from_running: false });
+    await page.goto(url('/shift/team?team=t-care', 'classic', 'light'));
+    await leave('u-gil');
+    await expect(dlg.locator('[data-alone]')).toContainText('אין במשמרת הזו אף אחד נוסף');
+    await dlg.locator('[data-from-running]').click();
+    await noScroll(page);
+    await shot(page, 'leave-running-alone');
+    await dlg.locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ dry_run: false, from_running: true });
+  });
+  test('leaving the team says nothing of a running shift to who is not on it', async ({ page }) => {
+    const st = await open(page, '/shift/team?team=t-security');
+    await team(page).locator('[data-person="u-tamar"] .open').click();
+    await team(page).locator('[data-leave]').click();
+    const dlg = team(page).locator('shift-person-dialog');
+    await expect(dlg.locator('[data-moves] li')).toHaveCount(2);
+    await expect(dlg.locator('[data-running]')).toHaveCount(0);
+    await dlg.locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body.dry_run).toBe(false);
+    expect(st.calls.at(-1)?.body.from_running).toBeUndefined();
+  });
   test('after a restore: who has no account here is marked, and a team without anybody says where its alerts go', async ({ page }) => {
     await open(page, '/shift/team', { unlinked: true });
     await expect(team(page).locator('[data-person="u-lior"]')).toContainText('אין חשבון במערכת הזו');

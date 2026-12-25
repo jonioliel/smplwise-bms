@@ -1,7 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import type {
-  AlertKind, AlertPerson, BoardTeam, Candidate, PartHours, PatternIn, Person, Reach, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamPerson,
+  AlertKind, AlertPerson, BoardTeam, Candidate, PartHours, PatternIn, Person, Reach, RunningShift, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamPerson,
 } from '../src/api/shift-area';
 
 // SHIFT-SCREENS-2820: the wire contract of the shift area (docs/changes/SHIFT-AREA-2820.md) with fake people, for the screens' tests. It
@@ -133,6 +133,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   });
   const teamDoc = (t: Team): ShiftTeam => ({ id: t.id, name: t.name, place: { type: 'installation', id: '*', name: null }, kinds: t.kinds, manager: person(t.manager), backup: t.backup ? person(t.backup) : null, take_minutes: t.take ?? null, take_minutes_effective: t.take ?? 5, revision: t.revision, manage, administer: as === 'admin',
     pattern: { from_day: '2026-12-27', days: [0, 1, 2, 3, 4, 5, 6], rotate_days: t.every as 1 | 2 | 7, parts: t.parts, order: t.order.map((x) => (x ? person(x) : null)) }, next_pattern: null, members: t.order.filter((x): x is string => !!x).map(person), covers: !o.unlinked });
+  const runs = (t: Team, id: string): RunningShift[] => [add(today, -1), today].flatMap((d) => t.parts.map((p) => slotOf(t, d, p))).filter((s) => s.state === 'now' && s.people.some((p) => p.user_id === id))
+    .map((s) => ({ team_id: t.id, day: s.day, part: s.part, to: s.to, alone: !s.people.some((p) => p.user_id !== id && p.active) }));
   const fill = (skip: string): SlotToFill[] => [['2026-12-31', 'morning', 'בוקר'], ['2027-01-01', 'evening', 'ערב']].map(([day, part, part_name]) => ({ team_id: 't-security', team_name: 'אבטחה', day: day as string, part: part as string, part_name: part_name as string, start: '07:00', version: 'v0', suggested_user_id: 'u-yael', options: candidates([skip]) }));
 
   await page.clock.setFixedTime(new Date(NOW));
@@ -216,7 +218,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     if (team) {
       const t = teams.find((x) => x.id === team[1]);
       if (!t) return err(route, 404, 'not_found');
-      if (team[3]) return json(route, { id: null, saved: !body.dry_run, slots: body.mode === 'share' ? fill(team[3]) : [], warnings: [] });
+      if (team[3]) return json(route, { id: null, saved: !body.dry_run, slots: body.mode === 'share' ? fill(team[3]) : [], warnings: [], running: runs(t, team[3]) });
       if (method === 'DELETE') { teams.splice(teams.indexOf(t), 1); return json(route, { ok: true }); }
       if (method !== 'GET') {
         if (lost()) { t.revision += 1; return err(route, 409, 'shift_team_changed'); }
