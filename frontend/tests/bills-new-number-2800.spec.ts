@@ -40,16 +40,11 @@ async function openResident(page: Page, number: Parameters<typeof serveNumber>[1
   await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now, s.closed) } : {}) } : {}));
   s = await serveNumber(page, number);
   set?.(s);
-  let reading = 0; // UNIT-STRIP-RESTLESS-2810: the press below reads the card a second time; what a test changes on the server waits until both were answered
-  const ofCard = (r: { url(): string; method(): string }) => r.method() === 'GET' && /\/tenants\/cards\/[^/?]+$/.test(r.url());
-  page.on('request', (r) => { if (ofCard(r)) reading++; });
-  for (const end of ['requestfinished', 'requestfailed'] as const) page.on(end as 'requestfinished', (r) => { if (ofCard(r)) reading--; });
   await gotoApp(page, at(RESIDENT, scheme));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
-  if (!(await card.count())) await page.locator('[data-person]').first().click();
+  // the screen opens the first resident by itself. A press on his name read the card a second time, and that answer could come after a test had changed the server
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await expect.poll(() => reading).toBe(0);
   return s;
 }
 
@@ -204,6 +199,25 @@ test('resident, in the watch week: who keeps the bills of electricity only reads
   await picture(page, 'resident-one-kind');
 });
 
+/** What is cut on the card, read in every frame until six frames in a row say the same: the row grows first, and the card fits its lines a frame later.
+ *  A card that does not come to rest in two seconds says so. `first` is what the first frame said. */
+const atRest = (page: Page) => page.locator('tenants-resident-card').evaluate(async (el) => {
+  const look = () => {
+    const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
+    return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
+  };
+  const place = () => `${look()} ${el.getBoundingClientRect().height}`;
+  const first = look();
+  let last = place(), same = 0;
+  for (const t0 = performance.now(); same < 6 && performance.now() - t0 < 2000;) {
+    await new Promise((ok) => requestAnimationFrame(ok));
+    const now = place();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  return { first, left: same < 6 ? `not at rest, ${last}` : look() };
+});
+
 const NO = { may_confirm: false };
 const STATES: Record<string, Partial<ReturnType<typeof newNumber>>> = {
   waiting: {}, opens: { rule: 'after_week', opens_on: '2026-12-08T08:00:00Z' }, withdrawn: { state: 'withdrawn', said_by: 'מנהל לדוגמה' }, restored: { state: 'withdrawn' }, confirmed: SAID, open: { state: 'open', rule: 'after_week' },
@@ -221,10 +235,7 @@ for (const lang of ['he', 'en'] as const) {
         s.now = newNumber({ ...over, revision: 100 + ++count, bills: { count, first: '2026-10-01', last: '2026-11-30' } });
         await readAgain(page);
         await expect(page.locator(row), name).toContainText(String(count));
-        const left = await page.locator('tenants-resident-card').evaluate((el) => {
-          const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
-          return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
-        });
+        const { left } = await atRest(page);
         if (left !== '0 px of the card, 0 px of the date') cut.push(`${week ? 'in the week' : 'after it'}, ${name}: ${left}`);
         if (week && ['waiting', 'unmarked, withdrawn'].includes(name)) await picture(page, `resident-week-${name.replace(/\W+/g, '-')}-${lang}`);
       }
