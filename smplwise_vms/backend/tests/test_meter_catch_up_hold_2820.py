@@ -10,7 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from test_bill_removed_and_back_2800 import energy_app, water_app, world  # noqa: F401 - fixtures
+from test_bill_removed_and_back_2800 import SECOND, Energy, energy_app, water_app, world  # noqa: F401 - fixtures
 from test_meter_gap_caught_up_2820 import STUCK, feed, home, of_a_home
 
 from smplwise.services import bill_readings, customer_turnover
@@ -45,21 +45,22 @@ def test_whoever_wants_to_take_it_off_all_the_same_can(world):  # noqa: F811
     assert world.log(bill) == [("jump_removed", world.text(30), False)]
 
 
-@pytest.mark.parametrize("use,fits", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used, 25 kWh", "30", "100", "290", "720"])
+@pytest.mark.parametrize("use,fits", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used", "30", "100", "290", "720"])
 def test_a_home_with_a_boiler_and_weekends(world, use, fits):  # noqa: F811
     """8.26 kWh a day, less at the weekend, and an hour of a boiler in each. A wrong number of 100, 290 or 720 is not what it used in three days: taking it off is proposed, and what is ordinary is told."""
     home(world, use)
-    [row] = world.said(world.draft())["readings"]
-    much = of_a_home(172) - of_a_home(100) if use is None else use
+    [row] = world.said(world.draft(SECOND))["readings"]
+    much = of_a_home(416) - of_a_home(344) if use is None else use
     unit = Decimal(world.text(1))
     assert abs(Decimal(row["amount"]) / unit - Decimal(much)) < Decimal("0.05")
-    assert {k: row["stood"][k] for k in DAYS} == DAYS and row["stood"]["fits"] is fits and row["stood"]["can_take_off"] is True
+    assert [row["stood"][k] for k in DAYS] == ["2026-10-15", "2026-10-18", 3] and row["stood"]["fits"] is fits and row["stood"]["can_take_off"] is True
     assert abs(Decimal(row["stood"]["usual"]) / unit - Decimal("2.478")) < Decimal("0.02"), "three ordinary days, and not three days of the boiler"
     assert row["take_off"] is None if fits else Decimal(row["take_off"]) / unit > Decimal(much) * Decimal("0.9")
 
 
-def test_a_meter_with_nothing_to_compare_with(world):  # noqa: F811
+def test_a_meter_with_nothing_to_compare_with(energy_app):  # noqa: F811
     """It stood still on its first evening. Nobody knows what it ordinarily uses, so it is not said that this fits, and the proposal is as ever."""
+    world = Energy(energy_app)
     stuck(world, since=1, back=73)
     [row] = world.said(world.draft())["readings"]
     assert (row["amount"], row["stood"]["usual"], row["stood"]["fits"], row["stood"]["days"]) == (world.text(72), None, False, 3) and row["take_off"] is not None
