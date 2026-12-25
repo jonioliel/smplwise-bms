@@ -395,6 +395,7 @@ export interface EnergyBeforeIssue {
   reason_required: boolean;
   also: EnergyAlsoCorrect[];
   payments?: EnergyMarkedPayment[];
+  also_unchecked?: true;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */

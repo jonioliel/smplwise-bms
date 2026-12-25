@@ -88,6 +88,16 @@ for (const l of ['he', 'en'] as const) {
     await expect(page.locator('[data-dialog="void"] [data-void-unchecked]')).toContainText(l === 'he' ? 'לא הצלחנו לבדוק' : 'could not check');
     expect(await scrolls(page, 'void')).toEqual([]);
     await shot(page, info, `void-unchecked-${l}`);
+    // the payment was checked and there is none; only the bills beside it are unknown: that is said on the page, and the void says nothing of a payment
+    await page.route(/infra\/water\/bills\/b3\/before-issue$/, (r) => r.fulfill({ json: { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [], also_unchecked: true } }));
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills/b3'));
+    await expect(page.locator('[data-also-unchecked]')).toBeVisible();
+    await noOverflow(page);
+    await shot(page, info, `also-unchecked-${l}`);
+    await page.locator('[data-act="void"]').click();
+    await expect(page.locator('[data-dialog="void"] [data-confirm]')).toBeVisible();
+    await expect(page.locator('[data-void-unchecked], [data-void-payment]')).toHaveCount(0);
     await page.goto('about:blank');
     await page.goto(waterUrl('/infra/water/bills'));
     await expect(page.locator('[data-bt="corrected"]')).toContainText('743.40');

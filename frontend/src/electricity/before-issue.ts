@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedPaymentText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedAlsoText, uncheckedPaymentText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -42,8 +42,12 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
   })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
 }
 
+/** On the page of an issued bill: the bills to correct, or that nobody could check. */
+export const alsoOfIssued = (about: About, medium: Medium, fix: { id: string; open: Fix; busy: boolean }): TemplateResult | typeof nothing =>
+  about.also_unchecked ? html`<div class="mut" data-also-unchecked>${uncheckedAlsoText()}</div>` : alsoNotice(about.also, medium, fix);
+
 /** What is said of a bill that was issued; `failed`: it corrects another one, and nobody could check. */
-export type About = Pick<BeforeIssue, 'also' | 'payments'> & { failed?: boolean };
+export type About = Pick<BeforeIssue, 'also' | 'payments' | 'also_unchecked'> & { failed?: boolean };
 export async function aboutOf(b: { state: string; replaces_bill_id: string | null }, read: () => Promise<BeforeIssue>): Promise<About> {
   if (b.state !== 'issued' && b.state !== 'sent' && b.state !== 'paid') return { also: [] };
   try {

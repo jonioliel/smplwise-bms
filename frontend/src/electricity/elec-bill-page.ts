@@ -16,7 +16,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { aboutOf, alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
+import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
@@ -381,7 +381,7 @@ export class ElecBillPage extends ElecBase {
   }
 
   private alsoOf(b: Bill) {
-    return alsoNotice(this.about.also, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+    return alsoOfIssued(this.about, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
   // ---------------------------------------------------------------- dialogs

@@ -798,6 +798,8 @@ class EnergyBeforeIssue(WireModel):
     payments: list[EnergyMarkedPayment] = None
     """Only when there are such: on the days of a draft, bills that were marked as paid and voided since, so its whole sum is asked again. Of an issued bill: the one
     that no bill in force remembers once this bill is voided."""
+    also_unchecked: Literal[True] = None
+    """Only of an issued bill, and only when the bills beside it could not be compared: `also` is empty because nobody knows. `payments` was checked."""
 
 
 class EnergyAutoRun(WireModel):
