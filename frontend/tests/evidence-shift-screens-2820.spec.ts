@@ -285,6 +285,30 @@ test.describe('now', () => {
     await expect.poll(() => st.calls.at(-1)?.path).toBe('people/u-david/call');
     await expect(now(page).locator('.toast')).toContainText('אפשר לחייג רק למי שבאותה משמרת');
   });
+  test('a slow first read does not bring an old handover back over a newer one', async ({ page }) => {
+    test.skip(phone(), 'one read for every size');
+    const first = page.waitForResponse('**/api/v1/shift-handovers/current');
+    await open(page, '/shift/now');
+    const body = (await (await first).json()) as { latest: { notes: string } };
+    let asked = 0;
+    let go = () => {};
+    const gate = new Promise<void>((done) => { go = done; });
+    await page.route('**/api/v1/shift-handovers/current', async (r) => {
+      const k = asked++;
+      if (k === 0) await gate;
+      await r.fulfill({ json: { ...body, latest: { ...body.latest, notes: k === 0 ? 'מסירה ישנה' : 'מסירה חדשה' } } });
+    });
+    await page.reload();
+    await expect.poll(() => asked).toBe(1);
+    await expect(now(page).locator('[data-shift-now], .card').first()).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(now(page).locator('[data-hand]')).toContainText('מסירה חדשה');
+    const late = page.waitForResponse('**/api/v1/shift-handovers/current');
+    go();
+    await late;
+    await expect(now(page).locator('[data-summary]')).toBeVisible(); // the figures of the first read are still drawn
+    await expect(now(page).locator('[data-hand]')).toContainText('מסירה חדשה');
+  });
   test('who took the alert has nobody to call about it', async ({ page }) => {
     await open(page, '/shift/now', { as: 'worker', alert: 'waiting' });
     await expect(now(page).locator('shift-alert [data-call]')).toHaveCount(0);
