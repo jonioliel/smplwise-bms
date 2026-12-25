@@ -330,6 +330,31 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect.poll(async () => (await s.locator('[data-payments-picture]').getAttribute('data-payments-picture')) === (await ids())[0], { message: 'the first that is left is open' }).toBe(true);
   });
 
+  test('RESULTS-FIT-2830: closing the last demand of the last page shows the page before it', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    const calls = await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const rows = s.locator('[data-charges] [data-charge]');
+    const per = await rows.count();
+    const next = s.locator('[data-charges] [data-pager-next]');
+    for (let left = 11 - per; left > 0; left -= per) {
+      const first = await rows.first().getAttribute('data-charge');
+      await next.click();
+      await expect(rows.first()).not.toHaveAttribute('data-charge', first!);
+    }
+    const last = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    for (const [i, id] of last.entries()) {
+      await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', id);
+      await s.locator('[data-close-charge]').click();
+      await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+      await expect.poll(() => calls.closes.length).toBe(i + 1);
+    }
+    await expect(rows.first()).toBeVisible();
+    await expect(s.locator('[data-no-charges]')).toHaveCount(0);
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', (await rows.first().getAttribute('data-charge'))!);
+  });
+
   test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {
     const calls = await open(page);
     const s = scr(page);

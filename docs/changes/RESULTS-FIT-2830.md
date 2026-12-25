@@ -19,6 +19,7 @@ In the two lists that the server pages:
 - The payments screen used to open the first demand of every list that did not hold the open one, and that empties the means and the reference that were typed. Now it does so only after another page, another filter or building, or a demand that was
   closed or deleted. Every other read keeps the open demand, even when it is not on the page. The same holds for the read after a mark.
 - A new demand opens as a demand that was picked: the unit and what was typed for the one before are cleared.
+- When the last row of the last page goes, the page before it is shown. The list was drawn empty, as if there was nothing.
 
 Known limit: a list whose rows would all fit only without the pager keeps its pager, with one row less, after the window was lower and is taller again.
 

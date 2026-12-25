@@ -325,6 +325,10 @@ export class TenantsResidents extends LitElement {
     try {
       const page = await api.cardsPage(this.buildingId, filterBody(this.filters, this.lists.paged ? this.listPage : 1, per));
       if (n !== this.seq.list) return;
+      if (!page.rows.length && page.total && this.listFirst) { // the last page lost its last row: the one before it
+        this.listFirst = (pageCountOf(page.total, per) - 1) * per;
+        return void this.loadList();
+      }
       this.list = page;
       this.listDone = n;
       this.listError = '';

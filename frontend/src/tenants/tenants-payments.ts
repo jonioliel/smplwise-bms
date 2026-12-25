@@ -227,6 +227,10 @@ export class TenantsPayments extends LitElement {
         if (l.buildings.length > 1) l = await api.chargesOf({ building_id: this.buildingId, state: this.filter, offset: 0, limit: Math.min(per, 100) });
         if (n !== this.seq.list) return;
       }
+      if (!l.charges.length && l.total && this.listFirst) { // the last page lost its last demand: the one before it
+        this.listFirst = (pagesOf(l.total, per) - 1) * per;
+        return void this.loadList();
+      }
       this.off = false;
       this.list = l;
       this.listDone = n;
