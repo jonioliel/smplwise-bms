@@ -30,8 +30,8 @@ const scrolls = async (page: Page, dialog: 'issue' | 'jump') => {
   });
 };
 const SAID = {
-  he: { text: /לא השתנה 3 ימים \(7 עד 10 בספטמבר\), וב־10 בספטמבר נוספו 412\.50 קוט״ש בבת אחת\. זו השלמה/, key: 'הורדה בכל זאת' },
-  en: { text: /did not change for 3 days .* 412\.50 kWh were added at once\. This completes those days/, key: 'Take off anyway' },
+  he: { text: /לא השתנה 3 ימים \(7 עד 10 בספטמבר\), וב־10 בספטמבר נוספו 412\.50 קוט״ש בבת אחת\. זו השלמה.*עד 405\.00 קוט״ש/, key: 'הורדה בכל זאת' },
+  en: { text: /did not change for 3 days .* 412\.50 kWh were added at once\. This completes those days.*up to 405\.00 kWh/, key: 'Take off anyway' },
 };
 
 for (const lang of ['he', 'en'] as const) {
@@ -63,6 +63,20 @@ for (const lang of ['he', 'en'] as const) {
   });
 }
 
+test('a number that is not the use of these days: how long it stood, what is ordinary, and the proposal as ever', async ({ page }, info) => {
+  const d = await issueDialog(page, 'stoodStill');
+  const row = d.locator('[data-odd-row]').first();
+  await expect(row).toContainText(/לא השתנה 3 ימים .*בזמן כזה הוא מודד בדרך כלל עד 24\.78 קוט״ש/);
+  await expect(row).not.toContainText('השלמה');
+  await expect(row.locator('[data-take-off]')).toHaveText('הורדה מהחשבון');
+  await shot(page, info, 'elec-stood-still-he');
+  expect(await scrolls(page, 'issue')).toEqual([]);
+  await row.locator('[data-take-off]').click();
+  await expect(page.locator('[data-dialog="jump"] [data-jump-amount]')).toHaveValue('411.60');
+  await shot(page, info, 'elec-stood-still-take-off-he');
+  expect(await scrolls(page, 'jump')).toEqual([]);
+});
+
 test('beside other bills of the same days nothing scrolls', async ({ page }, info) => {
   const d = await issueDialog(page, 'caughtUpBoth');
   await expect(d.locator('[data-odd-row]').first()).toContainText(SAID.he.text);
@@ -70,11 +84,11 @@ test('beside other bills of the same days nothing scrolls', async ({ page }, inf
   expect(await scrolls(page, 'issue')).toEqual([]);
 });
 
-test('water: the same words, and one day', async ({ page }, info) => {
+test('water: whoever came in the middle is told what is not his, and there is no key when the server does not take it off', async ({ page }, info) => {
   const told = {
     revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], unbilled_hours: [], reason_required: true, also: [],
     readings: [{ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null, take_off: null, partly: false, subtracted: false,
-      caught_up: { first_day: '2026-10-04', last_day: '2026-10-05', days: 1 } }],
+      stood: { first_day: '2026-10-04', last_day: '2026-10-05', days: 1, usual: null, fits: false, can_take_off: false, before: { first_day: '2026-10-04', last_day: '2026-10-04', days: 0, amount: '1.200', customer: true } } }],
   };
   await installWaterMock(page);
   await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: told }));
@@ -82,8 +96,8 @@ test('water: the same words, and one day', async ({ page }, info) => {
   await page.goto(waterUrl('/infra/water/bills/b4'));
   await page.locator('[data-act="issue"]').click();
   const row = page.locator('[data-dialog="issue"] [data-odd-row]');
-  await expect(row).toContainText(/לא השתנה יממה \(4 עד 5 באוקטובר\), וב־5 באוקטובר נוספו 3\.050 מ״ק בבת אחת/);
-  await expect(row.locator('[data-take-off]')).toHaveText('הורדה בכל זאת');
+  await expect(row).toContainText(/לא השתנה יממה \(4 עד 5 באוקטובר\), וב־5 באוקטובר נוספו 3\.050 מ״ק בבת אחת\. אין מספיק ימים קודמים .*שייך ללקוח הקודם, מ־כמה שעות \(4 באוקטובר\): בערך 1\.200 מ״ק/);
+  await expect(row.locator('[data-take-off]')).toHaveCount(0);
   await shot(page, info, 'water-issue-he');
   expect(await scrolls(page, 'issue')).toEqual([]);
 });
