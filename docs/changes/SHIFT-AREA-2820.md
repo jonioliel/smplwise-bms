@@ -494,7 +494,8 @@ The same `to` twice is 422 `steps.to`, except `users`.
   off: it keeps the time of the installation (2 and 20 with a team time of 10: 10 and 20), and comes first when the team's time is longer than that too (30: the third step at 20, the backup at 30).
   `now[].steps` are therefore in the order of their time; read `to`, not the place in the list.
 - An alert that began goes on with the steps it began with. Taking it stops them. After the last step the existing escalation repeats only when that step is `managers`.
-- The page stands beside the escalation settings, so the right is theirs. Those settings go on to serve the alerts that no team takes.
+- The page stands beside the escalation settings, so the right is theirs: whoever holds `notify.manage` at the installation, without any right of the shift area, may also switch the later
+  steps off or leave the managers out of them. The change is written to the audit log. Those settings go on to serve the alerts that no team takes.
 
 ```json alert
 {"notification_id": "n1", "title": "דלת נשארה פתוחה", "place_name": "חניון, מפלס 1", "severity": "critical", "kind": "doors", "first_at": "2026-12-29T12:02:00Z", "link": "#/devices",

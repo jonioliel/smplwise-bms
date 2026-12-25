@@ -124,6 +124,18 @@ def test_the_upgrade_opens_no_page_that_was_closed(settings, tmp_path, monkeypat
         w.ok("GET", "/shift/now", who)
 
 
+def test_saving_another_change_of_an_old_choice_leaves_the_area_closed(settings, tmp_path, monkeypatch):
+    """The administrator's screen reads the choice, closes one more page and sends it all back: what the upgrade closed is now closed by the choice itself."""
+    w = _from_281(settings, tmp_path, monkeypatch, False)
+    url = "/access/page-access/role/editor"
+    d = w.ok("GET", url)
+    assert PARTS <= set(d["access"]["closed"])
+    saved = w.ok("PUT", url, json={"access": {**d["access"], "closed": [*d["access"]["closed"], OTHER]}, "recorders": d["recorders"], "revision": d["revision"]})
+    assert {*PARTS, OTHER} <= set(saved["access"]["closed"]) and saved["new_pages"] == []
+    assert _shift_pages(w, "by-role") == set()
+    w.refused("GET", "/shift/board", "by-role", 403, "page_closed")
+
+
 def test_the_upgrade_alone_shows_the_area_to_nobody_but_the_one_who_may_create_a_team(settings, tmp_path, monkeypatch):
     w = _from_281(settings, tmp_path, monkeypatch, False)
     first = w.ok("GET", "/shift/access")
