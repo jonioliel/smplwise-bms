@@ -59,7 +59,7 @@ export class ShiftTaskSteps extends LitElement {
     try {
       return await call();
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.code === 'run_closed')) this.gone = true;
+      if (e instanceof ApiError && (e.status === 404 || e.code === 'run_closed' || e.code === 'task_moved')) this.gone = true;
       throw e;
     }
   }
@@ -92,7 +92,7 @@ export class ShiftTaskSteps extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      await this.ask(() => shiftTasks.done(this.task.id));
+      await this.ask(() => shiftTasks.done(this.task.id, this.task.due_day));
       this.finished();
     } catch (e) {
       this.error = describeError(e);

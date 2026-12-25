@@ -210,7 +210,8 @@ export interface ShiftTaskRun {
 export const shiftTasks = {
   /** start the round, or go on with the one that is open */
   run: (task: string) => post<ShiftTaskRun>(`shift/tasks/${encodeURIComponent(task)}/run`, {}),
-  done: (task: string) => post<{ ok: boolean }>(`shift/tasks/${encodeURIComponent(task)}/done`, {}),
+  /** `due`: the turn that is on the screen; the server answers `task_moved` when somebody marked it meanwhile. */
+  done: (task: string, due: string | null) => post<{ ok: boolean }>(`shift/tasks/${encodeURIComponent(task)}/done`, due ? { due_day: due } : {}),
   answers: (run: string, revision: number, answers: Record<string, unknown>) => put<ShiftTaskRun>(`shift/runs/${encodeURIComponent(run)}/answers`, { answers, revision }),
   finish: (run: string, note?: string) => post<ShiftTaskRun>(`shift/runs/${encodeURIComponent(run)}/finish`, note ? { note } : {}),
 };
