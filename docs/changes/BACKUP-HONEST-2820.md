@@ -1,0 +1,25 @@
+# BACKUP-HONEST-2820 - nobody is told that there is a good backup when there is none (server)
+
+On top of BACKUP-SIZE-2820. No migration.
+
+## Rules
+
+1. **An uploaded file is not this installation's backup.** `backup.own` = complete backups made here and not dated ahead of the clock. The
+   notifications ("the backup failed", "the backup is old"), the health page and summary, the emergency board and the readiness score go by it. The
+   monthly drill and the off-box copy take the newest own backup, and an uploaded one only when there is no other (`backup.latest`).
+2. **Copies of the tables alone are counted by themselves** when old copies are removed: N of them and N with their files. They never push out one
+   that has its files.
+3. **A copy without the measurements is marked.** When the electricity or the water part cannot be read, the backup is still made. Every entry has
+   `missing_parts: ("energy" | "water")[]` (empty for a whole one, and for archives of earlier versions that recorded no fault). A daily copy with
+   missing parts opens the notification `backup.failed` with the sentence below, and only a newer backup with everything in it closes it. The health
+   page and summary say the same about the newest own backup. The copy counts for the age and is not made again before its time.
+4. The number of backups on the health page leaves the copies of the tables alone out.
+
+## New texts (waiting for the owner)
+
+- "הגיבוי האחרון נוצר בלי מדידות החשמל" / "... המים" / "... החשמל והמים", as the place of the notification "הגיבוי נכשל" and on the health page.
+
+## Tests
+
+`tests/test_backup_honest_2820.py`. Not run yet. `tests/test_notify_sources.py`: its two stand-in files are now archives that read, because a file
+that does not read is no backup since BACKUP-SIZE-2820; that test fails on the head of BACKUP-SIZE-2820 itself.

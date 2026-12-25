@@ -825,6 +825,7 @@ def entry(path: Path) -> dict[str, Any]:
         "files": _of(m, "files", int) or 0,
         "valid": bool(m),
         "without_files": m.get("without_files") is True,
+        "missing_parts": [p for p in ("energy", "water") if (_of(m, p, dict) or {}).get("error") is True],
         "sensitive": _sensitive_summary(m),
     }
 
@@ -856,14 +857,30 @@ def complete(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [b for b in backups if b.get("valid", True) and not b.get("without_files")]
 
 
+def own(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The complete backups that were made here. A file somebody uploaded may be of another installation or of another year: it says nothing about
+    whether this one is backed up. One that is dated ahead of the clock was written before the clock went back, and says nothing either."""
+    now = time.time() + CLOCK_SLACK_S
+    return [b for b in complete(backups) if not b["name"].startswith("upload-") and (_iso_epoch(b["created_at"]) or 0) <= now]
+
+
+def latest(settings: Settings) -> Path | None:
+    """The archive the monthly drill and the off-box copy take by themselves: the newest complete one made here, or an uploaded one when there is no other."""
+    backups = list_backups(settings)
+    e = next(iter(own(backups) or complete(backups)), None)
+    return backups_dir(settings) / e["name"] if e else None
+
+
 def prune(settings: Settings) -> list[str]:
-    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
+    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. The copies of the tables alone are counted by
+    themselves (N of them too), so they never push out one that has its files. PRE-UPGRADE-COPY-2800: one that is
     dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
         rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
-        for p in rows[keep:]:
+        light = [p for p in rows if len(rows) > keep and entry(p)["without_files"]]
+        for p in [p for p in rows if p not in light][keep:] + light[keep:]:
             try:
                 p.unlink()
                 removed.append(p.name)
@@ -1679,7 +1696,7 @@ def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]])
     """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
     try:
         r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
-        if not r or any(b["created_at"] >= r["at"] and not b["name"].startswith("upload-") for b in complete(backups)):
+        if not r or any(b["created_at"] >= r["at"] for b in own(backups)):
             return None
         reason = r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"
         return {"to": str(r["to"]), "reason": "without_files" if r.get("without_files") is True else reason}
@@ -1779,6 +1796,8 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
         state.update(last_at=now, archive=e["name"])
         _store_daily_state(db, state, made=True)
         did["backup"] = e["name"]
+        if e.get("missing_parts"):  # there is a copy, and it has not everything: said like one that failed, until the next one that has
+            notify_sources.backup_failed(db, e["missing_parts"])
     if state["archive"] and state["archive"] != state["offbox_for"] and (backups_dir(settings) / state["archive"]).is_file():
         did["offbox"] = offbox_runtime.after_backup(db, settings, state["archive"])  # DATASTORE-295 phase 2 (enabled targets only; never raises)
         state["offbox_for"] = state["archive"]

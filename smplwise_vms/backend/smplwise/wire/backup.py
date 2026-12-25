@@ -31,6 +31,7 @@ class BackupBackupsApiBackup(ExactModel):
     files: Num
     valid: bool
     without_files: bool
+    missing_parts: list[str]
     sensitive: BackupBackupsApiBackupSensitive
 
 
@@ -70,6 +71,7 @@ class BackupCreateBackup(ExactModel):
     files: Num
     valid: bool
     without_files: bool
+    missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive
 
 
@@ -234,6 +236,7 @@ class BackupBackup(ExactModel):
     files: Num
     valid: bool
     without_files: bool
+    missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive
     manifest: BackupBackupManifest
 

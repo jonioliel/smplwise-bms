@@ -108,7 +108,8 @@ def include_history(conn: sqlite3.Connection) -> bool:
     return bool(row and row[0] == "true")
 
 
-def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
+def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool | None:
+    """Whether they are in; None when they could not be read."""
     try:
         store = mh.existing(settings)
         if store is None:
@@ -122,7 +123,7 @@ def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
         if backup_space.is_full(exc):
             raise
         log.warning("the measurements were left out of the backup", exc_info=True)
-        return False
+        return None
 
 
 def _extract(z: zipfile.ZipFile, member: str, dest: Path) -> None:
@@ -173,8 +174,9 @@ def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names:
 def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
     """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk."""
     info = _add_counters(settings, z, with_history=with_history, split=split)
-    if with_history and _add_measurements(settings, z):
-        info["measurements"] = True
+    if with_history:
+        added = _add_measurements(settings, z)
+        info.update({"error": True} if added is None else {"measurements": True} if added else {})
     return info
 
 

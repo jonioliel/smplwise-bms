@@ -80,8 +80,7 @@ def _load(db: Database, settings: Settings, target_id: str) -> tuple[dict[str, A
 
 
 def latest_archive(settings: Settings) -> Path | None:
-    d = backup_svc.backups_dir(settings)
-    return next((d / e["name"] for e in backup_svc.complete(backup_svc.list_backups(settings))), None)
+    return backup_svc.latest(settings)
 
 
 def view(conn: Any, target: dict[str, Any]) -> dict[str, Any]:

@@ -465,16 +465,23 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     pb_n = len(PB.active())
     checks.append(_check("sessions", t("health.sessions.label"), "ok", t("health.sessions.detail", live=live_n, playback=pb_n), live=live_n, playback=pb_n))
     backups = backup_svc.list_backups(settings)
-    last = next(iter(backup_svc.complete(backups)), None)
+    last = next(iter(backup_svc.own(backups)), None)
     bage = _age_s(last["created_at"]) if last else None
-    detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
+    detail = t("health.backups.detail", count=len(backup_svc.complete(backups)), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
         detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
+    if last and last.get("missing_parts"):
+        detail = join(" · ", [_left_out(last), detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
+
+
+def _left_out(backup: dict[str, Any]) -> Any:
+    """BACKUP-HONEST-2820: the sentence about a backup that was made without the measurements of a meter kind (`missing_parts`)."""
+    return t("health.backups.without_" + "_".join(backup["missing_parts"]))
 
 
 def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
@@ -1038,7 +1045,7 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)
-    whole = backup_svc.complete(backups)
+    whole = backup_svc.own(backups)
     last_age = _age_s(whole[0]["created_at"]) if whole else None
     uncopied = _no_copy(conn, backups)
     if uncopied is not None:
@@ -1047,6 +1054,8 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})
+    elif whole[0].get("missing_parts"):
+        items.append({"id": "backups", "status": "warn", "label": _left_out(whole[0])})
     from .tickets import public_portal
 
     dropped_1h = public_portal.worker_stats()["dropped_1h"]
