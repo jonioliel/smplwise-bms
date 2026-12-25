@@ -41,6 +41,7 @@ export const en = {
   '"במשך" עם מצב מעזר קלט': '"For" with an input helper state',
   'הפעלה ידנית למנהל בלבד': 'Manual run for administrators only',
   'התנהגות טריגר ישנה': 'Old trigger behaviour',
+  'שדה טריגר במקום שגוי': 'Trigger field in the wrong place',
   'אין הרשאה לפעולה זו בהיקף המבוקש.': 'You do not have permission for this action in the requested scope.',
   'אין לך הרשאת שליטה ב־{name}.': 'You do not have permission to control {name}.',
   'אין לך הרשאה ל{action} ב־{name}.': 'You do not have permission to {action} {name}.',

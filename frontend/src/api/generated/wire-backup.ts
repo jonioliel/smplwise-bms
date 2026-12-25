@@ -234,7 +234,7 @@ export interface BackupRestoreBackup {
   capture_lease_settings: BackupRestoreBackupCaptureLeaseSettings;
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
-  shifts: BackupRestoreBackupShifts;
+  mail_recipients: BackupRestoreMailRecipients;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
@@ -281,18 +281,6 @@ export interface BackupRestoreBackupSensitive {
 }
 
 /**
- * SHIFT-ROSTER-2820: the open teams after the restore. `unlinked`: people of a team who have no account here; they keep their place and their name until
- * a manager puts somebody there. `uncovered`: teams without one active member - their alerts go to whoever receives them without a team. `left_out`: teams
- * of a merge that were not added, because a team with that name is here.
- */
-export interface BackupRestoreBackupShifts {
-  teams: number;
-  unlinked: BackupRestoreShiftPerson[];
-  uncovered: BackupRestoreShiftTeam[];
-  left_out: string[];
-}
-
-/**
  * TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
  * whose re-erasure failed (the next hourly retention pass tries them again). TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed` -
  * residents who left after the archive was made, removed again at the time they left.
@@ -311,16 +299,10 @@ export interface BackupRestoreBackupUpdateApplyEnabled {
   differed: boolean;
 }
 
-export interface BackupRestoreShiftPerson {
-  team_id: string;
-  team_name: string;
-  name: string;
-  role: "backup" | "manager" | "member";
-}
-
-export interface BackupRestoreShiftTeam {
-  id: string;
-  name: string;
+/** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup and stayed out, and those that wait for an approval. */
+export interface BackupRestoreMailRecipients {
+  left: number;
+  waiting: number;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

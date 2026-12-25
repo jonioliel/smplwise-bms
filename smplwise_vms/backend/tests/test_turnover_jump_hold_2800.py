@@ -7,6 +7,10 @@ import datetime as dt
 from test_customer_turnover_2780 import NEW, w  # noqa: F401 - `w` is the fixture
 from test_turnover_seal_2790 import ENERGY
 
+from smplwise.services import before_issue
+from smplwise.services import bill_ledger as bl
+from smplwise.services import energy_billing as eb
+
 AT = dt.datetime(2026, 9, 10, 9, tzinfo=dt.timezone.utc)
 
 
@@ -36,3 +40,12 @@ def test_the_final_bill_is_approved_later_with_a_reason(w):  # noqa: F811
 
 def test_a_turnover_without_an_unusual_reading_is_as_before(w):  # noqa: F811
     assert w.preview()["missing"] == []
+
+
+def test_who_enters_later_is_told_that_the_last_bill_waits_for_a_climb(w):  # noqa: F811
+    """WATER-CLIMB-WARN-2810: he left before, and his automatic draft was held because of a sudden rise of the meter."""
+    final = w.save(next=None, starts_on=None, ends_on="2026-09-05", accept=True)["finals"][0]["bill_id"]
+    assert w.preview()["missing"] == []
+    with w.db.connection() as conn:
+        bl.event(eb.KIND, conn, final, before_issue.HELD, None, {"why": [before_issue.CLIMB]})
+    assert [(i["code"], i["bill_id"]) for i in w.preview()["missing"]] == [("final_waits", final)]

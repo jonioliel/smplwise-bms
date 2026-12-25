@@ -4,6 +4,7 @@ import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { mt } from '../i18n/meter-control';
 import { seriesCss } from './styles';
 import { fixed, near, statsOf, ticksOf, timesOf, type Pt } from './model';
+import { clock, dayMonth } from './when';
 
 export type Tone = 1 | 2 | 3 | 4 | 'soft';
 export interface ChartLine {
@@ -11,16 +12,17 @@ export interface ChartLine {
   name: string;
   tone: Tone;
   points: readonly Pt[];
+  /** VIRTUAL-METER-UI-2810: times in which a sum lacks some of its meters, each with its words. The line goes on with the others, and is not whole. */
+  lacks?: readonly { from: number; to: number; label: string }[];
 }
 interface ChartRef {
   v: number;
   label: string;
 }
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-export const clock = (t: number): string => `${p2(new Date(t).getHours())}:${p2(new Date(t).getMinutes())}`;
-export const dayMonth = (t: number): string => `${new Date(t).getDate()}.${new Date(t).getMonth() + 1}`;
 const TWO_DAYS = 172_800_000;
+/** What a sum lacks at a time, in its words. A span ends where the next point is whole; one that is still open ends at the last point, with it. */
+const lackAt = (l: ChartLine, t: number): string => (l.lacks ?? []).find((g) => t >= g.from && (t < g.to || (t === g.to && t === l.points.at(-1)?.t)))?.label ?? '';
 
 /**
  * METER-CONTROL-2780: a line chart over time. Time runs left to right in both languages (as the generator's charts and every
@@ -113,6 +115,20 @@ export class McChart extends LitElement {
       }
       .soft .line {
         stroke-width: 1.5;
+      }
+      /* a sum that lacks a meter: beside other lines its own line is broken, alone its time is tinted */
+      .line.part {
+        stroke: var(--sw-surface-solid);
+        stroke-width: 2.6;
+        stroke-dasharray: 4 5;
+        stroke-linecap: butt;
+      }
+      .lack {
+        fill: var(--sw-warning-soft);
+      }
+      text.lack {
+        fill: var(--sw-warning-text);
+        font-weight: var(--sw-fw-semibold);
       }
       .wash {
         fill: var(--c);
@@ -224,7 +240,7 @@ export class McChart extends LitElement {
     e.preventDefault();
     this.hot = Math.min(n - 1, Math.max(0, (this.hot < 0 ? n - 1 : this.hot) + step));
     const p = this.base[this.hot] as Pt;
-    this.said = `${this.when(p.t)}. ${this.lines.map((l) => `${this.lines.length > 1 ? `${l.name}: ` : ''}${this.valueAt(l, p.t)}`).join(', ')}`;
+    this.said = `${this.when(p.t)}. ${this.lines.map((l) => `${this.lines.length > 1 ? `${l.name}: ` : ''}${[this.valueAt(l, p.t), lackAt(l, p.t)].filter(Boolean).join(', ')}`).join(', ')}`;
   }
   private quiet(): void {
     this.hot = -1;
@@ -291,11 +307,13 @@ export class McChart extends LitElement {
         <defs><pattern id="none" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="var(--sw-border-strong)"></rect></pattern></defs>
         ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line>${i % every ? nothing : svg`<text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`}`)}
         ${timesOf(this.from, this.to, plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t)))} y=${H - 4} text-anchor="middle">${this.to - this.from <= TWO_DAYS ? clock(t) : dayMonth(t)}</text>`)}
+        ${live.length === 1 ? this.lackSpans(first, X, Y, top, plotH) : nothing}
         ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${top + plotH / 2} text-anchor="middle">${mt('noReads')}</text>` : nothing}`)}
         ${[...this.lines].reverse().map((l) => svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}>
           ${runs(l.points).map((r) => svg`${this.band && l.tone !== 'soft' && r[0]?.lo !== undefined ? svg`<path class="wash" d=${`${path(r, (p) => p.hi ?? (p.v as number))}${back(r, (p) => p.lo ?? (p.v as number))}Z`}></path>` : nothing}
             ${this.small && l === first ? svg`<path class="wash" d=${`${path(r, (p) => p.v as number)}L${X(r.at(-1)?.t ?? 0)} ${Y(lo)}L${X(r[0]?.t ?? 0)} ${Y(lo)}Z`}></path>` : nothing}
-            ${r.length > 1 ? svg`<path class="line" d=${path(r, (p) => p.v as number)}></path>` : svg`<circle class="dot" r="3" cx=${X(r[0]?.t ?? 0)} cy=${Y(r[0]?.v as number)}></circle>`}`)}
+            ${r.length > 1 ? svg`<path class="line" d=${path(r, (p) => p.v as number)}></path>` : svg`<circle class="dot" r="3" cx=${X(r[0]?.t ?? 0)} cy=${Y(r[0]?.v as number)}></circle>`}
+            ${live.length > 1 ? (l.lacks ?? []).map((g) => ((part) => (part.length > 1 ? svg`<path class="line part" data-mc-part d=${path(part, (p) => p.v as number)}></path>` : nothing))(r.filter((p) => p.t >= g.from && p.t <= g.to))) : nothing}`)}
           ${l.tone !== 'soft' ? runs(l.points).slice(-1).map((r) => svg`<circle class="dot" r="4.5" cx=${X(r.at(-1)?.t ?? 0)} cy=${Y(r.at(-1)?.v as number)}></circle>`) : nothing}</g>`)}
         ${this.refs.map((r) => svg`<line class="ref" x1=${left} x2=${left + plotW} y1=${Y(r.v)} y2=${Y(r.v)}></line><text class="mark halo" x=${left + 6} y=${Y(r.v) - 5}>${r.label}</text>`)}
         ${this.marks && stats && stats.max.v - stats.min.v > 1e-6 ? svg`<g class="t1">${this.mark(X(stats.max.t), Y(stats.max.v), mt('maxAt', { v: F(stats.max.v) }), -9, left, plotW)}${this.mark(X(stats.min.t), Y(stats.min.v), mt('minAt', { v: F(stats.min.v) }), Y(stats.min.v) + 18 > top + plotH ? -9 : 16, left, plotW)}</g>` : nothing}
@@ -312,6 +330,19 @@ export class McChart extends LitElement {
   private mark(x: number, y: number, text: string, dy: number, left: number, plotW: number) {
     const half = text.length * 3.4;
     return svg`<circle class="dot" r="4" cx=${x} cy=${y}></circle><text class="mark halo" x=${Math.min(left + plotW - half, Math.max(left + half, x))} y=${y + dy} text-anchor="middle">${text}</text>`;
+  }
+
+  /** The times in which the one line on the chart lacks a meter, tinted, with who it is where there is room for the words: over the line or under it, whichever is free. */
+  private lackSpans(l: ChartLine | undefined, X: (t: number) => number, Y: (v: number) => number, top: number, plotH: number) {
+    return (l?.lacks ?? []).map((g) => {
+      const a = X(Math.max(g.from, this.from));
+      const b = X(Math.min(g.to, this.to));
+      const half = g.label.length * 3.5 + 34; // the words, and a word of a mark beside them
+      const ys = (l?.points ?? []).flatMap((p) => (p.v !== null && Math.abs(X(p.t) - (a + b) / 2) < half ? [Y(p.v)] : []));
+      const over = Math.min(top + plotH, ...ys) - top;
+      const under = top + plotH - Math.max(top, ...ys);
+      return svg`<rect class="lack" data-mc-lack x=${a} y=${top} width=${Math.max(2, b - a)} height=${plotH}><title>${g.label}</title></rect>${b - a > g.label.length * 7 + 8 ? svg`<text class="lack halo" x=${(a + b) / 2} y=${over > 40 || over >= under ? top + 14 : top + plotH - 8} text-anchor="middle">${g.label}</text>` : nothing}`;
+    });
   }
 
   /** Spans without a reading, up to the next point that has one. */
@@ -354,7 +385,8 @@ export class McChart extends LitElement {
       ${this.lines.map((l) => {
         const q = near(l.points, p.t);
         return html`<i class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}></i><span>${l.name}</span><strong>${this.valueAt(l, p.t)}</strong>
-          ${this.band && this.lines.length === 1 && q?.lo !== undefined && q.hi !== undefined && q.hi - q.lo > 1e-6 ? html`<small>${mt('between', { a: F(q.lo), b: F(q.hi) })}</small>` : nothing}`;
+          ${this.band && this.lines.length === 1 && q?.lo !== undefined && q.hi !== undefined && q.hi - q.lo > 1e-6 ? html`<small>${mt('between', { a: F(q.lo), b: F(q.hi) })}</small>` : nothing}
+          ${lackAt(l, p.t) ? html`<small>${lackAt(l, p.t)}</small>` : nothing}`;
       })}
     </div>`;
   }

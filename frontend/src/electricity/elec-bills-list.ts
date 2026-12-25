@@ -37,10 +37,10 @@ export class ElecBillsList extends ElecBase {
   }
 
   render() {
-    if (!energyAccess().bills) return html`<div class="page" data-elec="bills" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחיובים'))}</div>`;
+    if (!energyAccess().bills) return html`<div class="page" data-elec="bills" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחשבונות'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="bills" data-state="loading">${skeleton(7)}</div>`;
-    if (this.st === 'error') return html`<div class="page" data-elec="bills" data-state="error">${stateBox('error', 'warning', tr('לא ניתן לטעון את החיובים'), { label: tr('נסה שוב'), run: () => void this.load() })}</div>`;
-    if (this.st === 'empty') return html`<div class="page" data-elec="bills" data-state="empty">${stateBox('empty', 'bolt', tr('אין חיובים עדיין'), { label: tr('לחשבונות'), primary: true, run: () => go(route.accounts()) })}</div>`;
+    if (this.st === 'error') return html`<div class="page" data-elec="bills" data-state="error">${stateBox('error', 'warning', tr('לא ניתן לטעון את החשבונות'), { label: tr('נסה שוב'), run: () => void this.load() })}</div>`;
+    if (this.st === 'empty') return html`<div class="page" data-elec="bills" data-state="empty">${stateBox('empty', 'bolt', tr('אין חשבונות עדיין'), { label: tr('לקבוצות המונים'), primary: true, run: () => go(route.accounts()) })}</div>`;
     const cnt = (s: BillState) => this.all.filter((b) => b.state === s).length;
     const months = [...new Set(this.all.map((b) => b.period.to.slice(0, 7)))].sort().reverse();
     const q = this.q.trim();
@@ -54,7 +54,7 @@ export class ElecBillsList extends ElecBase {
         <select data-month aria-label=${tr('חודש')} style="inline-size:auto" @change=${(e: Event) => (this.month = (e.target as HTMLSelectElement).value)}><option value="">${tr('כל החודשים')}</option>${months.map((m) => html`<option value=${m} ?selected=${m === this.month}>${monthName(`${m}-01`)}</option>`)}</select>
         <input type="search" data-search aria-label=${tr('חיפוש מספר או לקוח')} placeholder=${tr('חיפוש מספר או לקוח')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} />
       </div>
-      ${list.length ? billsTable(list, { phone: this.phone }) : stateBox('empty', 'search', tr('לא נמצאו חיובים'))}
+      ${list.length ? billsTable(list, { phone: this.phone }) : stateBox('empty', 'search', tr('לא נמצאו חשבונות'))}
     </div>`;
   }
 }

@@ -1,6 +1,11 @@
 """Constants for the SMPLWISE bridge."""
 DOMAIN = "smplwise_bridge"
-VERSION = "0.10.12"
+VERSION = "0.10.13"
+# 0.10.13 (DASH-CARD-WAKE-2810): the Lovelace card (www/smplwise-card.js) after the device slept. Its timer does not run meanwhile, so the
+# ingress session was over when the person came back and the view stayed refused for up to four minutes, or until the dashboard was
+# loaded again. The card now checks at once when the page is visible again, when the network is back and when Home Assistant's
+# connection is back, opens a view that was refused again, and answers a refused frame once per keep-alive period.
+# Card only: no Python behaviour changes. The new card is served at once; the dashboard resource URL (?v=) moves at the next restart.
 # 0.10.12 (AUTOMATION-HA2612-2590, Home Assistant 2026.12: ZHA / Zigbee buttons report triple, quadruple and "release after hold"):
 # config_policy.button_trigger_authorable types those presses too, any other press word a device reports and a named button
 # (`turn_on`), as the add-on's services/wall_buttons.py does (the drift test compares both). Triggers only: no effect is widened.

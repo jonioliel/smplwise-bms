@@ -76,7 +76,8 @@ def available() -> bool:
     return _RENDERER is not None or _real() is not None
 
 
-def render(snapshot: dict[str, Any], *, logo: bytes | None = None, watermark: str | None = None) -> bytes:
+def render(snapshot: dict[str, Any], *, logo: bytes | None = None, watermark: str | None = None, lang: str = "he") -> bytes:
+    """`lang`: "he" is the bill, "en" its translation (services/bill_pdf_words.py)."""
     fn = _RENDERER or _real()
     if fn is None:
         raise PdfUnavailable()
@@ -89,6 +90,8 @@ def render(snapshot: dict[str, Any], *, logo: bytes | None = None, watermark: st
             kwargs["watermark"] = watermark
     except (TypeError, ValueError):
         kwargs = {}
+    if lang != "he":
+        kwargs["lang"] = lang  # a renderer that knows no other language fails; it does not hand out the Hebrew file as the English one
     try:
         out = fn(snapshot, **kwargs)
     except PdfUnavailable:

@@ -41,6 +41,7 @@ class HaUserAccess(WireModel):
 class HaUserRoleRef(WireModel):
     id: str
     name: str
+    building_least: bool
 
 
 class HaUserScope(WireModel):

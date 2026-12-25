@@ -1,7 +1,7 @@
 # SHIFT-AREA-2820 - the "Shift" area: the server contract
 
-Version 2.82. Rows `SHIFT-ROSTER-2820` (branch `pilot/SHIFT-ROSTER-2820`, migration `0271_shift_roster.sql`) and `SHIFT-ALERT-2820` (branch
-`pilot/SHIFT-ALERT-2820`, migration `0272_shift_alerts.sql`), both on `release/2800-all`. The mockup was approved by the owner on 2026-12-24.
+Version 2.82. Rows `SHIFT-ROSTER-2820` (branch `pilot/SHIFT-ROSTER-2820`, migration `0270_shift_roster.sql`) and `SHIFT-ALERT-2820` (branch
+`pilot/SHIFT-ALERT-2820`, migration `0271_shift_alerts.sql`), both on `release/2810-all` (v2.81.0). The mockup was approved by the owner on 2026-12-24.
 
 Status of this document: the contract, written before the code. After its first commit it changes by additions only; every correction found
 while building is listed in section 12.
@@ -586,7 +586,7 @@ answered, it was withdrawn, or the slot changed or started), `shift_name_taken` 
 
 ## 11. Storage and audit
 
-Migration `0271_shift_roster.sql`, new tables only:
+Migration `0270_shift_roster.sql`, new tables only:
 
 | Table | A row is |
 | --- | --- |
@@ -601,7 +601,7 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_handover_events` | the open events that were handed over with a handover |
 | `shift_team_handovers` | the end of a team's shift: who, when, the words for the next shift |
 
-Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
+Migration `0271_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
 Both migrations are additive. Going back to an older version needs nothing: it never reads these tables.
 
 **The project archive** carries the plan: `shift_teams`, `shift_members`, `shift_patterns`, `shift_slots`, `shift_slot_people`, `shift_absences`, `shift_swaps`, and the settings row. It does not carry
@@ -656,7 +656,7 @@ Corrections since the first commit:
   `pattern.from_day`): that shift would vanish from the history.
 - 2026-12-25, the backup of the project, decided by the lead: the plan is in the archive (section 11). Until then no shift table was.
 - 2026-12-25, after the review of the steps: the third step never waits longer than the installation set it, whatever the time of a team; a shift that comes on to many open alerts hears every
-  safety alert, up to three other critical ones and one message. New column `shift_alert_people.via` in 0272: a database that ran an earlier 0272 has to be made again.
+  safety alert, up to three other critical ones and one message. New column `shift_alert_people.via` in 0271: a database that ran an earlier text of 0270 or 0271 (a pilot build of a branch) has to be made again.
 - 2026-12-25, second review: a message about a held alert really leaves on WhatsApp and on a retry; the end of a shift goes on to the backup and the managers when no message left; the note of a swap is not archived.
 - 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
 - 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is

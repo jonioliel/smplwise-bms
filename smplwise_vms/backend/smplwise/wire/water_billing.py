@@ -69,7 +69,7 @@ class WaterBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
     waits_for_period: EnergyPeriod | None = None
 
 
@@ -87,6 +87,8 @@ class WaterCustomer(WireModel):
     email: str = None
     tax_id: str = None
     notes: str = None
+    notes_hidden: bool = None  # as in EnergyCustomer
+    can_edit: bool
     energy_account_count: int
     account_count: int
     open_balance: str = None

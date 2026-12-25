@@ -73,7 +73,10 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # METERS-EASY-CONNECT-2780: 0261 (ratio, main and place of a meter, its measurements; 0262 on its branch until the order of release was set)
 # METER-CONTROL-SERVER-2780: 0262 (which meter feeds which, the alerts of the meters; 0264 on its branch until the order of release was set)
 # TURNOVER-HOUR-AND-CARD-2800: 0267 (the hours of a stay); the train of 2.80 gives the final number
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268")
+# VIRTUAL-METER-2810: 0269 (the virtual meters; provisional until the order of release is set)
+# SHIFT-ROSTER-2820 / SHIFT-ALERT-2820: 0271 and 0272 on their branches, 0270 and 0271 after 2.81; a database that ran a branch, or the
+# clock pilot above, recorded these numbers for other files.
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265", "0266", "0267", "0268", "0269", "0270", "0271")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

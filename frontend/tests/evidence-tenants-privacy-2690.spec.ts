@@ -74,7 +74,7 @@ async function install(page: Page, perms = PERMS): Promise<Call[]> {
     if (m[2] === 'decline') return json(route, { request: bump(r, { state: 'declined', reason: b.reason as TenantPrivacyRequest['reason'] }) });
     if (r.kind === 'copy') return json(route, { request: bump(r, { state: 'ready', ready_until: '2026-12-23T08:00:00Z' }) });
     if (b.confirm !== 'ERASE') return json(route, { code: 'tenants_privacy_confirm', user_message: 'צריך אישור', retryable: false, correlation_id: 'm', details: {} }, 422);
-    return json(route, { request: bump(r, { state: 'done', card: { ...r.card, name: '', purged: true } }) });
+    return json(route, { request: bump(r, { state: 'done', card: { ...r.card, name: '', purged: true } }), left_over: ['cust7'] });
   });
   return calls;
 }
@@ -139,6 +139,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(dialog).toContainText('אורי לדוגמה');
     await expect(dialog).toContainText('אי אפשר לבטל');
     await expect(dialog).toContainText('נשארים: שורות התשלום של היחידה עם הערות הגזבר');
+    await expect(dialog.locator('[data-erase-bills]')).toContainText('השם והפרטים נשארים בו ובחשבונות שהופקו'); // CUSTOMER-ERASE-FORMER-2800
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // sw-button reflects it on the host
     await dialog.locator('input[data-erase-confirm]').fill('erase');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // the exact word only
@@ -148,6 +149,8 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(dialog.locator('sw-button[data-erase-run]')).not.toHaveAttribute('disabled', '');
     await dialog.locator('[data-erase-run]').click();
     await expect(s.locator('[data-privacy-note]')).toContainText('הפרטים נמחקו');
+    await expect(s.locator('[data-left-over]')).toContainText('נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק'); // CUSTOMER-ERASE-NUMBER-2800
+    await expect(s.locator('[data-left-over] a')).toHaveAttribute('href', '#/tenants/residents/customer/cust7');
     const sent = calls.find((c) => c.method === 'POST' && c.path === 'tenants/privacy/requests/r2/fulfil');
     expect(sent?.body).toEqual({ revision: 1, confirm: 'ERASE' });
     await expect(s.locator('[data-request="r2"]')).toHaveCount(0); // done: not open any more

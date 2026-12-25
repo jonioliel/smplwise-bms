@@ -1,7 +1,7 @@
 /**
  * RESIDENT-BILLS-UI-2800: how a resident pays a bill, as the management writes it once in the billing settings (<elec-settings-business>): ordered
- * details and free words, every field optional. The residents' page shows them on a bill that is not paid. Plain logic: what the form holds, what a
- * save sends, and which address may be a payment link - one the residents' page shows too (resident/base.ts `noticeAddress`).
+ * details and free words, every field optional. On a bill that is not paid the residents' page shows those that were printed on it, or these when none
+ * were (RESIDENT-BANK-AS-PRINTED-2810). Plain logic: what the form holds, what a save sends, and which address may be a payment link - one the residents' page shows too (resident/base.ts `noticeAddress`).
  */
 import { ApiError } from '../api/client';
 import type { HowToPay, PayConfirm, PayMove } from '../api/electricity-billing';
