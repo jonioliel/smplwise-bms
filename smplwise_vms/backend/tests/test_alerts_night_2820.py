@@ -8,7 +8,7 @@ from conftest import as_user
 from notify_src_world import API, World, clock, fake_push, iso  # noqa: F401 - fixtures
 from test_notify_sources import NO_BACKUP_ISSUE, healthy
 
-from smplwise.services import notify_channels, notify_morning, notify_sources, was_down
+from smplwise.services import notify, notify_channels, notify_morning, notify_sources, was_down
 
 NIGHT = {"enabled": True, "from": "22:00", "to": "07:00", "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]}
 
@@ -61,9 +61,31 @@ def test_a_platform_that_is_away_rings_only_where_detectors_report_through_it(w,
     assert n["severity"] == severity and ("גלאי" in n["body"]) == (severity == "critical")
     assert _sent(fake_push, w, "joni") == (severity == "critical")
     _health(w, clock)
+    clock.advance(minutes=6)
+    _health(w, clock)
     w.flush()
     assert w.one("system.health")["state"] == "resolved"
     assert _sent(fake_push, w, "joni") == 2 * (severity == "critical"), "whom it woke hears that they are connected again"
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_critical_one_ends_only_when_the_platform_stays(w, clock, fake_push, restart):  # noqa: F811
+    """A connection of a minute, or a restart of the system before the first attempt to connect, is not "they are back", and does not ring once more."""
+    w.set_settings(quiet=NIGHT)
+    w.subscribe("joni")
+    w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"])
+    _at(clock, 1)
+    for _ in range(3):
+        _health(w, clock, ha="warn")
+        clock.advance(minutes=20)
+        _health(w, clock, ha="warn")
+        if restart:
+            notify_sources.reset()
+        _health(w, clock)
+        clock.advance(minutes=1)
+        _health(w, clock)
+    w.flush()
+    assert w.one("system.health")["state"] == "open" and _sent(fake_push, w, "joni") == 1
 
 
 def test_a_platform_that_comes_and_goes_does_not_ring(w, clock):  # noqa: F811
@@ -124,6 +146,34 @@ def test_what_ended_was_taken_or_was_snoozed_is_not_in_it(w, clock, fake_push): 
         conn.execute("UPDATE notification_recipients SET snoozed_until = '2026-10-02T09:00:00Z' WHERE notification_id = ?", (three,))
     _at(clock, 7, 2)
     assert _morning(w) == 0 and w.rows("notify.morning") == []
+
+
+def test_the_message_is_never_critical(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    w.set_settings(quiet=NIGHT, pass_through={"critical": {"webpush": False}})
+    _at(clock, 2)
+    w.emit("sensor.smoke", "entity", w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"]), params={"name": "x"})
+    w.flush()
+    _at(clock, 7, 2)
+    assert _morning(w) >= 1
+    assert {(r["severity"], r["escalate_at"]) for r in w.rows("notify.morning")} == {("alert", None)}
+
+
+def test_what_was_held_in_the_last_second_is_told_the_day_after(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    w.set_settings(quiet=NIGHT)
+    _at(clock, 7, 0)
+    assert _morning(w) == 0
+    with w.db.connection() as conn:  # the pass of 07:00 was over when the log had it
+        nid = notify.emit_full(conn, notify.Signal("camera.offline", "camera", w.cam, dedupe_key="c1", params={"name": "x"})).id
+        uid = conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ? LIMIT 1", (nid,)).fetchone()[0]
+        conn.execute("DELETE FROM notify_outbox")
+        conn.execute("INSERT INTO notification_deliveries(id, notification_id, user_id, channel, mode, status, reason, created_at) VALUES ('d1', ?, ?, 'webpush', 'new', 'skipped', 'quiet_hours', ?)", (nid, uid, iso(clock.now)))
+    clock.advance(hours=12)
+    clock.advance(hours=4)
+    assert _morning(w) == 0, "the quiet hours"
+    clock.advance(hours=8, minutes=1)
+    assert _morning(w) == 1
 
 
 def test_no_message_when_it_is_off(w, clock, fake_push):  # noqa: F811

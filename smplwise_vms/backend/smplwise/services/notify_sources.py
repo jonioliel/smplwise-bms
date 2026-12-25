@@ -373,6 +373,7 @@ HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), 
 
 
 BLIND_AFTER_S = 900  # as long as one detector that does not report (`sensor.offline`); an update or a restart of the platform is shorter
+BLIND_BACK_S = 300  # and is back when it stayed so long
 
 
 def _blind(conn: sqlite3.Connection) -> bool:
@@ -408,13 +409,13 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     primary_rebooting = reboot_window.expected(conn, now).recorder(_PRIMARY) is not None
     expected_down = {"nvr", "nvr_api", "nvr_push"} if primary_rebooting else set()
 
-    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False) -> None:
+    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False, keep_id: str | None = None) -> None:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
         due: dict[str, notify.Signal] = {}
         active: set[str] = set()
         for sig, on in conds:
             key = notify.dedupe_key_of(sig)
-            if on or keep:
+            if on or keep or sig.subject_id == keep_id:
                 active.add(key)
             if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
@@ -464,11 +465,15 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     blind = held("system.health:blind", bool(ha and ha["status"] in ("warn", "error")), BLIND_AFTER_S, ts) and _blind(conn)
     if blind:
         texts["ha"] = sysnote("health.ha_blind")
+    # the summary has no item of a platform that is connected, nor of one that was not tried yet (after a restart): "they are connected again" only after
+    # some minutes without the item. One that comes back for a moment and falls again does not ring again
+    back = held("system.health:ha_back", ha is None or ha["status"] not in ("warn", "error"), BLIND_BACK_S, ts)
+    rang = not back and conn.execute("SELECT 1 FROM notifications WHERE source = 'system.health' AND subject_id = 'ha' AND severity = 'critical' AND state != 'resolved' LIMIT 1").fetchone() is not None
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
     run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}, link=links.get(iid),
                                          severity="critical" if blind and iid == "ha" else "info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
-        holds={"video_service": video_services.notice_after_min(conn) * 60})
+        holds={"video_service": video_services.notice_after_min(conn) * 60}, keep_id="ha" if rang else None)
     stale = False
     text = sysnote("health.backup_old")
     if backups.get("known"):

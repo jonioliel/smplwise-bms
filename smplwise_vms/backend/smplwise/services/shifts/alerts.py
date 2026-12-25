@@ -576,17 +576,23 @@ def _runs(conn: sqlite3.Connection) -> bool:
 
 
 def _let_go(conn: sqlite3.Connection, nid: str) -> None:
-    conn.execute("UPDATE shift_alerts SET taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (nid,))
+    """To everybody from now on, and also to whom the shift told before: they heard of a warning, not of a danger."""
+    from .. import notify
+
+    stamp = iso_utc(notify.now_utc())
+    conn.execute("DELETE FROM shift_alert_people WHERE notification_id = ? AND at >= ?", (nid, stamp))
+    conn.execute("UPDATE shift_alerts SET began_at = ?, after_row = (SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries), taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, "
+                 "as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (stamp, nid))
 
 
 def _give_back(conn: sqlite3.Connection, nid: str) -> None:
-    """The rule failed while a held alert became critical: it does not stay with a person whom nobody told. The dispatch that waits goes to everybody."""
+    """The rule failed for a critical alert: it does not stay with a person whom nobody told, nor with the steps of the shift. The dispatch that waits goes to everybody."""
     from .. import notify
 
     n = _note(conn, nid)
-    if n is not None and n["state"] == "acknowledged" and n["severity"] == "critical":
+    if n is not None and n["state"] in ("open", "acknowledged") and n["severity"] == "critical":
         _let_go(conn, nid)
-        conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = ? WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+        conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = COALESCE(escalate_at, ?) WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
 
 
 def keeps(conn: sqlite3.Connection, nid: str) -> bool:

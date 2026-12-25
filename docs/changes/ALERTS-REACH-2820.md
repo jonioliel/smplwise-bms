@@ -58,11 +58,11 @@ One change in `notify._fold`:
 ## 5. Decisions of the owner, 25.12
 
 - **Detectors that lost their platform ring at night too.** `ha` of the health summary has been unwell for **15 minutes without a break**, and there is a detector of smoke, gas, CO or
-  water in the catalogue: the notification becomes critical, with its own text, and whoever it woke hears when it is over. An update or a restart of the platform is shorter. An
+  water in the catalogue: the notification becomes critical, with its own text, and whoever it woke hears when it is over: after five minutes of connection without a break, so a connection of a moment, or a restart of the system, neither ends it nor rings again. An update or a restart of the platform is shorter. An
   alarm panel alone does not do this. Every other disconnection stays a normal notice. One hub that is lost while the platform is connected is `sensor.offline_many`: an `alert`, silent
   at night.
 - **One message in the morning** (`services/notify_morning.py`, source `notify.morning`). For each person: how many alerts that quiet hours held back are still open, and of which kinds, on the
-  channels that were silent for that person. The switches of the channels of this source do nothing; its own switch does. Not told: a person who gets alerts by e-mail only, because a held
+  channels that were silent for that person. It is never critical. The switches of the channels of this source do nothing; its own switch does. Not told: a person who gets alerts by e-mail only, because a held
   e-mail belongs to an address in the log and not to a person.
 - **The system did not run** (`services/was_down.py`, source `system.was_down`). The managers hear from when until when, for ten minutes or more. The last minute it ran is the file `last_alive` in
   the data folder. A machine without a clock of its own is judged when the right time arrives, in the first hour.

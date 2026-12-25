@@ -23,7 +23,7 @@ from .notify_visibility import Reach, principal_of
 from .timeutil import iso_utc
 
 SOURCE = "notify.morning"
-BACK_H = 24
+BACK_H = 26  # more than a day: what was held in the last second of the night before
 KINDS = 3  # so many kinds are named
 _state = {"looked": False}  # since the quiet hours ended, or since this process began
 
@@ -83,8 +83,9 @@ def _tell(conn: sqlite3.Connection, now: dt.datetime) -> int:
         if not notes:
             continue
         sources = [r["source"] for r in notes]
+        # never critical, also where quiet hours hold critical ones: it is one ordinary message, without an escalation
         # the source's window is a second: the message of the day before ends without a word, and this one is new
-        notify.emit_full(conn, notify.Signal(SOURCE, "scenario", None, dedupe_key=f"{SOURCE}:{uid}", link="#/", severity=max((r["severity"] for r in notes), key=lambda s: notify.SEVERITY_RANK[s]),
+        notify.emit_full(conn, notify.Signal(SOURCE, "scenario", None, dedupe_key=f"{SOURCE}:{uid}", link="#/", severity="alert" if any(r["severity"] != "info" for r in notes) else "info",
                                              params={"number": len(notes), "kinds": _kinds(sources, "he"), I18N_PARAM: {"en": {"kinds": _kinds(sources, "en")}}},
                                              origin={"to": [uid], "channels": sorted(p["channels"])}))
         told += 1

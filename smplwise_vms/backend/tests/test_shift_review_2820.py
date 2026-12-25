@@ -134,12 +134,15 @@ def test_a_held_alert_that_becomes_critical_reaches_somebody_when_the_area_does_
         assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid), "as without a team"
 
 
-def test_a_rise_whose_rule_fails_goes_to_everybody(w, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_rise_whose_rule_fails_goes_to_everybody(w, monkeypatch, taken):  # noqa: F811
     w.set(alerts={"severities": "alert"})
     w.subscribe("shay", "dana")
     w.crew("shay")
     nid = door(w, "alert")
-    w.take(nid, "shay")
+    if taken:
+        w.take(nid, "shay")
+    before = rings(w, nid, "shay")
 
     def broken(*a):
         raise RuntimeError("x")
@@ -148,6 +151,7 @@ def test_a_rise_whose_rule_fails_goes_to_everybody(w, monkeypatch):  # noqa: F81
     door(w, "critical")
     [n] = w.rows("SELECT state, escalate_at FROM notifications WHERE id = ?", nid)
     assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid)
+    assert rings(w, nid, "shay") == before + 1, "who heard of the warning hears of the danger"
 
 
 @pytest.mark.parametrize("why", ["disabled", "done"])
