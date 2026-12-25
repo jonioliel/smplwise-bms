@@ -133,6 +133,7 @@ class WaterMeter(WireModel):
     epochs: list[WaterEpoch] = None
     new_meter_l: float | None = Field(default=None, description="Only on the detail: what the source shows now, when it is not a number of this meter any more.")
     warning: str | None = None
+    measured_from: str = Field(default=None, description="When the measuring began: the meter was added, or its opening reading.")
 
 
 class WaterReplaceFinal(WireModel):
@@ -268,6 +269,17 @@ class WaterManualReadings(WireModel):
     items: list[WaterManualReading]
 
 
+class WaterReadingUse(WireModel):
+    """METER-OPENING-READING-2830: as `EnergyReadingUse`, in litres."""
+    from_: str = Field(alias="from")
+    to: str
+    litres: float
+    typical_daily_litres: float | None
+    expected_litres: float | None
+    unusual: bool
+    divided: bool
+
+
 class WaterManualReadingResult(WireModel):
     """What a typed reading does (`allocation` / `record` and why); `id` once it is stored (not on a dry run)."""
     effect: Literal["allocation", "record"]
@@ -275,6 +287,7 @@ class WaterManualReadingResult(WireModel):
     litres: float | None
     dry_run: bool
     id: str = None
+    use: WaterReadingUse | None = Field(default=None, description="Only in a dry run; null when the reading counts nothing.")
 
 
 # ---------------------------------------------------------------- settings

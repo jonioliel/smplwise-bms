@@ -100,7 +100,7 @@ export const water = {
     return name;
   },
   manualReadings: async (id: string): Promise<ManualReading[]> => (isApi() ? (await get<Wire.WaterManualReadings>(`${W}meters/${encodeURIComponent(id)}/manual-readings`)).items : []),
-  addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
+  addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string; dry_run?: boolean }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),
   undoManual: (id: string, readingId: string) => post<ManualReading>(`${W}meters/${encodeURIComponent(id)}/manual-readings/${encodeURIComponent(readingId)}/undo`, {}),
   /** UTIL-FOLLOWUPS-2580 (review CU2-27 b): one page of the log - `limit` rows (server default 200, at most 1000) older than `before`

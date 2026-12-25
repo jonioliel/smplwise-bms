@@ -21,6 +21,7 @@ import {
   type ReadingUnit,
 } from '../api/electricity-readings';
 import { fmtDate, fmtDateTime, fmtReading, fmtSigned } from './format';
+import { asksFirst, keepKey, readingUse } from './reading-use';
 import { elecCss } from './styles';
 import { SkinController } from '../design/skin';
 import { dateInputLang } from '../api/day-format';
@@ -190,6 +191,8 @@ export class ElecReadingDialogs extends LitElement {
   @state() private reason = '';
   private timer = 0;
   private seq = 0;
+  /** METER-OPENING-READING-2830: the reading that the shown preview is about */
+  private previewOf = '';
 
   static styles = [
     elecCss,
@@ -250,6 +253,7 @@ export class ElecReadingDialogs extends LitElement {
 
   private reset() {
     this.preview = null;
+    this.previewOf = '';
     this.previewError = '';
     this.error = '';
     this.fieldErrors = {};
@@ -335,7 +339,7 @@ export class ElecReadingDialogs extends LitElement {
         const body = this.readingBody(true);
         if (!body) return void ((this.preview = null), (this.previewError = ''));
         const r = await addManualReading(this.meterId, body);
-        if (my === this.seq) ((this.preview = r.reading), (this.previewError = ''));
+        if (my === this.seq) ((this.preview = r.reading), (this.previewError = ''), (this.previewOf = this.typedKey(body)));
       } else if (this.kind === 'calibrate') {
         const body = this.calibrationBody(true);
         if (!body) return void ((this.preview = null), (this.previewError = ''));
@@ -347,13 +351,27 @@ export class ElecReadingDialogs extends LitElement {
     }
   }
 
+  private typedKey = (b: { read_at: string; value: string; unit: ReadingUnit }) => `${b.read_at} ${b.value} ${b.unit}`;
+
+  /** Saved before what it adds was seen: an amount that is worth a second look is shown first, and the next press saves. */
+  private async lookFirst(): Promise<boolean> {
+    const body = this.readingBody(true);
+    if (!body || this.previewOf === this.typedKey(body)) return false;
+    window.clearTimeout(this.timer);
+    this.preview = null;
+    await this.runPreview();
+    return asksFirst((this.preview as ManualReading | null)?.use);
+  }
+
   private async save() {
     if (this.busy) return;
     const body = this.kind === 'reading' ? this.readingBody(false) : this.calibrationBody(false);
     if (!body) return;
+    let look = false;
     this.busy = true;
     this.error = '';
     try {
+      if (this.kind === 'reading' && (await this.lookFirst())) return void (look = true);
       const r = this.kind === 'reading' ? await addManualReading(this.meterId, body as never) : await addCalibration(this.meterId, body as never);
       if (r.log) this.saved(r.log);
       this.close();
@@ -363,6 +381,7 @@ export class ElecReadingDialogs extends LitElement {
       if (fields.length) this.fieldErrors = Object.fromEntries(fields.map((f) => [f === 'read_at' ? 'when' : f === 'effective_date' ? 'date' : f === 'offset_kwh' ? 'offset' : f === 'anchor_reading_id' ? 'anchor' : f, ' ']));
     } finally {
       this.busy = false;
+      if (look) void keepKey(this, '[data-reading-save]');
     }
   }
 
@@ -397,7 +416,8 @@ export class ElecReadingDialogs extends LitElement {
         ${p.deviation_kwh == null ? nothing : html`<dt>${tr('הפרש')}</dt><dd><span class="num ltr">${fmtSigned(p.deviation_kwh)}</span> ${tr('קוט״ש')}</dd>`}
       </dl>
       <div data-preview-message>${p.message}</div>
-    </div>`;
+    </div>
+    ${asksFirst(p.use) ? html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span>${readingUse(p.use)}</div>` : readingUse(p.use)}`;
   }
 
   private renderReading() {
@@ -423,7 +443,7 @@ export class ElecReadingDialogs extends LitElement {
         <div class="wide">${this.readingPreview()}</div>
         ${this.error ? html`<div class="alert err wide" role="alert" data-dialog-error>${this.error}</div>` : nothing}
       </div>
-      <sw-button slot="footer" variant="primary" data-reading-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button>
+      <sw-button slot="footer" variant="primary" data-reading-save ?disabled=${this.busy} @click=${() => void this.save()}>${asksFirst((this.preview as ManualReading | null)?.use) ? tr('הקריאה נכונה, לשמור') : tr('שמירה')}</sw-button>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
     </sw-dialog>`;
   }

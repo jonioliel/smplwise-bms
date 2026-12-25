@@ -18,7 +18,9 @@ import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
+import type { EnergyReadingUse } from '../api/generated/wire-consumption';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
+import { asksFirst, keepKey, readingUse } from './reading-use';
 import { billCustomerNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
 import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
@@ -53,6 +55,8 @@ export class ElecBillPage extends ElecBase {
   /** BILL-start-reading: the meter whose opening reading is being typed, and the server's answer when it was kept for comparison only */
   @state() private openingMeter: SnapshotMeter | null = null;
   @state() private openingInfo = '';
+  /** METER-OPENING-READING-2830: what the typed reading adds, shown and waiting for the second press */
+  @state() private openingUse: EnergyReadingUse | null = null;
   /** EL5: the daily time-of-use table is open */
   @state() private daily = false;
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
@@ -268,7 +272,17 @@ export class ElecBillPage extends ElecBase {
   private openOpening(m: SnapshotMeter) {
     this.open('opening');
     this.openingMeter = m;
+    this.typeOpening('');
+  }
+  private typeOpening(text: string) {
+    this.text = text;
     this.openingInfo = '';
+    this.openingUse = null;
+  }
+  /** All of it goes into this bill: the meter counts once, and the time ends inside the period. */
+  private allInBill(b: Bill, u: EnergyReadingUse): boolean {
+    const end = b.snapshot.period.end_utc;
+    return Number(this.openingMeter?.coefficient) === 1 && !!end && Date.parse(u.to) <= Date.parse(end);
   }
   private async saveOpening() {
     const b = this.bill as Bill;
@@ -288,6 +302,11 @@ export class ElecBillPage extends ElecBase {
         this.openingInfo = effectText(plan.reading.effect_reason, plan.reading.message); // the bill does not change: say why
         return;
       }
+      const use = plan.reading.use;
+      if (asksFirst(use) && this.openingUse?.kwh !== use.kwh) {
+        this.openingUse = use;
+        return;
+      }
       const r = await addManualReading(m.meter_id, body);
       if (r.reading.effect !== 'allocation') {
         this.openingInfo = effectText(r.reading.effect_reason, r.reading.message); // kept for comparison only: the bill does not change, say why
@@ -300,6 +319,7 @@ export class ElecBillPage extends ElecBase {
       this.error = elecErrorText(e);
     } finally {
       this.busy = false;
+      if (this.openingUse && this.dlg === 'opening') void keepKey(this, '[data-dialog="opening"] [data-confirm]');
     }
   }
 
@@ -424,10 +444,10 @@ export class ElecBillPage extends ElecBase {
         <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחשבון.', { time: b.snapshot.period.from_time ?? '00:00' })}
           ${tr('אם חלק מהזמן הזה כבר נמדד במערכת, תתווסף רק הצריכה שלפני המדידה הראשונה; אם הוא כולו נמדד, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
         <div class="form">
-          <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
+          <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value ?disabled=${this.busy} .value=${this.text} @input=${(e: Event) => this.typeOpening((e.target as HTMLInputElement).value)} /></div>
           <div class="fld"><label for="on">${tr('הערה (לא חובה)')}</label><input id="on" data-opening-note placeholder=${tr('לא חובה')} .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLInputElement).value)} /></div>
-        </div>${this.openingInfo ? alertBox('warn', this.openingInfo) : nothing}${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || parseReading(this.text) === null} @click=${() => void this.saveOpening()}>${tr('שמירה וחישוב מחדש')}</sw-button>${cancel()}
+        </div>${this.openingInfo ? alertBox('warn', this.openingInfo) : nothing}${this.openingUse ? alertBox('warn', html`${readingUse(this.openingUse, this.allInBill(b, this.openingUse))}`) : nothing}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || parseReading(this.text) === null} @click=${() => void this.saveOpening()}>${this.openingUse ? tr('הקריאה נכונה, לשמור') : tr('שמירה וחישוב מחדש')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('מחיקת טיוטה')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => this.close()}>
         <div>${tr('הטיוטה תימחק. אפשר ליצור אחרת מעמוד קבוצת המונים.')}</div>${err}

@@ -128,6 +128,20 @@ class ManualPlan:
     next: tuple[int, int] | None = None
 
 
+@dataclass(frozen=True)
+class ManualUse:
+    """METER-OPENING-READING-2830: what is counted between `start` and `end` because of a manual reading, against an ordinary day of the meter (None: too few
+    days are known). `divided`: the reading only divides what was counted between two others, and this is the part that is further from the ordinary."""
+
+    start: int
+    end: int
+    wh: int
+    typical_daily_wh: int | None
+    expected_wh: int | None
+    unusual: bool
+    divided: bool
+
+
 class EnergyDatabase(Database):
     """The main Database class (gate, durability classes, read/write connections) on a second file with its own
     migration series."""
@@ -457,10 +471,10 @@ class EnergyStore:
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
-    def _typical_daily(self, conn: sqlite3.Connection, mid: int, before: int, tz: ZoneInfo, energy: Energy | None = None) -> int | None:
-        """The mean energy of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `before`; None
-        with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
-        end = local_date(before, tz)
+    def _typical_daily(self, conn: sqlite3.Connection, mid: int, at: int, tz: ZoneInfo, energy: Energy | None = None, *, after: bool = False) -> int | None:
+        """The mean energy of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `at` (`after`: the days after it);
+        None with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
+        end = local_date(at, tz) + dt.timedelta(days=REPLACE_TYPICAL_DAYS + 1 if after else 0)
         start = end - dt.timedelta(days=REPLACE_TYPICAL_DAYS)
         rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, start.isoformat(), end.isoformat())).fetchall()
         full = [int(r["wh"]) if energy is None else energy.of_day(*day_bounds(dt.date.fromisoformat(r["date"]), tz), int(r["wh"]))
@@ -468,6 +482,31 @@ class EnergyStore:
         if len(full) < REPLACE_MIN_DAYS:
             return None
         return int(round(sum(full) / len(full)))
+
+    def _against(self, typical: int | None, seconds: int, used: int | Decimal) -> tuple[int | None, bool]:
+        """(what the meter ordinarily uses in this time, whether `used` is far above it); an ordinary day is never far above."""
+        if typical is None:
+            return None, False
+        expected = int(round(typical * seconds / 86400))
+        return expected, used > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack
+
+    def manual_use(self, ext_id: str, plan: ManualPlan, *, ts: int, raw_wh: int, tz: ZoneInfo, energy: Energy | None = None) -> ManualUse | None:
+        """METER-OPENING-READING-2830: what a manual reading that was planned and is not stored yet counts (`plan`: the dry run of `manual_reading`). It is
+        judged by the days before the gap, and by the days after it when nothing was measured before it. None: it counts nothing."""
+        if plan.effect != "allocation":
+            return None
+        p, n = plan.prev, plan.next
+        parts = [x for x in ((p[0], ts, raw_wh - p[1]) if p else None, (ts, n[0], n[1] - raw_wh) if n else None) if x]
+        with self.db.connection(mode="read", label="energy.manual_use") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            typical = self._typical_daily(conn, mid, p[0], tz, energy) if p and mid is not None else None
+            if typical is None and n and mid is not None:
+                typical = self._typical_daily(conn, mid, n[0], tz, energy, after=True)
+        uses = []
+        for start, end, wh in parts:
+            used = int(round(wh if energy is None else energy.of(wh)))
+            uses.append(ManualUse(start, end, used, typical, *self._against(typical, end - start, used), divided=len(parts) > 1))
+        return max(uses, key=lambda u: (u.unusual, u.wh - (u.expected_wh or 0)))
 
     def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo,
                     energy: Energy | None = None) -> FinalPlan:
@@ -496,10 +535,9 @@ class EnergyStore:
         if d > cap:
             return replace(kept, reason="implausible", cap_wh=int(cap))
         typical = self._typical_daily(conn, mid, t0, tz, energy)
-        expected = None if typical is None else int(round(typical * (at - t0) / 86400))
         warnings: list[tuple[str, int | None]] = []
-        used = d if energy is None else energy.of(d)
-        if typical is not None and expected is not None and used > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack:
+        expected, outlier = self._against(typical, at - t0, d if energy is None else energy.of(d))
+        if outlier:
             warnings.append(("outlier", None))
         reset = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND ts >= ? AND ts <= ? AND (flags & ?) != 0",
                              (mid, epoch_lo, at - REPLACE_RESET_LOOKBACK_S, at, RESET_FLAGS)).fetchone()

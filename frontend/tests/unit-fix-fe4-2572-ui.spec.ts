@@ -365,8 +365,10 @@ test('FE4-03: a manual reading is typed and shown in the installation\'s zone (T
   await at.fill('2026-11-29T10:00');
   await page.locator('water-meter-card #wrv').fill('5');
   await page.locator('water-meter-card [data-meter-reading-dialog] [data-dialog-save]').click();
-  await expect.poll(() => sent.filter((s) => s.method === 'POST' && /manual-readings$/.test(s.path)).length).toBe(1);
-  expect(sent.find((s) => s.method === 'POST' && /manual-readings$/.test(s.path))!.body).toMatchObject({ read_at: '2026-11-29T01:00:00.000Z' });
+  // METER-OPENING-READING-2830: the same reading is asked about first (dry_run), then saved
+  const saves = () => sent.filter((s) => s.method === 'POST' && /manual-readings$/.test(s.path) && !(s.body as { dry_run?: boolean }).dry_run);
+  await expect.poll(() => saves().length).toBe(1);
+  expect(saves()[0].body).toMatchObject({ read_at: '2026-11-29T01:00:00.000Z' });
 });
 
 test('FE4-02: an alert opened last week and snoozed for three days names both days, in the card and in the log chip', async ({ page }) => {

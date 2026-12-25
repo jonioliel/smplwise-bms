@@ -11,7 +11,13 @@ export interface AccountChoice {
 /** What an account of the electricity or of the water is made of, by name only (CUSTOMER-ROLE-2800). */
 export interface AccountChoices {
   tariffs: AccountChoice[];
-  meters: AccountChoice[];
+  meters: AccountMeterChoice[];
+}
+
+export interface AccountMeterChoice {
+  id: string;
+  name: string;
+  measured_from?: string;
 }
 
 /** Who held the unit before. */

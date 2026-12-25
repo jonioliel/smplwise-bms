@@ -596,6 +596,7 @@ function seedRatio(s: BillSnapshot): void {
  * its first reading, with the server's note) and the second has no opening reading at all ("לא נקלט"). Off by default. */
 function seedOpening(s: BillSnapshot): void {
   s.period.start_utc = `${addDays(s.period.from, -1)}T21:00:00Z`;
+  s.period.end_utc = `${s.period.to}T21:00:00Z`;
   s.period.timezone = 'Asia/Jerusalem';
   const [m0, m1] = s.meters;
   if (m0) {

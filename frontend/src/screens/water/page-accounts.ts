@@ -15,7 +15,8 @@ import { accountChoices } from '../../api/customers';
 import { water, type Meter } from '../../api/water';
 import { waterBilling, type Account, type AccountStatus, type AutoMode, type BillSummary, type Customer, type HistoryPeriod, type Tariff } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterToday, waterZone, type WaterAccess } from '../../water/access';
+import { zonedInput } from '../../water/zone-time';
 import { waterCss } from '../../water/styles';
 import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodChange, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
 import { fmtDate } from '../../electricity/format';
@@ -121,7 +122,9 @@ export class WaterAccountsPage extends LitElement {
   @state() private errs: Record<string, string> = {};
   @state() private customers: Customer[] = [];
   @state() private tariffs: Pick<Tariff, 'id' | 'name'>[] = [];
-  @state() private meters: (Pick<Meter, 'id' | 'display_name'> & { kind?: Meter['kind'] })[] = [];
+  @state() private meters: (Pick<Meter, 'id' | 'display_name' | 'measured_from'> & { kind?: Meter['kind'] })[] = [];
+  /** METER-OPENING-READING-2830: a person chose where the first period of the new group starts */
+  private startPicked = false;
   @state() private confirmDel = false;
   private shown = '';
   private stop?: () => void;
@@ -138,6 +141,7 @@ export class WaterAccountsPage extends LitElement {
   }
 
   willUpdate(ch: Map<string, unknown>) {
+    if (ch.has('form') || ch.has('meters')) this.followMeters();
     if (!ch.has('segments')) return;
     const [a, b] = this.segments;
     const key = `${a ?? ''}/${b ?? ''}`;
@@ -213,13 +217,14 @@ export class WaterAccountsPage extends LitElement {
     this.error = '';
     this.form = blank(); // FIX-FE3-2571 (FE3-05): an edit starts blank too, never with the previously edited account's values
     this.formOf = null;
+    this.startPicked = !!id; // only a new group starts where its meters do
     const { prices, view } = this.access;
     const names = prices && view ? { tariffs: [], meters: [] } : await accountChoices('water').catch(() => ({ tariffs: [], meters: [] })); // CUSTOMER-ROLE-2800
     if (seq !== this.formSeq) return;
     const [c, t, m] = await Promise.all([
       waterBilling.listCustomers().then((r) => r.items).catch(() => [] as Customer[]),
       prices ? waterBilling.listTariffs().then((r) => r.items).catch(() => []) : names.tariffs,
-      view ? water.listMeters().then((r) => r.filter((x) => x.status !== 'retired')).catch(() => []) : names.meters.map((x) => ({ id: x.id, display_name: x.name })),
+      view ? water.listMeters().then((r) => r.filter((x) => x.status !== 'retired')).catch(() => []) : names.meters.map((x) => ({ id: x.id, display_name: x.name, measured_from: x.measured_from })),
     ]);
     this.customers = c;
     this.tariffs = t;
@@ -251,6 +256,19 @@ export class WaterAccountsPage extends LitElement {
   private setF<K extends keyof Form>(k: K, v: Form[K]) {
     this.form = { ...this.form, [k]: v };
     if (this.errs[k]) this.errs = { ...this.errs, [k]: '' };
+  }
+
+  /** The meters of the form with the day (of the installation) each of them is measured from. */
+  private measured(): { name: string; day: string }[] {
+    return this.meters.filter((m) => m.measured_from && this.form.terms.some((t) => t.meter_id === m.id))
+      .map((m) => ({ name: m.display_name, day: zonedInput(new Date(m.measured_from as string), waterZone()).slice(0, 10) }));
+  }
+
+  /** METER-OPENING-READING-2830: a new group does not look as if it covered days on which one of its meters was not measured yet. */
+  private followMeters() {
+    if (this.startPicked) return;
+    const start = [firstOfMonth(), ...this.measured().map((m) => m.day)].sort().at(-1) as string;
+    if (start !== this.form.first_period_start) this.form = { ...this.form, first_period_start: start };
   }
 
   private setTerm(i: number, t: Partial<Term>) {
@@ -364,11 +382,12 @@ export class WaterAccountsPage extends LitElement {
           <div class="fld"><span class="lbl">${wt('accPeriod')}</span><sw-segmented label=${wt('accPeriod')} value=${String(f.period_months)} @change=${(e: CustomEvent<SegmentedChange>) => this.setF('period_months', Number(e.detail.value) as 1 | 2)}
             .options=${[{ value: '1', label: wt('accMonthly') }, { value: '2', label: wt('accBimonthly') }]}></sw-segmented></div>
           ${this.fld('period_anchor_day', wt('accAnchorDay'), html`<input id="wa-period_anchor_day" type="number" min="1" max="31" class="ltr" .value=${String(f.period_anchor_day)} @input=${(e: Event) => this.setF('period_anchor_day', Math.min(31, Math.max(1, Number((e.target as HTMLInputElement).value) || 1)))} />`)}
-          ${this.fld('first_period_start', wt('accFirstStart'), html`<input id="wa-first_period_start" type="date" lang=${dateInputLang()} class="ltr ${this.errs.first_period_start ? 'err' : ''}" .value=${f.first_period_start} @change=${(e: Event) => this.setF('first_period_start', (e.target as HTMLInputElement).value)} />`)}
+          ${this.fld('first_period_start', wt('accFirstStart'), html`<input id="wa-first_period_start" type="date" lang=${dateInputLang()} class="ltr ${this.errs.first_period_start ? 'err' : ''}" .value=${f.first_period_start} @change=${(e: Event) => { this.startPicked = true; this.setF('first_period_start', (e.target as HTMLInputElement).value); }} />`)}
           ${this.fld('auto_mode', wt('accAuto'), html`<select id="wa-auto_mode" @change=${(e: Event) => this.setF('auto_mode', (e.target as HTMLSelectElement).value as AutoMode)}>${(['off', 'draft', 'issue'] as AutoMode[]).filter((m) => m !== 'issue' || this.access.manage || (this.formOf?.was.auto_mode === 'issue' && !this.wakes(f.status))).map((m) => html`<option value=${m} ?selected=${m === f.auto_mode}>${AUTO_LABEL[m]}</option>`)}</select>`)}
           ${id ? html`<div class="fld"><span class="lbl">${wt('accStatus')}</span><sw-segmented label=${wt('accStatus')} value=${f.status} @change=${(e: CustomEvent<SegmentedChange>) => this.setStatus(e.detail.value as 'active' | 'paused')}
             .options=${[{ value: 'active', label: wt('accActive') }, { value: 'paused', label: wt('accPaused') }]}></sw-segmented></div>` : nothing}
         </div>
+        ${id ? nothing : this.measured().filter((m) => m.day > firstOfMonth()).map((m) => html`<div class="mut" data-measured-from>${wt(m.day > f.first_period_start ? 'accStartEarly' : 'accStartMeter', { name: m.name, day: fmtDate(m.day) })}</div>`)}
         ${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
         <div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save(id)}>${wt('save')}</sw-button>
           <sw-button @click=${() => navigate(id ? `${BASE}/${id}` : BASE)}>${wt('cancel')}</sw-button><span class="sp"></span>

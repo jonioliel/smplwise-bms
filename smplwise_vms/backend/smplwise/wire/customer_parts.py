@@ -161,7 +161,11 @@ class AccountChoice(ExactModel):
     name: str
 
 
+class AccountMeterChoice(AccountChoice):
+    measured_from: str = None  # METER-OPENING-READING-2830: a water meter only; a new group begins there
+
+
 class AccountChoices(ExactModel):
     """What an account of the electricity or of the water is made of, by name only (CUSTOMER-ROLE-2800)."""
     tariffs: list[AccountChoice]
-    meters: list[AccountChoice]
+    meters: list[AccountMeterChoice]

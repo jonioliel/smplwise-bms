@@ -326,7 +326,7 @@ def test_the_form_of_an_account_gets_names_and_no_prices(w, water, rona):  # noq
         assert r.status_code == 200, r.text
         out = r.json()
         assert [set(t) for t in out["tariffs"]] == [{"id", "name"}] and out["tariffs"][0]["name"] == tariff
-        assert out["meters"] and all(set(m) == {"id", "name"} for m in out["meters"])
+        assert out["meters"] and all(set(m) == {"id", "name", *(() if medium == "electricity" else ("measured_from",))} for m in out["meters"])
         assert meter is None or [m["name"] for m in out["meters"]] == [meter]
         for hidden in ("0.5", "10.00", "5.00", "price", "sensor.", "rate"):
             assert hidden not in r.text

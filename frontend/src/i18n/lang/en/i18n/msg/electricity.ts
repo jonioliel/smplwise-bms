@@ -1092,4 +1092,12 @@ export const en = {
   'פרטי חשבון הבנק': 'Bank account details',
   'כן': 'Yes',
   'לא': 'No',
+  // METER-OPENING-READING-2830: what a typed reading adds, before it is saved (electricity/reading-use.ts)
+  'הצריכה הזאת גבוהה בהרבה מהרגיל במונה. בדקו את הקריאה שהקלדתם.': 'This is far more than the meter ordinarily uses. Check the reading you typed.',
+  'מ-{from} עד {to} ייספרו {v} קוט״ש. הסכום הכולל של הפער לא משתנה.': '{v} kWh will be counted from {from} to {to}. The total of the gap does not change.',
+  'לחשבון יתווספו {v} קוט״ש, מ-{from} עד {to}.': '{v} kWh will be added to the bill, from {from} to {to}.',
+  'לצריכת המונה יתווספו {v} קוט״ש, מ-{from} עד {to}.': '{v} kWh will be added to the consumption of the meter, from {from} to {to}.',
+  'עוד אין מספיק ימי מדידה כדי לדעת מה רגיל במונה הזה. בדקו שהמספר הגיוני.': 'There are not enough measured days yet to know what is ordinary for this meter. Check that the number makes sense.',
+  'הרגיל בזמן כזה: {e} קוט״ש. ביום: {d} קוט״ש.': 'Ordinary for this length of time: {e} kWh. For one day: {d} kWh.',
+  'הקריאה נכונה, לשמור': 'The reading is right, save it',
 };

@@ -259,6 +259,18 @@ class EnergyRatioSaved(WireModel):
 
 # ---------------------------------------------------------------- EL6: manual readings and calibration
 
+class EnergyReadingUse(WireModel):
+    """METER-OPENING-READING-2830: what is counted because of a reading, and an ordinary day of the meter (null: too few days are known). `divided`: the
+    sum was counted before, and the reading only divides it; this is the part that is further from the ordinary."""
+    from_: str = Field(alias="from")
+    to: str
+    kwh: float
+    typical_daily_kwh: float | None
+    expected_kwh: float | None
+    unusual: bool
+    divided: bool
+
+
 class EnergyManualReading(WireModel):
     """A typed reading of the physical meter (`id` is null in a dry run)."""
     id: str | None
@@ -287,6 +299,7 @@ class EnergyManualReading(WireModel):
     can_undo: bool
     undo_until: str | None
     ratio: float | None = None  # METERS-EASY-CONNECT-2780: only in a dry run on a meter with a transformer ratio: what `typed_value` was multiplied by
+    use: EnergyReadingUse | None = Field(default=None, description="Only in a dry run; null when the reading counts nothing.")
 
 
 class EnergyCalibration(WireModel):

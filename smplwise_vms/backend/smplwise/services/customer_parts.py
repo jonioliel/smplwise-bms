@@ -18,7 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from ..errors import not_found
-from . import account_span, water_settings
+from . import account_span, water_meters_store, water_settings
 from . import bill_ledger as bl
 from . import customer_turnover as turnover
 from . import customers as svc
@@ -287,5 +287,6 @@ def account_choices(reach: Reach, settings: Any, medium: str) -> dict[str, list[
     provider = wb.provider_for(reach.conn, settings) if module == "water" else get_provider(reach.conn, settings)
     tariffs = reach.conn.execute(f"SELECT id, name FROM {module}_tariffs WHERE deleted_at IS NULL ORDER BY name, id").fetchall()
     meters = eb.meter_names(reach.span.readings(provider, module, f"{module}.manage"), include_retired=False)
+    began = water_meters_store.measured_from(reach.conn) if module == "water" else {}  # METER-OPENING-READING-2830
     return {"tariffs": [{"id": r["id"], "name": r["name"]} for r in tariffs],
-            "meters": [{"id": m, "name": name} for m, name in sorted(meters.items(), key=lambda x: (name_key(x[1]), x[0]))]}
+            "meters": [{"id": m, "name": name, **({"measured_from": began[m]} if m in began else {})} for m, name in sorted(meters.items(), key=lambda x: (name_key(x[1]), x[0]))]}
