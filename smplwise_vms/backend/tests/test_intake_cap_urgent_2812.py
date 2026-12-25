@@ -114,7 +114,9 @@ def test_a_danger_that_finds_no_place_at_all_is_told_once_an_hour(night):  # noq
         night.send()
     row, = beyond(night)
     assert (row["severity"], row["title"], row["count"]) == ("critical", "דיווחי סכנה מעבר למכסה: 3", 3) and "לא נשמרו" in row["body"]
-    assert night.ringing() == rung + 1 and statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
+    said = statuses(night.log(row["id"]))
+    assert night.ringing() == rung + 1 and set(said) == set(CHANNELS) and said["email"] == said["webpush"] == ("sent", None)
+    assert said["whatsapp"] in (("sent", None), ("retry", "rate_limited")), "a second WhatsApp message to one person within seconds waits for its pace"
     assert take(night, PLAIN, 3) == FULL and beyond(night)[0]["count"] == 3, "an ordinary request is not counted"
     decided(50)
     assert take(night, FIRE, 70) == FULL
