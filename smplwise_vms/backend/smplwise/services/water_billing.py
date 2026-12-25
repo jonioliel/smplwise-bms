@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -946,12 +946,13 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
     started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
             entry["status"] = "open"
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
-        entry["bill"] = bill_summary(conn, b, money) if b is not None else None
+        entry["bill"] = bill_summary(conn, b, money, fixed) if b is not None else None
         rows.append(entry)
     while rows and rows[0]["m3"] is None and rows[0]["bill"] is None:
         rows.pop(0)
@@ -969,7 +970,8 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
             "paid": ["correct"]}.get(row["state"], [])
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM water_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
     out = {"id": row["id"], "account_id": row["account_id"], "account_name": acc["name"] if acc else "",
@@ -982,7 +984,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
-        if bl.after_payment(KIND, conn, [row]):
+        if row["id"] in (bl.after_payment(KIND, conn, [row]) if fixed is None else fixed):
             out["after_payment"] = True
     return out
 
