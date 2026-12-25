@@ -565,6 +565,15 @@ def claim(conn: sqlite3.Connection, nid: str, user_id: str | None, stamp: str) -
     return True
 
 
+def held(conn: sqlite3.Connection, nid: str) -> bool:
+    """A person has it in their care. An error is False: then the alert goes on as without a team."""
+    try:
+        a = _get(conn, nid)
+    except sqlite3.Error:
+        return False
+    return a is not None and a["taken_by"] is not None
+
+
 def supersedes(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:
     """An alert in somebody's care whose source never says that it ended: the next one is a new alert, as it is after an acknowledge without a shift."""
     from ..notify_policy import BY_KEY

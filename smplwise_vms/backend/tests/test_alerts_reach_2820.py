@@ -188,3 +188,64 @@ def test_the_summary_warns_before_the_disk_is_full(w, monkeypatch, free, status)
     with w.db.connection(mode="read") as conn:
         items = [i for i in health_report.summary(w.settings, conn)["items"] if i["id"] == "storage"]
     assert [i["status"] for i in items] == ([status] if status else [])
+
+
+# ---------------------------------------------------------------- a reminder is sent; becoming critical is never put aside
+
+def _snooze(w: World, nid: str, user: str) -> None:
+    r = w.c.post(f"{API}/notifications/{nid}/snooze", json={"minutes": 60}, headers=as_user(user))
+    assert r.status_code == 200, r.text
+
+
+def _row(w: World, nid: str):
+    with w.db.connection(mode="read") as conn:
+        return conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
+
+
+def test_a_reminder_is_sent_and_an_ordinary_repeat_is_not(w, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    kw = {"dedupe_key": "door.relock_unconfirmed:x", "params": {"name": "כניסה"}}
+    nid = w.emit("door.relock_unconfirmed", "door", "s:1", **kw).id
+    w.flush()
+    first = _sent(fake_push, w, "joni")
+    assert w.emit("door.relock_unconfirmed", "door", "s:1", **kw).action == "folded"
+    w.flush()
+    assert _sent(fake_push, w, "joni") == first
+    assert w.emit("door.relock_unconfirmed", "door", "s:1", remind=True, **kw).action == "renotified"
+    w.flush()
+    assert _sent(fake_push, w, "joni") == first + 1
+    assert w.c.post(f"{API}/notifications/{nid}/ack").status_code == 200
+    w.emit("door.relock_unconfirmed", "door", "s:1", remind=True, **kw)
+    w.flush()
+    assert _sent(fake_push, w, "joni") == first + 1, "somebody handles it"
+
+
+def test_becoming_critical_ends_a_snooze_and_an_acknowledge(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2", "joni")
+    e = w.entity("binary_sensor.k_leak", "moisture", floor=w.ids["floor2"])
+    kw = {"dedupe_key": "water:1", "params": {"name": "מונה"}}
+    nid = w.emit("sensor.leak", "entity", e, severity="alert", **kw).id
+    w.flush()
+    _snooze(w, nid, "ops2")
+    assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("joni")).status_code == 200
+    before = _sent(fake_push, w, "ops2")
+    assert w.emit("sensor.leak", "entity", e, severity="critical", **kw).action == "renotified"
+    n = _row(w, nid)
+    assert (n["state"], n["severity"], n["acked_by"]) == ("open", "critical", None) and n["escalate_at"]
+    w.flush()
+    assert _sent(fake_push, w, "ops2") == before + 1
+    clock.advance(minutes=6)
+    assert _escalate(w) == 1
+
+
+def test_a_rise_below_critical_leaves_the_snooze_and_the_acknowledge(w, fake_push):  # noqa: F811
+    w.subscribe("ops2")
+    kw = {"dedupe_key": "camera:1", "params": {"name": "לובי"}}
+    nid = w.emit("camera.offline", "camera", w.cam, severity="info", **kw).id
+    w.flush()
+    _snooze(w, nid, "ops2")
+    assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("joni")).status_code == 200
+    w.emit("camera.offline", "camera", w.cam, severity="alert", **kw)
+    before = _sent(fake_push, w, "ops2")
+    w.flush()
+    assert _sent(fake_push, w, "ops2") == before and _row(w, nid)["state"] == "acknowledged"
