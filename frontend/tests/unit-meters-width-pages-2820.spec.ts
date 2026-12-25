@@ -3,7 +3,8 @@
  * nothing sticks out, no number is cut, and the shekel sign stays beside its amount.
  * `@unit-page-spec`: it runs against the development server (a build has neither the invented building nor the page of the accounts, and the tests are skipped on it):
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-meters-width-pages-2820.spec.ts
- * SW_SHOTS=<folder> keeps a picture of every screen; SW_WALK=1 writes what does not fit instead of failing.
+ * SW_SHOTS=<folder> keeps a picture of every screen, and writes there everything that is wider than its box. Most of that is harmless (a chip, a chart with a
+ * scroll of its own), so the test fails for what `WRONG` names. The numbers on the tiles are measured in unit-meters-tile-cut-2812.spec.ts.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bills as customerBills } from './customer-card-bills-mock';
 import { installTurnoverMock, TURNOVER } from './customer-turnover-mock';
 import { EL, open as openHarness, screen, type Ctl } from './electricity-ui';
-import { largeNumbers, longElectricityNames, longNames, misfits } from './helpers/screen-fit-2820';
+import { largeNumbers, longElectricityNames, longNames, misfits, type Misfit } from './helpers/screen-fit-2820';
 import { at } from './page-access-mock';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
@@ -19,6 +20,9 @@ const SIZES = { desktop: [1440, 900], tablet: [1024, 768], upright: [768, 1024],
 type Size = keyof typeof SIZES;
 type Lang = 'he' | 'en';
 const SHOTS = process.env.SW_SHOTS;
+
+/** A page wider than the window, a number that ends with dots, a sign that stands alone, and what the strip and the list of meter control hide or push out. */
+const WRONG = (f: Misfit): boolean => ['page', 'dots', 'alone'].includes(f.what) || /^mc-overview (div\.cell|sw-table)/.test(f.where);
 
 /** Nothing is loading, and the last measurement of a box has been drawn. */
 async function settled(page: Page): Promise<void> {
@@ -46,11 +50,8 @@ async function fits(page: Page, name: string, size: Size, lang: Lang): Promise<v
     await page.waitForTimeout(400);
     found = await misfits(page);
   }
-  if (process.env.SW_WALK) {
-    if (SHOTS) appendFileSync(path.join(SHOTS, 'walk.txt'), found.map((f) => `${name} | ${size} ${lang} | ${f.what} | ${f.where} | ${f.by}px | ${f.text}\n`).join(''));
-    return;
-  }
-  expect.soft(found, `${name}, ${size}, ${lang}`).toEqual([]);
+  if (SHOTS) appendFileSync(path.join(SHOTS, 'walk.txt'), found.map((f) => `${name} | ${size} ${lang} | ${f.what} | ${f.where} | ${f.by}px | ${f.text}\n`).join(''));
+  expect.soft(found.filter(WRONG), `${name}, ${size}, ${lang}`).toEqual([]);
 }
 
 /** The invented building of the meters, with its own long names and large numbers. */
@@ -88,41 +89,6 @@ const WATER: Record<string, { hash: string; act?: (page: Page) => Promise<void> 
   'water-bills': { hash: 'bills' }, 'water-bill': { hash: 'bills/b1' }, 'water-draft': { hash: 'bills/b4' }, 'water-issue': { hash: 'bills/b4', act: press('[data-act="issue"], [data-issue]') },
   'water-customers': { hash: 'customers' }, 'water-customer': { hash: 'customers/c1' }, 'water-settings': { hash: 'settings' },
 };
-
-/** The numbers of the tiles whose first or last digit is outside the tile (the text itself is measured, not its box). */
-const cutTiles = (page: Page): Promise<string[]> =>
-  page.locator('[data-mc-tiles] a.tile').evaluateAll((tiles) => tiles.flatMap((a) => {
-    const b = a.querySelector('b') as HTMLElement;
-    const number = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && /\d/.test(n.textContent ?? ''));
-    if (!number) return [];
-    const range = document.createRange();
-    range.selectNodeContents(number);
-    const [n, t] = [range.getBoundingClientRect(), a.getBoundingClientRect()];
-    return n.left < t.left + 2 || n.right > t.right - 2 || n.top < t.top || n.bottom > t.bottom ? [(a.textContent ?? '').trim()] : [];
-  }));
-
-for (const size of ['desktop', 'tablet', 'upright'] as const) {
-  for (const lang of ['he', 'en'] as const) {
-    test(`a number on a tile is never cut: ${size}, ${lang}`, async ({ page }) => {
-      test.setTimeout(120_000);
-      await set(page, size, lang);
-      await page.goto('about:blank');
-      await page.goto('/?mockup=meters&data=worst&virtual=some#/infra/electricity/control?dense=1');
-      await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
-      test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
-      for (const values of ['power', 'energy', 'phases', 'quality']) {
-        await page.evaluate((v) => void (location.hash = `#/infra/electricity/control?dense=1&values=${v}`), values);
-        await settled(page);
-        await expect(page.locator('[data-mc-tiles] a.tile').first()).toBeVisible();
-        await expect.poll(() => cutTiles(page), { message: values }).toEqual([]);
-        if (SHOTS) {
-          mkdirSync(SHOTS, { recursive: true });
-          await page.screenshot({ path: path.join(SHOTS, `tiles-${values}-${size}-${lang}.png`) });
-        }
-      }
-    });
-  }
-}
 
 for (const size of Object.keys(SIZES) as Size[]) {
   for (const lang of ['he', 'en'] as const) {
