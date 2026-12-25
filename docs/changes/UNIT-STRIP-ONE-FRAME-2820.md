@@ -26,7 +26,7 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 
 | What | Result |
 |---|---|
-| `unit-strip-one-frame-2820.spec.ts` on the interface of 0b30c52411 (it is to fail), three sizes | NOT_RUN |
+| `customer-strip-one-frame-2820.spec.ts` on the interface of 0b30c52411 (it is to fail), three sizes | NOT_RUN |
 | The same on this branch | NOT_RUN |
 | `unit-strip-restless-2810`, `bills-new-number-2800` 8 times, the neighbours | NOT_RUN |
 | Types and eslint | NOT_RUN |
@@ -51,7 +51,7 @@ the answer about its new number revision 7, and the screen reads a card again wh
  "requires_hardware": false,
  "acceptance": ["No painted frame of a unit that is opened has a cut card, or a line that opened and closed again", "After a change of the width the line is as in a unit that is opened at that width", "An error under the card is counted in its height", "An address that names a unit opens that unit alone, and reads it once"],
  "requirement_ids": ["R-UNIT-STRIP-ONE-FRAME-2820-1"], "test_ids": ["AT-UNIT-STRIP-ONE-FRAME-2820-1"], "status": "IN_PROGRESS", "blocker": null,
- "priority": "P2", "deliverables": ["frontend/src/customer-card/unit-strip.ts", "frontend/src/tenants/tenants-residents.ts", "frontend/tests/unit-strip-one-frame-2820.spec.ts", "docs/changes/UNIT-STRIP-ONE-FRAME-2820.md"],
+ "priority": "P2", "deliverables": ["frontend/src/customer-card/unit-strip.ts", "frontend/src/tenants/tenants-residents.ts", "frontend/tests/customer-strip-one-frame-2820.spec.ts", "docs/changes/UNIT-STRIP-ONE-FRAME-2820.md"],
  "evidence": ["docs/changes/UNIT-STRIP-ONE-FRAME-2820.md"], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
@@ -61,7 +61,7 @@ the answer about its new number revision 7, and the screen reads a card again wh
 {"id": "AT-UNIT-STRIP-ONE-FRAME-2820-1", "requirement_ids": ["R-UNIT-STRIP-ONE-FRAME-2820-1"], "task_ids": ["UNIT-STRIP-ONE-FRAME-2820"],
  "title": "Every painted frame of a unit that is opened, a new width, an error alone, and a link to a unit", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["cd frontend && npx playwright test tests/unit-strip-one-frame-2820.spec.ts"],
+ "procedure": ["cd frontend && npx playwright test tests/customer-strip-one-frame-2820.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-25; the runs of the branch are in section 3 of the change document.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
