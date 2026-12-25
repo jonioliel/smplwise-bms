@@ -57,7 +57,7 @@ One change in `notify._fold`:
 
 ## 5. Decisions of the owner, 25.12
 
-- **Detectors that lost their platform ring at night too.** `ha` of the health summary has been unwell for **15 minutes without a break**, and there is a detector of smoke, gas, CO or
+- **Detectors that lost their platform ring at night too.** `ha` of the health summary has been unwell for **15 minutes** (a connection shorter than five minutes is not a break), and there is a detector of smoke, gas, CO or
   water in the catalogue: the notification becomes critical, with its own text, and whoever it woke hears when it is over: after five minutes of connection without a break, so a connection of a moment, or a restart of the system, neither ends it nor rings again. An update or a restart of the platform is shorter. An
   alarm panel alone does not do this. Every other disconnection stays a normal notice. One hub that is lost while the platform is connected is `sensor.offline_many`: an `alert`, silent
   at night.

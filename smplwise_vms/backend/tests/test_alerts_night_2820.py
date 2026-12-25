@@ -88,15 +88,37 @@ def test_a_critical_one_ends_only_when_the_platform_stays(w, clock, fake_push, r
     assert w.one("system.health")["state"] == "open" and _sent(fake_push, w, "joni") == 1
 
 
-def test_a_platform_that_comes_and_goes_does_not_ring(w, clock):  # noqa: F811
+def _minutes(w: World, clock, *parts: int) -> None:  # noqa: F811
+    """A pass every minute: so many minutes away, so many connected, and so on."""
+    for i, n in enumerate(parts):
+        for _ in range(n):
+            _health(w, clock, **({} if i % 2 else {"ha": "warn"}))
+            clock.advance(minutes=1)
+
+
+@pytest.mark.parametrize("parts,rings", [
+    ((14, 1, 14, 1, 14), 1),        # away almost all the time
+    ((4, 1) * 8, 1),                # also when no single time is long
+    ((4, 2, 4, 10), 0),             # an update with two restarts
+    ((14, 7, 14, 7), 0),            # it was back in between
+])
+def test_a_connection_of_a_moment_does_not_begin_the_count_again(w, clock, fake_push, parts, rings):  # noqa: F811
+    w.set_settings(quiet=NIGHT)
+    w.subscribe("joni")
     w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"])
-    for _ in range(4):
-        _health(w, clock, ha="warn")
-        clock.advance(minutes=14)
-        _health(w, clock, ha="warn")
-        _health(w, clock)
-        clock.advance(minutes=1)
-    assert {r["severity"] for r in w.rows("system.health")} == {"info"}
+    _at(clock, 1)
+    _minutes(w, clock, *parts)
+    w.flush()
+    assert len([r for r in w.rows("system.health") if r["severity"] == "critical"]) == rings and _sent(fake_push, w, "joni") == rings
+
+
+def test_a_restart_of_the_system_does_not_begin_the_count(w, clock):  # noqa: F811
+    """After a restart nobody knows yet whether the platform is connected: that alone is not "away"."""
+    w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"])
+    _minutes(w, clock, 0, 4)
+    clock.advance(minutes=20)
+    _health(w, clock, ha="warn")
+    assert w.rows("system.health") == []
 
 
 # ---------------------------------------------------------------- one message in the morning
