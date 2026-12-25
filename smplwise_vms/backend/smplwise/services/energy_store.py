@@ -45,6 +45,9 @@ BUCKET_S = 900
 HEARTBEAT_S = 900           # an unchanged value is still written (and processed) every 15 minutes
 MIN_STORE_GAP_S = 60        # never more than one raw row per meter per minute
 PRUNE_BATCH = 50_000
+# METER-LEVEL-SPEED-2830: the meters that have a row in a table, each one step in its key. The keys begin with the meter, so a search by time alone reads the whole table
+METERS_IN = ("WITH RECURSIVE who(id) AS (SELECT MIN(meter_id) FROM {0} UNION ALL SELECT (SELECT MIN(meter_id) FROM {0} WHERE meter_id > who.id) FROM who WHERE who.id IS NOT NULL) "
+             "SELECT x.meter_id, x.{1} FROM who CROSS JOIN {0} x ON x.meter_id = who.id AND x.{1} < ?")
 BACKUP_TABLES = ("meter_map", "readings", "intervals", "daily", "cursor")  # the restore allow-list (section 7 of the contract)
 BACKUP_COLUMNS = {
     "meter_map": ("meter_id", "ext_id"),
@@ -1272,7 +1275,8 @@ class EnergyStore:
               keep_readings: Sequence[tuple[str, int]] = ()) -> dict[str, int]:
         """Delete raw readings older than `raw_before`, quarter-hour buckets older than `intervals_before` (except the
         ranges in `keep_intervals` = open drafts and days that were split between two customers: (ext_id, start, end)) and daily rows before `daily_before`, in batches of
-        PRUNE_BATCH rows per transaction (other writers get the gate between batches).
+        PRUNE_BATCH rows per transaction (other writers get the gate between batches). Meter by meter, so that a time with nothing to delete does not read
+        what is kept while the writers wait (METER-LEVEL-SPEED-2830).
         FIX-CU5-2573 (review CU5-01): `keep_readings` ((ext_id, ts)) = the manual readings that can still be undone - each one and the
         accepted readings just before and after it stay, so the undo still finds the span the reading changed."""
         removed = {"readings": 0, "intervals": 0, "daily": 0}
@@ -1298,9 +1302,9 @@ class EnergyStore:
                 if n < PRUNE_BATCH:
                     return
 
-        rguard = "".join(" AND NOT (meter_id = ? AND ts = ?)" for _ in kept_rows)
+        rguard = "".join(" AND NOT (x.meter_id = ? AND x.ts = ?)" for _ in kept_rows)
         rargs: tuple[Any, ...] = tuple(v for k in sorted(kept_rows) for v in k)
-        batch(f"DELETE FROM readings WHERE (meter_id, ts) IN (SELECT meter_id, ts FROM readings WHERE ts < ?{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
+        batch(f"DELETE FROM readings WHERE (meter_id, ts) IN ({METERS_IN.format('readings', 'ts')}{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
         keeps: dict[int, list[tuple[int, int]]] = {}
         gaps: list[tuple[int, int, int]] = []
         if keep_intervals:
@@ -1315,11 +1319,11 @@ class EnergyStore:
                         if at < a and conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, at, a)).fetchone():
                             gaps.append((mid, at, a))
                         at = max(at, b)
-        others = f" AND meter_id NOT IN ({', '.join(str(m) for m in sorted(keeps))})" if keeps else ""
-        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE bucket < ?{others} LIMIT ?)", (intervals_before,), "intervals")
+        others = f" AND x.meter_id NOT IN ({', '.join(str(m) for m in sorted(keeps))})" if keeps else ""
+        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN ({METERS_IN.format('intervals', 'bucket')}{others} LIMIT ?)", (intervals_before,), "intervals")
         for gap in gaps:
             batch("DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT ?)", gap, "intervals")
-        batch("DELETE FROM daily WHERE (meter_id, date) IN (SELECT meter_id, date FROM daily WHERE date < ? LIMIT ?)", (daily_before.isoformat(),), "daily")
+        batch(f"DELETE FROM daily WHERE (meter_id, date) IN ({METERS_IN.format('daily', 'date')} LIMIT ?)", (daily_before.isoformat(),), "daily")
         return removed
 
     def counts(self) -> dict[str, int]:
