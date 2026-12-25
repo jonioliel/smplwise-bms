@@ -411,6 +411,61 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     expect(mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ revision: 1, area_centi: 8550 }]);
   });
 
+  /** The unit 4 on the floor's step, and its answers held until each is let go. */
+  async function slowUnit(page: Page, project: string) {
+    const mock = await install(page);
+    const waiting: (() => void)[] = [];
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await new Promise<void>((done) => { waiting.push(done); });
+      return r.fallback();
+    });
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await stepTo(page, project, 'building');
+    await s.locator('[data-structure-picture] [data-unit="u4"]').click();
+    await stepTo(page, project, 'floor');
+    return {
+      s, area: s.locator('input[data-unit-area]'), name: s.locator('input[data-unit-name]'),
+      sent: () => mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body),
+      answer: async () => { await expect.poll(() => waiting.length).toBe(1); waiting.pop()!(); },
+    };
+  }
+
+  test('what is typed in one field of a unit stays while the other is saved, and is saved after it (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.50');
+    await s.locator('[data-area-save]').click();
+    await expect(area).toHaveJSProperty('readOnly', true);
+    await answer();
+    await expect(area).toHaveJSProperty('readOnly', false);
+    await expect(area, 'what was saved is drawn as it is stored').toHaveValue('85.5');
+    await expect(name, 'the new name was not saved yet: it is still there').toHaveValue('4 גן');
+    await area.fill('90');
+    await s.locator('[data-rename]').click();
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(area).toHaveValue('90');
+    await s.locator('[data-area-save]').click();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }, { revision: 3, area_centi: 9000 }]);
+  });
+
+  test('Enter in a field while the other field is saved is not dropped (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await answer();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }]);
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name).toHaveValue('4 גן');
+    await expect(area).toHaveValue('85.5');
+  });
+
   test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
     const mock = await install(page);
     const s = await openEditor(page);
