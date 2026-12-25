@@ -511,4 +511,5 @@ export const en = {
   'הבקשה של {n}': 'Asked by {n}',
   'האחריות הועברה אליך. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.': 'It was passed on to you. If the alert is not opened by {t}, it goes back to the shift.',
   'האחריות הועברה אל {n}. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.': 'It was passed on to {n}. If the alert is not opened by {t}, it goes back to the shift.',
+  'עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.': 'Someone without permission for the maintenance sees the task on the shift page and gets no reminder about it.',
 };

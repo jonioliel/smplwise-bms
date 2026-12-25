@@ -288,13 +288,17 @@ export class ShiftNowScreen extends ControlScreen {
     return d.planned?.available ? d.planned : null;
   }
   private readonly showSteps = (t: PlannedTask) => { this.steps = t; };
+  /** One line for the whole list: it says something about the people of a team, and is the same for each of its tasks. */
+  private noReminder(items: readonly PlannedTask[]) {
+    return items.some((t) => t.no_reminder) ? html`<p class="note" data-no-reminder>${tr('עובד בלי הרשאת תחזוקה רואה את המשימה במסך המשמרת, ולא מקבל עליה תזכורת.')}</p>` : nothing;
+  }
   private plannedCard(d: ShiftNow) {
     const p = this.planned(d);
     if (!p) return nothing;
     const today = todayIn(d.zone, Date.parse(d.at));
     return html`<section class="card grow" data-planned><h2>${tr('מתוכנן למשמרת')}<small></small>${p.can_add && this.layout !== 'phone' ? html`<sw-button size="sm" variant="ghost" icon="plus" data-add-task @click=${() => { window.location.hash = MAINTENANCE_HREF; }}>${tr('משימה')}</sw-button>` : nothing}</h2>
       ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today, this.showSteps)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
-      ${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} בתחזוקה', { n: p.more })}</p>` : nothing}</section>`;
+      ${this.noReminder(p.items)}${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} בתחזוקה', { n: p.more })}</p>` : nothing}</section>`;
   }
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;
@@ -367,7 +371,7 @@ export class ShiftNowScreen extends ControlScreen {
       <section class="card mine" data-mine><span class="tx"><strong class="cut">${!m ? tr('אין לך משמרת עכשיו') : m.role === 'backup' ? tr('גיבוי של {t}', { t: team }) : `${m.part_name}, ${m.start}–${m.end}`}</strong><small class="cut">${m ? [this.stale ? '' : this.left(m.remaining_min), m.next_people.length ? tr('הבאים: {n}', { n: m.next_people.join(', ') }) : ''].filter(Boolean).join('. ') : tr('המשמרות הבאות נמצאות בלוח')}</small></span></section>
       ${mates.length ? html`<section class="card" data-with><h2>${m ? tr('איתי במשמרת') : tr('במשמרת עכשיו')}<small>${mates.length}</small></h2><div class="mate"><span class="faces">${mates.slice(0, 4).map((x) => html`<sw-avatar name=${x.name} size="36" decorative></sw-avatar>`)}</span><span class="tx"><small class="cut">${mates.map((x) => shorten(x.name)).join(', ')}</small></span><sw-button iconOnly icon="phone" label=${tr('חיוג לאחד מהמשמרת')} aria-expanded=${String(this.calling)} data-call @click=${() => { this.calling = !this.calling; }}></sw-button></div>
         ${this.calling ? html`<div class="pick" role="group" aria-label=${tr('חיוג לאחד מהמשמרת')}>${mates.slice(0, 6).map((x) => html`<button type="button" @click=${() => void this.call(x)}><sw-icon name="phone" size="16"></sw-icon><span class="cut" dir="auto">${x.name}</span></button>`)}</div>` : nothing}</section>` : nothing}
-      ${box !== nothing || this.calling ? nothing : html`<section class="card grow" data-todo><h2>${tr('מה עליי')}</h2>${todo.length ? this.fitList('todo', todo, (draw) => draw()) : html`<p class="note">${this.stale || this.alertsRead === 'failed' ? tr('לא הצלחנו לבדוק מה מחכה לך.') : this.alertsRead === 'wait' ? tr('בודקים מה מחכה לך.') : tr('אין כרגע משהו שמחכה לך.')}</p>`}</section>`}</div>`;
+      ${box !== nothing || this.calling ? nothing : html`<section class="card grow" data-todo><h2>${tr('מה עליי')}</h2>${todo.length ? html`${this.fitList('todo', todo, (draw) => draw())}${this.noReminder(this.planned(d)?.items ?? [])}` : html`<p class="note">${this.stale || this.alertsRead === 'failed' ? tr('לא הצלחנו לבדוק מה מחכה לך.') : this.alertsRead === 'wait' ? tr('בודקים מה מחכה לך.') : tr('אין כרגע משהו שמחכה לך.')}</p>`}</section>`}</div>`;
   }
 
   render() {
