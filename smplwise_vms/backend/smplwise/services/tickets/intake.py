@@ -411,13 +411,14 @@ RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is t
 
 def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: str) -> set[str]:
     """INTAKE-URGENT-RINGS-2811: the people whose phone already rang for this ticket while it waited for approval, up to an hour before its
-    approval. Empty for a later notification of the ticket, for a request that was not urgent, and for a ring that did not arrive."""
+    approval. Empty for a later notification of the ticket, for what was sent before the request became urgent, and for a ring that did not arrive."""
     r = conn.execute("SELECT id, decided_at FROM ticket_intake_drafts WHERE ticket_id = ? AND state = 'approved'", (ticket_id,)).fetchone()
     if r is None or notified_at > r["decided_at"]:
         return set()
     since = _iso((_parse(r["decided_at"]) or dt.datetime.now(UTC)) - RUNG_WITHIN)
     return {x[0] for x in conn.execute("SELECT DISTINCT d.user_id FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id "
                                        "WHERE n.dedupe_key = ? AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
+                                       "AND (d.mode != 'new' OR NOT EXISTS (SELECT 1 FROM notification_deliveries r WHERE r.notification_id = n.id AND r.mode = 'renotify')) "
                                        "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", since))}
 
 
