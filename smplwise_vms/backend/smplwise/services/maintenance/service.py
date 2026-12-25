@@ -520,7 +520,7 @@ def complete(viewer: Viewer, task_id: str, body: dict[str, Any], rid: str | None
                     raise model.Invalid("next_due", "not_after_performed_on")
                 due_after = override
             else:
-                due_after = duty.next_due(conn, row, due_before, done_on)
+                due_after = duty.next_due(conn, row, due_before, viewer.work_day(row, done_on))
     except model.Invalid as exc:
         raise invalid(exc) from None
     now = access.now_iso()
@@ -657,7 +657,7 @@ def finish_run(viewer: Viewer, run_id: str, body: dict[str, Any], rid: str | Non
     today = _today(viewer)
     now = access.now_iso()
     due_before = _date(task["due_date"])
-    due_after = duty.next_due(conn, task, due_before, today)
+    due_after = duty.next_due(conn, task, due_before, viewer.work_day(task, today))
     result = model.result_of(answers)
     conn.execute("""UPDATE maint_records SET status = 'done', finished_at = ?, performed_on = ?, due_after = ?, note = ?, result = ?, finished_by = ?,
                     finished_by_name = ?, revision = revision + 1 WHERE id = ?""",

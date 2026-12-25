@@ -9,6 +9,7 @@ Every refusal is the same 404, and it is written in the audit log when the task 
 its rules; what goes out is built here field by field, so notes, supplier, files, history, tickets and other tasks are never in an answer."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sqlite3
 from typing import Any
@@ -25,9 +26,9 @@ RUN = "maintenance.run.answer"
 class ByShift(access.Viewer):
     """The maintenance through one task: seeing and performing it, and no other permission and no other task."""
 
-    def __init__(self, conn: sqlite3.Connection, principal: Any, task_id: str, team_id: str):
+    def __init__(self, conn: sqlite3.Connection, principal: Any, task_id: str, team_id: str, began: dt.date):
         super().__init__(conn, principal)
-        self.task_id, self.mark = task_id, {"by_shift_of_team": team_id}
+        self.task_id, self.mark, self.began = task_id, {"by_shift_of_team": team_id}, began
         self._anywhere = frozenset()
 
     def holds(self, permission: str, target: tuple[str, str]) -> bool:
@@ -35,6 +36,10 @@ class ByShift(access.Viewer):
 
     def holds_on(self, permission: str, row: Any) -> bool:
         return row["id"] == self.task_id and permission in (access.VIEW, access.PERFORM)
+
+    def work_day(self, task: Any, day: dt.date) -> dt.date:
+        """A shift that ends after midnight did the work of the day it began on; the task of the new day stays for the next shift. An hour says it by itself."""
+        return day if task["due_time"] else min(day, self.began)
 
     def writes(self, run: Any, task: Any) -> bool:
         return self.holds_on(access.PERFORM, task)  # the next shift goes on with the round of the one before
@@ -45,8 +50,8 @@ def grant(ctx: Any, task_id: str, action: str, rid: str | None) -> tuple[ByShift
     if row is None:
         raise not_found()
     team = ctx.board.teams.get(row["owner_team_id"]) if row["owner_team_id"] else None
-    if team is not None and access.module_on(ctx.conn) and planned.Reader(ctx.conn, ctx.principal, ctx.board, ctx.rights).offers(row):
-        return ByShift(ctx.conn, ctx.principal, row["id"], team["id"]), row
+    if team is not None and access.module_on(ctx.conn) and (reader := planned.Reader(ctx.conn, ctx.principal, ctx.board, ctx.rights)).offers(row):
+        return ByShift(ctx.conn, ctx.principal, row["id"], team["id"], reader.began[team["id"]][0]), row
     audit(ctx.conn, actor=ctx.principal, action=action, decision="denied", resource_type="maint_task", resource_id=row["id"], reason="not_on_shift", request_id=rid)
     raise not_found()
 
@@ -87,10 +92,13 @@ def finish(ctx: Any, run_id: str, body: dict[str, Any], rid: str | None) -> dict
     return _out(ctx.conn, run_id)
 
 
-def done(ctx: Any, task_id: str, rid: str | None) -> dict[str, Any]:
-    """A preventive task is done, now; another day, a note or a next date are for the maintenance."""
+def done(ctx: Any, task_id: str, due_day: str | None, rid: str | None) -> dict[str, Any]:
+    """A preventive task is done, now; another day, a note or a next date are for the maintenance. `due_day`: the day the reader saw, so that a second mark
+    does not close the next occurrence too."""
     viewer, row = grant(ctx, task_id, "maintenance.task.complete", rid)
     if row["kind"] != "preventive":
         raise ApiError(409, "use_round_run", "סבב מבוצע דרך התחלת סבב.")
+    if due_day is not None and due_day != row["due_date"]:
+        raise ApiError(409, "task_moved", "המשימה כבר סומנה כבוצעה, והמועד הבא שלה נקבע.")
     service.complete(viewer, row["id"], {}, rid)
     return {"ok": True}

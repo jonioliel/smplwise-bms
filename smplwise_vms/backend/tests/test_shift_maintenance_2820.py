@@ -282,6 +282,22 @@ def test_the_reminder_goes_to_the_shift_or_to_the_manager(w):
         assert reminders.recipient_users(conn, {"subject_id": t["id"]})[0] == w.ids["lior"]
 
 
+def test_the_reminder_reaches_a_person_of_the_shift_only_with_a_right_to_the_maintenance(w):
+    """The whole way to the last recipient: the rule names the shift, the centre lets through who may see the maintenance. The others have the page of the shift."""
+    from smplwise.services import notify
+
+    new(w, owner_team_id=w.team()["id"])
+    on = on_now(w)
+    rule = {"recipients": {"rule": "maintenance"}}
+    with w.db.connection() as conn:
+        assert reminders.tick(conn, utc(2026, 12, 30, 6, 0))["overdue"] == 1
+        n = notify._row_note(conn.execute("SELECT * FROM notifications WHERE source = 'maintenance.overdue'").fetchone())
+        assert w.ids[on] in reminders.recipient_users(conn, n) and w.ids[on] not in notify.recipients_for(conn, rule, n)
+    bind(w.c, w.settings, on, "viewer", "installation", "*")
+    with w.db.connection() as conn:
+        assert w.ids[on] in notify.recipients_for(conn, rule, n)
+
+
 # ---------------------------------------------------------------- "planned for the shift"
 
 def test_the_order_late_then_by_the_hour_then_without(w):

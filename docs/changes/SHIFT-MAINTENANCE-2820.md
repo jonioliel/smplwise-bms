@@ -19,12 +19,15 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 - The next occurrence is the first one after the completion whose hour is still ahead. So a daily round of 23:30 that is done at 00:30 is due
   again the same evening. A new task whose hour has already passed today begins at its next occurrence.
 - A task belongs to the shift that runs at its instant: 02:00 belongs to the night shift that began the evening before.
+- Without an hour a task belongs to a shift that began on its day or later. At 00:30 the task of the new day is not offered to the shift that began the
+  evening before, and a task that shift finishes after midnight counts for the day it began on: the daily task of the new day stays for the morning
+  (`Viewer.work_day`). Through the maintenance itself the completion counts for the calendar day, as before.
 - The emergency readiness goes on judging by the day.
 
 ## The team
 
 - Who is responsible is computed from the board when it is read and is never stored: the people of the shift that runs now, or of the one that will run at
-  the task's hour. A person whose shift ended is not responsible, and neither is one whose user is disabled.
+  the task's hour. Without an hour it is the next shift with people that begins today when none runs, so in the morning a team that works in the evening is not "nobody". A person whose shift ended is not responsible, and neither is one whose user is disabled.
 - `unassigned` = nobody: an empty shift, no shift, a closed team, a team that is unknown here, a team or a task that moved to another building since, or the
   shift area is off. The task stays where it
   was and is marked. More than 7 days ahead, or a later day without an hour, nothing is said: the board may still change.
@@ -57,7 +60,8 @@ widens rights, so the limits are part of the decision:
    written as denied (`not_on_shift`).
 
 `services/shifts/tasks.py` gives the right (`grant`, `ByShift`), and `planned.Reader.offers` is the one rule for the list and for the actions. `/maintenance/*` stays
-closed to these people. The team's manager sees the tasks of the team at any time, also those that found nobody, and does them only with the
+closed to these people. The team's manager sees the tasks of the team at any time, and a day ahead also a task
+with an hour at which nobody will be on shift (what a later shift will do is not shown ahead), and does them only with the
 maintenance's own right or while on the shift. A late task of the team stays on the list until it is done; late work of no team is in the maintenance, as before.
 
 Because two people may do one round, migration `0274_maintenance_finished_by.sql` adds who finished it (`finished_by`, `finished_by_name`, NULL for older
@@ -75,7 +79,7 @@ reader does it through the routes below), `link` may be null. Order: late first,
 | `POST /shift/tasks/{id}/run` | none | the round, a new one or the open one |
 | `PUT /shift/runs/{id}/answers` | `answers`, `revision` | the round; 409 `revision_conflict` when somebody else marked |
 | `POST /shift/runs/{id}/finish` | `note` (optional) | the round; 409 `run_incomplete` |
-| `POST /shift/tasks/{id}/done` | none | `{"ok": true}`, a preventive task |
+| `POST /shift/tasks/{id}/done` | `due_day` (optional), the day the reader saw | `{"ok": true}`, a preventive task; 409 `task_moved` when it was done meanwhile and `due_day` is not its day any more |
 
 A round: `id`, `task_id`, `title`, `status`, `started_by_name`, `started_at`, `revision`, `checklist`, `answers`. Every refusal is 404 `not_found`.
 `GET /maintenance/...` records also carry `finished_by_name`.
