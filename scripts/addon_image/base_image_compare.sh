@@ -6,12 +6,13 @@
 #   openapi    the API document of both interpreters, as a hash (the order inside an `enum` aside)
 #   rollback   one data folder: created by the old image, opened by the new one, then by the old one again; /healthz each time and
 #              PRAGMA integrity_check + the migration count by the old image at the end
+#   site       the same on a database of the size of a real site, with limits that fail: base_image_site.py (SITE_ARGS: its options)
 # Usage: base_image_compare.sh OUT      Cleanup: base_image_compare.sh --cleanup OUT, then base_image_smoke.sh --cleanup-only
 # The last line is "BASE_IMAGE_COMPARE: PASS|FAIL". Nothing of other people is named; it refuses beside a gate.
 set -uo pipefail
 OLD_BASE="${OLD_BASE:-ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22}"
 NEW=wt-base-image:amd64; OLD=wt-base-image:old
-if [ "${1:-}" = --cleanup ]; then docker rmi "$OLD" 2>&1 | tail -n 1; rm -rf "${2:?}/data"; exit 0; fi
+if [ "${1:-}" = --cleanup ]; then docker rmi "$OLD" 2>&1 | tail -n 1; rm -rf "${2:?}/data" "${2:?}/site"; exit 0; fi
 OUT="${1:?usage: base_image_compare.sh OUT}"; mkdir -p "$OUT/s" && OUT="$(cd "$OUT" && pwd)" || exit 2
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"; ADDON="$REPO/smplwise_vms"
 VER="$(sed -nE 's/^version:[[:space:]]*"([^"]+)".*/\1/p' "$ADDON/config.yaml" | head -n 1)"
@@ -88,5 +89,8 @@ rm -rf "$OUT/data"; mkdir "$OUT/data"
 run "$OLD" "$OUT/s/start.py" "$OUT/data" check || bad "the old image on its own data"
 run "$NEW" "$OUT/s/start.py" "$OUT/data" check || bad "the new image on the old image's data"
 run "$OLD" "$OUT/s/start.py" "$OUT/data" check || bad "the old image on data the new one wrote"
+echo "== site"
+# shellcheck disable=SC2086
+python3 "$REPO/scripts/addon_image/base_image_site.py" --out "$OUT/site" ${SITE_ARGS:-} || bad "the comparison on a full database"
 echo "BASE_IMAGE_COMPARE: $([ "$FAILS" = 0 ] && echo PASS || echo FAIL) - $FAILS failure(s)"
 [ "$FAILS" = 0 ]
