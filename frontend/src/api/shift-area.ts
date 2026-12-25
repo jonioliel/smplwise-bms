@@ -6,7 +6,7 @@
 import { del, get, path, post, put, query, upload } from './client';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
 
-export type ShiftTabId = 'now' | 'board' | 'team';
+type ShiftTabId = 'now' | 'board' | 'team';
 export interface ShiftAccess {
   enabled: boolean; show: boolean; tabs: ShiftTabId[]; can_create_team: boolean; can_configure: boolean; teams: number; on_shift: boolean;
   open_alerts: number; waiting_swaps: number; whatsapp_waiting: boolean;
@@ -20,7 +20,7 @@ export interface Slot extends SlotRef {
   need: number; need_changed: boolean; have: number; missing: number; version: string; people: SlotPerson[];
 }
 export type AlertKind = 'break_in' | 'doors' | 'cameras' | 'smoke_gas' | 'leaks' | 'elevators' | 'generator' | 'temperature' | 'recorders' | 'devices';
-export interface TeamHead { id: string; name: string; kinds: AlertKind[]; manage: boolean }
+interface TeamHead { id: string; name: string; kinds: AlertKind[]; manage: boolean }
 export type EventState = 'open' | 'done';
 export interface ShiftPlace { type: 'installation' | 'building' | 'floor'; id: string; name: string | null }
 export interface ShiftEvent {
