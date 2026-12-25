@@ -14,7 +14,7 @@ import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_BOARD_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { shiftAccess } from '../shift/area-store';
-import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, kindNames, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
+import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, kindNames, offText, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
 import { linesOf, packTeams, partsOf } from '../shift/board-fit';
 import '../shift/slot-dialog';
 import '../shift/team-setup';
@@ -186,7 +186,7 @@ export class ShiftBoardScreen extends ControlScreen {
         ${teams.map((t) => html`<div class="tname" data-team=${t.team.id}><sw-icon name="users" size="16"></sw-icon><b class="cut" dir="auto">${t.team.name}</b><span class="cut">${kindNames(t.team.kinds)}</span>
             ${t.team.manage ? html`<sw-button size="sm" variant="ghost" icon="edit" @click=${() => { window.location.hash = `#/shift/team?team=${encodeURIComponent(t.team.id)}&part=hours`; }}>${tr('שעות וכמות')}</sw-button>` : nothing}</div>
           ${partsOf(t).map((p) => this.lane(d, t, p, days, cap, short))}
-          ${t.backup ? html`<span class="lname">${tr('גיבוי')}</span><div class="backup"><sw-avatar name=${t.backup.name} size="24" decorative></sw-avatar><span class="cut" dir="auto">${t.backup.name}</span>${t.backup.active ? nothing : html`<span class="bad">${tr('המשתמש לא פעיל')}</span>`}</div>` : nothing}`)}
+          ${t.backup ? html`<span class="lname">${tr('גיבוי')}</span><div class="backup"><sw-avatar name=${t.backup.name} size="24" decorative></sw-avatar><span class="cut" dir="auto">${t.backup.name}</span>${t.backup.active ? nothing : html`<span class="bad">${offText(t.backup)}</span>`}</div>` : nothing}`)}
         ${inside ? html`<div class="track"><div class="nowline" style=${`inset-inline-start:${((days.indexOf(today) + minutes / 1440) / 7) * 100}%`}><span>${tr('עכשיו {t}', { t: clockIn(d.zone, now) })}</span></div></div>` : nothing}
       </div>${pages.length > 1 ? html`<sw-pager .page=${at} .pages=${pages.length} @page-change=${(e: CustomEvent<{ page: number }>) => { this.page = e.detail.page; }}></sw-pager>` : nothing}</section>`;
   }
@@ -235,7 +235,7 @@ export class ShiftBoardScreen extends ControlScreen {
   }
   private swapsCard(d: ShiftBoard) {
     const row = (s: Swap) => html`<div class="item" role="listitem" data-swap=${s.id} ?data-mine=${s.can_answer}><sw-avatar name=${s.to_user.name} size="32" decorative></sw-avatar>
-      <span class="tx"><b class="cut">${tr('{a} במקום {b}', { a: s.to_user.name, b: s.from_user.name })}</b><span class="cut" title=${s.note ?? nothing}>${s.team_name}, ${slotText(s)}${s.note ? ` · ${s.note}` : ''}</span></span>
+      <span class="tx"><b class="cut">${tr('{a} במקום {b}', { a: s.to_user.name, b: s.from_user.name })}</b><span class="cut" title=${s.note ?? nothing}>${s.team_name}, ${slotText(s)}${[s.from_user.user_id, s.to_user.user_id].includes(s.asked_by.user_id) ? '' : ` · ${tr('הבקשה של {n}', { n: s.asked_by.name })}`}${s.note ? ` · ${s.note}` : ''}</span></span>
       ${s.can_answer ? html`<span class="yes"><sw-button block size="sm" ?disabled=${!!this.busy} data-no @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, false), tr('ענית שלא. המבקש קיבל הודעה.'))}>${tr('לא יכול')}</sw-button><sw-button block size="sm" variant="primary" icon="check" ?disabled=${!!this.busy} data-yes @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, true), tr('החילוף נקבע. הלוח עודכן.'))}>${tr('מסכים')}</sw-button></span>`
         : html`<span class="tag" data-tone=${s.state === 'waiting' ? 'warn' : s.state === 'agreed' ? 'ok' : nothing}>${swapText[s.state]}</span>${s.can_cancel && s.state === 'waiting' ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('ביטול הבקשה')} ?disabled=${!!this.busy} @click=${() => void this.act(s.id, () => shiftArea.cancelSwap(s.id), tr('הבקשה בוטלה.'))}></sw-button>` : nothing}`}</div>`;
     const list = [...d.swaps].sort((a, b) => Number(b.can_answer) - Number(a.can_answer) || Number(b.state === 'waiting') - Number(a.state === 'waiting'));

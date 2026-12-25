@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { BoardTeam, PartHours, ShiftTeam, Slot } from '../src/api/shift-area';
 import { heightOf, linesOf, packTeams, partsOf } from '../src/shift/board-fit';
-import { instantOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
+import { instantOf, offText, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
 import { draftOf, emptyDraft, moved, patternOf, peopleOf } from '../src/shift/team-draft';
 import { AREA_TABS, SHIFT_HREF, applyShift, applyShiftAccess, areaDot, shiftModuleOn, visibleAreas, visibleTabs, type Can } from '../src/shell/nav';
 
@@ -72,12 +72,26 @@ test('two people with the same first name get a letter of the family name', () =
 });
 
 test('new hours of a team begin tomorrow at the earliest, and its order keeps an open place', () => {
-  const p = (id: string) => ({ user_id: id, name: id, me: false, active: true });
+  const p = (id: string) => ({ user_id: id, name: id, me: false, active: true, unlinked: false });
   const t = { id: 't', name: 'T', place: { type: 'installation', id: '*', name: null }, kinds: [], manager: null, backup: null, take_minutes: null, take_minutes_effective: 5, revision: 1, manage: true, administer: true,
-    pattern: { from_day: '2026-01-01', days: [3, 1], rotate_days: 2, parts: [part('morning', 1)], order: [p('a'), null, p('b')] }, next_pattern: null, members: [p('a'), p('b')] } satisfies ShiftTeam;
+    pattern: { from_day: '2026-01-01', days: [3, 1], rotate_days: 2, parts: [part('morning', 1)], order: [p('a'), null, p('b')] }, next_pattern: null, members: [p('a'), p('b')], covers: true } satisfies ShiftTeam;
   const d = draftOf(t, '2026-12-29');
   expect(patternOf(d)).toMatchObject({ from_day: '2026-12-30', days: [1, 3], order: ['a', null, 'b'] });
   expect(peopleOf(d)).toEqual(['a', 'b']);
+  expect(patternOf(draftOf({ ...t, pattern: null }, '2026-12-29')), 'a team whose hours are not known opens with the usual ones').toMatchObject({ from_day: '2026-12-30', order: [], parts: [{ key: 'morning' }, { key: 'evening' }, { key: 'night' }] });
   expect(emptyDraft('2026-12-31').start).toBe('2027-01-01');
   expect(moved(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+});
+
+test('with overlapping hours everybody of the running parts is on the shift, once', () => {
+  const p = (id: string, active = true) => ({ user_id: id, name: id, me: false, active, unlinked: !active, via: 'rotation' as const, rest_hours: null, rest_short: false });
+  const now = { team: team('a', []).team, slot: slot({ part: 'evening', people: [p('b'), p('c', false)] }), also: [slot({ people: [p('a'), p('b')] })], next: null, backup: null };
+  expect(runningOf(now).map((x) => [x.person.user_id, x.slot.part])).toEqual([['b', 'evening'], ['a', 'morning']]);
+  expect(runningOf({ ...now, slot: null, also: [] })).toEqual([]);
+});
+
+test('a person of a restored backup is told apart from a disabled one', () => {
+  expect(offText({ active: true, unlinked: false })).toBe('');
+  expect(offText({ active: false, unlinked: false })).toBe('המשתמש לא פעיל');
+  expect(offText({ active: false, unlinked: true })).toBe('אין חשבון במערכת הזו');
 });
