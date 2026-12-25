@@ -26,6 +26,13 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - A 409 reads the slot, the team or the settings again and keeps what the person typed; the next save goes on the new version.
 - New hours begin tomorrow at the earliest. They cancel one-time changes and waiting swaps from their first day; a change of one slot
   "from here on" leaves slots that were already changed by hand.
+- Who leaves a team in the middle of a shift stays on it until it ends, and the dialog says until when; a mark takes the person off it too
+  (`from_running`), and the dialog says when nobody else is on it (`running[].alone`).
+- A read that fails after the page was drawn is said on the page with the time of what is shown, until one succeeds; "nothing waits for you"
+  is said only when the shift and its alerts were read.
+- `can_end` opens the end of the shift to everybody on it (setting `end_by`), without the right to the summary: the sheet then has notes and
+  open events only, and the next shift reads the team's handover (`teams[].handover`) on this page.
+- A list of users is a page of the server's: with more of them the manager, the backup and the replacement are found by a search.
 - An event is `open` or `done`. A handled event is opened again before it changes; the dialog names who changed it last.
 - With overlapping hours (`also`) everybody of the running parts counts as on shift, once.
 - An alert that was passed on shows until when it must be opened (`open_by`); after that the steps begin again.

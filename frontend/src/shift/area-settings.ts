@@ -7,7 +7,7 @@ import '../components/sw-state-panel';
 import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
-import { shiftArea, type ShiftAreaSettings, type WhoMay } from '../api/shift-area';
+import { shiftArea, type EndBy, type ShiftAreaSettings, type WhoMay } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { refreshShiftAccess } from './area-store';
 import { failText, isConflict } from './area-text';
@@ -82,7 +82,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     if (!d || this.busy) return;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, alerts: d.alerts, tell_changes: d.tell_changes });
+      this.data = await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, alerts: d.alerts, tell_changes: d.tell_changes, ...(d.end_by ? { end_by: d.end_by } : {}) });
       this.draft = this.data;
       this.message = tr('נשמר');
       this.failed = false;
@@ -117,7 +117,9 @@ export class ShiftAreaSettingsCards extends LitElement {
         <div class="srow"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>
         <h2>${tr('מי רושם וסוגר אירועים')}</h2>
         <div class="may"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
-          ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div></section>
+          ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div>
+        ${d.end_by ? html`<div class="srow wrap"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.set({ end_by: e.detail.value as EndBy })}></sw-segmented></div>` : nothing}</section>
       <section class="card" data-card="alerts">
         <div class="srow"><div class="tx"><b>${tr('אזהרה כשאין מספיק מנוחה')}</b><span>${tr('המשבץ רואה אזהרה ויכול לשמור בכל זאת')}</span></div>${toggle('rest', tr('אזהרה כשאין מספיק מנוחה'), d.rest.warn, (warn) => this.set({ rest: { ...d.rest, warn } }))}</div>
         <div class="srow ${d.rest.warn ? '' : 'off'}"><div class="tx"><b>${tr('שעות מנוחה לפחות')}</b><span>${tr('מסוף משמרת אחת עד תחילת הבאה')}</span></div>

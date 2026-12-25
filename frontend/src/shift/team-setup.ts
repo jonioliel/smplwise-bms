@@ -73,11 +73,12 @@ export class ShiftTeamSetup extends LitElement {
     const parts = steps[this.step] ?? [];
     const last = this.step === steps.length - 1;
     const named = !!this.draft.name.trim();
-    const ready = (!parts.includes('about') || named) && (!parts.includes('people') || !!peopleOf(this.draft).length);
+    const led = !!this.draft.manager; // the server saves no team without one
+    const ready = (!parts.includes('about') || (named && led)) && (!parts.includes('people') || !!peopleOf(this.draft).length);
     return html`<sw-dialog xl open heading=${tr('צוות חדש')} data-team-setup @close=${() => this.close()}>
       <div class="in"><sw-steps .steps=${names} .current=${this.step}></sw-steps>
         <shift-team-form ?phone=${this.phone} .parts=${parts} .draft=${this.draft} today=${this.today} @draft=${(e: CustomEvent<TeamDraft>) => { this.draft = e.detail; this.error = ''; }}></shift-team-form></div>
-      <div class="foot" slot="footer"><span ?data-bad=${!!this.error} role=${this.error ? 'alert' : nothing}>${this.error || (parts.includes('preview') && !this.phone ? tr('הסבב ממשיך לבד עד שמשנים אותו.') : '')}</span>
+      <div class="foot" slot="footer"><span ?data-bad=${!!this.error} role=${this.error ? 'alert' : nothing}>${this.error || (parts.includes('about') && named && !led ? tr('צריך לבחור מי מנהל את הצוות.') : parts.includes('preview') && !this.phone ? tr('הסבב ממשיך לבד עד שמשנים אותו.') : '')}</span>
         <sw-button data-back @click=${() => { if (this.step) this.step -= 1; else this.close(); }}>${this.step ? tr('חזרה') : tr('ביטול')}</sw-button>
         <sw-button variant="primary" ?disabled=${!ready || this.busy} data-next @click=${() => { if (last) void this.save(); else this.step += 1; }}>${last ? tr('שמירה ושליחה לעובדים') : tr('המשך')}</sw-button></div>
     </sw-dialog>`;

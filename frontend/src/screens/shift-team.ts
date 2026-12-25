@@ -12,6 +12,7 @@ import { ControlScreen } from '../components/control-screen';
 import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_TEAM_VIEWS } from '../shell/nav';
+import { doneText } from '../shift/stale-line';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
 import { dm, failText, isConflict, offText, reachText, slotText, todayIn } from '../shift/area-text';
@@ -48,8 +49,9 @@ export class ShiftTeamScreen extends ControlScreen {
   @state() private problem = '';
   private readonly toaster = new ToastController(this, { ms: 3200 });
   @state() private today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  @state() private zone = '';
   /** The day in the installation's zone, read once: a browser may stand in another one. */
-  private readonly clock = shiftArea.now().then((n) => { this.today = todayIn(n.zone, Date.parse(n.at)); }, () => undefined);
+  private readonly clock = shiftArea.now().then((n) => { this.zone = n.zone; this.today = todayIn(n.zone, Date.parse(n.at)); }, () => undefined);
   private asked = '';
   private read = 0;
 
@@ -108,19 +110,21 @@ export class ShiftTeamScreen extends ControlScreen {
     if (this.onePart) void this.loadTeam();
     else void this.load();
   }
-  private async load() {
+  private async load(): Promise<boolean> {
     const n = ++this.read;
     try {
       const d = await shiftArea.people(this.team || null);
-      if (n !== this.read) return;
+      if (n !== this.read) return true; // a later read answers
       this.data = d;
       this.error = '';
       this.denied = false;
+      return true;
     } catch (e) {
-      if (n !== this.read) return;
+      if (n !== this.read) return true;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       this.data = null;
       this.error = failText(e);
+      return false;
     }
   }
   /** One team's form. After somebody else saved, the team is read again and what was typed stays. */
@@ -262,25 +266,27 @@ export class ShiftTeamScreen extends ControlScreen {
     </section>`;
   }
   private async cancelAbsence(id: string, who: string) {
+    let done = false;
     try {
       await shiftArea.cancelAbsence(id);
-      this.toaster.show(tr('ההיעדרות בוטלה.'));
+      done = true;
     } catch (e) {
       this.toaster.show(failText(e));
     }
-    await this.load();
+    const read = await this.load();
+    if (done) this.toaster.show(doneText(tr('ההיעדרות בוטלה.'), read));
     await this.open(who);
   }
 
   private formPage(part: View, phone: boolean) {
     const { own, draft } = this;
     const back = `#/shift/team?team=${encodeURIComponent(this.team)}`;
-    if (!own || !draft || own.id !== this.team) return html`<sw-page heading=${tr('צוות')} backHref="#/shift/team" data-shift-team>${this.error ? html`<sw-state-panel state=${this.denied ? 'forbidden' : 'error'} heading=${this.denied ? '' : tr('הצוות לא נטען')} hint=${this.denied ? '' : this.error}></sw-state-panel>` : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>`;
+    if (!own || !draft || own.id !== this.team) return html`<sw-page heading=${tr('צוות')} backHref="#/shift/team" data-shift-team>${this.error ? html`<sw-state-panel state=${this.denied ? 'forbidden' : 'error'} heading=${this.denied ? '' : tr('הצוות לא נטען')} hint=${this.denied ? '' : this.error} actionLabel=${this.denied ? '' : tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.loadTeam(); }}></sw-state-panel>` : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>`;
     const parts: readonly FormPart[] = part === 'hours' ? (phone ? ['hours'] : ['hours', 'preview']) : [part];
     const before = draftOf(own, this.today);
     const changed = JSON.stringify([teamOf(before), patternOf(before)]) !== JSON.stringify([teamOf(draft), patternOf(draft)]);
     return html`<sw-page heading=${own.name} backHref=${back} data-shift-team>
-      ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!changed || !draft.name.trim() || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
+      ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!changed || !draft.name.trim() || (!!own.manager && !draft.manager) || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
       <div class="rows">${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
       <div class="body" data-one><section class="card" ?inert=${!own.manage}>${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
         <shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { this.draft = e.detail; }}></shift-team-form>
@@ -301,7 +307,7 @@ export class ShiftTeamScreen extends ControlScreen {
         : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>${toast}`;
     }
     const fresh = access?.can_create_team ? html`<sw-button slot="primary" variant="primary" icon="plus" data-new-team @click=${() => { this.setup = true; }}>${tr('צוות חדש')}</sw-button>` : nothing;
-    if (!d.teams.length) return html`<sw-page heading=${tr('צוות')} data-shift-team>${fresh}<sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת.')}></sw-state-panel></sw-page>${setup}${toast}`;
+    if (!d.teams.length) return html`<sw-page heading=${tr('צוות')} data-shift-team>${fresh}<sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${access?.can_create_team ? tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת.') : tr('מנהל המערכת מקים את הצוות הראשון.')}></sw-state-panel></sw-page>${setup}${toast}`;
     const mine = d.teams.find((t) => t.id === this.team);
     const manage = !!mine && d.people.some((p) => p.manage && p.teams.includes(mine.id));
     const person = d.people.find((p) => p.user_id === this.who) ?? null;
@@ -318,7 +324,7 @@ export class ShiftTeamScreen extends ControlScreen {
     ${this.adding && this.own ? html`<sw-dialog wide open heading=${tr('הוספת עובד')} subheading=${this.own.name} data-add-dialog @close=${() => { this.adding = null; }}><shift-team-form ?phone=${phone} .parts=${['people'] as const} .draft=${this.adding} .without=${this.own.members.map((m) => m.user_id)} @draft=${(e: CustomEvent<TeamDraft>) => { this.adding = e.detail; }}></shift-team-form>
       ${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <sw-button slot="footer" @click=${() => { this.adding = null; }}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="primary" ?disabled=${!peopleOf(this.adding).length || this.busy} data-save @click=${() => void this.add()}>${tr('הוספה')}</sw-button></sw-dialog>` : nothing}
-    ${setup}<shift-person-dialog ?phone=${phone} .action=${this.action} .person=${person} teamId=${leaveTeam} teamName=${d.teams.find((t) => t.id === leaveTeam)?.name ?? ''} today=${this.today} @done=${done}></shift-person-dialog>${toast}`;
+    ${setup}<shift-person-dialog ?phone=${phone} .action=${this.action} .person=${person} teamId=${leaveTeam} teamName=${d.teams.find((t) => t.id === leaveTeam)?.name ?? ''} today=${this.today} zone=${this.zone} @done=${done}></shift-person-dialog>${toast}`;
   }
 }
 

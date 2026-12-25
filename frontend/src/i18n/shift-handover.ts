@@ -9,7 +9,6 @@ import { packTable } from './lang-packs';
 const he = {
   // i18n-keep: the shell's label of the tab and of the settings page (shell/nav.ts reads them through tr(); kept here for the screen)
   title: 'משמרת',
-  settingsTitle: 'משמרת',
   periodLabel: 'תקופה',
   pPrevious: 'המשמרת הקודמת',
   pCurrent: 'המשמרת הנוכחית',
