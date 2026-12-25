@@ -48,6 +48,8 @@ export interface StoppedRestore {
   undone: boolean;
   left: string[];
   left_count: number;
+  /** Some of them are tried again at the next start. A measurement database is not: it goes on taking readings, and its old copy is kept. */
+  retry: boolean;
 }
 
 interface RestoreResult {

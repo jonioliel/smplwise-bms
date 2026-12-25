@@ -1837,7 +1837,8 @@ export const en = {
   'שחזור הגיבוי נעצר באמצע.': 'The restore stopped in the middle.',
   'קובץ אחד לא הוחזר.': 'One file was not put back.',
   'קבצים לא הוחזרו.': 'files were not put back.',
-  'המערכת תנסה להחזיר אותם שוב בכל הפעלה.': 'The system tries to put them back at every start.',
+  'המערכת תנסה שוב בכל הפעלה להחזיר את הקבצים שאפשר.': 'At every start the system tries again to put back the files it can.',
+  'העותק הקודם נשמר, והמערכת לא תחזיר אותו לבד.': 'The previous copy is kept, and the system will not put it back by itself.',
   'אילו קבצים': 'Which files',
   'ועוד {n}': 'and {n} more',
 };

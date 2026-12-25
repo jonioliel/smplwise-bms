@@ -22,8 +22,8 @@ copy before an upgrade.
   dialog say that it goes back on this computer only, and the note says that the copy was made, not that it was not.
 - **The total**: above the list, how much all the backups take and what is free on the disk.
 - **A restore that stopped in the middle** (RESTORE-SAFE-2820 on the server): the dialog gives the server's words and the name of the safety
-  backup, for a copy off the machine too. The page then says that everything was put back, or how many files were not and which. A server
-  without the field: nothing is said.
+  backup, for a copy off the machine too. The page then says that everything was put back, or how many files were not and which,
+  and whether the system will try again by itself (`retry`). A server without the field: nothing is said.
 - A server that does not name the limit: the page works as before.
 
 ## 3. Left as it is

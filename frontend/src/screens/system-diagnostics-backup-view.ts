@@ -255,7 +255,7 @@ function renderStoppedRestore(h: SystemDiagnostics) {
   return html`<div class="msg ${s.undone ? '' : 'warn'} note" role=${s.undone ? 'status' : 'alert'} data-restore-stopped=${s.undone ? 'undone' : 'left'}><sw-icon name=${s.undone ? 'history' : 'warning'} size=${13}></sw-icon><span>
       <b>${s.undone ? tr('שחזור הגיבוי נעצר באמצע, והכול הוחזר למצב שלפניו.') : `${tr('שחזור הגיבוי נעצר באמצע.')} ${oneOr(s.left_count, tr('קובץ אחד לא הוחזר.'), tr('קבצים לא הוחזרו.'))}`}</b> <span class="ltr">${s.archive}</span> · ${fmtWhen(s.at)}
       ${s.safety ? html`<span class="muted">${obr('safetyKept', { safety: s.safety })}</span>` : nothing}
-      ${s.undone ? nothing : html`<span class="muted">${tr('המערכת תנסה להחזיר אותם שוב בכל הפעלה.')}</span>
+      ${s.undone ? nothing : html`<span class="muted">${s.retry ? tr('המערכת תנסה שוב בכל הפעלה להחזיר את הקבצים שאפשר.') : tr('העותק הקודם נשמר, והמערכת לא תחזיר אותו לבד.')}</span>
         ${s.left.length ? html`<details data-restore-left><summary>${tr('אילו קבצים')}</summary>${s.left.map((p) => html`<div class="path" dir="ltr">${p}</div>`)}${more > 0 ? html`<div>${tr('ועוד {n}', { n: more })}</div>` : nothing}</details>` : nothing}`}</span></div>`;
 }
 
