@@ -128,7 +128,7 @@ function renderAccessList(h: SystemDiagnostics, layout: AccessLayout) {
       ${accessNotes()}
       ${accessSave(h, api, 'data-save-access-ui', accessDirty(h))}
     </sw-card>
-    ${layout === 'tabs' ? html`<system-access-display show="display"></system-access-display>` : html`<system-access-display></system-access-display><system-call-banner></system-call-banner>`}
+    ${layout === 'tabs' ? html`<system-access-display show="display"></system-access-display>` : html`<system-access-display></system-access-display><system-call-banner></system-call-banner><system-call-screens></system-call-screens>`}
     ${!api || can('access.admin.read') ? html`<system-access-parity></system-access-parity>` : nothing}
     <system-wiskey-pairing></system-wiskey-pairing>
     <system-wiskey-diagnostics></system-wiskey-diagnostics>
@@ -140,7 +140,7 @@ function renderAccessList(h: SystemDiagnostics, layout: AccessLayout) {
 function renderAccessVoice() {
   return html`<div class="sections" data-access-layout="tabs" data-access-voice>
     <system-access-display show="announce"></system-access-display>
-    <system-call-banner></system-call-banner>
+    <system-call-banner></system-call-banner><system-call-screens></system-call-screens>
   </div>`;
 }
 
@@ -202,7 +202,7 @@ function renderAccessCards(h: SystemDiagnostics, inplace = false) {
     ${body('area', html`<sw-card data-access-ui-card="area">${rowHideWiskey(h, api)}${rowPhoneEmbed(h, api)}${rowLayout(h, api)}${accessNotes()}${accessSave(h, api, 'data-save-access-area', accessDirty(h))}</sw-card>`)}
     ${body('display', html`<system-access-display show="display" bare></system-access-display>`)}
     ${body('announce', html`<system-access-display show="announce" bare></system-access-display>`)}
-    ${body('calls', html`<system-call-banner bare></system-call-banner>`)}
+    ${body('calls', html`<system-call-banner bare></system-call-banner><system-call-screens></system-call-screens>`)}
     ${body('parity', parity ? html`<system-access-parity show="report" bare></system-access-parity>` : nothing)}
     ${body('checklist', parity ? html`<system-access-parity show="checklist" bare></system-access-parity>` : nothing)}
     ${body('pairing', html`<system-wiskey-pairing bare></system-wiskey-pairing>`)}
