@@ -49,7 +49,16 @@ def tiles(w) -> dict:
 
 def water_row(w, who: str = DANA) -> dict:
     [row] = [c for c in w.api("GET", f"{WATER}/customers")["items"] if c["name"] == who]
-    return {k: row[k] for k in ("open_balance", "to_refund", "to_add") if k in row}
+    return {k: row[k] for k in ("open_balance", "to_refund", "to_add", "refund_marked") if k in row}
+
+
+SIDES = ("to_pay", "to_refund", "to_add", "refund_marked")
+
+
+def heads(w, who: str = DANA) -> list[dict]:
+    """What the office reads beside the name of the customer: his card, the list of customers, his unit."""
+    [row] = [c for c in w.api("GET", "/customers/overview")["items"] if c["name"] == who]
+    return [w.api("GET", f"/customers/{w.customers[who]['id']}/parts")["bills"], row["bills"], w.api("GET", f"/customers/units/{w.g.ids['a5']}")["bills"]]
 
 
 # ---------------------------------------------------------------- the tile
@@ -107,14 +116,50 @@ def test_the_card_tells_the_refund_of_a_correction_that_was_marked(w, base):
     card = w.api("GET", f"/customers/{w.customers[DANA]['id']}/parts")["bills"]
     [item] = card["items"]
     assert (item["state"], item["total"], item["refund_marked"], "difference" in item) == ("paid", "460.20", "283.20", False)
-    assert (card["to_pay"], "to_refund" in card) == ("0.00", False)
+    assert (card["to_pay"], "to_refund" in card, card["refund_marked"]) == ("0.00", False, "283.20")
 
 
-def test_by_the_setting_the_bill_is_to_pay_and_the_money_that_was_paid_stays(w):
-    """The correction asks for its whole sum as any bill, so the lists say no difference; the 743.40 were still paid."""
+@BOTH
+def test_the_refund_that_was_marked_stays_beside_the_name_of_the_customer(w, base):
+    """Not only on the line of the bill: 743.40 - 460.20 = 283.20 at the head of the card, in the list, in the unit and with the water customers."""
+    w.paid(corrected(w, base, "743.40", "460.20"), base)
+    assert [{k: v for k, v in said.items() if k in SIDES} for said in heads(w)] == [{"to_pay": "0.00", "refund_marked": "283.20"}] * 3
+    if base == WATER:
+        assert water_row(w) == {"open_balance": "0.00", "refund_marked": "283.20"}
+
+
+@BOTH
+def test_a_marked_refund_and_a_new_addition_stand_side_by_side(w, base):
+    """743.40 paid, 460.20 marked, 500.00 now. By hand: 743.40 - 460.20 = 283.20 were to refund, 500.00 - 460.20 = 39.80 are to add. They are never 243.40."""
+    first = corrected(w, base, "743.40", "460.20")
+    w.paid(first, base)
+    of(w, base, w.correct(first, base), "500.00")
+    assert [{k: v for k, v in said.items() if k in SIDES} for said in heads(w)] == [{"to_pay": "39.80", "to_add": "39.80", "refund_marked": "283.20"}] * 3
+    [item] = heads(w)[0]["items"]
+    assert (item["difference"], item["refund_marked"]) == ("39.80", "283.20")
+    if base == WATER:
+        assert water_row(w) == {"open_balance": "39.80", "to_add": "39.80", "refund_marked": "283.20"}
+
+
+def test_by_the_setting_the_bill_is_to_pay_and_the_difference_is_said(w):
+    """The correction asks for its whole sum as any bill, 460.20, and the difference to the 743.40 that were paid is said before anybody marks it."""
     w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
     corrected(w, WATER, "743.40", "460.20")
-    assert tiles(w) == {"open": "460.20", "paid": "743.40"}
+    assert tiles(w) == {"open": "460.20", "paid": "743.40", "corrected": {"paid": "460.20", "to_refund": "283.20"}}
+
+
+@BOTH
+@pytest.mark.parametrize(("before", "now", "side", "difference"), [("743.40", "460.20", {"to_refund": "283.20"}, "-283.20"), ("460.20", "743.40", {"to_add": "283.20"}, "283.20")],
+                         ids=["to refund", "to add"])
+def test_by_the_setting_the_customer_is_told_the_difference_too(w, base, before, now, side, difference):
+    """What is to pay is the whole sum, and an addition is a part of it: 743.40 - 460.20 = 283.20."""
+    w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
+    corrected(w, base, before, now)
+    assert [{k: v for k, v in said.items() if k in SIDES} for said in heads(w)] == [{"to_pay": now, **side}] * 3
+    [item] = heads(w)[0]["items"]
+    assert (item["difference"], "to_pay" in item, item["due_date"] is None, item["state"] in ("open", "late")) == (difference, False, False, True)
+    if base == WATER:
+        assert water_row(w) == {"open_balance": now, **side}
 
 
 def test_by_the_setting_too_a_marked_refund_leaves_a_trace(w):
