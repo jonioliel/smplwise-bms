@@ -1,0 +1,151 @@
+import { test, expect } from '@playwright/test';
+import { ApiError } from '../src/api/client';
+import { cancelUpload, currentUpload, runUpload, sendInParts } from '../src/api/backup-upload';
+import { missingBytes, sizeText } from '../src/api/backup';
+
+// BACKUP-SIZE-2820: a backup goes up in parts - what the server keeps after a cut connection, and where the upload goes on from.
+// A server double that really keeps the bytes; no browser page.
+//   npx playwright test -c playwright.unit.config.ts tests/unit-backup-upload-2820.spec.ts
+
+const PART = 4;
+const TEXT = 'abcdefghij'; // 10 bytes: parts of 4, 4, 2
+const file = () => new File([TEXT], 'big.zip', { type: 'application/zip' });
+const NOW = [0, 0, 0];
+
+interface Double {
+  kept: string;
+  calls: string[];
+  /** What happens to the n-th PUT: 'cut' never arrives, 'cut-after' arrives but its answer is lost, 'busy' a proxy's 503. */
+  put: (n: number) => 'ok' | 'cut' | 'cut-after' | 'busy';
+  finish: (n: number) => 'ok' | 'cut-after';
+  known: boolean;
+}
+
+async function withServer<T>(over: Partial<Double>, run: (d: Double) => Promise<T>): Promise<T> {
+  const d: Double = { kept: '', calls: [], put: () => 'ok', finish: () => 'ok', known: true, ...over };
+  const doc = globalThis as { document?: unknown };
+  const orig = { fetch: globalThis.fetch, document: doc.document };
+  doc.document = { baseURI: 'http://h/app/' };
+  let puts = 0;
+  let ends = 0;
+  const cut = () => Promise.reject(new TypeError('Failed to fetch'));
+  const say = (status: number, body?: unknown) => Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+  const state = () => ({ id: 'u1', name: 'big.zip', bytes: TEXT.length, received: d.kept.length, chunk_bytes: PART });
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const at = u.searchParams.get('offset');
+    d.calls.push(`${method} ${u.pathname.split('/backups/')[1]}${at === null ? '' : `@${at}`}`);
+    if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (u.pathname.endsWith('/backups/uploads')) {
+      d.kept = '';
+      d.known = true;
+      return say(201, state());
+    }
+    if (method === 'DELETE') return say(204);
+    if (!d.known) return say(404, { code: 'not_found', user_message: '', details: {} });
+    if (method === 'GET') return say(200, state());
+    if (method === 'PUT') {
+      const what = d.put((puts += 1));
+      if (what === 'cut') return cut();
+      if (what === 'busy') return say(503);
+      if (Number(at) !== d.kept.length) return say(409, { code: 'backup_upload_offset', user_message: '', details: { received: d.kept.length } });
+      expect(new Headers(init?.headers).get('Content-Type')).toBe('application/octet-stream');
+      d.kept += await (init?.body as Blob).text();
+      return what === 'cut-after' ? cut() : say(200, state());
+    }
+    if (d.finish((ends += 1)) === 'cut-after') return cut();
+    return say(201, { name: 'upload-1.zip', bytes: TEXT.length });
+  }) as typeof fetch;
+  try {
+    return await run(d);
+  } finally {
+    globalThis.fetch = orig.fetch;
+    if (orig.document === undefined) delete doc.document;
+    else doc.document = orig.document;
+  }
+}
+
+const send = (seen: number[], id?: string) => sendInParts(file(), { signal: new AbortController().signal, waits: NOW, id, onState: (s) => seen.push(s.received) });
+
+test('a file goes up part by part, whole and in order, and the progress is what the server kept', async () => {
+  await withServer({}, async (d) => {
+    const seen: number[] = [];
+    expect((await send(seen)).name).toBe('upload-1.zip');
+    expect(d.kept).toBe(TEXT);
+    expect(seen).toEqual([0, 4, 8, 10]);
+    expect(d.calls).toEqual(['POST uploads', 'PUT uploads/u1@0', 'PUT uploads/u1@4', 'PUT uploads/u1@8', 'POST uploads/u1/finish']);
+  });
+});
+
+test('a part that never arrived, a part whose answer was lost and a busy proxy: the file is still whole, no part twice', async () => {
+  for (const bad of ['cut', 'cut-after', 'busy'] as const) {
+    await withServer({ put: (n) => (n === 2 ? bad : 'ok') }, async (d) => {
+      await send([]);
+      expect(d.kept, bad).toBe(TEXT);
+      expect(d.calls, bad).toContain('GET uploads/u1');
+    });
+  }
+});
+
+test('a finish whose answer was lost is asked again', async () => {
+  await withServer({ finish: (n) => (n === 1 ? 'cut-after' : 'ok') }, async (d) => {
+    expect((await send([])).name).toBe('upload-1.zip');
+    expect(d.calls.filter((c) => c.endsWith('/finish'))).toHaveLength(2);
+  });
+});
+
+test('an upload that stopped goes on from what the server kept; one the server no longer has starts again', async () => {
+  await withServer({ kept: 'abcd' }, async (d) => {
+    await send([], 'u1');
+    expect(d.kept).toBe(TEXT);
+    expect(d.calls.slice(0, 2)).toEqual(['GET uploads/u1', 'PUT uploads/u1@4']);
+  });
+  await withServer({ known: false }, async (d) => {
+    await send([], 'u1');
+    expect(d.kept).toBe(TEXT);
+    expect(d.calls.slice(0, 2)).toEqual(['GET uploads/u1', 'POST uploads']);
+  });
+});
+
+test('a connection that stays away ends the upload after the retries, never an endless loop', async () => {
+  await withServer({ put: () => 'cut' }, async (d) => {
+    await expect(send([])).rejects.toBeInstanceOf(TypeError);
+    expect(d.calls.filter((c) => c.startsWith('PUT'))).toHaveLength(NOW.length + 1);
+  });
+});
+
+test('a refusal is passed on at once, and nothing is left to continue', async () => {
+  await withServer({}, async () => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (() => Promise.resolve(new Response(JSON.stringify({ code: 'backup_no_space', user_message: '', details: { needed_bytes: 9, free_bytes: 1 } }), { status: 507 }))) as typeof fetch;
+    try {
+      const err = await runUpload(file()).then(() => null, (e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).code).toBe('backup_no_space');
+      expect(currentUpload()).toBeNull();
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+});
+
+test('cancel stops the upload, tells the server, and is not an error', async () => {
+  await withServer({ put: (n) => {
+    if (n === 2) void cancelUpload();
+    return 'ok';
+  } }, async (d) => {
+    expect(await runUpload(file())).toBeNull();
+    expect(currentUpload()).toBeNull();
+    await expect.poll(() => d.calls.includes('DELETE uploads/u1')).toBe(true);
+    expect(d.calls.some((c) => c.endsWith('/finish'))).toBe(false);
+  });
+});
+
+test('sizes are told in the unit a person reads, and what is missing is rounded up', () => {
+  const plain = (n: number) => sizeText(n).replace(/[\u2066\u2069]/g, '').replace('\u00a0', ' ');
+  expect([plain(500), plain(300 * 1024), plain(200 * 1024 ** 2), plain(1.5 * 1024 ** 3), plain(64 * 1024 ** 3)]).toEqual(['1 KB', '300 KB', '200 MB', '1.5 GB', '64 GB']);
+  expect(missingBytes({ needed_bytes: 10 * 1024 ** 2 + 1, free_bytes: 0 })).toBe(11 * 1024 ** 2);
+  expect(missingBytes({ needed_bytes: null, free_bytes: 3 })).toBeNull();
+  expect(missingBytes({ needed_bytes: 1, free_bytes: 3 })).toBeNull();
+});
