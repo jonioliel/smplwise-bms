@@ -110,7 +110,7 @@ test.describe('electricity: meters overview', () => {
     await expect(page.locator(`${PAGE} [data-no-results]`)).toBeVisible();
   });
 
-  test('partial data: no floors from the devices tree, no month-to-date', async ({ page }) => {
+  test('partial data: no floors and no month-to-date from the server', async ({ page }) => {
     await open(page, '/infra/electricity/meters', { perms: PERMS.view, noFloors: true, consumptionFails: true });
     await ready(page);
     await expect(visibleRows(page)).toHaveCount(12);

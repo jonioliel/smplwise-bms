@@ -158,6 +158,10 @@ def test_a_chosen_place(world):
         key = {f: next((f"floor:{r[0]}" for r in conn.execute("SELECT floor_id FROM ha_floors WHERE name = ?", (name,))), f"floor:place:{f}") for f, name in floor.items()}
     assert of(key[ids["f3"]]) == (7.0, "units", None, 7.0, None, 35, "units")
     assert of(key[ids["f2"]]) == (12.0, "units", None, 12.0, None, 60, "units"), "the main stands on this floor and measures the whole house"
+    # METERS-LIST-SLOW-2820: the meters page knows the floors from the meters alone, so a floor of the building that no meter's area is on has its own id there
+    for f in (ids["f2"], ids["f3"]):
+        assert of(f"floor:place:{f}") == of(key[f]), "the same floor by its own id"
+    assert of(f"floor:place:{ids['f3']}|shared") == (1.0, "units", None, 1.0, None, 5, "units")
     assert of(f"shared:{ids['f2']}") == (20.0, "main", 20.0, None, None, 100, "main"), "nothing else stands there"
     # one kind of meters on a floor, as the control page has it in its address
     assert of(f"{key[ids['f2']]}|apartment") == (12.0, "units", None, 12.0, None, 60, "units")

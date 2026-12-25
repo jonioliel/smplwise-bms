@@ -83,9 +83,9 @@ export interface MockOptions {
   volume?: { oldest: Record<string, string | null>; free: number | null };
   /** Days that are split between two customers (TURNOVER-HOUR-AND-CARD-2800); without it the server is one that does not say. */
   splitDays?: number;
-  /** the month-to-date read fails (the screen shows dashes) */
+  /** the server has no number for the month (the screen shows dashes), and does not answer about a period */
   consumptionFails?: boolean;
-  /** the devices tree (the floors of the areas) is refused */
+  /** the server knows no floors, and the devices tree is refused */
   noFloors?: boolean;
   /** METERS-EASY-CONNECT-2780: the meters found among the devices; default: a small mixed building */
   found?: FoundMeters;
@@ -164,7 +164,7 @@ function wireMeters(): WireMeterM[] {
 }
 
 /** The wire form of a meter: the bookkeeping fields the screens must not see are dropped. */
-const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null, stale_after_minutes: m.stale_after_minutes ?? null });
+const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, month_kwh: m.month_kwh, floor_id: m.floor.name ? m.floor.id : null, floor_name: m.floor.name || null, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null, stale_after_minutes: m.stale_after_minutes ?? null });
 
 export async function installElectricityMock(page: Page, opts: MockOptions = {}): Promise<ElectricityMock> {
   const perms = opts.perms ?? PERMS.bills;
@@ -216,7 +216,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (!perms.includes('energy.view')) return err(route, 403, 'forbidden', 'אין הרשאה');
       if (opts.meters === 'error') return err(route, 500, 'internal', 'השרת לא ענה');
       if (opts.meters === 'slow') await new Promise((r) => setTimeout(r, 1500));
-      return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map(out), stale_after_minutes: 60 });
+      return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map((m) => ({ ...out(m), ...(opts.noFloors ? { floor_id: null, floor_name: null } : {}), ...(opts.consumptionFails ? { month_kwh: null } : {}) })), stale_after_minutes: 60 });
     }
     // ELEC-ONE-PLACE-2790: the one sum of the meters; nobody placed them in a tree here
     if (e === 'totals') {
