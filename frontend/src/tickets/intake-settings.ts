@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-card';
 import '../components/sw-toggle';
 import '../components/sw-button';
+import './urgent-types';
 import { settingsStyles } from '../styles/settings';
 import { ApiError, describeError } from '../api/client';
 import { ticketsApi, type IntakeSettings, type Meta, type SettingsDoc } from '../api/tickets';
@@ -21,7 +22,7 @@ const KNOWN_PAGE = 5;
 
 /**
  * CR-INTAKE99 / TENANTINTAKE098-295 (owner answers 143-156): Settings > the module > message channel > "קליטת פניות בטקסט חופשי".
- * Two cards: the switches and limits (system.configure; every rule, limit and default department is editable here, everything is OFF by
+ * Three cards (the kinds of danger that are urgent: urgent-types.ts): the switches and limits (system.configure; every rule, limit and default department is editable here, everything is OFF by
  * default) and the managed list of numbers that may open a request by WhatsApp (owner 146: only listed numbers; no self-registration).
  * The list shows names and the LAST FOUR digits only. An older server without the `intake` block shows nothing. Events: `notice`.
  */
@@ -98,6 +99,11 @@ export class TicketsIntakeSettings extends LitElement {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The urgent kinds have their own form and are part of the same document: its revision moved. */
+  private async reread(): Promise<void> {
+    try { this.doc = await ticketsApi().settings(); } catch { /* the next save says so */ }
   }
 
   private toggle(label: Parameters<typeof itx>[0], key: 'enabled' | 'whatsapp' | 'approval_reply' | 'unlisted_reply', checked: boolean, off = false) {
@@ -186,7 +192,7 @@ export class TicketsIntakeSettings extends LitElement {
         <sw-toggle controlled label=${itx('classifier')} labelHidden .checked=${s.classifier === 'rules'} ?disabled=${this.busy || off} data-intake="classifier"
           @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ classifier: e.detail.checked ? 'rules' : 'off' })}></sw-toggle></div>
       <div class="grid2">${NUMBER_ROWS.map((r) => this.numberRow(r.key, r.label, s, off))}</div>
-    </sw-card>${this.knownCard()}`;
+    </sw-card><tickets-urgent-types @saved=${() => void this.reread()}></tickets-urgent-types>${this.knownCard()}`;
   }
 }
 

@@ -5,10 +5,11 @@
  *   GET  tickets/intake/drafts/{id}                   one draft with the suggestion, the evidence offsets and possible duplicates
  *   PUT  tickets/intake/drafts/{id}                   {revision, values}
  *   POST tickets/intake/drafts/{id}/approve|merge|reject
+ *   GET|PATCH tickets/intake/urgent-types             the kinds of danger that are urgent (system.configure)
  *   GET|POST tickets/intake/known, DELETE tickets/intake/known/{id}?revision=   the managed list of numbers (masked, never the full number)
  * Without a backend (static preview): empty answers.
  */
-import { del, get, post, put } from './client';
+import { del, get, patch, post, put } from './client';
 import { isApi } from './session';
 
 export type IntakeUrgency = 'urgent' | 'high' | 'normal' | 'low';
@@ -38,6 +39,9 @@ export interface IntakeDraft extends IntakeDraftRow {
 export type IntakeEditKey = 'department_id' | 'category_id' | 'priority_key' | 'location_id' | 'place_other' | 'title' | 'description';
 export interface KnownNumber { id: string; display_name: string; org: string; phone_masked: string; lang: string; active: boolean; revision: number; created_at: string }
 
+/** DANGER-SETTINGS-2820: a kind of danger. `on`: a request about it is urgent. `life`: turning it off has to be confirmed. */
+export interface UrgentType { id: string; on: boolean; life: boolean }
+
 const T = 'tickets/intake';
 const enc = encodeURIComponent;
 const EMPTY_SUMMARY: IntakeSummary = { open: 0, can: false, enabled: false };
@@ -57,5 +61,8 @@ export const intakeApi = {
     post(`${T}/drafts/${enc(d.id)}/reject`, { revision: d.revision, reason, block }),
   known: (): Promise<{ known: KnownNumber[] }> => (isApi() ? get(`${T}/known`) : Promise.resolve({ known: [] })),
   addKnown: (body: { display_name: string; phone: string; org: string }): Promise<KnownNumber> => post(`${T}/known`, body),
+  urgentTypes: (): Promise<{ types: UrgentType[] }> => (isApi() ? get(`${T}/urgent-types`) : Promise.resolve({ types: [] })),
+  saveUrgentTypes: (changes: Record<string, boolean>, was: Record<string, boolean>, confirm_life: boolean): Promise<{ types: UrgentType[] }> =>
+    patch(`${T}/urgent-types`, { changes, was, confirm_life }),
   removeKnown: (k: KnownNumber): Promise<void> => del(`${T}/known/${enc(k.id)}?revision=${k.revision}`),
 };

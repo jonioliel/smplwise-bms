@@ -32,6 +32,7 @@ import * as t27 from './ru/i18n/security-public';
 import * as t28 from './ru/i18n/station-permissions';
 import * as t29 from './ru/i18n/tab-sections';
 import * as t30 from './ru/i18n/temperature';
+import * as t36 from './ru/i18n/urgent-types';
 import * as t31 from './ru/i18n/vendor-reports';
 import * as t32 from './ru/i18n/wa-installed';
 import * as t33 from './ru/i18n/wiskey-embed';
@@ -70,6 +71,7 @@ export const PACK: LangPack = {
   'i18n/station-permissions': t28,
   'i18n/tab-sections': t29,
   'i18n/temperature': t30,
+  'i18n/urgent-types': t36,
   'i18n/vendor-reports': t31,
   'i18n/wa-installed': t32,
   'i18n/wiskey-embed': t33,
