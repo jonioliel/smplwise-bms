@@ -59,8 +59,9 @@ def unbilled(kind: BillKind, conn: sqlite3.Connection, provider: Any, now: dt.da
         failed.setdefault(r["account_id"], []).append((dt.date.fromisoformat(r["period_start"]), dt.date.fromisoformat(r["period_end"])))
     mine, args = among("a.id", only)
     out = []
-    for a in conn.execute(f"SELECT a.*, c.name AS customer_name FROM {kind.accounts_table} a LEFT JOIN energy_customers c ON c.id = a.customer_id WHERE a.deleted_at IS NULL{mine}", args).fetchall():
-        found = [g for g in bill_gaps.of(kind, conn, a, provider, now)
+    accounts = conn.execute(f"SELECT a.*, c.name AS customer_name FROM {kind.accounts_table} a LEFT JOIN energy_customers c ON c.id = a.customer_id WHERE a.deleted_at IS NULL{mine}", args).fetchall()
+    for a, all_of in bill_gaps.of_all(kind, conn, accounts, provider, now):
+        found = [g for g in all_of
                  if g.why != bill_never.AHEAD and not any(s <= g.days.start and g.days.end <= e for s, e in failed.get(a["id"], ()))]
         if found:
             out.append({"account_id": a["id"], "account_name": a["name"], "customer_name": a["customer_name"], "period": found[0].days.as_api(), "periods": len(found),

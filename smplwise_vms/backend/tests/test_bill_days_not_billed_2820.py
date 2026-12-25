@@ -9,9 +9,11 @@ import datetime as dt
 
 import pytest
 from test_bill_removed_and_back_2800 import Water, energy_app, water_app, world  # noqa: F401 - fixtures
+from test_customer_turnover_2780 import w  # noqa: F401 - a fixture
 from test_energy_store import add_meter
 from test_meter_gap_caught_up_2820 import feed
 
+from smplwise.services import account_span
 from smplwise.services import bill_ledger as bl
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_periods as per
@@ -190,6 +192,45 @@ def test_a_deleted_draft_is_not_made_again_and_it_is_said(world, clock, whose): 
     assert gaps(world) == []
 
 
+@pytest.mark.parametrize("mode", ["draft", "off"])
+def test_the_last_bill_of_who_left_was_deleted(world, clock, mode):  # noqa: F811
+    """The turnover made it over all that was not billed, and closed the group. The run has no row of it, and does not come to a closed group."""
+    group(world, mode=mode)
+    feed(world, 1, 25 * 24)
+    clock(10, 25)
+    last = world.draft({"from": "2026-10-01", "to": "2026-10-20"})
+    with world.db.connection() as conn:
+        account_span.write(conn, kind(world).name, world.aid, account_span.Span(last=dt.date(2026, 10, 20)))
+        conn.execute(f"UPDATE {kind(world).accounts_table} SET status = 'paused' WHERE id = ?", (world.aid,))
+    assert (gaps(world), office(world)) == ([], [])
+    delete(world, last)
+    for when in ((10, 25), (12, 5)):
+        clock(*when)
+        assert gaps(world) == [("2026-10-01", "2026-10-20", "deleted")] and office(world) == [(True, "2026-10-01", "2026-10-20", 1, "deleted")], "and nothing after his last day"
+    world.draft({"from": "2026-10-01", "to": "2026-10-20"})
+    assert (gaps(world), office(world)) == ([], [])
+
+
+def test_a_turnover_whose_last_draft_was_deleted(w):  # noqa: F811
+    """The same, by the turnover itself."""
+    final = w.save(next=None, starts_on=None, ends_on="2026-09-05", accept=True)["finals"][0]["bill_id"]
+    bill = w.c.get(f"/api/v1/energy/bills/{final}").json()
+    said = lambda: w.c.get(f"/api/v1/energy/accounts/{bill['account_id']}/status").json()["billing_gaps"]  # noqa: E731
+    before = said()
+    assert w.c.delete(f"/api/v1/energy/bills/{final}", params={"row_version": bill["row_version"]}).status_code == 204
+    assert before == [] and said()[-1]["to"] == "2026-09-05" and {g["why"] for g in said()} == {"deleted"}
+
+
+def test_days_that_are_not_over_are_not_given_up(world, clock):  # noqa: F811
+    """When the bill of the first half is cancelled, the automatic bill has the whole month: a decision about the other half would be lost."""
+    group(world)
+    feed(world, 1, 17 * 24)
+    clock(10, 16)
+    world.issue(world.draft(HALF))
+    r = world.c.post(f"{world.api}/accounts/{world.aid}/days-without-bill", json={**REST, "reason": "x"})
+    assert (r.status_code, r.json()["code"]) == (409, "gap_changed")
+
+
 # ---------------------------------------------------------------- what is not lost
 
 def test_a_bill_that_failed_is_tried_again_and_stands_in_the_other_list(world, clock):  # noqa: F811
@@ -211,18 +252,19 @@ def test_a_cancelled_bill_is_said_as_before(world, clock):  # noqa: F811
     assert gaps(world) == [("2026-10-01", "2026-10-15", "cancelled")] and office(world) == [(True, "2026-10-01", "2026-10-15", 1, "cancelled")]
 
 
-@pytest.mark.parametrize("share,state,left", [("1", "issued", False), ("1", "draft", True), ("0.5", "issued", True)], ids=["billed", "a draft", "a half of the meter"])
-def test_days_that_were_billed_in_another_group_are_not_without_a_bill(world, clock, share, state, left):  # noqa: F811
+@pytest.mark.parametrize("own,share,state,left", [("1", "1", "issued", False), ("1", "1", "draft", True), ("0.5", "0.5", "issued", True), ("1", "0.5", "issued", True), ("0.5", "1", "issued", False)],
+                         ids=["billed", "a draft", "a half beside a half", "a half was billed and this one takes the whole", "the whole was billed"])
+def test_days_that_were_billed_in_another_group_are_not_without_a_bill(world, clock, own, share, state, left):  # noqa: F811
     group(world, made="2026-12-02", mode="off")
     feed(world, 1, 40 * 24)
     clock(12, 5)
     other = world.account("before")
     group(world, mode="off", aid=other)
-    if share != "1":
-        with world.db.connection() as conn:
-            for t, aid in ((kind(world).accounts_table, x) for x in (other, world.aid)):
+    with world.db.connection() as conn:
+        for t, aid, part in ((kind(world).accounts_table, other, share), (kind(world).accounts_table, world.aid, own)):
+            if part != "1":
                 whole = conn.execute(f"SELECT formula_json FROM {t} WHERE id = ?", (aid,)).fetchone()[0]
-                conn.execute(f"UPDATE {t} SET formula_json = ? WHERE id = ?", ('{"op": "*", "args": [%s, {"n": "%s"}]}' % (whole, share), aid))
+                conn.execute(f"UPDATE {t} SET formula_json = ? WHERE id = ?", ('{"op": "*", "args": [%s, {"n": "%s"}]}' % (whole, part), aid))
     bill = world.draft(OCT, account=other)
     if state == "issued":
         world.issue(bill)

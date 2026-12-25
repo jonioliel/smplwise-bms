@@ -47,11 +47,10 @@ for (const [why, words] of [
   });
 }
 
-test('days that are not over yet are said, without a draft to make', async ({ page }, info) => {
+test('days that are not over yet are said, with nothing to press', async ({ page }, info) => {
   await water(page, '/infra/water/accounts/ac1', { gaps: [{ from: '2026-10-05', to: '2026-10-31', cancelled: false, why: 'ahead' }] });
   await expect(gap(page)).toHaveText('הימים 05.10.2026 - 31.10.2026 לא ייכנסו לחשבון אוטומטי, כי כבר הוכן חשבון לחלק מהתקופה. כשהתקופה תסתיים אפשר יהיה להכין להם טיוטה כאן.', { timeout: 30_000 });
-  await expect(page.locator('[data-gap-draft]')).toHaveCount(0);
-  await expect(page.locator('[data-gap-give-up]')).toHaveCount(1);
+  await expect(page.locator('[data-gap-draft], [data-gap-give-up]')).toHaveCount(0);
   await shot(page, info, 'water-ahead-he');
   await noOverflow(page);
 });

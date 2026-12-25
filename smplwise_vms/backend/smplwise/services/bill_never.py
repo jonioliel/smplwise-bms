@@ -3,7 +3,8 @@
 Three ways to get there, and nothing said so before the next bill was issued:
 - `part`: a bill of a part of a period. The automatic run finds the period taken and passes over all of it.
 - `before`: the period ended before the group was made. The run never goes back.
-- `deleted`: the run made the period, or found it taken by a draft, and that draft was deleted. The run settled the period for good.
+- `deleted`: the run made the period, or found it taken by a draft, and that draft was deleted. The run settled the period for good. Or the last bill of a
+  customer who left, which the turnover made over all that was not billed: nothing makes a bill of a closed group again.
 And `ahead`: the days of a period that still runs, after a bill of its first days. The automatic bill will not have them, and nothing can be billed yet.
 
 A failed run is none of these: it is tried again (services/bills_not_made.py). A whole period of a group whose bills are made by hand is none either, once
@@ -61,25 +62,35 @@ def _since(conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any) 
     return (max([*days, min(read)]) if read else None), True
 
 
-def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any, now: dt.datetime, bills: Iterable[per.Period]) -> Lost:
-    """`bills`: the days of every bill of the account that was not cancelled, a draft too. They are still inside what is returned."""
+def _covered(p: per.Period, bills: list[per.Period]) -> bool:
+    at = p.start
+    for b in bills:  # by their first day
+        if b.start <= at < b.end:
+            at = b.end
+    return at >= p.end
+
+
+def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any, now: dt.datetime, bills: Iterable[per.Period], last: dt.date | None) -> Lost:
+    """`bills`: the days of every bill of the account that was not cancelled, a draft too. They are still inside what is returned. `last`: the last day of the
+    customer, when he left (account_span)."""
     from .energy_billing import _parse_iso, cycle_of
 
-    tz, cycle, auto, bills = account["timezone"], cycle_of(account), account["auto_mode"] != "off", list(bills)
+    tz, cycle, auto, bills = account["timezone"], cycle_of(account), account["auto_mode"] != "off", sorted(bills, key=lambda b: b.start)
     today, made = per.local_date(now, tz), per.local_date(_parse_iso(account["created_at"]) or now, tz)
     settled = {(r[0], r[1]) for r in conn.execute(f"SELECT period_start, period_end FROM {kind.runs_table} WHERE account_id = ? AND status != 'failed'", (account["id"],)).fetchall()}
-    oldest = _oldest(conn, today)
+    oldest, left = _oldest(conn, today), last is not None and last < today
 
     def why(p: per.Period) -> str | None:
         if any(b.start < p.end and p.start < b.end for b in bills):
             return PART
         if p.end <= made:
             return BEFORE
-        return DELETED if auto and (p.start.isoformat(), p.end.isoformat()) in settled else None
+        return DELETED if left or (auto and (p.start.isoformat(), p.end.isoformat()) in settled) else None
 
-    ended = [(p, said) for p in per.regular_periods(cycle, today) if p.end >= oldest and (said := why(p))]
     current = per.period_containing(cycle, today)
-    running = [current] if current is not None and current.end > today and why(current) == PART else []
+    over = per.regular_periods(cycle, today) + ([current] if left and current is not None and current.end > today else [])
+    ended = [(p, said) for p in over if p.end >= oldest and (last is None or p.start <= last) and not _covered(p, bills) and (said := why(p))]
+    running = [current] if not left and current is not None and current.end > today and why(current) == PART else []
     if not ended and not running:
         return Lost([], [])
     since, asked = _since(conn, account, provider)

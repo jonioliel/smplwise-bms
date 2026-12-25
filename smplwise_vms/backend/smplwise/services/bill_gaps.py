@@ -15,6 +15,7 @@ import json
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
@@ -72,9 +73,32 @@ def _bills(kind: BillKind, conn: sqlite3.Connection, account_id: str) -> list[tu
             for r in conn.execute(f"SELECT period_start, period_end, state FROM {kind.table} WHERE account_id = ?", (account_id,)).fetchall()]
 
 
-def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any, now: dt.datetime) -> list[Gap]:
-    """The days that wait for a bill or for a decision, oldest first. Two cancelled bills that follow each other are two gaps, and so are two periods outside
-    the days from the first bill to the last one: each has a bill of its own."""
+@dataclass(frozen=True)
+class Missing:
+    """The days of an account that no bill of its own has. `gaps` takes off what other groups were billed for, which is read only when days are missing."""
+    coefficients: Mapping[str, Decimal]
+    wanted: list[per.Period]
+    taken: list[per.Period]
+    cuts: set[dt.date]
+    left: list[per.Period]
+    between: list[per.Period]
+    cancelled: list[per.Period]
+    ended: list[tuple[per.Period, str]]
+    ahead: list[per.Period]
+
+    def gaps(self, elsewhere: list[per.Period]) -> list[Gap]:
+        """Oldest first. Two cancelled bills that follow each other are two gaps, and so are two periods outside the days from the first bill to the last one:
+        each has a bill of its own."""
+        left = _left(self.wanted, self.taken + elsewhere, self.cuts) if elsewhere else self.left
+        return sorted([*map(self._gap, left), *(Gap(p, False, bill_never.AHEAD) for p in self.ahead)], key=lambda g: g.days.start)
+
+    def _gap(self, p: per.Period) -> Gap:
+        void = any(p.start < c.end and c.start < p.end for c in self.cancelled)
+        inside = void or any(b.start <= p.start and p.end <= b.end for b in self.between)
+        return Gap(p, void, None if inside else next((why for q, why in self.ended if q.start < p.end and p.start < q.end), bill_never.PART))
+
+
+def missing(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any, now: dt.datetime) -> Missing:
     bills = _bills(kind, conn, account["id"])
     issued = [p for p, state in bills if state in kind.issued_states]
     begins = dt.date.fromisoformat(account["first_period_start"])
@@ -83,26 +107,29 @@ def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], pro
     made = issued + cancelled
     between = [per.Period(min(p.start for p in made), max(p.end for p in made))] if made else []
     covered = [p for p, state in bills if state != "void"]
-    lost = bill_never.of(kind, conn, account, provider, now, covered)
+    lost = bill_never.of(kind, conn, account, provider, now, covered, span.last)
     ended = [(q, why) for p, why in lost.ended for q in span.clip([p])]
     running = span.clip(lost.running)
     today = per.local_date(now, account["timezone"])
     taken = covered + given_up_days(kind, conn, account["id"])
-    now_over = [p for p in _left(running, taken) if p.end <= today]
-    wanted = [*between, *(p for p, _why in ended), *now_over]
+    wanted = [*between, *(p for p, _why in ended), *(p for p in _left(running, taken) if p.end <= today)]
     cuts = ({p.start for p in cancelled} & {p.end for p in cancelled}) | {d for p, _why in ended for d in (p.start, p.end) if not any(b.start < d < b.end for b in between)}
-    left = _left(wanted, taken, cuts)
-    ahead = [p for p in _left(running, [*taken, *cancelled]) if p.end > today] if account["auto_mode"] != "off" else []
-    if left:  # the bills of the other groups are read only when days are missing
-        elsewhere = bill_same_days.charged(kind, conn, account["id"], bill_never.coefficients(account), per.Period(left[0].start, left[-1].end))
-        left = _left(wanted, taken + elsewhere, cuts) if elsewhere else left
+    goes_on = account["auto_mode"] != "off" and account["status"] == "active"
+    ahead = [p for p in _left(running, [*taken, *cancelled]) if p.end > today] if goes_on else []
+    return Missing(bill_never.coefficients(account), wanted, taken, cuts, _left(wanted, taken, cuts), between, cancelled, ended, ahead)
 
-    def gap(p: per.Period) -> Gap:
-        void = any(p.start < c.end and c.start < p.end for c in cancelled)
-        inside = void or any(b.start <= p.start and p.end <= b.end for b in between)
-        return Gap(p, void, None if inside else next((why for q, why in ended if q.start < p.end and p.start < q.end), bill_never.PART))
 
-    return sorted([*map(gap, left), *(Gap(p, False, bill_never.AHEAD) for p in ahead)], key=lambda g: g.days.start)
+def of_all(kind: BillKind, conn: sqlite3.Connection, accounts: Iterable[Mapping[str, Any]], provider: Any, now: dt.datetime) -> list[tuple[Mapping[str, Any], list[Gap]]]:
+    """Each account with the days that wait for a bill or for a decision. The bills of other groups are read once for all of them."""
+    found = [(a, missing(kind, conn, a, provider, now)) for a in accounts]
+    days = [p for _a, m in found for p in m.left]
+    meters = {mid for _a, m in found if m.left for mid in m.coefficients}
+    others = bill_same_days.charges(kind, conn, meters, per.Period(min(p.start for p in days), max(p.end for p in days))) if days else {}
+    return [(a, m.gaps(bill_same_days.charged(others, a["id"], m.coefficients, m.left) if m.left else [])) for a, m in found]
+
+
+def of(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], provider: Any, now: dt.datetime) -> list[Gap]:
+    return of_all(kind, conn, [account], provider, now)[0][1]
 
 
 def status(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], reasons: bool, provider: Any, now: dt.datetime) -> dict[str, Any]:
@@ -137,7 +164,8 @@ def give_up(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any]
     if not reason.strip():
         raise ApiError(422, "reason_required", t("bill_gaps.reason"), details={"fields": ["reason"]})
     days = {"from": first.isoformat(), "to": last.isoformat()}
-    if not _shown([g.days for g in of(kind, conn, account, provider, now)], first, last):
+    # days that are not over yet are not given up: if the bill of the other part is cancelled, the automatic bill has them after all
+    if not _shown([g.days for g in of(kind, conn, account, provider, now) if g.why != bill_never.AHEAD], first, last):
         raise conflict("gap_changed", t("bill_gaps.changed"))
     by = getattr(actor, "display_name", None) or getattr(actor, "username", None)
     _write(kind, conn, account["id"], [*given_up(kind, conn, account["id"]), {**days, "reason": reason.strip(), "at": now_iso(), "by": by}])

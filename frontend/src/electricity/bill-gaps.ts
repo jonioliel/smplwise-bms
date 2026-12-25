@@ -105,15 +105,14 @@ export class BillGaps extends ElecBase {
   private keys(g: Wire.EnergyBillingGap) {
     if (!this.actions) return nothing;
     const days = { from: g.from, to: g.to };
-    return html`${g.why === 'ahead' ? nothing : html`<sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft(days))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>`}
+    return html`<sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft(days))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>
       ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask(days)}>${tr('אין צורך בחשבון')}</sw-button>` : nothing}`;
   }
 
   private renderGap(g: Wire.EnergyBillingGap) {
+    // of days that are not over nothing can be billed yet, and the server does not take a decision about them
     return alertBox('warn', html`<span data-billing-gap=${g.from} ?data-cancelled=${g.cancelled}>${this.words(g)}</span>
-      ${this.actions
-        ? html`<div class="row" style="margin-block-start:0.7em">${this.keys(g)}</div>`
-        : nothing}`);
+      ${this.actions && g.why !== 'ahead' ? html`<div class="row" style="margin-block-start:0.7em">${this.keys(g)}</div>` : nothing}`);
   }
 
   private renderDialog(error: unknown) {
