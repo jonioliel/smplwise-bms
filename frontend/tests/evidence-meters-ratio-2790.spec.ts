@@ -6,7 +6,7 @@ import { installElectricityMock, PERMS, url, type MockOptions } from './electric
 import { EL, open as openBilling, screen } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
-// METERS-RATIO-2790: the pictures of the evidence folder (an invented building; no real meter, name or number). Off unless asked for:
+// METERS-RATIO-2790: the pictures of the evidence folder (an invented building; no real meter, name or number). Needs the Vite DEV server (the electricity harness page). Off unless asked for:
 //   SW_EVIDENCE=1 npx playwright test tests/evidence-meters-ratio-2790.spec.ts --project=desktop --workers=1
 // SW_EVIDENCE_AS=today takes the screens that were there before, for the pair "today / after" (run on the code before this row).
 const AS = process.env.SW_EVIDENCE_AS === 'today' ? 'today' : 'after';
