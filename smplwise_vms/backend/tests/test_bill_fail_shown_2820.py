@@ -24,7 +24,7 @@ from test_water_billing_s3 import setup_billing as water_world
 class Electricity:
     base, table, source, kind = API, "energy", "energy.bill_failed", eb.KIND
 
-    def __init__(self, w) -> None:
+    def __init__(self, w) -> None:  # noqa: F811
         self.c, self.db, self._w = w.c, w.db, w
         first = _one(w)
         self.ids = [first["id"], _more(w, first, "[מזגן לובי]")["id"], _more(w, first, "[מזגן לובי]")["id"]]
@@ -36,7 +36,7 @@ class Electricity:
 class Water:
     base, table, source, kind = WAPI, "water", "water.bill_failed", wb.KIND
 
-    def __init__(self, app) -> None:
+    def __init__(self, app) -> None:  # noqa: F811
         self.c, self.settings = app
         self.db = Database(self.settings.db_path)
         ids = water_world(self.c, self.settings)
