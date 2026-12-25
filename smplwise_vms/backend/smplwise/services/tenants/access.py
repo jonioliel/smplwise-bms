@@ -23,11 +23,13 @@ import sqlite3
 from typing import Any
 
 from ...errors import not_found
-from ...rbac import INSTALLATION, Evaluator, Principal, permissions_anywhere
+from ...rbac import INSTALLATION, Evaluator, Principal, _active_bindings, effective_permissions, permissions_anywhere, role_permissions, scope_chain
+from .. import page_access, page_routes
 from . import settings_doc as sd
 from .model import COMMITTEE, FILE, MANAGE, MESSAGES_SEND, PAYMENTS_VIEW, PERMISSIONS, PHONES, SYSTEM_CONFIGURE
 
 NOT_FOUND = "הפריט לא נמצא."
+PAYMENTS_ROUTE = page_routes.API_PREFIX + "/tenants/charges"  # its pages are the pages of the payments
 
 
 def module_on(conn: sqlite3.Connection) -> bool:
@@ -63,6 +65,8 @@ class Viewer:
         self._cache: dict[tuple[str, str], bool] = {}
         self._doc: dict[str, Any] | None = None
         self._anywhere: set[str] | None = None
+        self._bound: dict[str, bool] = {}
+        self._charges: dict[str, bool] = {}
 
     @property
     def doc(self) -> dict[str, Any]:
@@ -97,8 +101,27 @@ class Viewer:
 
     def committee_bound(self, building_id: str) -> bool:
         """A committee holder who does not manage the building: the committee settings decide what this caller sees beyond the
-        committee role's own permissions. A holder of `tenants.manage` is never bound by them."""
-        return self.holds(COMMITTEE, building_id) and not self.holds(MANAGE, building_id)
+        committee role's own permissions. A holder of `tenants.manage` is never bound by them. RESIDENTS-PAGE-2811: who is bound follows
+        from the roles, whatever pages are open to the caller; what the committee is GIVEN asks `holds(COMMITTEE)`."""
+        if building_id not in self._bound:
+            self._bound[building_id] = not self.holds(MANAGE, building_id) and (self.holds(COMMITTEE, building_id) or (
+                page_access.any_choice(self.conn) and COMMITTEE in effective_permissions(self.conn, self.principal, ("building", building_id), limited=False)))
+        return self._bound[building_id]
+
+    def committee_charges(self, building_id: str) -> bool:
+        """RESIDENTS-PAGE-2811: the page of the payments is open in a role that makes the caller a committee holder of this building."""
+        if building_id not in self._charges:
+            self._charges[building_id] = self.holds(COMMITTEE, building_id) and self._charges_page(building_id)
+        return self._charges[building_id]
+
+    def _charges_page(self, building_id: str) -> bool:
+        bindings = _active_bindings(self.conn, self.principal)
+        lim = page_access.limits(self.conn, self.principal, bindings)
+        if lim is None:
+            return True
+        rule, chain = page_routes.rule_for(PAYMENTS_ROUTE), set(scope_chain(self.conn, "building", building_id))
+        roles = {b["role_id"] for b in bindings if b["effect"] != "deny" and (b["scope_type"], b["scope_id"]) in chain and COMMITTEE in role_permissions(self.conn, b["role_id"])}
+        return rule is not None and any(c is None or not c.pages.isdisjoint(rule.pages) for c in map(lim.choice, roles))
 
     def sees_phones(self, building_id: str) -> bool:
         if self.holds(PHONES, building_id):
@@ -110,7 +133,7 @@ class Viewer:
             mode = self.setting("committee.payments", building_id)
             if mode == "nobody":
                 return False
-            return mode == "committee" or self.holds(PAYMENTS_VIEW, building_id)
+            return self.holds(PAYMENTS_VIEW, building_id) or (mode == "committee" and self.committee_charges(building_id))
         return self.holds(PAYMENTS_VIEW, building_id)
 
     def committee_file(self, building_id: str) -> str | None:
@@ -122,7 +145,8 @@ class Viewer:
 
     def sees_full_file(self, building_id: str) -> bool:
         if self.committee_bound(building_id):
-            return self.committee_file(building_id) == "full" or (self.holds(FILE, building_id) and self.committee_file(building_id) != "basic")
+            level = self.committee_file(building_id)
+            return level == "full" and self.holds(COMMITTEE, building_id) or level != "basic" and self.holds(FILE, building_id)
         return self.holds(FILE, building_id)
 
     def may_send_messages(self, building_id: str) -> bool:

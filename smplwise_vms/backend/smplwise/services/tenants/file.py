@@ -54,7 +54,7 @@ from . import activity, registry
 from . import gate_payments as gp
 from .access import Viewer
 from .gate_unit_names import UnitNames, names as unit_words, pick, unit_names
-from .model import MANAGE
+from .model import COMMITTEE, FILE, MANAGE
 from .residents import NumberSearches
 
 PARTS: tuple[str, ...] = registry.FILE_PART_IDS
@@ -144,7 +144,7 @@ def level(v: Viewer, building_id: str) -> str | None:
     """`full` / `with_payments` / `basic` for this caller on this building, None when the caller may not open a file there."""
     if v.sees_full_file(building_id):
         return "full"
-    if v.committee_bound(building_id):
+    if v.committee_bound(building_id) and (v.holds(COMMITTEE, building_id) or v.holds(FILE, building_id)):
         lvl = v.committee_file(building_id)
         return lvl if lvl in LEVEL_PARTS else "basic"
     return None
