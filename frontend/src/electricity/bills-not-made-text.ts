@@ -6,8 +6,8 @@ import { fmtDateTime } from './format';
 import { tr } from '../i18n/msg/electricity';
 
 /** The reasons a person can do something about; any other code is a fault, and its name says nothing to whoever reads it. */
-const SAID = ['tariff_missing', 'vat_missing', 'formula_invalid', 'formula_negative', 'tariff_kind_mixed', 'tariff_definition_invalid', 'tou_needs_interval_data', 'period_invalid'];
-export const whyNotMade = (code: string): string => (SAID.includes(code) ? ERROR_TEXT[code] : code === 'needs_interval_data' ? ERROR_TEXT.tou_needs_interval_data : tr('הייתה תקלה בהפקה.'));
+const SAID = ['tariff_missing', 'vat_missing', 'formula_invalid', 'formula_negative', 'formula_negative_gap', 'tariff_kind_mixed', 'tariff_definition_invalid', 'tou_needs_interval_data', 'period_invalid'];
+export const whyNotMade = (code: string): string => (code === 'needs_interval_data' ? ERROR_TEXT.tou_needs_interval_data : (SAID.includes(code) && ERROR_TEXT[code]) || tr('הייתה תקלה בהפקה.'));
 
 export const notMadeHead = (n: number): string => (n === 1 ? tr('בקבוצת מונים אחת החשבון לא הופק') : tr('ב־{n} קבוצות מונים החשבון לא הופק', { n }));
 export const notMadeDays = (x: Pick<BillNotMade, 'period' | 'periods'>): string => {

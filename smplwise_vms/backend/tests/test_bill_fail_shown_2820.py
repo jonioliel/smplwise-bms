@@ -218,7 +218,8 @@ def test_the_database_failed_in_a_later_bill_and_the_earlier_one_is_told_all_the
     assert [i["account_id"] for i in not_made(u)] == [a], "the database is not a failure of these bills"
 
 
-def test_the_system_stopped_before_it_was_told_and_the_next_pass_tells(u, monkeypatch):
+def test_a_pass_that_told_nobody_is_told_in_the_next_one(u, monkeypatch):
+    """A pass that ended before the notice, simulated by leaving the notice out; no process is stopped here."""
     from smplwise.services import energy_notify
 
     b = u.ids[1]
