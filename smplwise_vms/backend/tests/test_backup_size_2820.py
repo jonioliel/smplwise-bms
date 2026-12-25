@@ -41,8 +41,9 @@ def files_of(settings) -> dict[str, int]:
 
 
 def make_big(settings, mib: int) -> tuple[str, str]:
-    """One stored plan file of `mib` MiB that does not compress. Returns its path under the data directory and its hash."""
-    path = next(p for p in sorted((settings.data_dir / "plans").rglob("*")) if p.is_file())
+    """The stored image of a plan, made `mib` MiB that do not compress. Returns its path under the data directory and its hash."""
+    with Database(settings.db_path).connection(mode="read") as conn:  # not any file of the folder: a backup carries the ones the tables name
+        path = settings.data_dir / conn.execute("SELECT image_path FROM plan_versions WHERE image_path IS NOT NULL").fetchone()[0]
     h = hashlib.sha256()
     with open(path, "wb") as f:
         for _ in range(mib):
@@ -128,6 +129,7 @@ def test_an_upgrade_without_space_for_the_files_still_has_its_way_back(client, s
     for _ in range(svc.KEEP["auto-pre-upgrade"]):  # the older copies have their files: none of them is given up for one that has not
         svc.create_standalone(settings, Database(settings.db_path), "auto-pre-upgrade")
     older = set(files_of(settings))
+    time.sleep(1.1)  # the times are whole seconds, and a good copy of the same second counts as one made after the failure
     disk(60 * MIB)
     c = upgrade(settings)
     listed = c.get(API).json()
@@ -311,6 +313,7 @@ def test_a_water_part_that_fails_is_left_out_of_the_backup(settings, monkeypatch
     from smplwise.services import water_backup
     from smplwise.services import water_meters as wm
 
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
     (settings.data_dir / wm.FILE_NAME).write_bytes(b"no database")
 
     def fails(exc: Exception):

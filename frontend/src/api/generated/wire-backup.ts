@@ -9,16 +9,17 @@ export interface BackupBackup {
   created_at: string;
   kind: string;
   note: string;
-  app_version: string;
-  schema_version: number;
+  app_version: string | null;
+  schema_version: number | null;
   tables: Record<string, number>;
   files: number;
   valid: boolean;
   without_files: boolean;
   missing_parts: string[];
   not_included: string[] | null;
-  sensitive: BackupCreateBackupSensitive;
-  manifest: BackupBackupManifest;
+  sensitive: BackupCreateBackupSensitive | null;
+  manifest: BackupBackupManifest | null;
+  error?: string;
 }
 
 export interface BackupBackupManifest {
@@ -81,15 +82,15 @@ export interface BackupBackupsApiBackup {
   created_at: string;
   kind: string;
   note: string;
-  app_version: string;
-  schema_version: number;
+  app_version: string | null;
+  schema_version: number | null;
   tables: Record<string, number>;
   files: number;
   valid: boolean;
   without_files: boolean;
   missing_parts: string[];
   not_included: string[] | null;
-  sensitive: BackupBackupsApiBackupSensitive;
+  sensitive: BackupBackupsApiBackupSensitive | null;
 }
 
 export interface BackupBackupsApiBackupSensitive {
@@ -264,7 +265,7 @@ export interface BackupRestoreBackup {
   door_automations: BackupRestoreBackupDoorAutomations;
   energy: BackupRestoreBackupEnergy;
   water: BackupRestoreBackupEnergy;
-  app_version: string;
+  app_version: string | null;
   created_at: string;
   update_apply_enabled: BackupRestoreBackupUpdateApplyEnabled;
   backgrounds_rejected: unknown[];

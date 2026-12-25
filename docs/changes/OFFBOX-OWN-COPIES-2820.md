@@ -14,7 +14,9 @@ numbers, so each removed copies of the other.
   automatically. The run keeps the two counts (`detail.plan`), and the target's card shows them with a sentence each.
 - The restore drill opens the newest copy of this installation; with none, the newest of all, as before.
 - The list of copies (`GET /backups/offbox/targets/{id}/copies`) adds `owner`: `this`, `other`, `unknown`. The restore dialog writes
-  "from another installation" beside such a copy.
+  "from another installation or the previous computer" beside such a copy. It offers five at most, this installation's first with the
+  newest of them chosen in advance; the last place is kept for another installation's newest, for a computer that was replaced.
+- The sentences on the card are counted at an upload, and say so.
 - **After the upgrade the older copies stay at the target until a person deletes them there.** Their names do not say which installation
   sent them, so deleting them automatically could delete the copies of another site. They take space, and the retention does not count them.
   After a computer was replaced, the copies of the previous one stay too.

@@ -10,7 +10,7 @@ import { ApiError, describeError } from '../api/client';
 import {
   CONFIG_FIELDS, SECRET_FIELDS, blankTarget, checkTarget, createTarget, deleteTarget, drillStatus, exportKey, importKey, offboxStatus, pushTarget,
   rotateKey, runDrill, setDrillMonthly, setTargetEnabled, toRequest, updateTarget,
-  discardRestore, listCopies, prepareRestore, restoreFromCopy, restoreReady, safetyBody, scopeFromSetting, type RestoreScope,
+  discardRestore, listCopies, prepareRestore, restoreChoices, restoreFromCopy, restoreReady, safetyBody, scopeFromSetting, type RestoreScope,
   type OffboxCopy, type OffboxPrepared, type DrillStatus, type OffboxRun, type OffboxStatus, type OffboxTarget, type OffboxTargetIn,
   GDRIVE_NUMBERS, gdriveConnect, gdriveDisconnect, gdrivePoll, isGoogleDeviceUrl, pollContinues, pollDelayMs, type FormKind, type GdriveCode,
   checkBadge, gdriveDiagnose, type GdriveDiagnosis,
@@ -202,7 +202,8 @@ export class SwOffboxBackup extends LitElement {
   private renderLeft(t: OffboxTarget) {
     const { unmarked = 0, others = 0 } = t.last.push?.detail?.plan ?? {};
     const line = (n: number, one: ObtKey, many: ObtKey, kind: string) => (n > 0 ? html`<div class="muted" data-offbox-left=${kind}>${n === 1 ? obt(one) : obt(many, { n })}</div>` : nothing);
-    return html`${line(unmarked, 'leftUnknownOne', 'leftUnknownMany', 'unknown')}${line(others, 'leftOthersOne', 'leftOthersMany', 'other')}`;
+    const asOf = unmarked + others > 0 ? html`<div class="muted" data-offbox-left="as-of">${obt('leftAsOf')}</div>` : nothing;
+    return html`${line(unmarked, 'leftUnknownOne', 'leftUnknownMany', 'unknown')}${line(others, 'leftOthersOne', 'leftOthersMany', 'other')}${asOf}`;
   }
 
   private renderTarget(t: OffboxTarget) {
@@ -345,7 +346,7 @@ export class SwOffboxBackup extends LitElement {
     this.rSafety = '';
     try {
       this.copies = (await listCopies(t.id)).copies;
-      this.pick = this.copies[0]?.name ?? '';
+      this.pick = restoreChoices(this.copies).pick;
     } catch (err) {
       this.copies = [];
       this.rErr = err instanceof ApiError ? obrError(err.code) : describeError(err);
@@ -434,8 +435,8 @@ export class SwOffboxBackup extends LitElement {
           : this.copies.length === 0
             ? html`<div class="muted" data-offbox-restore-none>${obr('none')}</div>`
             : html`<div class="muted">${obr('pick')}</div>
-              ${this.copies.slice(0, 5).map((c, i) => html`<label class="ack" data-offbox-copy=${c.name}><input type="radio" name="offbox-copy" .checked=${this.pick === c.name}
-                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${i === 0 ? ` · ${obr('newest')}` : ''}${c.owner === 'other' ? ` · ${obr('fromOther')}` : ''}</span></span></label>`)}`}
+              ${restoreChoices(this.copies).shown.map((c) => html`<label class="ack" data-offbox-copy=${c.name}><input type="radio" name="offbox-copy" .checked=${this.pick === c.name}
+                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${c.name === restoreChoices(this.copies ?? []).newest ? ` · ${obr('newest')}` : ''}${c.owner === 'other' ? ` · ${obr('fromOther')}` : ''}</span></span></label>`)}`}
       <div slot="footer">
         ${p
           ? html`<sw-button variant="danger" icon="download" ?disabled=${!restoreReady(this.confirm, !!this.busy)} data-offbox-restore-go
