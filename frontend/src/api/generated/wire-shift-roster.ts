@@ -377,6 +377,7 @@ export interface ShiftSettings {
   rest: ShiftRest;
   alerts: ShiftAlertRules;
   tell_changes: boolean;
+  tasks: ShiftTaskRules;
   revision: number;
   ranges: ShiftSettingsRanges;
   short_rest_next_14_days: number;
@@ -464,6 +465,11 @@ export interface ShiftSwap {
   created_at: string;
   answered_at: string | null;
   warnings: ShiftWarning[];
+}
+
+/** SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team. */
+export interface ShiftTaskRules {
+  tell_nobody: boolean;
 }
 
 /**

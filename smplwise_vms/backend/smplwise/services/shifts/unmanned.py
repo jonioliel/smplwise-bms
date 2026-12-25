@@ -108,7 +108,7 @@ def janitor(db: Database) -> None:
     with db.connection(label="shift.nobody") as conn:
         opened, over = changes(conn)
         for key in over:
-            notify.emit(conn, notify.Signal(source=SOURCE, subject_kind="session", dedupe_key=key, resolve=True))
+            notify.emit(conn, notify.Signal(source=SOURCE, subject_kind="session", subject_id="", dedupe_key=key, resolve=True))
         for signal in opened:
             notify.emit(conn, signal)
 
