@@ -174,7 +174,7 @@ test.describe('water', () => {
     await expect(tile(page)).toHaveText('1');
   });
 
-  test('a round that fails later keeps the alerts that are known', async ({ page }) => {
+  test('a round that fails later keeps the alerts that are known, and says that they are not of now', async ({ page }) => {
     await page.clock.install();
     await installWaterMock(page);
     const alerts = await hold(page, ALERTS);
@@ -186,7 +186,49 @@ test.describe('water', () => {
     await page.clock.fastForward(61_000);
     await expect.poll(() => alerts.calls).toBeGreaterThan(asked);
     await expect(tile(page)).toHaveText('1');
+    await expect(leak(page)).toBeVisible();
     await expect(page.locator('[data-alerts-failed]')).toHaveCount(0);
+    const note = page.locator('[data-alerts-stale]');
+    await expect(note).toContainText('ההתראות לא התעדכנו');
+    await note.locator('sw-button').click();
+    await expect(note, 'the press alone changes nothing: the read failed again').toBeVisible();
+    await alerts.let('pass');
+    await note.locator('sw-button').click();
+    await expect(note).toHaveCount(0);
+    await expect(tile(page)).toHaveText('1');
+  });
+
+  test('the leak rules failed at first: the next round reads them, and the night flows come', async ({ page }) => {
+    await page.clock.install();
+    await installWaterMock(page);
+    const rules = await hold(page, /\/api\/v1\/infra\/water\/alerts(\?|$)/);
+    await rules.let('fail');
+    await go(page, '/infra/water/meters');
+    await expect(rows(page, 'water')).toHaveCount(6);
+    const night = rows(page, 'water').and(page.locator('[data-meter="w1"]')).locator('[data-night]');
+    await expect(night, 'the window is not known: not "no number"').toHaveAttribute('data-night', 'failed');
+    const asked = rules.calls;
+    await rules.let('pass');
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => rules.calls, 'asked again').toBeGreaterThan(asked);
+    await expect(night).toHaveText(/\d/);
+    const after = rules.calls;
+    await page.clock.fastForward(61_000);
+    await page.clock.fastForward(61_000);
+    expect(rules.calls, 'and once they were read, not again').toBe(after);
+  });
+
+  test('the next night did not load: the number of the night before is not shown as if it were of now', async ({ page }) => {
+    await page.clock.install();
+    await installWaterMock(page);
+    const series = await hold(page, /\/api\/v1\/infra\/water\/meters\/[^/]+\/series\?/);
+    await series.let('pass');
+    await go(page, '/infra/water/meters');
+    const night = rows(page, 'water').and(page.locator('[data-meter="w1"]')).locator('[data-night]');
+    await expect(night).toHaveText(/\d/);
+    await series.let('fail');
+    await page.clock.fastForward(24 * 3_600_000);
+    await expect(night).toHaveAttribute('data-night', 'failed');
   });
 
   test('the night flow is on its way: a sign of loading, not the dash of "no number"', async ({ page }) => {
