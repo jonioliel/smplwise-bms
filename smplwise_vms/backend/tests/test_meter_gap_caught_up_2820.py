@@ -31,6 +31,25 @@ def feed(w, first: float, last: float, extra: int = 0, every: float = 1, stuck: 
                    for h in (first + i * every for i in range(n + 1))], TZ)
 
 
+def of_a_home(h: float) -> float:
+    """What a home used until the hour `h`, in hours of use: little all day, a boiler from 19:00 to 20:00, and at the weekend (October 2nd and 3rd) a third less. A day is 0.826 (8.26 kWh)."""
+    total = 0.0
+    for day in range(-2, int(h // 24) + 1):
+        a = min(24.0, max(0.0, h - day * 24))
+        total += (0.024 * a + 0.25 * min(1.0, max(0.0, a - 19))) * (2 / 3 if day % 7 in (1, 2) else 1)
+    return total
+
+
+def home(w, use: float | None = None, back: float = 172, last: float = 264) -> None:
+    """A reading each quarter of an hour of such a home. Its number stands still from the hour 100 until `back`, and then has `use` hours of use more; None: what it used."""
+    w.limit /= 10
+    first = w.at + 1
+    extra = 0.0 if use is None else use - (of_a_home(back) - of_a_home(100))
+    shown = lambda h: of_a_home(h) if h <= 100 else of_a_home(100) if h < back else of_a_home(h) + extra  # noqa: E731
+    w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(shown(h) * w.hour)), w.limit)
+                   for h in (first + i / 4 for i in range(round((last - first) * 4) + 1))], TZ)
+
+
 def series(w, first: str = "2026-10-01", last: str = "2026-10-13", step: str = "1d", gaps: bool = True) -> dict:
     path, key = (f"/api/v1/energy/meters/{w.mid}/series", "step") if isinstance(w, Energy) else (f"/api/v1/infra/water/meters/{w.mid}/series", "bucket")
     zone = "T00:00:00+03:00"
@@ -119,6 +138,14 @@ def test_a_sensor_that_went_on_showing_its_last_number_puts_it_all_on_the_day_it
     assert [hours_of(world, x) for x in got["items"][3:9]] == [24, 4, 0, 0, 92, 24] and {x["coverage"] for x in got["items"][:11]} == {"full"}
     assert got["gaps"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08", "added_day": "2026-10-08"}] and marks(got) == {"08": "added"}
     assert len(series(world, "2026-10-06", "2026-10-07")["gaps"]) == 1, "a day of zeros is told whose it is"
+
+
+@pytest.mark.parametrize("use,told", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used, 25 kWh", "30", "100", "290", "720"])
+def test_a_home_is_compared_with_its_days_and_not_with_its_boiler(world, use, told):  # noqa: F811
+    """The reviewer's case. At the pace of the boiler all day long 290 kWh would be an ordinary use of three days."""
+    home(world, use)
+    got = series(world)
+    assert bool(got["gaps"]) is told and marks(got) == ({"08": "added"} if told else {})
 
 
 def test_a_place_that_was_empty_is_not_a_gap(world):  # noqa: F811
@@ -212,6 +239,18 @@ def test_water_that_a_stuck_sensor_brought_at_once_is_not_an_unusual_use(alerts_
     store.apply([st.Sample(mid, t, v, 20000.0) for t in range(at(13, 0) + 900, at(17, 12), 900)] + [st.Sample(mid, at(17, 12), v + 6_000_000, 20000.0)], TZ)
     run(settings, at(17, 12, 2))
     assert rows(settings, mid) == []
+
+
+def test_a_wrong_number_after_a_stuck_sensor_is_an_unusual_use(alerts_app):  # noqa: F811
+    """Four days and a half of the office are 10.8 m3 at most. 25 m3 are not what it used, so the alert comes, as before."""
+    c, settings = alerts_app
+    mid = create(c, "sensor.water_a", kind="irrigation")
+    age(settings, mid)
+    store = wm.store_for(settings)
+    v = weeks(store, mid, OFFICE, at(13, 0), at(14, 0, month=9))
+    store.apply([st.Sample(mid, t, v, 100_000.0) for t in range(at(13, 0) + 900, at(17, 12), 900)] + [st.Sample(mid, at(17, 12), v + 25_000_000, 100_000.0)], TZ)
+    run(settings, at(17, 12, 2))
+    assert [r["kind"] for r in rows(settings, mid)] == ["abnormal"]
 
 
 def test_what_is_measured_after_the_meter_is_back_counts_by_itself(alerts_app):  # noqa: F811
