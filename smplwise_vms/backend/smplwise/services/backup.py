@@ -756,9 +756,16 @@ def _sendable(text: str) -> bool:
     return True
 
 
-def _good_date(value: Any) -> bool:
-    at = _iso_epoch(value) if isinstance(value, str) and len(value) <= 40 else None
-    return at is not None and at <= time.time() + AHEAD_MAX_S
+def _date(value: Any) -> str | None:
+    """The date of a manifest as Arx writes it (UTC, seconds, "Z"): the list is sorted by it and its age is counted from it. None for one that has no
+    zone, cannot be read or is far ahead of the clock."""
+    try:
+        at = dt.datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) and len(value) <= 40 else None
+        if at is None or at.tzinfo is None or at.timestamp() > time.time() + AHEAD_MAX_S:
+            return None
+        return at.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    except (ValueError, OSError, OverflowError):
+        return None
 
 
 def _check_manifest(m: Any) -> None:
@@ -771,8 +778,8 @@ def _check_manifest(m: Any) -> None:
             raise ValueError(f"the manifest is damaged ({key})")
     if not all(type(n) is int and _sendable(t) for t, n in (m.get("tables") or {}).items()):
         raise ValueError("the manifest is damaged (tables)")
-    if m.get("created_at") is not None and not _good_date(m["created_at"]):
-        raise ValueError("the manifest is damaged, or its date is ahead of this computer's clock (created_at)")
+    if m.get("created_at") is not None and _date(m["created_at"]) is None:
+        raise ValueError("the manifest is damaged, or its date has no time zone or is ahead of this computer's clock (created_at)")
 
 
 def check_directory(f: Any) -> None:
@@ -812,7 +819,7 @@ def entry(path: Path) -> dict[str, Any]:
     return {
         "name": path.name,
         "bytes": st.st_size,
-        "created_at": (m["created_at"] if _good_date(m.get("created_at")) else None) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "created_at": _date(m.get("created_at")) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "kind": kind,
         "note": (_of(m, "note", str) or "")[:NOTE_MAX],
         "app_version": (_of(m, "app_version", str) or "")[:WORD_MAX] or None,

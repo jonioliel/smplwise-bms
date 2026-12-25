@@ -204,6 +204,7 @@ BAD = {
     "date far ahead": {**GOOD, "created_at": "2999-01-01T00:00:00Z"}, "kind": {**GOOD, "kind": 7}, "note": {**GOOD, "note": ["x"]},
     "tables": {**GOOD, "tables": [1]}, "table count": {**GOOD, "tables": {"sites": "many"}}, "files": {**GOOD, "files": "x"},
     "version": {**GOOD, "app_version": {}}, "schema": {**GOOD, "schema_version": "x"}, "nested": '{"format":' + "[" * 200_000 + "]" * 200_000 + "}",
+    "date without a zone": {**GOOD, "created_at": "2025-12-24T10:00:00"}, "date before all": {**GOOD, "created_at": "0001-01-01T00:00:00"},
     # half a pair of characters: JSON reads it, and no answer can be written with it
     "note half a pair": {**GOOD, "note": "\ud800"}, "kind half a pair": {**GOOD, "kind": "\ud800"}, "version half a pair": {**GOOD, "app_version": "\ud800"},
     "table half a pair": {**GOOD, "tables": {"\ud800": 1}},
@@ -265,7 +266,31 @@ def test_a_wrong_file_that_is_already_there_does_not_break_the_list(client, sett
     assert backup_drill.latest_archive(settings).name == good and offbox_runtime.latest_archive(settings).name == good
 
 
-@pytest.mark.parametrize("date", ["1969-01-01T00:00:00", "0001-01-01T00:00:00", "9999-12-31T23:59:59"])
+def test_the_round_of_the_notifications_goes_on_whatever_a_backup_says(client, settings, monkeypatch):
+    from smplwise.services import notify_sources
+
+    f = svc.backups_dir(settings) / "upload-old.zip"
+    want = {"signals", "health", "faults"}
+    for date in ("2025-12-24T10:00:00", "20251201T000000Z", "0001-01-01T00:00:00"):
+        f.write_bytes(crafted({**GOOD, "created_at": date}))
+        assert want <= set(notify_sources.tick(client.app.state.db, settings)), date
+        assert client.get("/api/v1/health/report").status_code == 200 and client.get("/api/v1/health/summary").status_code == 200, date
+
+    def fails(_settings):
+        raise RuntimeError("unreadable")
+
+    monkeypatch.setattr(svc, "list_backups", fails)
+    assert notify_sources._backup_facts(settings) == {"known": False}
+
+
+def test_dates_are_listed_in_one_form_and_in_their_order(client, settings):
+    folder = svc.backups_dir(settings)
+    for name, date in (("a", "20251201T000000Z"), ("b", "2025-12-03T01:00:00+02:00"), ("c", "2025-12-02T00:00:00.5Z")):
+        (folder / f"upload-{name}.zip").write_bytes(crafted({**GOOD, "created_at": date}))
+    assert [b["created_at"] for b in client.get(API).json()["backups"]] == ["2025-12-02T23:00:00Z", "2025-12-02T00:00:00Z", "2025-12-01T00:00:00Z"]
+
+
+@pytest.mark.parametrize("date", ["1969-01-01T00:00:00", "0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59"])
 def test_a_date_the_computer_cannot_count_breaks_neither_the_upload_nor_the_list(client, settings, date):
     """A date without a zone goes through the computer's own calendar, and Windows has none before 1970."""
     raw = crafted({**GOOD, "created_at": date})

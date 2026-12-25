@@ -359,7 +359,8 @@ def _backup_facts(settings: Settings) -> dict[str, Any]:
 
     try:
         items = backup_svc.complete(backup_svc.list_backups(settings))
-    except OSError:
+    except Exception:  # noqa: BLE001 - read before the groups of `tick`: a fault here would take the whole pass with it
+        log.exception("the list of the backups could not be read for the notifications")
         return {"known": False}
     if items:
         return {"known": True, "none": False, "age_s": health_report._age_s(items[0]["created_at"]), "newest_at": items[0]["created_at"]}
