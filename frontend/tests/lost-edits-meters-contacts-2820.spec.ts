@@ -216,6 +216,21 @@ test.describe('somebody else saved the same form meanwhile', () => {
     expect([c.phone, c.require_code, c.departments, c.preferred_channel, c.active]).toEqual(['050-000-0099', true, ['dept-maintenance', 'dept-cleaning'], 'email', false]);
   });
 
+  test('contact: a row that left the list with the other change stays open, with what was typed', async ({ page }) => {
+    const card = await contact(page);
+    await patchByOther(page, PATH, { phone: '050-000-0099' });
+    await page.route(/\/tickets\/contacts\?/, async (r) => {
+      await r.fulfill({ json: { contacts: [], can_edit: true } });
+    });
+    await card.locator('[data-field="notes"]').fill('הערה חדשה');
+    await save(card);
+    await expect(card.locator('[data-changed-by-other]')).toContainText('050-000-0099');
+    await expect(card.locator('[data-field="notes"]')).toHaveValue('הערה חדשה');
+    await save(card);
+    await expect.poll(async () => (await stored(page)).notes).toBe('הערה חדשה');
+    expect((await stored(page)).phone).toBe('050-000-0099');
+  });
+
   test('contact: each added a department, and the two choices are shown', async ({ page }) => {
     const card = await contact(page);
     const own = card.locator('[data-field="departments"] [data-dept][aria-pressed="false"]');

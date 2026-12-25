@@ -29,6 +29,18 @@ test('the business: the phone of the business and the phone of how to pay are tw
   expect(businessBody(e, now)).toEqual({ how_to_pay: { text: '', payee: '', bank: 'א', branch: '', account: '1', link: '', phone: '03-5' } });
 });
 
+test('the business: one changed the bank and another the account number, and the two are never joined into an account that is nobody\'s', () => {
+  const e = edit();
+  e.set({ 'how:account': '777' });
+  const now = { ...SAVED, revision: 4, how_to_pay: { ...SAVED.how_to_pay!, bank: 'ב', branch: '20', account: '1' } } as BillingSettings;
+  e.moved(businessForm(now));
+  expect([e.theirs, e.both, businessBody(e, now)]).toEqual([[], ['bank'], {}]);
+  expect(businessValue('bank', e.base)).toMatch(/ב, .*20, .*1$/);
+  expect(businessValue('bank', e.mine)).toMatch(/א, .*777$/);
+  e.choose('bank', 'mine');
+  expect(businessBody(e, now).how_to_pay).toEqual({ text: '', payee: '', bank: 'א', branch: '', account: '777', link: '', phone: '03-9' });
+});
+
 test('the business: an older server without how to pay, print and correction', () => {
   const { how_to_pay: _h, pay_confirm: _c, pay_on_paper: _p, paid_correction_to_pay: _d, ...old } = SAVED as unknown as Record<string, unknown>;
   const s = old as unknown as BillingSettings;

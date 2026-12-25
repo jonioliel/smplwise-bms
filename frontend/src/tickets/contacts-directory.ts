@@ -335,6 +335,27 @@ export class TicketsContacts extends LitElement {
     return other && e.theirs.length + e.both.length > 0;
   }
 
+  /** The row of an open form left the list with somebody else's change (the search or the filter does not find it any more): it is read by itself, so that what
+   *  was typed is not closed away. False: the row is not there any more, or the form was closed. */
+  private async keepOpen(e: ContactEdit): Promise<boolean> {
+    const id = this.editOf?.id;
+    if (this.edit !== e || !id || this.rows?.some((r) => r.id === id)) return this.edit === e;
+    try {
+      const row = await ticketsS4Api().contact(id);
+      if (this.edit !== e) return false;
+      if (!row.erased) {
+        this.rows = [...(this.rows ?? []), row];
+        this.selected = id;
+        return true;
+      }
+      this.notice({ error: tt('ctErased') });
+    } catch (err) {
+      this.notice({ error: describeError(err) });
+    }
+    this.edit = null;
+    return false;
+  }
+
   /** CR-DEPT-MANAGER-HANDLERS: the fields a manager may send (the server refuses every other one). */
   private mgrBody(c: Contact | null, b: ContactBody): ManagerContactBody {
     const keep = ['display_name', 'company', 'vendor_id', 'phone', 'email', 'preferred_channel', 'require_code', 'share_history', 'lang', 'active'] as const;
@@ -376,6 +397,7 @@ export class TicketsContacts extends LitElement {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         await this.load();
+        if (!(await this.keepOpen(e))) return;
         if (this.takeIn()) return; // what changed is said, and what both changed is asked
       }
       const fields = problemsOf(err); // ADR-019 (ADR019-FAMILY45-2520): the shared reader (`details.problems`, the legacy `fields` objects)

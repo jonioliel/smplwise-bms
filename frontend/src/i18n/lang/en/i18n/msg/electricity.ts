@@ -1089,6 +1089,7 @@ export const en = {
   'המונה {meter} עלה מהר מהמגבלה שלו {count} פעמים, {n} {unit} בסך הכול. הכול נספר בחשבון, ואין צורך באישור.': 'The meter {meter} rose faster than its limit {count} times, {n} {unit} in all. All of it is counted in the bill, and no approval is needed.',
   'המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.': 'The meter {meter} rose faster than its limit on {day}, {n} {unit}. It is counted in the bill, and no approval is needed.',
   // LOST-EDITS-2820: a value of a form in words (electricity/business-form.ts, meter-card.ts)
+  'פרטי חשבון הבנק': 'Bank account details',
   'כן': 'Yes',
   'לא': 'No',
 };

@@ -21,11 +21,15 @@ export type BusinessForm = Pick<Business, (typeof BUSINESS)[number]> & { [K in H
   onPaper: boolean | undefined;
   correctionToPay: boolean | undefined;
 };
-export type BusinessField = keyof BusinessForm;
+/** Where to transfer is one thing: the number of one bank beside the name of another is nobody's account. */
+const ACCOUNT = ['payee', 'bank', 'branch', 'account'] as const satisfies readonly HowField[];
+type AccountKey = `how:${(typeof ACCOUNT)[number]}`;
+export type BusinessField = Exclude<keyof BusinessForm, AccountKey> | 'bank';
 export type BusinessEdit = SharedEdit<BusinessForm, BusinessField>;
 
-const one = <K extends BusinessField>(k: K): [K, EditField<BusinessForm>] => [k, { of: [k] }];
-export const BUSINESS_FIELDS = Object.fromEntries([...BUSINESS.map(one), ...HOW.map((k) => one(`how:${k}`)), one('terms'), one('delay'), one('onPaper'), one('ask'), one('correctionToPay')]) as EditFields<BusinessForm, BusinessField>;
+const one = (k: Exclude<BusinessField, 'bank'>): [BusinessField, EditField<BusinessForm>] => [k, { of: [k] }];
+const SINGLE = HOW.filter((k): k is Exclude<HowField, (typeof ACCOUNT)[number]> => !(ACCOUNT as readonly HowField[]).includes(k));
+export const BUSINESS_FIELDS = Object.fromEntries([...BUSINESS.map(one), ['bank', { of: ACCOUNT.map((k): AccountKey => `how:${k}`) }], ...SINGLE.map((k) => one(`how:${k}`)), one('terms'), one('delay'), one('onPaper'), one('ask'), one('correctionToPay')]) as EditFields<BusinessForm, BusinessField>;
 
 export function businessForm(s: BillingSettings): BusinessForm {
   const how = howFormOf(s.how_to_pay);
@@ -60,12 +64,13 @@ export const payChoices = () => ([['ask', tr('חלון אישור')], ['ask_and_
 export function businessLabel(f: BusinessField): string {
   if (f.startsWith('how:')) return payNames()[f.slice(4) as HowField];
   const names: Record<Exclude<BusinessField, `how:${HowField}`>, string> = {
-    name: tr('שם העסק'), registration_no: tr('ח.פ. / ע.מ.'), phone: tr('טלפון'), address: tr('כתובת'), email: tr('דוא״ל'), accent_color: tr('צבע המותג'), footer_note: payNames().footer_note,
+    bank: tr('פרטי חשבון הבנק'), name: tr('שם העסק'), registration_no: tr('ח.פ. / ע.מ.'), phone: tr('טלפון'), address: tr('כתובת'), email: tr('דוא״ל'), accent_color: tr('צבע המותג'), footer_note: payNames().footer_note,
     terms: tr('תנאי תשלום'), delay: tr('יצירת טיוטה אוטומטית'), onPaper: tr('להדפיס בחשבון עצמו'), ask: tr('כשמשנים את פרטי התשלום'), correctionToPay: tr('חשבון מתוקן, כשהקודם כבר סומן כשולם'),
   };
   return names[f as keyof typeof names];
 }
 export function businessValue(f: BusinessField, d: BusinessForm): string {
+  if (f === 'bank') return ACCOUNT.filter((k) => d[`how:${k}`]).map((k) => `${payNames()[k]}: ${d[`how:${k}`]}`).join(', ');
   if (f === 'terms') return d.terms.mode === 'net_days' ? `${tr('ימים מיום ההפקה')}: ${d.terms.days}` : `${tr('יום קבוע בחודש')}: ${d.terms.day_of_month}`;
   if (f === 'delay') return tr('{n} שעות', { n: d.delay });
   if (f === 'onPaper') return d.onPaper ? tr('כן') : tr('לא');
