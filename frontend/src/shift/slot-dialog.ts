@@ -26,6 +26,8 @@ export class ShiftSlotDialog extends LitElement {
   /** Opens on the request to swap the reader's own shift. */
   @property({ type: Boolean }) swap = false;
   @property({ type: Boolean, reflect: true }) phone = false;
+  /** The shifts a swap may be asked for, when the board opened the request; another choice fires `which`. */
+  @property({ attribute: false }) shifts: readonly (SlotRef & { label: string })[] = [];
   @state() private data: SlotDetail | null = null;
   @state() private added: readonly Candidate[] = [];
   @state() private gone: readonly string[] = [];
@@ -36,6 +38,7 @@ export class ShiftSlotDialog extends LitElement {
   @state() private busy = false;
   @state() private asking = false;
   @state() private taker = '';
+  @state() private giver = '';
   @state() private note = '';
   private read = 0;
 
@@ -44,6 +47,7 @@ export class ShiftSlotDialog extends LitElement {
     .in li { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: 3.25rem; padding-inline: var(--sw-s-3) var(--sw-s-1); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; box-sizing: border-box; }
     .in li[data-miss] { background: none; border: thin dashed var(--sw-danger); color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); }
     .in li[data-fresh] { background: var(--sw-accent-soft); }
+    .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr)); gap: var(--sw-s-3); }
     .line { display: flex; align-items: center; gap: var(--sw-s-3); }
     .line .lbl { flex: 1; }
     .line small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
@@ -51,7 +55,7 @@ export class ShiftSlotDialog extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (!changed.has('of')) return;
-    Object.assign(this, { data: null, added: [], gone: [], need: 0, apply: 'once', page: 1, error: '', asking: this.swap, taker: '', note: '' });
+    Object.assign(this, { data: null, added: [], gone: [], need: 0, apply: 'once', page: 1, error: '', asking: this.swap, taker: '', giver: '', note: '' });
     if (this.of) void this.load();
   }
   private async load() {
@@ -124,7 +128,8 @@ export class ShiftSlotDialog extends LitElement {
           ${missing ? html`<li data-miss>${missing === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: missing })}</li>` : nothing}</ul></div>
       ${free.length ? html`<div class="group"><span class="lbl">${tr('מי יכול להצטרף')}</span>${this.choices(free, tr('מי יכול להצטרף'), null, join)}</div>` : nothing}
       <div class="group"><span class="lbl">${tr('השינוי חל')}</span><sw-segmented label=${tr('השינוי חל')} value=${this.apply} .options=${[{ value: 'once', label: tr('רק הפעם') }, { value: 'onward', label: tr('מכאן והלאה') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.apply = e.detail.value as 'once' | 'onward'; }}></sw-segmented>
-        ${this.apply === 'onward' ? html`<p class="note">${tr('משמרות ששונו ביד מהיום הזה והלאה נשארות כמו שהן.')}</p>` : nothing}</div>` };
+        ${this.apply === 'onward' ? html`<p class="note">${tr('משמרות ששונו ביד מהיום הזה והלאה נשארות כמו שהן.')}</p>` : nothing}
+        <p class="note">${d.tells ? tr('מי שנוסף או יצא מקבל הודעה. השינוי נרשם בהיסטוריה.') : tr('השינוי נרשם בהיסטוריה.')}</p></div>` };
   }
 
   render() {
@@ -135,17 +140,23 @@ export class ShiftSlotDialog extends LitElement {
     const close = () => this.done();
     const head = d ? `${this.team}, ${slotText(d.slot)}, ${d.slot.start}–${d.slot.end}` : this.team;
     const problem = this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing;
-    if (this.asking && d && mine) {
-      const list = d.can_join.filter((c) => c.user_id !== mine.user_id && !d.slot.people.some((p) => p.user_id === c.user_id));
+    const givers = d?.manage ? d.slot.people.filter((p) => p.active) : mine ? [mine] : [];
+    const giver = givers.find((p) => p.user_id === this.giver) ?? givers.find((p) => p.me) ?? givers[0];
+    if (this.asking && d && giver) {
+      const refKey = (s: SlotRef) => `${s.team_id} ${s.day} ${s.part}`;
+      const list = d.can_join.filter((c) => c.user_id !== giver.user_id && !d.slot.people.some((p) => p.user_id === c.user_id));
       const name = list.find((c) => c.user_id === this.taker)?.name ?? '';
       const send = () => void this.act(async () => {
-        await shiftArea.askSwap({ team_id: of.team_id, day: of.day, part: of.part, from_user_id: null, to_user_id: this.taker, note: this.note.trim() });
+        await shiftArea.askSwap({ team_id: of.team_id, day: of.day, part: of.part, from_user_id: giver.me ? null : giver.user_id, to_user_id: this.taker, note: this.note.trim() });
         return tr('הבקשה נשלחה.');
       });
       return html`<sw-dialog wide open heading=${tr('חילוף חדש')} subheading=${head} data-shift-swap @close=${close}><div class="form">
+        ${this.shifts.length > 1 || givers.length > 1 || !giver.me ? html`<div class="two">
+          ${this.shifts.length > 1 ? html`<sw-field label=${tr('איזו משמרת')}><select data-which @change=${(e: Event) => { const s = this.shifts.find((x) => refKey(x) === (e.target as HTMLSelectElement).value); if (s) this.dispatchEvent(new CustomEvent<SlotRef>('which', { detail: s })); }}>${this.shifts.map((s) => html`<option value=${refKey(s)} ?selected=${refKey(s) === refKey(of)}>${s.label}</option>`)}</select></sw-field>` : nothing}
+          ${givers.length > 1 || !giver.me ? html`<sw-field label=${tr('את מי מחליפים')}><select data-giver @change=${(e: Event) => { this.giver = (e.target as HTMLSelectElement).value; }}>${givers.map((p) => html`<option value=${p.user_id} ?selected=${p.user_id === giver.user_id}>${p.name}</option>`)}</select></sw-field>` : nothing}</div>` : nothing}
         <div class="group"><span class="lbl">${tr('מי מחליף')}</span>${list.length ? this.choices(list, tr('מי מחליף'), this.taker, (c) => { this.taker = c.user_id; }) : html`<p class="note">${tr('אין בצוות עוד מי שיכול להחליף.')}</p>`}</div>
         <sw-field label=${tr('הערה (לא חובה)')}><input maxlength="200" dir="auto" .value=${this.note} data-note @input=${(e: Event) => { this.note = (e.target as HTMLInputElement).value; }}></sw-field>
-        <p class="note">${tr('עד שהוא מסכים, המשמרת נשארת שלך.')}</p>${problem}</div>
+        <p class="note">${tr('עד שתהיה הסכמה, הלוח לא משתנה.')}</p>${problem}</div>
         <sw-button slot="footer" @click=${close}>${tr('ביטול')}</sw-button>
         <sw-button slot="footer" variant="primary" ?disabled=${!name || this.busy} data-send @click=${send}>${name ? tr('שליחת בקשה אל {n}', { n: name }) : tr('שליחת בקשה')}</sw-button></sw-dialog>`;
     }
@@ -156,7 +167,7 @@ export class ShiftSlotDialog extends LitElement {
       ${d ? html`<div class="form">${edit ? edit.body : readOnly()}${problem}</div>`
         : this.error ? html`<sw-state-panel bare compact state="error" heading=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(); }}></sw-state-panel>`
           : html`<div class="sk" role="status" aria-busy="true" aria-label=${tr('משמרת')}></div>`}
-      ${mine && d?.slot.state === 'future' ? html`<sw-button slot="footer" icon="refresh" data-ask-swap @click=${() => { this.asking = true; this.page = 1; this.error = ''; }}>${tr('בקשת חילוף')}</sw-button>` : nothing}
+      ${giver && d?.slot.state === 'future' ? html`<sw-button slot="footer" icon="refresh" data-ask-swap @click=${() => { this.asking = true; this.page = 1; this.error = ''; }}>${tr('בקשת חילוף')}</sw-button>` : nothing}
       <sw-button slot="footer" @click=${close}>${edit ? tr('ביטול') : tr('סגירה')}</sw-button>
       ${edit ? html`<sw-button slot="footer" variant="primary" ?disabled=${!edit.changed || this.busy} data-save @click=${edit.save}>${tr('שמירה')}</sw-button>` : nothing}</sw-dialog>`;
   }

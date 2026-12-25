@@ -13,6 +13,7 @@ import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_BOARD_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
+import { staleLine, staleText } from '../shift/stale-line';
 import { shiftAccess } from '../shift/area-store';
 import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, kindNames, offText, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
 import { linesOf, packTeams, partsOf } from '../shift/board-fit';
@@ -36,6 +37,8 @@ export class ShiftBoardScreen extends ControlScreen {
   @state() private data: ShiftBoard | null = null;
   @state() private error = '';
   @state() private denied = false;
+  /** The last read failed: what is drawn is older. */
+  @state() private stale = false;
   @state() private from: string | null = null;
   @state() private view: View = 'week';
   @state() private team = '';
@@ -125,11 +128,12 @@ export class ShiftBoardScreen extends ControlScreen {
       if (n !== this.read) return;
       this.data = d;
       this.error = '';
+      this.stale = false;
       this.denied = false;
     } catch (e) {
       if (n !== this.read) return;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
-      if (this.denied || !this.data) { this.data = null; this.error = failText(e); } else this.toaster.show(failText(e));
+      if (this.denied || !this.data) { this.data = null; this.error = failText(e); } else this.stale = true;
     }
   }
   private go(weeks: number) {
@@ -257,7 +261,11 @@ export class ShiftBoardScreen extends ControlScreen {
       return html`<sw-page heading=${tr('לוח')} data-shift-board><sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${can ? tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת. הלוח מתמלא לבד, וההתראות מגיעות למי שבמשמרת.') : tr('מנהל המערכת מקים את הצוות הראשון.')}
         actionLabel=${can ? tr('הצוות הראשון') : ''} @action=${() => { this.setup = true; }}></sw-state-panel></sw-page>${setup}${toast}`;
     }
-    const mine = d.teams.flatMap((t) => t.slots).filter((s) => s.state === 'future' && s.people.some((p) => p.me)).sort((a, b) => a.from.localeCompare(b.from))[0];
+    const has = (s: Slot) => s.people.some((p) => p.me);
+    // one's own shifts first; a manager asks for the people of the team as well
+    const shifts = d.teams.flatMap((t) => t.slots.filter((s) => s.state === 'future' && (has(s) || (t.team.manage && s.people.some((p) => p.active)))).map((s) => ({ s, label: `${t.team.name}, ${slotText(s)}` })))
+      .sort((a, b) => Number(has(b.s)) - Number(has(a.s)) || a.s.from.localeCompare(b.s.from));
+    const first = shifts[0]?.s;
     const changes = html`${this.missingCard(d)}${this.swapsCard(d)}`;
     const wide = this.layout === 'wide';
     const body = wide ? html`<div class="col">${changes}</div><div class="col">${this.weekCard(d)}</div>` : html`<div class="col">${this.view === 'changes' ? changes : phone ? this.dayCard(d) : this.weekCard(d)}</div>`;
@@ -265,10 +273,10 @@ export class ShiftBoardScreen extends ControlScreen {
     const here = d.from <= todayIn(d.zone, Date.parse(d.at)) && todayIn(d.zone, Date.parse(d.at)) < addDays(d.from, 7);
     return html`<sw-page heading=${tr('לוח')} subheading=${`${dm(d.from)} – ${dm(addDays(d.from, 6))}`} data-shift-board>
       ${arrow(-1, tr('השבוע הקודם'), 'chevronBack')}${here ? nothing : html`<sw-button slot="actions" data-week="0" @click=${() => this.go(0)}>${tr('השבוע')}</sw-button>`}${arrow(1, tr('השבוע הבא'), 'chevron')}
-      ${mine ? html`<sw-button slot="primary" variant="primary" icon="refresh" data-new-swap @click=${() => this.openSlot(mine, true)}>${tr('חילוף חדש')}</sw-button>` : nothing}
+      ${first ? html`<sw-button slot="primary" variant="primary" icon="refresh" data-new-swap @click=${() => this.openSlot(first, true)}>${tr('חילוף חדש')}</sw-button>` : nothing}
       ${wide ? nothing : html`<div class="rows">${this.tabRow('shift.board', SHIFT_BOARD_VIEWS, this.view, tr('לוח'), (id) => { this.view = id as View; })}</div>`}
-      <div class="body">${body}</div></sw-page>${setup}
-      <shift-slot-dialog ?phone=${phone} .of=${this.open} ?swap=${this.swap} team=${d.teams.find((t) => t.team.id === this.open?.team_id)?.team.name ?? ''} @done=${(e: CustomEvent<string>) => { this.open = null; if (e.detail) { this.toaster.show(e.detail); void this.load(); } }}></shift-slot-dialog>${toast}`;
+      ${this.stale ? staleLine(staleText(d.zone, d.at), () => void this.load()) : nothing}<div class="body">${body}</div></sw-page>${setup}
+      <shift-slot-dialog ?phone=${phone} .of=${this.open} ?swap=${this.swap} .shifts=${this.swap ? shifts.map(({ s, label }) => ({ team_id: s.team_id, day: s.day, part: s.part, label })) : []} @which=${(e: CustomEvent<SlotRef>) => this.openSlot(e.detail, true)} team=${d.teams.find((t) => t.team.id === this.open?.team_id)?.team.name ?? ''} @done=${(e: CustomEvent<string>) => { this.open = null; if (e.detail) { this.toaster.show(e.detail); void this.load(); } }}></shift-slot-dialog>${toast}`;
   }
 }
 

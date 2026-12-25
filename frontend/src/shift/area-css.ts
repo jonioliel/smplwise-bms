@@ -12,6 +12,9 @@ export const areaScreenCss = css`
   h2 { margin: 0; display: flex; align-items: baseline; gap: var(--sw-s-2); font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
   h2 small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
   .fit { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-2); overflow: hidden; }
+  .stale { flex: none; display: flex; align-items: center; gap: var(--sw-s-2); margin-block-end: var(--sw-s-3); padding: var(--sw-s-1) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-text); font-size: var(--sw-fs-sm); }
+  .stale > sw-icon { flex: none; color: var(--sw-warning-text); }
+  .stale > span { flex: 1; min-inline-size: 0; }
   .sk { flex: 1; min-block-size: 8rem; border-radius: var(--sw-r-lg); background: var(--sw-surface-3); }
   .toast { position: fixed; inset-block-end: calc(var(--sw-bottomnav-h, 0rem) + var(--sw-s-5)); inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: var(--sw-s-2) var(--sw-s-4); z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
 `;

@@ -276,12 +276,12 @@ export class ShiftTeamScreen extends ControlScreen {
   private formPage(part: View, phone: boolean) {
     const { own, draft } = this;
     const back = `#/shift/team?team=${encodeURIComponent(this.team)}`;
-    if (!own || !draft || own.id !== this.team) return html`<sw-page heading=${tr('צוות')} backHref="#/shift/team" data-shift-team>${this.error ? html`<sw-state-panel state=${this.denied ? 'forbidden' : 'error'} heading=${this.denied ? '' : tr('הצוות לא נטען')} hint=${this.denied ? '' : this.error}></sw-state-panel>` : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>`;
+    if (!own || !draft || own.id !== this.team) return html`<sw-page heading=${tr('צוות')} backHref="#/shift/team" data-shift-team>${this.error ? html`<sw-state-panel state=${this.denied ? 'forbidden' : 'error'} heading=${this.denied ? '' : tr('הצוות לא נטען')} hint=${this.denied ? '' : this.error} actionLabel=${this.denied ? '' : tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.loadTeam(); }}></sw-state-panel>` : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>`;
     const parts: readonly FormPart[] = part === 'hours' ? (phone ? ['hours'] : ['hours', 'preview']) : [part];
     const before = draftOf(own, this.today);
     const changed = JSON.stringify([teamOf(before), patternOf(before)]) !== JSON.stringify([teamOf(draft), patternOf(draft)]);
     return html`<sw-page heading=${own.name} backHref=${back} data-shift-team>
-      ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!changed || !draft.name.trim() || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
+      ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!changed || !draft.name.trim() || (!!own.manager && !draft.manager) || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
       <div class="rows">${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
       <div class="body" data-one><section class="card" ?inert=${!own.manage}>${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
         <shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { this.draft = e.detail; }}></shift-team-form>
@@ -302,7 +302,7 @@ export class ShiftTeamScreen extends ControlScreen {
         : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>${toast}`;
     }
     const fresh = access?.can_create_team ? html`<sw-button slot="primary" variant="primary" icon="plus" data-new-team @click=${() => { this.setup = true; }}>${tr('צוות חדש')}</sw-button>` : nothing;
-    if (!d.teams.length) return html`<sw-page heading=${tr('צוות')} data-shift-team>${fresh}<sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת.')}></sw-state-panel></sw-page>${setup}${toast}`;
+    if (!d.teams.length) return html`<sw-page heading=${tr('צוות')} data-shift-team>${fresh}<sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${access?.can_create_team ? tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת.') : tr('מנהל המערכת מקים את הצוות הראשון.')}></sw-state-panel></sw-page>${setup}${toast}`;
     const mine = d.teams.find((t) => t.id === this.team);
     const manage = !!mine && d.people.some((p) => p.manage && p.teams.includes(mine.id));
     const person = d.people.find((p) => p.user_id === this.who) ?? null;

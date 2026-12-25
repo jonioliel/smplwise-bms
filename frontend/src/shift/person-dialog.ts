@@ -10,6 +10,7 @@ import { dateInputLang } from '../api/day-format';
 import { shiftArea, type AbsenceReason, type Changes, type Replacement, type ShiftUser, type SlotToFill, type TeamPerson } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
+import './user-pick';
 import { candidateText, clockIn, dm, failText, isConflict, slotText } from './area-text';
 
 export type PersonAction = 'absence' | 'leave' | 'whatsapp' | '';
@@ -38,7 +39,7 @@ export class ShiftPersonDialog extends LitElement {
   @state() private successor = '';
   /** Off the shift that runs now as well; without the mark it is kept until its end. */
   @state() private fromRunning = false;
-  @state() private users: readonly ShiftUser[] = [];
+  @state() private inTeam: readonly string[] = [];
   @state() private changes: Changes | null = null;
   @state() private chosen: Readonly<Record<string, string | null>> = {};
   @state() private number = '';
@@ -70,9 +71,9 @@ export class ShiftPersonDialog extends LitElement {
   }
   private async openLeave() {
     try {
-      const [team, users] = await Promise.all([shiftArea.team(this.teamId), shiftArea.users('')]);
+      const team = await shiftArea.team(this.teamId);
       this.revision = team.revision;
-      this.users = users.users.filter((u) => u.active && !team.members.some((m) => m.user_id === u.user_id));
+      this.inTeam = team.members.map((m) => m.user_id);
       await this.preview();
     } catch (e) {
       this.error = failText(e);
@@ -173,7 +174,7 @@ export class ShiftPersonDialog extends LitElement {
   private onNow(p: TeamPerson) {
     const t = this.until(this.changes);
     if (!t) return nothing;
-    return html`<div class="group" data-running><p class="note">${tr('{n} במשמרת עכשיו. השיבוץ בה נשאר עד {t}, כשהיא נגמרת.', { n: p.name, t })}</p>
+    return html`<div class="group" data-running><p class="note">${this.fromRunning ? tr('{n} במשמרת עכשיו. השיבוץ בה נגמר עם השמירה.', { n: p.name }) : tr('{n} במשמרת עכשיו. השיבוץ בה נשאר עד {t}, כשהיא נגמרת.', { n: p.name, t })}</p>
       ${this.changes?.running?.some((r) => r.alone) ? html`<p class="err" data-alone>${tr('אין במשמרת הזו אף אחד נוסף. מי שיורד ממנה משאיר אותה ריקה.')}</p>` : nothing}
       <sw-checkbox label=${tr('להוריד גם מהמשמרת הנוכחית')} .checked=${this.fromRunning} data-from-running @change=${(e: Event) => { this.fromRunning = checkedOf(e); }}></sw-checkbox></div>`;
   }
@@ -183,7 +184,7 @@ export class ShiftPersonDialog extends LitElement {
     ];
     return this.frame({ heading: tr('הוצאה מהצוות'), sub: `${p.name}, ${this.teamName}`, go: tr('הוצאה ושליחת הודעות'), danger: true, ready: !!this.changes, run: () => void this.save(tr('{n} כבר לא בצוות.', { n: p.name })),
       body: html`<div class="group"><span class="lbl">${tr('מה עושים עם המשמרות, החל מ־{d}', { d: dm(this.today) })}</span><div class="pick" role="group" aria-label=${tr('הוצאה מהצוות')}>${options.map((o) => html`<button type="button" aria-pressed=${String(this.mode === o.id)} data-mode=${o.id} @click=${() => { this.mode = o.id; void this.preview(); }}><span class="tx"><span class="cut">${o.name}</span><small class="cut">${o.hint}</small></span></button>`)}</div></div>
-        ${this.mode === 'replace' ? html`<sw-field label=${tr('מי נכנס במקום')}><select data-successor @change=${(e: Event) => { this.successor = (e.target as HTMLSelectElement).value; void this.preview(); }}><option value="">${tr('לבחור')}</option>${this.users.map((u) => html`<option value=${u.user_id} ?selected=${u.user_id === this.successor}>${u.name}</option>`)}</select></sw-field>` : nothing}
+        ${this.mode === 'replace' ? html`<shift-user-pick pick="successor" label=${tr('מי נכנס במקום')} none=${tr('לבחור')} .value=${this.successor} .without=${this.inTeam} @pick=${(e: CustomEvent<ShiftUser | null>) => { this.successor = e.detail?.user_id ?? ''; void this.preview(); }}></shift-user-pick>` : nothing}
         ${this.mode === 'share' && this.changes?.slots.length ? this.moves() : nothing}
         ${this.onNow(p)}
         <p class="note">${tr('המשתמש נשאר במערכת, וההיסטוריה נשמרת. רק השיבוץ בצוות הזה נגמר.')}</p>` });
