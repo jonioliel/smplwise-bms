@@ -2,20 +2,27 @@
   "id": "synthetic-session",
   "camera_id": "camera-1",
   "generation": 2,
-  "state": "buffering",
+  "state": "playing",
   "requested_at": "2026-09-12T15:42:00Z",
   "actual_start_at": null,
   "actual_end_at": null,
   "media_anchor": null,
-  "time_precision": "unknown",
-  "media_handle": null,
+  "time_precision": "keyframe_limited",
+  "media_handle": "api/v1/playback/sessions/synthetic-session/ws?generation=2",
   "expires_at": "2026-09-12T15:52:00Z",
   "capabilities": {
     "seek": true,
-    "pause": false,
-    "frame_step": false,
+    "pause": true,
+    "frame_step": true,
     "supported_speeds": [
+      0.25,
+      0.5,
       1
     ]
-  }
+  },
+  "playback_end_at": "2026-09-12T16:00:00Z",
+  "username": "synthetic-user",
+  "bytes_down": 4096,
+  "seconds": 12,
+  "moved_to_next_segment": false
 }
