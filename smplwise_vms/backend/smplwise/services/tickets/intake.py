@@ -438,19 +438,35 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
         log.warning("intake notification failed", exc_info=True)
 
 
-def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
+def _urgent_severity(conn: sqlite3.Connection, draft_id: str) -> str | None:
+    """By the department the request waits in. When it cannot be read the request counts as critical: it never costs the draft or the ring."""
     from . import notify_bridge
 
+    try:
+        r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+        return notify_bridge.urgent_severity(conn, draft_department(conn, r))
+    except Exception:  # noqa: BLE001
+        log.warning("the severity of an urgent intake draft could not be read", exc_info=True)
+        return "critical"
+
+
+def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
     safety = "safety" in sug.get("flags", [])
+    severity = _urgent_severity(conn, draft_id) if safety else None
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
-            severity=notify_bridge.urgent_severity(conn, sug.get("department_id")) if safety else None)
+            severity=severity)
     if safety:  # INTAKE-URGENT-MANAGERS-2820: after the one above, which says who knows already
         from . import intake_managers
 
-        if intake_managers.recipient_users(conn, {"subject_id": draft_id}):
+        try:
+            anyone = intake_managers.anyone_to_tell(conn, draft_id)
+        except Exception:  # noqa: BLE001 - a notification never loses a draft
+            log.warning("the managers of an urgent intake draft could not be read", exc_info=True)
+            return
+        if anyone:
             _signal(conn, intake_managers.SOURCE, draft_id, intake_managers.dedupe(draft_id), "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
-                    severity=notify_bridge.urgent_severity(conn, sug.get("department_id")), kind=intake_managers.SUBJECT)
+                    severity=severity, kind=intake_managers.SUBJECT)
 
 
 RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news

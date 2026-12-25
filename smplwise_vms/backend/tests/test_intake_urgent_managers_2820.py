@@ -60,6 +60,31 @@ def test_a_manager_is_told_also_where_the_administrators_turned_theirs_off(night
     assert night.told(told(night.message(FIRE))["id"]) == {"joni", "mona"}
 
 
+def test_the_people_the_settings_name_are_told_and_nobody_twice(night, told):  # noqa: F811
+    night.policy({"rule": "users", "user_ids": ["dev-joni", "dev-mona"]}, "ticket.intake_urgent")
+    assert night.told(told(night.message(FIRE))["id"]) == {"mona"}, "joni knows from the first one"
+
+
+def test_people_the_settings_name_are_told_where_the_department_has_no_manager(night, told):  # noqa: F811
+    night.ok(night.c.put(f"{API}/tickets/admin/departments/{MAINT}/members/user/dev-mona", json={"role": "member", "notify_new": True}))
+    night.ok(night.c.put(f"{API}/notify/policies/ticket.intake_new", json={"enabled": False}))
+    night.policy({"rule": "users", "user_ids": ["dev-joni"]}, "ticket.intake_urgent")
+    assert night.told(told(night.message(FIRE))["id"]) == {"joni"}
+
+
+@pytest.mark.parametrize("name", ["intake_managers.anyone_to_tell", "notify_bridge.urgent_severity"])
+def test_a_failure_on_the_way_loses_neither_the_request_nor_the_first_notification(night, told, monkeypatch, name):  # noqa: F811
+    from smplwise.services.tickets import intake_managers, notify_bridge
+
+    def broken(*_a, **_k):
+        raise RuntimeError("broken")
+
+    module, attr = name.split(".")
+    monkeypatch.setattr({"intake_managers": intake_managers, "notify_bridge": notify_bridge}[module], attr, broken)
+    did = night.message(FIRE)
+    assert night.rows("SELECT state FROM ticket_intake_drafts WHERE id = ?", did) and night.waiting(did)["severity"] == "critical"
+
+
 @pytest.mark.parametrize("what", ["member", "no department", "department closed"])
 def test_whoever_may_not_approve_is_not_told(night, told, what):  # noqa: F811
     if what == "member":

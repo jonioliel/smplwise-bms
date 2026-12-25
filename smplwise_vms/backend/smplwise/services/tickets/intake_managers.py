@@ -35,14 +35,26 @@ def can_see(conn: sqlite3.Connection, principal: Principal, draft_id: str | None
     return _may_approve(conn, access.Viewer(conn, principal), draft_id)
 
 
+def told(conn: sqlite3.Connection, draft_id: str | None) -> set[str]:
+    """Whom `ticket.intake_new` of the request reached. notify.recipients_for leaves them out, whichever recipients the settings name."""
+    return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
+                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (f"ticket-intake:{draft_id}",))}
+
+
+def anyone_to_tell(conn: sqlite3.Connection, draft_id: str) -> bool:
+    """Whether the recipients of the settings hold anyone who does not know yet; without one there is no notification at all."""
+    from .. import notify, notify_policy
+
+    policy = notify_policy.get_policy(conn, SOURCE)
+    return policy is not None and bool(notify.recipients_for(conn, policy, {"source": SOURCE, "subject_kind": SUBJECT, "subject_id": draft_id}))
+
+
 def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
-    """notify.recipients_for (rule `intake_managers`): the managers of the request's department whom `ticket.intake_new` did not reach."""
+    """notify.recipients_for (rule `intake_managers`): the managers of the request's department who may approve it."""
     draft_id = str(n.get("subject_id") or "")
     r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
     dept = intake.draft_department(conn, r) if r is not None else None
     if not dept:
         return []
-    told = {x[0] for x in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
-                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (f"ticket-intake:{draft_id}",))}
     return [uid for uid in store.manager_member_ids(conn, dept)
-            if uid not in told and store.user_is_active(conn, uid) and _may_approve(conn, notify_bridge._viewer(conn, uid), draft_id)]
+            if store.user_is_active(conn, uid) and _may_approve(conn, notify_bridge._viewer(conn, uid), draft_id)]

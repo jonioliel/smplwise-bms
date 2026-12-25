@@ -232,6 +232,11 @@ def recipients_for(conn: sqlite3.Connection, policy: dict[str, Any], n: dict[str
         p = principal_of(conn, uid)
         if p is not None and Reach(conn, p).can_see(n):
             out.append(uid)
+    if n.get("source") == "ticket.intake_urgent":  # INTAKE-URGENT-MANAGERS-2820: whoever the first notification of the request reached is not told twice
+        from .tickets import intake_managers
+
+        known = intake_managers.told(conn, n.get("subject_id"))
+        return [uid for uid in out if uid not in known]
     return out
 
 
