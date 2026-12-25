@@ -29,7 +29,8 @@ the limit of the notifications (`per_user_hour`). They have a limit of their own
 - An ordinary message, and the notice that an ordinary one ended: the four of an hour, and given up after its longest wait.
 - A restart loses the messages that wait in memory; their rows say `interrupted`, as before.
 - When the number is disconnected longer than its `hold_when_down_min`, the alert fails, as before.
-- E-mail: 6 messages a minute for the installation. More than that are joined in one message about a minute later; one that waited 15 minutes is given up.
+- E-mail: 6 messages a minute for the installation, and more than that joined in one message about a minute later. What changed there: a critical one is no longer given up after
+  15 minutes of waiting. The e-mail that an alert ended is still not sent when the minute is full.
 - These notifications leave through the `whatsapp` service of the home system. WisKey is not on that way.
 
 ## Verification
@@ -38,5 +39,6 @@ the limit of the notifications (`per_user_hour`). They have a limit of their own
 |---|---|
 | The fifth critical alert within ten minutes, on the code before the change | NOT_RUN |
 | `tests/test_wa_danger_limit_2820.py` | NOT_RUN |
+| `tests/test_notify_email.py` | NOT_RUN |
 | `tests/test_notify_whatsapp.py`, `tests/test_messaging_accounts.py`, `tests/test_messaging_accounts_api.py`, `tests/test_messaging_accounts_runtime.py`, `tests/test_tenants_wa_budget_2690.py`, `tests/test_wa_pacing.py` | NOT_RUN |
 | `tsc`, `unit-messaging-accounts.spec.ts` and the screen of the number's settings | NOT_RUN |

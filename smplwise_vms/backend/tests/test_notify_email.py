@@ -617,6 +617,21 @@ def test_digest_waits_while_the_window_is_full_and_gives_up_after_the_hold_time(
     assert [r["status"] for r in world.rows()] == ["sent", "skipped"] and world.rows()[1]["reason"] == "rate_limited" and len(smtp.messages) == 1
 
 
+def test_a_critical_one_is_mailed_also_after_the_hold_time(world, smtp, monkeypatch):
+    monkeypatch.setattr(notify_email, "MAX_MAILS_PER_MIN", 1)
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(notify_email, "_mono", lambda: clock["t"])
+    world.configure(smtp)
+    for key, severity in (("a", None), ("b", None), ("c", "critical"), ("d", "critical")):
+        world.emit(key=key, severity=severity)
+    world.outbox()
+    assert [r["status"] for r in world.rows()] == ["sent", "retry", "retry", "retry"]
+    clock["t"] += notify_email.MAX_HOLD_S + 1
+    world.tick()
+    assert [(r["status"], r["reason"]) for r in world.rows()] == [("sent", None), ("skipped", "rate_limited"), ("sent", "folded"), ("sent", "folded")]
+    assert len(smtp.messages) == 2, "both in one mail"
+
+
 def test_escalations_are_never_held_back_by_the_rate_limit(world, smtp, monkeypatch):
     monkeypatch.setattr(notify_email, "MAX_MAILS_PER_MIN", 1)
     world.configure(smtp)

@@ -91,7 +91,7 @@ MAX_MAILS_PER_MIN = 6                              # per installation; the rest 
 RATE_WINDOW_S = 60.0
 DIGEST_DELAY_S = 65.0                              # a digest goes out when the window has surely freed
 DIGEST_RETRY_S = 20.0                              # a digest that finds the window still full tries again after this long
-MAX_HOLD_S = 900.0                                 # a held condition older than this is dropped as `rate_limited`
+MAX_HOLD_S = 900.0                                 # a held condition older than this is dropped as `rate_limited`, unless it is critical
 MAX_DIGEST_LINES = 20
 MAX_RECIPIENTS = 10
 MAX_ADDRESS = 254
@@ -1102,7 +1102,7 @@ class DigestJob:
         fresh: dict[str, list[HeldItem]] = {}
         for address, items in held.items():
             for it in items:
-                if now - it.held_at > MAX_HOLD_S:
+                if now - it.held_at > MAX_HOLD_S and it.severity != "critical":  # WA-DANGER-LIMIT-2820: a critical one waits as long as it takes
                     _record(db, [it.delivery_id], "skipped", "rate_limited", 1)
                 else:
                     fresh.setdefault(address, []).append(it)
