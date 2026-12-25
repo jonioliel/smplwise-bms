@@ -169,7 +169,7 @@ def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]
 # ---------------------------------------------------------------- the notification centre's two hooks
 
 def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
-    """Recipient rule `maintenance`: the task's responsible person (or the shift of its team) and the holders of maintenance.manage on the task's place
+    """Recipient rule `maintenance`: the task's responsible person (or, of its team, the shift that will do it; when it is late, the one that works) and the holders of maintenance.manage on the task's place
     (the centre then intersects with visibility - maintenance.view there - like every rule)."""
     from ...rbac import authorize
     from ..notify_visibility import active_principals
@@ -180,7 +180,7 @@ def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
     from ...rbac import INSTALLATION, permissions_anywhere
 
     target = access.target_of(row)
-    out = [row["owner_user_id"]] if row["owner_user_id"] else duty.Duty(conn).told(row)  # a team: its shift, or its manager when nobody is on it
+    out = [row["owner_user_id"]] if row["owner_user_id"] else duty.Duty(conn).told(row, soon=n.get("source") == SOURCE_SOON)
     for p in active_principals(conn):  # CR-NOTIFY-FANOUT-2436: one statement for the users (was: one more per user), same order
         # a placeless task: maintenance.manage at any scope (owner answer 24.10 q15, like a placeless ticket)
         if (access.MANAGE in permissions_anywhere(conn, p)) if target == INSTALLATION else authorize(conn, p, access.MANAGE, target).allowed:
