@@ -22,7 +22,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -589,6 +589,8 @@ class AutoOutcome:
     issued: int = 0
     failed: int = 0
     skipped: int = 0
+    again: set[str] = field(default_factory=set, compare=False)  # BILL-FAIL-SHOWN-2820: the accounts that failed a second time in this pass
+    still: set[str] = field(default_factory=set, compare=False)  # and those that went on failing
 
 
 @dataclass(frozen=True)
@@ -608,6 +610,7 @@ class AutoHooks:
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
     hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
+    bills_failed: Callable[[sqlite3.Connection, set[str], set[str]], Any] | None = None  # BILL-FAIL-SHOWN-2820: (`AutoOutcome.again`, `still`), once per pass that has any
 
 
 AUTO_RETRY_CAP = dt.timedelta(hours=24)  # LOWS-BACKEND-2550 (D-08): the longest wait between two attempts of a failing (account, period)
@@ -707,6 +710,12 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
     return out
 
 
+def _count_failure(out: AutoOutcome, account_id: str, prev: sqlite3.Row | None) -> None:
+    """`prev`: the run before this failure. The first one may pass by itself and is only shown (services/bills_not_made.py); from the second on it is told."""
+    if prev is not None and prev["status"] == "failed":
+        (out.again if int(prev["attempts"] or 0) == 1 else out.still).add(account_id)
+
+
 def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: per.Period, comp: Any, error: str | None, now: dt.datetime,
                 hooks: AutoHooks, out: AutoOutcome) -> None:
     """The write half of one (account, period) of a pass, inside its transaction."""
@@ -722,6 +731,7 @@ def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: p
         record_run(kind, conn, acc["id"], p, "failed", None, error, now, failure_retry(hooks.retry, int(prev["attempts"] or 0) + 1 if again else 1))
         if not again or prev["error_code"] != error:  # D-08: one audit row per failure that is new or whose reason changed
             _auto_failed(kind, conn, acc["id"], p, error or "internal")
+        _count_failure(out, acc["id"], prev)
         out.failed += 1
         return
     cur = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (acc["id"],)).fetchone()
@@ -730,7 +740,10 @@ def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: p
     try:
         bid = hooks.insert_draft(conn, cur, p, comp, actor=None, origin="auto", request_id=None, client_request_id=None)
     except ApiError as e:
-        record_run(kind, conn, acc["id"], p, "skipped" if e.code in ("draft_exists", "period_overlap") else "failed", None, e.code, now, hooks.retry)
+        there = e.code in ("draft_exists", "period_overlap")
+        record_run(kind, conn, acc["id"], p, "skipped" if there else "failed", None, e.code, now, hooks.retry)
+        if not there:
+            _count_failure(out, acc["id"], prev)
         out.skipped += 1
         return
     status, waits = _auto_issue(kind, conn, cur, p, hooks.get_bill(conn, bid), comp, now, hooks) if cur["auto_mode"] == "issue" else ("created", None)
@@ -778,6 +791,9 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
             except Exception as e:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
                 hooks.log.warning(f"automatic {kind.log_word}bill could not be stored", exc_info=True)
                 broken = broken or e
+    if (out.again or out.still) and hooks.bills_failed is not None:
+        with db.connection(label=f"{kind.name}.auto.told") as conn:
+            hooks.bills_failed(conn, out.again, out.still)
     if broken is not None:
         raise broken
     return out

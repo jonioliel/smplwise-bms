@@ -9,6 +9,7 @@ import pytest
 from energy_billing_world import utc
 from smplwise.db import Database
 from smplwise.errors import ApiError
+from smplwise.services import bill_gaps
 from smplwise.services import energy_billing as eb
 from smplwise.services import notify_policy as pol
 from smplwise.services import water_billing as wb
@@ -20,7 +21,7 @@ from test_water_billing_s3 import setup_billing as water_world
 
 
 class Electricity:
-    base, table, source = API, "energy", "energy.bill_failed"
+    base, table, source, kind = API, "energy", "energy.bill_failed", eb.KIND
 
     def __init__(self, w) -> None:
         self.c, self.db, self._w = w.c, w.db, w
@@ -32,7 +33,7 @@ class Electricity:
 
 
 class Water:
-    base, table, source = WAPI, "water", "water.bill_failed"
+    base, table, source, kind = WAPI, "water", "water.bill_failed", wb.KIND
 
     def __init__(self, app) -> None:
         self.c, self.settings = app
@@ -127,11 +128,9 @@ def test_days_that_were_given_up_are_not_missing(u):
     b = u.ids[1]
     u.broken = {b: NO_PRICE}
     u.go(T1)
-    r = u.c.post(f"{u.base}/accounts/{b}/days-without-bill", json={"from": "2026-09-01", "to": "2026-09-30", "reason": "המקום היה ריק"})
-    if r.status_code == 200:  # the service itself decides which days can be given up
-        assert not_made(u) == []
-    else:
-        pytest.skip(f"these days cannot be given up: {r.json()['code']}")
+    with u.db.connection() as conn:
+        bill_gaps._write(u.kind, conn, b, [{"from": "2026-09-01", "to": "2026-09-30", "reason": "המקום היה ריק", "at": "2026-10-02T10:00:00Z", "by": "דנה"}])
+    assert not_made(u) == []
 
 
 # ---------------------------------------------------------------- the notice

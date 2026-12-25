@@ -140,6 +140,9 @@ SOURCES: tuple[Source, ...] = (
     # keeps only water.bills holders while the water module is on). Period only, never an amount, a customer or an account name.
     _s("water.bill_draft", "חשבונות מים: טיוטה מוכנה", "system", "info", "טיוטת חשבון מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="water_bills", resolves=False, app=True),
+    # BILL-FAIL-SHOWN-2820 (services/energy_notify.bills_failed): automatic bills failed a second time - to the people of the drafts. A count alone.
+    _s("water.bill_failed", "חשבונות מים: חשבון לא הופק", "system", "alert", "חשבונות מים לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
+       who="energy_bills", subject="water_bills", resolves=False, app=True),
     # XSCENARIO109-295 (CR-SCENARIO109 sections 4 and 8, owner Q7 = 216 a): a scenario's notify action. Two rows per fire: the detailed one to
     # the addressed people who may see every module the scenario reads, the generic one (no values) to the other addressed people. The
     # recipients are the action's own list (rule `scenario`, chosen in the editor; default list in Settings). Listed only while the module is on.
@@ -365,6 +368,8 @@ SOURCES: tuple[Source, ...] = (
     # Listed only while the installation has billing accounts (services/energy_notify.listed); phone app on by default, WhatsApp off.
     _s("energy.bill_draft", "חשבונות חשמל: טיוטה מוכנה", "system", "info", "טיוטת חשבון חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="energy_bills", resolves=False, app=True),
+    _s("energy.bill_failed", "חשבונות חשמל: חשבון לא הופק", "system", "alert", "חשבונות חשמל לא הופקו", "קבוצות מונים שההפקה האוטומטית נכשלה בהן פעמיים: {count}. הסיבה כתובה בראש מסך החשבונות.",
+       who="energy_bills", subject="energy_bills", resolves=False, app=True),  # BILL-FAIL-SHOWN-2820, as `water.bill_failed`
     # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
     # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
     # the bridge key's. Who and which details, never a number or a link. Listed and sent only while the billing settings say so.

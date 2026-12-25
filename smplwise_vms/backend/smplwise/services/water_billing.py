@@ -1103,7 +1103,14 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         enabled=lambda c: ws.enabled(c),
         hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
+        bills_failed=lambda c, again, still: _bills_failed(c, again, still),
     ))
+
+
+def _bills_failed(conn: sqlite3.Connection, again: set[str], still: set[str]) -> None:
+    from . import energy_notify
+
+    energy_notify.bills_failed(conn, energy_notify.WATER_FAILED_SOURCE, again, still)
 
 
 def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> Any:
