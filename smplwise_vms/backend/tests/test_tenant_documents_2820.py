@@ -1,12 +1,14 @@
 """TENANT-DOCUMENTS-2820 (docs/changes/TENANT-DOCUMENTS-2820.md): documents for residents - the file, the publication, the versions, who
 sees what, "I have read it", the reminder, hiding and deleting, the backup and the privacy side.
 
-Every phone number, name and text here is invented. The page pictures need poppler (pdftoppm, pdfinfo), as in the product's image."""
+Every phone number, name and text here is invented. The page pictures need poppler (pdftoppm, pdfinfo), as in the product's image:
+without it the tests are skipped, and with SW_REQUIRE_POPPLER=1 (the run on the test server) the run fails instead."""
 from __future__ import annotations
 
 import datetime as dt
 import io
 import json
+import os
 import shutil
 
 import pytest
@@ -16,7 +18,10 @@ from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, build_gate, crid
 DOCS = f"{API}/tenants/documents"
 DANA, ELI, BINA = "דנה לוי", "אלי מזרחי", "בינה כץ"
 PDF = "application/pdf"
-pytestmark = pytest.mark.skipif(not (shutil.which("pdftoppm") and shutil.which("pdfinfo")), reason="poppler is not installed")
+NO_POPPLER = not (shutil.which("pdftoppm") and shutil.which("pdfinfo"))
+if NO_POPPLER and os.environ.get("SW_REQUIRE_POPPLER") == "1":
+    raise RuntimeError("SW_REQUIRE_POPPLER=1 but pdftoppm / pdfinfo are missing: these tests must run here, not be skipped")
+pytestmark = pytest.mark.skipif(NO_POPPLER, reason="poppler is not installed")
 
 
 # ---------------------------------------------------------------- the world
