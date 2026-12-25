@@ -9,7 +9,9 @@ time". So such a month is whole and is not called partial.
 
 Measured on the code of 2.81 (`3eb50b4b86`), electricity and water. One hour of use is 10 kWh or 50 L, so a day is 240 kWh or 1.2 m3. The bill is of October 1st to 10th, the hours 0 to 240.
 
-**The energy of the gap does not land on one day.** The store divides what the counter added evenly over the time of the gap, so every day of the gap gets its share, also backwards. There is no high
+There are two cases, and which of them it is depends on what the sensor did while the meter was not read.
+
+**A. Nothing was reported.** The energy does not land on one day. The store divides what the counter added evenly over the time of the gap, so every day of the gap gets its share, also backwards. There is no high
 day, and there was nothing on the screen that says the split is computed.
 
 | What happened | The days | The bill |
@@ -23,7 +25,15 @@ day, and there was nothing on the screen that says the split is computed.
 | Silent, and the counter began again from 0 | 40 / 0 / 0 / 200 kWh | 1,680.00 kWh / 8.400 m3, waits for a person (reset) |
 | Silent, and the counter came back lower | the days between are empty | 1,680.00 kWh / 8.400 m3, waits for a person (lower level) |
 
-**Does a catch-up stop a bill?** Only when the counter rose by more than 1.5 times what the limit of the meter allows for the whole time of the gap. That is the rule of every jump and was not changed.
+**B. The sensor went on showing its last number.** The same reading is stored every quarter of an hour, so nothing is silent. When the number moves again, all of it is in the last quarter of an hour.
+Measured on this branch, whose bills are those of 2.81: the number of hour 100 was shown until hour 172, a reading every quarter of an hour.
+
+| Limit of the meter | The days (5th to 8th) | The bill |
+| --- | --- | --- |
+| 100 kW, or that of the water meter | 40 / 0 / 0 / 920 kWh, all covered whole | 2,400.00 kWh / 12.000 m3, the right sum. Note "jump counted". **It waits for a person**, asks about a jump of 720.00 kWh / 3.600 m3 and proposes to take off 718.25 kWh / 3.591 m3 |
+| 40 times that | the same | electricity: 2,400.00 kWh, no note, waits for nothing. Water: as in the line above |
+
+**Does a catch-up stop a bill?** In case B yes, unless the limit is high (see part 5). In case A only when the counter rose by more than 1.5 times what the limit of the meter allows for the whole time of the gap. That is the rule of every jump and was not changed.
 
 **A false alert was possible in two places:**
 
@@ -34,11 +44,25 @@ The night rule of the water leaks already read measured quarter hours only.
 
 ## 2. What is done
 
-- **The days say it.** The consumption chart of a meter, electricity and water, has a line under it: "The meter did not report from 05.10.2026 to 08.10.2026. When it was back, the whole consumption of
-  these days was added, split between them by time." In the view of the days, the bars of these days say "split by time" beside their value. With more than one gap the last is named and the others counted.
-- **A meter that is still silent** says there: "The meter has not reported since .... What it measures from then on is added when it is back, so the sum is not final yet."
-- `GET /energy/meters/{id}/series` and `GET /infra/water/meters/{id}/series` have `by_time`: the first and the last local day of each gap of a day or more that touches the range and was counted over
-  the whole of its time (`services/meter_gaps.py`). A gap after which nobody knows what was used (a lower number, another meter) is not in it: its days are not covered, and say so.
+No amount and no day was changed. Both cases are explained where the days are shown.
+
+- **The days say it.** The consumption chart of a meter, electricity and water, has a line under it, and in the view of the days the bars say it beside their value:
+  - A: "The meter did not report from 05.10.2026 to 08.10.2026. When it was back, the whole consumption of these days was added, split between them by time." The bars: "split by time". A day of
+    which less than a tenth lies in the gap has no such words.
+  - B: "The number of the meter did not change from 05.10.2026 to 08.10.2026. When it was updated, the whole consumption of these days was added on 08.10.2026." The bar of that day: "includes the
+    days before it".
+  - With more than one gap the last is named and the others are counted.
+- **A meter that is still silent** says first: "The meter has not reported since .... What it measures from then on is added when it is back, so the sum is not final yet." The gaps before it follow.
+- **How B is told from an empty building.** Until the number moves it cannot be: a sensor that stands still and a place without use send the same readings. Then it can. It is told when a day or more
+  of quarter hours without use ends in a step (at most three quarter hours) that is far above the ordinary quarter hour of this meter (more than five times), and that is an ordinary use when it is
+  divided over the whole time (at most 1.5 times). The ordinary quarter hour is the third highest of the highest ones of the 14 days before, as in the rule of the jumps (`meter_pace`).
+- `GET /energy/meters/{id}/series` and `GET /infra/water/meters/{id}/series` take `gaps=true`. Then the answer has `gaps` (the first and the last local day of each gap, and for B the day that has it
+  all), and a day has `gap`: `split` or `added`. Without it nothing is looked for: the chart of a customer, the sums and the night rule do not ask. A gap after which nobody knows what was used (a
+  lower number, another meter) is not in it: its days are not covered, and say so.
+- **What it costs.** The quarter hours of the range and of 45 days before it, and readings only around days that were divided for hours. The first version read all the readings of the range in every
+  request; the review measured 6.5 seconds for 525,600 of them.
+- **With METER-REPLAY-2820.** A reading that waits (`F_GLITCH`) or was ignored (`F_NOISE`) does not end a gap, so the old numbers that an integration sends again belong to it, as in the division of
+  the store. That covers the rows of METER-REPLAY without naming its flag.
 - **"Unusual use" of water** on the day a meter came back: it is told when what was measured since then is unusual by itself, or when all the days of the gap together are above the factor of all their
   ordinary days. When one of these days has nothing to be compared with, the rule is as it was. A day without such a gap is judged as before.
 - **The report of the nights** leaves out the quarter hours of such a gap, so a night inside it is "not known", as a night without readings is.
@@ -47,37 +71,44 @@ A gap is told from 24 hours, the length from which an electricity bill tells of 
 
 ## 3. Bills
 
-Nothing was changed, by the instruction "only the rule that is there". The tests of this row pin the first, the fourth and the fifth line of the table.
+Nothing was changed, by the instruction "only the rule that is there". The tests of this row pin the first, the fourth and the fifth line of the table of case A, and the first line of case B.
 
 ## 4. Known limits
 
-- The gaps are found in the kept readings (`energy.raw_retention_days`, 90 days as it comes). An older one has no line.
+- A gap of case A is found in the kept readings (`energy.raw_retention_days`, 90 days as it comes). An older one has no line.
+- Case B has no line when the meter is younger than three days of use, when the gap began more than 31 days before the range that is shown, or when the use in it was more than 1.5 times the highest
+  ordinary one. The last is a jump that nothing explains.
+- In case B the days before the return show 0 with nothing beside them; the line under the chart says whose they are.
 - A gap of less than 24 hours has no line and is left in the report of the nights, although its split is by time too.
 - The page of the consumption of all the water meters, the chart in the card of a customer and the page of a virtual meter have no line. Their sums are whole after a catch-up.
 - A virtual meter says "8 of 8" for a month with days that nobody can know (a meter that was replaced without its last reading), beside a marked day. By the decision above a hole in the middle does not
   make a month partial, so this stays.
 
-## 5. For the owner
+## 5. Decided
 
-1. **The energy does not land on one day, as the decision assumed, but is divided over the days of the gap.** a. Leave it: the days are closer to what was used. b. Put it all on the day on which the
-   meter came back: that day is very high, and a bill whose end is inside the gap changes. Recommended: a.
-2. **A water bill whose end is inside a gap does not say that the split is by time; an electricity bill does.** a. Say it on water too. b. Leave it. Recommended: a, as a row of its own.
+By the lead, 2026-12-25: the calculation is not changed, and the explanation is shown in both cases. Case B is what the owner described.
+
+**A bill with a completion of case B waits for a person, and the screen proposes to take off energy that was used.** Reported to the lead, who decided (2026-12-25): it goes on waiting, but the
+screen says that it is a completion and proposes nothing. That is a row of its own, `METER-CATCH-UP-HOLD-2820`. Whether such a bill may be issued without waiting is asked of the owner.
+
+Open: **A water bill whose end is inside a gap does not say that the split is by time; an electricity bill does.** a. Say it on water too. b. Leave it. Recommended: a, as a row of its own.
 
 ## 6. Tests
 
 | File | What |
 | --- | --- |
-| `tests/test_meter_gap_caught_up_2820.py` | the days and `by_time` of both media, the bills as they were, unusual use of water, the report of the nights |
-| `tests/meter-gap-note-2820.spec.ts` | the line and the bars, three sizes, Hebrew and English, electricity and water; the page of a meter in meter control, four sizes |
+| `tests/test_meter_gap_caught_up_2820.py` | the days and `gaps` of both media in both cases, an empty place, old numbers that are ignored, what is read and when, the bills as they were, unusual use of water, the report of the nights |
+| `tests/meter-gap-note-2820.spec.ts` | the line and the bars of both cases, three sizes, Hebrew and English, electricity and water; the page of a meter in meter control, four sizes, also of a silent meter with two gaps before |
 
 ## 7. What ran
 
-State of 2026-12-25, 02:30. **No test of this row has a result yet.** The runs wait in the ordinary line of the test server, behind 2.81.
+State of 2026-12-25, 03:30. **No test of this row has a result yet.** The runs wait in the ordinary line of the test server, behind 2.81.
 
 | Check | At | Result |
 | --- | --- | --- |
-| The numbers of part 1: a measurement that is not kept in the repository, on the code before this row (PC) | `3eb50b4b86` | ran to its end; the table is its output |
-| The generated types (`scripts/gen_wire_types.py`) | `6b76070bec` | written by the script; `--check` NOT_RUN |
+| The numbers of case B: a measurement that is not kept in the repository (PC, 25.12 03:15) | `2a9ed5f410` | ran to its end, 4 passed; the table is its output |
+| The numbers of case A: a measurement that is not kept in the repository, on the code before this row (PC) | `3eb50b4b86` | ran to its end; the table is its output |
+| The generated types (`scripts/gen_wire_types.py`) | `2a9ed5f410` | written by the script; `--check` NOT_RUN |
 | `test_meter_gap_caught_up_2820` on the new code | | NOT_RUN: cut off on the PC at its limit of ten minutes, without a result |
 | The same on the code before this row, to see it fail | | NOT_RUN: cut off in the same way |
 | The water alerts, the report of the nights, the store, the meters, the virtual meters and the scans of the sources | | NOT_RUN |
@@ -87,7 +118,8 @@ State of 2026-12-25, 02:30. **No test of this row has a result yet.** The runs w
 
 ## 8. Release notes
 
-- **עברית:** מונה שהפסיק לדווח לכמה ימים וחזר: מתחת לגרף הצריכה כתוב באילו ימים זה היה, ושהצריכה שלהם הושלמה ומחולקת ביניהם לפי הזמן. כל עוד המונה לא חזר, כתוב שהסכום עוד לא סופי. השלמה כזאת לא
-  מפעילה עוד התראה על צריכת מים חריגה, ולא נחשבת צריכת לילה חריגה.
-- **English:** A meter that stopped reporting for some days and came back: a line under the consumption chart says which days these were, and that their consumption was added and split between them by
-  time. While the meter is still silent, it says that the sum is not final yet. Such a completion no longer raises the alert about unusual water use, and no longer counts as unusual use at night.
+- **עברית:** מונה שלא נקרא כמה ימים וחזר: מתחת לגרף הצריכה כתוב באילו ימים זה היה, והאם הצריכה שלהם חולקה ביניהם לפי הזמן או נכנסה כולה ליום שבו המונה חזר. כל עוד המונה לא חזר, כתוב שהסכום עוד לא
+  סופי. השלמה כזאת לא מפעילה עוד התראה על צריכת מים חריגה, ולא נחשבת צריכת לילה חריגה.
+- **English:** A meter that was not read for some days and came back: a line under the consumption chart says which days these were, and whether their consumption was split between them by time or
+  added to the day on which the meter came back. While the meter is still silent, it says that the sum is not final yet. Such a completion no longer raises the alert about unusual water use, and no
+  longer counts as unusual use at night.
