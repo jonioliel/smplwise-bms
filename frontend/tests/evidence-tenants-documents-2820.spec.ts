@@ -124,10 +124,12 @@ test.describe('Tenant Relations - documents for residents', () => {
     await f.locator('[data-toggle="notify"] button').click(); // counts again, with a new token
     await expect(f.locator('[data-tells]')).toHaveCount(0);
     await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
+    await f.locator('input[data-title]').fill('תקנון הגינה והחצר'); // a new name without a message is counted too, or "publish" would stay off
+    await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
     await f.locator('[data-save]').click();
     await expect(s.locator('[data-toast]')).toContainText('המסמך פורסם');
     await expect(f).toHaveCount(0);
-    await expect(s.locator('[data-doc-detail] h2')).toHaveText('תקנון הגינה');
+    await expect(s.locator('[data-doc-detail] h2')).toHaveText('תקנון הגינה והחצר');
   });
 
   test('a new version says what changed and may ask everybody again', async ({ page }) => {
@@ -151,7 +153,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('deleting, the undo that puts it back as it was, and the deleted list', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
-    const ask = async () => { await s.locator('[data-delete]').click(); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
+    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
     await ask();
     await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
     await shot(page, 'deleted-toast');
@@ -178,6 +180,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     const yes = page.getByRole('button', { name: 'המשך', exact: true });
     await yes.click();
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false);
+    await expect(page.locator('sw-dialog[open]').last()).toContainText('בגיבויים שנעשו לפני המחיקה');
     await shot(page, 'version-delete');
     await page.getByRole('button', { name: 'מחיקת גרסה 1' }).last().click();
     await expect(s.locator('[data-toast]')).toContainText('גרסה 1 נמחקה');

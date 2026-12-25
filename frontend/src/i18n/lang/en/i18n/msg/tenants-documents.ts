@@ -123,6 +123,7 @@ export const en = {
   'העמודים של המסמך כבדים מדי. שמרו אותו באיכות נמוכה יותר, או חלקו אותו לשני מסמכים.': 'The pages of the document are too heavy. Save it in a lower quality, or split it into two documents.',
   'זו הגרסה שהדיירים רואים עכשיו, ולכן אי אפשר למחוק רק אותה.': 'This is the version the residents see now, so it cannot be deleted alone.',
   'לפי ההגדרות אפשר למחוק רק את המסמך כולו.': 'By the settings, only the whole document can be deleted.',
+  'בגיבויים שנעשו לפני המחיקה הקובץ נשאר, עד שהם נמחקים.': 'Backups made before the deletion still hold the file, until they are deleted.',
   'למחוק את גרסה {n}?': 'Delete version {n}?',
   'הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.': 'Its file and pages will no longer open. The residents keep seeing the current version.',
   'המשך': 'Continue',
