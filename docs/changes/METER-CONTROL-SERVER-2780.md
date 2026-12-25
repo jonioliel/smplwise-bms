@@ -33,7 +33,7 @@ here.
   `building_filter`. On a site with one building the parameter does nothing and the key is absent.
 - The name of a customer is sent only to a person with `energy.bills` or `energy.manage`. Everyone else gets `customer: null` and
   `customers_visible: false`.
-- From 2.83 the numbers of the diagram with all the meters (`below`) are sent to whoever may open the page of meter control. A person whose page is closed
+- From 2.81.2 the numbers of the diagram with all the meters (`below`) are sent to whoever may open the page of meter control. A person whose page is closed
   (page permissions) and who reads this answer from another page gets `below: null` and `whole_tree: false`; the rest of the answer is the same for both.
 - A meter that was removed is in no answer.
 - An installation without meters, without measurements or without a tree gets a valid, empty answer with a `reason`.
@@ -72,7 +72,7 @@ as a whole after the change. Answers: 200 with the tree; 409 `revision_conflict`
 
 `role`: `main` = the top of the building; `board` = feeds other meters; `unit` = stands in a unit; `shared` = the rest. `address` = the address of the
 meter on its gateway, when it says one. `yesterday_kwh` = yesterday until this hour. `gap` = the load of a meter against the meters it feeds, null when
-it feeds none or has no value now. From 2.83 (`METERS-DIAGRAM-ALL-2830`) a meter under it that has no value stands for the meters under that one, and is
+it feeds none or has no value now. From 2.81.2 (`METERS-DIAGRAM-ALL-2830`) a meter under it that has no value stands for the meters under that one, and is
 `missing` only when not all of them are known; `below` = the meter as the one above it counts it: `load_kw`, its own load or - `worked` - the sum of the
 meters under it; and how many of the meters under it, on every level, are `measured` (a paused one is not). Null when it feeds none. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
 
@@ -184,7 +184,7 @@ asked.
 | `voltage` | a phase outside nominal ± percent; the phase that is furthest off |
 | `spread` | a phase current further than the percent from the mean of the three, when a phase carries at least the least current |
 | `pf` | the power factor, by its size, under the limit, when the load is at least the least apparent power |
-| `gap` | the load of a meter against the sum of the meters it feeds, in either direction, when the load is at least the least power. From 2.83 a silent meter under it stands for the meters under that one |
+| `gap` | the load of a meter against the sum of the meters it feeds, in either direction, when the load is at least the least power. From 2.81.2 a silent meter under it stands for the meters under that one |
 | `never` | the counter is 0 and no power flows, on a meter that answers: a check of the wiring, not a fault of today |
 
 A reading that is late or old decides nothing: it neither begins an alert nor ends one. When a meter stops reporting, its other alerts end with `silent`,
