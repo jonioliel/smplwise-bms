@@ -8,6 +8,7 @@ with the placement rule, decided here only (`FloorSet.mapped`, `mapping_decision
 binding never gains anything from the mapping, an unmapped area adds nothing, and an explicit deny on the floor the area maps to wins."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import replace
 from typing import Any, Callable
@@ -92,6 +93,8 @@ class FloorSet(set):
     # them (`denied`, or `mapped_out`: its area belongs to one through the home mapping). An entity that stands nowhere stays in reach.
     everywhere: bool = False
     mapped_out: frozenset[str] = frozenset()
+    # for an operating permission: a group that is out because of a member -> that member (its members are in `mapped_out` as well)
+    through: dict[str, str] = {}
 
     def __bool__(self) -> bool:  # "holds it somewhere": a floor, or an entity through the mapping (a building without floors of ours)
         return self.everywhere or set.__len__(self) > 0 or bool(self.mapped)
@@ -124,6 +127,9 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
     if everywhere:
         floors.everywhere = True
         floors.mapped_out = _mapped_out(conn, who, permission, floors.denied)
+        if permission in OPERATE:
+            floors.through = _groups_out(conn, floors)
+            floors.mapped_out |= floors.through.keys()
         if not floors.denied and not floors.mapped_out and not _denied_somewhere(who, permission, live=True):
             return True, FloorSet()  # every place of the deny was deleted: nothing stands there
         return False, floors
@@ -152,6 +158,36 @@ def _mapped_out(conn: sqlite3.Connection, who: Evaluator, permission: str, denie
     return frozenset(eid for eid, (b, f) in building_scope.entity_targets(conn).items() if b in gone or f in denied)
 
 
+def _groups_out(conn: sqlite3.Connection, floors: FloorSet) -> dict[str, str]:
+    """The groups of devices (an entity whose state lists its members) with a member that is out of `floors`, directly or through another
+    group: operating the group operates that member. {group: the member}. A scene, a script and an automation are judged by all they drive
+    (`automation_scope.denied_place_reasons`)."""
+    members: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT entity_id, attributes_json FROM ha_entities WHERE removed_at IS NULL AND domain NOT IN ('scene', 'script', 'automation') "
+                          "AND attributes_json LIKE '%\"entity_id\"%'").fetchall():
+        try:
+            listed = json.loads(r["attributes_json"]).get("entity_id")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(listed, list):
+            members[r["entity_id"]] = [m for m in listed if isinstance(m, str) and m != r["entity_id"]]
+    if not members:
+        return {}
+    placed = placements(conn)
+    out: dict[str, str] = {}
+    more = True
+    while more:
+        more = False
+        for group, listed in members.items():
+            if group in out or not entity_visible(False, floors, placed, group):
+                continue
+            hit = next((m for m in listed if m in out or not entity_visible(False, floors, placed, m)), None)
+            if hit is not None:
+                out[group] = hit
+                more = True
+    return out
+
+
 def denied_place(conn: sqlite3.Connection, principal: Principal, permission: str, entity_id: str, placed: Placements | None = None) -> tuple[str, str] | None:
     """The place whose deny keeps a holder of the whole installation from `entity_id`; None = nothing does (or he is not such a holder)."""
     _wide, floors = visible_floors(conn, principal, permission)
@@ -160,6 +196,8 @@ def denied_place(conn: sqlite3.Connection, principal: Principal, permission: str
     placed = placements(conn) if placed is None else placed
     if entity_visible(False, floors, placed, entity_id):
         return None
+    while entity_id in floors.through:
+        entity_id = floors.through[entity_id]  # a group: the place of the member that keeps him from it
     for p in placed.get(entity_id, []):
         for f in (p["floor_id"], *(p.get("share_floors") or ())):
             if f in floors.denied:

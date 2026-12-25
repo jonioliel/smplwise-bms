@@ -803,7 +803,7 @@ def _facts_content(facts: dict[str, Any]) -> tuple[list[str], bool]:
 
 
 def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
-    """Every device reached from `ids`: the content of the items and the members of the groups, each met once."""
+    """Every device reached from `ids` through the items they name, each met once. A group stays one device: `ha_scope` judges its members."""
     out: list[str] = []
     seen: set[str] = set()
     queue = list(ids)
@@ -818,10 +818,7 @@ def _driven(ctx: Ctx, ids: list[str], unknown: bool) -> tuple[list[str], bool]:
             unknown = unknown or unk
             continue
         out.append(e)
-        members = ((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id")
-        if isinstance(members, list):  # a group of devices
-            queue.extend(m for m in members if isinstance(m, str))
-        elif e.startswith("group."):
+        if e.startswith("group.") and not isinstance(((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id"), list):
             unknown = True
     return out, unknown
 
@@ -1357,9 +1354,13 @@ def ref_reasons(ctx: Ctx, facts: dict[str, Any]) -> list[dict[str, Any]]:
 
 def run_reasons(ctx: Ctx, kind: str, facts: dict[str, Any], *, entity_id: str | None = None, source: str = "ui") -> list[dict[str, Any]]:
     """Run / enable / disable (automations: manage), run (scripts: script.run), activate (scenes: control of every member, or of the scene entity)."""
+    # PLACE-DENY-2830: first, so the answer names no device; the item's own rule is asked as well (turning an automation off needs the manage
+    # permission alone)
+    return [*denied_place_reasons(ctx, entity_id, facts), *_run_reasons(ctx, kind, facts, entity_id=entity_id, source=source)]
+
+
+def _run_reasons(ctx: Ctx, kind: str, facts: dict[str, Any], *, entity_id: str | None, source: str) -> list[dict[str, Any]]:
     a = ctx.access
-    if denied := denied_place_reasons(ctx, entity_id, facts):
-        return denied
     out: list[dict[str, Any]] = []
     if kind == "scene":
         if source == "integration":

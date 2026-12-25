@@ -4,11 +4,14 @@ Fakes only: nothing leaves the process."""
 from __future__ import annotations
 
 import itertools
+import json
+import re
+from pathlib import Path
 from typing import Any
 
 import media_seed
 import pytest
-from automations_fixture import autos_app  # noqa: F401 - fixture
+from automations_fixture import autos_app, grant, rid  # noqa: F401 - autos_app is a fixture
 from conftest import as_user, bind, seed_tree
 from test_alarm import BOSS, _bypass, _fresh_limits, _panels, alarm_app  # noqa: F401 - fixtures
 from test_alarm import _act as _alarm
@@ -21,7 +24,7 @@ from test_media_commands import m  # noqa: F401 - fixture
 
 from smplwise.db import now_iso
 from smplwise.rbac import INSTALLATION, ROLES, authorize
-from smplwise.services import ha_scope, media_store
+from smplwise.services import ha_scope, media_store, schedule_view
 from smplwise.services.access_grants import principal_of
 
 API = "/api/v1"
@@ -201,6 +204,31 @@ def test_a_bulk_action_leaves_out_the_denied_place(house):
     assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2")).status_code == 403, "the building as a whole is not his"
 
 
+def _group(app, eid: str, *members: str) -> None:
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = json_set(COALESCE(attributes_json, '{}'), '$.entity_id', json(?)) WHERE entity_id = ?", (json.dumps(members), eid))
+
+
+def test_a_group_with_a_device_of_the_denied_place_is_refused_whole(house):
+    """The spot is a group. It stands on floor 3; what decides is where its members stand, also through another group."""
+    w, c = house, house["c"]
+    whole = {"scope": "area", "id": "lobby", "kind": "lights_off"}
+    _group(w["app"], "light.lobby_spot", "light.garden")
+    assert _do(c, "but2", "light.lobby_spot").status_code == 202, "every member is his"
+    _group(w["app"], "light.lobby_spot", "light.garden", "light.lobby")
+    _group(w["app"], "light.garden", "light.lobby_spot")  # and back: a cycle ends
+    sent = len(w["fake"].calls)
+    for eid in ("light.lobby_spot", "light.garden"):
+        r = _do(c, "but2", eid)
+        assert (r.status_code, r.json()["code"]) == (403, "forbidden") and r.json()["details"]["target_type"] == "installation", r.text
+        assert _denied_rows(w["app"], "but2")[-1] == ("ha.entity.control", "floor", w["ids"]["floor2"], "explicit_deny"), "the place of the member"
+    r = c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2"))
+    assert "light.lobby_spot" not in {t["entity_id"] for t in r.json().get("targets", [])}, "a bulk action leaves it out"
+    assert len(w["fake"].calls) == sent
+    for eid in ("light.lobby_spot", "light.garden"):
+        assert _do(c, "whole", eid).status_code == 202, "a person without a deny"
+
+
 # ---------------------------------------------------------------- the alarm
 
 @pytest.fixture()
@@ -360,9 +388,97 @@ def test_what_an_item_reaches_through_another_counts(items, through):
         call = _call("light.turn_off", "light.salon")
     eid = _script(app, fake, "outer", [_call("light.turn_off", "light.hall"), call])
     if through == "group":
-        with app.state.db.connection() as conn:
-            conn.execute("UPDATE ha_entities SET attributes_json = ? WHERE entity_id = 'light.salon'", ('{"entity_id": ["light.office", "light.kitchen"]}',))
+        _group(app, "light.salon", "light.kitchen", "light.office")
     _refused_whole(w, eid)
+
+
+def _reasons(w, user: str, eid: str) -> list[dict]:
+    """What a schedule of a device, a scene or a script asks this person."""
+    with w["app"].state.db.connection(mode="read") as conn:
+        ctx = schedule_view.Ctx(conn, principal_of(f"dev-{user}"))
+        kind = eid.split(".", 1)[0]
+        if kind in ("scene", "script"):
+            return schedule_view.item_run_reasons(ctx, kind, eid, ctx.entity(eid))
+        return schedule_view.action_reasons(ctx, "light.turn_off", eid, "light")
+
+
+def test_every_way_to_operate_a_device_keeps_the_rule(items):
+    """One device of the denied place, reached in every way the product has. sees holds everything everywhere and sees it all; only the
+    control is denied to him on floor 2. The alarm, the screens and casting have their own tests here."""
+    w = items
+    app, c, fake = w["app"], w["c"], w["fake"]
+    bind(c, w["s"], "sees", "site_admin", "installation", "*")
+    _deny(app, "sees", _role(c, "הפעלה", "devices.control", "devices.control_bulk", sensitive=("ha.entity.control",)), ("floor", w["ids"]["floor2"]))
+    scene = _scene(app, fake, "PD dark", {"light.hall": "off", "light.office": "off"}, "1790000000411")
+    script = _script(app, fake, "pd_dark", [_call("light.turn_off", "light.office")])
+    auto = _automation(app, fake, "automation.pd_dark", "1790000000412", [_call("light.turn_off", "light.office")], "PD dark")
+    _group(app, "light.salon", "light.kitchen", "light.office")
+    light = {"allowed_action_id": "light.turn_off"}
+    run = {"client_request_id": None, "confirm": True}
+
+    def post(user: str, path: str, **more: Any):
+        return c.post(f"{API}/automations/{path}", json={**run, "client_request_id": rid(), **more}, headers=as_user(user))
+
+    ways = {
+        "a tile": lambda u: _tile(c, "light.office", as_user(u), **light),
+        "a tile of a group": lambda u: _tile(c, "light.salon", as_user(u), **light),
+        "a tile of a scene": lambda u: _start(c, scene, u),
+        "a tile of a script": lambda u: _start(c, script, u),
+        "the scenes screen": lambda u: post(u, "scene/1790000000411/apply"),
+        "the scripts screen": lambda u: post(u, "script/pd_dark/run", fields={}),
+        "the automations screen": lambda u: post(u, f"automation/{auto}/run"),
+        "turning an automation on": lambda u: post(u, f"automation/{auto}/enable"),
+    }
+    for way, act in ways.items():
+        sent = len(w["sent"])
+        r = act("sees")
+        assert r.status_code == 403, (way, r.status_code, r.text[:300])
+        assert len(w["sent"]) == sent, (way, "nothing was sent")
+        r = act("whole")
+        assert r.status_code in (200, 202), (way, r.status_code, r.text[:300])
+    for eid in ("light.office", "light.salon", scene, script):
+        assert "entity_not_controllable" in {r["code"] for r in _reasons(w, "sees", eid)}, ("a schedule", eid)
+        assert "entity_not_controllable" not in {r["code"] for r in _reasons(w, "whole", eid)}, ("a schedule", eid)
+    preview = c.get(f"{API}/devices/actions/preview", params={"scope": "area", "id": "office", "kind": "lights_off"}, headers=as_user("sees"))
+    assert "light.office" not in {t["entity_id"] for t in preview.json().get("targets", [])}, "a bulk action"
+
+
+def test_a_new_way_to_send_an_action_has_to_join_the_rule():
+    """The places that send something to a device. A new one fails here: it has to ask `ha_scope` and join the test above."""
+    root = Path(ha_scope.__file__).resolve().parents[1]
+    sends = re.compile(r"ha_client\.(call_bridge_execute|call_bridge_schedule|call_bridge_config_item|call_bridge_cast_stream)\b")
+    found = {p.relative_to(root).as_posix(): sum(1 for line in p.read_text(encoding="utf-8").splitlines() if sends.search(line) and "`" not in line)
+             for p in root.rglob("*.py")}
+    assert {k: n for k, n in found.items() if n} == {
+        "routers/ha.py": 1, "routers/alarm.py": 1, "services/device_bulk.py": 1, "services/media_commands.py": 1, "services/cast_sessions.py": 1,
+        "services/automation_transport.py": 1, "services/schedules.py": 1}
+
+
+def test_a_schedule_of_a_scene_known_by_its_members_alone_keeps_the_rule(items):
+    w = items
+    for name, light, refused in (("PD office", "light.office", True), ("PD hall", "light.hall", False)):
+        eid = _scene(w["app"], w["fake"], name, {light: "off"}, f"17900000004{'21' if refused else '22'}")
+        with w["app"].state.db.connection() as conn:
+            conn.execute("DELETE FROM ha_config_items WHERE entity_id = ?", (eid,))
+        _group(w["app"], eid, light)
+        with w["app"].state.db.connection(mode="read") as conn:
+            ctx = {u: schedule_view.Ctx(conn, principal_of(f"dev-{u}")) for u in ("whole", "but2")}
+            assert bool(schedule_view.item_run_reasons(ctx["but2"], "scene", eid, None)) is refused, name
+            assert schedule_view.item_run_reasons(ctx["whole"], "scene", eid, None) == [], name
+
+
+def test_turning_an_automation_off_still_asks_the_manage_permission(items):
+    """tami operates everywhere but on floor 2 and manages automations on floor 3 alone; sees manages them everywhere."""
+    w, c = items, items["c"]
+    grant(c, "tami", "צפייה ושליטה", ["devices.read", "entity.state.read", "devices.control", "script.run"], ["ha.entity.control"], "installation", "*")
+    grant(c, "tami", "אוטומציות בקומה", ["automation.manage"], [], "floor", w["ids"]["floor3"])
+    bind(c, w["s"], "sees", "site_admin", "installation", "*")
+    control = _role(c, "הפעלה", "devices.control", sensitive=("ha.entity.control",))
+    for user in ("tami", "sees"):
+        _deny(w["app"], user, control, ("floor", w["ids"]["floor2"]))
+    auto = _automation(w["app"], w["fake"], "automation.pd_office", "1790000000413", [_call("light.turn_off", "light.office")], "PD office")
+    off = {u: c.post(f"{API}/automations/automation/{auto}/disable", json={"client_request_id": rid()}, headers=as_user(u)).status_code for u in ("tami", "sees")}
+    assert off["tami"] in (403, 404) and off["sees"] == 200, off
 
 
 def test_an_item_that_drives_what_is_not_known_is_refused_to_him(items):

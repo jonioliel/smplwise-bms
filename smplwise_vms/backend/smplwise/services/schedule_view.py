@@ -618,6 +618,8 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
     name = ctx.name_of(entity_id)
     facts = (info or {}).get("_facts")
     if facts is None:
+        if denied := ascope.denied_place_reasons(ctx.actx, entity_id):  # PLACE-DENY-2830: as on its tile
+            return [reason("entity_not_controllable", entity_id, denied[0]["message"])]
         if cls == "scene":
             if not a.control(entity_id):
                 return [reason("entity_not_controllable", entity_id, _t("sched.no_run_of", name=name))]

@@ -26,10 +26,14 @@ A deny on a place that was deleted takes nothing. A deny takes only what its rol
   for every other caller.
 - A bulk action on an area or a floor leaves the denied devices out. The building as a whole is offered only to a holder of all of it: with several
   buildings, a deny in one of them closes it for the others too.
-- A scene, a script or an automation that also drives a device of the denied place is refused whole, never run in part, from a tile, the map and
-  the automations screen alike (`automation_scope.denied_place_reasons`). What it reaches through other items and through groups counts. When it
-  is not known what it drives it is refused as well, unless an administrator marked the script as allowed. The answer names no device; the
-  audit row does.
+- A group of devices is operated only by whoever may operate every member, also through another group. The rule is part of the reach itself
+  (`ha_scope._groups_out`), so every path has it: a tile, the map, a bulk action, the screens, a schedule, an automation.
+- A scene, a script or an automation that also drives a device of the denied place is refused whole, never run in part, from a tile, the map,
+  the automations screen and a schedule alike. One function decides: `automation_scope.denied_place_reasons`. What it reaches through other
+  items counts. When it is not known what it drives it is refused as well; a script that an administrator marked as allowed is not. The
+  answer names no device; the audit row does.
+- Turning an automation off asks the permission to manage it, as before, and nothing of what it drives.
+- `test_a_new_way_to_send_an_action_has_to_join_the_rule` lists the places that send to a device; a new one fails it.
 
 ## What stays as it was
 
@@ -37,7 +41,7 @@ A deny on a place that was deleted takes nothing. A deny takes only what its rol
   a separate commit.
 - An announcement on speakers is asked on the installation only (2.83).
 - A script whose content is not held, while the automations module is off, keeps the rule of its tile.
-- A group of devices that is operated directly is one device: it follows its own place, not the places of its members.
+- A scene of a device integration that does not say what it drives (a lighting bridge) follows the place of the scene itself.
 
 ## Verification
 
