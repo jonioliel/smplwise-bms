@@ -44,6 +44,8 @@ export interface AreaOpts {
   twoTeams?: boolean;
   /** reads that fail from the first one on */
   fail?: readonly ('now' | 'alerts')[];
+  /** a handover too long for one page */
+  longNotes?: boolean;
   /** the person may not be called by the reader */
   noCall?: boolean;
   /** one alert already goes on waking everybody */
@@ -117,12 +119,16 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     return { zone: ZONE, from, days: 7, at: NOW, teams: list, swaps: st.swaps,
       missing: list.flatMap((t) => t.slots.filter((s) => s.missing && s.state !== 'past').map((s) => ({ team_id: t.team.id, team_name: t.team.name, day: s.day, part: s.part, part_name: s.part_name, start: s.start, have: s.have, need: s.need }))) };
   };
-  /** Written at the same moment as the handover of the whole site: only who does not read that one needs it. */
-  const handed = (t: Team): TeamHandover | null => (t.id === 't-security' ? { id: 'th1', team_id: t.id, day: add(today, -1), part: 'night', part_name: 'לילה', by: person('u-rotem'), at: '2026-12-29T05:00:00Z', notes: 'לילה שקט. השער הצפוני נסגר ביד.', open_events: [{ id: 'e3', title: 'תאורת הכניסה כבויה', state: 'open' }] } : null);
+  /** The handovers of the last two shifts, newest first: two people ended the night, one ended the evening. */
+  const handed = (t: Team): TeamHandover[] => (t.id === 't-security' ? [
+    { id: 'th3', team_id: t.id, day: add(today, -1), part: 'night', part_name: 'לילה', by: person('u-tamar'), at: '2026-12-29T05:02:00Z', notes: '', open_events: [] },
+    { id: 'th1', team_id: t.id, day: add(today, -1), part: 'night', part_name: 'לילה', by: person('u-rotem'), at: '2026-12-29T05:00:00Z', notes: `לילה שקט. השער הצפוני נסגר ביד.${o.longNotes ? `\n${'הקבלן חוזר בבוקר לבדוק את מנוע השער, ועד אז פותחים וסוגרים ביד. '.repeat(14)}\nהמפתח אצל הקבלה.` : ''}`, open_events: [{ id: 'e3', title: 'תאורת הכניסה כבויה', state: 'open' }] },
+    { id: 'th0', team_id: t.id, day: add(today, -1), part: 'evening', part_name: 'ערב', by: null, at: '2026-12-28T21:00:00Z', notes: 'המעלית המזרחית נבדקה ועובדת.', open_events: [{ id: 'e9', title: 'דלת המחסן נשארה פתוחה', state: 'done' }] },
+  ] : []);
   const now = (): ShiftNow => {
     const list = teams.map((t) => {
       const all = [add(today, -1), today, add(today, 1)].flatMap((d) => t.parts.map((p) => slotOf(t, d, p)));
-      return { can_end: as !== 'worker' || t.id === 't-security', handover: handed(t), team: head(t), slot: all.find((s) => s.state === 'now') ?? null, also: o.overlap && t.id === 't-security' ? [{ ...slotOf(t, today, t.parts[1] ?? PARTS[1] as PartHours), state: 'now' as const }] : [], next: all.filter((s) => s.state === 'future').sort((a, b) => a.from.localeCompare(b.from))[0] ?? null, backup: t.backup ? person(t.backup) : null };
+      return { can_end: as !== 'worker' || t.id === 't-security', handovers: handed(t), team: head(t), slot: all.find((s) => s.state === 'now') ?? null, also: o.overlap && t.id === 't-security' ? [{ ...slotOf(t, today, t.parts[1] ?? PARTS[1] as PartHours), state: 'now' as const }] : [], next: all.filter((s) => s.state === 'future').sort((a, b) => a.from.localeCompare(b.from))[0] ?? null, backup: t.backup ? person(t.backup) : null };
     });
     const mine = list.find((t) => t.slot?.people.some((p) => p.me));
     return { zone: ZONE, at: NOW, can_end: true, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
@@ -281,7 +287,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       const t = teams.find((x) => x.id === (method === 'POST' ? body.team_id : u.searchParams.get('team_id'))) ?? teams[0];
       if (method === 'POST') {
         if (!site && ((body.items as string[]).length || (body.closed as string[]).length)) return err(route, 422, 'validation_error'); // a team's handover has no items of its own
-        return json(route, { handover: site ? { id: 'h3' } : null, team_handover: t ? { ...(handed(t) ?? {}), id: 'th2' } : null }, 201);
+        return json(route, { handover: site ? { id: 'h3' } : null, team_handover: t ? { ...handed(t)[1], id: 'th2' } : null }, 201);
       }
       return json(route, { site, team: t ? { id: t.id, name: t.name } : null, teams: o.twoTeams ? teams.slice(0, 2).map((x) => ({ id: x.id, name: x.name })) : [],
         zone: ZONE, from: '2026-12-29T05:00:00Z', source: site ? 'last_handover' : 'shift', default_hours: 12, previous_id: site ? 'h2' : null, items: site ? ['תאורת הכניסה כבויה'] : [], next_people: ['אורן דקל', 'נועה פרידמן'].slice(0, 2),

@@ -205,6 +205,7 @@ test.describe('now', () => {
     await now(page).locator('[data-end]').click();
     const sheet = now(page).locator('shift-end-sheet');
     await expect(sheet.locator('[data-shift-start]')).toHaveCount(0);
+    await expect(sheet.locator('[data-team-reads]')).toHaveCount(0);
     await expect(sheet.locator('[data-shift-new-item]')).toHaveCount(0);
     await expect(sheet.locator('li')).toHaveCount(3);
     await expect(sheet).toContainText('עד שעת הסיום שבלוח');
@@ -227,14 +228,37 @@ test.describe('now', () => {
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => st.calls.at(-1)?.body.team_id).toBe('t-care');
   });
-  test('the next shift reads the handover of its team without the right to the summary', async ({ page }) => {
-    await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'worker' });
+  test('the next shift reads every handover of its team, without the right to the summary', async ({ page }) => {
+    await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'worker', longNotes: true });
     const card = now(page).locator('[data-team-hand]');
-    await expect(card).toContainText('השער הצפוני נסגר ביד');
-    await expect(card).toContainText('רותם אדרי');
-    await expect(card).toContainText('תאורת הכניסה כבויה');
+    const seen = new Set<string>();
+    for (let i = 0; i < 3; i++) { // a colleague who ended the same shift without a word hides nothing
+      for (const id of await card.locator('[data-handover]').evaluateAll((l) => l.map((x) => x.getAttribute('data-handover') ?? ''))) seen.add(id);
+      if (seen.has('th1')) break;
+      await card.locator('sw-pager').getByRole('button').last().click();
+    }
+    const row = card.locator('[data-handover="th1"]');
+    await expect(row).toContainText('לילה');
+    await expect(row).toContainText('רותם אדרי');
+    await expect(row).toContainText('השער הצפוני נסגר ביד');
+    await expect(row).toContainText('תאורת הכניסה כבויה');
     await noScroll(page);
     await shot(page, 'now-team-handover');
+    await row.getByRole('button').click();
+    const dlg = now(page).locator('shift-team-handover');
+    await expect(dlg).toContainText('רותם אדרי');
+    const pages = dlg.locator('sw-pager');
+    await expect(pages).toBeVisible();
+    await shot(page, 'team-handover-open');
+    for (let i = 0; i < 12 && !(await dlg.getByText('המפתח אצל הקבלה').count()); i++) await pages.getByRole('button').last().click();
+    await expect(dlg).toContainText('המפתח אצל הקבלה');
+    for (let i = 0; i < 12 && !(await dlg.getByText('תאורת הכניסה כבויה').count()); i++) await pages.getByRole('button').last().click();
+    await expect(dlg).toContainText('תאורת הכניסה כבויה');
+  });
+  test('who writes the handover of the site is told that the team reads the notes too', async ({ page }) => {
+    await open(page, '/shift/now', { as: 'manager' });
+    await now(page).locator('[data-end]').click();
+    await expect(now(page).locator('shift-end-sheet [data-team-reads]')).toContainText('גם הצוות');
   });
   test('the phone parts of the page', async ({ page }) => {
     test.skip(!phone(), 'a phone only');
