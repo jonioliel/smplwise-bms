@@ -126,6 +126,12 @@ export class WaterBillsPage extends LitElement {
     else void this.list.of(customer);
   }
 
+  /** The list a bill was opened from: of everybody, or of one customer. */
+  private get listPath(): string {
+    const customer = this.list.filter.customer_id;
+    return customer ? `${BASE}?customer=${encodeURIComponent(customer)}` : BASE;
+  }
+
   private async loadBill(id: string) {
     this.billSt = 'loading';
     try {
@@ -350,7 +356,7 @@ export class WaterBillsPage extends LitElement {
 
   private renderBill() {
     const id = this.segments[0];
-    const back = html`<a class="btn ghost sm" href=${`#${BASE}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('bills')}</a>`;
+    const back = html`<a class="btn ghost sm" href=${`#${this.listPath}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('bills')}</a>`;
     if (this.billSt === 'loading' && this.bill?.id !== id) return html`<div class="page" data-water="bill" data-state="loading">${skeletonCard(5)}</div>`;
     if (this.billSt === 'error' || !this.bill) {
       return html`<div class="page" data-water="bill" data-state="error"><div class="backrow">${back}</div><sw-state-panel state="error" heading=${wt('loadBillError')} hint=${this.error} actionLabel=${wt('retry')} @action=${() => void this.loadBill(id)}></sw-state-panel></div>`;
@@ -428,7 +434,7 @@ export class WaterBillsPage extends LitElement {
       </elec-dialog>
       <elec-dialog heading=${wt('dDeleteTitle')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => (this.dlg = '')}>
         <div>${wt('dDeleteBody')}</div>${err}
-        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await waterBilling.deleteDraft(b); navigate(BASE); })}>${wt('aDelete')}</sw-button>${cancel}
+        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await waterBilling.deleteDraft(b); navigate(this.listPath); })}>${wt('aDelete')}</sw-button>${cancel}
       </elec-dialog>`;
   }
 

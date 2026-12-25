@@ -28,6 +28,7 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
   limit of 60 stays.
 - **The bills of one customer**: `#/infra/water/bills?customer=<billing id>` and the same of electricity. Whose bills they are is written over the list, with the way back to all of them, and the numbers are of this customer.
   Drafts and voided bills are there too, and are not on the card, so the list may have more than the card says.
+  The name stays when a filter leaves none of them, and a bill that was opened from this list leads back to it.
 
 ## 3. By hand
 

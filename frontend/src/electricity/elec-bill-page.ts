@@ -37,6 +37,8 @@ const HOW: Record<SentHow, string> = { email: tr('דוא״ל'), hand: tr('מסי
 @customElement('elec-bill-page')
 export class ElecBillPage extends ElecBase {
   @property() billId = '';
+  /** the list it was opened from is of this customer alone ('' = of everybody) */
+  @property() customer = '';
   @state() private st: LoadState = 'loading';
   @state() private bill: Bill | null = null;
   @state() private events: BillEvent[] = [];
@@ -76,6 +78,10 @@ export class ElecBillPage extends ElecBase {
       this.loaded = this.billId;
       void this.load();
     }
+  }
+
+  private get listPath(): string {
+    return this.customer ? `${route.bills()}?customer=${encodeURIComponent(this.customer)}` : route.bills();
   }
 
   /** FIX-CU5-2573 (review CU5-13): only the newest load writes the page - moving from bill A to bill B while A still loads never leaves
@@ -223,7 +229,7 @@ export class ElecBillPage extends ElecBase {
     if (!energyAccess().bills) return html`<div class="page" data-elec="bill" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחשבונות'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="bill" data-state="loading">${skeleton(4)}</div>`;
     if (this.st !== 'ready' || !this.bill)
-      return html`<div class="page" data-elec="bill" data-state=${this.st}><div class="row"><a class="btn ghost sm" href=${href.bills()}>${tr('→ חשבונות')}</a></div>${stateBox(this.st === 'forbidden' ? 'forbidden' : 'error', this.st === 'forbidden' ? 'lock' : 'warning', this.error || tr('לא ניתן לטעון את החשבון'), this.st === 'error' ? { label: tr('נסה שוב'), run: () => void this.load() } : undefined)}</div>`;
+      return html`<div class="page" data-elec="bill" data-state=${this.st}><div class="row"><a class="btn ghost sm" href=${`#${this.listPath}`}>${tr('→ חשבונות')}</a></div>${stateBox(this.st === 'forbidden' ? 'forbidden' : 'error', this.st === 'forbidden' ? 'lock' : 'warning', this.error || tr('לא ניתן לטעון את החשבון'), this.st === 'error' ? { label: tr('נסה שוב'), run: () => void this.load() } : undefined)}</div>`;
     const b = this.bill;
     const s = b.snapshot;
     // i18n-keep: the bill document is issued in Hebrew (the watermark text is compared in elec-bill-paper)
@@ -243,7 +249,7 @@ export class ElecBillPage extends ElecBase {
       ${this.touCard(s)}
       <div class="card"><div class="hd"><b class="h3">${tr('יומן')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at, s.period.timezone)}</span><span>${e.text}</span></div>`)}</div></div>`;
     return html`<div class="page" data-elec="bill" data-state="ready" data-bill-state=${b.state} data-bill-id=${b.id}>
-      <div class="row"><a class="btn ghost sm" href=${href.bills()} data-back>${tr('→ חשבונות')}</a></div>
+      <div class="row"><a class="btn ghost sm" href=${`#${this.listPath}`} data-back>${tr('→ חשבונות')}</a></div>
       <div class="row"><b class="h2 num" data-bill-number>${b.number ?? tr('טיוטה')}</b>${billChip(b.state)}
         ${b.replaces_bill_id && s.bill.replaces ? html`<span class="mut">${tr('מחליף את')} <a class="lnk num" href=${href.bill(b.replaces_bill_id)}>${s.bill.replaces.number}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<span class="mut">${tr('הוחלף בחשבון')} <a class="lnk" href=${href.bill(b.replaced_by_bill_id)}>${tr('המתוקן')}</a></span>` : nothing}
@@ -439,7 +445,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       <elec-dialog heading=${tr('מחיקת טיוטה')} ?open=${this.dlg === 'delete'} data-dialog="delete" @close=${() => this.close()}>
         <div>${tr('הטיוטה תימחק. אפשר ליצור אחרת מעמוד קבוצת המונים.')}</div>${err}
-        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await elec().deleteDraft(b); go(route.bills()); })}>${tr('מחיקה')}</sw-button>${cancel()}
+        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.act(async () => { await elec().deleteDraft(b); go(this.listPath); })}>${tr('מחיקה')}</sw-button>${cancel()}
       </elec-dialog>`;
   }
 }

@@ -26,7 +26,7 @@ const TYPING_MS = 250;
 
 /**
  * WATER-BILLS-200-2820: the list of the bills of a utility, page by page from the server. The filter and the search are the server's as well, so they
- * are of every bill and not of those that were read. `whole` is the answer without a search and a month: the numbers over the list are of it.
+ * are of every bill and not of those that were read. `whole` is the answer without a search and a month: the numbers over the list, and the name of the one customer, are of it.
  */
 export class BillPages<B, S extends string, R extends Answer<B>> implements ReactiveController {
   st: 'loading' | 'ready' | 'error' = 'loading';
@@ -90,7 +90,8 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     const { rows, filter } = this;
     const at = (page: number) => this.ask({ ...filter, limit: rows, offset: (page - 1) * rows });
     try {
-      const [first, all] = await Promise.all([at(this.page), filter.q || filter.month ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
+      const others = filter.q || filter.month || (filter.customer_id && filter.state);
+      const [first, all] = await Promise.all([at(this.page), others ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
       let shown = first;
       let page = this.page;
       if (turn === this.turn && !shown.items.length && shown.total) shown = await at((page = pageCount(shown.total, rows))); // there are fewer bills than before

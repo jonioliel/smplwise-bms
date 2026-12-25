@@ -35,10 +35,13 @@ export class ElecAccountsPage extends ElecBase {
 export class ElecBillsPage extends ElecBase {
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
+  /** whose bills the list is of; a bill that is opened from it leads back to the same list */
+  private customer = '';
 
   render() {
     const [id] = this.segments;
-    return id ? html`<elec-bill-page .billId=${id}></elec-bill-page>` : html`<elec-bills-list .customer=${this.params.get('customer') ?? ''}></elec-bills-list>`;
+    if (!id) this.customer = this.params.get('customer') ?? '';
+    return id ? html`<elec-bill-page .billId=${id} .customer=${this.customer}></elec-bill-page>` : html`<elec-bills-list .customer=${this.customer}></elec-bills-list>`;
   }
 }
 
