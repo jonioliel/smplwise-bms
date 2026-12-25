@@ -13,7 +13,7 @@ import { ticketSettingsCss } from './settings-styles';
 
 type Switches = Record<string, boolean>;
 const LABELS: Record<string, Parameters<typeof utx>[0]> = {
-  'U-fire': 'fire', 'U-gas': 'gas', 'U-trapped': 'trapped', 'U-medical': 'medical', 'U-electric': 'electric', 'U-help': 'help', 'U-flood': 'flood', 'U-security': 'security',
+  'U-fire': 'fire', 'U-gas': 'gas', 'U-trapped': 'trapped', 'U-medical': 'medical', 'U-electric': 'electric', 'U-help': 'help', 'U-marked': 'marked', 'U-flood': 'flood', 'U-security': 'security',
 };
 const switchesOf = (types: readonly UrgentType[]): Switches => Object.fromEntries(types.map((t) => [t.id, t.on]));
 

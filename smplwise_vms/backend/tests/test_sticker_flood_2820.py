@@ -7,7 +7,7 @@ import json
 
 import pytest
 from starlette.testclient import TestClient
-from test_report_sticker_2820 import ST, T0, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, report, rows, s4  # noqa: F401 - `s4` is the fixture
+from test_report_sticker_2820 import API, ST, T0, Clock, alerts, card, check, code_of, drafts, fill, jpeg, make, on, one, report, rows, s4  # noqa: F401 - `s4` is the fixture
 
 from smplwise.services.tickets import image_intake, report_stickers as rs
 from smplwise.services.tickets.public_http import UNIFORM_404
@@ -400,3 +400,48 @@ def test_a_serious_problem_without_words_rings_again_on_an_open_draft(w):
     assert len(alerts(w.s4)) == n + 2 and len(drafts(w.s4)) == 1
     assert report(w.b, w.code, "noise").status_code == 200 and report(w.b, w.code, "noise", ua="d").status_code == 200
     assert not any(x["danger"] for x in rows(w.s4, "SELECT danger FROM report_sticker_reports WHERE problem_key = 'noise'"))
+
+
+# ---------------------------------------------------------------- a serious problem is urgent by the settings, with or without words
+
+SERIOUS = [("elevator", "between", "U-trapped"), ("power", "sparks", "U-electric"), ("other", "danger", "U-marked")]
+
+
+def switch(s4, kind: str, on_: bool) -> None:  # noqa: F811
+    r = s4.c.patch(f"{API}/tickets/intake/urgent-types", json={"changes": {kind: on_}, "was": {kind: not on_}, "confirm_life": True})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("kind, problem, name", SERIOUS)
+def test_a_first_report_of_a_serious_problem_is_urgent_without_words(s4, kind, problem, name):  # noqa: F811
+    w = Street(s4, kind=kind)
+    n = len(alerts(s4))
+    assert report(w.a, w.code, problem).status_code == 200
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    assert d["urgency"] == "urgent" and "safety" in d["flags"] and d["danger_more"] == 0
+    assert [a["title"] for a in alerts(s4)[n:]] == ["פנייה דחופה ממתינה לאישור"]
+
+
+@pytest.mark.parametrize("classifier", ["rules", "off"])
+@pytest.mark.parametrize("kind, problem, name", SERIOUS)
+def test_a_serious_problem_whose_kind_is_off_is_high_and_does_not_ring_again(s4, kind, problem, name, classifier):  # noqa: F811
+    w = Street(s4, kind=kind)
+    on(s4, classifier=classifier)
+    switch(s4, name, False)
+    n = len(alerts(s4))
+    assert report(w.a, w.code, problem).status_code == 200 and report(w.b, w.code, problem).status_code == 200
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    assert d["urgency"] == "high" and "safety" not in d["flags"] and d["report_count"] == 2
+    assert [a["title"] for a in alerts(s4)[n:]] == ["פנייה חדשה ממתינה לאישור"]
+    assert report(w.b, w.code, problem, details=FIRE, ua="b").status_code == 200, "another danger in the words is urgent by its own switch"
+    assert drafts(s4)[0]["urgency"] == "urgent" and len(alerts(s4)) == n + 2
+    switch(s4, name, True)
+    assert report(w.a, w.code, problem, mode="separate", ua="c").status_code == 200
+    assert sorted(x["urgency"] for x in drafts(s4)) == ["urgent", "urgent"]
+
+
+def test_words_of_a_kind_that_is_off_are_an_ordinary_report(w):
+    switch(w.s4, "U-fire", False)
+    assert report(w.a, w.code, "noise", details="יש אש").status_code == 200
+    d = drafts(w.s4)[0]
+    assert d["urgency"] != "urgent" and "safety" not in one(w.s4, d["id"]).json()["flags"]

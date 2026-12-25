@@ -77,7 +77,10 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "climate": ("not_working", "too_hot", "too_cold", "leak", "noise", "other"),
     "other": ("broken", "dirty", "danger", "other"),
 }
-SERIOUS = frozenset({"between", "sparks", "danger"})  # at least "high" in the queue, whatever the words say
+# serious problems, each with its switch among the urgent kinds of the settings (intake_rules.URGENT_TYPES): urgent also without words while it is on,
+# "high" in the queue when it is off
+URGENT_BY = {"between": "U-trapped", "sparks": "U-electric", "danger": "U-marked"}
+SERIOUS = frozenset(URGENT_BY)
 _OPENED_SERIOUS = "(danger = 1 OR problem_key IN (" + ", ".join(f"'{k}'" for k in sorted(SERIOUS)) + "))"  # of a row that opened a draft; constants only
 WORDS_HE = {
     "no_come": "לא מגיעה", "between": "נעצרת בין קומות", "door": "הדלת לא נסגרת", "noise": "רעש או רעידות", "light": "אין אור", "other": "משהו אחר",
@@ -88,13 +91,19 @@ WORDS_HE = {
 
 
 def is_serious(conn: sqlite3.Connection, s: Mapping[str, Any], rep: "Report") -> bool:
-    """A danger, by the problem or by the words: no limit of the public page refuses it."""
+    """A danger, by the problem or by the words: the windows of the public page do not refuse it, whatever the switches say."""
     return rep.problem in SERIOUS or _danger(conn, s["kind"], rep.details)
 
 
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
-    """The shared words of danger (danger_words, also while the classifier is off) and the installation's own urgent words."""
-    return bool(words) and (danger_words.is_danger(kind, words) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+    """The shared words of danger (danger_words, also while the classifier is off), as the switches of the settings say, and the installation's own
+    urgent words."""
+    return bool(words) and (danger_words.is_danger(kind, words, intake.danger_off(conn)) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+
+
+def _urgent(conn: sqlite3.Connection, kind: str, rep: "Report") -> bool:
+    """A serious problem whose switch is on, with or without words, or words of danger."""
+    return (rep.problem in URGENT_BY and URGENT_BY[rep.problem] not in intake.danger_off(conn)) or _danger(conn, kind, rep.details)
 
 
 class Gone(Exception):
@@ -402,15 +411,13 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     if conn.execute("SELECT 1 FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?", (s["id"], rep.client_request_id)).fetchone():
         return Stored(False, False, again=True)
     at, day, hour = iso_s(now), iso_s(now - dt.timedelta(days=1)), iso_s(now - dt.timedelta(hours=1))
-    danger = _danger(conn, s["kind"], rep.details)
+    danger = _urgent(conn, s["kind"], rep)
     serious = danger or rep.problem in SERIOUS
     draft = _open_same(conn, s, rep.problem) if rep.mode == "join" else None
     if draft is None and (not may_open or _no_room(conn, s["id"], day, hour, serious)):
         draft = _open_same(conn, s, rep.problem) or store_stickers.any_open_draft(conn, s["id"])
         if draft is None and not serious:
             raise Full(1200)
-    if draft is not None:
-        danger = serious  # also without words: the draft may be of yesterday, and somebody is stopped between floors now
     did = draft["id"] if draft is not None else _open_draft(conn, s, rep, now, danger)
     photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
     keep = image is not None and photos < PHOTOS_PER_DRAFT
@@ -515,7 +522,7 @@ def view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool) -> dic
         out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "problem": x["problem_key"],
                            "danger": bool(x["danger"]),
                            "phone_masked": "•••• " + x["last4"] if x["last4"] else None, "has_photo": bool(x["photo_path"])} for x in rows]
-        out["danger_more"] = sum(x["danger"] for x in every) - sum(x["danger"] for x in rows)  # reports of danger past DANGER_TEXTS: only their number is left
+        out["danger_more"] = sum(x["danger"] for x in every if x not in rows and not x["opened"])  # further reports of danger that brought no words, or came past DANGER_TEXTS
     return out
 
 

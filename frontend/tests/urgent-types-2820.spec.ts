@@ -7,7 +7,7 @@ import { installTicketsMock, url } from './tickets-mocks';
 
 test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
 
-const LIFE = ['U-fire', 'U-gas', 'U-trapped', 'U-medical', 'U-electric', 'U-help'];
+const LIFE = ['U-fire', 'U-gas', 'U-trapped', 'U-medical', 'U-electric', 'U-help', 'U-marked'];
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 async function open(page: Page) {
@@ -31,7 +31,7 @@ async function open(page: Page) {
     document.body.append(el);
   });
   const card = page.locator('#probe');
-  await expect(card.locator('[data-urgent]')).toHaveCount(8);
+  await expect(card.locator('[data-urgent]')).toHaveCount(9);
   return { on, sent, card };
 }
 

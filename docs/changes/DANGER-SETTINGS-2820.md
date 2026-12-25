@@ -15,6 +15,7 @@ Settings > the requests module > message channel has one more card, "אילו פ
 | Injury or medical distress | `U-medical` | yes |
 | Electric shock and sparks | `U-electric` | yes |
 | A cry for help | `U-help` | yes |
+| A sticker report marked "dangerous" (since 2.83, REPORT-STICKER-2820) | `U-marked`, no words | yes |
 | Flooding | `U-flood` | no |
 | A break-in or a suspicious person | `U-security` | no |
 

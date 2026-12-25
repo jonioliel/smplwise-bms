@@ -10,6 +10,7 @@ export const en = {
   medical: 'Injury or medical distress',
   electric: 'Electric shock and sparks',
   help: 'A cry for help',
+  marked: 'A sticker report marked “dangerous”',
   flood: 'Flooding',
   security: 'A break-in or a suspicious person',
   save: 'Save',
