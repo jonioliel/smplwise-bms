@@ -33,8 +33,10 @@ export class CustomerUnitStrip extends LitElement {
   private frame = 0;
   private seen: ShadowRoot | null = null;
   private number: Element | null = null;
-  /** The height it takes with everything in it, once it was drawn that way for this unit. */
+  /** The height it takes with everything in it, once it was drawn that way for this unit and this width. */
   private full = 0;
+  private wide = 0;
+  private turn = 0;
 
   static styles = [residentsCss, css`
     :host { flex: none; inline-size: auto; }
@@ -73,7 +75,7 @@ export class CustomerUnitStrip extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.ro = new ResizeObserver(() => this.plan());
+    this.ro = new ResizeObserver(() => void this.fit()); // after the layout and before the paint
     this.mo = new MutationObserver(() => this.plan());
     if (this.parentElement) {
       this.ro.observe(this.parentElement);
@@ -101,6 +103,7 @@ export class CustomerUnitStrip extends LitElement {
     this.data = null;
     this.error = '';
     this.full = 0;
+    this.tight = true; // a line until its height is known
     this.turning = '';
     if (!this.unitId) return;
     try {
@@ -113,19 +116,26 @@ export class CustomerUnitStrip extends LitElement {
 
   private plan() {
     cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => this.fit());
+    this.frame = requestAnimationFrame(() => void this.fit());
   }
 
   /** Everything, while the resident's card below keeps all its rows; else one line. */
-  private fit() {
+  private async fit() {
+    const turn = ++this.turn;
     const inside = this.parentElement?.querySelector('tenants-resident-card')?.shadowRoot ?? null;
     if (inside && inside !== this.seen) this.mo?.observe(inside, { childList: true, subtree: true }); // his phones and dates come after his name
     this.seen = inside;
     const number = inside?.querySelector('new-number-bills') ?? null;
-    if (number && number !== this.number) this.ro?.observe(number); // the row of the earlier bills is drawn after a reading of its own
+    if (number && number !== this.number) { // the row of the earlier bills is drawn after a reading of its own, and an error can stand there without it
+      this.ro?.observe(number);
+      if (number.shadowRoot) this.mo?.observe(number.shadowRoot, { childList: true, subtree: true });
+    }
     this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
+    const wide = Math.round(this.getBoundingClientRect().width);
+    if (wide !== this.wide) this.full = 0; // at another width it takes other lines
+    this.wide = wide;
     if (!this.tight) this.full = this.getBoundingClientRect().height;
     if (!card) { // nobody lives there: everything; the residents are still being read: a line, so nothing jumps under a pointer
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
@@ -138,14 +148,24 @@ export class CustomerUnitStrip extends LitElement {
     // UNIT-STRIP-RESTLESS-2810: what the card takes, with its margins and its fractions of a pixel, and one pixel to spare for the rounding of its own
     // measure. The line opens only where the card then stays whole, so one height has one answer; they used to open and close in turn in every frame.
     const px = (v: string) => Number.parseFloat(v) || 0;
-    const rows = ([...card.children] as HTMLElement[]).filter((r) => r.getClientRects().length); // a row that is not drawn takes no gap
+    // what has no box of its own gives its place to what is inside it; a row that is not drawn takes no gap
+    const rows = ([...card.children] as HTMLElement[]).flatMap((r) => (getComputedStyle(r).display === 'contents' ? [...(r.shadowRoot ?? r).children] as HTMLElement[] : [r]))
+      .filter((r) => r.getClientRects().length);
     const look = getComputedStyle(card);
     const needs = rows.reduce((sum, r) => {
       const { marginTop, marginBottom } = getComputedStyle(r);
       return sum + (r.scrollHeight > r.clientHeight + 1 ? r.scrollHeight : r.getBoundingClientRect().height) + px(marginTop) + px(marginBottom);
     }, px(look.paddingTop) + px(look.paddingBottom) + px(look.rowGap) * Math.max(0, rows.length - 1));
     const room = card.getBoundingClientRect().height + this.getBoundingClientRect().height - needs;
-    this.tight = !this.full ? false : room < this.full + (this.tight ? 1 : 0); // drawn whole once, to know what it takes; a pixel between opening and closing
+    const spare = this.tight ? 1 : 0; // a pixel between opening and closing
+    if (!this.full) {
+      // drawn whole once, to know what it takes, and closed again before the paint where it has no room
+      this.tight = false;
+      await this.updateComplete;
+      if (turn !== this.turn || !this.isConnected) return;
+      this.full = this.getBoundingClientRect().height;
+    }
+    this.tight = room < this.full + spare;
   }
 
   private figures(d: UnitCustomer) {

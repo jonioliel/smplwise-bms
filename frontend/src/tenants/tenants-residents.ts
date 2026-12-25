@@ -216,8 +216,8 @@ export class TenantsResidents extends LitElement {
       this.summary = s;
       const asked = customersOn() ? this.route?.params.get('building') : null;
       const first = (s.buildings.find((b) => b.id === asked) ?? s.buildings[0])?.id ?? '';
-      if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first);
-      await this.openAsked();
+      if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first, true);
+      else await this.openAsked();
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) this.off = true;
       else this.loadError = describeError(e);
@@ -225,20 +225,25 @@ export class TenantsResidents extends LitElement {
   }
 
   /** CUSTOMER-CARD-2780: the unit, and one of its residents, that the address names (`?building=…&unit=…&card=…`). */
-  private async openAsked() {
+  private asked(): { building: string; unit: string; cardId: string } | null {
     const q = customersOn() ? this.route?.params : undefined;
     const unit = q?.get('unit');
-    if (!q || !unit || !this.summary) return;
-    const b = q.get('building') ?? '';
-    if (b !== this.buildingId && this.summary.buildings.some((x) => x.id === b)) await this.pickBuilding(b);
-    if (unitById(this.structure, unit)) await this.pickUnit(unit, { cardId: q.get('card') ?? '' });
+    return q && unit ? { building: q.get('building') ?? '', unit, cardId: q.get('card') ?? '' } : null;
+  }
+
+  private async openAsked() {
+    const q = this.asked();
+    if (!q || !this.summary) return;
+    if (q.building !== this.buildingId && this.summary.buildings.some((x) => x.id === q.building)) await this.pickBuilding(q.building, true);
+    else if (unitById(this.structure, q.unit)) await this.pickUnit(q.unit, { cardId: q.cardId });
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has('route') && this.summary) void this.openAsked();
   }
 
-  private async pickBuilding(id: string) {
+  /** `asked`: the unit that the address names opens, and not the first one before it: the card of the first came, and was taken away under the hand. */
+  private async pickBuilding(id: string, asked = false) {
     const n = ++this.seq.building;
     this.buildingId = id;
     this.structure = null;
@@ -265,7 +270,9 @@ export class TenantsResidents extends LitElement {
       const floors = floorsTopDown(structure);
       const withPeople = floors.flatMap((f) => f.units).find((u) => (reach.get(u.id)?.cards ?? 0) > 0);
       this.openFloor = withPeople?.floor_id ?? floors[0]?.id ?? '';
-      if (withPeople) await this.pickUnit(withPeople.id, { step: false });
+      const named = asked ? this.asked() : null;
+      if (named && unitById(structure, named.unit)) await this.pickUnit(named.unit, { cardId: named.cardId });
+      else if (withPeople) await this.pickUnit(withPeople.id, { step: false });
       this.treePage = this.treePageNow();
     } catch (e) {
       if (n === this.seq.building) this.buildingError = describeError(e);
