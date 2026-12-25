@@ -91,6 +91,8 @@ export class SwIncomingCall extends LitElement {
   protected clockTimer = 0;
   protected pictureTimer = 0;
   protected started = false;
+  /** Counts the times the element left the page: what was asked for before that (a microphone above all) is not done after it, also when it came back. */
+  protected left = 0;
   protected loading = false;
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
@@ -352,6 +354,7 @@ export class SwIncomingCall extends LitElement {
     for (const s of this.sessions.values()) s.dispose();
     this.sessions.clear();
     this.started = false;
+    this.left += 1;
   }
 
   /** Only a signed-in user who may take calls somewhere ever asks the server (the banner is off for everyone else). */
@@ -538,8 +541,10 @@ export class SwIncomingCall extends LitElement {
   protected async answer(c: IncomingCall): Promise<void> {
     if (this.busy[c.call_id] || !this.settled(c)) return;
     const t = ict();
+    const here = this.left;
     const have = this.media.get(c.station_id);
     const media = have instanceof Promise || have === undefined ? await this.mediaOf(c.station_id) : have;
+    if (here !== this.left) return; // no microphone, no answer and no other screen for somebody who left meanwhile
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)
@@ -563,8 +568,13 @@ export class SwIncomingCall extends LitElement {
       return;
     }
     this.setBusy(c.call_id, null);
+    if (here !== this.left) {
+      session.end(); // it left while the answer was on its way: the talk and its microphone close with it
+      return;
+    }
     void this.refresh();
     await opening;
+    if (here !== this.left) session.end();
   }
 
   protected async signal(c: IncomingCall, command: 'reject' | 'hangUp'): Promise<void> {
