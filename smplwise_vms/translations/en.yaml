@@ -1,6 +1,6 @@
 configuration:
   bootstrap_admin_username:
-    name: First administrator (Home Assistant username)
+    name: First system administrator (Home Assistant username)
     description: The Home Assistant username (not the display name) that becomes the Arx system administrator on its first visit. The grant happens once and is written to the audit log.
   nvr_host:
     name: Recorder address (deprecated)
@@ -37,7 +37,7 @@ configuration:
     description: UnifiedPush server host names for Android phones without Google services, separated by commas (for example ntfy.example.com). No addresses and no https://. Empty means off.
   fleet_report_url:
     name: Health report receiver address
-    description: The SmplWise receiver of the daily health report (versions, states and counters only). Empty means nothing is ever sent; even when set, an Arx administrator must also switch the report on.
+    description: The SmplWise receiver of the daily health report (versions, states and counters only). Empty means nothing is ever sent; even when set, a system administrator must also switch the report on.
   cast_relay:
     name: Send to screen (cast relay)
     description: Starts the cast relay listener on port 18092 from which a Google Cast TV fetches one camera's video. Also map a host port in the Network section and restart.

@@ -513,7 +513,7 @@ export class SystemMapping extends LitElement {
     const can = d.can_set_reach === true && !this.busy;
     return html`<div class="set" data-mapping-setting="building_reach">
       <span class="l">${tr('הרשאת בניין לפי')}</span>
-      <span class="h">${cur === 'map_and_mapping' ? tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו, וגם בהתקנים שהאזור שלהם ממופה לבניין.') : tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו בלבד.')} ${tr('חל רק כשריבוי בניינים פעיל.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל הרשאות יכול לשנות.')}`}</span>
+      <span class="h">${cur === 'map_and_mapping' ? tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו, וגם בהתקנים שהאזור שלהם ממופה לבניין.') : tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו בלבד.')} ${tr('חל רק כשריבוי בניינים פעיל.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
       <sw-segmented label=${tr('הרשאת בניין לפי')} value=${cur} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => { const v = e.detail.value as (typeof BUILDING_REACH_CHOICES)[number]; if (v !== cur) this.pendingReach = v; }}
         .options=${BUILDING_REACH_CHOICES.map((v) => ({ value: v, label: BUILDING_REACH_TEXT[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
   }
@@ -527,7 +527,7 @@ export class SystemMapping extends LitElement {
     const text: Record<ReviewMode, string> = { required: tr('חובה'), skip: tr('לדלג') };
     return html`<div class="set" data-mapping-setting="review">
       <span class="l">${tr('בדיקה לפני הפעלת ריבוי בניינים')}</span>
-      <span class="h">${cur === 'required' ? tr('לפני ההפעלה מוצגת בדיקה של המיפוי ושל ההרשאות שישתנו, ורק אחריה אפשר להפעיל.') : tr('ההפעלה מיידית, בלי בדיקה. תוצאות הבדיקה נרשמות ביומן הפעולות.')}${d.can_set_review ? '' : ` ${tr('רק מנהל הרשאות יכול לשנות.')}`}</span>
+      <span class="h">${cur === 'required' ? tr('לפני ההפעלה מוצגת בדיקה של המיפוי ושל ההרשאות שישתנו, ורק אחריה אפשר להפעיל.') : tr('ההפעלה מיידית, בלי בדיקה. תוצאות הבדיקה נרשמות ביומן הפעולות.')}${d.can_set_review ? '' : ` ${tr('רק מנהל מערכת יכול לשנות.')}`}</span>
       <sw-segmented label=${tr('בדיקה לפני הפעלת ריבוי בניינים')} value=${cur} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => void this.setReviewMode(e.detail.value as ReviewMode)}
         .options=${REVIEW_MODES.map((v) => ({ value: v, label: text[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
   }

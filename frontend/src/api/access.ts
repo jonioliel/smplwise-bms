@@ -136,7 +136,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'rbac.role.create': tr('יצירת תפקיד'),
   'rbac.role.update': tr('עדכון תפקיד'),
   'rbac.role.delete': tr('מחיקת תפקיד'),
-  'rbac.bootstrap_admin': tr('מנהל ראשון (bootstrap)'),
+  'rbac.bootstrap_admin': tr('מנהל המערכת הראשון (bootstrap)'),
   'identity.user_disabled': tr('משתמש הושבת במערכת הבית'),
   'identity.user_enabled': tr('משתמש הופעל במערכת הבית'),
   'identity.sync': tr('סנכרון ספרייה'),

@@ -60,7 +60,7 @@ const OPTIONS: { key: string; label: string }[] = [
   { key: 'go2rtc_api_username', label: tr('משתמש go2rtc (אם מוגן)') },
   { key: 'wiskey_username', label: tr('משתמש עמדות WisKey (מצלמות)') },
   // TKSECRETS2: the go2rtc / WisKey passwords are no add-on options any more - they are in the "סודות" card
-  { key: 'bootstrap_admin_username', label: tr('שם משתמש של המנהל הראשון') },
+  { key: 'bootstrap_admin_username', label: tr('שם משתמש של מנהל המערכת הראשון') },
   { key: 'log_level', label: tr('רמת לוג') },
 ];
 

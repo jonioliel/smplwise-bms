@@ -12,7 +12,7 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
 2. Install **SmplWise Arx**. The Supervisor builds the image locally (a few minutes on first install).
 3. Open the add-on **Configuration** tab:
    The configuration screen shows each option under a readable name and description (add-on folder `translations/en.yaml`, Hebrew in `translations/he.yaml`); below, each option is listed by its key, and the name the screen shows is:
-     - `bootstrap_admin_username` — First administrator (Home Assistant username)
+     - `bootstrap_admin_username` — First system administrator (Home Assistant username)
      - `nvr_host` — Recorder address (deprecated)
      - `nvr_http_port` — Recorder HTTP port (deprecated)
      - `nvr_rtsp_port` — Recorder RTSP port (deprecated)
@@ -252,7 +252,7 @@ Design note: `docs/operations/NVR_LESS_MODE.md`.
 
 - Users are Home Assistant users. The Supervisor forwards the authenticated user with every Ingress
   request; the add-on trusts that identity only when the request comes from the Supervisor proxy.
-- Nobody has access until a VMS administrator assigns a role in a scope (site, building, floor).
+- Nobody has access until a system administrator assigns a role in a scope (site, building, floor).
   Home Assistant admin status grants nothing inside the product, and the product never changes HA
   users, groups or admin flags.
 - **Arx users** are people who exist only in Arx and sign in through remote access. They are off by default; since 2.43.8
@@ -760,7 +760,7 @@ picture is sent anywhere yet.
   role bindings; "סנכרון משתמשים מ־HA" asks the integration for a push right away.
 - A user disabled or deleted in Home Assistant loses access at the next directory push (within 60 s):
   new requests are refused, open live/playback sockets end within seconds, and the audit keeps the id.
-  A current VMS administrator is never dropped merely because a push omitted them.
+  A current system administrator is never dropped merely because a push omitted them.
 - Roles are the built-in catalogue (viewer, operator, editor, kiosk, site_admin, system_admin) plus custom
   roles; a binding is a role at a scope (whole installation, site, building or floor) for a user or a VMS
   group. System_admin and other system permissions can only be bound installation-wide, and the last active
@@ -1317,7 +1317,7 @@ been recorded). Upstream watch: `ha-whatsapp` in `management/upstream_watch.json
 
 - "Home Assistant לא העביר זהות משתמש": the Supervisor did not send the `X-Remote-User-*` headers.
   Update Supervisor/Core; the add-on refuses to guess an identity.
-- "אין הרשאה": your HA user has no VMS role yet — ask the VMS administrator (bootstrap user).
+- "אין הרשאה": your HA user has no VMS role yet — ask the system administrator (bootstrap user).
 - Logs: the add-on **Log** tab; set `log_level: debug` for request-level detail (never prints secrets).
 
 ## Saved views (0.1.51)
