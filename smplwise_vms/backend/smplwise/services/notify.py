@@ -244,6 +244,8 @@ def recipients_for(conn: sqlite3.Connection, policy: dict[str, Any], n: dict[str
 def escalation_targets(conn: sqlite3.Connection, esc: dict[str, Any], n: dict[str, Any]) -> list[str]:
     """Who an escalation reaches: the notify.manage holders (or the named users) who may also see the row."""
     ids = managers(conn) if esc.get("to") == "managers" else [u for u in (esc.get("to") or []) if isinstance(u, str)]
+    if esc.get("to") != "managers" and not any((p := principal_of(conn, uid)) is not None and Reach(conn, p).can_see(n) for uid in ids):
+        ids = managers(conn)  # ALERTS-REACH-2820: every one of the chosen people was disabled, or may not see it: a step that tells nobody is no step
     out = []
     for uid in dict.fromkeys(ids):
         p = principal_of(conn, uid)

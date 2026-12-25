@@ -705,11 +705,25 @@ def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
 
 
+def critical_reach_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """ALERTS-REACH-2820: critical notifications of the last week that no channel brought to anybody and that nobody has seen (services/notify_reach).
+    Like `critical_mail`: an orange line of the report, a count, never the top banner."""
+    try:
+        from . import notify_reach
+
+        n = notify_reach.count(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not n:
+        return None
+    return _check("critical_reach", t("health.critical_reach.label"), "warn", t("health.critical_reach.one") if n == 1 else t("health.critical_reach.many", n=n), unreached=n)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "critical_reach"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -939,7 +953,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn)):
+                  critical_mail_check(conn), critical_reach_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

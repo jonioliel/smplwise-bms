@@ -92,3 +92,62 @@ def test_the_old_notice_of_a_dead_detector_ends_without_saying_that_it_is_back(w
     w.scan()
     assert (w.one("device.unavailable")["state"], w.one("device.unavailable")["resolution"]) == ("resolved", "superseded")
     assert w.one("sensor.offline")["state"] == "open"
+
+
+# ---------------------------------------------------------------- nobody to tell
+
+def _reach_check(w: World):
+    r = w.c.get(f"{API}/health/report")
+    assert r.status_code == 200, r.text
+    return next((c for c in r.json()["checks"] if c["id"] == "critical_reach"), None)
+
+
+def _nobody(w: World, nid: str) -> list[tuple]:
+    return [(d["user_id"], d["status"], d["reason"]) for d in w.deliveries(nid) if d["channel"] == "inbox"]
+
+
+def test_a_critical_notification_that_no_device_gets_says_so(w, clock, fake_push):  # noqa: F811
+    e = w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"])
+    nid = w.emit("sensor.smoke", "entity", e, params={"name": "גלאי"}).id
+    w.flush()
+    assert _nobody(w, nid) == [(None, "skipped", "no_reach")]
+    assert _reach_check(w) is None, "somebody may still be told in the next minutes"
+    clock.advance(minutes=11)
+    c = _reach_check(w)
+    assert c is not None and (c["status"], c["meta"]["unreached"]) == ("warn", 1)
+    summary = w.c.get(f"{API}/health/summary")
+    assert "critical_reach" not in summary.text, "a line of the report, never the banner"
+    assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("joni")).status_code == 200
+    assert _reach_check(w) is None, "somebody has seen it"
+
+
+def test_one_that_reached_somebody_or_was_held_by_a_choice_is_not_counted(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2")
+    e = w.entity("binary_sensor.k_smoke", "smoke", floor=w.ids["floor2"])
+    told = w.emit("sensor.smoke", "entity", e, params={"name": "גלאי"}).id
+    alert = w.emit("camera.offline", "camera", w.cam, params={"name": "לובי"}).id
+    w.set_policy("sensor.gas", channels={"webpush": False})
+    inbox_only = w.emit("sensor.gas", "entity", e, params={"name": "גלאי"}).id
+    w.flush()
+    clock.advance(minutes=11)
+    assert _nobody(w, told) == [] and _nobody(w, alert) == [] and _nobody(w, inbox_only) == []
+    assert _reach_check(w) is None
+
+
+def test_an_escalation_to_people_who_were_disabled_goes_to_the_managers(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni", "ops2")
+    e = w.entity("binary_sensor.k_leak", "moisture", floor=w.ids["floor2"])
+    w.set_settings(escalation={"to": ["dev-ops2"]})
+    nid = w.emit("sensor.leak", "entity", e, params={"name": "חיישן"}).id
+    with w.db.connection() as conn:
+        n = notify._row_note(conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone())
+        esc = nsettings.load(conn)["escalation"]
+        assert notify.escalation_targets(conn, esc, n) == ["dev-ops2"], "the people who were chosen, while one of them is there"
+        conn.execute("UPDATE users SET active = 0 WHERE id = 'dev-ops2'")
+        assert notify.escalation_targets(conn, esc, n) == notify.managers(conn) != []
+    w.flush()
+    before = _sent(fake_push, w, "joni")
+    clock.advance(minutes=6)
+    assert _escalate(w) == 1
+    w.flush()
+    assert _sent(fake_push, w, "joni") == before + 1

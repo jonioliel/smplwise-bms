@@ -41,7 +41,7 @@ from ..db import new_id, now_iso
 from ..rbac import Principal
 from . import notify
 from . import notify_settings as nsettings
-from . import push, user_events
+from . import notify_reach, push, user_events
 from .notify_delivery_lang import note_in, severity_label, user_langs, word
 from .notify_policy import get_policy
 from .notify_visibility import Reach, principal_of, principals_of
@@ -483,6 +483,8 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             planned = ch.plan(dd, conn)
             by_channel.append((ch, dd, planned))
             targets.extend(planned)
+        if shift is None and mode != "resolved" and notify_reach.nobody(n, d.users, channels, targets):
+            targets.append(Target("inbox", None, "", "skipped", "no_reach"))
     if not targets:
         return
     # phase B: the channels' tokens and the delivery-log rows, one short write transaction
