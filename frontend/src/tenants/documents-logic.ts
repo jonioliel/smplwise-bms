@@ -55,7 +55,7 @@ export function floorUnits(f: DocumentComposeFloor, kind: TenantsKind): string {
 
 /** Which version a number is of; '' while there was only one. */
 export function countedText(d: Pick<TenantDocument, 'version' | 'counted' | 'counted_from'>): string {
-  const from = d.counted_from ?? d.version;
+  const from = d.counted_from;
   if (d.version < 2) return '';
   return d.counted === 'opened' ? tr('נספר מי שפתח את גרסה {n}.', { n: from }) : from < d.version ? tr('נספר מי שקרא את גרסה {n} או גרסה אחריה.', { n: from }) : tr('נספר מי שקרא את גרסה {n}.', { n: from });
 }

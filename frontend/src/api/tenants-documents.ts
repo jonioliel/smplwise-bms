@@ -6,14 +6,12 @@
 import { api, apiBlob, get, patch, path, post, query } from './client';
 import { dispositionName, saveBlob } from './download';
 import type {
-  TenantDocument as WireDocument, TenantDocumentCompose as DocumentCompose, TenantDocumentDetail, TenantDocumentFile as DocumentFile, TenantDocumentFileAdded, TenantDocumentList,
+  TenantDocument, TenantDocumentCompose as DocumentCompose, TenantDocumentDetail, TenantDocumentFile as DocumentFile, TenantDocumentFileAdded, TenantDocumentList,
   TenantDocumentMissing, TenantDocumentMissingPerson as DocumentMissingPerson, TenantDocumentPreview as DocumentPreview, TenantDocumentRemindPreview as DocumentRemindPreview,
   TenantDocumentVersion, TenantMessageComposeFloor as DocumentComposeFloor,
 } from './generated/wire-tenants-documents';
 
-export type { DocumentCompose, DocumentComposeFloor, DocumentFile, DocumentMissingPerson, DocumentPreview, DocumentRemindPreview, TenantDocumentDetail, TenantDocumentMissing, TenantDocumentVersion };
-/** `counted_from`: the version from which `done` counts; `audience_gone`: how many places of the audience the building no longer has. */
-export type TenantDocument = WireDocument & { counted_from?: number; audience_gone?: number };
+export type { TenantDocument, DocumentCompose, DocumentComposeFloor, DocumentFile, DocumentMissingPerson, DocumentPreview, DocumentRemindPreview, TenantDocumentDetail, TenantDocumentMissing, TenantDocumentVersion };
 export type DocumentKind = TenantDocument['kind'];
 /** Who sees a document. `roles` narrows further; the screen offers none and keeps those a document has. */
 export type DocumentAudience = Omit<TenantDocument['audience'], 'roles'> & { roles?: string[] };
