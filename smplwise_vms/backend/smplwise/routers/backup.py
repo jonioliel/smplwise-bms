@@ -136,7 +136,7 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
     if body.request_id is None:
         return _create_backup(body, request, principal, conn)
     folder = svc.backups_dir(settings_of(request))
-    asked = [str(folder), principal.user_id, body.request_id, body.note, body.include_audit, body.include_events, _secret(body.backup_password)]
+    asked = [str(folder), principal.user_id, body.model_dump(exclude={"backup_password"}), _secret(body.backup_password)]
     turn, first = once.take(asked)
     if not first:
         with unlocked(conn):  # the first one needs the write lock to finish: never wait for it with the lock in hand
