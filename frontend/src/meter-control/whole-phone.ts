@@ -15,7 +15,7 @@ import { STATUS_LABEL } from '../electricity/meter-card';
 import { dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
-import { num, showLoad, shown, type ControlMeter } from './model';
+import { num, showLoad, shown } from './model';
 import { BoxController, calc, go, meterHref, share } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { GAP, LOW, takes, through, type Forest } from './whole-forest';
