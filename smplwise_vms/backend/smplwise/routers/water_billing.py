@@ -636,7 +636,22 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
     body = _parse(request, raw, PaidIn)
     bill = wb.get_bill(conn, bid)
     at = (body.at or _today(wb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
-    wb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version)
+    wb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version, body.amount, body.client_request_id)
+    return _bill(conn, principal, wb.get_bill(conn, bid))
+
+
+@router.post(f"{API}/bills/{{bid}}/paid/cancel", **wire(W.WaterBill))
+def cancel_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Take back a mark that has no sum."""
+    body = _parse(request, raw, VoidIn)
+    bill_payments.cancel_mark(wb.KIND, conn, bid, body.reason, principal, _rid(request), body.row_version)
+    return _bill(conn, principal, wb.get_bill(conn, bid))
+
+
+@router.post(f"{API}/bills/{{bid}}/payments/{{pid}}/cancel", **wire(W.WaterBill))
+def cancel_payment(bid: str, pid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    body = _parse(request, raw, VoidIn)
+    bill_payments.cancel(wb.KIND, conn, bid, pid, body.reason, principal, _rid(request), body.row_version)
     return _bill(conn, principal, wb.get_bill(conn, bid))
 
 

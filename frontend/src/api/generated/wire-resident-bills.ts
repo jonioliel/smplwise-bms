@@ -25,6 +25,7 @@ export interface BillReport {
   reported_at: string;
   row_version: number;
   paid_total: string | null;
+  left: string;
   difference: string | null;
 }
 

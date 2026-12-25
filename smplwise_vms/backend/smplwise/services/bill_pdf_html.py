@@ -459,7 +459,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
                  f"{_moment(s.period_start, s.start_time, lang)} - {_moment(s.period_end, s.end_time, lang)} ({counted(s.days, w('ימים'))})"]
     if s.tariff_name:
         per_lines.append(w("תעריף: {}").format(own(s.tariff_name)))
-    if s.due_date and s.asks:  # what is left of a bill that was marked as paid is the difference alone
+    if s.due_date and s.due:  # what is left of a bill that was marked as paid is the difference alone
         per_lines.append(w("לתשלום עד: {}").format(num(dmy(s.due_date))))
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
     sum_name = w("סה״כ לתשלום" if s.asks else "סה״כ החשבון")
@@ -470,7 +470,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         settles = f'<div class="settles">{say(b.settles)}</div>' if b.settles else ""
         which = w("מספר {}").format(num(b.number)) + (f", {num(dmy(b.on))}" if b.on else "")
         result = f"{w(b.result)} <b>{with_shekel(abs(b.difference), lang)}</b>" if b.result else w("אין הפרש")
-        before = f'{settles}<div class="paidb"><span>{w("החשבון הקודם סומן כשולם:")} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
+        before = f'{settles}<div class="paidb"><span>{w(b.label)} <b>{with_shekel(b.total, lang)}</b> <small>({which})</small></span><span class="res">{result}</span></div>'
 
     # --- how to pay, beside what is to pay: numbers and addresses from left to right
     pay = ""

@@ -30,6 +30,44 @@ export interface AlertLimits {
   silent_after_minutes: number;
 }
 
+/**
+ * BILL-PAID-AMOUNT-2830: money that was received for a bill (`in`) or went back to the customer (`out`). `bill_id`, `number`: the bill it was written on,
+ * this one or one that it corrected. A payment is never deleted, only cancelled.
+ */
+export interface BillPayment {
+  id: string;
+  bill_id: string;
+  number: string | null;
+  direction: "in" | "out";
+  amount: string;
+  on: string;
+  reference: string;
+  by: string;
+  at: string;
+  cancelled: BillPaymentCancelled | null;
+}
+
+export interface BillPaymentCancelled {
+  at: string;
+  by: string;
+  reason: string;
+}
+
+/**
+ * `recorded`: every payment that counts has a sum. Without that (a bill that was marked as paid without one) `received` and `over` are null, and so is `left` of a paid bill.
+ * `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
+ * back to the customer.
+ */
+export interface BillPayments {
+  items: BillPayment[];
+  recorded: boolean;
+  received: string | null;
+  left: string | null;
+  over: string | null;
+  next: "in" | "out";
+  to_refund: string | null;
+}
+
 /** The filter of one list: the choices and the chosen building (null = the whole site). */
 export interface BuildingFilter {
   buildings: BuildingFilterChoice[];
@@ -425,6 +463,8 @@ export interface EnergyBill {
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
   paid: EnergyBillPaid | null;
+  payments: BillPayments;
+  paid_before_moved?: boolean;
   void: EnergyBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "pdf" | "recalculate" | "sent" | "void")[];
   pdf: EnergyBillPdf;
@@ -2261,6 +2301,8 @@ export interface WaterBill {
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
   paid: WaterBillPaid | null;
+  payments: BillPayments;
+  paid_before_moved?: boolean;
   void: WaterBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "recalculate" | "sent" | "void")[];
   pdf: WaterBillPdf;
@@ -2984,6 +3026,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/paid/cancel": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/payments/{pid}/cancel": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/void": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/correct": EnergyBill;
   "GET /api/v1/energy/auto-runs": EnergyAutoRuns;
@@ -3046,6 +3090,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/paid/cancel": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/payments/{pid}/cancel": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/void": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/correct": WaterBill;
 }

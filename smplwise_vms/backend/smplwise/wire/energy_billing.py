@@ -584,12 +584,49 @@ class EnergyAccountCustomerNow(WireModel):
     name: str
 
 
+class BillPaymentCancelled(WireModel):
+    at: str
+    by: str
+    reason: str
+
+
+class BillPayment(WireModel):
+    """BILL-PAID-AMOUNT-2830: money that was received for a bill (`in`) or went back to the customer (`out`). `bill_id`, `number`: the bill it was written on,
+    this one or one that it corrected. A payment is never deleted, only cancelled."""
+    id: str
+    bill_id: str
+    number: str | None
+    direction: Literal["in", "out"]
+    amount: str
+    on: str
+    reference: str
+    by: str
+    at: str
+    cancelled: BillPaymentCancelled | None
+
+
+class BillPayments(WireModel):
+    """`recorded`: every payment that counts has a sum. Without that (a bill that was marked as paid without one) `received` and `over` are null, and so is `left` of a paid bill.
+    `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
+    back to the customer."""
+    items: list[BillPayment]
+    recorded: bool
+    received: str | None
+    left: str | None
+    over: str | None
+    next: Literal["in", "out"]
+    to_refund: str | None
+
+
 class EnergyBill(EnergyBillSummary):
     """A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF."""
     snapshot: dict[str, Any]
     snapshot_sha256: str | None
     sent: EnergyBillSent | None
     paid: EnergyBillPaid | None
+    payments: BillPayments
+    paid_before_moved: bool = None
+    """Of a bill that waits: what it says was paid before it is not what is known now (a payment was cancelled)."""
     void: EnergyBillVoid | None
     actions: list[Literal["recalculate", "delete", "issue", "pdf", "sent", "paid", "correct", "void"]]
     pdf: EnergyBillPdf

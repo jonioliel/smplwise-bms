@@ -38,6 +38,7 @@ from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_ledger as bl
 from . import bill_readings
+from . import bill_payments
 from . import bill_removed
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
@@ -282,11 +283,11 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        billed = conn.execute("SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND (b.state IN ('issued', 'sent') OR "
-                              f"(b.replaces_bill_id IS NOT NULL AND (b.state = 'paid' OR {bl.ended(KIND)}))){mine}", (row["id"], *args)).fetchall()
-        fixed = bl.corrections(KIND, conn, billed)
-        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] in ("issued", "sent")), Decimal("0.00"))))
-        out.update(bl.both_sides(c.difference for c in fixed.values()))
+        billed = conn.execute(f"SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND {bl.to_count(KIND)}{mine}",
+                              (row["id"], *args)).fetchall()
+        sums = bl.balances(KIND, conn, billed).values()
+        out["open_balance"] = str(px.r2(sum((b.left for b in sums if b.waits), Decimal("0.00"))))
+        out.update(bl.both_sides(b.difference for b in sums if b.difference is not None))
         out.update(bl.traces(bl.refunds_marked(KIND, conn, billed).values(), bl.paid_voided(KIND, conn, billed).values()))
     return out
 
@@ -801,9 +802,9 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
-    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
-    if asks:  # first, so that it is never the one that has no place left
-        notes.insert(0, eb.bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
+    said = bl.sentence(before.get("paid_before"))  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if said:  # first, so that it is never the one that has no place left
+        notes.insert(0, eb.bill_note("paid_before", said[0], text_in=said[1]))
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -821,7 +822,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not said), **before,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
@@ -946,7 +947,7 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
     started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
-    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else set()  # the payments behind the corrected bills once, not per period
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
@@ -970,7 +971,7 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
             "paid": ["correct"]}.get(row["state"], [])
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: set[str] | None = None) -> dict[str, Any]:
     """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM water_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
@@ -999,7 +1000,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
                 "actions": bill_actions(row), "pdf": {"state": "ready", "error_code": None} if pdfseam.available() else {"state": "unavailable", "error_code": "pdf_unavailable"},
-                **bl.about_customer(KIND, conn, row)})
+                **bill_payments.of(KIND, conn, row, snapshot.get("paid_before")), **bl.about_customer(KIND, conn, row)})
     return out
 
 
@@ -1077,8 +1078,9 @@ def mark_sent(conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, 
     bl.mark_sent(KIND, conn, bid, at, how, note, actor, request_id, row_version)
 
 
-def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
-    bl.mark_paid(KIND, conn, bid, at, reference, actor, request_id, row_version)
+def mark_paid(conn: sqlite3.Connection, bid: str, at: str, reference: str, actor: Any, request_id: str | None, row_version: int | None = None,
+              amount: str | None = None, client_request_id: str | None = None) -> None:
+    bill_payments.pay(KIND, conn, bid, amount, at, reference, actor, request_id, row_version, client_request_id)
 
 
 def void_bill(conn: sqlite3.Connection, bid: str, reason: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:

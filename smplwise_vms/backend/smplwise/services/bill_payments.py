@@ -1,0 +1,162 @@
+"""BILL-PAID-AMOUNT-2830 (docs/changes/BILL-PAID-AMOUNT-2830.md): how much was paid of a bill, and taking a payment back. Electricity and water.
+
+Every payment is a row of `bill_payments`: whole agorot, received from the customer or gone back to them. A row is never deleted and never moves to another
+bill, only cancelled with a reason. The mark on the bill itself (state `paid`, `paid_at`, `paid_ref`) says that nothing is left of it, and follows the rows. What
+was received counts for the whole line of a bill: the bill and those it corrected. The sums are in one place, services/bill_ledger.balance.
+
+A bill that was marked as paid without a sum (every bill until 2.83, and a client that sends none) has no rows. No sum is made up for it."""
+from __future__ import annotations
+
+import re
+import sqlite3
+from collections.abc import Mapping
+from decimal import Decimal
+from typing import Any
+
+from ..db import new_id, now_iso
+from ..error_text import tpl
+from ..errors import ApiError, conflict, not_found
+from . import bill_ledger as bl
+from .bill_ledger import BillKind
+
+_SUM = re.compile(r"[0-9]{1,8}(\.[0-9]{1,2})?")
+
+
+def agorot(amount: str) -> int:
+    """A sum of money above 0 as whole agorot; anything else is refused."""
+    n = int(Decimal(amount) * 100) if _SUM.fullmatch(amount) else 0
+    if n <= 0:
+        raise ApiError(422, "validation", "יש לכתוב סכום גדול מאפס, עד שתי ספרות אחרי הנקודה.", details={"fields": ["amount"]})
+    return n
+
+
+def pay(kind: BillKind, conn: sqlite3.Connection, bid: str, amount: str | None, at: str, reference: str, actor: Any, request_id: str | None,
+        row_version: int | None = None, client_request_id: str | None = None) -> None:
+    """Write a payment of this bill: money from the customer, or back to them while more was received than the bill is for. The bill is marked as paid
+    when nothing is left. The same press (`client_request_id`) sent again changes nothing. Without `amount`: the mark alone, as before there were sums."""
+    if amount is None:
+        if _own(kind, conn, bid):
+            raise ApiError(422, "amount_required", "בחשבון הזה כבר נרשם תשלום, ולכן צריך לכתוב גם כמה שולם עכשיו.", details={"fields": ["amount"]})
+        bl.mark_paid(kind, conn, bid, at, reference, actor, request_id, row_version)
+        return
+    n = agorot(amount)
+    row = bl.get_bill(kind, conn, bid)
+    was = conn.execute("SELECT * FROM bill_payments WHERE client_request_id = ?", (client_request_id,)).fetchone() if client_request_id else None
+    if was is not None:
+        if (was["kind"], was["bill_id"], was["amount_agorot"], was["paid_on"], was["reference"]) != (kind.name, bid, n, at, reference):
+            raise conflict("payment_already_written", "התשלום כבר נרשם בניסיון הקודם, עם הפרטים שנשלחו אז. יש לרענן את החשבון לפני רישום נוסף.")
+        return
+    bl.check_version(row, row_version)
+    b = bl.balance(kind, conn, row)
+    if row["state"] not in ("issued", "sent") and not (row["state"] == "paid" and b.over):
+        raise conflict("bill_state", tpl("אי אפשר לסמן כשולם חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+    direction = b.direction
+    pid = new_id()
+    conn.execute("INSERT INTO bill_payments(id, kind, bill_id, direction, amount_agorot, paid_on, reference, client_request_id, by_id, by_name, created_at) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (pid, kind.name, bid, direction, n, at, reference, client_request_id, getattr(actor, "user_id", None), _name(actor), now_iso()))
+    _settle(kind, conn, bid)
+    said = {"amount": _money(n), "direction": direction, "on": at}
+    done = row["state"] != "paid" and bl.get_bill(kind, conn, bid)["state"] == "paid"
+    bl.event(kind, conn, bid, "paid" if done else "payment", actor, said)
+    bl.audit(kind, conn, actor, "bill.paid" if done else "bill.payment", bid, request_id, {**said, "payment": pid})
+
+
+def cancel(kind: BillKind, conn: sqlite3.Connection, bid: str, payment_id: str, reason: str, actor: Any, request_id: str | None,
+           row_version: int | None = None) -> None:
+    """Take back a payment of this bill, or of one that it corrected. It stays written, with who, when and why; what is left is counted again."""
+    bl.check_version(bl.get_bill(kind, conn, bid), row_version)
+    p = next((p for p in _line(kind, conn, bid) if p["id"] == payment_id), None)
+    if p is None:
+        raise not_found("התשלום הזה לא נמצא.")
+    reason = _reason(reason)
+    if p["cancelled_at"]:
+        raise conflict("payment_cancelled", "התשלום הזה כבר בוטל.")
+    conn.execute("UPDATE bill_payments SET cancelled_at = ?, cancelled_by_id = ?, cancelled_by_name = ?, cancel_reason = ? WHERE id = ?",
+                 (now_iso(), getattr(actor, "user_id", None), _name(actor), reason, payment_id))
+    _taken_back(kind, conn, p["bill_id"], {"reason": reason, "on": p["paid_on"], "amount": _money(p["amount_agorot"]), "direction": p["direction"]}, actor, request_id)
+
+
+def cancel_mark(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
+    """Take back a mark that has no sum."""
+    row = bl.get_bill(kind, conn, bid)
+    bl.check_version(row, row_version)
+    reason = _reason(reason)
+    if not row["paid_at"] or _own(kind, conn, bid):
+        raise conflict("bill_state", "אין בחשבון הזה סימון תשלום בלי סכום.", state=row["state"])
+    conn.execute(f"UPDATE {kind.table} SET paid_at = NULL, paid_ref = NULL WHERE id = ?", (bid,))
+    _taken_back(kind, conn, bid, {"reason": reason, "on": row["paid_at"][:10]}, actor, request_id)
+
+
+def of(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, sealed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The payments of a bill and of those it corrected, for its page, the first one first. `recorded`: every payment that counts has a sum; without one
+    it is not said how much was received. `sealed`: what the bill says was paid before it; `paid_before_moved` when that is not so any more."""
+    b = bl.balance(kind, conn, bill)
+    numbers = {r["id"]: r["number"] for r in _bills(kind, conn, bill["id"])}
+    items = [{"id": p["id"], "bill_id": p["bill_id"], "number": numbers[p["bill_id"]], "direction": p["direction"], "amount": _money(p["amount_agorot"]),
+              "on": p["paid_on"], "reference": p["reference"], "by": p["by_name"], "at": p["created_at"],
+              "cancelled": {"at": p["cancelled_at"], "by": p["cancelled_by_name"] or "", "reason": p["cancel_reason"]} if p["cancelled_at"] else None}
+             for p in _line(kind, conn, bill["id"])]
+    moved = b.waits and sealed is not None and (b.before is None or Decimal(b.before["total"]) != Decimal(sealed["total"]))
+    return {"payments": {"items": items, "recorded": b.written, "received": _str(b.received if b.written else None), "left": _str(b.left), "over": _str(b.over),
+                         "next": b.direction, "to_refund": _str(-b.still) if b.direction == "out" else None}, **({"paid_before_moved": True} if moved else {})}
+
+
+def _str(value: Decimal | None) -> str | None:
+    return None if value is None else f"{value:.2f}"
+
+
+def _money(n: int) -> str:
+    return f"{Decimal(n) / 100:.2f}"
+
+
+def _name(actor: Any) -> str:
+    return str(getattr(actor, "display_name", None) or getattr(actor, "username", None) or "")
+
+
+def _reason(reason: str) -> str:
+    if not reason or not reason.strip():
+        raise ApiError(422, "reason_required", "חובה לכתוב למה מבטלים את התשלום.", details={"fields": ["reason"]})
+    return reason.strip()
+
+
+def _bills(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
+    """The bill and those it corrected, of the same customer."""
+    return conn.execute(f"WITH RECURSIVE line(id, customer_id) AS (SELECT id, customer_id FROM {kind.table} WHERE id = ? UNION "
+                        f"SELECT b.replaces_bill_id, line.customer_id FROM line JOIN {kind.table} b ON b.id = line.id WHERE b.replaces_bill_id IS NOT NULL) "
+                        f"SELECT b.id, b.number FROM line JOIN {kind.table} b ON b.id = line.id AND b.customer_id = line.customer_id", (bid,)).fetchall()
+
+
+def _line(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
+    ids = [r["id"] for r in _bills(kind, conn, bid)]
+    return conn.execute(f"SELECT * FROM bill_payments WHERE kind = ? AND bill_id IN ({','.join('?' * len(ids))}) ORDER BY created_at, rowid", (kind.name, *ids)).fetchall()
+
+
+def _own(kind: BillKind, conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:
+    """The payments that count, of this bill alone."""
+    return conn.execute("SELECT * FROM bill_payments WHERE kind = ? AND bill_id = ? AND cancelled_at IS NULL ORDER BY created_at, rowid", (kind.name, bid)).fetchall()
+
+
+def _settle(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
+    """The mark of a bill after its payments changed. It is paid once its own payments left nothing to pay; what the customer paid above the sum is a
+    credit, and a correction that waits for a refund is settled by the refund. Otherwise it goes back to where it was. One that was replaced or voided
+    stays so, and its mark goes with its last payment."""
+    row = bl.get_bill(kind, conn, bid)
+    own = _own(kind, conn, bid)
+    b, in_force = bl.balance(kind, conn, row), row["state"] in ("issued", "sent", "paid")
+    done = bool(own) and (b.still == 0 or (b.still < 0 and not b.asks_all and any(p["direction"] == "in" for p in own))) and bool(in_force or row["paid_at"])
+    state = row["state"] if not in_force else "paid" if done else "sent" if row["sent_at"] else "issued"
+    conn.execute(f"UPDATE {kind.table} SET state = ?, paid_at = ?, paid_ref = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
+                 (state, own[-1]["paid_on"] if done else None, own[-1]["reference"] if done else None, now_iso(), bid))
+
+
+def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
+    """Count again: the bill the payment was written on, and the one that is in force instead of it."""
+    _settle(kind, conn, bid)
+    row = bl.get_bill(kind, conn, bid)
+    while row["replaced_by_bill_id"]:
+        row = bl.get_bill(kind, conn, row["replaced_by_bill_id"])
+    if row["id"] != bid and (row["state"] != "paid" or _own(kind, conn, row["id"])):  # one marked as paid without a sum stays: nothing says how much that was
+        _settle(kind, conn, row["id"])
+    bl.event(kind, conn, bid, "payment_cancelled", actor, said)
+    bl.audit(kind, conn, actor, "bill.payment_cancelled", bid, request_id, {k: v for k, v in said.items() if k != "reason"})

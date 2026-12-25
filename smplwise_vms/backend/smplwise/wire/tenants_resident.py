@@ -179,7 +179,9 @@ class ResidentBillRow(ExactModel):
     issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
     `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
     page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
-    state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid."""
+    state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid.
+    BILL-PAID-AMOUNT-2830: `received` and the last day of it (null: it was marked as paid without a sum), `left` of a bill to pay. `payment_cancelled`: the last thing
+    that happened is that the management cancelled a payment; why and who is never sent."""
     kind: BillKindName
     id: str
     number: str
@@ -193,6 +195,10 @@ class ResidentBillRow(ExactModel):
     state: Literal["to_pay", "paid", "corrected_after_payment"]
     corrected: ResidentBillCorrected | None
     receipt: ResidentBillReceipt | None
+    received: str | None
+    received_on: str | None
+    left: str | None
+    payment_cancelled: bool
     report: ResidentBillReport | None
     can_report: bool
     file: bool

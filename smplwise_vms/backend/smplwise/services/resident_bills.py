@@ -42,6 +42,7 @@ from .tenants import settings_doc as sd
 
 SWITCH = "bills.enabled"
 REPORTED, DECLINED = "resident_reported", "resident_report_declined"
+PART_PAID, TAKEN_BACK = "payment", "payment_cancelled"  # services/bill_payments.py
 MEANS = ("cash", "cheque", "transfer", "app", "other")
 OPEN_STATES = ("issued", "sent")
 LIST_MAX = 120
@@ -412,32 +413,33 @@ def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[s
 def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, Any]]]) -> list[dict[str, Any]]:
     ids = {k.name: [r["id"] for kk, r in found if kk is k] for k in KINDS.values()}
     said = {k.name: _reports(conn, k, ids[k.name]) for k in KINDS.values()}
-    before = {k.name: bl.marked_paid(k.ledger, conn, ids[k.name]) for k in KINDS.values()}
+    sums = {k.name: bl.balances(k.ledger, conn, [r for kk, r in found if kk is k]) for k in KINDS.values()}
     places, can_file = _places(conn, [r["share"].units for _k, r in found]), pdfseam.available()
-    return [_view(kind, r, [places[u] for u in r["share"].units], said[kind.name].get(r["id"]), before[kind.name].get(r["id"]), can_file) for kind, r in found]
+    return [_view(kind, r, [places[u] for u in r["share"].units], said[kind.name].get(r["id"]), sums[kind.name][r["id"]], can_file) for kind, r in found]
 
 
-def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, paid_before: Mapping[str, str] | None,
-          can_file: bool) -> dict[str, Any]:
-    """`paid_before`: the last bill of the line that was marked as paid; a correction of it is no ordinary bill to pay,
-    unless it was sealed as one (`asks`, BILL-CORRECTION-PAID-2810): then what was sealed is told beside its day, and
-    stays once it is marked as paid."""
-    state = "paid" if r["state"] == "paid" else "to_pay" if r["asks"] or not paid_before else "corrected_after_payment"
+def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, sums: bl.Balance, can_file: bool) -> dict[str, Any]:
+    """`sums`: what was received. A correction of a paid bill is no ordinary bill to pay (`settling`), unless it was sealed as one (`asks`,
+    BILL-CORRECTION-PAID-2810): then what was sealed is told beside its day, and stays once it is marked as paid. When a payment before it was
+    cancelled since, what is known now is told instead."""
+    state = "paid" if r["state"] == "paid" else "corrected_after_payment" if sums.settling else "to_pay"
     is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
-    corrected = None
-    was = json.loads(r["asks"]) if r["asks"] else bl.with_difference(paid_before, r["total"]) if paid_before and state != "paid" else None
-    if was:
-        corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"],
-                     "settles": bl.settles_sealed(r["settles"], was["difference"]) if r["asks"] else None}
+    corrected, was = None, json.loads(r["asks"]) if r["asks"] else None
+    if was and (not sums.waits or (sums.before and Decimal(sums.before["total"]) == Decimal(was["total"]))):
+        corrected = {"number": was["number"], "paid_total": was["total"], "paid_on": was["on"], "difference": was["difference"], "settles": bl.settles_sealed(r["settles"], was["difference"])}
+    elif sums.settling or (was and sums.before):
+        corrected = {"number": sums.before["number"], "paid_total": f"{sums.received:.2f}", "paid_on": sums.on, "difference": f"{sums.still:.2f}", "settles": None}
     receipt = None
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
-        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
-                   "means": said["means"] if said and waiting and not r["paid_ref"] else None}
+        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": f"{sums.received:.2f}" if sums.written else r["total"], "name": r["customer_name"] or "",
+                   "means": said["means"] if said and said["action"] == REPORTED and not r["paid_ref"] else None}
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": _told(_days_of(r), r["zone"]),
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
             "state": state, "corrected": corrected, "receipt": receipt,
-            "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open else None,
+            "received": f"{sums.received:.2f}" if sums.written else None, "received_on": sums.on if sums.written else None,
+            "left": f"{sums.left:.2f}" if is_open else None, "payment_cancelled": said is not None and said["action"] == TAKEN_BACK and state != "paid",
+            "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open and said["action"] in (REPORTED, DECLINED) else None,
             "can_report": is_open and not waiting, "file": can_file}
 
 
@@ -684,13 +686,13 @@ def _quantity(conn: sqlite3.Connection, kind: Kind, readings: Any, formula: Any,
 # ---------------------------------------------------------------- "I paid"
 
 def _reports(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """{bill id: its last report or the answer to it}."""
+    """{bill id: its last report or the answer to it}. A payment that was written answers it too, and so does one that was cancelled."""
     out: dict[str, dict[str, Any]] = {}
     zone = _zone(conn)
     for i in range(0, len(bill_ids), 400):
         chunk = bill_ids[i:i + 400]
-        for e in conn.execute(f"SELECT bill_id, action, at, details_json FROM {kind.ledger.events_table} WHERE action IN (?, ?) "
-                              f"AND bill_id IN ({','.join('?' * len(chunk))}) ORDER BY at, rowid", (REPORTED, DECLINED, *chunk)).fetchall():
+        for e in conn.execute(f"SELECT bill_id, action, at, details_json FROM {kind.ledger.events_table} WHERE action IN (?, ?, ?, ?) "
+                              f"AND bill_id IN ({','.join('?' * len(chunk))}) ORDER BY at, rowid", (REPORTED, DECLINED, PART_PAID, TAKEN_BACK, *chunk)).fetchall():
             said = json.loads(e["details_json"] or "{}")
             means = said.get("means")
             out[e["bill_id"]] = {"action": e["action"], "at": e["at"], "on": per.local_date(eb._parse_iso(e["at"]), zone).isoformat(),
@@ -718,18 +720,19 @@ def waiting(conn: sqlite3.Connection, kinds: Iterable[Kind]) -> list[dict[str, A
     out = []
     for kind in kinds:
         rows = conn.execute(
-            f"SELECT b.id, b.number, b.period_start, b.period_end, b.total, b.due_date, b.row_version, b.snapshot_json FROM {kind.ledger.table} b "
+            f"SELECT b.id, b.number, b.state, b.period_start, b.period_end, b.total, b.due_date, b.row_version, b.snapshot_json FROM {kind.ledger.table} b "
             f"WHERE b.state IN (?, ?) AND EXISTS (SELECT 1 FROM {kind.ledger.events_table} e WHERE e.bill_id = b.id AND e.action = ?)",
             (*OPEN_STATES, REPORTED)).fetchall()
-        said = _reports(conn, kind, [r["id"] for r in rows])
+        said, known = _reports(conn, kind, [r["id"] for r in rows]), bl.balances(kind.ledger, conn, rows)
         for r in rows:
             if said[r["id"]]["action"] == REPORTED:
                 sealed = json.loads(r["snapshot_json"])
-                customer, was = sealed["customer"], sealed.get("paid_before") or {}
+                customer, sums = sealed["customer"], known[r["id"]]
                 out.append({"kind": kind.name, "bill_id": r["id"], "number": r["number"], "customer_number": customer["customer_number"],
                             "customer_name": customer["name"], "period": {"start": r["period_start"], "end": _last(r["period_end"])}, "total": r["total"],
                             "due_on": r["due_date"], "means": said[r["id"]]["means"], "reported_at": said[r["id"]]["at"], "row_version": r["row_version"],
-                            "paid_total": was.get("total"), "difference": was["difference"] if Decimal(was.get("difference") or 0) else None})
+                            "paid_total": f"{sums.received:.2f}" if sums.before else None,
+                            "difference": f"{sums.difference:.2f}" if sums.difference else None, "left": f"{sums.left:.2f}"})
     return sorted(out, key=lambda x: (x["reported_at"], x["number"]))
 
 

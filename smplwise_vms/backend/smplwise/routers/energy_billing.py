@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_removed, bill_unbilled
+from ..services import bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -267,7 +267,10 @@ class SentIn(_Body):
 
 
 class PaidIn(_Body):
+    """`amount`: how much, above 0 (BILL-PAID-AMOUNT-2830); without it the bill is marked as paid and no sum is written."""
     at: dt.date | None = None
+    amount: str | None = Field(default=None, max_length=24)
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     reference: str = Field(default="", max_length=100)
     row_version: int | None = None
 
@@ -1131,7 +1134,22 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
     body = _parse(request, raw, PaidIn)
     bill = eb.get_bill(conn, bid)
     at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
-    eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version)
+    eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version, body.amount, body.client_request_id)
+    return _bill(conn, principal, eb.get_bill(conn, bid))
+
+
+@router.post("/energy/bills/{bid}/paid/cancel", **wire(W.EnergyBill))
+def cancel_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Take back a mark that has no sum."""
+    body = _parse(request, raw, VoidIn)
+    bill_payments.cancel_mark(eb.KIND, conn, bid, body.reason, principal, _rid(request), body.row_version)
+    return _bill(conn, principal, eb.get_bill(conn, bid))
+
+
+@router.post("/energy/bills/{bid}/payments/{pid}/cancel", **wire(W.EnergyBill))
+def cancel_payment(bid: str, pid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    body = _parse(request, raw, VoidIn)
+    bill_payments.cancel(eb.KIND, conn, bid, pid, body.reason, principal, _rid(request), body.row_version)
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
 

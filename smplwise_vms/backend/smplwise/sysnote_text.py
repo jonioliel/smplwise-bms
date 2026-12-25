@@ -504,6 +504,9 @@ NOTES: dict[str, tuple[str, str]] = {
                                 "The previous bill was already paid, so only the difference is settled: refund ₪{sum}."),
     "bill.paid_before_add": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להשלמה {sum} ש״ח.",
                              "The previous bill was already paid, so only the difference is settled: to add ₪{sum}."),
+    # BILL-PAID-AMOUNT-2830: only a part of the bill before was paid
+    "bill.paid_before_part": ("על החשבון הקודם כבר התקבלו {paid} ש״ח, ולכן נשאר לשלם {sum} ש״ח.",
+                              "₪{paid} was already received for the previous bill, so ₪{sum} is left to pay."),
     # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",

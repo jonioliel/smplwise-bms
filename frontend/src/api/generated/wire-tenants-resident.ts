@@ -79,6 +79,8 @@ export interface ResidentBillReported {
  * `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
  * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
  * state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid.
+ * BILL-PAID-AMOUNT-2830: `received` and the last day of it (null: it was marked as paid without a sum), `left` of a bill to pay. `payment_cancelled`: the last thing
+ * that happened is that the management cancelled a payment; why and who is never sent.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";
@@ -94,6 +96,10 @@ export interface ResidentBillRow {
   state: "corrected_after_payment" | "paid" | "to_pay";
   corrected: ResidentBillCorrected | null;
   receipt: ResidentBillReceipt | null;
+  received: string | null;
+  received_on: string | null;
+  left: string | null;
+  payment_cancelled: boolean;
   report: ResidentBillReport | null;
   can_report: boolean;
   file: boolean;

@@ -10,7 +10,7 @@ from pydantic import Field
 
 from . import WireModel
 from .customers import CustomerDone
-from .energy_billing import (AutoMode, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
+from .energy_billing import (AutoMode, BillPayments, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
                              EnergyBillCounts, EnergyBillingGap, EnergyChangedDetail, EnergyCustomerRef, EnergyDaysGivenUp,
                              EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod,
                              PriceMode)
@@ -303,6 +303,8 @@ class WaterBill(WaterBillSummary):
     snapshot_sha256: str | None
     sent: WaterBillSent | None
     paid: WaterBillPaid | None
+    payments: BillPayments
+    paid_before_moved: bool = None  # as in EnergyBill
     void: WaterBillVoid | None
     actions: list[Literal["recalculate", "delete", "issue", "sent", "paid", "correct", "void"]]
     pdf: WaterBillPdf

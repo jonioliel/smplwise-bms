@@ -7,7 +7,7 @@ import sqlite3
 from decimal import Decimal
 from typing import Any
 
-from .bill_ledger import BillKind, both_sides, corrections, ended, left_to_pay, paid_voided, refunds_marked, traces
+from .bill_ledger import BillKind, balances, both_sides, ended, paid_voided, refunds_marked, traces, with_money
 from .customer_span import among
 from .natural_name import by_name
 
@@ -74,16 +74,14 @@ def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | No
     for r in conn.execute(f"SELECT b.state, COUNT(*) {base} GROUP BY b.state", args).fetchall():
         counts[r[0]] = r[1]
     billed = conn.execute(f"SELECT b.id, b.state, b.total, b.replaces_bill_id {base} AND b.state IN ('issued','sent','paid')", args).fetchall()
-    fixed = corrections(kind, conn, billed)
-    for r in billed:
-        c = fixed.get(r["id"])
-        sums["paid" if r["state"] == "paid" else "open"] += left_to_pay(r, c)
-        sums["paid"] += c.paid if c else 0  # the bill that was paid is replaced, and its money was paid all the same
-    differences = [c.difference for c in fixed.values()]
+    found = balances(kind, conn, billed).values()
+    sums["open"] += sum(b.left for b in found if b.waits)
+    sums["paid"] += sum(b.received for b in found)  # also what was paid for a bill that was corrected since, and a part of one that waits
+    differences = [b.difference for b in found if b.difference is not None]
     said: dict[str, Any] = {k: str(v) for k, v in sums.items()}
     if any(differences):
         said["corrected"] = {"paid": str(sums["paid"] + sum(differences)), **both_sides(differences)}
-    over = conn.execute(f"SELECT b.id, b.state, b.replaces_bill_id {base} AND b.replaces_bill_id IS NOT NULL AND {ended(kind)}", args).fetchall()
+    over = conn.execute(f"SELECT b.id, b.state, b.replaces_bill_id {base} AND {with_money(kind)} AND {ended(kind)}", args).fetchall()
     said.update(traces(refunds_marked(kind, conn, [*billed, *over]).values(), paid_voided(kind, conn, over).values()))
     if state:
         base += " AND b.state = ?"

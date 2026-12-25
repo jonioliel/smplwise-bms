@@ -209,12 +209,17 @@ class PaidBefore:
     on: date | None
     difference: Decimal
     to_pay: bool = False  # sealed by the setting: the sum is asked for by its day, as on any bill
+    part: bool = False  # only a part of it was paid (BILL-PAID-AMOUNT-2830)
     settles: str = ""  # the server's sentence of such a bill, printed beside the sum
 
     @property
     def result(self) -> str:
         """Which way the difference goes; empty when there is none."""
-        return "להחזר" if self.difference < 0 else "להשלמה" if self.difference > 0 else ""
+        return "להחזר" if self.difference < 0 else "נשאר לשלם" if self.part and self.difference > 0 else "להשלמה" if self.difference > 0 else ""
+
+    @property
+    def label(self) -> str:
+        return "על החשבון הקודם התקבלו:" if self.part else "החשבון הקודם סומן כשולם:"
 
 
 @dataclass(frozen=True)
@@ -320,6 +325,11 @@ class BillSnapshot:
     def asks(self) -> bool:
         """Is the sum to pay by a day? Not where the difference to a bill that was marked as paid is all that is left."""
         return self.before is None or self.before.to_pay
+
+    @property
+    def due(self) -> bool:
+        """Is there a day to pay by: of the sum, or of what is left after a part was paid?"""
+        return self.asks or (self.before.part and self.before.difference > 0)
 
     @property
     def days(self) -> int:
@@ -493,7 +503,7 @@ def _paid_before(value: Any) -> PaidBefore | None:
         return None
     try:
         return PaidBefore(clean_text(value["number"], MAX_NAME_CHARS), to_decimal(value.get("total"), "paid_before.total"),
-                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"), value.get("to_pay") is True)
+                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"), value.get("to_pay") is True, value.get("part") is True)
     except BillSnapshotError:
         return None
 
