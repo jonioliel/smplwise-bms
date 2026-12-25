@@ -796,13 +796,17 @@ function validateCustomer(c: { name: string; email?: string; customer_number?: s
 
 /** BILL-DRAFT-CLEANUP-2800: the days of the cancelled bills that no other bill covers, without those that were given up */
 const givenUp = new Map<string, Wire.EnergyDaysGivenUp[]>();
+/** BILL-DAYS-NOT-BILLED-2820, demo control `days_lost`: five months from before the group a1 was made */
+const LOST: Wire.EnergyBillingGap[] = [['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31'], ['2026-04-01', '2026-04-30'], ['2026-05-01', '2026-05-31'], ['2026-06-01', '2026-06-30']]
+  .map(([from, to]) => ({ from, to, cancelled: false, why: 'before' }));
 const missingDays = (accountId: string): Wire.EnergyMissingDays => {
   const mine = bills.filter((b) => b.account_id === accountId);
   const covered = [...mine.filter((b) => b.state !== 'void').map((b) => b.period), ...(givenUp.get(accountId) ?? [])];
   return {
     billing_gaps: mine
       .filter((b) => b.state === 'void' && !covered.some((p) => p.from <= b.period.to && b.period.from <= p.to))
-      .map((b) => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .map((b): Wire.EnergyBillingGap => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .concat(accountId === 'a1' && demoControl().days_lost ? LOST.filter((g) => !(givenUp.get(accountId) ?? []).some((p) => p.from <= g.to && g.from <= p.to)) : [])
       .sort((x, y) => x.from.localeCompare(y.from)),
     days_given_up: givenUp.get(accountId) ?? [],
   };
@@ -1094,6 +1098,9 @@ export const mockBackend: ElecBackend = {
     return { items: accounts.slice(0, demoControl().not_made ?? 0).map((a, i) => ({
       account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: { from: '2026-08-01', to: '2026-08-31' }, periods: i === 0 ? 2 : 1,
       reason: why[i % why.length], attempts: 2 + i, next_try_at: `${MOCK_TODAY}T15:00:00Z`,
+    })), unbilled: accounts.slice(0, demoControl().unbilled ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: i === 1 ? { from: '2026-08-16', to: '2026-08-31' } : { from: '2026-07-01', to: '2026-07-31' },
+      periods: i === 0 ? 2 : 1, why: (['before', 'part', 'deleted'] as const)[i % 3],
     })) };
   },
   async listBills(q: BillsQuery = {}): Promise<BillList> {

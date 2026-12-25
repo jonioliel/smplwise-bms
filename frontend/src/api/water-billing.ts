@@ -120,7 +120,7 @@ export const waterBilling = {
       ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
       : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } }),
   /** BILL-FAIL-SHOWN-2820: as elec().billsNotMade() */
-  billsNotMade: () => (isApi() ? get<Wire.BillsNotMade>(`${W}bills/not-made`) : Promise.resolve({ items: [] })),
+  billsNotMade: () => (isApi() ? get<Wire.BillsNotMade>(`${W}bills/not-made`) : Promise.resolve({ items: [], unbilled: [] })),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */

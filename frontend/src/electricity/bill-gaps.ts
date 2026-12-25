@@ -1,14 +1,17 @@
 /**
  * BILL-DRAFT-CLEANUP-2800: the days of an account that are on no bill, for the electricity and the water account. Whoever keeps the bills
  * makes a draft of exactly these days, or writes why there will be no bill for them. `settled` is the quiet list of those decisions, each
- * with its reason and a way back.
+ * with its reason and a way back. BILL-DAYS-NOT-BILLED-2820: `why` of a gap says that no bill will be made of it by itself; several periods from before the
+ * group was made are one message, three on a page.
  */
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type * as Wire from '../api/generated/wire-consumption';
 import { describeError } from '../api/client';
 import '../components/sw-button';
+import '../components/sw-pager';
 import { ElecBase, alertBox, n } from './elec-ui';
+import { addDays } from './elec-format';
 import { fmtDate } from './format';
 import { tr } from '../i18n/msg/electricity';
 
@@ -20,6 +23,7 @@ export interface GapActions {
   takeBack(days: Days): Promise<Wire.EnergyMissingDays>;
 }
 
+const PER_PAGE = 3;
 const daysText = (d: Days) => html`${n(fmtDate(d.from))} - ${n(fmtDate(d.to))}`;
 
 @customElement('bill-gaps')
@@ -43,6 +47,7 @@ export class BillGaps extends ElecBase {
   @state() private reason = '';
   @state() private touched = false;
   @state() private busy = false;
+  @state() private page = 1;
   @state() private error = '';
 
   private async run(job: () => Promise<Wire.EnergyMissingDays | void>) {
@@ -65,19 +70,49 @@ export class BillGaps extends ElecBase {
 
   render() {
     const error = this.error ? alertBox('err', this.error) : nothing;
-    return this.settled ? html`${this.renderSettled()}${error}` : html`${this.gaps.map((g) => this.renderGap(g))}${this.asked ? nothing : error}${this.renderDialog(error)}`;
+    return this.settled ? html`${this.renderSettled()}${error}` : html`${this.renderGaps()}${this.asked ? nothing : error}${this.renderDialog(error)}`;
+  }
+
+  private renderGaps() {
+    const before = this.gaps.filter((g) => g.why === 'before');
+    if (before.length < 2) return this.gaps.map((g) => this.renderGap(g));
+    return html`${this.renderBefore(before)}${this.gaps.filter((g) => g.why !== 'before').map((g) => this.renderGap(g))}`;
+  }
+
+  private renderBefore(all: Wire.EnergyBillingGap[]) {
+    const pages = Math.ceil(all.length / PER_PAGE);
+    const page = Math.min(this.page, pages);
+    const together = all.every((g, i) => !i || addDays(all[i - 1].to, 1) === g.from);
+    return html`<div data-gaps-before>${alertBox('warn', html`<div>${tr('{n} תקופות בלי חשבון. הן הסתיימו לפני שקבוצת המונים נוצרה, והמערכת לא תכין להן חשבון.', { n: all.length })}</div>
+      ${all.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => html`<div class="row" style="margin-block-start:0.7em"><span class="grow" data-billing-gap=${g.from}>${daysText(g)}</span>${this.keys(g)}</div>`)}
+      ${pages > 1 || (together && this.actions && this.settles) ? html`<div class="row" style="margin-block-start:0.7em">
+        ${together && this.actions && this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-all ?disabled=${this.busy} @click=${() => this.ask({ from: all[0].from, to: all[all.length - 1].to })}>${tr('אין צורך בחשבון לכולן')}</sw-button>` : nothing}
+        <span class="grow"></span><sw-pager .page=${page} .pages=${pages} label=${tr('תקופות בלי חשבון')} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>` : nothing}`)}</div>`;
+  }
+
+  private words(g: Wire.EnergyBillingGap): string {
+    const words = { from: fmtDate(g.from), to: fmtDate(g.to) };
+    if (g.cancelled) return tr('הימים {from} - {to} בלי חשבון. בוטל חשבון שכלל ימים מהם.', words);
+    switch (g.why) {
+      case 'part': return tr('הימים {from} - {to} בלי חשבון. הוכן חשבון רק לחלק מהתקופה, והמערכת לא תכין חשבון לשאר הימים.', words);
+      case 'ahead': return tr('הימים {from} - {to} לא ייכנסו לחשבון אוטומטי, כי כבר הוכן חשבון לחלק מהתקופה. כשהתקופה תסתיים אפשר יהיה להכין להם טיוטה כאן.', words);
+      case 'before': return tr('הימים {from} - {to} בלי חשבון. התקופה הסתיימה לפני שקבוצת המונים נוצרה, והמערכת לא תכין לה חשבון.', words);
+      case 'deleted': return tr('הימים {from} - {to} בלי חשבון. הטיוטה שלהם נמחקה, והמערכת לא תכין טיוטה חדשה.', words);
+      default: return tr('פער בחשבונות: הימים {from} - {to} נמצאים בין חשבונות שהונפקו ואינם כלולים באף חשבון.', words);
+    }
+  }
+
+  private keys(g: Wire.EnergyBillingGap) {
+    if (!this.actions) return nothing;
+    const days = { from: g.from, to: g.to };
+    return html`${g.why === 'ahead' ? nothing : html`<sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft(days))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>`}
+      ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask(days)}>${tr('אין צורך בחשבון')}</sw-button>` : nothing}`;
   }
 
   private renderGap(g: Wire.EnergyBillingGap) {
-    const words = { from: fmtDate(g.from), to: fmtDate(g.to) };
-    return alertBox('warn', html`<span data-billing-gap=${g.from} ?data-cancelled=${g.cancelled}>${g.cancelled
-        ? tr('הימים {from} - {to} בלי חשבון. בוטל חשבון שכלל ימים מהם.', words)
-        : tr('פער בחשבונות: הימים {from} - {to} נמצאים בין חשבונות שהונפקו ואינם כלולים באף חשבון.', words)}</span>
+    return alertBox('warn', html`<span data-billing-gap=${g.from} ?data-cancelled=${g.cancelled}>${this.words(g)}</span>
       ${this.actions
-        ? html`<div class="row" style="margin-block-start:0.7em">
-            <sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft({ from: g.from, to: g.to }))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>
-            ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask({ from: g.from, to: g.to })}>${tr('אין צורך בחשבון')}</sw-button>` : nothing}
-          </div>`
+        ? html`<div class="row" style="margin-block-start:0.7em">${this.keys(g)}</div>`
         : nothing}`);
   }
 

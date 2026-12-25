@@ -15,6 +15,7 @@ from test_meter_gap_caught_up_2820 import feed
 from smplwise.services import bill_ledger as bl
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_periods as per
+from smplwise.services import energy_store as st
 from smplwise.services import water_billing as wb
 
 OCT, NOV = {"from": "2026-10-01", "to": "2026-10-31"}, {"from": "2026-11-01", "to": "2026-11-30"}
@@ -147,6 +148,15 @@ def test_only_from_the_day_the_customer_came(world, clock, on):  # noqa: F811
     assert gaps(world)[0] == ("2026-10-20" if on else "2026-10-01", "2026-10-31", "before")
 
 
+def test_days_before_the_first_reading_of_a_period_that_was_billed(world, clock):  # noqa: F811
+    """A group of water begins on the first of the month, and its meter was added on the tenth."""
+    group(world)
+    feed(world, 9 * 24 + 1, 33 * 24)
+    clock(11, 2)
+    world.issue(world.draft({"from": "2026-10-10", "to": "2026-10-31"}))
+    assert (gaps(world), office(world)) == ([], [])
+
+
 def test_several_are_given_up_together(world, clock):  # noqa: F811
     group(world, made="2026-12-02")
     feed(world, 1, 65 * 24)
@@ -235,10 +245,11 @@ def test_a_group_with_another_meter_beside_the_billed_one(world, clock):  # noqa
     assert ("2026-10-01", "2026-10-31", "before") in gaps(world)
 
 
-def test_a_period_older_than_the_bills_that_are_kept(world, clock):  # noqa: F811
+def test_a_period_older_than_the_bills_that_are_kept(world, clock, monkeypatch):  # noqa: F811
     """The bill was deleted with age, and its run row stayed. Nobody bills that any more."""
     group(world, made="2010-01-01", first="2010-01-01")
     now = clock(11, 2)
+    monkeypatch.setattr(st.EnergyStore, "first_daily", lambda *_a: dt.date(2010, 1, 1))
     with world.db.connection() as conn:
         for p in per.regular_periods(per.Cycle(1, 1, 1, dt.date(2010, 1, 1)), now.date()):
             bl.record_run(kind(world), conn, world.aid, p, "issued", None, None, now, dt.timedelta(hours=6))

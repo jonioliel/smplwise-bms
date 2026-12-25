@@ -448,6 +448,9 @@ export interface DemoControl {
   fail?: string;
   /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; and the account whose status does not load */
   not_made?: number;
+  /** BILL-DAYS-NOT-BILLED-2820: how many groups have days on no bill; months from before the group a1 was made */
+  unbilled?: number;
+  days_lost?: 'before';
   status_fail?: string;
   /** every issued bill's PDF failed last time (pdf.state = failed) until "create the PDF again" succeeds */
   pdf_failed?: boolean;

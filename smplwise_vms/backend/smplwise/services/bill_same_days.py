@@ -88,6 +88,29 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], m
     return out
 
 
+def charged(kind: BillKind, conn: sqlite3.Connection, account_id: str, coefficients: Mapping[str, Decimal], days: per.Period) -> list[per.Period]:
+    """BILL-DAYS-NOT-BILLED-2820: the whole days of `days` that issued bills of other accounts charge already, so that a bill of this account would charge
+    every meter it adds over once. When one of its meters is left over nobody was billed for that one, and the day is not among them."""
+    mine = {m: c for m, c in coefficients.items() if c > 0}
+    found = _others(kind, conn, {"id": "", "replaces_bill_id": None, "period_start": days.start.isoformat(), "period_end": days.end.isoformat()}, list(mine)) if mine else {}
+    theirs = {m: [(Decimal(r["coefficient"]), *_whole_days(r)) for r in rows if r["account_id"] != account_id] for m, rows in found.items()}
+    if set(theirs) != set(mine):
+        return []
+    edges = {days.start, days.end, *(d for rows in theirs.values() for _c, a, b in rows for d in (a, b) if days.start < d < days.end)}
+
+    def full(meter: str, start: dt.date, end: dt.date) -> bool:
+        on = [c for c, a, b in theirs[meter] if a <= start and end <= b]
+        return bool(on) and mine[meter] + sum(on) > LIMIT
+
+    return [per.Period(a, b) for a, b in pairwise(sorted(edges)) if all(full(m, a, b) for m in mine)]
+
+
+def _whole_days(r: sqlite3.Row) -> tuple[dt.date, dt.date]:
+    """A day that a turnover split is on two bills, so it is not billed with one of them."""
+    (first, since), (end, _until) = _covers(r["period_start"], r["period_end"], json.loads(r["period_json"] or "{}"))
+    return dt.date.fromisoformat(first) + dt.timedelta(days=bool(since)), dt.date.fromisoformat(end)
+
+
 def in_force(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> bool:
     """The bill is issued and was not cancelled, or a correction that took its place is."""
     return conn.execute(

@@ -50,7 +50,7 @@ def test_a_gap_between_issued_bills_is_named_in_the_account_status(w):
     s = setup_billing(w, auto_mode="off")
     aid = s["account"]["id"]
     _issue(w, aid, {"from": "2026-09-01", "to": "2026-09-10"})
-    assert _status(w, aid)["billing_gaps"] == []  # one bill: nothing between bills
+    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-30", "cancelled": False, "why": "part"}]  # BILL-DAYS-NOT-BILLED-2820: said at once, and not after the next bill
     _issue(w, aid, {"from": "2026-09-21", "to": "2026-09-30"})  # 11-20 September were never billed
     assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-20", "cancelled": False}]
     # a draft of the missing days covers them (the period is being billed): no warning

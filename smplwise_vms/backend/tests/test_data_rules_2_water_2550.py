@@ -31,7 +31,7 @@ def test_a_gap_between_issued_water_bills_is_named_in_the_account_status(app):
     ids = setup_billing(c, settings)
     acc = account(c, ids, "דירה 12", {"m": ids["apt"]})
     _issue(c, acc["id"], "2026-09-01", "2026-09-10", 1)
-    assert c.get(f"{API}/accounts/{acc['id']}/status").json()["billing_gaps"] == []
+    assert c.get(f"{API}/accounts/{acc['id']}/status").json()["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-30", "cancelled": False, "why": "part"}]
     _issue(c, acc["id"], "2026-09-21", "2026-09-30", 2)
     st = c.get(f"{API}/accounts/{acc['id']}/status")
     assert st.status_code == 200, st.text

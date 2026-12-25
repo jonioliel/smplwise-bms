@@ -531,7 +531,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
     if account_span.of(conn, "energy", aid).over(eb.now_utc(), acc["timezone"]):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
-                           **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal, aid))}
+                           **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal, aid), provider, eb.now_utc())}
     if p is None:
         return out
     try:
@@ -555,8 +555,9 @@ def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bil
     """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
     body = _parse(request, raw, DaysIn)
     acc = eb.get_account(conn, aid)
-    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
-    return bill_gaps.status(eb.KIND, conn, acc, True)
+    provider, now = get_provider(conn, settings_of(request)), eb.now_utc()
+    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request), provider, now)
+    return bill_gaps.status(eb.KIND, conn, acc, True, provider, now)
 
 
 @router.delete("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
@@ -564,7 +565,7 @@ def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     acc = eb.get_account(conn, aid)
     bill_gaps.take_back(eb.KIND, conn, acc, from_, to, principal, _rid(request))
-    return bill_gaps.status(eb.KIND, conn, acc, True)
+    return bill_gaps.status(eb.KIND, conn, acc, True, get_provider(conn, settings_of(request)), eb.now_utc())
 
 
 @router.get("/energy/accounts/{aid}/bills", **wire(W.EnergyBillList))
@@ -945,9 +946,10 @@ def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connectio
 
 
 @router.get("/energy/bills/not-made", **wire(W.BillsNotMade))
-def bills_not_made(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The groups of meters whose automatic bill was not made, and why. Declared before /energy/bills/{bid}."""
-    return {"items": not_made.of(eb.KIND, conn, Span(conn, principal).accounts("energy", BILLS))}
+def bills_not_made(request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The groups of meters whose automatic bill was not made, and why, and those with days that no bill will have. Declared before /energy/bills/{bid}."""
+    only = Span(conn, principal).accounts("energy", BILLS)
+    return {"items": not_made.of(eb.KIND, conn, only), "unbilled": not_made.unbilled(eb.KIND, conn, get_provider(conn, settings_of(request)), eb.now_utc(), only)}
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:

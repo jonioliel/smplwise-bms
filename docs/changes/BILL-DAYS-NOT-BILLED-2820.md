@@ -1,0 +1,70 @@
+# BILL-DAYS-NOT-BILLED-2820 - days that no bill will ever have are said at once
+
+Electricity and water. Version 2.82. No migration. No sum and no bill changed, and nothing is billed by itself.
+Built on `BILL-FAIL-SHOWN-2820` (`e2f2e9bd2c`), merged into `TRIAL-2820` (`5b2fb5d518`).
+
+## 1. What was wrong
+
+The page of a group of meters named the days without a bill only between its first bill and its last one. Three kinds of days were lost without a word:
+
+1. **A bill of a part of a period.** Somebody issued a bill "until today". The automatic run finds the period taken and passes over all of it, for good. The other days were named only
+   after a bill of a later period was issued.
+2. **Periods that ended before the group was made.** The run never goes back, and the list began with the first bill.
+3. **A draft that was deleted.** Found while this was written: the run settled the period when it made the draft (or found it taken by one), and does not come back to it.
+
+## 2. What it does now
+
+`services/bill_never.py` finds these days, and `services/bill_gaps.py` adds them to the list it had, with `why`:
+
+| `why` | The days | What can be done |
+| --- | --- | --- |
+| `part` | the rest of a period that has a bill or a draft of a part of it, once these days are over | a draft, or "no bill needed" |
+| `ahead` | the same while the period still runs, in a group with automatic bills | "no bill needed"; the draft waits for the end of the period |
+| `before` | a period that ended before the group was made, each by itself | a draft each, or "no bill needed", also for all of them together when they follow each other |
+| `deleted` | a period the run settled, whose draft was deleted | a draft, or "no bill needed" |
+
+- On the page of the group each has its own words. Several `before` are one message with three periods on a page.
+- Over the list of the bills, also an empty one, a second closed line beside the one of `BILL-FAIL-SHOWN-2820`: "ב־3 קבוצות מונים יש ימים בלי חשבון". Open: the group, its customer, the
+  oldest days and how many more, and why. `GET .../bills/not-made` has them as `unbilled`. Days that are not over (`ahead`) are not in it, nor a bill that failed and is tried again.
+- Gaps between bills and cancelled bills are said as before, and are now in that line as well.
+
+## 3. What is not said
+
+- Days before the first reading of the meters of the group, and before its customer came (the first day of his stay, when the customers are on). Without any reading nothing is said. So a new
+  site is not shown a list of years, and a water meter that was added on the tenth does not leave nine days to answer for.
+- Days that issued bills of other groups charge already, by the rule of the issue dialog (`bill_same_days`): together with this group the meter would be charged over once. **When a group has
+  two meters and only one of them was billed elsewhere, the days are said**: nobody was billed for the other one. A draft elsewhere is not a bill.
+- A whole period of a group whose bills are made by hand, once the group was there: the ordinary work of the office (decision of the coordinator, 2026-12-25).
+- Periods older than the bills that are kept (`energy.bill_retention_years`, 7).
+
+## 4. Known limits
+
+- A group whose cycle was changed can have days between the old periods and the new ones. They are said as `part`, which is what happened, in words that do not mention the change.
+- A stay without a first day does not cut anything.
+- With several units the earliest stay of the customer counts, so days before he came to one of them can be said.
+- The line over the bills reads every group of the caller: a few small reads each, and those of other groups only when days are missing. Not measured yet on a large site.
+
+## 5. Expectations of earlier tests that changed
+
+`test_data_rules_2_billing_2550.py` and its water twin: after one issued bill of 1-10 September nothing was said; now 11-30 September are, as `part`. This is the row itself.
+
+## 6. Checks
+
+| Check | Result |
+| --- | --- |
+| `test_bill_days_not_billed_2820.py` (electricity and water), red on `535c56967f` | NOT_RUN |
+| `test_bill_draft_cleanup_2800`, `test_data_rules_2_*`, `test_turnover_correction_2800`, `test_bill_fail_shown_2820`, `test_bill_same_days_2800` | NOT_RUN |
+| `bill-days-not-billed-2820.spec.ts`, `bill-gaps-2800.spec.ts`, `bill-fail-shown-2820.spec.ts`, three sizes | NOT_RUN; the syntax of the changed files was checked with esbuild |
+| Types, eslint, units, the size of the bundle | NOT_RUN |
+| Pictures | NOT_RUN |
+
+## 7. Merge notes
+
+After `BILL-FAIL-SHOWN-2820`. The wire types are generated: generate them again after the merge. `services/before_issue.py` and the notes of the bill are not touched.
+
+## 8. Release notes
+
+- **עברית:** ימים שלא ייכנסו לשום חשבון מוצגים עכשיו מיד: שאר הימים אחרי חשבון חלקי, תקופות שהסתיימו לפני שקבוצת המונים נוצרה, וימים שהטיוטה שלהם נמחקה. בדף של קבוצת המונים אפשר להכין להם טיוטה, או לציין
+  שאין צורך בחשבון. בראש דף החשבונות רשום בכמה קבוצות מונים יש ימים כאלה. שום חשבון לא מופק לבד.
+- **English:** Days that would be in no bill are now shown at once: the rest of a period after a bill of a part of it, periods that ended before the account was created, and days whose draft was deleted.
+  On the page of the account you can prepare a draft for them, or say that no bill is needed. The bills page says in how many accounts there are such days. No bill is issued by itself.

@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import type { BillNotMade, ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
+import type { BillNotMade, DaysNotBilled, ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -16,6 +16,8 @@ export interface WaterMockOptions {
   holds?: string[];
   /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made; the reads that fail (500), by the path under `infra/water/` */
   notMade?: BillNotMade[];
+  /** BILL-DAYS-NOT-BILLED-2820: the groups with days on no bill */
+  unbilled?: DaysNotBilled[];
   fails?: RegExp;
   /** WATER-BILL-WORDS-2800: the last bill of the first account is its draft */
   lastDraft?: boolean;
@@ -24,7 +26,7 @@ export interface WaterMockOptions {
   /** the viewer's water rights; default: all */
   rights?: Partial<{ can_view: boolean; can_manage: boolean; can_configure: boolean; can_ack: boolean; can_bills: boolean }>;
   /** DATA-RULES-2-2550: the account status names days between issued bills that no bill covers (`billing_gaps`); absent = none */
-  gaps?: { from: string; to: string; cancelled?: boolean }[];
+  gaps?: { from: string; to: string; cancelled?: boolean; why?: 'part' | 'ahead' | 'before' | 'deleted' }[];
   /** BILL-DRAFT-CLEANUP-2800: the days that get no bill by decision (`days_given_up`); the two calls below move days between the lists */
   givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
   /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
@@ -252,7 +254,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
     if (opts.fails?.test(w)) return err(route, 500, 'internal', 'תקלה');
-    if (w === 'bills/not-made') return json(route, { items: opts.notMade ?? [] });
+    if (w === 'bills/not-made') return json(route, { items: opts.notMade ?? [], unbilled: opts.unbilled ?? [] });
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
@@ -344,7 +346,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       if (ac[2] === 'days-without-bill') {
         const days = req.method() === 'POST' ? (req.postDataJSON() as { from: string; to: string; reason: string }) : { from: url.searchParams.get('from')!, to: url.searchParams.get('to')!, reason: '' };
         const same = (g: { from: string; to: string }) => g.from === days.from && g.to === days.to;
-        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => !same(g)), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
+        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => g.from < days.from || g.to > days.to), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
         else [gaps, givenUp] = [[...(gaps ?? []), { from: days.from, to: days.to, cancelled: true }], givenUp.filter((g) => !same(g))];
         return json(route, { billing_gaps: gaps, days_given_up: givenUp });
       }

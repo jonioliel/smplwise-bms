@@ -27,8 +27,11 @@ class EnergyPeriod(WireModel):
 
 
 class EnergyBillingGap(EnergyPeriod):
-    """BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills."""
+    """BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills,
+    or `why` says how they were lost (BILL-DAYS-NOT-BILLED-2820)."""
     cancelled: bool = False
+    why: Literal["part", "ahead", "before", "deleted"] = Field(default=None, description="No bill will be made of them by itself: a bill has only a part of their period "
+                                                                                         "(`ahead`: which still runs), it ended before the group was made, or its draft was deleted.")
 
 
 class EnergyDaysGivenUp(EnergyPeriod):
@@ -632,8 +635,20 @@ class BillNotMade(WireModel):
     next_try_at: str | None
 
 
+class DaysNotBilled(WireModel):
+    """BILL-DAYS-NOT-BILLED-2820: a group of meters with days on no bill, which nothing will bill by itself (electricity and water)."""
+    account_id: str
+    account_name: str
+    customer_name: str | None
+    period: EnergyPeriod
+    """The oldest days that are missing; `periods`: how many such."""
+    periods: int
+    why: Literal["part", "before", "deleted", "cancelled", "between"]
+
+
 class BillsNotMade(WireModel):
     items: list[BillNotMade]
+    unbilled: list[DaysNotBilled]
 
 
 class EnergyAutoRunCounts(WireModel):
