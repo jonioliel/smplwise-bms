@@ -18,11 +18,11 @@ import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
 import './diagram';
 import type { Lines } from './lines';
-import { farGap, fixed, isLate, isLive, isOld, num, read, showLoad, type ControlMeter } from './model';
+import { farGap, fixed, isLate, isLive, isOld, read, showLoad, type ControlMeter } from './model';
 import { BoxController, ago, calc, go, meterHref, partSilent, readText, sayState, share, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
-import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
+import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, takes, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
 import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, sayFolded, sayLoad, sayMeter, saySilent, weight } from './whole-leaf';
 import './whole-phone';
@@ -52,7 +52,6 @@ interface Fit {
 export class McWhole extends LitElement {
   @property({ attribute: false }) data: Control | null = null;
   @property({ attribute: false }) lines: Lines | null = null;
-  /** Whether this person may say which meter feeds which. */
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property({ reflect: true }) layout: 'wide' | 'mid' | 'phone' = 'wide';
   /** The list of the meters nobody placed, opened over the tree (where its box has no room for all of them), and its page. */
@@ -231,7 +230,8 @@ export class McWhole extends LitElement {
     const g = m.gap;
     const far = !!g && farGap(g, data.limits);
     const quiet = saySilent(b);
-    const of = up && num(up, 'power') !== null && t.value !== null ? share(t.value, num(up, 'power')) : null;
+    const part = takes(m, up);
+    const of = part && share(part.kw, part.of);
     const checks = !bad ? nothing : px >= 150 ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : html`<span class="bad" title=${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}><sw-icon name="warning" size="12"></sw-icon> <span class="num">${bad}</span></span>`;
     const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>${g.missing ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacking(g.missing)}</span>` : nothing}` : nothing;
     const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]

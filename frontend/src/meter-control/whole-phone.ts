@@ -18,7 +18,7 @@ import type { Control } from './data';
 import { num, showLoad, shown, type ControlMeter } from './model';
 import { BoxController, calc, go, meterHref, share } from './parts';
 import { mcCss, seriesCss } from './styles';
-import { GAP, LOW, through, type Branch, type Forest } from './whole-forest';
+import { GAP, LOW, takes, through, type Branch, type Forest } from './whole-forest';
 import { badUnder, leaf, leafCss, lookIn, sayMeter, sayLoad, saySilent, weight } from './whole-leaf';
 
 const LOOSE = '_loose';
@@ -317,7 +317,8 @@ export class McWholePhone extends LitElement {
     const t = through(b.m);
     const silent = b.m.status === 'stale' && (t.worked || t.value === null);
     const bad = badUnder(data, b);
-    const of = up && num(up, 'power') !== null && t.value !== null ? share(t.value, num(up, 'power')) : null;
+    const part = takes(b.m, up);
+    const of = part && share(part.kw, part.of);
     const quiet = saySilent(b);
     const small = silent ? `${STATUS_LABEL.stale}. ${quiet.short}` : [b.m.status !== 'reporting' && STATUS_LABEL[b.m.status], of && `\u2068${of}\u2069`, metersText(b.under.length), bad ? mt('badUnder', { n: bad }) : null].filter(Boolean).join(', ');
     const body = html`${silent ? html`<sw-icon class="bad" name="offline" size="16"></sw-icon>` : nothing}<span class="t"><span class="cut" dir="auto">${b.m.name}</span><small class="cut">${small}</small></span>${bad && !silent ? html`<sw-icon class="bad" name="warning" size="15"></sw-icon>` : nothing}${t.value === null ? html`<b class="mut">–</b>` : html`${t.worked ? calc() : nothing}<b class="num">${showLoad(t.value)}<span class="u">kW</span></b>`}`;

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { farGap, toCheck, underOf, type ControlMeter, type MeterAlert, type Reading } from '../src/meter-control/model';
 import { DEFAULT_LIMITS, belowOf, gapOf } from '../src/meter-control/rules';
 import { formOf } from '../src/meter-control/whole-choice';
-import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
+import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, takes, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
 import { nextSpot, type Spot } from '../src/meter-control/whole-keys';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
@@ -140,6 +140,13 @@ test('what passes through a meter: its own load, else what the server counted fo
   expect(through(meter('b', null, null, below(null, true)))).toEqual({ value: null, worked: false });
   expect(through(meter('b', null, null))).toEqual({ value: null, worked: false });
   expect(through(meter('b', null, 0))).toEqual({ value: 0, worked: false });
+  const up = meter('up', null, 40);
+  const old = meter('b', 'up', null, { ...below(null, true), status: 'reporting', values: { 'power:': last } });
+  expect(takes(meter('b', 'up', 10), up)).toEqual({ kw: 10, of: 40 });
+  expect(takes(meter('b', 'up', null, below(10, true)), up)).toEqual({ kw: 10, of: 40 });
+  expect(takes(old, up), 'an old number is no part of the load of now').toBeNull();
+  expect(takes(meter('b', 'up', 10), old)).toBeNull();
+  expect(takes(meter('b', null, 10), null)).toBeNull();
   for (const f of readdirSync(path.join(SRC, 'meter-control')).filter((x) => x.startsWith('whole'))) {
     const text = readFileSync(path.join(SRC, 'meter-control', f), 'utf8');
     expect(text, `${f} asks the server nothing`).not.toMatch(/from '\.\.\/api\/|controlApi|fetch\(/);

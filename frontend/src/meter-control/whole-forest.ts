@@ -73,6 +73,12 @@ export function through(m: ControlMeter): Through {
   if (m.below && m.below.load !== null) return { value: m.below.load, worked: m.below.worked };
   return { value: m.status === 'reporting' ? shown(m, 'power') : null, worked: false };
 }
+/** What a meter takes now of the load now of the one above it; null when one of the two is only the last number that was read. */
+export function takes(m: ControlMeter, up: ControlMeter | null): { kw: number; of: number } | null {
+  const kw = num(m, 'power') ?? m.below?.load ?? null;
+  const of = up && num(up, 'power');
+  return kw === null || of === null ? null : { kw, of };
+}
 
 /** The meters under one meter that stand together: a column or more of them. `part`: which part of them, when they are cut between pages. */
 export interface Plan {
