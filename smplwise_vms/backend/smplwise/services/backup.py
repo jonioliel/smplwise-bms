@@ -1753,8 +1753,9 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
     daily backup when the last one is `interval_s` old (or there is none), then hands it to the off-box copies; hands the newest daily
     archive to the off-box copies when that did not happen (a restart between the two). A failed backup notifies the administrators
     and is tried again at the next look; the record moves only on success. Returns what it did."""
-    from . import notify_sources, offbox_runtime
+    from . import backup_upload, notify_sources, offbox_runtime
 
+    backup_upload.purge(settings)
     state = daily_state(db, settings)
     did: dict[str, Any] = {"backup": None, "offbox": None, "failed": False}
     if state["last_at"] is None or now - state["last_at"] >= interval_s or now < state["last_at"] - 3600:  # a clock set far back counts as due

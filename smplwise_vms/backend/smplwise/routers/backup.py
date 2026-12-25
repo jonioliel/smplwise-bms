@@ -22,7 +22,7 @@ from ..db import set_setting, unlocked
 from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_sensitive as sens
-from ..services import backup_space
+from ..services import backup_space, backup_upload
 from ..services import restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
@@ -96,7 +96,8 @@ def list_backups_api(request: Request, principal: Principal = Depends(current_pr
     require(conn, principal, "backup.manage", INSTALLATION)
     items = svc.list_backups(settings_of(request))
     return {"backups": items, "policy": svc.KEEP, "bytes": sum(i["bytes"] for i in items), "schema_version": svc.schema_version(conn),
-            "max_upload_bytes": svc.MAX_UPLOAD, "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items)}
+            "max_upload_bytes": backup_upload.MAX_BYTES, "upload_chunk_bytes": backup_upload.CHUNK_BYTES,
+            "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items)}
 
 
 def no_space(exc: BaseException) -> ApiError:

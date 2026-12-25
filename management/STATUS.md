@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-25T04:29:46.825850+00:00
+Generated: 2026-12-25T04:35:31.823347+00:00
 
-Tasks: 1248 | Requirements: 1364 | Tests: 1381 | Screens: 32
+Tasks: 1249 | Requirements: 1365 | Tests: 1382 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,7 +12,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 39
 - BLOCKED: 27
 - DONE: 562
-- IN_PROGRESS: 5
+- IN_PROGRESS: 6
 - REVIEW: 615
 
 ## Release scope counts
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 279
+- V2: 280
 - V3: 3
 
 ## Blockers
@@ -1302,4 +1302,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-RESTORE-ACCESS-2800](tasks/CUSTOMER-RESTORE-ACCESS-2800.md) | V2 | BACKLOG | What an erased person leaves behind at a customer, also after a backup is merged | CUSTOMER-RESTORE-CONTACT-2800, BILLS-PAGE-ACCESS-2800, TURNOVER-HOUR-AND-CARD-2800 |
 | [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | IN_PROGRESS | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
 | [BACKUP-SIZE-2820](tasks/BACKUP-SIZE-2820.md) | V2 | IN_PROGRESS | A backup file that is too large is called so, and the free space is checked before every copy (server) | — |
+| [BACKUP-UPLOAD-PARTS-2820](tasks/BACKUP-UPLOAD-PARTS-2820.md) | V2 | IN_PROGRESS | A backup file of any size is uploaded in parts, so that it can be restored on a new computer (server) | — |
 | [BACKUP-SHARED-FILES-2830](tasks/BACKUP-SHARED-FILES-2830.md) | V2 | BACKLOG | The stored files of a site are kept once and shared by all its automatic backups (server) | BACKUP-SIZE-2820 |

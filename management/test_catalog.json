@@ -35754,6 +35754,32 @@
     "executed_at": null
   },
   {
+    "id": "AT-BACKUP-UPLOAD-PARTS-2820-1",
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-PARTS-2820-1"
+    ],
+    "task_ids": [
+      "BACKUP-UPLOAD-PARTS-2820"
+    ],
+    "title": "A backup uploaded in parts, with 300 MiB on a new installation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "about 1.5 GiB of free disk for the run with 300"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_backup_uploads_2820.py",
+      "SW_BIG_BACKUP_MB=300 python -m pytest smplwise_vms/backend/tests/test_backup_uploads_2820.py -k new_computer"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-25 for 2.82.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-BACKUP-SHARED-FILES-2830-1",
     "requirement_ids": [
       "R-BACKUP-SHARED-FILES-2830-1"

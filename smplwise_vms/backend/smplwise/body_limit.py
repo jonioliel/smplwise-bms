@@ -112,6 +112,13 @@ def _backup_upload(_s: Settings) -> int:
     return backup.MAX_UPLOAD + MULTIPART_SLACK
 
 
+def _backup_part(_s: Settings) -> int:
+    """BACKUP-SIZE-2820: one part of a backup that is uploaded in parts (the raw body)."""
+    from .services import backup_upload
+
+    return backup_upload.CHUNK_BYTES
+
+
 def _wiskey_package(_s: Settings) -> int:
     """WISKEY-PKG-2590: one signed WisKey package (the contract's 40 MB, services/wiskey_package_verify.MAX_ZIP_BYTES) + the framing. The
     route copies it in chunks and stops at the same cap after the system-administrator gate."""
@@ -257,6 +264,7 @@ LIMITS: list[tuple[frozenset[str], re.Pattern[str], Callable[[Settings], int], s
     (frozenset({"PUT"}), re.compile(rf"/api/v1/home/room-wallpapers/{_ID}/image"), _home_wallpaper, "home_wallpaper"),  # HOME-V3-P1-2430
     (frozenset({"PUT"}), re.compile(rf"/api/v1/notices/news-sources/{_ID}/logo"), _notice_news_logo, "notice_news_logo"),
     (frozenset({"POST"}), re.compile(r"/api/v1/backups/upload"), _backup_upload, "backup_upload"),
+    (frozenset({"PUT"}), re.compile(rf"/api/v1/backups/uploads/{_ID}"), _backup_part, "backup_part"),
     (frozenset({"POST"}), re.compile(r"/api/v1/wiskey/package/upload"), _wiskey_package, "wiskey_package"),
     (frozenset({"POST"}), re.compile(r"/api/v1/migration/legacy/(dry-run|apply)"), _legacy_import, "legacy_import"),
     (frozenset({"POST"}), re.compile(r"/api/v1/cases/bundles/(verify|import)"), lambda _s: _cases_ceiling(), "evidence_bundle"),

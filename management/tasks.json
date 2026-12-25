@@ -52580,6 +52580,46 @@
     "actual_cost_usd": null
   },
   {
+    "id": "BACKUP-UPLOAD-PARTS-2820",
+    "title": "A backup file of any size is uploaded in parts, so that it can be restored on a new computer (server)",
+    "epic": "BACKUP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A backup of 300 MiB made on one installation is uploaded in parts to a new one and restored there with every file; an upload goes on after a cut; only its owner sees it; what is damaged or no backup is refused before a restore; leftovers are removed after a day"
+    ],
+    "requirement_ids": [
+      "R-BACKUP-UPLOAD-PARTS-2820-1"
+    ],
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-PARTS-2820-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/backup_upload.py",
+      "smplwise_vms/backend/smplwise/routers/backup_uploads.py",
+      "docs/changes/BACKUP-SIZE-2820.md"
+    ],
+    "evidence": [
+      "docs/changes/BACKUP-SIZE-2820.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "BACKUP-SHARED-FILES-2830",
     "title": "The stored files of a site are kept once and shared by all its automatic backups (server)",
     "epic": "BACKUP",

@@ -49,6 +49,7 @@ class BackupBackupsApi(ExactModel):
     bytes: Num
     schema_version: Num
     max_upload_bytes: Num
+    upload_chunk_bytes: Num
     free_bytes: Num | None
     failed: BackupBackupsApiFailed | None
 

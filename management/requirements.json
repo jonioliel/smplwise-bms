@@ -22841,6 +22841,22 @@
     ]
   },
   {
+    "id": "R-BACKUP-UPLOAD-PARTS-2820-1",
+    "title": "A backup file of any size is uploaded in parts, so that it can be restored on a new computer (server)",
+    "statement": "A backup of 300 MiB made on one installation is uploaded in parts to a new one and restored there with every file; an upload goes on after a cut; only its owner sees it; what is damaged or no backup is refused before a restore; leftovers are removed after a day",
+    "task_ids": [
+      "BACKUP-UPLOAD-PARTS-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-UPLOAD-PARTS-2820-1"
+    ]
+  },
+  {
     "id": "R-BACKUP-SHARED-FILES-2830-1",
     "title": "The stored files of a site are kept once and shared by all its automatic backups (server)",
     "statement": "Seven daily copies of a site with 5 GiB of files take about as much space as one of them; every copy can still be restored and downloaded whole; no copy a customer has today is deleted or changed",
