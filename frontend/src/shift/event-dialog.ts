@@ -10,6 +10,7 @@ import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ticketsApi, type MetaDepartment } from '../api/tickets';
+import { dateInputLang } from '../api/day-format';
 import { shiftArea, type EventState, type ShiftEvent, type ShiftNow, type ShiftPlace } from '../api/shift-area';
 import { ticketsModuleOn } from '../shell/nav';
 import { tr } from '../i18n/msg/shift-area';
@@ -135,7 +136,7 @@ export class ShiftEventDialog extends LitElement {
     return html`<sw-dialog wide open heading=${e ? tr('אירוע') : tr('אירוע חדש')} subheading=${!e && slot && !this.phone ? tr('נרשם במשמרת {s}', { s: slot.part_name }) : ''} data-shift-event-dialog @close=${() => this.done()}><div class="form">
       <sw-field class="all" label=${tr('מה קרה')}><input maxlength="200" dir="auto" .value=${this.what} ?disabled=${locked} data-what @input=${(x: Event) => { this.what = (x.target as HTMLInputElement).value; }}></sw-field>
       <sw-field label=${tr('איפה')}><select data-where ?disabled=${locked} @change=${(x: Event) => { this.place = (x.target as HTMLSelectElement).value; }}><option value="" ?selected=${!this.place}>${tr('לא נבחר')}</option>${this.places.filter((p) => p.type !== 'installation').map((p) => html`<option value=${`${p.type}:${p.id}`} ?selected=${`${p.type}:${p.id}` === this.place}>${p.name}</option>`)}</select></sw-field>
-      <sw-field label=${tr('שעה')}><input type="time" .value=${this.time} ?disabled=${locked} data-when @change=${(x: Event) => { this.time = (x.target as HTMLInputElement).value; }}></sw-field>
+      <sw-field label=${tr('שעה')}><input type="time" lang=${dateInputLang()} .value=${this.time} ?disabled=${locked} data-when @change=${(x: Event) => { this.time = (x.target as HTMLInputElement).value; }}></sw-field>
       ${!e && !now.mine && now.teams.length > 1 ? html`<sw-field class="all" label=${tr('צוות')}><select data-team @change=${(x: Event) => { this.team = (x.target as HTMLSelectElement).value; }}>${now.teams.map((t) => html`<option value=${t.team.id} ?selected=${t.team.id === this.team}>${t.team.name}</option>`)}</select></sw-field>` : nothing}
       ${mates.length > 9 ? html`<sw-field class="all" label=${tr('מי מטפל')}><select data-handler ?disabled=${locked} @change=${(x: Event) => { this.who = (x.target as HTMLSelectElement).value; }}><option value="">${tr('לא נבחר')}</option>${mates.map((m) => html`<option value=${m.user_id} ?selected=${m.user_id === this.who}>${m.name}</option>`)}</select></sw-field>`
         : mates.length ? html`<div class="group all"><span class="lbl">${tr('מי מטפל')}</span><div class="pick" role="group" aria-label=${tr('מי מטפל')}>${mates.map((m) => html`<button type="button" aria-pressed=${String(this.who === m.user_id)} ?disabled=${locked} data-user=${m.user_id} @click=${() => { this.who = this.who === m.user_id ? '' : m.user_id; }}>${this.phone ? nothing : html`<sw-avatar name=${m.name} size="28" decorative></sw-avatar>`}<span class="tx"><span class="cut" dir="auto">${m.me ? tr('אני') : m.name}</span>${this.phone ? nothing : html`<small class="cut">${m.team}</small>`}</span></button>`)}</div></div>` : nothing}

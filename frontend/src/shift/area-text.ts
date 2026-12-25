@@ -58,7 +58,7 @@ export function candidateText(c: Candidate): { text: string; short: boolean } {
   if (c.backup) return { text: tr('הגיבוי, פנוי'), short: false };
   return { text: c.rest_hours === null ? tr('פנוי') : tr('פנוי, {h} שעות מנוחה', { h: hoursText(c.rest_hours) }), short: false };
 }
-export const swapText: Readonly<Record<Swap['state'], string>> = { waiting: tr('מחכה לתשובה'), agreed: tr('הוסכם'), declined: tr('סורב'), cancelled: tr('בוטל'), expired: tr('לא נענה בזמן') };
+export const swapText: Readonly<Record<Swap['state'], string>> = { waiting: tr('מחכה לתשובה'), agreed: tr('הוסכם'), declined: tr('נדחתה'), cancelled: tr('בוטל'), expired: tr('לא נענה בזמן') };
 
 /** The warnings that came back with a save, in one line. */
 export function warningsText(list: readonly PlanWarning[] | undefined): string {

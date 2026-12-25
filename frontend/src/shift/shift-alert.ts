@@ -11,7 +11,7 @@ import { clockIn, failText } from './area-text';
 /**
  * SHIFT-SCREENS-2820: one alert that went to a whole shift. Everybody on the shift has it at once; the first who takes it handles it and
  * the others see who. Nobody in time: the backup is told as well, and the shift may still take it. The server decides who was first, so a
- * press that came second shows the name of the first. Fires `changed` (the alert as the server has it now, null = read again) and `say`.
+ * press that came second shows the name of the first, and may be answered with a call. Fires `call` (a user id), `changed` (the alert as the server has it now, null = read again) and `say`.
  */
 @customElement('shift-alert')
 export class ShiftAlertCard extends LitElement {
@@ -82,7 +82,9 @@ export class ShiftAlertCard extends LitElement {
     const show = 6; // a shift of thirty is a number, not thirty faces
     const first = (p: AlertPerson) => Number(p.user_id === a.taken_by?.user_id) * 2 + Number(p.me);
     const order = [...a.people].sort((x, y) => first(y) - first(x));
+    const holder = taken && !a.taken_by?.me ? a.taken_by : null;
     const acts = html`<div class="acts">
+      ${holder ? html`<sw-button ?block=${this.phone} icon="phone" data-call @click=${() => this.dispatchEvent(new CustomEvent<string>('call', { detail: holder.user_id }))}>${tr('חיוג')}</sw-button>` : nothing}
       ${a.can_pass && a.pass_to.length ? html`<sw-button ?block=${this.phone} aria-expanded=${String(this.passing)} data-pass @click=${() => { this.passing = !this.passing; }}>${tr('העברה לאחר')}</sw-button>` : nothing}
       ${a.can_done ? html`<sw-button ?block=${this.phone} variant="primary" icon="check" ?disabled=${this.busy} data-done @click=${() => void this.act(async () => ({ alert: await shiftArea.done(a.notification_id), say: tr('ההתראה טופלה.') }))}>${tr('טופל')}</sw-button>` : nothing}
       ${a.can_take ? html`<sw-button ?block=${this.phone} variant="primary" icon="hand" ?disabled=${this.busy} data-take @click=${() => void this.take(a)}>${tr('לקיחת אחריות')}</sw-button>` : nothing}</div>`;

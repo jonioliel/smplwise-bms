@@ -9,7 +9,7 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import { dayMonthTimeText } from '../api/day-format';
-import { writeHandover, type ShiftHandoverCurrent, type ShiftHandoverDetail } from '../api/shift-handover';
+import { writeHandover, type ShiftHandoverCurrent } from '../api/shift-handover';
 import { FORM_ROWS, ITEMS_MAX, ITEM_MAX, NOTES_MAX, cleanItem, defaultStart, draftProblem, minutesBetween, openItems, pageCount, startChoices, startClamped, startOf, startParam, type StartChoice } from '../api/shift-handover-logic';
 import { docLang } from '../i18n/core';
 import { sh, shortDuration } from '../i18n/shift-handover';
@@ -26,7 +26,7 @@ const EVENT = '\u0000event:';
  * shift's open items (each one marked done or carried on) and new open items - one list, FORM_ROWS rows a page (review M3: nothing
  * scrolls inside the sheet). One press sends it (POST /shift-handovers); the server checks every rule again and refuses a form drawn from
  * a handover that is no longer the latest (409 `shift_handover_moved`): the form then takes the new latest handover's items and keeps
- * what was typed. Events: `close`, `sent` (detail: the written handover), `moved` (the screen reloads its current state and hands it back).
+ * what was typed. Events: `close`, `sent`, `team` (another team of the reader's, its id), `moved` (the screen reloads its current state and hands it back).
  */
 @customElement('shift-end-sheet')
 export class ShiftEndSheet extends LitElement {
@@ -105,7 +105,7 @@ export class ShiftEndSheet extends LitElement {
       this.start = defaultStart(this.current);
       if (first) {
         this.error = '';
-        this.added = [...new Set(this.tasks.map((t) => cleanItem(t).slice(0, ITEM_MAX)))].filter((t) => t && !this.carried.includes(t));
+        this.added = this.short ? [] : [...new Set(this.tasks.map((t) => cleanItem(t).slice(0, ITEM_MAX)))].filter((t) => t && !this.carried.includes(t));
       }
     }
     if (changed.has('open') && !this.open) {
@@ -119,6 +119,10 @@ export class ShiftEndSheet extends LitElement {
     }
   }
 
+  /** Only the team's own handover is written: notes and the shift's events. */
+  private get short(): boolean {
+    return this.area?.site === false;
+  }
   private toggleDone(item: string, on: boolean) {
     const next = new Set(this.done);
     if (on) next.add(item);
@@ -163,11 +167,14 @@ export class ShiftEndSheet extends LitElement {
     this.sending = true;
     this.error = '';
     try {
-      const r: ShiftHandoverDetail = await (async () => {
+      await (async () => {
         const body = { start: startParam(this.start), notes: this.notes, items, closed: [...this.done].filter((d) => this.carried.includes(d)), previous_id: cur.draft.previous_id };
-        return this.area ? endShift({ ...body, closed_events: this.area.events.filter((e) => this.done.has(EVENT + e.id)).map((e) => ({ id: e.id, revision: e.revision })) }) : writeHandover(body);
+        const team = this.area?.team ? { team_id: this.area.team.id } : {};
+        const closed_events = (this.area?.events ?? []).filter((x) => this.done.has(EVENT + x.id)).map((x) => ({ id: x.id, revision: x.revision }));
+        if (this.short) return endShift({ ...team, notes: this.notes, items: [], closed: [], previous_id: null, closed_events });
+        return this.area ? endShift({ ...body, ...team, closed_events }) : writeHandover(body);
       })();
-      this.dispatchEvent(new CustomEvent<ShiftHandoverDetail>('sent', { detail: r, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent('sent', { bubbles: true, composed: true }));
     } catch (err) {
       if (err instanceof ApiError && ['shift_handover_moved', 'shift_event_changed'].includes(err.body.code)) {
         this.error = err.body.code === 'shift_event_changed' ? tr('אירוע השתנה בינתיים. הרשימה נטענה מחדש.') : sh('esMoved');
@@ -199,7 +206,9 @@ export class ShiftEndSheet extends LitElement {
     const clamped = startClamped(this.start, cur);
     return html`<sw-sheet open solid heading=${sh('endShift')} @close=${() => this.close()} data-shift-end-sheet>
       <form @submit=${(e: Event) => void this.send(e)} novalidate>
-        <div class="start">
+        ${(this.area?.teams?.length ?? 0) > 1 ? html`<div class="start"><span class="lbl">${tr('איזו משמרת נגמרת')}</span><sw-segmented size="sm" label=${tr('איזו משמרת נגמרת')} value=${this.area?.team?.id ?? ''} data-end-team .options=${(this.area?.teams ?? []).map((t) => ({ value: t.id, label: t.name }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.dispatchEvent(new CustomEvent<string>('team', { detail: e.detail.value }))}></sw-segmented></div>` : nothing}
+        ${this.short ? nothing : html`<div class="start">
           <span class="lbl">${sh('esStart')}</span>
           <sw-segmented size="sm" label=${sh('esStart')} value=${String(this.start)} data-shift-start
             .options=${startChoices(cur).map((c) => ({ value: String(c), label: c === 'since_last' ? sh('esSinceLast') : sh('esHours', { n: c }), attrs: { 'data-start': String(c) } }))}
@@ -207,7 +216,7 @@ export class ShiftEndSheet extends LitElement {
           <p class="when" data-shift-when>${clamped
             ? sh('esClamped')
             : sh('esUntilNow', { start: dayMonthTimeText(from, { timeZone: cur.zone, lang }), dur: shortDuration(minutesBetween(from, now)) })}</p>
-        </div>
+        </div>`}
         <label class="notes">
           <span class="nh"><span class="lbl">${sh('esNotes')}</span>${this.notes.length > NOTES_MAX * 0.9 ? html`<span class="count" ?data-over=${over}>${this.notes.length}/${NOTES_MAX}</span>` : nothing}</span>
           <textarea dir="auto" .value=${live(this.notes)} placeholder=${sh('esNotesPh')} aria-invalid=${over ? 'true' : 'false'} data-shift-notes
@@ -227,15 +236,16 @@ export class ShiftEndSheet extends LitElement {
               : html`<li data-added title=${r.t}><span class="t" dir="auto">${r.t}</span>
                   <sw-button size="sm" variant="ghost" icon="trash" iconOnly label=${sh('esRemove', { t: r.t })} data-remove=${r.t}
                     @click=${() => this.removeAdded(r.t)}></sw-button></li>`)}</ul>`
-            : nothing}
-          <div class="add">
+            : this.short ? html`<p class="when">${tr('אין אירועים פתוחים.')}</p>` : nothing}
+          ${this.short ? nothing : html`<div class="add">
             <input class="new" dir="auto" type="text" maxlength=${ITEM_MAX} .value=${live(this.newItem)} placeholder=${sh('esNew')} aria-label=${sh('esNew')} data-shift-new-item
               @input=${(e: Event) => { this.newItem = (e.target as HTMLInputElement).value; }}
               @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); this.addItem(); } }} />
             <sw-button icon="plus" ?disabled=${!cleanItem(this.newItem) || tooMany} data-shift-add @click=${() => this.addItem()}>${sh('esAdd')}</sw-button>
-          </div>
+          </div>`}
         </div>
         ${this.area?.next_people.length ? html`<p class="when" data-shift-next>${tr('המשמרת הבאה: {n}', { n: this.area.next_people.join(', ') })}</p>` : nothing}
+        ${this.area?.team ? html`<p class="when">${tr('ההתראות ממשיכות להגיע לעובדי המשמרת עד שעת הסיום שבלוח.')}</p>` : nothing}
       </form>
       <div class="foot" slot="footer">
         <span class="msg" role="alert">${this.error || (tooMany ? sh('esTooMany', { n: ITEMS_MAX }) : '')}</span>
