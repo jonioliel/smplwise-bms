@@ -89,6 +89,41 @@ const WATER: Record<string, { hash: string; act?: (page: Page) => Promise<void> 
   'water-customers': { hash: 'customers' }, 'water-customer': { hash: 'customers/c1' }, 'water-settings': { hash: 'settings' },
 };
 
+/** The numbers of the tiles whose first or last digit is outside the tile (the text itself is measured, not its box). */
+const cutTiles = (page: Page): Promise<string[]> =>
+  page.locator('[data-mc-tiles] a.tile').evaluateAll((tiles) => tiles.flatMap((a) => {
+    const b = a.querySelector('b') as HTMLElement;
+    const number = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && /\d/.test(n.textContent ?? ''));
+    if (!number) return [];
+    const range = document.createRange();
+    range.selectNodeContents(number);
+    const [n, t] = [range.getBoundingClientRect(), a.getBoundingClientRect()];
+    return n.left < t.left + 2 || n.right > t.right - 2 || n.top < t.top || n.bottom > t.bottom ? [(a.textContent ?? '').trim()] : [];
+  }));
+
+for (const size of ['desktop', 'tablet', 'upright'] as const) {
+  for (const lang of ['he', 'en'] as const) {
+    test(`a number on a tile is never cut: ${size}, ${lang}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await set(page, size, lang);
+      await page.goto('about:blank');
+      await page.goto('/?mockup=meters&data=worst&virtual=some#/infra/electricity/control?dense=1');
+      await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+      test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+      for (const values of ['power', 'energy', 'phases', 'quality']) {
+        await page.evaluate((v) => void (location.hash = `#/infra/electricity/control?dense=1&values=${v}`), values);
+        await settled(page);
+        await expect(page.locator('[data-mc-tiles] a.tile').first()).toBeVisible();
+        await expect.poll(() => cutTiles(page), { message: values }).toEqual([]);
+        if (SHOTS) {
+          mkdirSync(SHOTS, { recursive: true });
+          await page.screenshot({ path: path.join(SHOTS, `tiles-${values}-${size}-${lang}.png`) });
+        }
+      }
+    });
+  }
+}
+
 for (const size of Object.keys(SIZES) as Size[]) {
   for (const lang of ['he', 'en'] as const) {
     test.describe(`${size}, ${lang}`, () => {
