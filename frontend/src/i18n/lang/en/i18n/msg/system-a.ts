@@ -1847,5 +1847,5 @@ export const en = {
   'נוצר גיבוי, אבל {what}. קובץ המדידות לא נקרא, והכפתור לא פותר את זה. כדאי לפנות לתמיכה.': 'A backup was made, but: {what}. The file of the measurements could not be read, and the button does not solve that. Contact support.',
   'נוצר גיבוי חדש, ומעכשיו משווים אליו.': 'A new backup was made, and from now on backups are compared with it.',
   'כמה ימים לשמור את הגיבוי הקודם אחרי "להתחיל מכאן"': 'How many days to keep the previous backup after "Start from here"',
-  'בין 7 ל־365. "להתחיל מכאן" מופיע ליד גיבוי שחסרות בו מדידות': 'Between 7 and 365. "Start from here" appears next to a backup with missing measurements',
+  'בין 7 ל־365. אם מקצרים, גיבוי ישן יותר יכול להימחק כבר בניקוי הבא': 'Between 7 and 365. After a shorter time is set, an older backup may be deleted at the next cleanup',
 };
