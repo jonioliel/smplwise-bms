@@ -56,6 +56,7 @@ BACKUP_COLUMNS = {
 }
 EVENT_FLAGS = ec.F_RESET | ec.F_REBASE | ec.F_SPIKE_DROPPED | ec.F_JUMP_ACCEPTED | ec.F_NOISE | ec.F_MANUAL | ec.F_LAST_RESET
 NOT_ACCEPTED = ec.F_GLITCH | ec.F_NOISE  # rows that are not a reference reading
+GAP_ROWS = 3000  # METER-REPLAY-2820: so many accepted readings back a time without readings is looked for, two days of one a minute
 # EL6: a reading whose own step is still one linear span of the counter (so a manual reading may re-split it)
 LINEAR_OK = ec.F_AFTER_UNAVAILABLE | ec.F_MANUAL_READING
 MANUAL_MIN_GAP_S = 1800  # a manual reading changes the series only inside a reporting gap at least this long
@@ -176,6 +177,8 @@ class CursorInfo:
     held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
     held_ts: int | None = None  # METER-LEVEL-MEMORY-2800: when it came, and what it showed
     held_value_wh: int | None = None
+    waits_until: int | None = None  # METER-REPLAY-2820: old reports wait, until then at the latest
+    waits_seen: int | None = None  # and the last of them came then: the meter does report
     typed: bool = False  # METER-REPLACE-START-2800: the last reading is one a person typed at a replacement; the source sent none of this meter yet
 
 
@@ -342,7 +345,7 @@ class EnergyStore:
             return result
         state = ec.CounterState(last_ts, cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], cur["held_kind"], cur["last_reset"])
         if not ec.plain(state, s.ts, s.value_wh, s.max_kw, self.profile):
-            state = self._remembered(conn, mid, state, clock_back)
+            state = self._remembered(conn, mid, state, clock_back, s.max_kw)
         outcome = ec.process(state, s.ts, s.value_wh, s.max_kw, s.last_reset, self.profile)
         for span in outcome.spans:
             self._add_span(conn, mid, span, tz)
@@ -359,7 +362,7 @@ class EnergyStore:
             result["proven"] = st.proven
         return result
 
-    def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool) -> ec.CounterState:
+    def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool, max_kw: float) -> ec.CounterState:
         """METER-LEVEL-MEMORY-2800: what the rules need to judge a reading that is no plain step, from the readings that are kept: when the number last
         moved, and the levels before the last restarts and rebases with what was counted since each. The same as `ec.process` would have carried along."""
         if state.last_ts is None or state.last_value_wh is None:
@@ -382,7 +385,39 @@ class EnergyStore:
         if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
             pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"], self.profile)
             proven = None if pace is None else (p["ts"], pace)
-        return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
+        gaps = self._gaps(conn, mid, state.last_ts, max_kw if proven is None else max(max_kw, proven[1])) if state.held_kind == "down" else ()
+        old, sent, waited = self._old_reports(conn, mid, state, gaps) if gaps else (None, None, ())
+        return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), gaps=gaps,
+                       old=old, sent=sent, waited=waited, proven=proven)
+
+    def _old_reports(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState,
+                     gaps: Sequence[tuple[int, int, int, int]]) -> tuple[tuple[int, int] | None, int | None, tuple[tuple[int, int, int, int], ...]]:
+        """METER-REPLAY-2820: of the numbers that wait since the last accepted reading, the last old report and those before a still lower number; and the
+        last one that was dropped before that reading, when live numbers come between the old ones."""
+        assert state.last_ts is not None and state.last_value_wh is not None
+        blocks: list[list[int]] = []
+        for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? ORDER BY ts", (mid, state.last_ts)):
+            if r["flags"] & ec.F_OLD and blocks:
+                blocks[-1][2:] = [r["ts"], r["value_wh"]]
+            elif r["flags"] & ec.F_GLITCH and not (blocks and r["value_wh"] == blocks[-1][1]):
+                blocks.append([r["ts"], r["value_wh"]])
+        now = blocks[-1] if blocks else []
+        waited = tuple((a[0], a[1], a[2], a[3]) for a, b in zip(blocks, blocks[1:], strict=False) if len(a) == 4 and b[1] < a[3])
+        sent = conn.execute("SELECT value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh < ? ORDER BY ts DESC LIMIT 1",
+                            (mid, min(g[2] for g in gaps), state.last_ts, NOT_ACCEPTED, state.last_value_wh)).fetchone()
+        return (now[2], now[3]) if len(now) == 4 else None, None if sent is None else sent["value_wh"], waited
+
+    def _gaps(self, conn: sqlite3.Connection, mid: int, last_ts: int, max_kw: float) -> tuple[tuple[int, int, int, int], ...]:
+        """METER-REPLAY-2820: the times without an accepted reading, of this counter, that ended so lately that a gateway can still send their readings again."""
+        found, after = [], None  # a number that a person typed meanwhile (F_MANUAL_READING) ends no such time: the gateway was still cut off
+        for r in conn.execute(f"SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts <= ? AND (flags & {NOT_ACCEPTED | ec.F_MANUAL_READING}) = 0 ORDER BY ts DESC LIMIT ?", (mid, last_ts, GAP_ROWS)):
+            gap = None if after is None else (r["ts"], r["value_wh"], after["ts"], after["value_wh"])
+            if gap is not None and ec.silent(*gap, max_kw, self.profile):
+                found.append(gap)
+            if r["flags"] & ec.NEW_LEVEL:
+                break
+            after = r
+        return ec.still_sent(found, last_ts, ec.OLD_SENT_S)
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
@@ -874,8 +909,19 @@ class EnergyStore:
                 seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
                 typed = (held or row["seen_ts"] != row["last_ts"]) and conn.execute(
                     "SELECT 1 FROM readings WHERE meter_id = ? AND ts = ? AND flags & ?", (mid, row["last_ts"], ec.F_MANUAL)).fetchone() is not None
-                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"], typed=typed)
+                until, last = (None, None) if row["held_kind"] != "down" else self._waits(conn, mid, row)
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"],
+                                      waits_until=until, waits_seen=last, typed=typed)
         return out
+
+    def _waits(self, conn: sqlite3.Connection, mid: int, cur: sqlite3.Row) -> tuple[int | None, int | None]:
+        """(until when old reports wait, when the last one came); (None, None) when the held number is something else."""
+        if conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 LIMIT 1", (mid, cur["held_ts"], ec.F_OLD)).fetchone() is None:
+            return None, None
+        state = ec.CounterState(cur["last_ts"], cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], "down", cur["last_reset"])
+        state = self._remembered(conn, mid, state, False, self.profile.most)
+        until = ec.waits_until(state)
+        return (None, None) if until is None or state.old is None else (until, state.old[0])
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None, split: SplitAt | None = None) -> dict[str, Any]:
         """Energy in [start, end): intervals while the whole range is within the quarter-hour retention (`interval_floor`
@@ -1111,6 +1157,8 @@ class EnergyStore:
         """(when it came first, what it showed) of the reading that was held when the one at `ts` decided; None when nothing was."""
         found: tuple[int, int] | None = None
         for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts < ? ORDER BY ts DESC", (mid, ts)):
+            if r["flags"] & ec.F_OLD and r["flags"] & ec.F_NOISE:
+                continue  # it waited with the held one before it
             if not r["flags"] & ec.F_GLITCH or (found is not None and r["value_wh"] != found[1]):
                 break
             found = (r["ts"], r["value_wh"])

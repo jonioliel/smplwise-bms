@@ -95,6 +95,8 @@ import * as t90 from './en/i18n/msg/system-b';
 import * as t185 from './en/i18n/msg/customer-card'; // CUSTOMER-CARD-2780 (mockup)
 import * as t184 from './en/i18n/msg/customer-turnover'; // CUSTOMER-TURNOVER-UI-2780
 import * as t91 from './en/i18n/msg/tenants-committee';
+import * as t2820d from './en/i18n/msg/tenants-documents'; // DOCUMENTS-OFFICE-2820
+import * as t2820s from './en/i18n/msg/shift-area'; // SHIFT-SCREENS-2820
 import * as t92 from './en/i18n/msg/tenants-file';
 import * as t93 from './en/i18n/msg/tenants-link';
 import * as t94 from './en/i18n/msg/tenants-payments';
@@ -278,12 +280,14 @@ export const PACK: LangPack = {
   'i18n/msg/plan-view-card': t85,
   'i18n/msg/plan-wizard': t86,
   'i18n/msg/screens': t87,
+  'i18n/msg/shift-area': t2820s,
   'i18n/msg/shell': t88,
   'i18n/msg/system-a': t89,
   'i18n/msg/system-b': t90,
   'i18n/msg/customer-card': t185,
   'i18n/msg/customer-turnover': t184,
   'i18n/msg/tenants-committee': t91,
+  'i18n/msg/tenants-documents': t2820d,
   'i18n/msg/tenants-file': t92,
   'i18n/msg/tenants-link': t93,
   'i18n/msg/tenants-payments': t94,

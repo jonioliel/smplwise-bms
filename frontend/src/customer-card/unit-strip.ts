@@ -149,6 +149,8 @@ export class CustomerUnitStrip extends LitElement {
     const power = d.use.power;
     return html`<dl>
       ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
+        ${d.bills.to_refund ? html`<div data-difference><dt>${tr('להחזר')}</dt><dd><bdi>${money(d.bills.to_refund)}</bdi></dd></div>` : nothing}${d.bills.to_add ? html`<div data-difference><dt>${tr('מתוכם להשלמה')}</dt><dd><bdi>${money(d.bills.to_add)}</bdi></dd></div>` : nothing}
+        ${d.bills.refund_marked ? html`<div data-difference><dt>${tr('להחזר, סומן כשולם')}</dt><dd><bdi>${money(d.bills.refund_marked)}</bdi></dd></div>` : nothing}
         <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
       ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthBrief(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
       ${meter ? html`<div class="of-meter"><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd>${seesMeters(meter.utility) ? html`<a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a>` : html`<span title=${meter.name}>${meter.name}</span>`}</dd></div>` : nothing}
@@ -187,7 +189,7 @@ export class CustomerUnitStrip extends LitElement {
     const bills = show === 'sum' ? this.data?.bills : null;
     return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
-      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
+      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${bills.to_refund && !Number(bills.to_pay) ? tr('להחזר {sum}', { sum: money(bills.to_refund) }) : tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
       ${this.data?.turns.includes(c.id) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }

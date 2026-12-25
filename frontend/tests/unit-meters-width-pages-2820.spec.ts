@@ -1,0 +1,171 @@
+/**
+ * METERS-WIDTH-2820: every screen of the meters and of the bills, with long names and amounts of six digits and more, at every size and in both languages:
+ * nothing sticks out, no number is cut, and the shekel sign stays beside its amount.
+ * `@unit-page-spec`: it runs against the development server (a build has neither the invented building nor the page of the accounts, and the tests are skipped on it):
+ *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-meters-width-pages-2820.spec.ts
+ * SW_SHOTS=<folder> keeps a picture of every screen; SW_WALK=1 writes what does not fit instead of failing.
+ */
+import { appendFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { bills as customerBills } from './customer-card-bills-mock';
+import { installTurnoverMock, TURNOVER } from './customer-turnover-mock';
+import { EL, open as openHarness, screen, type Ctl } from './electricity-ui';
+import { largeNumbers, longElectricityNames, longNames, misfits } from './helpers/screen-fit-2820';
+import { at } from './page-access-mock';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
+
+const SIZES = { desktop: [1440, 900], tablet: [1024, 768], upright: [768, 1024], phone: [390, 844] } as const;
+type Size = keyof typeof SIZES;
+type Lang = 'he' | 'en';
+const SHOTS = process.env.SW_SHOTS;
+
+/** Nothing is loading, and the last measurement of a box has been drawn. */
+async function settled(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const busy = (r: Document | ShadowRoot): boolean => [...r.querySelectorAll('*')].some((e) => (e.localName === 'sw-state-panel' && e.getAttribute('state') === 'loading') || e.getAttribute('data-state') === 'loading' || (e.shadowRoot && busy(e.shadowRoot)));
+    return document.fonts.status === 'loaded' && !busy(document);
+  }, undefined, { timeout: 60_000 });
+  await page.waitForTimeout(500);
+}
+async function set(page: Page, size: Size, lang: Lang): Promise<void> {
+  await page.setViewportSize({ width: SIZES[size][0], height: SIZES[size][1] });
+  await page.addInitScript((l) => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('sw.ui.lang', l);
+  }, lang);
+}
+async function fits(page: Page, name: string, size: Size, lang: Lang): Promise<void> {
+  await settled(page);
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS, `${name}-${size}-${lang}.png`), fullPage: true });
+  }
+  let found = await misfits(page);
+  // how many rows and columns have room is measured after they are drawn
+  for (let i = 0; i < 6 && found.length; i += 1) {
+    await page.waitForTimeout(400);
+    found = await misfits(page);
+  }
+  if (process.env.SW_WALK) {
+    if (SHOTS) appendFileSync(path.join(SHOTS, 'walk.txt'), found.map((f) => `${name} | ${size} ${lang} | ${f.what} | ${f.where} | ${f.by}px | ${f.text}\n`).join(''));
+    return;
+  }
+  expect.soft(found, `${name}, ${size}, ${lang}`).toEqual([]);
+}
+
+/** The invented building of the meters, with its own long names and large numbers. */
+const CONTROL: Record<string, string> = {
+  'meters': 'meters', 'meters-virtual': 'meters?area=_virtual', 'control-power': 'control', 'control-energy': 'control?values=energy', 'control-phases': 'control?values=phases', 'control-quality': 'control?values=quality',
+  'control-virtual': 'control?place=_virtual&values=energy', 'control-tiles': 'control?dense=1', 'control-tiles-energy': 'control?dense=1&values=energy', 'control-compare': 'control?view=compare&ids=vm-shops,sh1,sh2',
+  'control-diagram': 'control?view=diagram', 'control-alerts': 'control?view=alerts', 'meter-now': 'control?meter=sh1', 'meter-charts': 'control?meter=sh1&part=charts', 'meter-use': 'control?meter=sh1&part=use',
+  'virtual-now': 'control?meter=vm-shops', 'virtual-charts': 'control?meter=vm-shops&part=charts', 'virtual-use': 'control?meter=vm-shops&part=use',
+};
+interface Step { route: string; screen: string; ctl?: Ctl; act?: (page: Page) => Promise<void> }
+const press = (...sel: string[]) => async (page: Page) => {
+  for (const s of sel) await page.locator(s).filter({ visible: true }).first().click();
+};
+const ACCOUNTS: Record<string, Step> = {
+  'accounts': { route: `${EL}/accounts`, screen: 'accounts' },
+  'account': { route: `${EL}/accounts/a1`, screen: 'account' },
+  'account-new': { route: `${EL}/accounts/new`, screen: 'wizard' },
+  'bills': { route: `${EL}/bills`, screen: 'bills' },
+  'bill-draft': { route: `${EL}/bills/b101`, screen: 'bill' },
+  'bill-sent': { route: `${EL}/bills/b102`, screen: 'bill' },
+  'bill-paid': { route: `${EL}/bills/b103`, screen: 'bill' },
+  'bill-revision': { route: `${EL}/bills/b106`, screen: 'bill' },
+  'bill-tou': { route: `${EL}/bills/b101`, screen: 'bill', ctl: { tou: true } },
+  'bill-ratio': { route: `${EL}/bills/b101`, screen: 'bill', ctl: { ratio: true } },
+  'bill-issue': { route: `${EL}/bills/b101`, screen: 'bill', act: press('[data-act="issue"]') },
+  'bill-issue-both': { route: `${EL}/bills/b101`, screen: 'bill', ctl: { sameDays: 'both' }, act: press('[data-act="issue"]') },
+  'bill-jump-midnight': { route: `${EL}/bills/b106`, screen: 'bill', ctl: { sameDays: 'midnightWorst' }, act: press('[data-act="correct"]', '[data-dialog="correct"] [data-confirm]', '[data-act="issue"]') },
+  'customers': { route: `${EL}/customers`, screen: 'customers' },
+  'customer': { route: `${EL}/customers/c2`, screen: 'customers' },
+  'prices': { route: '/system/infra/prices', screen: 'settings-prices' },
+  'business': { route: '/system/infra/business', screen: 'settings-business' },
+};
+const WATER: Record<string, { hash: string; act?: (page: Page) => Promise<void> }> = {
+  'water-meters': { hash: 'meters' }, 'water-usage': { hash: 'usage' }, 'water-alerts': { hash: 'alerts' }, 'water-accounts': { hash: 'accounts' }, 'water-account': { hash: 'accounts/ac1' },
+  'water-bills': { hash: 'bills' }, 'water-bill': { hash: 'bills/b1' }, 'water-draft': { hash: 'bills/b4' }, 'water-issue': { hash: 'bills/b4', act: press('[data-act="issue"], [data-issue]') },
+  'water-customers': { hash: 'customers' }, 'water-customer': { hash: 'customers/c1' }, 'water-settings': { hash: 'settings' },
+};
+
+for (const size of Object.keys(SIZES) as Size[]) {
+  for (const lang of ['he', 'en'] as const) {
+    test.describe(`${size}, ${lang}`, () => {
+      test.describe.configure({ timeout: 300_000 });
+
+      test('the meters and meter control', async ({ page }) => {
+        await set(page, size, lang);
+        await page.goto('about:blank');
+        await page.goto('/?mockup=meters&data=worst&virtual=some#/infra/electricity/meters');
+        await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+        test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+        for (const [name, words] of Object.entries(CONTROL)) {
+          await page.evaluate((w) => void (location.hash = `#/infra/electricity/${w}`), words);
+          await fits(page, name, size, lang);
+        }
+      });
+
+      test('the accounts and the bills of the electricity', async ({ page, request }) => {
+        test.skip(!(await (await request.get('/tests/electricity-harness/harness.ts')).text()).includes('elec-accounts-page'), 'the page of the accounts is in the development server only');
+        await set(page, size, lang);
+        await largeNumbers(page);
+        await longElectricityNames(page);
+        for (const [name, s] of Object.entries(ACCOUNTS)) {
+          await test.step(name, async () => {
+            await openHarness(page, s.route, { ctl: s.ctl });
+            await screen(page, s.screen);
+            await s.act?.(page);
+            await fits(page, name, size, lang);
+          });
+        }
+      });
+
+      test('the water', async ({ page }) => {
+        await set(page, size, lang);
+        await largeNumbers(page);
+        await longNames(page);
+        await installWaterMock(page);
+        for (const [name, s] of Object.entries(WATER)) {
+          await test.step(name, async () => {
+            await page.goto('about:blank');
+            await page.goto(waterUrl(`/infra/water/${s.hash}`));
+            await expect(page.locator('[data-water][data-state="ready"]').first()).toBeVisible({ timeout: 60_000 });
+            await s.act?.(page);
+            await fits(page, name, size, lang);
+          });
+        }
+      });
+
+      test('the customers and their bills', async ({ page }) => {
+        await set(page, size, lang);
+        await largeNumbers(page);
+        await longNames(page);
+        await customerBills(page, lang);
+        for (const [name, hash] of [['customer-list', '/infra/electricity/customers'], ['customer-card', '/infra/electricity/customers/e-c1']] as const) {
+          await page.goto('about:blank');
+          await page.goto(at(hash, 'light'));
+          await expect(page.locator('customer-card-view, customer-list-view').first()).toBeVisible({ timeout: 60_000 });
+          await fits(page, name, size, lang);
+        }
+      });
+
+      test('the turnover and its last bills', async ({ page }) => {
+        await set(page, size, lang);
+        await largeNumbers(page);
+        await longNames(page);
+        await installTurnoverMock(page, 'worst', { lang });
+        await page.goto(at(TURNOVER, 'light'));
+        await expect(page.locator('[data-stage=choose]')).toBeVisible({ timeout: 60_000 });
+        await fits(page, 'turnover-choose', size, lang);
+        await page.locator('[data-field=ends]').fill('2026-12-15');
+        await page.locator('[data-field=starts]').fill('2026-12-18');
+        await page.locator('[data-resident=p9]').click();
+        await page.locator('[data-field=phone]').fill('050-555-0186');
+        await page.locator('[data-look]').click();
+        await expect(page.locator('[data-stage=preview]')).toBeVisible();
+        await fits(page, 'turnover-preview', size, lang);
+      });
+    });
+  }
+}

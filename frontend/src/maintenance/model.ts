@@ -4,7 +4,7 @@
  * fetch: the unit specs call these directly (tests/unit-maintenance.spec.ts).
  */
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
-import type { Answer, ChecklistItem, DocType, Insurance, Interval, IntervalUnit, Options, RoundView, Task, TaskBody, TaskDetail, TaskKind, VendorRow } from '../api/maintenance';
+import type { Answer, ChecklistItem, DocType, Insurance, Interval, IntervalUnit, Options, OwnerTeam, RoundView, Task, TaskBody, TaskDetail, TaskKind, VendorRow } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
 
 export type Page = 'ledger' | 'plans' | 'rounds' | 'log' | 'tags';
@@ -55,7 +55,8 @@ export function badgeText(t: Pick<Task, 'state' | 'active' | 'kind' | 'days_left
   const d = t.days_left ?? 0;
   if (t.state === 'overdue') {
     if (isDoc(t.kind)) return mt('stOverdueDoc');
-    const late = Math.max(1, -d);
+    if (d >= 0) return mt('stLateToday'); // past its hour, still the same day
+    const late = -d;
     return late === 1 ? mt('stOverdue1') : late === 2 ? mt('stOverdue2') : mt('stOverdue', { n: late });
   }
   if (t.state === 'due_soon') return d <= 0 ? mt('stToday') : d === 1 ? mt('stTomorrow') : mt('stInDays', { n: d });
@@ -338,6 +339,9 @@ export interface Draft {
   vendor_id: string;
   doc_type: DocType | '';
   owner_user_id: string;
+  /** SHIFT-MAINTENANCE-2820: whoever of this team is on shift, in place of a person */
+  owner_team_id: string;
+  due_time: string; // '' = by the day
   due_date: string;
   anchor_date: string;
   every: string; // '' = no interval
@@ -358,7 +362,7 @@ export function newItem(kind: ChecklistItem['kind'] = 'check'): ChecklistItem & 
 
 export function newDraft(kind: TaskKind): Draft {
   return {
-    kind, title: '', category: kind === 'vendor_document' ? 'other' : 'other', place: '', asset: '', vendor_id: '', doc_type: kind === 'vendor_document' ? 'insurance' : '', owner_user_id: '',
+    kind, title: '', category: kind === 'vendor_document' ? 'other' : 'other', place: '', asset: '', vendor_id: '', doc_type: kind === 'vendor_document' ? 'insurance' : '', owner_user_id: '', owner_team_id: '', due_time: '',
     due_date: '', anchor_date: '', every: kind === 'preventive' ? '1' : kind === 'round' ? '1' : '', unit: kind === 'round' ? 'day' : kind === 'preventive' ? 'month' : 'year', lead: '',
     notes: '', checklist: kind === 'round' ? [newItem()] : [], auto_ticket: false, department_id: '', active: true,
   };
@@ -368,7 +372,7 @@ export function draftOf(t: TaskDetail): Draft {
   return {
     kind: t.kind, title: t.title, category: t.category || 'other', place: t.place ? `${t.place.kind}:${t.place.id}` : '',
     asset: t.elevator_id ? `elevator:${t.elevator_id}` : t.generator_id ? `generator:${t.generator_id}` : '', vendor_id: t.vendor_id ?? '', doc_type: (t.doc_type ?? '') as Draft['doc_type'],
-    owner_user_id: t.owner_user_id ?? '', due_date: t.due_date ?? '', anchor_date: t.anchor_date ?? '', every: t.interval ? String(t.interval.count) : '', unit: t.interval?.unit ?? 'month',
+    owner_user_id: t.owner_user_id ?? '', owner_team_id: t.owner_team_id ?? '', due_time: t.due_time ?? '', due_date: t.due_date ?? '', anchor_date: t.anchor_date ?? '', every: t.interval ? String(t.interval.count) : '', unit: t.interval?.unit ?? 'month',
     lead: String(t.lead_days), notes: t.notes ?? '', checklist: (t.checklist ?? []).map((i) => ({ ...newItem(i.kind), ...i })), auto_ticket: t.auto_ticket, department_id: t.department_id ?? '', active: t.active,
   };
 }
@@ -430,7 +434,11 @@ export function bodyOf(d: Draft, prev?: TaskDetail | null): TaskBody {
     checklist: items, auto_ticket: d.auto_ticket, department_id: d.auto_ticket ? d.department_id || null : null,
   };
   if (d.kind === 'vendor_document') full.doc_type = (d.doc_type || 'other') as DocType;
-  if (plan) full.anchor_date = d.anchor_date;
+  if (plan) {
+    full.anchor_date = d.anchor_date;
+    full.due_time = d.due_time || null;
+    full.owner_team_id = d.owner_team_id || null;
+  }
   else full.due_date = d.due_date || null;
   if (!prev) {
     const out: TaskBody = { kind: d.kind, ...full };
@@ -438,6 +446,8 @@ export function bodyOf(d: Draft, prev?: TaskDetail | null): TaskBody {
     if (d.kind === 'vendor_document') delete out.place;
     if (!out.elevator_id) delete out.elevator_id; // nothing to link: leave the fields out of a new task
     if (!out.generator_id) delete out.generator_id;
+    if (!out.due_time) delete out.due_time;
+    if (!out.owner_team_id) delete out.owner_team_id;
     return out;
   }
   const out: TaskBody = { revision: prev.revision };
@@ -446,7 +456,7 @@ export function bodyOf(d: Draft, prev?: TaskDetail | null): TaskBody {
     elevator_id: prev.elevator_id, generator_id: prev.generator_id,
     title: prev.title, category: prev.category, notes: prev.notes ?? '', place: prev.place ? { kind: prev.place.kind, id: prev.place.id } : null, vendor_id: prev.vendor_id,
     owner_user_id: prev.owner_user_id, interval: prev.interval, lead_days: prev.lead_days, checklist: prev.checklist ?? [], auto_ticket: prev.auto_ticket,
-    department_id: prev.auto_ticket ? prev.department_id : null, doc_type: prev.doc_type, anchor_date: prev.anchor_date, due_date: prev.due_date,
+    department_id: prev.auto_ticket ? prev.department_id : null, doc_type: prev.doc_type, anchor_date: prev.anchor_date, due_date: prev.due_date, due_time: prev.due_time, owner_team_id: prev.owner_team_id,
   };
   for (const k of Object.keys(full) as (keyof TaskBody)[]) {
     if (k === 'lead_days' && full.lead_days === null) continue;
@@ -454,6 +464,23 @@ export function bodyOf(d: Draft, prev?: TaskDetail | null): TaskBody {
     if (!same(full[k], was[k])) (out as Record<string, unknown>)[k] = full[k];
   }
   return out;
+}
+
+export const teamName = (t: NonNullable<Task['owner_team']>): string => t.name || mt(t.known ? 'teamHidden' : 'teamGone');
+
+/** Who is responsible for a team's task, now or at its hour: "אבטחה: שי כרמל"; '' for a task of a person or of nobody. */
+export function teamText(t: Pick<Task, 'owner_team' | 'on_shift' | 'unassigned'>): string {
+  if (!t.owner_team) return '';
+  const name = teamName(t.owner_team);
+  if (t.unassigned) return mt('teamNobody', { t: name });
+  return t.on_shift?.length ? mt('teamOn', { t: name, n: t.on_shift.join(', ') }) : mt('teamWhoever', { t: name });
+}
+
+/** Does a team do the tasks of this place (`<kind>:<id>`, '' = no place)? The server checks again. */
+export function teamFits(team: OwnerTeam, place: string, places: Options['places']): boolean {
+  if (!team.building_id) return true;
+  const [kind, id] = place.split(':');
+  return team.building_id === (kind === 'floor' ? places.find((p) => p.kind === 'floor' && p.id === id)?.parent_id : kind === 'building' ? id : null);
 }
 
 /** The places the form offers (where the caller may manage), as `<kind>:<id>` options with an indented label. */

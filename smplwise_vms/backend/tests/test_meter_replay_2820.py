@@ -1,0 +1,473 @@
+"""METER-REPLAY-2820 (docs/changes/METER-REPLAY-2820.md): a gateway that was cut off sends its newest reading, and then all the old ones once more. The
+time without readings is counted once, and a counter that really fell loses nothing in silence.
+
+Invented meters only. 12 kW, 1 kWh each five minutes; and water, 600 litres an hour, 50 litres each five minutes. What is right is computed by hand from
+that. Every case goes through the store, minute by minute, and the pure rules that carry their memory along say the same."""
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from collections.abc import Callable
+from decimal import Decimal
+
+import pytest
+from bill_ratio_story_2790 import account as energy_account
+from meter_control_world import ENERGY, iso
+from test_bill_removed_and_back_2800 import energy_app, water_app, world  # noqa: F401 - the fixtures
+from test_bill_same_days_2800 import _backdate
+from test_elec_climb_hold_2810 import auto  # noqa: F401 - the fixture
+from test_energy_store import add_meter
+from test_meter_clock_jump_2810 import days, new
+from test_meter_false_reading_2790 import BASE, MEDIA, T0, TZ, Field, codes
+from test_meters_easy_connect_2780 import KWH, connect, device, pick, state, tick, used_kwh, w  # noqa: F401 - the fixture
+from test_meters_ratio_2780 import back, now
+
+from smplwise.services import energy_counter as ec
+from smplwise.services import energy_sampler, energy_store, meter_clock
+from smplwise.services.energy_billing_provider import MeterEvent
+from smplwise.services.energy_store import EnergyStore, Sample
+
+CUT = 500  # the minute of the last reading before the cable was out; it stood at 100 steps then
+Shows = Callable[[int], "int | None"]
+
+
+def steps(medium: str, n: int) -> int:
+    _p, _limit, base, step = MEDIA[medium]
+    return base + step * n
+
+
+def replay(medium: str, gap: int, pace: float = 1, *, order: int = 1, newest_first: bool = True, sent_before: int = 0) -> Shows:
+    """Cut off for `gap` minutes. Then the newest reading, and the old ones once more: `pace` in a minute."""
+    back = CUT + gap
+    old = [steps(medium, m // 5) for m in range(CUT - sent_before, back, 5)][::order]
+    seq = [steps(medium, back // 5)] * newest_first + old
+
+    def shows(m: int) -> int | None:
+        if CUT < m < back:
+            return None
+        i = int((m - back) * pace)
+        return seq[i] if 0 <= i < len(seq) else steps(medium, m // 5)
+
+    return shows
+
+
+def feed(store: EnergyStore, medium: str, shows: Shows, minutes: range) -> None:
+    """A look every minute; an hour of looks in one write, to be quick."""
+    for hour in (minutes[i:i + 60] for i in range(0, len(minutes), 60)):
+        store.apply([Sample("m", T0 + 60 * m, shows(m), MEDIA[medium][1]) for m in hour], TZ)
+
+
+def counted(store: EnergyStore) -> int:
+    return sum(days(store).values())
+
+
+def pure(medium: str, shows: Shows, minutes: int) -> int:
+    """The rules alone over what the store kept a row of, with the memory that they carry along."""
+    profile, limit = MEDIA[medium][:2]
+    state, wh, kept = ec.CounterState(), 0, None
+    for m in range(minutes):
+        v = shows(m)
+        if v is None or (kept is not None and v == kept[1] and m - kept[0] < 15):
+            continue
+        o = ec.process(state, T0 + 60 * m, v, limit, profile=profile)
+        state, wh, kept = o.state, wh + sum(x.wh for x in o.spans), (m, v)
+    return wh
+
+
+def told(store: EnergyStore, minutes: int) -> list[tuple[str, int | None]]:
+    """What the office is told about before a bill of these minutes is issued."""
+    return [(k, d) for _t, k, d in store.odd_steps("m", T0, T0 + 60 * minutes)]
+
+
+# ------------------------------------------------------------------ the old readings, once more
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("gap", [60, 120, 240, 600])
+@pytest.mark.parametrize("pace", [0.5, 1, 2, 12])
+def test_the_time_without_readings_is_counted_once(tmp_path, medium, gap, pace):
+    """By hand: at minute 1435 the counter stands 287 steps above where it began, whatever was sent in between."""
+    store, shows = new(tmp_path, medium, "m"), replay(medium, gap, pace)
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440)
+    assert told(store, 1440) == [], "what is counted right asks nothing"
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_the_old_readings_begin_ten_minutes_late_and_go_on_to_the_live_number(tmp_path, medium):
+    """Three live readings came before them, and the last old number is the live one: it is in no time without readings any more."""
+    old = [steps(medium, n) for n in range(100, 127)]
+    shows = lambda m: None if CUT < m < 620 else old[m - 631] if 0 <= m - 631 < 27 else steps(medium, m // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440) and told(store, 1440) == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_live_readings_come_between_the_old_ones(tmp_path, medium):
+    """An old number each minute and a live one each fifth. It was 299 steps, and six questions."""
+    def shows(m: int) -> int | None:
+        i = m - 621 - (m - 620) // 5
+        return None if CUT < m < 620 else steps(medium, 100 + i) if m > 620 and m % 5 and i < 24 else steps(medium, m // 5)
+
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440) and told(store, 1440) == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_reading_that_was_typed_meanwhile_ends_no_time_without_readings(tmp_path, medium):
+    """Cut off 08:20 to 18:20, and somebody read the meter at 09:20 and typed it."""
+    store, shows = new(tmp_path, medium, "m"), replay(medium, 600)
+    feed(store, medium, shows, range(700))
+    plan = store.manual_reading("m", ts=T0 + 60 * 560, raw_wh=steps(medium, 112), max_kw=MEDIA[medium][1], epoch_lo=0, epoch_hi=None, billed_until=None, tz=TZ)
+    assert plan.effect != "record"
+    feed(store, medium, shows, range(700, 1440))
+    assert counted(store) == 287 * MEDIA[medium][3] and told(store, 1440) == []
+
+
+def test_a_meter_that_measures_more_than_its_limit(tmp_path):
+    """24 kW with a limit of 10. What the meter proved is the limit of the time without readings too, in the store as in the rules."""
+    once = replay("electricity", 120)
+    shows = lambda m: None if (v := once(m)) is None else 2 * v - 150_000_000  # noqa: E731
+    store, state, wh, kept = new(tmp_path, "electricity", "m"), ec.CounterState(), 0, None
+    for m in range(1440):
+        v = shows(m)
+        store.apply([Sample("m", T0 + 60 * m, v, 10.0)], TZ)
+        if v is not None and (kept is None or v != kept[1] or m - kept[0] >= 15):
+            o = ec.process(state, T0 + 60 * m, v, 10.0)
+            state, wh, kept = o.state, wh + sum(x.wh for x in o.spans), (m, v)
+    assert counted(store) == wh == 287 * 2_000
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("more", [{"order": -1}, {"newest_first": False}, {"pace": 60}])
+def test_what_was_right_already_still_is(tmp_path, medium, more):
+    store, shows = new(tmp_path, medium, "m"), replay(medium, 120, **more)
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == 287 * MEDIA[medium][3]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_two_times_without_readings_that_are_sent_again_one_after_the_other(tmp_path, medium):
+    """Cut off 08:20 to 10:20 and again 10:30 to 12:30, before the old readings of the first were through."""
+    first, second = steps(medium, 124), steps(medium, 150)
+    old = [steps(medium, n) for n in range(100, 124)] + [steps(medium, n) for n in range(126, 150)]
+
+    def shows(m: int) -> int | None:
+        if 500 < m < 620 or 630 < m < 750:
+            return None
+        return first if m == 620 else second if m == 750 else old[m - 751] if 0 <= m - 751 < len(old) else steps(medium, m // 5)
+
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440)
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_night_in_which_the_old_readings_are_sent_again(tmp_path, medium):
+    """Cut off 20:00 to 23:50, and the old readings come after midnight too: each day has its own, half a step more or less at midnight."""
+    store = new(tmp_path, medium, "m")
+    late = replay(medium, 230)
+    feed(store, medium, lambda m: None if (v := late(m - 700)) is None else v + steps(medium, 140) - steps(medium, 0) if m >= 700 else steps(medium, m // 5), range(2880))
+    step, got = MEDIA[medium][3], days(store)
+    assert sum(got.values()) == 575 * step and all(abs(x - 288 * step) <= step for x in got.values()), got
+
+
+# ------------------------------------------------------------------ a counter that really is lower: nothing is lost in silence
+
+def fell(medium: str, at: int, by: int, speed: float = 1, back: int = 620, start: int = CUT) -> Shows:
+    """Cut off for two hours, and at minute `at` the counter goes `by` steps down for good; `speed`: how much faster it counts from then on."""
+    return lambda m: None if start < m < back else steps(medium, m // 5) if m < at else steps(medium, at // 5 - by + int((m - at) * speed) // 5)
+
+
+def really(medium: str, at: int, speed: float, end: int) -> int:
+    """What the meter measured, by hand."""
+    return (at // 5 + int((end - at) * speed) // 5) * MEDIA[medium][3]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("by", [21, 23, 60])
+@pytest.mark.parametrize("at", [625, 640, 700])
+@pytest.mark.parametrize("speed", [0.25, 1, 1.9])
+def test_a_counter_that_fell_and_counts_on_is_counted_as_ever(tmp_path, medium, by, at, speed):
+    """Into the numbers of the time without readings, and then it goes on at its own pace: a fall, that is told, and all that it measures is counted."""
+    store, shows = new(tmp_path, medium, "m"), fell(medium, at, by, speed, start=200 if by == 60 else CUT)
+    feed(store, medium, shows, range(1440))
+    step = MEDIA[medium][3]
+    assert really(medium, at, speed, 1439) - step <= counted(store) <= really(medium, at, speed, 1439)
+    assert [k for k, _d in told(store, 1440)] == ["level_down"], told(store, 1440)
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("by", [21, 23, 60])
+@pytest.mark.parametrize("at", [625, 640])
+@pytest.mark.parametrize("speed", [0.25, 1, 3, 6])
+def test_whatever_is_missing_after_a_fall_is_told_with_its_amount(tmp_path, medium, by, at, speed):
+    """Even when it counts faster than twice as fast as it did, and is above its old level before anything shows that it fell."""
+    store, shows = new(tmp_path, medium, "m"), fell(medium, at, by, speed, start=200 if by == 60 else CUT)
+    feed(store, medium, shows, range(1440))
+    step, said = MEDIA[medium][3], told(store, 1440)
+    missing = really(medium, at, speed, 1439) - counted(store)
+    assert said, "the office is asked"
+    assert missing <= step or missing <= step + sum(d or 0 for k, d in said if k == "maybe_fell"), (missing / step, said)
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_counter_that_waits_is_counted_once_the_old_readings_would_have_been_through(tmp_path, medium):
+    """It fell, rose fast for ten minutes and then stood: after two hours more nothing old can still come, and it is counted from where it fell to."""
+    step = MEDIA[medium][3]
+    low = steps(medium, 104)
+    shows = lambda m: None if 500 < m < 620 else steps(medium, m // 5) if m < 630 else low + step * (min(m - 630, 10) + max(0, m - 800) // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == step * (125 + 10 + 127) and [k for k, _d in told(store, 1440)] == ["level_down"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_counter_that_fell_after_five_days_waits_four_hours_and_no_more(tmp_path, medium):
+    """It is as low as at the start of the five days and counts at its own pace. Without a limit nothing would be counted for five days more."""
+    step, back = MEDIA[medium][3], 7700
+    shows = lambda m: None if CUT < m < back else steps(medium, m // 5) if m < back + 20 else steps(medium, 100 + (m - back - 20) // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    for some in (range(502), range(back, back + 230)):
+        feed(store, medium, shows, some)
+    assert counted(store) == step * ((back + 15) // 5) and told(store, back + 230)[-1] == ("held", None), "until then a bill says that a reading waits"
+    assert store.cursor_info(["m"])["m"].waits_until == T0 + 60 * (back + 240 + 16)
+    feed(store, medium, shows, range(back + 230, back + 280))
+    assert counted(store) == step * ((back + 15) // 5 + 259 // 5) and [k for k, _d in told(store, back + 280)] == ["level_down"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_counter_that_falls_again_while_it_waits_loses_nothing(tmp_path, medium):
+    """To 100 steps at 10:40, up to 111, and to 90 at 11:40: 127, 11 and 147 were measured, all but the reading of each fall."""
+    shows = lambda m: None if CUT < m < 620 else steps(medium, m // 5 if m < 640 else 100 + (m - 640) // 5 if m < 700 else 90 + (m - 700) // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == (127 + 11 + 147) * MEDIA[medium][3] == pure(medium, shows, 1440)
+    assert [k for k, _d in told(store, 1440)] == ["level_down"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("still", [0, 200])
+def test_a_counter_that_began_again_is_counted_as_ever(tmp_path, medium, still):
+    """From 0, right after a time without readings; and one whose old numbers were as low as that."""
+    step = MEDIA[medium][3]
+    shows = lambda m: None if 500 < m < 620 else steps(medium, m // 5) if m < 640 else step * (max(0, m - 640 - still) // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(1440))
+    assert counted(store) == step * (127 + (799 - still) // 5) and [k for k, _d in told(store, 1440)] == ["reset"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_young_counter_that_began_again_is_no_old_report(tmp_path, medium):
+    """It stood at 40 steps after the cable was out, and began again: numbers that a restart shows too are judged as a restart."""
+    step = MEDIA[medium][3]
+    shows = lambda m: None if 50 < m < 200 else step * (m // 5) if m < 210 else step * ((m - 210) // 5)  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(600))
+    assert counted(store) >= step * (41 + 389 // 5) - step and told(store, 600)
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("typed", [True, False])
+def test_a_meter_that_was_replaced_is_another_counter(tmp_path, medium, typed):
+    """The new meter shows a number out of the time without readings of the old one. Registered with its first reading, or without one."""
+    step, at = MEDIA[medium][3], T0 + 60 * 630
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, lambda m: None if 500 < m < 620 else steps(medium, m // 5), range(630))
+    start = steps(medium, 104)
+    store.start_epoch("m", at=at, epoch_id="second", tz=TZ, final_wh=steps(medium, 126), start_wh=start if typed else None, max_kw=MEDIA[medium][1])
+    feed(store, medium, lambda m: start + step * 3 * ((m - 630) // 5), range(630, 1440))
+    assert counted(store) == step * (126 + 3 * 161) and told(store, 1440) == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_replacement_during_the_time_without_readings(tmp_path, medium):
+    """The new meter is put in while nothing is read, and then the gateway sends what it kept of the old one: far above the new one, eleven of them, and each
+    goes on from the one before. As in 2.81 the nine after the second are counted too, and exactly that is told: this is another counter, and no old report of it."""
+    step = MEDIA[medium][3]
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, lambda m: None if m > 500 else steps(medium, m // 5), range(560))
+    store.start_epoch("m", at=T0 + 60 * 560, epoch_id="second", tz=TZ, final_wh=steps(medium, 112), start_wh=0, max_kw=MEDIA[medium][1])
+    old = [steps(medium, n) for n in range(100, 112)]
+    feed(store, medium, lambda m: None if m < 620 else old[m - 621] if 0 <= m - 621 < 12 else step * ((m - 560) // 5), range(560, 1440))
+    over = [d for k, d in told(store, 1440) if k == "overcounted"]
+    assert (counted(store), over) == (step * (112 + 879 // 5 + 9), [9 * step])
+
+
+# ------------------------------------------------------------------ the memory, the clock and the speed
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_the_clock_that_is_set_right_counts_the_same_once_more(tmp_path, medium):
+    """METER-CLOCK-JUMP-2810 counts the kept readings again. With old reports among them it comes to the same energy."""
+    store, shows = new(tmp_path, medium, "m"), replay(medium, 240)
+    feed(store, medium, shows, range(1440))
+    with store.db.connection(mode="read") as conn:
+        rows = [tuple(r) for r in conn.execute("SELECT ts, value_wh, flags FROM readings ORDER BY ts")]
+    assert any(f & ec.F_OLD for _t, _v, f in rows)
+    spans, again, _state = meter_clock._again(rows[1:], rows[0][:2], MEDIA[medium][1], MEDIA[medium][0])
+    assert sum(x.wh for x in spans) == counted(store) and again == rows[1:]
+
+
+def test_a_reading_that_is_held_when_the_bill_ends_is_told(tmp_path):
+    store, shows = new(tmp_path, "electricity", "m"), replay("electricity", 240)
+    feed(store, "electricity", shows, range(760))
+    assert told(store, 760) == [("held", None)]
+
+
+# ------------------------------------------------------------------ up to the bill
+
+class Replay(Field):
+    """`lost`: by how many numbers the counter that comes back is lower for good; None: the old readings are sent again."""
+
+    def day(self, lost: int | None = None) -> dict:
+        account = self.account()
+        old = [BASE + k for k in range(100, 124)]
+        for m in range(24 * 60 + 5):
+            i = m - 621
+            if m == 501:
+                self.put(1, energy="unavailable")
+            elif lost is None and 0 <= i < len(old):
+                self.put(1, energy=f"{old[i]:.1f}")
+            elif not 501 <= m < 620 and (m % 5 == 0 or i == len(old)):
+                self.put(1, energy=f"{self.true() - (lost if lost and m >= 640 else 0):.1f}")
+            if m % 5 < 2 or 500 <= m < 670:
+                energy_sampler.tick(self.db, self.settings, self.at.timestamp())
+            self.at += dt.timedelta(minutes=1)
+        return self.bill(account, 1)
+
+
+@pytest.fixture()
+def field(w, monkeypatch):  # noqa: F811
+    return Replay(w, monkeypatch)
+
+
+def test_the_bill_has_what_the_meter_measured_and_asks_nothing(field):
+    """288 kWh a day. It was 306 in 2.80 and 2.81, and 312 in 2.79."""
+    bill = field.day()
+    said = field.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()
+    assert (float(bill["kwh"]), codes(bill), said["readings"], said["reason_required"]) == (288.0, [], [], False)
+
+
+@pytest.mark.parametrize(("last", "told_of"), [(1, 1), (3, 1), (4, 0)])
+def test_a_doubt_is_told_only_when_it_matters_to_the_bill(field, last, told_of):
+    """Cut off for an hour, the old readings came within six minutes, and then nothing was used for 40 minutes: the sum is right, and it can as well be a counter
+    that fell by 11 kWh and rose fast. By hand 280 kWh in the first day and 288 in the others. A hundredth of a bill of one day is 2.80 kWh, of three days
+    8.56, and of four days 11.44: there 11 kWh are not worth a question."""
+    account, once = field.account(), replay("electricity", 60, 2)
+    shows = lambda m: steps("electricity", 112) if 567 <= m < 600 else steps("electricity", (m - 40) // 5) if m >= 600 else once(m)  # noqa: E731
+    store = energy_store.store_for(field.settings)
+    for start in range(0, 4 * 1440 + 46, 60):
+        store.apply([Sample(field.meter[1], T0 + 60 * m, shows(m), 100.0) for m in range(start, min(start + 60, 4 * 1440 + 46))], TZ)
+    field.at += dt.timedelta(days=5)
+    r = field.c.post(f"{ENERGY}/accounts/{account}/bills", json={"period": {"from": "2026-12-01", "to": f"2026-12-{last:02d}"}, "client_request_id": uuid.uuid4().hex})
+    assert r.status_code == 201, r.text
+    said = field.c.get(f"{ENERGY}/bills/{r.json()['id']}/before-issue").json()
+    assert (float(r.json()["kwh"]), codes(r.json())) == (288.0 * last - 8, ["reset_in_doubt"] * told_of)
+    assert [(x["kind"], x["amount"]) for x in said["readings"] + said["small"]] == [("maybe_reset", "11.00")] * told_of
+
+
+@pytest.mark.parametrize(("doubts", "of", "told_of"), [(30, 9, 30), (10, 1, 0), (11, 1, 11)])
+def test_small_doubts_of_one_meter_are_added_up(doubts, of, told_of):
+    """Thirty of 9 kWh in a bill of 1,000: each is less than a hundredth of it, and together 270 can be missing. Ten of 1 are exactly a hundredth."""
+    from smplwise.services.energy_consumption import doubts_that_matter  # here, so that the other tests run on the rules before it
+
+    steps = [MeterEvent(dt.datetime.fromtimestamp(T0 + 3600 * k, dt.timezone.utc), "maybe_fell", of * 1000) for k in range(doubts)]
+    other = MeterEvent(steps[0].at, "maybe_reset", 500_000)
+    assert doubts_that_matter([other, *steps], Decimal(1_000_000)) == steps[:told_of]
+
+
+@pytest.mark.parametrize(("doubts", "part", "told_of"), [(30, "0.009", True), (4, "0.002", False), (6, "0.002", True)])
+def test_small_doubts_together_are_told_on_the_bill(world, doubts, part, told_of):  # noqa: F811
+    """Electricity and water. Ten days, 240 hours. Every eighth hour something can be missing, `part` of the bill each time: 27 percent of it together, 0.8 percent, and 1.2."""
+    amount = int(240 * world.hour * Decimal(part))
+    world.until(245)
+    with world.store.db.connection() as conn:
+        for k in range(doubts):
+            at = world.start + (4 + 8 * k) * 3600
+            row = conn.execute("SELECT meter_id, value_wh FROM readings WHERE ts = ?", (at - 3600,)).fetchone()
+            conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (row["meter_id"], at - 1800, row["value_wh"] - amount, ec.F_GLITCH))
+            conn.execute("UPDATE readings SET flags = flags | ? WHERE ts = ?", (ec.F_SPIKE_DROPPED | ec.F_MAYBE_RESET | ec.F_OLD, at))
+    bill = world.draft()
+    said = world.said(bill)
+    asked = [r for r in said["readings"] + said["small"] if r["kind"] == "maybe_reset"]
+    assert sum(Decimal(r["amount"]) for r in asked) == (Decimal(world.text(240)) * Decimal(part) * doubts if told_of else 0)
+    assert ("reset_in_doubt" in codes(bill), said["reason_required"]) == (told_of, told_of)
+
+
+def test_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_have_automatic_bills(auto):  # noqa: F811
+    """October, 745 hours. The meters are read each quarter of an hour, meter i uses 4 (i + 1) Wh in each and four times that from 08:00 to 16:00. Every day an hour is
+    missing, another one each day, and then the newest reading comes and the old ones after it, one a minute. Every bill is right to the Wh, is issued
+    by itself and asks nothing."""
+    day, quarters = 86_400, 745 * 4
+    ids = [auto.mid, *(add_meter(auto.db, f"m{i}") for i in range(1, 100))]
+    accounts = [auto.aid, *(energy_account(auto.c, f"a{i}", f"[m{i}]", auto.tariffs[0]) for i in range(1, 100))]
+    used, looks = [0], []
+    for q in range(quarters + 4):
+        used.append(used[-1] + (4 if 8 <= dt.datetime.fromtimestamp(auto.start + q * 900, TZ).hour < 16 else 1))
+    for d in range(32):
+        first = d * day // 900
+        cut = first + 8 + 5 * d % 80
+        for q in range(first, min(first + 96, quarters + 4)):
+            if not cut < q < cut + 4:
+                looks.append((q * 900, q))
+            if q == cut + 4:
+                looks += [(q * 900 + 60 * (k + 1), cut + k) for k in range(4)]
+    for at, q in looks:
+        auto.store.apply([Sample(m, auto.start + at, 10**9 + 4 * (i + 1) * used[q], 100.0) for i, m in enumerate(ids)], TZ)
+    with auto.db.connection() as conn:
+        conn.execute("UPDATE energy_accounts SET first_period_start = '2026-10-01'")
+        for aid in accounts:
+            _backdate(conn, "energy_accounts", aid)
+    assert auto.run() == (100, 100)
+    for i, aid in enumerate(accounts):
+        [bill] = auto.ok(auto.c.get(f"{ENERGY}/bills", params={"account_id": aid}))["items"]
+        full = auto.ok(auto.c.get(f"{ENERGY}/bills/{bill['id']}"))
+        assert (full["state"], full["kwh"], codes(full)) == ("issued", f"{Decimal(4 * (i + 1) * used[quarters]) / 1000:.2f}", []), i
+
+
+def test_a_corrected_ratio_while_the_meter_was_cut_off(w):  # noqa: F811
+    """200/5 that is 400/5: 0.025 kWh on the face each five minutes, for five hours, are 60 steps of 2 kWh."""
+    t0 = now() - dt.timedelta(hours=6)
+    device(w, "dr", "R", {"r_energy": ("Energy", "1000", KWH)})
+    mid = connect(w, [pick("sensor.r_energy", "ratio", ratio=40)])["items"][0]["meter_id"]
+    back(w, mid, t0 - dt.timedelta(minutes=5))
+    old = list(range(20, 36))
+    for m in range(301):
+        if m == 140:
+            meter = w["c"].get(f"{ENERGY}/meters/{mid}").json()
+            day = w["c"].get(f"{ENERGY}/meters/{mid}/ratio").json()["first_date"]
+            r = w["c"].post(f"{ENERGY}/meters/{mid}/ratio", json={"revision": meter["revision"], "effective_date": day, "ratio": 80})
+            assert r.status_code == 200, r.text
+        if 100 < m < 180:
+            continue
+        k = old[m - 181] if 0 <= m - 181 < len(old) else m // 5
+        state(w, "sensor.r_energy", f"{1000 + 0.025 * k:.3f}")
+        tick(w, t0 + dt.timedelta(minutes=m))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=300)) == 120.0
+
+
+def test_a_virtual_meter_adds_two_meters_that_were_cut_off_together(field):
+    """288 and 144 kWh in the day of the cut, whatever the gateway sent again."""
+    field.put(2, "N", energy="7000.0")
+    store, one = energy_store.store_for(field.settings), replay("electricity", 120)
+    for start in range(0, 1446, 60):
+        for m in range(start, min(start + 60, 1446)):
+            v = one(m)
+            store.apply([Sample(field.meter[1], T0 + 60 * m, v, 100.0), Sample(field.meter[2], T0 + 60 * m, None if v is None else 7_000_000 + (v - 150_000_000) // 2, 100.0)], TZ)
+    with field.db.connection() as conn:
+        for table, column in (("energy_meters", "created_at"), ("energy_meter_epochs", "started_at")):
+            conn.execute(f"UPDATE {table} SET {column} = '2026-11-30T06:00:00Z'")
+    field.at += dt.timedelta(days=1, minutes=30)
+    made = field.c.post(f"{ENERGY}/virtual-meters", json={"name": "both", "add": [field.meter[1], field.meter[2]], "subtract": []})
+    assert made.status_code == 201, made.text
+    first = dt.datetime.fromtimestamp(T0, dt.timezone.utc)
+    days = field.get(f"{ENERGY}/virtual-meters/{made.json()['id']}/history", key="energy", by="day", **{"from": iso(first), "to": iso(first + dt.timedelta(days=1))})
+    assert days["v"][0] == pytest.approx(432.0, abs=0.01)
+
+
+def test_the_bill_of_a_counter_that_fell_has_all_of_it_and_asks(field):
+    """22 kWh lower for good after 10:40, and it goes on: 128 kWh until then and 160 after it, all but the one in which it fell."""
+    bill = field.day(lost=22)
+    said = field.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()
+    assert float(bill["kwh"]) == 287.0 and said["reason_required"] and [r["kind"] for r in said["readings"]] == ["level_down"]

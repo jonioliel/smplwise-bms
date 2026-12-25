@@ -54,7 +54,8 @@ export interface Contact {
 }
 
 export type Utility = 'power' | 'water' | 'house';
-export type BillState = 'open' | 'late' | 'paid';
+/** corrected: it corrects a bill that was marked as paid, so only the difference is left, with no day to pay by. */
+export type BillState = 'open' | 'late' | 'paid' | 'corrected';
 
 export interface Bill {
   id: string;
@@ -66,6 +67,12 @@ export interface Bill {
   /** '' : no due date was stored, so the bill is never late. */
   due: string;
   amount: number;
+  /** What is left to pay of a corrected bill, as the server counted it; of any other bill it is `amount`. */
+  left?: number;
+  /** Of a bill that corrects a paid one, also when it is to pay as any bill: to what was paid before it, below 0 to refund. */
+  difference?: number;
+  /** It was marked as paid with this to refund. */
+  refundMarked?: number;
   state: BillState;
   /** What it is for, when the period does not say it (a charge of the building). */
   title?: string;
@@ -123,6 +130,19 @@ export interface MonthUse {
   value: number | null;
 }
 
+/** The differences of paid bills that were corrected, each side by itself and never one against the other; absent when there is nothing to say. */
+export interface Sides {
+  refund?: number;
+  /** A part of what is to pay. */
+  add?: number;
+  /** What was to refund when a correction was marked as paid; nothing says whether the money went back. */
+  marked?: number;
+}
+
+/** The server's two sums of the corrected bills, as the screens read them. */
+export const sidesOf = (b: { to_refund?: string; to_add?: string; refund_marked?: string }): Sides =>
+  ({ ...(b.to_refund ? { refund: Number(b.to_refund) } : {}), ...(b.to_add ? { add: Number(b.to_add) } : {}), ...(b.refund_marked ? { marked: Number(b.refund_marked) } : {}) });
+
 export interface Customer {
   id: string;
   kind: 'company' | 'person';
@@ -149,7 +169,7 @@ export interface Customer {
   /** Some parts are closed to this reader. It is said of every customer alike, so it tells nothing about this one. */
   partial?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
-  owed?: { toPay: number; open: number; late: boolean };
+  owed?: { toPay: number; open: number; late: boolean } & Sides;
   /** A backup from before him was restored, and his bills are not in it. */
   billsLost?: boolean;
   /** The parts this reader does not get: their module is off, or he may not open their screen. */
@@ -159,7 +179,7 @@ export interface Customer {
 export type CardPart = 'units' | 'people' | 'bills' | 'use' | 'inquiries';
 
 /** What waits for payment in electricity and water; the charges of the building are other money, and are told beside it. */
-export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; open: number; late: boolean } {
+export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; open: number; late: boolean } & Sides {
   const mine = c.bills.filter((b) => b.utility !== 'house');
   return c.owed ?? { toPay: toPay(mine), open: unpaid(mine).length, late: mine.some((b) => b.state === 'late') };
 }
@@ -177,11 +197,11 @@ export function holdingsInOrder(list: readonly Holding[], today: string): Holdin
 }
 
 const cents = (x: number): number => Math.round(x * 100);
-export const toPay = (bills: readonly Bill[]): number => bills.reduce((n, b) => n + (b.state === 'paid' ? 0 : cents(b.amount)), 0) / 100;
-export const unpaid = (bills: readonly Bill[]): Bill[] => bills.filter((b) => b.state !== 'paid');
+export const toPay = (bills: readonly Bill[]): number => bills.reduce((n, b) => n + (b.state === 'paid' ? 0 : cents(b.left ?? b.amount)), 0) / 100;
+export const unpaid = (bills: readonly Bill[]): Bill[] => bills.filter((b) => b.state !== 'paid' && b.left !== 0);
 /** What waits for payment first (the earliest due date first), then the paid ones, the latest first. */
 export function billsInOrder(bills: readonly Bill[]): Bill[] {
-  const at = (b: Bill) => (b.state === 'paid' ? 1 : 0);
+  const at = (b: Bill) => (unpaid([b]).length ? 0 : 1);
   return [...bills].sort((a, b) => at(a) - at(b) || (at(a) === 0 ? a.due.localeCompare(b.due) : b.to.localeCompare(a.to)));
 }
 

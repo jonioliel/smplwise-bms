@@ -9,7 +9,7 @@
  * for everyone; a user who set their own order keeps it (their own wins), a user who did not - or who reset it - follows
  * the admin's. `navOrder()` is the effective order either way.
  */
-import { NAV_TAB_IDS, defaultNavOrder, onTabsConfig, type NavTabId } from './nav';
+import { NAV_TAB_IDS, defaultNavOrder, onTabsConfig, withShiftArea, type NavTabId } from './nav';
 import { getMyPrefs, putMyPrefs } from '../api/me-prefs';
 
 const CACHE_KEY = 'sw.nav.order';
@@ -19,7 +19,8 @@ const CACHE_KEY = 'sw.nav.order';
 function normalizeOrder(value: unknown): NavTabId[] {
   const seen: NavTabId[] = [];
   if (Array.isArray(value)) for (const v of value) if ((NAV_TAB_IDS as string[]).includes(v) && !seen.includes(v)) seen.push(v);
-  return [...seen, ...NAV_TAB_IDS.filter((t) => !seen.includes(t))];
+  const known = withShiftArea(seen);
+  return [...known, ...NAV_TAB_IDS.filter((t) => !known.includes(t))];
 }
 
 function isDefaultOrder(o: readonly string[]): boolean {

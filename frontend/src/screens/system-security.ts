@@ -154,7 +154,7 @@ export class SystemSecurity extends LitElement {
             : this.sub === 'incidents'
               ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מצב אירוע חי')} subheading=${tr('עמוד אחד לאירוע בזמן אמת: צפייה בלבד, ללא פעולה פיזית')}><incident-settings-form data-incident-settings-page></incident-settings-form><incident-procedures-editor></incident-procedures-editor></sw-page>`
             : this.sub === 'shift'
-              ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('סיכום ומסירת משמרת')}><shift-settings-page></shift-settings-page></sw-page>`
+              ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('משמרת')}><shift-settings-page></shift-settings-page></sw-page>`
             : this.sub === 'evidence-links'
               ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מסירת תיק בקישור')} subheading=${tr('קישור זמני ומוגן לתיק חקירה, דרך הממשק הציבורי של האתר. כבוי כברירת מחדל.')}><evidence-links-settings data-evidence-settings-page></evidence-links-settings></sw-page>`
             : html`<system-security-nvr></system-security-nvr>`}`;

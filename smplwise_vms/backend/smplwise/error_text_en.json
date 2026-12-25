@@ -2566,5 +2566,18 @@
 "מקור מצלמת העמדה אינו זמין כרגע.": "The station camera source is not available right now.",
 "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.": "This station has a still image only, without live video.",
 "WisKey לא מפרסם כרגע נתיב וידאו לעמדה (למשל המצלמה כבויה או שהעמדה אינה מחוברת), ולכן אין ממנה תמונה.": "WisKey is not publishing a video route for the station right now (for example, its camera is off or the station is offline), so there is no image from it.",
-"כתובת המקליט נדחתה.": "The recorder address was refused."
+"כתובת המקליט נדחתה.": "The recorder address was refused.",
+"המשמרת השתנתה בינתיים. יש לרענן ולנסות שוב.": "The shift changed in the meantime. Refresh and try again.",
+"הצוות השתנה בינתיים. יש לרענן ולנסות שוב.": "The team changed in the meantime. Refresh and try again.",
+"האירוע השתנה בינתיים. יש לרענן ולנסות שוב.": "The event changed in the meantime. Refresh and try again.",
+"המשמרת הזו כבר עברה.": "This shift has already passed.",
+"אפשר לסיים רק משמרת שפעילה עכשיו, ומי שנמצא בה מסיים אותה.": "Only a shift that is running now can be ended, by whoever is on it.",
+"הבקשה להחלפה כבר לא פתוחה.": "The swap request is no longer open.",
+"האירוע כבר נסגר. כדי לשנות אותו צריך לפתוח אותו מחדש.": "This event is already closed. To change it, open it again.",
+"כבר יש צוות בשם הזה.": "There is already a team with this name.",
+"לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.": "This person already has a number. Only whoever manages the directory of numbers can change it.",
+"אין מספר טלפון רשום.": "No phone number is recorded.",
+"וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.": "WhatsApp was not switched on in the system yet, so a number cannot be recorded.",
+"ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.": "The settings changed in the meantime. Refresh and try again.",
+"ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again."
 }

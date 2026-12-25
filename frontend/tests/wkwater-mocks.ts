@@ -34,8 +34,12 @@ export interface WaterMockOptions {
   places?: Record<string, MeterPlace>;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
+  sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
   shown?: { id: string; litres: number };
+  /** METER-REPLAY-2820: this meter sends old readings, and until when they wait */
+  waiting?: { id: string; until: string };
   /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on (`infra/water/places`); a PATCH of a meter with a place moves it there.
    * `stale`: somebody else changed the meter first, and the save is refused once */
   placeList?: ConnectPlaces;
@@ -43,7 +47,9 @@ export interface WaterMockOptions {
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was sealed into every bill; absent = the bills were issued without it */
   pay?: Record<string, string>;
   /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
-  paidBefore?: { number: string; total: string; on: string; difference: string };
+  paidBefore?: { number: string; total: string; on: string; difference: string; to_pay?: boolean };
+  /** a note of the server on every bill, as it is sealed and in the reader's language */
+  note?: { code: string; text_he: string; text: string };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
   /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */
@@ -281,7 +287,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         if ('floor_id' in b) places[m.id] = f ? { floor_id: f.id, floor_name: f.name, building_id: f.building_id, building_name: f.building_name, unit_id: u?.id ?? null, unit_label: u?.label ?? null, unit_kind: u?.kind ?? null } : null;
         revisions[m.id] = b.revision + 1;
       }
-      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, ...(opts.waiting?.id === m.id ? { held: { value_l: 1, at: iso(H), until: opts.waiting.until } } : {}), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
@@ -346,7 +352,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
       const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
-      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
+      return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: opts.sums ?? { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
@@ -360,7 +366,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
+      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), ...(opts.note ? { notes: [opts.note] } : {}), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

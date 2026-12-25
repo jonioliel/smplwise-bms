@@ -47,6 +47,20 @@ def test_who_had_the_meter_before_is_beside_my_bills(world, issued):  # noqa: F8
     assert world.asked(world.draft(THIRD, me)) == _told(world, 8)
 
 
+def test_what_he_took_off_stays_off_beside_my_bills(world):  # noqa: F811
+    """The same 38, of jumps at 230 and at 340. He took off the first one. My first bill has none, and the next one 20 of the second: 18 of them stay.
+    336 to 349 are 13 and the jump, and 350 to 480 are 130: 163, and 145 without the 18."""
+    world.false, world.jumps = [(225, 350, NEVER)], [230, 340]
+    world.until(349)
+    _off(world, JUMP, issue=True)
+    me = world.account("next", first_period_start="2026-10-11")
+    _off(world, 0, SHORT, me, issue=True)
+    third = _off(world, JUMP, THIRD, me)
+    world.until(504)
+    third = world.again(third)
+    assert (third[world.q], world.asked(third)) == (world.text(145), [])
+
+
 def test_the_bills_of_two_others_are_not_put_together(world):  # noqa: F811
     """Two others share the meter until the 10th, and I have it from the 11th. One paid his bill without 10 of the 18, and the draft of the other is without all of them."""
     world.false, world.jumps = [(225, 243, NEVER)], [236]

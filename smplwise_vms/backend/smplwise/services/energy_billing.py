@@ -128,6 +128,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
+    "paid_correction_to_pay": False,  # BILL-CORRECTION-PAID-2810: a correction of a bill that was marked as paid is an ordinary bill to pay
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -168,6 +169,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
         out["business"][how_to_pay.NOTE] = ""
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
+    out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
 
 
@@ -178,6 +180,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     was, asks = how_to_pay.words(cur), cur["pay_confirm"] != "log"  # the setting that is there, whatever this request makes of it
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
+    patch = {k: v for k, v in patch.items() if v != {}}  # BILL-PAID-DIFFERENCE-2820: a section with nothing in it changes nothing
+    if not patch:
+        return cur, []
     changed: list[str] = []
     if "default_price_mode" in patch:
         if patch["default_price_mode"] not in ("ex_vat", "inc_vat"):
@@ -218,6 +223,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "pay_on_paper" in patch:
         cur["pay_on_paper"] = patch["pay_on_paper"]
         changed.append("pay_on_paper")
+    if "paid_correction_to_pay" in patch:
+        cur["paid_correction_to_pay"] = patch["paid_correction_to_pay"] is True
+        changed.append("paid_correction_to_pay")
     if asks:
         how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
@@ -1224,7 +1232,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
-        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+        removals = bill_removed.of(KIND, conn, account["id"], period, bill_id, replaces, provider)
     taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     lines: list[px.Line] = []
@@ -1333,7 +1341,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         history = compute_history(conn, provider, his, period, comp, totals["kwh"], account_span.told(conn, KIND.name, his, customer["id"]))
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
-    before = bl.paid_before(KIND, conn, replaces, totals["total"])
+    before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
+    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if asks:  # first, so that it is never the one that has no place left
+        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1358,7 +1369,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1636,10 +1647,11 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed, removals=off)
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
-        entry["bill"] = bill_summary(conn, b, money) if b is not None else None
+        entry["bill"] = bill_summary(conn, b, money, fixed) if b is not None else None
         rows.append(entry)
     while rows and rows[0]["kwh"] is None and rows[0]["bill"] is None:
         rows.pop(0)
@@ -1669,7 +1681,8 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
     return ["pdf"]
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM energy_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
     out = {
@@ -1684,6 +1697,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if row["id"] in (bl.after_payment(KIND, conn, [row]) if fixed is None else fixed):
+            out["after_payment"] = True
     return out
 
 

@@ -103,10 +103,10 @@ export class ElecSettingsPrices extends ElecBase {
     const x = (t: Tariff) => this.derived(t.current?.price ?? '0', t.current?.price_mode ?? 'ex_vat');
     return [
       { key: 'name', label: tr('שם'), render: (t) => html`<b>${t.name}</b>${t.kind === 'tou' ? html` <span class="chip" data-tone="info" data-nodot>${tr('לפי שעות')}</span>` : nothing}` },
-      { key: 'price', label: tr('מחיר שהוזן'), align: 'end', render: (t) => (t.kind === 'tou' ? html`<span class="mut">${touSummary(t)}</span>` : html`<span class="num">${f4(t.current?.price ?? 0)} ₪</span>`) },
+      { key: 'price', label: tr('מחיר שהוזן'), align: 'end', render: (t) => (t.kind === 'tou' ? html`<span class="mut">${touSummary(t)}</span>` : html`<span class="num">${f4(t.current?.price ?? 0)}\u00a0₪</span>`) },
       { key: 'mode', label: tr('הוזן'), render: (t) => mode(t) },
-      { key: 'ex', label: tr('לפני מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).ex)} ₪`) },
-      { key: 'inc', label: tr('כולל מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).inc)} ₪`) },
+      { key: 'ex', label: tr('לפני מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).ex)}\u00a0₪`) },
+      { key: 'inc', label: tr('כולל מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).inc)}\u00a0₪`) },
       { key: 'from', label: tr('בתוקף מ'), render: (t) => html`<span class="num">${fmtDate(t.current?.effective_from ?? '')}</span>` },
       { key: 'used', label: tr('קבוצות מונים'), render: (t) => String(t.used_by) },
     ];
@@ -164,7 +164,7 @@ export class ElecSettingsPrices extends ElecBase {
     this.tPlan = null;
   }
   private planText(p: TariffVersionPlan): string {
-    const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)} ₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
+    const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)}\u00a0₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
     return `${part(p.old)} ← ${part(p.new)}. ${p.message_he}`;
   }
   private async saveTariff() {
@@ -296,7 +296,7 @@ export class ElecSettingsPrices extends ElecBase {
         <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('תעריפים')}</b><span class="sp"></span>${edit ? html`<sw-button variant="primary" size="sm" data-new-tariff @click=${() => this.openTariff(null)}>${tr('+ תעריף')}</sw-button>` : nothing}</div>
           ${!this.tariffs.length ? stateBox('empty', 'bolt', tr('אין תעריפים עדיין'), edit ? { label: tr('+ תעריף'), primary: true, run: () => this.openTariff(null) } : undefined)
             : this.phone
-              ? html`<div class="list" data-tariffs>${this.tariffs.map((t) => html`<button type="button" class="li" data-tariff-row=${t.id} data-kind=${t.kind} ?disabled=${!edit} @click=${() => edit && this.openTariff(t)}><div class="grow"><div class="t1">${t.name}</div><div class="t2">${t.kind === 'tou' ? html`${touSummary(t)} · ` : nothing}${t.current?.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(t.current?.effective_from ?? ''))}</div></div>${t.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : html`<b class="num">${f4(t.current?.price ?? 0)} ₪</b>`}</button>`)}</div>`
+              ? html`<div class="list" data-tariffs>${this.tariffs.map((t) => html`<button type="button" class="li" data-tariff-row=${t.id} data-kind=${t.kind} ?disabled=${!edit} @click=${() => edit && this.openTariff(t)}><div class="grow"><div class="t1">${t.name}</div><div class="t2">${t.kind === 'tou' ? html`${touSummary(t)} · ` : nothing}${t.current?.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(t.current?.effective_from ?? ''))}</div></div>${t.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : html`<b class="num">${f4(t.current?.price ?? 0)}\u00a0₪</b>`}</button>`)}</div>`
               : html`<sw-table bare class="t" data-tariffs ?static-rows=${!edit} .columns=${this.tariffColumns() as unknown as TableColumn[]} .rows=${this.tariffs as unknown as Record<string, unknown>[]}
                   .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-tariff-row': String(r.id), 'data-kind': String(r.kind) })}
                   @row-select=${edit ? (e: CustomEvent<{ row: Record<string, unknown> }>) => this.openTariff(e.detail.row as unknown as Tariff) : nothing}></sw-table>`}
@@ -321,11 +321,11 @@ export class ElecSettingsPrices extends ElecBase {
         .options=${[{ value: 'ex_vat', label: tr('לפני מע״מ'), attrs: { 'data-tariff-mode': 'ex_vat' } }, { value: 'inc_vat', label: tr('כולל מע״מ'), attrs: { 'data-tariff-mode': 'inc_vat' } }]}></sw-segmented></div>
           <sw-field class="fld" label=${tr('בתוקף מתאריך')}><input id="tf" type="date" lang=${dateInputLang()} class="ltr ${this.tErr.effective_from ? 'err' : ''}" aria-invalid=${this.tErr.effective_from ? 'true' : 'false'} data-tariff-from .value=${this.tf.from} @change=${(e: Event) => this.setTf({ from: (e.target as HTMLInputElement).value })} />${this.tErr.effective_from ? html`<div class="msg" role="alert" slot="message">${this.tErr.effective_from}</div>` : nothing}</sw-field>
         </div>
-        ${this.tKind === 'fixed' && cur ? html`<div class="card soft" data-tariff-derived><dl class="kv"><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(d.ex) + ' ₪')}</dd><dt>${tr('מע״מ')} ${n(cur.rate_percent + '%')}</dt><dd>${n(f4(d.vat) + ' ₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(d.inc) + ' ₪')}</dd></dl></div>` : nothing}
+        ${this.tKind === 'fixed' && cur ? html`<div class="card soft" data-tariff-derived><dl class="kv"><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(d.ex) + '\u00a0₪')}</dd><dt>${tr('מע״מ')} ${n(cur.rate_percent + '%')}</dt><dd>${n(f4(d.vat) + '\u00a0₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(d.inc) + '\u00a0₪')}</dd></dl></div>` : nothing}
         ${this.tKind === 'tou' && this.tSource && !this.tEdit ? alertBox('info', this.tSource) : nothing}
         ${this.tKind === 'tou' && this.tDef ? html`<elec-tou-editor .definition=${this.tDef} .priceMode=${this.tf.mode} .vatRate=${cur ? Number(cur.rate_percent) / 100 : null} .errorPath=${this.tErrPath}
             @tou-change=${(e: CustomEvent<TouDefinition>) => { this.tDef = e.detail; this.tPlan = null; this.tErrPath = ''; }}></elec-tou-editor>` : nothing}
-        ${this.tEdit && this.tEdit.versions.length ? html`<b class="h3">${tr('גרסאות')}</b><div class="list" data-tariff-versions>${this.tEdit.versions.map((v) => html`<div class="ver" data-version=${v.id} aria-current=${this.tVer?.id === v.id ? 'true' : 'false'}><span class="num">${v.definition ? tr('לפי שעות') : `${f4(v.price ?? 0)} ₪`}</span><span>${v.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(v.effective_from))}</span>${energyAccess().manage ? html`<button type="button" class="btn ghost sm" data-version-edit=${v.id} aria-label=${tr('תיקון המחיר')} @click=${() => this.editVersion(v)}>${tr('תיקון')}</button>` : nothing}</div>`)}</div>` : nothing}
+        ${this.tEdit && this.tEdit.versions.length ? html`<b class="h3">${tr('גרסאות')}</b><div class="list" data-tariff-versions>${this.tEdit.versions.map((v) => html`<div class="ver" data-version=${v.id} aria-current=${this.tVer?.id === v.id ? 'true' : 'false'}><span class="num">${v.definition ? tr('לפי שעות') : `${f4(v.price ?? 0)}\u00a0₪`}</span><span>${v.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(v.effective_from))}</span>${energyAccess().manage ? html`<button type="button" class="btn ghost sm" data-version-edit=${v.id} aria-label=${tr('תיקון המחיר')} @click=${() => this.editVersion(v)}>${tr('תיקון')}</button>` : nothing}</div>`)}</div>` : nothing}
         ${this.tPlan ? alertBox('warn', this.planText(this.tPlan)) : nothing}
         ${this.error ? alertBox('err', this.error) : nothing}
         <sw-button variant="primary" slot="actions" data-save ?disabled=${this.busy} @click=${() => void this.saveTariff()}>${this.tPlan ? tr('אישור והחלפה') : this.tVer ? tr('שמירת תיקון') : tr('שמירה')}</sw-button>
@@ -367,6 +367,8 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
   };
 }
 
+/** BILL-CORRECTION-PAID-2810: how a bill that corrects one that was marked as paid is issued. */
+const correctionChoices = () => ([['total', tr('סה״כ החשבון, בלי מועד תשלום')], ['to_pay', tr('סה״כ לתשלום, עם מועד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-paid-correction-as': value } }));
 const payChoices = () => ([['ask', tr('חלון אישור')], ['ask_and_tell', tr('חלון אישור והודעה למנהלי המערכת')], ['log', tr('רישום ביומן בלבד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-pay-confirm': value } }));
 
 @customElement('elec-settings-business')
@@ -387,6 +389,7 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private unconfirmed = false;
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
   @state() private onPaper: boolean | undefined;
+  @state() private correctionToPay: boolean | undefined;
 
   connectedCallback() {
     super.connectedCallback();
@@ -409,6 +412,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.how = howFormOf(s.how_to_pay);
     this.ask = s.pay_confirm;
     this.onPaper = s.pay_on_paper;
+    this.correctionToPay = s.paid_correction_to_pay;
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -449,7 +453,7 @@ export class ElecSettingsBusiness extends ElecBase {
   }
   /** The save, asked about when the server asks (another bank account, payment link, free words or fixed note); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
-    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
+    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }), ...(this.correctionToPay === s.paid_correction_to_pay ? {} : { paid_correction_to_pay: this.correctionToPay }) };
     let confirmed: { pay_confirmed?: string } = {};
     for (;;) {
       try {
@@ -507,6 +511,15 @@ export class ElecSettingsBusiness extends ElecBase {
         : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
   }
+  /** A correction of a bill that was marked as paid: the difference alone, or the whole sum by a day; the risk of the second is said beside it. */
+  private correctionBlock(edit: boolean) {
+    if (this.correctionToPay === undefined) return nothing; // an older server
+    const name = tr('חשבון מתוקן, כשהקודם כבר סומן כשולם');
+    return html`<div class="fld wide" data-paid-correction><span class="lbl">${name}</span>
+      <sw-chip-choice label=${name} value=${this.correctionToPay ? 'to_pay' : 'total'} ?disabled=${!edit} .options=${correctionChoices()} @change=${(e: CustomEvent<ChipChoiceChange<'total' | 'to_pay'>>) => (this.correctionToPay = e.detail.value === 'to_pay')}></sw-chip-choice>
+      <div class="mut">${tr('ההפרש מהחשבון הקודם מופיע תמיד. כשמבקשים את כל הסכום עם מועד, הלקוח עלול לשלם פעמיים.')}</div>
+      <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
+  }
   /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
    *  number does not pass unseen. */
   private howBlock(saved: BillingSettings['how_to_pay'], edit: boolean) {
@@ -558,6 +571,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => (this.terms = { ...t, day_of_month: Number((e.target as HTMLInputElement).value) })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.delay} @input=${(e: Event) => { this.delay = (e.target as HTMLInputElement).value; this.errs = { ...this.errs, delay_hours: '' }; }} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
+        ${this.correctionBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.')) : nothing}

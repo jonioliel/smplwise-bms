@@ -20,6 +20,7 @@ DEFAULT = {
     "hide_settings_writes": False,
     "hide_permissions": False,
     "hide_control_images": True,
+    "menu_one_row": False,
 }
 ALL_ON = {k: True for k in DEFAULT}
 ALL_OFF = {k: False for k in DEFAULT}

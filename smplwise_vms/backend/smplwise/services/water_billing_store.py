@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import sqlite3
 from decimal import Decimal
+from typing import Any
 
+from .bill_ledger import BillKind, both_sides, corrections, left_to_pay, refund_marked, refunds_marked
 from .customer_span import among
 from .natural_name import by_name
 
@@ -51,8 +53,8 @@ def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC", (aid,)).fetchall()
 
 
-def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
-               offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Decimal]]:
+def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
+               offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Any]]:
     """(one page of bills newest period first, the number matching every filter, the counts by state and the open / paid sums - both
     before the state filter)."""
     mine, args = among("b.account_id", only)
@@ -71,14 +73,23 @@ def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id:
     sums = {"open": Decimal("0.00"), "paid": Decimal("0.00")}
     for r in conn.execute(f"SELECT b.state, COUNT(*) {base} GROUP BY b.state", args).fetchall():
         counts[r[0]] = r[1]
-    for r in conn.execute(f"SELECT b.state, b.total {base} AND b.state IN ('issued','sent','paid')", args).fetchall():
-        sums["paid" if r[0] == "paid" else "open"] += Decimal(r[1] or "0")
+    billed = conn.execute(f"SELECT b.id, b.state, b.total, b.replaces_bill_id {base} AND b.state IN ('issued','sent','paid')", args).fetchall()
+    fixed = corrections(kind, conn, billed)
+    for r in billed:
+        c = fixed.get(r["id"])
+        sums["paid" if r["state"] == "paid" else "open"] += left_to_pay(r, c)
+        sums["paid"] += c.paid if c else 0  # the bill that was paid is replaced, and its money was paid all the same
+    differences = [c.difference for c in fixed.values()]
+    said: dict[str, Any] = {k: str(v) for k, v in sums.items()}
+    if any(differences):
+        said["corrected"] = {"paid": str(sums["paid"] + sum(differences)), **both_sides(differences)}
+    said.update(refund_marked(refunds_marked(kind, conn, billed).values()))
     if state:
         base += " AND b.state = ?"
         args.append(state)
     total = conn.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
     rows = conn.execute(f"SELECT b.* {base} ORDER BY b.period_end DESC, b.created_at DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
-    return rows, total, counts, sums
+    return rows, total, counts, said
 
 
 def bill_events(conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:

@@ -20,12 +20,14 @@ export interface ResidentBill {
 /**
  * The bill of this line that was marked as paid: its number, its sum (the mark holds none of its own) and the day of the mark, and the
  * `difference` of the corrected bill to it: below 0 is to refund, above 0 is to add. Nothing is offset by it (BILL-CORRECTION-PAID-2810).
+ * `settles`: on a bill that was issued as one to pay, the sentence that only the difference is settled, in the page's languages.
  */
 export interface ResidentBillCorrected {
   number: string;
   paid_total: string;
   paid_on: string;
   difference: string;
+  settles: UnitName | null;
 }
 
 /** The id of the newest bill of each kind (null: none). */
@@ -75,7 +77,8 @@ export interface ResidentBillReported {
  * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
  * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
  * `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
- * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only.
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
+ * state, and on a bill that the management's setting issued as an ordinary bill to pay, also once it is paid.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";
@@ -197,6 +200,49 @@ export interface ResidentDevice {
   kind: "android" | "browser";
   label: string;
   paired_at: string;
+}
+
+/** `GET /<prefix>/api/documents/{document_id}`: asking for it marks the version opened. */
+export interface ResidentDocument {
+  document: ResidentDocumentRow;
+}
+
+/** `POST /<prefix>/api/documents/{document_id}/read`. */
+export interface ResidentDocumentRead {
+  ok: boolean;
+  id: string;
+  version: number;
+  read_at: string;
+}
+
+/**
+ * TENANT-DOCUMENTS-2820: one document of the building as the resident sees it now. `state` is of the version that counts; `read_at`: the
+ * first confirmation; `waiting`: a confirmation is asked and was not given; `reminded_at`: only while the resident did not do it.
+ */
+export interface ResidentDocumentRow {
+  id: string;
+  title: string;
+  kind: "guide" | "minutes" | "rules";
+  building: string;
+  version: number;
+  published_at: string;
+  pages: number;
+  what_changed: string;
+  ask_read: boolean;
+  state: "new" | "opened" | "read";
+  read_at: string | null;
+  waiting: boolean;
+  reminded_at: string | null;
+}
+
+/**
+ * `GET /<prefix>/api/documents`: those that wait for a confirmation first, then the newest. `enabled`: the documents are on in a building
+ * of the resident.
+ */
+export interface ResidentDocuments {
+  enabled: boolean;
+  waiting: number;
+  documents: ResidentDocumentRow[];
 }
 
 /** How to pay, as it was printed on this bill; of a bill without printed details, as the management has it today. An empty field is `""`. `link`: https only. `text` keeps its lines. */

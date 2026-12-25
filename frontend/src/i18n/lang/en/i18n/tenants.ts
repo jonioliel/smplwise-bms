@@ -8,6 +8,8 @@ export const en = {
   'messages.r': 'Messages to residents',
   'messages.c': 'Messages to businesses',
   'messages.m': 'Messages to residents and businesses',
+  'documents.r': 'Documents', // DOCUMENTS-OFFICE-2820
+  'documents.c': 'Documents',
   'residents.r': 'Residents',
   'residents.c': 'Businesses',
   'residents.m': 'Residents and businesses',

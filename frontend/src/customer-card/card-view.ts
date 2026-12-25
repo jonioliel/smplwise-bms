@@ -20,7 +20,7 @@ import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
 import { lastTurns } from './turnover-logic';
 import { turnoverKey } from './turnover';
-import { billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
+import { billNote, billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, sidesText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
 type Part = CardPart;
 type Pair = 'who' | 'money' | 'service';
@@ -106,13 +106,13 @@ export class CustomerCardView extends CustomerScreen {
   private kpis(c: Customer) {
     const power = lastUse(c.power);
     const water = lastUse(c.water);
-    const { toPay, late } = owedOf(c);
+    const { toPay, late, ...sides } = owedOf(c);
     const house = unpaid(c.bills).some((b) => b.utility === 'house');
     const open = c.inquiries.filter((i) => i.open).length;
-    const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l" title=${label}>${label}</span></div></div>`;
+    const kpi = (color: string, value: TemplateResult | string, label: string, more: string[] = []) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l" title=${label}>${label}</span>${more.map((x) => html`<span class="more" data-difference>${x}</span>`)}</div></div>`;
     const money1 = late ? (house ? tr('חשמל ומים לתשלום, חלק באיחור') : tr('לתשלום, חלק באיחור')) : house ? tr('חשמל ומים לתשלום') : tr('לתשלום');
     const all = [
-      this.has(c, 'bills') && (!c.without || c.owed) && !c.billsLost ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1) : nothing,
+      this.has(c, 'bills') && (!c.without || c.owed) && !c.billsLost ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1, sidesText(sides)) : nothing,
       this.has(c, 'use') ? kpi('var(--sw-accent)', power ? html`${whole(power.value)} <small>${tr('קוט״ש')}</small>` : '-', power ? tr('חשמל, {month}', { month: monthText(power.month) }) : tr('חשמל')) : nothing,
       this.has(c, 'use') && (water || !c.without) ? kpi('var(--sw-accent)', water ? html`${whole(water.value)} <small>${tr('מ״ק')}</small>` : '-', water ? tr('מים, {month}', { month: monthText(water.month) }) : tr('מים')) : nothing,
       this.has(c, 'inquiries') ? kpi(open ? 'var(--sw-warning)' : 'var(--sw-success)', String(open), tr('פניות פתוחות')) : nothing,
@@ -182,7 +182,7 @@ export class CustomerCardView extends CustomerScreen {
     return html`${this.head('list', tr('חשבונות ותשלומים'), open.length ? tr('{n} לתשלום', { n: open.length }) : '')}
       ${lost && c.bills.length ? html`<div class="note-box" data-bills-lost><span>${lost}</span>${again}</div>` : nothing}
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
-        <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
+        <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${billNote(b)}</small></div>
         <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`), tr('חשבונות ותשלומים'))
         : this.nothingHere('list', lost || (c.partial && !c.owed ? tr('אין תשלומי ועד.') : c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשתיפתח קבוצת המונים הראשונה.')),
           this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת קבוצת מוני חשמל')}</button>` : nothing}` : undefined)}`;
@@ -234,14 +234,14 @@ export class CustomerCardView extends CustomerScreen {
   private hub(c: Customer) {
     const use = lastUse(c.power);
     const open = c.inquiries.filter((i) => i.open).length;
-    const { toPay, late } = owedOf(c);
+    const { toPay, late, ...sides } = owedOf(c);
     const now = c.holdings.filter((h) => isRunning(h, this.today));
     const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => this.show(p)}>
       <span class="face sm" aria-hidden="true"><sw-icon name=${icon} size="17"></sw-icon></span><div class="tx"><b>${title}</b><small title=${text}>${text}</small></div>
       ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
     const parts: Record<Part, () => TemplateResult> = {
       units: () => line('units', 'floor', tr('יחידות'), whereText(now)),
-      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : c.partial && !c.owed ? tr('אין תשלומי ועד.') : tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
+      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : c.partial && !c.owed ? tr('אין תשלומי ועד.') : sidesText(sides)[0] ?? tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
       use: () => line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : ''),
       people: () => line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
       inquiries: () => line('inquiries', 'ticket', tr('פניות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn'),

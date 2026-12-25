@@ -319,6 +319,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_confirm?: PayConfirm;
   /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
   pay_on_paper?: boolean;
+  /** BILL-CORRECTION-PAID-2810: absent from an older server */
+  paid_correction_to_pay?: boolean;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
@@ -339,6 +341,7 @@ type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
+  paid_correction_to_pay?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };

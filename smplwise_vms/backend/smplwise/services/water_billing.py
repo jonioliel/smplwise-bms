@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -282,8 +282,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        open_ = conn.execute(f"SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
-        out["open_balance"] = str(px.r2(sum((Decimal(r["total"] or "0") for r in open_), Decimal("0.00"))))
+        billed = conn.execute("SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND (state IN ('issued', 'sent') OR state = 'paid' AND "
+                              f"replaces_bill_id IS NOT NULL){mine}", (row["id"], *args)).fetchall()
+        fixed = bl.corrections(KIND, conn, billed)
+        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] != "paid"), Decimal("0.00"))))
+        out.update(bl.both_sides(c.difference for c in fixed.values()))
+        out.update(bl.refund_marked(bl.refunds_marked(KIND, conn, billed).values()))
     return out
 
 
@@ -726,7 +730,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
-        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+        removals = bill_removed.of(KIND, conn, account["id"], period, bill_id, replaces, provider)
     taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
@@ -796,7 +800,10 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
-    before = bl.paid_before(KIND, conn, replaces, totals["total"])
+    before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
+    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if asks:  # first, so that it is never the one that has no place left
+        notes.insert(0, eb.bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -814,7 +821,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken, first=bill_removed.first(KIND, conn, account["id"], period.start)), removals)
 
@@ -939,12 +946,13 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
     started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     off = bill_removed.of_issued(conn, issued, provider)
+    fixed = bl.after_payment(KIND, conn, shown.values()) if money else {}  # the payments behind the corrected bills once, not per period
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
             entry["status"] = "open"
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
-        entry["bill"] = bill_summary(conn, b, money) if b is not None else None
+        entry["bill"] = bill_summary(conn, b, money, fixed) if b is not None else None
         rows.append(entry)
     while rows and rows[0]["m3"] is None and rows[0]["bill"] is None:
         rows.pop(0)
@@ -962,7 +970,8 @@ def bill_actions(row: sqlite3.Row) -> list[str]:
             "paid": ["correct"]}.get(row["state"], [])
 
 
-def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True) -> dict[str, Any]:
+def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True, fixed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """`fixed`: what `bl.after_payment` said of a whole list of bills at once; None asks for this one."""
     acc = conn.execute("SELECT name FROM water_accounts WHERE id = ?", (row["account_id"],)).fetchone()
     snap_c = json.loads(row["snapshot_json"]).get("customer") or {}
     out = {"id": row["id"], "account_id": row["account_id"], "account_name": acc["name"] if acc else "",
@@ -975,6 +984,8 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     if money:
         out["total"] = row["total"]
         out.update(before_issue.waiting(KIND, conn, row))
+        if row["id"] in (bl.after_payment(KIND, conn, [row]) if fixed is None else fixed):
+            out["after_payment"] = True
     return out
 
 

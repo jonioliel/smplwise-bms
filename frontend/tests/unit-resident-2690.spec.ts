@@ -609,7 +609,8 @@ test('the page registers its own two sections, home and settings, through the re
   // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
   // TENANTS-PRIVACY-ON-BEHALF (owner M1): the page's own notice of a request the management recorded on the resident's behalf
   // RESIDENT-BILLS-UI-2800: the electricity and water bills, drawn before the messages (the list is in the order the parts were registered)
-  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10], ['bills', 5]]);
+  // DOCUMENTS-APP-2820: the building's documents, a part of home (section-home.ts imports them: an open document stands in home's place)
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['documents-new', 6], ['documents-all', 30], ['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10], ['bills', 5]]);
   expect(partsFor(me({ features: ['bills', 'messages'] }), reg.homeParts().filter((p) => p.order >= 5)).map((p) => p.id)).toEqual(['bills', 'messages']);
   // RELEASE-2690-TRAIN: row LINK's download page is the entry page of /<prefix>/d - it registers itself through the same list
   // (RESIDENT-BILLS-UI-2800: the registration alone is in the page's first load; the download page is a part of its own)
@@ -826,7 +827,8 @@ test('a built resident bundle: index.html names only its own assets, every name 
   const packs = Object.keys(gz).filter((f) => !named.has(f) && /^lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(f));
   // RESIDENT-BILLS-UI-2800: the bills (loaded only for a person who has some) and the download page (loaded only at /<prefix>/d) are parts
   // of their own as well, each with its own ceiling; what the download page left behind in the entry is room for the page's own screens
-  const OWN: Record<string, number> = { bills: 10 * 1024, 'download-page': 8 * 1024 };
+  // DOCUMENTS-APP-2820: the documents' screens, loaded only for a person who has some
+  const OWN: Record<string, number> = { bills: 10 * 1024, 'download-page': 8 * 1024, documents: 5 * 1024 };
   const ownOf = (f: string) => Object.keys(OWN).find((n) => new RegExp(`^${n}-[A-Za-z0-9_-]{8}\\.js$`).test(f));
   const own = Object.keys(gz).filter((f) => !named.has(f) && ownOf(f));
   expect(new Set(own.map(ownOf)).size, 'one file for each').toBe(own.length);

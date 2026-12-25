@@ -339,6 +339,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ${d.place && d.area_name ? html`<dt>${wt('fArea')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
         <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
+        ${d.held?.until && Date.parse(d.held.until) > Date.now() ? html`<dt>${wt('fWaits')}</dt><dd data-meter-waits>${wt('fWaitsUntil', { t: zonedDateTime(d.held.until, waterZone()) })}</dd>` : nothing}
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
         <dt>${wt('limit')}</dt><dd data-meter-limit-now><span class="num">${d.max_flow_lph.toLocaleString('en-US')}</span> ${wt('lph')}</dd>
         <dt>${wt('fKind')}</dt><dd>${kindLabel(d.kind)}</dd>

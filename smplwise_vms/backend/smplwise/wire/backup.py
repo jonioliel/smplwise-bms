@@ -1,7 +1,7 @@
 """Response models of routers/backup.py (RESPONSE-MODELS-E-2480, code review 07:F8 step 2)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -284,6 +284,28 @@ class BackupRestoreMailRecipients(ExactModel):
     waiting: int
 
 
+class BackupRestoreShiftPerson(ExactModel):
+    team_id: str
+    team_name: str
+    name: str
+    role: Literal["member", "manager", "backup"]
+
+
+class BackupRestoreShiftTeam(ExactModel):
+    id: str
+    name: str
+
+
+class BackupRestoreBackupShifts(ExactModel):
+    """SHIFT-ROSTER-2820: the open teams after the restore. `unlinked`: people of a team who have no account here; they keep their place and their name until
+    a manager puts somebody there. `uncovered`: teams without one active member - their alerts go to whoever receives them without a team. `left_out`: teams
+    of a merge that were not added, because a team with that name is here."""
+    teams: int
+    unlinked: list[BackupRestoreShiftPerson]
+    uncovered: list[BackupRestoreShiftTeam]
+    left_out: list[str]
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -307,6 +329,7 @@ class BackupRestoreBackup(ExactModel):
     dependents_dropped: dict[str, Num]  # CORE-01 (SEC-FIX-2520): rows outside the archive's tables whose parent did not come back
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
     mail_recipients: BackupRestoreMailRecipients
+    shifts: BackupRestoreBackupShifts
     settings_invalid: list[str]  # CORE-04 (SEC-FIX-2520): archive settings a settings write would refuse - skipped, current value kept
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None

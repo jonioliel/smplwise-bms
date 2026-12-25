@@ -4,9 +4,9 @@ import { tr } from '../i18n/msg/customer-card';
 import { unitName, type UnitWords } from '../i18n/unit-name';
 import { ROLE_TEXT } from '../tenants/residents-words';
 import type { IconName } from '../components/sw-icon';
-import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
+import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Sides, Utility } from './model';
 
-export const money = (x: number | string): string => `${f2(x)} ₪`;
+export const money = (x: number | string): string => `${f2(x)}\u00a0₪`;
 /** SMALL-FINDINGS-2810: a figure of so many digits at most. A small amount is never shown as zero: when these digits would say 0 it is said by its
  * first digit ("0.004"). Less than half a thousandth is zero (no meter counts it). */
 export function figureOf(x: number | string, digits: number): string {
@@ -50,9 +50,18 @@ export const utilityIcon = (u: Utility): IconName => (u === 'power' ? 'bolt' : u
 export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind === 'company' && c.taxId ? tr('מספר עוסק {n}', { n: c.taxId }) : '');
 /** How one person is reached, in the words of the building picture. */
 export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
-export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : tr('שולם'));
-export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : 'ok');
+/** Beside what is to pay: what is to refund, and how much of it is the rest of a bill that was corrected after it was paid (BILL-CORRECTED-LIST-2820). */
+export const sidesText = (s: Sides): string[] => [...(s.refund ? [tr('להחזר {sum}', { sum: money(s.refund) })] : []), ...(s.add ? [tr('מתוכם להשלמה {sum}', { sum: money(s.add) })] : []),
+  ...(s.marked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(s.marked) })] : [])];
+export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : s === 'corrected' ? tr('תוקן אחרי תשלום') : tr('שולם'));
+export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : s === 'corrected' ? '' : 'ok');
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
+/** Under the title of a bill: until when it is to pay, the difference to the paid bill it corrects and the refund that was marked, each by itself; else its number. */
+export function billNote(b: Bill): string {
+  const said = [...(b.state !== 'paid' && b.due ? [tr('לתשלום עד {date}', { date: day(b.due) })] : []), ...(b.difference ? [b.difference < 0 ? tr('להחזר {sum}', { sum: money(-b.difference) }) : tr('להשלמה {sum}', { sum: money(b.difference) })] : []),
+    ...(b.refundMarked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(b.refundMarked) })] : [])];
+  return said.join(' · ') || (b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to));
+}
 export const inquiryIcon = (i: Inquiry): IconName => (i.kind === 'ticket' ? 'ticket' : 'mail');
 export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו טלפון') : r === 'tax' ? tr('אותו מספר עוסק') : r === 'name' ? tr('אותו שם') : tr('אותה יחידה'));
 

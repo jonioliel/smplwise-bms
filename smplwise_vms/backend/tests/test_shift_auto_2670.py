@@ -494,7 +494,7 @@ def test_each_person_gets_their_own_rights_and_language(w, box):
     assert "נפתח אירוע חי אחד." in by["olga@example.com"].text and "נפתח אירוע חי אחד." in by["olga@example.com"].html
     assert "סוד" not in by["olga@example.com"].text + by["olga@example.com"].html, "counts only, never a title"
     assert "One live incident" not in by["flo@example.com"].text, "an incident on a floor she may not see is not counted"
-    assert "https://arx.example.com/#/live/shift" in by["olga@example.com"].html
+    assert "https://arx.example.com/#/shift/now" in by["olga@example.com"].html
 
 
 def test_whatsapp_waits_for_the_send_hours_and_then_speaks_of_the_end_of_the_shift(w, box, monkeypatch):

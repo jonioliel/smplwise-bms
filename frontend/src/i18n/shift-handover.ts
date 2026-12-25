@@ -9,7 +9,6 @@ import { packTable } from './lang-packs';
 const he = {
   // i18n-keep: the shell's label of the tab and of the settings page (shell/nav.ts reads them through tr(); kept here for the screen)
   title: 'משמרת',
-  settingsTitle: 'סיכום ומסירת משמרת',
   periodLabel: 'תקופה',
   pPrevious: 'המשמרת הקודמת',
   pCurrent: 'המשמרת הנוכחית',
@@ -120,7 +119,7 @@ const he = {
   hShow: 'הצגת הסיכום',
   hBack: 'חזרה לרשימה',
   hClose: 'סגירה',
-  // the settings card (הגדרות › אבטחה › סיכום ומסירת משמרת)
+  // the settings card (הגדרות › אבטחה › משמרת)
   sEnabled: 'סיכום ומסירת משמרת',
   sEnabledHint: 'לשונית משמרת לבעלי הרשאת סיכום משמרת',
   sHours: 'אורך משמרת ברירת מחדל',

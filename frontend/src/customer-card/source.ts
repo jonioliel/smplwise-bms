@@ -7,6 +7,7 @@ import type { CustomerCard, CustomerHolding } from '../api/generated/wire-custom
 import { tr } from '../i18n/msg/customer-card';
 import { seesMeters } from './meters-access';
 import type { Bill, CardPart, Contact, Customer, Holding, MonthUse } from './model';
+import { sidesOf } from './model';
 import { billHref, inquiryHref, meterHref, residentHref } from './routes';
 import { cardRoleText, placeText } from './words';
 
@@ -21,7 +22,9 @@ const holding = (h: CustomerHolding): Holding => {
 
 const bill = (b: CustomerBill): Bill => ({
   id: b.id, utility: b.utility === 'water' ? 'water' : 'power', number: b.number, from: b.starts_on, to: b.ends_on, due: b.due_date ?? '', amount: Number(b.total),
-  state: b.state === 'paid' || b.state === 'late' ? b.state : 'open', href: billHref(b),
+  state: b.state === 'paid' || b.state === 'late' || b.state === 'corrected' ? b.state : 'open', href: billHref(b),
+  ...(b.to_pay !== undefined ? { left: Number(b.to_pay) } : {}), ...(b.difference !== undefined ? { difference: Number(b.difference) } : {}),
+  ...(b.refund_marked ? { refundMarked: Number(b.refund_marked) } : {}),
 });
 
 /** A charge of the building: read only, so it leads nowhere. */
@@ -53,7 +56,7 @@ export function customerFrom(card: CustomerCard, parts: CustomerParts): Customer
     access: [], power: last('power'), water: last('water'), accounts: { power: 0, water: 0 },
     meters: parts.meters.filter((m) => seesMeters(m.utility)).map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id), from: m.starts_on, ...(m.ends_on ? { until: m.ends_on } : {}) })),
     ...(parts.meters.some((m) => !seesMeters(m.utility)) ? { useByBill: true } : {}),
-    ...(parts.bills ? { owed: { toPay: Number(parts.bills.to_pay), open: parts.bills.open, late: parts.bills.late > 0 } } : {}),
+    ...(parts.bills ? { owed: { toPay: Number(parts.bills.to_pay), open: parts.bills.open, late: parts.bills.late > 0, ...sidesOf(parts.bills) } } : {}),
     ...(card.elsewhere ? { elsewhere: true } : {}), ...(card.partial ? { partial: true } : {}),
     ...(parts.bills_lost ? { billsLost: true } : {}),
     without,

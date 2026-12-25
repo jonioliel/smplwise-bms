@@ -343,8 +343,8 @@ const SECURITY_PRIVACY_MASKS_HREF = '#/system/security/privacy-masks';
 /** הגדרות › קטלוג התקנים (2026-09-30): the Home Assistant entity catalogue, formerly the map's "התקנים" tab
  * (#/explore/entities, which redirects here for holders of system.configure - see legacyRedirect). */
 export const ENTITIES_SETTINGS_HREF = '#/system/entities';
-/** SHIFT-HANDOVER-2640: the shift screen (the live section's last tab) and its settings page. */
-export const SHIFT_HREF = '#/live/shift';
+/** SHIFT-HANDOVER-2640: the shift screen and its settings page. SHIFT-NAV-2820: the screen left the live pages for an area of its own. */
+export const SHIFT_HREF = '#/shift/now';
 export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
 /** EVIDENCE-LINK-2680: the switch and the defaults of handing an investigation file over by a temporary link (system.configure, installation). */
 export const EVIDENCE_LINKS_SETTINGS_HREF = '#/system/security/evidence-links';
@@ -365,7 +365,7 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   { id: 'incidents', label: tr('מצב אירוע חי'), href: '#/system/security/incidents' },
   /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
    * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
-  { id: 'shift', label: tr('סיכום ומסירת משמרת'), href: SHIFT_SETTINGS_HREF },
+  { id: 'shift', label: tr('משמרת'), href: SHIFT_SETTINGS_HREF },
   /** EVIDENCE-LINK-2680: off by default; always offered to an administrator (it is where it is switched on); `#/system/security/evidence-links`. */
   { id: 'evidence-links', label: tr('מסירת תיק בקישור'), href: EVIDENCE_LINKS_SETTINGS_HREF },
 ];
@@ -433,7 +433,28 @@ export function normalizeTabsConfig(raw: unknown): TabsConfig {
   }
   migrateTicketsTabs(out);
   migrateRequestsRow(out);
+  migrateShiftTab(out);
   return out;
+}
+
+/** SHIFT-NAV-2820: an order of the areas from before the shift was one of them gets it right after security, its place in the default order.
+ * The same rule as the server's normalize_nav_order. */
+export function withShiftArea<T extends string>(order: readonly T[]): T[] {
+  const at = order.indexOf('security' as T);
+  return at < 0 || order.includes('shift' as T) ? [...order] : [...order.slice(0, at + 1), 'shift' as T, ...order.slice(at + 1)];
+}
+/** SHIFT-NAV-2820: the shift was a tab of the live pages. Who hid it there keeps it hidden: the area is hidden instead, and the old entry goes,
+ * so that showing the area again (the editor saves the whole value) is final. Idempotent. */
+function migrateShiftTab(out: TabsConfig): void {
+  const live = out['security.live'];
+  if (live && [...live.order, ...live.hidden].includes('shift')) {
+    const rest = { ...live, order: live.order.filter((id) => id !== 'shift'), hidden: live.hidden.filter((id) => id !== 'shift') };
+    if (rest.order.length || rest.hidden.length || rest.style) out['security.live'] = rest;
+    else delete out['security.live'];
+    const areas = out.areas ?? { order: [], hidden: [] };
+    if (live.hidden.includes('shift') && !areas.hidden.includes('shift')) out.areas = { ...areas, hidden: [...areas.hidden, 'shift'] };
+  }
+  if (out.areas?.order.length) out.areas = { ...out.areas, order: withShiftArea(out.areas.order) };
 }
 
 /** SERVICEIA1-295: the page ids of the old one-row tickets area (before the four sections) and the section each moved to. */
@@ -1210,9 +1231,36 @@ export function incidentsModuleOn(): boolean {
 export function incidentsOpen(): number {
   return INCIDENTS_OFF ? 0 : INCIDENTS_OPEN;
 }
-/** SHIFT-HANDOVER-2640: "משמרת" - the shift summary and the handover to the next shift; offered only while the part is on (`/me`
+/** SHIFT-HANDOVER-2640: "עכשיו" - the shift summary and the handover to the next shift; offered only while the part is on (`/me`
  * modules.shift, applyShift) and never in the static demo, with a dot while the latest handover waits for this reader (shift/store.ts). */
-export const SHIFT_TAB: TabItem = { id: 'shift', label: tr('משמרת'), href: SHIFT_HREF };
+export const SHIFT_TAB: TabItem = { id: 'now', label: tr('עכשיו'), href: SHIFT_HREF };
+const SHIFT_BOARD_HREF = '#/shift/board';
+const SHIFT_TEAM_HREF = '#/shift/team';
+/** SHIFT-NAV-2820: the pages of the shift area: what happens in this shift, the plan, the people. */
+const SHIFT_TABS: TabItem[] = [SHIFT_TAB, { id: 'board', label: tr('לוח'), href: SHIFT_BOARD_HREF }, { id: 'team', label: tr('צוות'), href: SHIFT_TEAM_HREF }];
+/** SHIFT-SCREENS-2820: the parts of a page on a tablet and a phone, and of one team's own page: rows of the tab settings (`shift.*`). */
+export const SHIFT_NOW_VIEWS: TabItem[] = [{ id: 'mine', label: tr('המשמרת שלי') }, { id: 'events', label: tr('האירועים') }, { id: 'summary', label: tr('סיכום') }];
+export const SHIFT_BOARD_VIEWS: TabItem[] = [{ id: 'week', label: tr('השבוע') }, { id: 'changes', label: tr('חסרים וחילופים') }];
+export const SHIFT_TEAM_VIEWS: TabItem[] = [{ id: 'hours', label: tr('שעות') }, { id: 'about', label: tr('הצוות') }, { id: 'alerts', label: tr('מי מקבל התראות') }];
+/** SHIFT-SCREENS-2820: what GET /shift/access says to this person (shift/area-store.ts): his tabs, and whether something waits. null = the
+ * server has no shift area: the page of the summary alone, by its switch and its permission, as before 2.82. */
+interface ShiftAccessState { tabs: readonly string[]; waiting: 'alert' | 'warn' | '' }
+let SHIFT_ACCESS: ShiftAccessState | null = null;
+export function applyShiftAccess(a: ShiftAccessState | null): void {
+  if (JSON.stringify(a) === JSON.stringify(SHIFT_ACCESS)) return;
+  SHIFT_ACCESS = a;
+  for (const l of tabsListeners) l();
+}
+/** What waits for this person in the area: an open alert, or a swap / a WhatsApp request to answer. */
+export const shiftWaiting = (): ShiftAccessState['waiting'] => SHIFT_ACCESS?.waiting ?? '';
+/** Whether the server offers a page of the area; null = not a page of the area, or a server without one. */
+function shiftPageOffered(href: string): boolean | null {
+  const id = SHIFT_TABS.find((t) => t.href === href)?.id;
+  return id ? (SHIFT_ACCESS ? SHIFT_ACCESS.tabs.includes(id) : href === SHIFT_HREF ? null : false) : null;
+}
+/** A member of a team has no role, so the pages of the area need no permission: the server says who has them. Until it answered, and on a
+ * server without the area, the summary's page is for the holders of `reports.shift`, as before 2.82. */
+const shiftPageFor = (href: string, can?: Can): boolean => shiftPageOffered(href) ?? (href !== SHIFT_HREF || !can || can('reports.shift'));
 let SHIFT_OFF = true;
 export function applyShift(on: boolean, pending = false): void {
   const off = !on;
@@ -1225,16 +1273,18 @@ export function applyShift(on: boolean, pending = false): void {
   for (const l of tabsListeners) l();
 }
 export function shiftModuleOn(): boolean {
-  return !SHIFT_OFF;
+  return SHIFT_ACCESS ? SHIFT_ACCESS.tabs.length > 0 : !SHIFT_OFF;
 }
-/** The red dot of an area icon (the rail and the bottom bar): the security area while an incident is open and the dots are on. */
+/** The dot of an area icon (the rail and the bottom bar): the security area while an incident is open and the dots are on, the shift area
+ * while a handover waits for this reader (SHIFT-NAV-2820). */
 export function areaDot(id: string): boolean {
+  if (id === 'shift') return !!SHIFT_TAB.dot || !!SHIFT_ACCESS?.waiting;
   return id === 'security' && !INCIDENTS_OFF && INCIDENTS_OPEN > 0 && INCIDENTS_DOT !== 'off';
 }
 
 // NOTICEADD-295: 'notices' is the rail entry of the notice board (NOTICES_AREA) - not a movable tab (NavTabId) and without a tab row
 // TENANTS-CORE-2690: 'tenants' is the rail entry of Tenant Relations (TENANTS_AREA) - it replaces 'notices' while that module is on
-type AreaId = 'security' | 'explore' | 'system' | 'wiskey' | 'devices' | 'multimedia' | 'infra' | 'tickets' | 'notices' | 'calendars' | 'tenants';
+type AreaId = 'security' | 'explore' | 'system' | 'wiskey' | 'devices' | 'multimedia' | 'infra' | 'tickets' | 'notices' | 'calendars' | 'tenants' | 'shift';
 type SecuritySection = 'live' | 'investigate' | 'alarm';
 
 export interface AreaEntry {
@@ -1255,6 +1305,8 @@ export interface AreaEntry {
 export const NAV_A: AreaEntry[] = [
   { id: 'devices', icon: 'home', label: tr('ראשי'), href: '#/devices/building' },
   { id: 'security', icon: 'shield', label: tr('אבטחה'), href: '#/security' },
+  // SHIFT-NAV-2820 (owner 2026-12-24): the shift, beside the area it came from; offered while its module is on to holders of reports.shift
+  { id: 'shift', icon: 'clock', label: tr('משמרת'), href: SHIFT_HREF },
   { id: 'explore', icon: 'map', label: tr('מפה'), href: '#/explore/sites' },
   // CR-015 (owner decision 2a): "מולטימדיה" between the map and WisKey; shown to holders of media.read (TAB_PERMISSIONS)
   { id: 'multimedia', icon: 'media', label: tr('מולטימדיה'), href: '#/multimedia/screens' },
@@ -1267,7 +1319,7 @@ export const NAV_A: AreaEntry[] = [
 ];
 
 /** The ids of the movable tabs, in the default order (the server keeps the same list: services/user_prefs.py). */
-export type NavTabId = 'devices' | 'security' | 'explore' | 'multimedia' | 'wiskey' | 'infra' | 'tickets';
+export type NavTabId = 'devices' | 'security' | 'shift' | 'explore' | 'multimedia' | 'wiskey' | 'infra' | 'tickets';
 export const NAV_TAB_IDS: NavTabId[] = NAV_A.map((n) => n.id as NavTabId);
 
 /** NOTICEADD-295 (owner decision 2026-10-24): while the notice board module is on, "לוח הודעות" is an entry of the rail and the bottom bar,
@@ -1294,7 +1346,6 @@ export const SECTION_TABS: Record<SecuritySection, TabItem[]> = {
     { id: 'overview', label: tr('תמונת מצב'), href: '#/live' },
     { id: 'wall', label: tr('כל המצלמות'), href: '#/live/wall' },
     { id: 'views', label: tr('תצוגות שמורות'), href: '#/live/views' },
-    SHIFT_TAB,
   ],
   investigate: [
     { id: 'events', label: tr('מרכז אירועים'), href: '#/investigate/events' },
@@ -1334,6 +1385,7 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
   multimedia: MULTIMEDIA_TABS,
   /** Every page of the sections: the area stays in the rail while any of them is visible. */
   security: [...SECTION_TABS.live, ...SECTION_TABS.investigate, ...SECTION_TABS.alarm],
+  shift: SHIFT_TABS,
   explore: EXPLORE_TABS,
   /** Entry Center/overview, Activity/events and People/people (CR-005 phase 1b), plus WisKey's own screens as embedded
    * tabs (CR-005 recorded decision 2026-09-28) - the same list as WISKEY_TABS. */
@@ -1704,7 +1756,6 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   '#/investigate/events': ['events.read'],
   [INCIDENTS_HREF]: ['events.read'], // CR-LIVEEVENT100 (and the module switch: applyIncidents)
   [INCIDENTS_SETTINGS_HREF]: ['system.configure'], // CR-LIVEEVENT100: PUT /incidents/settings (installation scope)
-  [SHIFT_HREF]: ['reports.shift'], // SHIFT-HANDOVER-2640 (and the part's switch: applyShift)
   [SHIFT_SETTINGS_HREF]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
   [EVIDENCE_LINKS_SETTINGS_HREF]: ['system.configure'], // EVIDENCE-LINK-2680: PUT /evidence-links/settings (installation scope)
   '#/investigate/playback': ['video.playback'],
@@ -1768,7 +1819,7 @@ const openTabs = (tabs: readonly TabItem[]): TabItem[] => tabs.filter((t) => add
 /** A tab this person may open: its page is open to him (shell/page-gate.ts) and he holds its permission. A tab that stands for a row of
  * pages (the infrastructure screens, the alarm's settings) counts while one of them is open. */
 export function tabAllowed(href: string, can?: Can): boolean {
-  return (!can || addressOpen(TAB_ROW_ADDRESS[href] ?? href)) && (tabPermitted(href, can) || customersOnly((TAB_ROW_ADDRESS[href] ?? '').slice(2).replace('/', '.'), can));
+  return (!can || addressOpen(TAB_ROW_ADDRESS[href] ?? href)) && shiftPageFor(href, can) && (tabPermitted(href, can) || customersOnly((TAB_ROW_ADDRESS[href] ?? '').slice(2).replace('/', '.'), can));
 }
 
 /** The permission alone, whatever page choice the signed-in person carries (the page access card judges ANOTHER person). */
@@ -1789,7 +1840,7 @@ for (const h of [CALENDAR_SYNC_SETTINGS_HREF, '#/investigate/rules']) INSTALLATI
 
 /** Screens that read the backend only, never offered in the static demo: the shift screen and its settings (SHIFT-HANDOVER-2640), the
  * recording certificates (REPORTS-ACCESS-2660). */
-const NO_DEMO_HREFS = new Set<string>([SHIFT_HREF, SHIFT_SETTINGS_HREF, RECORDING_CERTS_HREF, TENANTS_SETTINGS_HREF]);  // TENANTS-CORE-2690: the module's settings read the backend only
+const NO_DEMO_HREFS = new Set<string>([SHIFT_HREF, SHIFT_BOARD_HREF, SHIFT_TEAM_HREF, SHIFT_SETTINGS_HREF, RECORDING_CERTS_HREF, TENANTS_SETTINGS_HREF]);  // TENANTS-CORE-2690: the module's settings read the backend only
 
 export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[] {
   // SERVICEIA1-295: the tickets sections are derived from their pages - a section is offered while one of its pages is (with or without a
@@ -1852,7 +1903,7 @@ function switchedOff(href: string): boolean {
   return HIDDEN_HREFS.has(href) || (WISKEY_HIDDEN && isWiskeyHref(href)) || capHiddenHref(href) || (ALARM_PRESENT === false && ALARM_HREFS.has(href)) || (INFRA_NO_METERS && href === INFRA_METERS_HREF)
     || (INFRA_NO_GENERATOR && href === INFRA_GENERATOR_HREF) || (INFRA_NO_ELEVATORS && href === INFRA_ELEVATORS_HREF) || (INFRA_NO_TEMPERATURE && href === INFRA_TEMPERATURE_HREF)
     || (INFRA_NO_WATER && href === INFRA_WATER_HREF) || insightHiddenHref(href) || (TICKETS_OFF && isTicketsAreaHref(href) && !isMaintenanceHref(href)) || (!MAINTENANCE_ON && isMaintenanceHref(href))
-    || (INCIDENTS_OFF && isIncidentsHref(href)) || (SHIFT_OFF && href === SHIFT_HREF);
+    || (INCIDENTS_OFF && isIncidentsHref(href)) || !(shiftPageOffered(href) ?? !(SHIFT_OFF && href === SHIFT_HREF));
 }
 
 /** PAGE-ACCESS-2770: the same for every page of the page access tree - a page of a row (the bills of the meters) follows its row, and the
@@ -1906,6 +1957,7 @@ export function visibleAreas(api: boolean, can?: Can, order: readonly string[] =
     if (api && !tabs.length) return [];
     // CR-038: the tickets area is OFF until switched on - in the static demo too (2.5.0 gate: an always-on eighth area did not fit
     // the 320 px phone bar and moved every demo screen); Settings › the module switches it on in the demo like on an installation
+    if (n.id === 'shift' && !tabs.length) return []; // SHIFT-NAV-2820: the static demo has no shift to read
     if (n.id === 'tickets' && !ticketsModuleOn() && !MAINTENANCE_ON) return []; // CR-MAINT215: the maintenance section keeps the area
     if (n.id === 'security') return [n];
     return [{ ...n, href: entryHref(n.href, tabs, n.id) }];
@@ -2122,6 +2174,8 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
     return `${target.slice(1)}${q}`;
   }
   // (the intrusion alarm is #/security/alarm again since 0.1.147: a tab of the security area, and a page of הגדרות › אבטחה)
+  // SHIFT-NAV-2820: the shift left the live pages for an area of its own
+  if (r.mode === 'live' && s[1] === 'shift') return `${SHIFT_HREF.slice(1)}${q}`;
   // camera health left the live pages for the investigation
   if (r.mode === 'system' && s[1] === 'devices') return `/investigate/health${q}`;
   // SITE-HANDOVER-TABS-2640: הגדרות › מסירה became the second tab of the readiness row; the old address (notes, documents) lands on it
@@ -2185,6 +2239,10 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('security', () => tst('securityLabel'), () => tst('securityWhere'), () => plain(SECURITY_SECTIONS), 1),
   tabSection('security.live', () => tst('securityLiveLabel'), () => tst('securityLiveWhere'), () => plain(SECTION_TABS.live), 2),
   tabSection('security.investigate', () => tst('securityInvestigateLabel'), () => tst('securityInvestigateWhere'), () => plain(SECTION_TABS.investigate), 2),
+  tabSection('shift', () => tr('משמרת'), () => tst('ticketsWhere', { name: tr('משמרת') }), () => plain(SHIFT_TABS), 1, { available: () => shiftModuleOn() }), // SHIFT-NAV-2820
+  tabSection('shift.now', () => tr('חלקי המסך עכשיו'), () => tr('משמרת ‹ עכשיו, בטלפון'), () => plain(SHIFT_NOW_VIEWS), 2, { available: () => shiftModuleOn() }), // SHIFT-SCREENS-2820
+  tabSection('shift.board', () => tr('חלקי הלוח'), () => tr('משמרת ‹ לוח, בטאבלט ובטלפון'), () => plain(SHIFT_BOARD_VIEWS), 2, { available: () => shiftModuleOn() }),
+  tabSection('shift.team', () => tr('חלקי דף הצוות'), () => tr('משמרת ‹ צוות'), () => plain(SHIFT_TEAM_VIEWS), 2, { available: () => shiftModuleOn() }),
   tabSection('explore', () => tst('exploreLabel'), () => tst('exploreWhere'), () => plain(EXPLORE_TABS), 1),
   tabSection('multimedia', () => tst('multimediaLabel'), () => tst('multimediaWhere'), () => plain(MULTIMEDIA_TABS), 1, { offered: true }),
   tabSection('wiskey', () => tst('wiskeyLabel'), () => tst('wiskeyWhere'), () => plain(WISKEY_TABS), 1),
@@ -2245,6 +2303,10 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [DEVICES_TABS, 'devices'],
     [SECTION_TABS.live, 'security.live'],
     [SECTION_TABS.investigate, 'security.investigate'],
+    [SHIFT_TABS, 'shift'],
+    [SHIFT_NOW_VIEWS, 'shift.now'],
+    [SHIFT_BOARD_VIEWS, 'shift.board'],
+    [SHIFT_TEAM_VIEWS, 'shift.team'],
     [EXPLORE_TABS, 'explore'],
     [WISKEY_TABS, 'wiskey'],
     [MULTIMEDIA_TABS, 'multimedia'], // TABSET-293: the multimedia, infrastructure and tickets rows follow ui.tabs too

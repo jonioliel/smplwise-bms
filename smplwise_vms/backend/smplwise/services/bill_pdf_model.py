@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Mapping
@@ -208,6 +208,8 @@ class PaidBefore:
     total: Decimal
     on: date | None
     difference: Decimal
+    to_pay: bool = False  # sealed by the setting: the sum is asked for by its day, as on any bill
+    settles: str = ""  # the server's sentence of such a bill, printed beside the sum
 
     @property
     def result(self) -> str:
@@ -315,6 +317,11 @@ class BillSnapshot:
     lang: str = bw.HE  # BILL-PDF-ENGLISH-2810: "en" = the translation of the bill, the same numbers with the words of bill_pdf_words
 
     @property
+    def asks(self) -> bool:
+        """Is the sum to pay by a day? Not where the difference to a bill that was marked as paid is all that is left."""
+        return self.before is None or self.before.to_pay
+
+    @property
     def days(self) -> int:
         return (self.period_end - self.period_start).days + 1
 
@@ -379,11 +386,14 @@ class BillSnapshot:
         # per-meter "did not report" notes written by the server travel with the meter; the rest are general notes
         report_notes: dict[str, str] = {}
         general: list[str] = []
+        before = _paid_before(raw.get("paid_before"))
         for n in _list(raw, "notes", MAX_NOTES):
             if not isinstance(n, Mapping):
                 raise BillSnapshotError("notes: objects expected")
             text = clean_text(bw.note(n), 2 * MAX_LINE_CHARS) if english else clean_text(n.get("text_he"), MAX_LINE_CHARS)
-            if n.get("code") == "meter_not_reporting" and n.get("meter_id"):
+            if n.get("code") == "paid_before" and before:
+                before = replace(before, settles=text)
+            elif n.get("code") == "meter_not_reporting" and n.get("meter_id"):
                 report_notes[str(n["meter_id"])] = text
             elif text:
                 general.append(text)
@@ -468,7 +478,7 @@ class BillSnapshot:
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
             snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
             tou_bands=tou_bands, tou_daily=tou_daily, pay=_how_to_pay(raw.get("how_to_pay")),
-            before=_paid_before(raw.get("paid_before")))
+            before=before)
 
 
 def _how_to_pay(value: Any) -> HowToPay | None:
@@ -483,7 +493,7 @@ def _paid_before(value: Any) -> PaidBefore | None:
         return None
     try:
         return PaidBefore(clean_text(value["number"], MAX_NAME_CHARS), to_decimal(value.get("total"), "paid_before.total"),
-                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"))
+                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"), value.get("to_pay") is True)
     except BillSnapshotError:
         return None
 

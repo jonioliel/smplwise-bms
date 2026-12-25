@@ -25,7 +25,7 @@ from .bill_removed import Removal
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
-Compute = Callable[[sqlite3.Row, list[Removal]], Any]  # the correction of an issued bill, with these jumps taken off; it writes nothing
+Compute = Callable[[sqlite3.Row, "list[Removal] | None"], Any]  # the correction of an issued bill, with these jumps taken off (None: as it is now); it writes nothing
 
 
 @dataclass(frozen=True)
@@ -87,21 +87,21 @@ def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -
 
 def _side(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> _Side:
     if bill["state"] == "draft":
-        return _Side(bill, bill_removed.of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], None, provider))
+        return _Side(bill, bill_removed.of(kind, conn, bill["account_id"], bill_removed.days_of(bill), bill["id"], None, provider))
     return _Side(bill, [r.today(conn, provider) for r, _end in bill_removed._sealed(bill)])
 
 
 def _will_be(kind: BillKind, conn: sqlite3.Connection, side: _Side, instead: Iterable[tuple[list[Removal], list[Removal]]], provider: Any, compute: Compute) -> Any | None:
     """The correction of this bill with the decision of the other one: `instead` has what goes and what comes. None: it cannot be said, and the correction will."""
     bill = side.bill
-    off = bill_removed.of(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), None, bill, provider)
+    off = bill_removed.of(kind, conn, bill["account_id"], bill_removed.days_of(bill), None, bill, provider)
     for go, come in instead:
         if come and any(set(x.steps) - {step for r in come for step in r.steps} for x in go):
             return None  # its line has more of the day than the other bill knows of
         known = {(r.meter_id, step) for r in [*go, *come] for step in r.steps}
         off = [r for r in off if not any((r.meter_id, step) in known for step in r.steps)] + come
     try:
-        return compute(bill, bill_removed.settled(off, provider))  # as `of` gives it to the correction
+        return compute(bill, bill_removed.settled(kind, off, provider, bill_removed.beside(kind, conn, bill)))  # as `of` gives it to the correction
     except ApiError:
         return None
 
