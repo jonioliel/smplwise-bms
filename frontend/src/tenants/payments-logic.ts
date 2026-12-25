@@ -391,7 +391,7 @@ export function markBody(row: Pick<TenantChargeUnit, 'period' | 'revision'>, act
 }
 
 export interface Refusal {
-  key: 'charge_moved' | 'charge_closed' | 'already_opened' | 'means_reference' | 'card_like' | 'has_payments' | 'date_window' | 'link' | 'split_units' | 'gone' | 'forbidden' | 'invalid';
+  key: 'charge_moved' | 'charge_closed' | 'already_opened' | 'same_now' | 'means_reference' | 'card_like' | 'has_payments' | 'date_window' | 'link' | 'split_units' | 'gone' | 'forbidden' | 'invalid';
   fields?: string[];
 }
 
@@ -403,6 +403,7 @@ export function refusalOf(status: number, code: string, details: Record<string, 
   if (code === 'tenants_charge_moved') return { key: 'charge_moved' };
   if (code === 'tenants_charge_closed') return { key: 'charge_closed' };
   if (code === 'tenants_charge_already_opened') return { key: 'already_opened' }; // PAYMENT-ASK-ONCE-2820
+  if (code === 'tenants_charge_same_now') return { key: 'same_now' };
   if (code === 'tenants_means_reference') return { key: 'means_reference', fields };
   if (code === 'tenants_charge_has_payments') return { key: 'has_payments' };
   if (code === 'tenants_split_units') return { key: 'split_units', fields }; // TENANTS-PAY-BY-SIZE-2730: a unit the way cannot price

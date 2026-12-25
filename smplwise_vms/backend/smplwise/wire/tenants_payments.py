@@ -182,10 +182,12 @@ class TenantChargePreviewUnit(ExactModel):
 
 
 class TenantChargeSame(ExactModel):
-    """PAYMENT-ASK-ONCE-2820: a demand of the building that is there already, with the same title, prices and due date."""
+    """PAYMENT-ASK-ONCE-2820: a demand of the building that is there already and asks some of the same units for the same: title, prices and
+    due date, or a monthly one that is open."""
     id: str
     title: str
     state: Literal["open", "closed"]
+    recurrence: Literal["once", "monthly"]
     created_at: str
 
 

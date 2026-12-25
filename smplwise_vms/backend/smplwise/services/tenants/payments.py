@@ -64,6 +64,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "charge_moved": ("הדרישה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The demand changed in the meantime. Refresh and try again."),
     "charge_already_opened": ("הדרישה כבר נפתחה בניסיון הקודם, עם הפרטים שנשלחו אז. היא נמצאת ברשימה. לדרישה נוספת יש לפתוח טופס חדש.",
                               "The demand was already opened by the previous try, with the details sent then. It is in the list. For another demand, open a new form."),
+    "charge_same_now": ("בינתיים נפתחה בבניין דרישה עם אותה כותרת ואותו סכום. יש לראות אותה בתצוגה המקדימה לפני שפותחים עוד אחת.",
+                        "Meanwhile a demand with the same title and amount was opened in this building. See it in the preview before you open another."),
     "charge_closed": ("הדרישה כבר סגורה.", "The demand is already closed."),
     "means_reference": ("אישור תשלום צריך אמצעי תשלום ואסמכתה.", "Approving a payment needs a means of payment and a reference."),
     "card_like": ("אין לרשום מספר כרטיס אשראי או חשבון בנק.", "Do not write a card number or a bank account."),
@@ -185,7 +187,7 @@ def preview(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], 
     units, namer = _priced(conn, building_id, f), names(conn)
     priced = [u for u in units if u["problem"] is None]
     return {"split": f["split"], "currency": f["currency"], "count": len(priced), "total_minor": sum(u["amount_minor"] for u in priced),
-            "problems": len(units) - len(priced), "same": same_charges(conn, building_id, f, request_id),
+            "problems": len(units) - len(priced), "same": same_charges(conn, building_id, f, priced, request_id),
             "units": [{"unit_id": u["id"], "unit_label": u["label"], "unit_kind": u["kind"], "unit_type": namer.type_of(u), "unit_name": namer.of(u), "floor_id": u["floor_id"], "floor_name": u["floor_name"],
                        "area_centi": u["area_centi"], "amount_minor": u["amount_minor"], "problem": u["problem"]} for u in units]}
 
@@ -318,13 +320,15 @@ def opened_by(conn: sqlite3.Connection, request_id: str, fields: dict[str, Any])
     return get_charge(conn, row["id"])
 
 
-def same_charges(conn: sqlite3.Connection, building_id: str, f: dict[str, Any], request_id: str | None) -> list[dict[str, Any]]:
-    """The demands of this building with the title, the prices and the day of this one (`f`: `clean_charge`), the newest first. It is said and nothing more:
-    two alike may be meant. The one that this very request opened is not told to whoever sends it again."""
+def same_charges(conn: sqlite3.Connection, building_id: str, f: dict[str, Any], units: list[dict[str, Any]], request_id: str | None) -> list[dict[str, Any]]:
+    """The demands of this building that ask one of these `units` for the same: the title, the prices and the day of this one (`f`: `clean_charge`), or a monthly
+    one that is open, whatever its first day was. The newest first. It is said and nothing more: two alike may be meant. The one that this very request opened is not told to whoever sends it again."""
     rows = conn.execute(
-        "SELECT id, title, state, created_at FROM tenant_charges WHERE building_id = ? AND title = ? AND currency = ? AND due_date = ? AND split = ? "
+        "SELECT id, title, state, recurrence, created_at FROM tenant_charges c WHERE building_id = ? AND title = ? AND currency = ? AND split = ? "
+        "AND (due_date = ? OR (recurrence = 'monthly' AND state = 'open')) "
+        "AND EXISTS (SELECT 1 FROM tenant_charge_units u WHERE u.charge_id = c.id AND u.unit_id IN (SELECT value FROM json_each(?))) "
         "AND (split != 'same' OR amount_minor = ?) AND kind_amounts_json = ? AND area_rate_minor IS ? AND client_request_id IS NOT ? ORDER BY created_at DESC, id LIMIT ?",
-        (building_id, f["title"], f["currency"], f["due_date"], f["split"], f["amount_minor"], _kinds_json(f), f["area_rate_minor"], request_id or "", SAME_MAX))
+        (building_id, f["title"], f["currency"], f["split"], f["due_date"], json.dumps([u["id"] for u in units]), f["amount_minor"], _kinds_json(f), f["area_rate_minor"], request_id or "", SAME_MAX))
     return [dict(r) for r in rows]
 
 
@@ -333,7 +337,7 @@ def _kinds_json(f: dict[str, Any]) -> str:
 
 
 def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], actor: activity.Actor, on: str,
-                  request_id: str | None = None) -> dict[str, Any]:
+                  request_id: str | None = None, same_seen: list[str] | None = None) -> dict[str, Any]:
     f = clean_charge(conn, building_id, fields, on)
     units = _priced(conn, building_id, f)
     stuck = [u for u in units if u["problem"] is not None]
@@ -341,6 +345,8 @@ def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, 
         namer = names(conn)
         raise PaymentsError(422, "tenants_split_units", codes=sorted({u["problem"] for u in stuck}),
                             units=[{"unit_id": u["id"], "unit_label": u["label"], "unit_name": namer.of(u), "code": u["problem"]} for u in stuck[:SPLIT_UNITS_MAX]])
+    if same_seen is not None and any(c["id"] not in same_seen for c in same_charges(conn, building_id, f, units, request_id)):
+        raise PaymentsError(409, "tenants_charge_same_now")
     # for `kind` / `area` the demand's own amount is its lowest unit amount: a "from" amount for a reader that knows no other way
     amount = f["amount_minor"] if f["split"] == "same" else min(u["amount_minor"] for u in units)
     cid, stamp = new_id(), now_iso()

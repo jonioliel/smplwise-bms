@@ -410,6 +410,7 @@ export class TenantsPayments extends LitElement {
       : r?.key === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
       : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
       : r?.key === 'already_opened' ? tr('הדרישה כבר נפתחה בניסיון הקודם, עם הפרטים שנשלחו אז. היא נמצאת ברשימה. לדרישה נוספת יש לפתוח טופס חדש.')
+      : r?.key === 'same_now' ? tr('בינתיים נפתחה דרישה זהה. כדי לפתוח עוד אחת בכל זאת, לחצו שוב.')
       : r?.key === 'split_units' ? tr('יש יחידות שאי אפשר לחשב להן סכום. הן מסומנות בתצוגה המקדימה.')
       : describeError(e);
     return r;
@@ -446,7 +447,7 @@ export class TenantsPayments extends LitElement {
     if (this.busy || !this.preview || this.preview.problems > 0) return;
     this.busy = true;
     try {
-      const r = await api.createCharge(this.newBody());
+      const r = await api.createCharge({ ...this.newBody(), same_seen: this.preview.same.map((x) => x.id) });
       this.newOpen = false;
       this.say(tr('הדרישה "{title}" נפתחה ל-{n} יחידות.', { title: r.charge.title, n: r.charge.counts.total }));
       this.filter = this.filter === 'closed' ? 'open' : this.filter;
@@ -458,7 +459,7 @@ export class TenantsPayments extends LitElement {
       // the building changed since the preview (an area, a unit): show the fresh preview; any other refusal belongs to the form
       const r = this.formRefused(e);
       if (r?.key === 'already_opened') void this.loadList();
-      if (r?.key === 'split_units') void api.previewCharge(this.newBody()).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
+      if (r?.key === 'split_units' || r?.key === 'same_now') void api.previewCharge(this.newBody()).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
       else this.newStep = 'form';
     } finally {
       this.busy = false;
@@ -646,9 +647,10 @@ export class TenantsPayments extends LitElement {
   private samePart(same: TenantChargePreview['same']) {
     if (!same.length) return nothing;
     const day = instantOf(same[0].created_at);
-    const text = same.length > 1 ? tr('כבר יש בבניין כמה דרישות עם אותה כותרת, אותו סכום ואותו תאריך יעד. האחרונה נפתחה ב-{day}.', { day })
+    const text = same.length > 1 ? tr('כבר יש בבניין כמה דרישות עם אותה כותרת ואותו סכום. האחרונה נפתחה ב-{day}.', { day })
       : same[0].state === 'closed' ? tr('כבר הייתה בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day} ונסגרה.', { day })
-      : tr('כבר יש בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day}. אם תיפתח עוד אחת, הדיירים יתבקשו לשלם פעמיים.', { day });
+      : same[0].recurrence === 'monthly' ? tr('כבר פתוחה בבניין דרישה חודשית עם אותה כותרת ואותו סכום, מ-{day}. אם תיפתח עוד אחת, דיירים יתבקשו לשלם פעמיים.', { day })
+      : tr('כבר יש בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day}. אם תיפתח עוד אחת, דיירים יתבקשו לשלם פעמיים.', { day });
     return html`<div class="same" role="status" data-preview-same><sw-icon name="warning" size="16"></sw-icon><span>${text}</span></div>`;
   }
 

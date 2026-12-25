@@ -52,7 +52,7 @@ PAYMENTS_MANAGE = "tenants.payments.manage"
 CSV_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_charge_moved": (409, "charge_moved"), "tenants_charge_closed": (409, "charge_closed"),
-    "tenants_charge_already_opened": (409, "charge_already_opened"),
+    "tenants_charge_already_opened": (409, "charge_already_opened"), "tenants_charge_same_now": (409, "charge_same_now"),
     "tenants_means_reference": (422, "means_reference"), "tenants_charge_has_payments": (409, "charge_has_payments"),
     "tenants_split_units": (422, "split_units"),
 }
@@ -185,9 +185,11 @@ class ChargeIn(BaseModel):
     """A new demand. There is no card, bank or standing-order field: any other key is refused (422). TENANTS-PAY-BY-SIZE-2730: `split`
     says how each unit's amount is set - `same` (`amount_minor`, the default), `kind` (`kind_amounts`: {unit kind: minor units}) or
     `area` (`area_rate_minor`: minor units per square metre, the unit's area rounded to a whole currency unit); a field of another way
-    is refused. PAYMENT-ASK-ONCE-2820: `client_request_id` is one id for as long as the form is open; sent again it opens no second demand."""
+    is refused. PAYMENT-ASK-ONCE-2820: `client_request_id` is one id for as long as the form is open; sent again it opens no second demand.
+    `same_seen`: the demands of the preview's `same` that whoever sends this saw; one that was opened since is said first (409). Without it: nothing is asked."""
     model_config = ConfigDict(extra="forbid")
     client_request_id: StrictStr | None = Field(None, min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    same_seen: list[StrictStr] | None = Field(None, max_length=50)
     building_id: StrictStr
     title: StrictStr
     amount_minor: StrictInt | None = None
@@ -203,7 +205,7 @@ class ChargeIn(BaseModel):
 
 
 def _fields(body: ChargeIn) -> dict[str, Any]:
-    fields = body.model_dump(exclude={"client_request_id"})
+    fields = body.model_dump(exclude={"client_request_id", "same_seen"})
     fields["audience"] = body.audience.model_dump(exclude_none=True) if body.audience else None
     return fields
 
@@ -237,7 +239,7 @@ def create_charge(request: Request, response: Response, body: ChargeIn, principa
         if body.client_request_id and (there := P.opened_by(conn, body.client_request_id, fields)):
             response.status_code = 200
             return {"charge": _charge_view(conn, there, on)}
-        c = P.create_charge(conn, body.building_id, fields, activity.user(principal, _rid(request)), on, body.client_request_id)
+        c = P.create_charge(conn, body.building_id, fields, activity.user(principal, _rid(request)), on, body.client_request_id, body.same_seen)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except P.PaymentsError as e:

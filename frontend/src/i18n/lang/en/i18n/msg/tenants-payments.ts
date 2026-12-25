@@ -160,7 +160,9 @@ export const en = {
   'חזרה לעריכה': 'Back to editing',
   'תצוגה מקדימה': 'Preview',
   'הדרישה כבר נפתחה בניסיון הקודם, עם הפרטים שנשלחו אז. היא נמצאת ברשימה. לדרישה נוספת יש לפתוח טופס חדש.': 'The request was already opened by the previous try, with the details sent then. It is in the list. For another request, open a new form.',
-  'כבר יש בבניין כמה דרישות עם אותה כותרת, אותו סכום ואותו תאריך יעד. האחרונה נפתחה ב-{day}.': 'The building already has several requests with the same title, amount and due date. The latest was opened on {day}.',
+  'כבר יש בבניין כמה דרישות עם אותה כותרת ואותו סכום. האחרונה נפתחה ב-{day}.': 'The building already has several requests with the same title and amount. The latest was opened on {day}.',
+  'כבר פתוחה בבניין דרישה חודשית עם אותה כותרת ואותו סכום, מ-{day}. אם תיפתח עוד אחת, דיירים יתבקשו לשלם פעמיים.': 'A monthly request with the same title and amount has been open in the building since {day}. If you open another, some residents will be asked to pay twice.',
+  'בינתיים נפתחה דרישה זהה. כדי לפתוח עוד אחת בכל זאת, לחצו שוב.': 'The same request was opened meanwhile. To open another one anyway, press again.',
   'כבר הייתה בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day} ונסגרה.': 'The building already had a request with the same title, amount and due date. It was opened on {day} and closed.',
-  'כבר יש בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day}. אם תיפתח עוד אחת, הדיירים יתבקשו לשלם פעמיים.': 'The building already has a request with the same title, amount and due date. It was opened on {day}. If you open another, residents will be asked to pay twice.',
+  'כבר יש בבניין דרישה עם אותה כותרת, אותו סכום ואותו תאריך יעד. היא נפתחה ב-{day}. אם תיפתח עוד אחת, דיירים יתבקשו לשלם פעמיים.': 'The building already has a request with the same title, amount and due date. It was opened on {day}. If you open another, some residents will be asked to pay twice.',
 };

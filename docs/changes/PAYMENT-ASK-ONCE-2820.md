@@ -17,8 +17,12 @@ The code is in the installed 2.80.
 - A request without an id works as before.
 
 ## The warning
-The preview lists the demands of this building with the same title, prices, currency and due date (open or closed, the 5 newest) in `same`. The screen says so above
-the amounts and does not stop anything. The demand that this same form opened is not in the list.
+The preview lists in `same` the demands of this building that ask some of the same units for the same: title, prices, currency and due date (open or closed), and a
+monthly one that is open, whatever its first day was. The 5 newest. The screen says so above the amounts and does not stop anything. The demand that this same form opened is not in the list.
+
+Two people, or two forms, at the same time: both previews were empty, so nobody was warned. The demand is therefore sent with the ones that were seen (`same_seen`), and
+one that was opened since is answered 409 `tenants_charge_same_now` inside the same write, with nothing written. The screen reads the preview again, says it, and one
+more press opens another. Without `same_seen` nothing is asked, as before. It is no part of what the id was used for: the same form is the same demand whatever was seen.
 
 ## The data
 `*_tenant_charge_request.sql`: two columns on `tenant_charges` (NULL in every row from before) and a unique index over the rows that have an id. A site that has two
