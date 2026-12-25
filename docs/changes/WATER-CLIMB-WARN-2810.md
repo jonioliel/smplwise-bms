@@ -78,12 +78,13 @@ On the runner, 24.12:
   rest of the wide round 1033 passed, ruff on the changed files clean.
 - Five more screen files that open the pages of the water, with their pixel baselines: 89 passed. No baseline changed.
 
-NOT_RUN: the first part of the wide round again after the statements were recorded, except that file.
+- From the second review, ca8bf71dc9: a climb after the place where the bill stopped is told in the next bill only, and a turnover says that the last bill of who left waits for a climb. The three
+  new cases FAILED as expected on 0057db778a. The tests of this row, of the turnover that waits and of the recorded statements: 59 passed. The whole wide round again: 3122 passed in six parts, ruff on the changed files clean.
 
 ## 6. For the owner
 
-Decided on 24.12: an automatic water bill stays a draft when the climb is more than a tenth of it, and the settings can choose to send it as usual. Open: whether automatic electricity bills
-should do the same. They have the same warning when a person issues them.
+Decided on 24.12: an automatic water bill stays a draft when the climb is more than a tenth of it, and the settings can choose to send it as usual. Later that day
+he decided the same for automatic electricity bills: ELEC-CLIMB-WARN-2810, a row of its own on top of this one. In this row they are as they were.
 
 ## 7. Release notes
 
