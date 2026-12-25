@@ -90,6 +90,8 @@ export const ar = {
   sendApprovalSub: 'يتلقى الموافِقون إشعارًا',
   apprCount: '{n} موافِقين للأبواب المختارة',
   apprNone: 'لا يوجد موافِق لكل الأبواب',
+  apprFailed: 'لم يتم تحميل قائمة الموافقين',
+  noticeFailed: 'لم يتم تحميل إشعار الخصوصية',
   apprFollow: 'يتحدد الموافِقون حسب الأبواب',
   autoApproval: 'موافقة تلقائية',
   autoNone: 'لا يوجد',

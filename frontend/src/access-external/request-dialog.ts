@@ -16,6 +16,7 @@ import { ticketsEnabled } from '../tickets/gate';
 import { phoneVerifyApi } from '../api/tickets-phone-verify';
 import { dateInZone, minuteInZone } from '../api/recordings';
 import { avatarInitials } from '../components/avatar-initials';
+import { loadFailed } from '../components/load-state';
 import { xCss } from './styles';
 import {
   LANGS, MAX_WINS, NOTES_MAX, PRESETS, PURPOSE_MAX, bodyOf, chosenStations, codeDue, confirmedNumber, daySpan, dm, doorKey, eligibility, freshForm,
@@ -53,6 +54,9 @@ export class AccessRequestDialog extends LitElement {
   @state() private vendors: Contact[] = [];
   @state() private tickets: TicketItem[] = [];
   @state() private appr: ApproversReply | null = null;
+  /** LOAD-FAILED-REST-A-2830: why the approvers / the notice did not come (null: they did, or are on the way) */
+  @state() private apprError: unknown = null;
+  @state() private noticeError: unknown = null;
   @state() private notice: NoticeReply | null = null;
   @state() private busy = false;
   @state() private error = '';
@@ -207,16 +211,19 @@ export class AccessRequestDialog extends LitElement {
     const key = `${st.join(',')}|${this.f.cred}`;
     if (key === this.apprKey) return;
     this.apprKey = key;
+    this.apprError = null;
+    const my = ++this.seq;
     if (!st.length) {
       this.appr = null;
       return;
     }
-    const my = ++this.seq;
     try {
       const r = await listApprovers(st, this.f.cred);
       if (my === this.seq) this.appr = r;
-    } catch {
-      if (my === this.seq) this.appr = null;
+    } catch (err) {
+      if (my !== this.seq) return;
+      this.appr = null;
+      this.apprError = err;
     }
   }
 
@@ -224,10 +231,14 @@ export class AccessRequestDialog extends LitElement {
     const lang = this.personLang();
     if (lang === this.noticeLang || !this.g) return;
     this.noticeLang = lang;
+    this.noticeError = null;
     try {
-      this.notice = await getNotice(lang);
-    } catch {
+      const n = await getNotice(lang);
+      if (lang === this.noticeLang) this.notice = n;
+    } catch (err) {
+      if (lang !== this.noticeLang) return;
       this.notice = null;
+      this.noticeError = err;
     }
   }
 
@@ -240,6 +251,16 @@ export class AccessRequestDialog extends LitElement {
     } catch {
       /* the previous list stays; the server checks the doors anyway */
     }
+  }
+
+  private retryApprovers(): void {
+    this.apprKey = '';
+    void this.refreshApprovers();
+  }
+
+  private retryNotice(): void {
+    this.noticeLang = '';
+    void this.refreshNotice();
   }
 
   private close(): void {
@@ -447,7 +468,7 @@ export class AccessRequestDialog extends LitElement {
         <label class="cb" data-path="send"><input type="radio" name="path" .checked=${f.path === 'send'} @change=${() => this.set({ path: 'send' })} /><span><b>${rt('sendApproval')}</b><small>${rt('sendApprovalSub')}</small></span></label>
       </div>
       <div class="apprs" data-approvers=${ap ? ap.count : ''}><span class="avs">${(ap?.approvers ?? []).slice(0, 4).map((a) => html`<span title=${a.name}>${this.initials(a.name)}</span>`)}</span>
-        <span>${!st.length ? rt('apprFollow') : ap ? (ap.count ? rt('apprCount', { n: ap.count }) : rt('apprNone')) : rt('loading')}</span></div>
+        <span>${!st.length ? rt('apprFollow') : ap ? (ap.count ? rt('apprCount', { n: ap.count }) : rt('apprNone')) : this.apprError ? loadFailed({ heading: rt('apprFailed'), error: this.apprError, retry: () => this.retryApprovers() }) : rt('loading')}</span></div>
       ${this.err(e, 'path')}
       <div class="lockrow"><sw-icon name="lock" size="16"></sw-icon><b>${rt('autoApproval')}</b><span class="chip" data-tone="off">${rt('autoNone')}</span></div></section>`;
   }
@@ -457,8 +478,8 @@ export class AccessRequestDialog extends LitElement {
     const lang = n?.lang ?? this.personLang();
     const dir = lang === 'he' || lang === 'ar' ? 'rtl' : 'ltr';
     return html`<section class="sec" data-sec="notice"><h4><sw-icon name="shield" size="14"></sw-icon>${rt('notice')}<span class="sp"></span><span class="chip" data-tone="off">${rt('noticeLang', { lang: rt(`lang_${lang}` as RtKey), v: n?.version ?? 'n2' })}</span></h4>
-      <div class="ntext" dir=${dir} lang=${lang} data-notice-text>${n?.text ?? rt('loading')}</div>
-      <label class="cb" ?data-invalid=${!!e.told}><sw-toggle size="sm" labelHidden in-label label=${n?.attest ?? ''} data-told .checked=${this.f.told} @change=${(ev: Event) => this.set({ told: toggled(ev) })}></sw-toggle><span><b dir=${dir} lang=${lang}>${n?.attest ?? ''}</b></span></label>
+      ${!n && this.noticeError ? loadFailed({ heading: rt('noticeFailed'), error: this.noticeError, retry: () => this.retryNotice() }) : html`<div class="ntext" dir=${dir} lang=${lang} data-notice-text>${n?.text ?? rt('loading')}</div>
+      <label class="cb" ?data-invalid=${!!e.told}><sw-toggle size="sm" labelHidden in-label label=${n?.attest ?? ''} data-told .checked=${this.f.told} @change=${(ev: Event) => this.set({ told: toggled(ev) })}></sw-toggle><span><b dir=${dir} lang=${lang}>${n?.attest ?? ''}</b></span></label>`}
       ${this.err(e, 'told')}</section>`;
   }
 

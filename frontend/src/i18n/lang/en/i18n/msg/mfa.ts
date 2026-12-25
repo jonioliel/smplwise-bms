@@ -208,4 +208,6 @@ export const en = {
   'מפתח הטלפון שנרשם קודם נשמר עכשיו בטלפון הזה.': 'The phone key registered earlier is now kept on this phone.',
   'לא התקבלה תשובה מהשרת על הרישום. הטלפון שומר את המפתח הקודם; פתחו שוב את המסך כדי לבדוק אם המפתח נוסף.':
     'The server did not answer the registration. The phone keeps its previous key; open this screen again to check whether the key was added.',
+  'לא נטען: {list}': 'Not loaded: {list}',
+  'האישור שלך לא נטען': 'Your confirmation did not load',
 };

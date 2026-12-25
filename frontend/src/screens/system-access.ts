@@ -14,6 +14,8 @@ import '../components/sw-badge';
 import '../components/sw-button';
 import '../components/sw-tabs';
 import { ReadBack } from '../components/read-back';
+import { LOADING, loadView, readLoad, type Load } from '../components/load-state';
+import { joinAudit } from './audit-logic';
 import '../components/sw-drawer';
 import '../components/sw-field';
 import '../components/sw-steps';
@@ -142,7 +144,8 @@ export class SystemAccess extends LitElement {
   @state() private roles: RolesResponse | null = null;
   @state() private groups: AccessGroup[] | null = null;
   @state() private tree: CatalogTree | null = null;
-  @state() private audit: AuditRow[] | null = null;
+  @state() private audit: Load<{ rows: AuditRow[]; since: string | null }> = LOADING;
+  private auditSeq = 0;
   @state() private selectedGroup: string | null = null;
   @state() private wizard: Wizard | null = null;
   @state() private members: Set<string> | null = null;
@@ -572,13 +575,10 @@ export class SystemAccess extends LitElement {
   }
 
   private async loadAudit() {
-    try {
-      const [a, b] = await Promise.all([listAudit({ prefix: 'rbac.', limit: 100 }), listAudit({ prefix: 'identity.', limit: 50 })]);
-      this.audit = [...a.rows, ...b.rows].sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 150);
-    } catch (err) {
-      this.error = describeError(err);
-      this.audit = [];
-    }
+    const mine = ++this.auditSeq;
+    const part = async (prefix: string, limit: number) => ({ rows: (await listAudit({ prefix, limit: limit + 1 })).rows, limit });
+    const read = await readLoad(async () => joinAudit(await Promise.all([part('rbac.', 100), part('identity.', 50)])), this.audit);
+    if (mine === this.auditSeq) this.audit = read;
   }
 
   private flash(msg: string) {
@@ -1286,10 +1286,7 @@ export class SystemAccess extends LitElement {
   }
 
   private renderAuditApi() {
-    if (!this.audit) {
-      void this.loadAudit();
-      return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    }
+    if (!this.auditSeq) void this.loadAudit();
     const columns: TableColumn[] = [
       { key: 'at', label: tr('זמן'), render: (r) => html`<span style="font-size:var(--sw-fs-xs)">${fmtWhen(String(r.at))}</span>` },
       { key: 'actor_username', label: tr('מבצע'), render: (r) => html`${String(r.actor_username ?? tr('מערכת'))}` },
@@ -1298,9 +1295,13 @@ export class SystemAccess extends LitElement {
       { key: 'decision', label: tr('החלטה'), render: (r) => html`<sw-badge kind=${r.decision === 'denied' ? 'forbidden' : 'live'} label=${r.decision === 'denied' ? `${tr('נחסם')}${r.reason ? ` · ${String(r.reason)}` : ''}` : tr('הותר')}></sw-badge>` },
       { key: 'details', label: tr('פרטים'), render: (r) => { const d = r.details as Record<string, unknown>; const parts = [d.role_id ? `${String(d.role_id)}` : '', d.scope ? String(d.scope) : '', Array.isArray(d.added) && d.added.length ? `+${(d.added as string[]).length}` : '', Array.isArray(d.removed) && d.removed.length ? `−${(d.removed as string[]).length}` : '', d.revision ? `rev ${String(d.revision)}` : ''].filter(Boolean); return html`<span style="font-size:var(--sw-fs-xs);direction:ltr;unicode-bidi:isolate">${parts.join(' · ')}</span>`; } },
     ];
-    return html`<sw-lookup-scope></sw-lookup-scope>${this.audit.length
-      ? html`<sw-table dense .columns=${columns} .rows=${this.audit as unknown as Record<string, unknown>[]} rowKey="at"></sw-table>`
-      : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין רשומות אודיט הרשאות')} hint=${tr('כל שיוך, ביטול, קבוצה או שינוי מצב משתמש יופיע כאן.')}></sw-state-panel>`}`;
+    return html`<sw-lookup-scope></sw-lookup-scope>${loadView(this.audit, {
+      retry: () => this.loadAudit(),
+      isEmpty: (a) => !a.rows.length,
+      empty: () => html`<sw-state-panel icon="users" state="empty" heading=${tr('אין רשומות אודיט הרשאות')} hint=${tr('כל שיוך, ביטול, קבוצה או שינוי מצב משתמש יופיע כאן.')}></sw-state-panel>`,
+      ready: (a) => html`${a.since ? html`<div class="muted" data-audit-cut>${tr('מוצגות {n} הפעולות האחרונות, מ־{when}. פעולות ישנות יותר לא מופיעות כאן.', { n: a.rows.length, when: fmtWhen(a.since) })}</div>` : nothing}
+        <sw-table dense .columns=${columns} .rows=${a.rows as unknown as Record<string, unknown>[]} rowKey="at"></sw-table>`,
+    })}`;
   }
 
   private renderApi() {

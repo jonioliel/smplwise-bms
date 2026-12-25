@@ -90,6 +90,8 @@ export const en = {
   sendApprovalSub: 'Approvers are notified',
   apprCount: '{n} approvers for the chosen doors',
   apprNone: 'No approver for every door',
+  apprFailed: 'The approvers did not load',
+  noticeFailed: 'The privacy notice did not load',
   apprFollow: 'Approvers follow the doors',
   autoApproval: 'Auto-approval',
   autoNone: 'None',

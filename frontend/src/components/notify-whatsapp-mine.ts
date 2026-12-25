@@ -5,6 +5,7 @@ import { waNotify, type WaMine } from '../api/notify-whatsapp';
 import { nwt, nwtLang } from '../i18n/notify-whatsapp';
 import { mediaGlassStyles } from '../styles/media-glass';
 import { notifyControls, notifyKnobs } from './notify-css';
+import { loadFailed } from './load-state';
 import { nIcon } from './notify-icons';
 import { waLogic } from './notify-whatsapp-logic';
 
@@ -17,6 +18,8 @@ import { waLogic } from './notify-whatsapp-logic';
 @customElement('notify-whatsapp-mine')
 export class NotifyWhatsappMine extends LitElement {
   @state() private mine: WaMine | null = null;
+  /** LOAD-FAILED-REST-A-2830: why the row did not come; it is hidden only when there is nothing to show. */
+  @state() private failed: unknown = null;
   @state() private busy = false;
   @state() private error = '';
 
@@ -94,8 +97,11 @@ export class NotifyWhatsappMine extends LitElement {
   private async load() {
     try {
       this.mine = await waNotify().mine();
-    } catch {
-      this.mine = null; // the row simply stays hidden: it is a convenience, never a blocker of the screen
+      this.failed = null;
+    } catch (err) {
+      const absent = err instanceof ApiError && [403, 404].includes(err.status); // an older server, or not for this person
+      if (absent) this.mine = null;
+      this.failed = absent ? null : err;
     }
   }
 
@@ -104,6 +110,7 @@ export class NotifyWhatsappMine extends LitElement {
     this.error = '';
     try {
       this.mine = await waNotify().setOptIn(on, on ? this.mine?.confirm ?? null : null); // re-review R2: confirm exactly the number shown
+      this.failed = null;
     } catch (err) {
       this.error = err instanceof ApiError ? err.body.user_message || err.code : nwt('error');
       if (err instanceof ApiError && err.code === 'number_changed') void this.load(); // show the number as it is now
@@ -114,9 +121,10 @@ export class NotifyWhatsappMine extends LitElement {
 
   render() {
     const st = waLogic.mineState(this.mine);
-    if (st === 'hidden') return nothing;
-    const m = this.mine as WaMine;
     const dir = nwtLang() === 'he' || nwtLang() === 'ar' ? 'rtl' : 'ltr';
+    const failed = this.failed ? loadFailed({ error: this.failed, retry: () => this.load() }) : nothing;
+    if (st === 'hidden') return this.failed ? html`<div class="box" dir=${dir}><h3>${nIcon('chat')}${nwt('mine_title')}</h3>${failed}</div>` : nothing;
+    const m = this.mine as WaMine;
     const status = st === 'on' ? html`<span class="tag ok" data-wa-mine-status="on">${nIcon('check')}${nwt('mine_on')}</span>`
       : st === 'changed' ? html`<span class="tag bad" data-wa-mine-status="changed">${nIcon('warning')}${nwt('mine_changed')}</span>`
       : st === 'declined' ? html`<span class="tag" data-wa-mine-status="declined">${nwt('mine_declined')}</span>`
@@ -125,6 +133,7 @@ export class NotifyWhatsappMine extends LitElement {
     return html`<div class="box" data-wa-mine data-wa-mine-state=${st} dir=${dir}>
       <h3>${nIcon('chat')}${nwt('mine_title')}</h3>
       <p class="sub">${nwt('mine_sub')}</p>
+      ${failed}
       ${m.has_number ? html`<div class="row"><b>${nwt('mine_number')}</b><span class="n" data-wa-mine-number>${m.masked}</span><small>${nwt(m.source === 'profile' ? 'mine_src_profile' : 'mine_src_directory')}</small></div>` : nothing}
       <div class="row"><b>${nwt('mine_status')}</b>${status}</div>
       ${st === 'off' || st === 'changed' ? html`<div class="acts"><button type="button" class="btn primary sm" data-wa-mine-confirm ?disabled=${this.busy} @click=${() => void this.set(true)}>${nIcon('check')}${nwt('mine_confirm')}</button></div>` : nothing}
