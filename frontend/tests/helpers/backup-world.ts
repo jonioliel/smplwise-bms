@@ -10,7 +10,7 @@ export const MB = 1024 ** 2;
 const PERMS = ['video.live', 'map.read', 'entity.state.read', 'events.read', 'system.configure', 'backup.manage'];
 export const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const refuse = (route: Route, status: number, code: string, details: unknown) => json(route, { code, user_message: `server: ${code}`, retryable: false, correlation_id: 'mock', details }, status);
-export const backup = (name: string, bytes: number, kind = 'auto-daily') => ({ name, bytes, created_at: '2026-12-24T03:00:00Z', kind, note: '', app_version: '2.82.0', valid: true, tables: { sites: 1, floors: 4 }, files: 12,
+export const backup = (name: string, bytes: number, kind = 'auto-daily') => ({ name, bytes, created_at: '2026-12-24T03:00:00Z', kind, note: '', app_version: '2.82.0', valid: true, tables: { sites: 1, floors: 4 }, files: 12, without_files: false,
   sensitive: { state: 'omitted', counts: { password_hashes: 0, settings: 0 } } });
 
 export interface World {
@@ -20,6 +20,7 @@ export interface World {
   create?: [number, string, unknown];
   upload?: [number, string, unknown];
   restore?: [number, string, unknown];
+  rows?: ReturnType<typeof backup>[];
   /** More fields of the list, and more addresses (true: answered here) - the upload in parts brings its own. */
   list?: Record<string, unknown>;
   more?: (route: Route, path: string, method: string) => Promise<boolean>;
@@ -50,7 +51,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
     if (p === 'backups' && method === 'GET') {
-      return json(route, { backups: [backup('auto-daily-20261224-030000.zip', 312.4 * MB), backup('manual-20261220-101500.zip', 48 * MB, 'manual')], policy: { 'auto-daily': 7, 'auto-pre-upgrade': 5 },
+      return json(route, { backups: w.rows ?? [backup('auto-daily-20261224-030000.zip', 312.4 * MB), backup('manual-20261220-101500.zip', 48 * MB, 'manual')], policy: { 'auto-daily': 7, 'auto-pre-upgrade': 5 },
         bytes: 360 * MB, schema_version: 200, free_bytes: 900 * MB, failed: w.failed, ...(w.max === null ? {} : { max_upload_bytes: w.max }), ...w.list });
     }
     if (p === 'backups') return w.create ? refuse(route, ...w.create) : json(route, backup('manual-20261225-060000.zip', 50 * MB, 'manual'), 201);
@@ -59,7 +60,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     return json(route, { code: 'not_found', user_message: 'לא נמצא (בדיקה)', retryable: false, correlation_id: 'mock', details: {} }, 404);
   });
   await gotoApp(page, '/?design=a#/system/diagnostics?tab=backup');
-  await expect(page.locator('system-diagnostics [data-backup-row]')).toHaveCount(2);
+  await expect(page.locator('system-diagnostics [data-backup-row]')).toHaveCount(w.rows?.length ?? 2);
   return w;
 }
 

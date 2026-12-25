@@ -223,6 +223,7 @@ export class SystemDiagnostics extends LitElement {
   @state() backupPolicy: Record<string, number> = {};
   /** BACKUP-SIZE-2820: the largest file the server takes (null: not said), the copy that was not made, and the file that was too large to upload */
   @state() backupMax: number | null = null;
+  @state() backupTotal: { all: number; free: number | null } | null = null;
   @state() backupFailed: FailedCopy | null = null;
   @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
   @state() sizeHelp: string | null = null;
@@ -409,13 +410,17 @@ export class SystemDiagnostics extends LitElement {
       color: var(--sw-text-2);
       font-weight: var(--sw-fw-semibold);
     }
-    .brow .sub.big {
+    .sub.big {
       display: flex;
       align-items: center;
       gap: 6px;
+      font-size: var(--sw-fs-xs);
       color: var(--sw-warning-text);
     }
-    .brow .sub.big sw-icon {
+    .brow .sub.big {
+      color: var(--sw-warning-text);
+    }
+    .sub.big sw-icon {
       flex: none;
     }
     .msg.note {
@@ -1273,6 +1278,7 @@ export class SystemDiagnostics extends LitElement {
       this.backups = r.backups;
       this.backupPolicy = r.policy;
       this.backupMax = r.max_upload_bytes ?? null;
+      this.backupTotal = { all: r.bytes, free: r.free_bytes ?? null };
       this.backupFailed = r.failed ?? null;
     } catch (err) {
       this.setLoadFailed('backup', describeError(err));

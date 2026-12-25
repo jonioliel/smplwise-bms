@@ -22,15 +22,18 @@ export interface BackupEntry {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  /** BACKUP-SIZE-2820: the tables only (an upgrade with no room for more): goes back on this machine, where the files are. */
+  without_files?: boolean;
   /** BACKUP-HASH-ENC: `encrypted` (a password brings the local passwords back), `omitted`, `legacy` (older archive, may hold them unencrypted). */
   sensitive?: { state: 'encrypted' | 'omitted' | 'legacy' | 'invalid'; counts?: { password_hashes?: number; settings?: number } } | null;
 }
 
-/** BACKUP-SIZE-2820: the last copy that was not made, until a good one is made after it. */
+/** BACKUP-SIZE-2820: the last copy that was not made (`without_files`: made of the tables only), until a good one is made after it. */
 export interface FailedCopy {
   at: string;
   kind: BackupKind;
   reason: 'no_space' | 'denied' | 'unread' | 'failed';
+  without_files?: boolean;
   needed_bytes: number | null;
   free_bytes: number | null;
 }
@@ -105,7 +108,7 @@ export const TABLE_LABEL: Record<string, string> = {
 
 /** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820): absent from an older server - the screen then says nothing about them. */
 export const listBackups = () =>
-  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; failed?: FailedCopy | null }>('backups');
+  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { MB, choose, noSideScroll, open, screen, shot, words } from './helpers/backup-world';
+import { MB, backup, choose, noSideScroll, open, screen, shot, words } from './helpers/backup-world';
 
 // BACKUP-SIZE-2820: the backup page says how large every backup is, which one is too large to upload and how it is restored then, and
 // why a copy was not made (the server is mocked: helpers/backup-world.ts).
@@ -11,6 +11,8 @@ test('every backup shows its size; nothing is said when all can be uploaded', as
   expect(sizes.map((s) => s.replace(/[\u2066\u2069]/g, '').replace('\u00a0', ' '))).toEqual(['312.4 MB', '48 MB']);
   await expect(screen(page).locator('[data-backup-too-big]')).toHaveCount(0);
   await expect(screen(page).locator('[data-backup-failed]')).toHaveCount(0);
+  await expect(screen(page).locator('[data-backup-without-files]')).toHaveCount(0);
+  expect(await words(page, '[data-backup-total]')).toBe('כל הגיבויים יחד: 360 MB · פנוי בדיסק: 900 MB');
   await noSideScroll(page);
   await shot(page, 'sizes');
 });
@@ -70,6 +72,20 @@ test('no free space: said for a copy that was not made, for "create", for an upl
   await screen(page).locator('[data-restore-go]').click();
   await expect(screen(page).locator('sw-dialog')).toContainText('השחזור לא התחיל: אין מקום פנוי לגיבוי הביטחון.');
   await expect(screen(page).locator('sw-dialog')).toContainText('480');
+});
+
+test('a copy before an upgrade that has no files: told as made, and marked as good for this computer only', async ({ page }) => {
+  const lean = { ...backup('auto-pre-upgrade-20261225-030000.zip', 6 * MB, 'auto-pre-upgrade'), files: 0, without_files: true };
+  await open(page, { rows: [lean, backup('auto-daily-20261224-030000.zip', 312.4 * MB)],
+    failed: { at: '2026-12-25T03:00:00Z', kind: 'auto-pre-upgrade', reason: 'no_space', without_files: true, needed_bytes: 700 * MB, free_bytes: 220 * MB } });
+  expect(await words(page, '[data-backup-failed]')).toContain('העותק לפני השדרוג נוצר בלי הקבצים, אין מספיק מקום בדיסק. חסרים 480 MB.');
+  expect(await words(page, '[data-backup-failed]')).not.toContain('לא נוצר');
+  await expect(screen(page).locator('[data-backup-without-files]')).toHaveCount(1);
+  expect(await words(page, '[data-backup-row]')).toContain('מחזיר אחורה רק במחשב הזה');
+  await noSideScroll(page);
+  await shot(page, 'without-files');
+  await screen(page).locator('[data-backup-restore]').first().click();
+  await expect(screen(page).locator('sw-dialog [data-backup-without-files]')).toBeVisible();
 });
 
 test('a copy that failed for another reason does not speak of space', async ({ page }) => {

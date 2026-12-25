@@ -18,6 +18,9 @@ copy before an upgrade.
   (`backup_too_large`, `payload_too_large`) are told the same way.
 - **No free space** is told with how much is missing: for the last copy that was not made (until a good copy is made), for "create a
   backup", for an upload, and for a restore or its safety backup.
+- **A copy without the files** (the server half writes one before an upgrade when there is no room for a full copy): the row and the restore
+  dialog say that it goes back on this computer only, and the note says that the copy was made, not that it was not.
+- **The total**: above the list, how much all the backups take and what is free on the disk.
 - A server that does not name the limit: the page works as before.
 
 ## 3. Left as it is
