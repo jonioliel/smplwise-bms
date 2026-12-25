@@ -58,7 +58,8 @@ LEAK_KINDS = ("night_flow", "burst")
 CONDITION_KINDS = ("night_flow", "abnormal", "burst", "offline")
 RESOLVE_TEXT = {"night_flow": "הזרימה בלילה נעצרה", "burst": "הספיקה חזרה לרגיל", "abnormal": "הצריכה חזרה לרגיל", "offline": "המונה חזר לדווח"}
 OLD_NUMBERS = "המונה שולח קריאות ישנות, ונזילה לא נבדקת כרגע"  # METER-REPLAY-2820: they tell of the past, so no flow of now can be read from them
-OLD_NUMBERS_END = "הקריאות הישנות הסתיימו, ונזילה נבדקת שוב"
+OLD_NUMBERS_END = "הקריאות הישנות הסתיימו, ונזילה נבדקת שוב"  # only when that is so
+OLD_NUMBERS_OVER, OLD_NUMBERS_GONE, OLD_NUMBERS_OFF = "הקריאות הישנות הסתיימו", "המונה הפסיק לשלוח קריאות", "כללי ההתראה כובו"
 OFF_STATES = {"unavailable", "unknown", "none", ""}
 
 clock: Callable[[], float] = time.time
@@ -465,9 +466,14 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         # METER-REPLAY-2820: while numbers wait that are probably old, none of the rules above has anything to judge. That is said at once, and until it is over
         ev = evs.get("offline")
         cur = cursors.get(m["id"])
-        old_numbers = cur is not None and cur.waits_until is not None and now_ts <= cur.waits_until and any(rules[k] for k in ("night_rule", "burst_rule", "offline_rule"))
+        looked = any(rules[k] for k in ("night_rule", "burst_rule", "offline_rule"))
+        waits = cur is not None and cur.waits_until is not None
+        gone = cur is not None and waits and (now_ts > (cur.waits_until or 0) or (rules["offline_rule"] and now_ts - (cur.waits_seen or 0) >= int(rules["offline_min"]) * 60))
+        old_numbers = looked and waits and not gone
         if ev is not None and bool(ev["value"].get("old_numbers")) != old_numbers:
-            _close(conn, m, ev, now_ts, "reporting", OLD_NUMBERS_END if ev["value"].get("old_numbers") else None)
+            checked = cur is not None and not cur.held and not cur.unavailable and (rules["night_rule"] or rules["burst_rule"])
+            ended = OLD_NUMBERS_OFF if not looked else OLD_NUMBERS_GONE if gone else OLD_NUMBERS_END if checked else OLD_NUMBERS_OVER
+            _close(conn, m, ev, now_ts, "reporting" if looked else "rule_off", ended if ev["value"].get("old_numbers") else None)
             out["closed"] += 1
             ev = None
         if old_numbers and cur is not None:
@@ -480,7 +486,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
 
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
         #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
-        last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
+        last_seen = max((t for t in (cur.seen_ts, cur.waits_seen) if t is not None), default=None) if cur else None
+        last_seen = last_seen or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
         off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
         if old_numbers:

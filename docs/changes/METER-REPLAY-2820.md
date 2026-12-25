@@ -60,7 +60,8 @@ A meter that was replaced, a counter that began again, a rebase and a return to 
 
 - **Water: a leak is not looked for, and that is told.** Old numbers tell of the past, so no flow of now can be read from them. The first check of the alerts (each quarter of an hour) that finds a
   meter with old numbers waiting opens a warning, "The meter is sending old readings, and leaks are not checked right now", and the first one after the wait closes it. It is a row of
-  the alert "a meter that does not report", with its recipients, and does not wait for the 120 minutes of that rule. A wait that ends between two checks is not told.
+  the alert "a meter that does not report", with its recipients, and does not wait for the 120 minutes of that rule. A wait that ends between two checks is not told. When
+  nothing comes any more for the 120 minutes of that rule, the warning gives way to the ordinary one of a meter that does not report.
 - **The card of the meter**, electricity and water, says that the use waits to be checked and until when at the latest (`held.until` of `GET .../meters` and `.../meters/{id}`, null for a single number
   that waits for the next one). The meter counts as reporting meanwhile.
 
