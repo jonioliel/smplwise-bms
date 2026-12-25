@@ -172,7 +172,7 @@ def break_parts(monkeypatch, settings, parts) -> None:
             monkeypatch.setattr(module, "store_for", fails)
 
 
-@pytest.mark.parametrize(("parts", "words"), [(["energy"], "בלי מדידות החשמל"), (["water"], "בלי מדידות המים"), (["energy", "water"], "בלי מדידות החשמל והמים")])
+@pytest.mark.parametrize(("parts", "words"), [(["energy"], "חסרות מדידות חשמל"), (["water"], "חסרות מדידות מים"), (["energy", "water"], "חסרות מדידות חשמל ומים")])
 def test_a_daily_copy_without_the_measurements_is_marked_and_told(client, settings, db, monkeypatch, parts, words):
     now = time.time()
     with monkeypatch.context() as m:
@@ -281,10 +281,14 @@ def test_what_the_retention_removed_is_not_missed(settings, monkeypatch):
     assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == []
 
 
-def test_an_older_copy_that_cannot_be_compared_never_stops_a_backup(settings):
-    measure(settings, "energy", ["a"], days(3, "2026-06-01"))
+def test_an_older_copy_that_cannot_be_compared_never_stops_a_backup_and_the_one_before_it_is_compared(settings, monkeypatch):
     put(settings, "auto-daily-20260601-000000.zip", kind="auto-daily", energy={"daily": 3})  # it says so, and has no such member
     assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == []
+    measure(settings, "energy", ["a"], days(3, "2026-06-01"))
+    archive(settings, "energy", ["a"])
+    put(settings, "auto-daily-20260602-000000.zip", kind="auto-daily", created_at=at(seconds=-60), energy={"daily": 3})  # newer than the good one
+    lose(settings, "energy", monkeypatch)
+    assert svc.entry(archive(settings, "energy", ["a"]))["missing_parts"] == ["energy"]
 
 
 def test_the_way_back_of_an_upgrade_and_the_last_good_copy_both_stay(settings):

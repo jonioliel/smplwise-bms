@@ -135,9 +135,9 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.video_state.unknown": ("מצב לא ידוע", "state unknown"),
     "health.backup_old": ("הגיבוי האחרון ישן מיומיים", "The last backup is more than two days old"),
     "health.backup_no_space": ("אין מספיק מקום בדיסק", "There is not enough space on the disk"),
-    "health.backup_without_energy": ("הגיבוי האחרון נוצר בלי מדידות החשמל", "The last backup was made without the electricity measurements"),
-    "health.backup_without_water": ("הגיבוי האחרון נוצר בלי מדידות המים", "The last backup was made without the water measurements"),
-    "health.backup_without_energy_water": ("הגיבוי האחרון נוצר בלי מדידות החשמל והמים", "The last backup was made without the electricity and water measurements"),
+    "health.backup_without_energy": ("בגיבוי האחרון חסרות מדידות חשמל", "The last backup is missing electricity measurements"),
+    "health.backup_without_water": ("בגיבוי האחרון חסרות מדידות מים", "The last backup is missing water measurements"),
+    "health.backup_without_energy_water": ("בגיבוי האחרון חסרות מדידות חשמל ומים", "The last backup is missing electricity and water measurements"),
     "health.backup_none": ("אין גיבוי של הפרויקט", "There is no backup of the project"),
     "health.the_recorder": ("המקליט", "The recorder"),
     # services/notify_sources.storage_tick (nvr.storage) and services/notify_email (notify.channel)

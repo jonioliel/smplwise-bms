@@ -46,17 +46,16 @@ def before(settings: Any, data: Mapping[str, list[dict[str, Any]]]) -> dict[str,
         return out
     for part, (table, member) in PARTS.items():
         meters = {str(r.get("id")) for r in data.get(table, [])}
-        last = next((p for p in mine if has_days(p, part)), None) if meters else None
-        if last is None:
-            continue
-        try:
-            with zipfile.ZipFile(last) as z:
-                rows = json.loads(backup.read_member_capped(z, member, MAX_BYTES))
-            days = {(r["meter"], r["date"]) for r in rows if r["meter"] in meters and (r["wh"] or r["covered_s"])}
-            since = (dt.date.fromisoformat(max(d for _, d in days)) - dt.timedelta(days=SPAN_DAYS)).isoformat() if days else ""
-            out[part] = frozenset(d for d in days if d[1] >= since)
-        except Exception:  # noqa: BLE001
-            log.warning("the measurements of the last backup could not be compared", exc_info=True)
+        for last in (p for p in mine if meters and has_days(p, part)):
+            try:
+                with zipfile.ZipFile(last) as z:
+                    rows = json.loads(backup.read_member_capped(z, member, MAX_BYTES))
+                days = {(r["meter"], r["date"]) for r in rows if r["meter"] in meters and (r["wh"] or r["covered_s"])}
+                since = (dt.date.fromisoformat(max(d for _, d in days)) - dt.timedelta(days=SPAN_DAYS)).isoformat() if days else ""
+                out[part] = frozenset(d for d in days if d[1] >= since)
+                break
+            except Exception:  # noqa: BLE001 - the one before it is compared instead
+                log.warning("the measurements of the backup %s could not be compared", last.name, exc_info=True)
     return out
 
 

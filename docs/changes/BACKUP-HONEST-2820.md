@@ -20,8 +20,10 @@ On top of BACKUP-SIZE-2820. No migration.
    days of the newest own archive with measurements are looked for in the one being made (`services/backup_measured.py`): the daily totals of the
    year before the newest of them, of the meters that are still registered. When more than half are gone the part is marked like one that could not
    be read (`error`, and `lost_days` in the manifest), with everything that follows from rule 3. An installation that never had measurements has
-   nothing to compare. It ends when the days are back, or when the older archives with more days are deleted by hand. Beside the newest whole copy,
+   nothing to compare. An archive that cannot be compared is passed over for the one before it. It ends when the days are back, or when the older archives with more days are deleted by hand. Beside the newest whole copy,
    the newest copy with measurements of each kind stays beyond every count.
+   Limit of 2.82, said in the user guide: somebody who restored a much older archive on purpose has no other way to end the notification; an action
+   for that is planned (BACKUP-HONEST-REST-2830).
    Not covered: up to half of the days, `measure.db` (the optional history of the other measurements), and a file that was already replaced by an
    empty one before this version, once the copies with the days are gone.
 5. The files that `prune` is told to hold (PRE-UPGRADE-COPY-KEEP-2810) count first, each among its own: the tables alone, or with files.
@@ -29,7 +31,7 @@ On top of BACKUP-SIZE-2820. No migration.
 
 ## New texts (waiting for the owner)
 
-- "הגיבוי האחרון נוצר בלי מדידות החשמל" / "... המים" / "... החשמל והמים", as the place of the notification "הגיבוי נכשל" and on the health page.
+- "בגיבוי האחרון חסרות מדידות חשמל" / "... מים" / "... חשמל ומים", as the place of the notification "הגיבוי נכשל" and on the health page.
 
 ## Tests
 

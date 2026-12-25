@@ -120,9 +120,9 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.none_yet": ("אין עדיין", "none yet"),
     "backups.h_ago": (" · לפני {n} שע׳", " · {n} h ago"),
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
-    "backups.without_energy": ("הגיבוי האחרון נוצר בלי מדידות החשמל", "The last backup was made without the electricity measurements"),
-    "backups.without_water": ("הגיבוי האחרון נוצר בלי מדידות המים", "The last backup was made without the water measurements"),
-    "backups.without_energy_water": ("הגיבוי האחרון נוצר בלי מדידות החשמל והמים", "The last backup was made without the electricity and water measurements"),
+    "backups.without_energy": ("בגיבוי האחרון חסרות מדידות חשמל", "The last backup is missing electricity measurements"),
+    "backups.without_water": ("בגיבוי האחרון חסרות מדידות מים", "The last backup is missing water measurements"),
+    "backups.without_energy_water": ("בגיבוי האחרון חסרות מדידות חשמל ומים", "The last backup is missing electricity and water measurements"),
     # PRE-UPGRADE-COPY-2800: an upgrade that went on without its safety copy
     "pre_upgrade.none": ("לא נוצר עותק לפני השדרוג ל־{version}: {reason}", "No copy was made before the upgrade to {version}: {reason}"),
     "pre_upgrade.without_files": ("העותק לפני השדרוג ל־{version} נוצר בלי הקבצים: אין מספיק מקום בדיסק",
