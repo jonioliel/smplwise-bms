@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { everyPage } from '../api/every-page';
 import { LongListsController } from '../api/long-lists';
 import { pageCount } from '../api/screen-display';
 import { FIT_MQ } from '../components/page-fit';
@@ -17,7 +18,6 @@ interface Answer<B> {
   counts: object;
 }
 
-const MOST = 500; // in one answer of the server
 const ROW_PX = 45;
 const TYPING_MS = 250;
 
@@ -104,14 +104,9 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   }
 
   /** Every bill of the filter, for a file. */
-  async all(): Promise<B[]> {
+  all(): Promise<B[]> {
     const { filter } = this;
-    const out: B[] = [];
-    for (;;) {
-      const { items, total } = await this.ask({ ...filter, limit: MOST, offset: out.length });
-      out.push(...items);
-      if (!items.length || out.length >= total) return out;
-    }
+    return everyPage((o) => this.ask({ ...filter, ...o }));
   }
 
   /** On a desktop the rows that the window has room for, so that the page does not scroll. */

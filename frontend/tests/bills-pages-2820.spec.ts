@@ -105,6 +105,14 @@ test.describe('water', () => {
   });
 });
 
+test('every customer is in the list of the water customers', async ({ page }) => {
+  await installWaterMock(page, { moreCustomers: 620 });
+  await page.goto(waterUrl('/infra/water/customers'));
+  await expect(page.locator('[data-customer-row]:visible').first()).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-cust-search]').fill('לקוח לדוגמה 619');
+  await expect(page.locator('[data-customer-row]:visible')).toHaveCount(1);
+});
+
 test.describe('electricity', () => {
   test('600 older bills: the numbers, the months and the search are of all of them', async ({ page }, info) => {
     await open(page, `${EL}/bills`, { ctl: { history: 600 } });

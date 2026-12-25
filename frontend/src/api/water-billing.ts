@@ -10,6 +10,7 @@
  */
 import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
+import { everyPage } from './every-page';
 import { isApi } from './session';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import type { BillSnapshot } from './electricity-billing';
@@ -88,7 +89,7 @@ export const waterBilling = {
   sharedSettings: () => get<SharedSettings>(`${W}billing/shared`),
   // customers (the shared card)
   // without a backend the lists answer empty (the pages show their empty states, never invented data)
-  listCustomers: (q?: string) => (isApi() ? get<Wire.WaterCustomerList>(`${W}customers${qs({ q })}`) : Promise.resolve({ items: [] as Customer[], total: 0 })),
+  listCustomers: async (q?: string): Promise<Customer[]> => (isApi() ? everyPage((o) => get<Wire.WaterCustomerList>(`${W}customers${qs({ q, ...o })}`)) : []),
   customer: (id: string) => get<Customer>(`${W}customers/${id}`),
   nextCustomerNumber: () => get<Wire.EnergyNextNumber>(`${W}customers/next-number`),
   createCustomer: (body: Partial<Customer> & { name: string }) => post<Customer>(`${W}customers`, body),

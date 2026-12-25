@@ -13,6 +13,7 @@ import type { PaidBefore } from '../electricity/paid-before';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
+import { everyPage } from './every-page';
 import { canAnywhere, isApi } from './session';
 import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
@@ -761,7 +762,7 @@ const rest: ElecBackend = {
     };
   },
   nextCustomerNumber: async () => (await get<{ customer_number: string }>(`${E}customers/next-number`)).customer_number,
-  listCustomers: async (q) => (await get<{ items: Customer[] }>(`${E}customers${qs({ q, limit: 500 })}`)).items,
+  listCustomers: (q) => everyPage((o) => get<{ items: Customer[]; total: number }>(`${E}customers${qs({ q, ...o })}`)),
   getCustomer: (id) => get<Customer>(`${E}customers/${id}`),
   createCustomer: (body) => post<Customer>(`${E}customers`, body),
   updateCustomer: (id, revision, body) => patch<Customer>(`${E}customers/${id}`, { base_revision: revision, ...body }),

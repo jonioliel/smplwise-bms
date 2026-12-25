@@ -1,0 +1,44 @@
+# WATER-BILLS-200-2820 - the bills are counted by the server, and their lists go page by page
+
+Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. No migration.
+
+## 1. The finding
+
+- **Water bills**: the screen read the first 200 bills and counted them itself. With more, the filters, "drafts" and "late" were too low, a search did not find an older bill, the
+  file had 200 rows at most, and nothing said so. The sums beside them were already of all the bills, so the tiles did not agree with each other.
+- **Electricity bills**: the same from 500, and the list of months as well.
+- **Customers**: the water screens read the first 200 customers and the electricity ones the first 500. Whoever came after them was in neither the list nor the choice of a customer for an account.
+- **The customer card**: its sums are of all the bills. It lists up to 60 of each utility, the unpaid ones first. Not changed (section 5).
+
+## 2. What changes
+
+- `GET /infra/water/bills` also answers `late`: issued or sent, with a day to pay by before today at the installation. A correction of a paid bill that has no day to pay by is not late, and
+  one that was sealed as a bill to pay (the setting) is. The rule left the browser (`isLate`).
+- `GET /energy/bills` also answers `months` (that bills end in) and takes `month=YYYY-MM`.
+- `counts`, `sums`, `late` and `months` are of the search and before the state filter, as `counts` and `sums` were.
+- **The order of the pages is one**: bills of the same days that were made in the same second had no fixed order, so a bill could be on two pages and another on none. The id decides now.
+- **The search** is text only: `%` and `_` are not wildcards. A bill is also found by the name of the customer that is written on it, as the screens did, and not only by the name he has now.
+- **The screens** ask for one page at a time, with the filter and the search (`electricity/bill-pages.ts`). The tiles and the counts stay of all the bills while something is searched, as they were. On a desktop a page is
+  the rows that the window has room for; on a phone 25; with the long lists set to scroll 200. An older answer never takes the place of a newer one.
+- **The file of the water bills** has every bill of the filter, read in parts of 500.
+- **Customers** are read to the last one (`api/every-page.ts`).
+
+## 3. By hand
+
+`bills-pages-2820.spec.ts`: 5 bills and 230 older ones. Every third older one is a draft: 77, with the first one 78. The other 153 were sent, with the one that was there 154. Late: 153 + 1 sent + 1 issued = 155.
+
+## 4. Tests that changed
+
+- `unit-water-billing.spec.ts` and `unit-bill-paid-difference-2820.spec.ts`: the four checks of `isLate` left with it. `test_bills_count_all_2820.py` checks the same cases on the server: issued, sent, paid, a later day,
+  no day, a correction with and without the setting.
+- `wkwater-mocks.ts` answers the bills and the customers as the server does: filter, search, counts, late and pages. It used to give everything with fixed counts.
+
+## 5. Limits
+
+1. The customer card lists 60 bills of each utility and does not say that there are more. The unpaid ones are first and the sums are right.
+2. The two dialogs that read the bills of one account (`elec-account-page.ts`, `elec-bill-create.ts`) still read up to 500 of it.
+3. The rows of a page are computed from the height of the window when the first page is read, not measured. A list of what residents reported, over the bills, can still make the page scroll.
+
+## 6. What ran
+
+NOT_RUN yet: everything on the test server (it waits for the gate of 2.81), and the types on the workstation.

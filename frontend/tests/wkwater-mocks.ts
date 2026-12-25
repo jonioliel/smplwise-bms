@@ -36,6 +36,8 @@ export interface WaterMockOptions {
   waits?: boolean;
   /** WATER-BILLS-200-2820: this many older bills, a month each: every third is a draft, and the others were sent and are late. */
   olderBills?: number;
+  /** WATER-BILLS-200-2820: this many more customers. */
+  moreCustomers?: number;
   /** The sums over the bills, as the server says them (BILL-CORRECTED-LIST-2820). */
   sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
@@ -331,7 +333,11 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (w === 'billing/shared') return json(route, { vat: { current: { effective_from: '2025-01-01', rate_percent: '18' }, items: [] }, payment_terms: { mode: 'net_days', days: 30, day_of_month: 10 }, numbering: { customer_digits: 4, format: 'W-{yyyy}-{n}' }, default_price_mode: 'ex_vat', business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001' }, retention: { draft_days: 30, bill_years: 7 }, edit_link: '#/system/settings?tab=infra', can_edit: true });
     if (w === 'tariffs') return json(route, { items: empty ? [] : [TARIFF_FULL] });
     if (w === 'customers/next-number') return json(route, { customer_number: '1004' });
-    if (w === 'customers') return json(route, { items: empty ? [] : CUSTOMERS, total: empty ? 0 : CUSTOMERS.length });
+    if (w === 'customers') {
+      const o = url.searchParams, from = Number(o.get('offset') ?? 0);
+      const all = empty ? [] : [...CUSTOMERS, ...Array.from({ length: opts.moreCustomers ?? 0 }, (_, i) => ({ ...CUSTOMERS[0], id: `more${i}`, customer_number: String(2000 + i), name: `לקוח לדוגמה ${i}` }))];
+      return json(route, { items: all.slice(from, from + Number(o.get('limit') ?? 200)), total: all.length });
+    }
     const cu = /^customers\/([^/]+)$/.exec(w);
     if (cu) {
       const c = CUSTOMERS.find((x) => x.id === cu[1]);

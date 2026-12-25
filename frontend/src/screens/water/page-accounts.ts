@@ -217,7 +217,7 @@ export class WaterAccountsPage extends LitElement {
     const names = prices && view ? { tariffs: [], meters: [] } : await accountChoices('water').catch(() => ({ tariffs: [], meters: [] })); // CUSTOMER-ROLE-2800
     if (seq !== this.formSeq) return;
     const [c, t, m] = await Promise.all([
-      waterBilling.listCustomers().then((r) => r.items).catch(() => [] as Customer[]),
+      waterBilling.listCustomers().catch(() => [] as Customer[]),
       prices ? waterBilling.listTariffs().then((r) => r.items).catch(() => []) : names.tariffs,
       view ? water.listMeters().then((r) => r.filter((x) => x.status !== 'retired')).catch(() => []) : names.meters.map((x) => ({ id: x.id, display_name: x.name })),
     ]);
