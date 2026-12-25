@@ -333,4 +333,7 @@ export const en = {
   'המקליט אינו תומך בחיפוש הזה': 'The recorder does not support this search',
   'המקליט עמוס; נסו שוב בעוד כמה דקות': 'The recorder is busy; try again in a few minutes',
   'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
+  'בלי מדידות החשמל והמים': 'Without the electricity and water measurements',
+  'בלי מדידות החשמל': 'Without the electricity measurements',
+  'בלי מדידות המים': 'Without the water measurements',
 };

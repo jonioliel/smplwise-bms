@@ -13,7 +13,7 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
@@ -57,7 +57,7 @@ async function createBackupNow(h: SystemDiagnostics) {
     h.backupNote = '';
     h.backupPassword = '';
     const sens = e.sensitive?.state === 'encrypted' ? bpt('createdEncrypted') : (e.sensitive?.counts?.password_hashes ?? 0) > 0 ? bpt('createdOmitted') : '';
-    h.backupMsg = tr('הגיבוי {name} נוצר ({fmtBytes}){v}', { name: e.name, fmtBytes: fmtBytes(e.bytes), v: sens ? ` · ${sens}` : '' });
+    h.backupMsg = tr('הגיבוי {name} נוצר ({fmtBytes}){v}', { name: e.name, fmtBytes: fmtBytes(e.bytes), v: [missingPartsText(e), sens].filter(Boolean).map((x) => ` · ${x}`).join('') });
     await h.loadBackups();
   } catch (err) {
     if (err instanceof ApiError && err.code === 'backup_no_space') {
@@ -289,6 +289,12 @@ function renderWithoutFiles() {
   return html`<div class="sub big" data-backup-without-files><sw-icon name="warning" size=${13}></sw-icon><span>${tr('בלי הקבצים (תוכניות ומסמכים). מחזיר אחורה רק במחשב הזה; במחשב אחר הם יחסרו.')}</span></div>`;
 }
 
+/** BACKUP-HONEST-2820: in the same two places - a backup that was made while the measurements could not be read. */
+function renderMissingParts(b: BackupEntry) {
+  const text = missingPartsText(b);
+  return text ? html`<div class="sub big" data-backup-missing-parts><sw-icon name="warning" size=${13}></sw-icon><span>${text}</span></div>` : nothing;
+}
+
 /** How much all the copies take together, and what is left on the disk. */
 function renderTotal(h: SystemDiagnostics) {
   const t = h.backupTotal;
@@ -304,7 +310,7 @@ function renderBackupRow(h: SystemDiagnostics, b: BackupEntry) {
       <div class="name"><span class="ltr">${b.name}</span><sw-badge kind=${b.kind.startsWith('auto') ? 'neutral' : b.kind === 'upload' ? 'stale' : 'live'} label=${KIND_LABEL[b.kind] ?? b.kind}></sw-badge>${renderSensitiveBadge(b)}${!b.valid ? html`<sw-badge kind="error" label=${tr('קובץ לא תקין')}></sw-badge>` : nothing}</div>
       <div class="sub"><b class="size" data-backup-size>${sizeText(b.bytes)}</b> · ${tr('{fmtWhen} · גרסה {v}{v2}', { fmtWhen: fmtWhen(b.created_at), v: b.app_version ?? '?', v2: b.note ? ` · ${b.note}` : '' })}</div>
       ${big ? html`<div class="sub big" data-backup-too-big><sw-icon name="warning" size=${13}></sw-icon><span>${tr('גדול מדי להעלאה במחשב חדש (עד {max}).', { max: sizeText(h.backupMax ?? 0) })} ${helpKey(h, b.name)}</span></div>` : nothing}
-      ${b.without_files ? renderWithoutFiles() : nothing}
+      ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
       ${counts ? html`<div class="sub">${tr('{counts} · {files} קבצי תוכנית', { counts, files: b.files })}</div>` : nothing}
     </div>
     <div class="acts">
@@ -351,7 +357,7 @@ function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
     <div class="row"><span class="lbl">${tr('אופן השחזור')}<span class="muted">${h.restoreMode === 'replace' ? tr('הנתונים הנוכחיים של הפרויקט מוחלפים במה שבגיבוי') : tr('רק פריטים שחסרים היום מתווספים; הקיימים נשארים')}</span></span>
       <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" ?selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" ?selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
     <div class="row"><span class="lbl">${obr('accessLabel')}<span class="muted">${obr('accessHint')}</span></span><sw-toggle data-restore-access ?checked=${h.restoreAccess} label=${obr('accessLabel')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => (h.restoreAccess = e.detail.checked)}></sw-toggle></div>
-    ${b.without_files ? renderWithoutFiles() : nothing}
+    ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
