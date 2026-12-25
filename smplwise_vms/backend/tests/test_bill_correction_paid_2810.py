@@ -20,11 +20,13 @@ from tenants_gate_world import crid  # noqa: E402
 from test_bill_pdf import HAVE_POPPLER, flat, needs_render, pdf_info  # noqa: E402
 from test_bill_pdf_water_2790 import water  # noqa: E402
 
+from smplwise.services import bill_ledger  # noqa: E402
 from smplwise.services.bill_pdf import render_bill_pdf  # noqa: E402
 from smplwise.services.bill_pdf_html import build_html  # noqa: E402
 from smplwise.services.bill_pdf_model import BillSnapshot  # noqa: E402
 
 PAY = {"payee": "ניהול מבנים לדוגמה", "account": "000123456"}
+LATER = "2030-01-01T00:00:00Z"
 TABLES = {"/energy": "energy_bills", WATER: "water_bills"}
 BOTH = pytest.mark.parametrize("base", ["/energy", WATER], ids=["electricity", "water"])
 
@@ -112,17 +114,19 @@ def test_a_bill_that_was_marked_while_its_correction_was_a_draft(w, base):
 
 
 @BOTH
-def test_nothing_else_changes(w, base):
+def test_nothing_else_changes(w, base, monkeypatch):
     """No offset and no payment: the other bills are as they were, and so is the money of the bill that was marked."""
     bill, other = make(w, base), make(w, base, NOV)
     total = was(w, base, bill, "283.20")
     w.paid(bill, base)
     before = {r["id"]: dict(r) for t in rows(w) for r in t}
+    monkeypatch.setattr(bill_ledger, "now_iso", lambda: LATER)  # the times hold whole seconds, so the correction is a while after the mark
     new = w.correct(bill, base)
     after = {r["id"]: dict(r) for t in rows(w) for r in t}
     assert set(after) - set(before) == {new["id"]} and after[other["id"]] == before[other["id"]]
     changed = {k for k in before[bill["id"]] if before[bill["id"]][k] != after[bill["id"]][k]}
     assert changed == {"state", "void_reason", "voided_at", "replaced_by_bill_id", "row_version", "updated_at"} and after[bill["id"]]["total"] == total
+    assert after[bill["id"]]["updated_at"] == after[bill["id"]]["voided_at"] == LATER
     assert after[new["id"]]["state"] == "issued" and after[new["id"]]["paid_at"] is None
 
 
@@ -131,12 +135,17 @@ def test_what_another_customer_paid_is_not_told(w):
     bill = make(w, "/energy")
     w.paid(bill)
     second = w.correct(bill)
-    other = next(c for c in w.g.rows("SELECT id FROM energy_customers") if c["id"] != bill["customer_id"])["id"]
-    w.sql("UPDATE energy_bills SET customer_id = ? WHERE id = ?", other, bill["id"])
+    assert sealed(w, "/energy", second)["number"] == bill["number"], "while it is his own bill it is told"
+    [mine] = w.g.rows("SELECT customer_id AS id FROM energy_bills WHERE id = ?", bill["id"])
+    other = next(c["id"] for c in w.g.rows("SELECT id FROM energy_customers") if c["id"] != mine["id"])
+    of = "UPDATE energy_bills SET customer_id = ? WHERE id = ?"
+    w.sql(of, other, bill["id"])
     third = w.correct(second)
     assert sealed(w, "/energy", third) is None
     w.sign_in(DANA, PHONE_A)
     assert told(w, "/energy", third) is None
+    w.sql(of, mine["id"], bill["id"])  # the customer is the only reason: the same line with his own bill at its start is told again
+    assert sealed(w, "/energy", w.correct(third))["number"] == bill["number"]
 
 
 def test_how_to_pay_is_still_left_out_and_the_resident_gets_it_in_his_file(w):
