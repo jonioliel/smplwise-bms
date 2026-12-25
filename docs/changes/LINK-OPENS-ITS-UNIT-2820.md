@@ -1,6 +1,6 @@
 # LINK-OPENS-ITS-UNIT-2820 - a link to a unit opens that unit, and reads nobody else
 
-Row `LINK-OPENS-ITS-UNIT-2820`, version 2.82. Branch `pilot/LINK-OPENS-ITS-UNIT-2820`, on `a6c5aca472` (2.81.0). Interface only: `frontend/src/tenants/tenants-residents.ts`. No migration, no new text.
+Row `LINK-OPENS-ITS-UNIT-2820`, version 2.82. Branch `pilot/LINK-OPENS-ITS-UNIT-2820`, on `a6c5aca472` (2.81.0). Interface only: `frontend/src/tenants/tenants-residents.ts` and two new texts. No migration.
 
 ## 1. What was wrong
 
@@ -14,10 +14,16 @@ Seen in the recordings of `bills-new-number-2800.spec.ts` line 125 in the phone 
 
 ## 2. The change
 
-`pickBuilding(id, true)` opens the unit of the address as soon as the building is there. The first unit opens only when the address names none, or one that is not in the building. The address is read when the
+`pickBuilding(id, true)` opens the unit of the address as soon as the building is there. The first unit opens only when the address names none. The address is read when the
 building has arrived, so an address that changed in the meantime is followed. "Try again" after a building that was not read follows the address too. A building picked by hand opens its first unit, as before.
 
-A link that names a resident who is no longer in the unit opens the first resident of that unit, as before: that is the unit that was asked for.
+What the link names and is not here is said, and nobody opens in its place (review of aa2d, decided by the lead on 26.12): whoever follows a link takes the card that opens for the one he asked for.
+
+- The unit or the building is not there: no unit opens and no resident is read. "היחידה שבקישור לא נמצאה" / "The unit in the link was not found". The same when another unit was already open: it is closed.
+- The resident is no longer in the unit: the list of the unit without a choice, and no card is read. "הדייר שבקישור כבר לא רשום ביחידה הזאת" / "The resident in the link is no longer registered in this unit".
+- "Try again" after a unit that did not load asks for the resident of the link again, not for the first one.
+
+The two texts are on the owner's page of the morning of 26.12.
 
 ## 3. Other screens that are opened from a link (read in the code, not run)
 
@@ -34,7 +40,7 @@ resident: before, a read of the first unit of the building was enough for it.
 
 | Check | Result |
 | --- | --- |
-| `link-opens-its-unit-2820.spec.ts` on the old code (the commit before the change): the tests of a link must fail | NOT_RUN |
+| `link-opens-its-unit-2820.spec.ts` on the old code (the commit before the change): the tests of a link and of what is not there must fail | NOT_RUN |
 | The same with the change, three sizes | NOT_RUN |
 | `bills-new-number-2800.spec.ts` line 125, phone, repeated | NOT_RUN |
 | The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `unit-strip-restless-2810`, `evidence-tenants-residents-2690`) | NOT_RUN |
@@ -42,5 +48,5 @@ resident: before, a read of the first unit of the building was enough for it.
 
 ## 6. Release notes
 
-- HE: קישור מכרטיס לקוח אל יחידה פותח אותה ישר. קודם נפתחה לרגע היחידה הראשונה בבניין, עם כרטיס של דייר אחר.
-- EN: A link from a customer's card to a unit opens that unit at once. Before, the first unit of the building opened for a moment, with the card of another resident.
+- HE: קישור מכרטיס לקוח אל יחידה פותח אותה ישר. קודם נפתחה לרגע היחידה הראשונה בבניין, עם כרטיס של דייר אחר. אם היחידה או הדייר שבקישור כבר לא שם, המסך אומר זאת ולא פותח דייר אחר במקומם.
+- EN: A link from a customer's card to a unit opens that unit at once. Before, the first unit of the building opened for a moment, with the card of another resident. When the unit or the resident of the link is no longer there, the screen says so and opens nobody else instead.

@@ -209,6 +209,8 @@ export const en = {
   'יחידה נוספת ל{name}': 'Extra unit for {name}',
   'היחידה': 'Unit',
   'בחרו יחידה': 'Choose a unit',
+  'היחידה שבקישור לא נמצאה': 'The unit in the link was not found',
+  'הדייר שבקישור כבר לא רשום ביחידה הזאת': 'The resident in the link is no longer registered in this unit',
   'אותו אדם, אותו כרטיס: הודעה תגיע אליו פעם אחת, וכל יחידה תקבל חיוב משלה. המגבלה של מספרים ליחידה נבדקת ביחידה שנבחרה.': 'One person, one card: a message reaches them once, and every unit gets its own charge. The phone-number limit is checked in the chosen unit.',
   'תיק הדייר': "Resident's file",
   'תיק היחידה': "Unit's file",

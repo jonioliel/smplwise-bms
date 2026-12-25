@@ -17,7 +17,7 @@ const link = (unit: string, card = '') => `/tenants/residents?${new URLSearchPar
 const cardOf = (page: Page, id: string) => page.locator(`tenants-resident-card [data-tenants-card="${id}"]`);
 
 /** Every unit, and every resident, of whom something was read: his card, his phones, his bills. */
-async function open(page: Page) {
+async function open(page: Page, lang: 'he' | 'en' = 'he') {
   const units = new Set<string>(), people = new Set<string>();
   page.on('request', (r) => {
     const p = new URL(r.url()).pathname;
@@ -26,7 +26,7 @@ async function open(page: Page) {
     if (unit) units.add(unit);
     if (person) people.add(person);
   });
-  await residents(page, true, 'he', ['energy.view', 'energy.bills', 'water.view', 'water.bills']);
+  await residents(page, true, lang, ['energy.view', 'energy.bills', 'water.view', 'water.bills']);
   await serveNumber(page, { state: 'none' });
   return { units: () => [...units].sort(), people: () => [...people].sort() };
 }
@@ -55,16 +55,56 @@ test('a link to one resident of a unit opens his card, and the other one is not 
   expect(read.people()).toEqual([`${PAIR}-1`]);
 });
 
-test('a unit that is not in the building: the first unit with a resident opens, as without a link', async ({ page }) => {
+test('without a unit in the address the first unit with a resident opens, as before', async ({ page }) => {
   const read = await open(page);
-  await gotoApp(page, at(link('no-such-unit')));
-  await expect(cardOf(page, `${FIRST}-0`)).toBeAttached();
-  expect(read.units()).toEqual([FIRST]);
-  await page.goto('about:blank');
   await gotoApp(page, at('/tenants/residents'));
   await expect(cardOf(page, `${FIRST}-0`)).toBeAttached();
   expect(read.units()).toEqual([FIRST]);
 });
+
+const NO_UNIT = { he: 'היחידה שבקישור לא נמצאה', en: 'The unit in the link was not found' } as const;
+const NO_CARD = { he: 'הדייר שבקישור כבר לא רשום ביחידה הזאת', en: 'The resident in the link is no longer registered in this unit' } as const;
+for (const lang of ['he', 'en'] as const) {
+  for (const [what, hash] of [['a unit that is not in the building', link('no-such-unit')], ['a building that is not there', link(LINKED).replace('building=b1', 'building=gone')]] as const) {
+    test(`${what}: nobody opens instead, nothing of a resident is read, and it is said, ${lang}`, async ({ page }) => {
+      const read = await open(page, lang);
+      await gotoApp(page, at(hash));
+      await expect(page.locator('[data-link-missed="unit"]')).toBeVisible();
+      await expect(page.locator('[data-link-missed="unit"]')).toContainText(NO_UNIT[lang]);
+      await page.waitForTimeout(500);
+      await expect(page.locator('tenants-resident-card')).toHaveCount(0);
+      expect([read.units(), read.people()]).toEqual([[], []]);
+    });
+  }
+
+  test(`a unit is open and a link to one that is not there arrives: the open one is closed, and it is said, ${lang}`, async ({ page }) => {
+    const read = await open(page, lang);
+    await gotoApp(page, at(link(LINKED)));
+    await expect(cardOf(page, `${LINKED}-0`)).toBeVisible();
+    await page.evaluate((to) => { window.location.hash = to; }, link('no-such-unit'));
+    await expect(page.locator('[data-link-missed="unit"]')).toContainText(NO_UNIT[lang]);
+    await expect(page.locator('tenants-resident-card')).toHaveCount(0);
+    expect(read.units(), 'and no other one is read').toEqual([LINKED]);
+    await page.evaluate((to) => { window.location.hash = to; }, link(PAIR));
+    await expect(cardOf(page, `${PAIR}-0`), 'the next link opens as always').toBeVisible();
+    await expect(page.locator('[data-link-missed]')).toHaveCount(0);
+  });
+
+  test(`a resident who is no longer in the unit: the list without a choice, no card is read, and it is said, ${lang}`, async ({ page }) => {
+    const read = await open(page, lang);
+    await gotoApp(page, at(link(PAIR, 'who-left')));
+    await expect(page.locator('[data-link-missed="card"]')).toBeVisible();
+    await expect(page.locator('[data-link-missed="card"]')).toContainText(NO_CARD[lang]);
+    await expect(page.locator('[data-person]')).toHaveCount(2);
+    await expect(page.locator('[data-person][aria-current="true"]')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(page.locator('tenants-resident-card')).toHaveCount(0);
+    expect([read.units(), read.people()]).toEqual([[PAIR], []]);
+    await page.locator(`[data-person="${PAIR}-1"]`).click();
+    await expect(cardOf(page, `${PAIR}-1`), 'one of the list opens by hand').toBeVisible();
+    await expect(page.locator('[data-link-missed]')).toHaveCount(0);
+  });
+}
 
 test('the address moved to another unit while the building was still read: the last one opens, alone', async ({ page }) => {
   const read = await open(page);
