@@ -25,6 +25,11 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - A 409 reads the slot, the team or the settings again and keeps what the person typed; the next save goes on the new version.
 - New hours begin tomorrow at the earliest. They cancel one-time changes and waiting swaps from their first day; a change of one slot
   "from here on" leaves slots that were already changed by hand.
+- An event is `open` or `done`. A handled event is opened again before it changes; the dialog names who changed it last.
+- With overlapping hours (`also`) everybody of the running parts counts as on shift, once.
+- An alert that was passed on shows until when it must be opened (`open_by`); after that the steps begin again.
+- After a restore, a person without an account here (`unlinked`) reads differently from a disabled user, and a team without any active
+  member (`covers: false`) says that its alerts go to whoever receives them without the team.
 
 ## Not here
 
