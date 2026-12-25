@@ -80,7 +80,8 @@ def test_the_time_without_readings_is_counted_once(tmp_path, medium, gap, pace):
     store, shows = new(tmp_path, medium, "m"), replay(medium, gap, pace)
     feed(store, medium, shows, range(1440))
     assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440)
-    assert told(store, 1440) == [], "the bill is right, and nobody is asked"
+    said = told(store, 1440)
+    assert said == [] or (pace > 1 and gap < 240 and [k for k, _d in said] == ["maybe_reset"]), "a short one that is sent fast looks like a counter that fell too"
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -130,27 +131,28 @@ def really(medium: str, at: int, speed: float, end: int) -> int:
 
 
 @pytest.mark.parametrize("medium", MEDIA)
-@pytest.mark.parametrize("by", [21, 23])
-@pytest.mark.parametrize("at", [625, 700])
+@pytest.mark.parametrize("by", [21, 23, 60])
+@pytest.mark.parametrize("at", [625, 640, 700])
 @pytest.mark.parametrize("speed", [0.25, 1, 1.9])
 def test_a_counter_that_fell_and_counts_on_is_counted_as_ever(tmp_path, medium, by, at, speed):
     """Into the numbers of the time without readings, and then it goes on at its own pace: a fall, that is told, and all that it measures is counted."""
-    store, shows = new(tmp_path, medium, "m"), fell(medium, at, by, speed)
+    store, shows = new(tmp_path, medium, "m"), fell(medium, at, by, speed, start=200 if by == 60 else CUT)
     feed(store, medium, shows, range(1440))
     step = MEDIA[medium][3]
     assert really(medium, at, speed, 1439) - step <= counted(store) <= really(medium, at, speed, 1439)
-    assert [k for k, _d in told(store, 1440)] in (["level_down"], ["overcounted"]), told(store, 1440)
+    assert [k for k, _d in told(store, 1440)] == ["level_down"], told(store, 1440)
 
 
 @pytest.mark.parametrize("medium", MEDIA)
 @pytest.mark.parametrize("by", [21, 23, 60])
+@pytest.mark.parametrize("at", [625, 640])
 @pytest.mark.parametrize("speed", [0.25, 1, 3, 6])
-def test_whatever_is_missing_after_a_fall_is_told_with_its_amount(tmp_path, medium, by, speed):
+def test_whatever_is_missing_after_a_fall_is_told_with_its_amount(tmp_path, medium, by, at, speed):
     """Even when it counts faster than twice as fast as it did, and is above its old level before anything shows that it fell."""
-    store, shows = new(tmp_path, medium, "m"), fell(medium, 640, by, speed, back=620, start=200 if by == 60 else CUT)
+    store, shows = new(tmp_path, medium, "m"), fell(medium, at, by, speed, start=200 if by == 60 else CUT)
     feed(store, medium, shows, range(1440))
     step, said = MEDIA[medium][3], told(store, 1440)
-    missing = really(medium, 640, speed, 1439) - counted(store)
+    missing = really(medium, at, speed, 1439) - counted(store)
     assert said, "the office is asked"
     assert missing <= step or missing <= step + sum(d or 0 for k, d in said if k == "maybe_reset"), (missing / step, said)
 

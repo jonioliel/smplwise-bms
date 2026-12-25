@@ -29,20 +29,18 @@ gateways at customer sites do was not checked on equipment.
 
 ## The rule
 
-A number that waits after a fall, and the next one, are **old reports** when all of these hold:
+Numbers below the counter are **old reports** when the counter went through them in a time without readings (more than 16 minutes) that was counted when it ended, no more time
+passed since than it lasted and 16 minutes, a counter that began again would not show them (a tenth of its number or less), and they either begin where that time began (its first
+tenth) or rise more than twice as fast as the meter did in it. They wait and count nothing.
 
-- both are numbers that the counter went through in a time without readings (more than 16 minutes) that was counted when it ended;
-- they rise **more than twice as fast** as the meter did in that time;
-- no more time passed since it ended than it lasted, and 16 minutes;
-- a counter that began again would not show them (a tenth of its number or less).
+Waiting loses nothing. What comes next decides:
 
-Old reports wait and count nothing. The live number then goes on from the level that was counted.
-
-**When it is not clear, nothing is guessed.** A counter that really fell rises at its own pace. It is counted from the low level, and told, exactly as before this row. If it
-rises faster than that:
-
-- it is still below its old level when the time is over: it is counted from where it fell to, and all that waited is counted with it;
-- it climbs past its old level before that: what is missing if it really fell is told with its amount (`maybe_reset`), on the bill and before it is issued.
+| What comes next | What it is | The bill |
+|---|---|---|
+| A number below the old level that is not of such a time, or the end of the wait | A counter that fell | Counted from where it fell to, all that waited too, and told (`level_down`), as before this row |
+| The old level or above, in line with the numbers that waited, which rose like the meter | A counter that fell and climbed back by itself | The same |
+| The old level or above, in one step, after numbers that rose from the start of that time faster than the meter did; or numbers that rose faster than its limit allows | Sent once more | Counted on from the old level. Nothing is told |
+| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount (`maybe_reset`), on the bill and before it is issued |
 
 A meter that was replaced, a counter that began again, a rebase and a return to an older level all end what was known about the time before them.
 
@@ -50,11 +48,21 @@ No migration, no new setting, no new text. The new bit `F_OLD` (32768) is writte
 
 ## What is still open
 
-- **A replay at less than twice the pace of the meter** is counted twice and told, as in 2.80: it cannot be told apart from a counter that fell.
+- **A replay that is as slow as the meter was, or slower,** can be counted twice and is told, as in 2.80: it cannot be told apart from a counter that fell.
+- **A short one that is sent fast** (an hour without readings, sent again in a few minutes) is counted right and still told as a doubt.
 - **Old readings from before the time without readings.** When the first one that is sent is lower than the last reading before the cable was out, the rule does not hold, and it is counted as in 2.80.
 - **The sentence of the doubtful case** is the one that exists: "If it began again then, {amount} were not counted". The amount is right; "began again" is not exactly what happened.
 - **The hundredth.** The doubtful case follows the same threshold as every other doubt, so in a large bill it is told and does not stop an automatic issue.
 - What was counted twice before the update stays as it was counted. Nothing in the past is changed.
+
+## An experiment with invented meters
+
+700 meters with a load that changes between 0.2 and 60 kW, read each 1, 5 or 15 minutes, cut off for 30 minutes to 10 hours. The rules alone, not the bills:
+
+| | The rules of 2.81 | This row |
+|---|---|---|
+| 378 whose old readings were sent again: counted too much | 237 | 13, all told |
+| 322 whose counter really fell: something is missing and nothing says so | 12 | 12, the same number |
 
 ## What ran
 

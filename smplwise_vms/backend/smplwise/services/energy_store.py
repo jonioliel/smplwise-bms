@@ -1127,7 +1127,7 @@ class EnergyStore:
         """(when it came first, what it showed) of the reading that was held when the one at `ts` decided; None when nothing was."""
         found: tuple[int, int] | None = None
         for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts < ? ORDER BY ts DESC", (mid, ts)):
-            if r["flags"] & ec.F_OLD:
+            if r["flags"] & ec.F_OLD and r["flags"] & ec.F_NOISE:
                 continue  # it waited with the held one before it
             if not r["flags"] & ec.F_GLITCH or (found is not None and r["value_wh"] != found[1]):
                 break

@@ -29,10 +29,10 @@ Without that, a restart counts up to ten times what the meter can have measured 
 counter, or a false number that goes on by itself (a phase that is missing from the sum, or counted twice): rebased, and told (METER-LEVEL-MEMORY-2800).
 The level before a restart or a rebase is remembered for a week, and a reading that is no step from P but continues from that level brings the counter
 back to it: it adds what is missing up to there, and nothing else.
-After a time without readings a gateway may send the ones it kept once more, after a newer one: numbers between the two readings around that time, which
-rise much faster than the meter did. The use of that time was counted already, so such a number waits, and the counter goes on from its own level
-(METER-REPLAY-2820). Numbers that rise like the meter are a counter that fell, which is counted and told as above, and so is one that still waits after
-as long as the time without readings was. When the counter may have climbed back to its level by itself, that is told.
+After a time without readings a gateway may send the ones it kept once more, after a newer one: numbers between the two readings around that time, from
+its start on, or rising much faster than the meter did. The use of that time was counted already, so such a number waits, and the counter goes on from
+its own level (METER-REPLAY-2820). A number that is not of such a time, or a wait as long as that time was, shows a counter that fell: all of it is
+counted and told as above, and so is one that rises like the meter past its old level. When it can be either, what may be missing is told.
 The state on the disk is the one it was: a held restart is a held drop ('down'), told apart by its value, and the store finds the levels, the readings
 that wait and the proven pace in its readings (`EnergyStore._remembered`).
 """
@@ -78,6 +78,7 @@ NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
 JUMP_TIMES = 100  # a jump to more than this many times the counter may be a false number (x1000) with a pace of its own,
 PACE_S = 6 * 3600  # and waits until the last accepted reading is this old: a real load is late then, and never lost
+OLD_START = 10  # the first part of a time without readings, a tenth: where the readings that are sent again begin
 CEILING = 10  # times the cap: what a counter that began again can have measured by its first reading, unless its own pace explains more
 JUMP_CEILING = 50  # and what a jump can: a load fifty times above a limit that nobody set right, that was over before the next reading
 REMEMBER_S = 7 * 86400  # how long the level before a restart or a rebase is a way back, and a proven pace the limit
@@ -175,22 +176,40 @@ def replay_ends(t0: int, t1: int) -> int:
     return t1 + (t1 - t0) + MEASURED_SPAN_S
 
 
+def _faster(gap: tuple[int, int, int, int], seconds: int, rose: int) -> bool:
+    """More than twice as fast as the meter measured in that time."""
+    t0, lo, t1, hi = gap
+    return rose * (t1 - t0) > 2 * (hi - lo) * seconds
+
+
+def _from_the_start(gap: tuple[int, int, int, int], value_wh: int) -> bool:
+    """Among the first numbers of that time: where a gateway that sends all of it again begins."""
+    return (value_wh - gap[1]) * OLD_START <= gap[3] - gap[1]
+
+
 def _old_report(state: CounterState, ts: int, value_wh: int, profile: CounterProfile) -> bool:
-    """Do the held number and this one, both below P, belong to a time without readings whose use was counted when it ended? They do when they rise more
-    than twice as fast as the meter did in that time. Numbers that a counter which began again would show can be both, and are judged as a restart."""
+    """Do the held number and this one, both below P, belong to a time without readings whose use was counted when it ended? Held at its start they wait
+    for what comes next, and otherwise only when they rise faster than the meter did. Waiting loses nothing: a number that is not of such a time, or
+    the end of the wait, shows a counter that fell. Numbers that a counter which began again would show can be both, and are judged as a restart."""
     p, hts, hv = state.last_value_wh, state.held_ts, state.held_value_wh
     assert p is not None and hts is not None and hv is not None
-    return hv < value_wh < p and not _restarted(p, hv, profile) and any(
-        lo <= hv < hi and t1 < ts <= replay_ends(t0, t1) and (value_wh - hv) * (t1 - t0) > 2 * (hi - lo) * (ts - hts) for t0, lo, t1, hi in state.gaps)
+    return hv < value_wh < p and not _restarted(p, hv, profile) and any(g[1] <= value_wh < g[3] for g in state.gaps) and any(
+        g[1] <= hv < g[3] and g[2] < ts <= replay_ends(g[0], g[2]) and (_from_the_start(g, hv) or _faster(g, ts - hts, value_wh - hv)) for g in state.gaps)
 
 
-def _climbed_back(state: CounterState, ts: int, value_wh: int) -> bool:
-    """The numbers that waited as old reports go on into this one, at no more than twice their pace: it can be the counter itself that fell and rose. The
-    last old report is followed by all that was used since the first one instead."""
+def _after_old(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> str:
+    """Old reports waited, and this reading is at the level of the counter again or above it. "fell": it goes on from them, and they rose like the meter:
+    the counter was lower, and all of it counts. "sent": they were sent once more: from the start of that time on, faster than the meter, and
+    then came what was used meanwhile in one step; or faster than it can measure at all. "" : it can be either."""
     if state.old is None or state.held_ts is None or state.held_value_wh is None:
-        return False
+        return "sent"
     (then, last), hts, hv = state.old, state.held_ts, state.held_value_wh
-    return (value_wh - last) * (then - hts) <= 2 * (last - hv) * (ts - then)
+    goes_on = (value_wh - last) * (then - hts) <= 2 * (last - hv) * (ts - then)
+    of = [g for g in state.gaps if g[1] <= hv < g[3]]
+    fast = any(_faster(g, then - hts, last - hv) for g in of)
+    if goes_on and not fast:
+        return "fell"
+    return "sent" if last - hv > cap_wh(max_kw, hts, then, profile) or (fast and not goes_on and any(_from_the_start(g, hv) for g in of)) else ""
 
 
 def silent(t0: int, lo: int, t1: int, hi: int, max_kw: float, profile: CounterProfile) -> bool:
@@ -376,8 +395,9 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
         back = 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile)
         if _old_report(state, ts, value_wh, profile):
             return Outcome(replace(state, old=(ts, value_wh)), flags=F_NOISE | F_OLD)
+        after = _after_old(state, ts, value_wh, max_kw, profile) if back else "sent"
         # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
-        if _goes_on(state, ts, value_wh, max_kw, profile) and not (back and hv < p):
+        if _goes_on(state, ts, value_wh, max_kw, profile) and (not (back and hv < p) or after == "fell"):
             out = Outcome(replace(cleared, last_ts=ts, last_value_wh=value_wh), accepted=True)
             most = (CEILING if hv < p else JUMP_CEILING) * cap_wh(max_kw, _since(state), hts, profile)
             if hv > p and (hv - p <= most or _jumped_at_pace(state, ts, value_wh, max_kw, profile)) and not (p == 0 and hv * (ts - hts) > CEILING * (value_wh - hv) * (hts - t0)):
@@ -405,7 +425,7 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
                     _restarted(hv, value_wh, profile) and hv - p <= JUMP_CEILING * cap_wh(max_kw, _since(state), hts, profile)):
                 out.flags |= F_MAYBE_RESET
                 out.events.append((hts, *step_event(F_MAYBE_RESET, p, hv)))
-            elif _climbed_back(state, ts, value_wh):
+            elif not after:
                 out.flags |= F_MAYBE_RESET | F_OLD
                 out.events.append((hts, *step_event(F_MAYBE_RESET | F_OLD, p, hv)))
             return out
