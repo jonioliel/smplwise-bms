@@ -115,6 +115,21 @@ def test_an_hourly_meter_that_really_fell_loses_nothing(medium, back, pace):
     assert wh == (240 + 59 * pace) * 12 * step
 
 
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("jumps", [range(5, 6), range(3, 6)], ids=["one false reading", "three of them"])
+@pytest.mark.parametrize("much", [130, 400])
+def test_an_hourly_meter_that_fell_and_then_jumped_is_asked_about(tmp_path, medium, jumps, much):
+    """It fell to what it showed 5 hours before, and minutes later it shows false numbers, `much` steps too many. Then up to 0.42 hours of use can be missing, or the
+    jump is counted: the limit that is written in the document. What must not happen is that nobody is asked."""
+    limit = MEDIA[medium][1]
+    store = new(tmp_path, medium, "m")
+    store.apply([Sample("m", T0 + 3600 * h, steps(medium, 12 * h), limit) for h in range(241)], TZ)
+    fell = T0 + 3600 * 240
+    store.apply([Sample("m", fell + 300 * i, steps(medium, 12 * 235 + i - 1 + (much if i in jumps else 0)), limit) for i in range(1, 145)], TZ)
+    asked = [k for _t, k, _d in store.odd_steps("m", T0, fell + 300 * 145)]
+    assert "level_down" in asked and set(asked) & {"jump", "uncounted", "maybe_fell"}
+
+
 # ------------------------------------------------------------------ the old readings, once more
 
 @pytest.mark.parametrize("medium", MEDIA)
