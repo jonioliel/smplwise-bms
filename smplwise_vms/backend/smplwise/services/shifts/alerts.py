@@ -327,6 +327,15 @@ def _left(board: Board, a: dict[str, Any]) -> dt.datetime | None:
     return max(ends, default=None)
 
 
+def _taken_off(conn: sqlite3.Connection, board: Board, a: dict[str, Any]) -> bool:
+    """The holder was told as a worker of the shift, and was taken off it and out of the team in the middle."""
+    from .. import notify
+
+    holder, told = a["taken_by"], _told(conn, a).get(a["taken_by"])
+    return (told is not None and told["step"] == "shift" and holder not in _on_now(board, a) and not any(holder in board.crew(t) for t in a["teams"] if t in board.teams)
+            and any(t in board.teams for t in a["teams"]) and _left(board, a) is None and holder not in notify.managers(conn))
+
+
 def _told_since(conn: sqlite3.Connection, a: dict[str, Any], since: dt.datetime) -> set[str]:
     return {u for u, r in _told(conn, a).items() if r["at"] >= iso_utc(since)}
 
@@ -411,8 +420,8 @@ def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.dat
     n = _note(conn, nid)
     if n is None:
         return 0
-    if holder not in board.active:
-        release(conn, a, n, board, now, "holder_disabled")
+    if holder not in board.active or (board.settings["enabled"] and _taken_off(conn, board, a)):
+        release(conn, a, n, board, now, "holder_disabled" if holder not in board.active else "holder_left")
         return 1
     if a["next_step"] == "holder":
         if conn.execute("SELECT read_at FROM notification_recipients WHERE notification_id = ? AND user_id = ?", (nid, holder)).fetchone()[0]:

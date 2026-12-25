@@ -108,12 +108,13 @@ export interface ShiftEventRules {
   close: ShiftWho;
 }
 
-/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. */
+/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only). */
 export interface ShiftFreed {
   id: string | null;
   saved: boolean;
   slots: ShiftFreedSlot[];
   warnings: ShiftWarning[];
+  running: ShiftRunning[];
 }
 
 export interface ShiftFreedSlot {
@@ -321,6 +322,13 @@ export interface ShiftRest {
   hours: number;
 }
 
+/** A slot that runs now and the person who leaves the team works in; `alone`: no other active person is in it. */
+export interface ShiftRunning {
+  slot: ShiftSlotRef;
+  to: string;
+  alone: boolean;
+}
+
 export interface ShiftSettings {
   enabled: boolean;
   events: ShiftEventRules;
@@ -375,6 +383,12 @@ export interface ShiftSlotPerson {
   via: "absence" | "change" | "rotation" | "swap";
   rest_hours: number | null;
   rest_short: boolean;
+}
+
+export interface ShiftSlotRef {
+  team_id: string;
+  day: string;
+  part: string;
 }
 
 /** `note` is for the two people and the managers; null for others. */

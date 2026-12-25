@@ -37,6 +37,12 @@ def give(w: Alerts, nid: str, to: str, by: str = "shay") -> dict:  # noqa: F811
     return a
 
 
+def leave(w: Alerts, t: str, user: str, day: str = "2026-12-29", **kw) -> dict:  # noqa: F811
+    path, body = f"/shift/teams/{t}/members/{w.ids[user]}/leave", {"revision": w.ok("GET", f"/shift/teams/{t}")["revision"], "from_day": day, "mode": "empty", **kw}
+    slots = w.ok("POST", path, json={**body, "dry_run": True})["slots"]
+    return w.ok("POST", path, json={**body, "replacements": [{**{k: s[k] for k in ("team_id", "day", "part", "version")}, "user_id": None} for s in slots]})
+
+
 # ---------------------------------------------------------------- 1: passed to a person who does not hear it
 
 def test_whoever_it_is_passed_to_is_woken_at_night_too(w):  # noqa: F811
@@ -190,6 +196,21 @@ def test_an_empty_next_shift_leaves_it_to_the_backup(w):  # noqa: F811
     w.tick(1)
     w.tick(1)
     assert rings(w, nid, "tamar") == 1
+
+
+def test_a_holder_who_was_taken_out_of_the_running_shift_gives_it_back(w):  # noqa: F811
+    w.subscribe("shay", "noa")
+    t = w.crew("shay", "noa")
+    nid = door(w)
+    w.take(nid, "shay")
+    leave(w, t, "shay")
+    w.tick(0.2)
+    assert w.alert(nid, "noa")["taken_by"]["user_id"] == w.ids["shay"]  # they work to the end of the shift
+    w.join(t, "shay")
+    leave(w, t, "shay", from_running=True)
+    w.tick(0.2)
+    assert w.alert(nid, "noa")["state"] == "waiting" and rings(w, nid, "noa") == 2 and rings(w, nid, "shay") == 1
+    assert w.audit("shift.alert.release")[-1]["details"]["reason"] == "holder_left"
 
 
 def test_a_backup_who_holds_it_is_not_a_shift_that_ended(w):  # noqa: F811
@@ -473,6 +494,45 @@ def test_adding_a_stranger_opens_no_number_and_they_are_told(w):  # noqa: F811
     w.refused("POST", f"/shift/people/{w.ids['omer']}/call", "lior", 403)
     w.refused("POST", f"/shift/people/{w.ids['shay']}/call", "lior", 409, "no_address")  # in the plan: allowed, and has no number
     w.refused("POST", f"/shift/people/{w.ids['omer']}/call", None, 409, "no_address")  # administers the teams
+
+
+# ---------------------------------------------------------------- the second review: a refused save, and leaving in the middle of a shift
+
+def test_a_refused_save_does_not_change_the_revision(w):  # noqa: F811
+    t = w.crew("shay", "noa", manager="lior")
+    rev = w.ok("GET", f"/shift/teams/{t}")["revision"]
+    path, body = f"/shift/teams/{t}/members/{w.ids['shay']}/leave", {"revision": rev, "from_day": "2026-12-30", "mode": "empty"}
+    w.refused("POST", path, "lior", 422, json=body)
+    pattern = w.pattern(("noa",), EIGHT, from_day="2026-12-29")
+    w.refused("PUT", f"/shift/teams/{t}/pattern", "lior", 422, json={"revision": rev, "pattern": pattern})  # a slot of today has begun
+    assert w.ok("GET", f"/shift/teams/{t}")["revision"] == rev
+    leave(w, t, "shay", "2026-12-30")  # the same screen saves
+
+
+def test_ending_the_shift_with_an_event_somebody_changed_closes_none(w):  # noqa: F811
+    t = w.crew("shay", manager="lior")
+    a, b = (w.ok("POST", "/shift/events", "shay", status=201, json={"title": x, "team_id": t}) for x in ("א", "ב"))
+    body = {"start": "8h", "notes": "", "items": [], "closed": [], "previous_id": None}
+    w.refused("POST", "/shift/end", "shay", 409, "shift_event_changed", json={**body, "closed_events": [{"id": a["id"], "revision": a["revision"]}, {"id": b["id"], "revision": 9}]})
+    assert [w.ok("GET", f"/shift/events/{e['id']}", "shay")["state"] for e in (a, b)] == ["open", "open"] and w.audit("shift.event.close") == []
+
+
+def test_who_leaves_today_stays_to_the_end_of_the_shift_unless_taken_off(w):  # noqa: F811
+    t = w.crew("shay", "noa")
+    path = f"/shift/teams/{t}/members/{w.ids['shay']}/leave"
+    body = {"revision": w.ok("GET", f"/shift/teams/{t}")["revision"], "from_day": "2026-12-29", "mode": "empty", "dry_run": True}
+    now = w.ok("GET", "/shift/now")["teams"][0]["slot"]
+    want = [{"slot": {k: now[k] for k in ("team_id", "day", "part")}, "to": now["to"], "alone": False}]
+    assert w.ok("POST", path, json=body)["running"] == want
+    assert w.ok("POST", path, json={**body, "from_day": "2026-12-30"})["running"] == []
+    w.refused("POST", path, None, 422, json={**body, "from_day": "2026-12-30", "from_running": True})
+    assert leave(w, t, "shay")["running"] == want
+    on = lambda: set(w.who(w.ok("GET", "/shift/now")["teams"][0]["slot"]))  # noqa: E731
+    assert on() == {"shay", "noa"}
+    w.join(t, "shay")
+    assert leave(w, t, "shay", from_running=True)["running"] == [] and on() == {"noa"}
+    path = f"/shift/teams/{t}/members/{w.ids['noa']}/leave"
+    assert w.ok("POST", path, json={**body, "revision": w.ok("GET", f"/shift/teams/{t}")["revision"]})["running"][0]["alone"]
 
 
 # ---------------------------------------------------------------- 11 and 12: what is written down

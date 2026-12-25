@@ -389,12 +389,26 @@ class ShiftFreedSlot(ExactModel):
     options: list[ShiftCandidate]
 
 
+class ShiftSlotRef(ExactModel):
+    team_id: str
+    day: str
+    part: str
+
+
+class ShiftRunning(ExactModel):
+    """A slot that runs now and the person who leaves the team works in; `alone`: no other active person is in it."""
+    slot: ShiftSlotRef
+    to: str
+    alone: bool
+
+
 class ShiftFreed(ExactModel):
-    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview."""
+    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only)."""
     id: str | None
     saved: bool
     slots: list[ShiftFreedSlot]
     warnings: list[ShiftWarning]
+    running: list[ShiftRunning]
 
 
 class ShiftDone(ExactModel):
