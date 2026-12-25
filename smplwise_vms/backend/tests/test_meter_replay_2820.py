@@ -165,6 +165,69 @@ def test_the_rest_of_a_day_comes_after_a_second_cut(tmp_path, medium, second):
     assert told(store, minutes) == [], "what is counted right asks nothing"
 
 
+# ------------------------------------------------------------------ false numbers on two bills
+
+DAY = 1440
+
+
+def slowly(load: int, second: int) -> tuple[Shows, int]:
+    """A steady `load` (Wh or ml an hour), cut off for two days at 01:00 of the second one, back for three hours, and cut off again for `second` minutes. Then all the old
+    readings of both times, one each two minutes: 2.5 times as fast as the meter is, too fast for a fall and slow enough to be taken for one in the end. The second is the
+    first minute with the live number again."""
+    first, again = DAY + 60, 3 * DAY + 60
+    cut, live = again + 180, again + 180 + second
+    old = [*range(first, again, 5), *range(cut, live, 5)]
+
+    def shows(m: int) -> int | None:
+        if first < m < again or cut < m < live:
+            return None
+        i = (m - live - 1) // 2
+        return 150_000_000 + load * ((old[i] if m > live and i < len(old) else m // 5 * 5)) // 60
+
+    return shows, live + 1 + 2 * len(old)
+
+
+def parts(store: EnergyStore, a: int, b: int) -> list[tuple[str, int | None]]:
+    return [(k, d) for _t, k, d in store.odd_steps("m", T0 + 60 * DAY * a, T0 + 60 * DAY * b)]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_false_numbers_that_go_on_after_a_bill_are_told_on_it_too(tmp_path, medium):
+    """The bill of four days ends 79 minutes before the counter is back at its level, and nearly all that was counted twice is in it. Only the bill after it was asked."""
+    load = {"electricity": 12_000, "water": 600_000}[medium]
+    shows, live = slowly(load, 90)
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(live + DAY))
+    per_day = days(store)
+    too_much = [n - 24 * load for n in per_day.values()][:5]
+    assert too_much[:3] == [0, 0, 0] and too_much[3] > 10 * too_much[4] > 0
+    assert parts(store, 0, 3) == [], "it ended before them"
+    assert parts(store, 0, 4) == [("overcounted", pytest.approx(too_much[3], rel=0.01))]
+    assert parts(store, 0, 5) == parts(store, 4, 5) == [("overcounted", sum(too_much))], "as before: where the counter was back"
+    assert parts(store, 5, 6) == []
+
+
+def test_old_readings_that_went_on_after_a_bill_with_a_fall_are_told_on_the_next_one(tmp_path):
+    """Water, 20 litres an hour, the second time without readings is two days as well. The counter `fell` on the sixth day, which is asked, and climbs 2.5 times as fast as the
+    meter until the ninth. The bill that begins on the seventh has 1.33 m3 too much and was asked nothing."""
+    shows, live = slowly(20_000, 2880)
+    store = new(tmp_path, "water", "m")
+    feed(store, "water", shows, range(live + DAY))
+    per_day = days(store)
+    assert [k for k, _d in parts(store, 0, 6)] == ["level_down"]
+    assert parts(store, 6, 9) == [("overcounted", pytest.approx(sum(list(per_day.values())[6:9]) - 3 * 24 * 20_000, rel=0.01))]
+    assert parts(store, 9, 10) == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_counter_that_fell_for_good_says_nothing_to_the_next_bill(tmp_path, medium):
+    """It is 36 steps lower from 22:00 on and is back at its old number at 01:00, at the pace of the meter: all of that was used."""
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, lambda m: steps(medium, m // 5 - (36 if m >= 2 * DAY - 120 else 0)), range(4 * DAY))
+    assert [k for k, _d in parts(store, 0, 2)] == ["level_down"]
+    assert parts(store, 2, 3) == parts(store, 2, 4) == []
+
+
 @pytest.mark.parametrize("medium", MEDIA)
 def test_the_old_readings_begin_ten_minutes_late_and_go_on_to_the_live_number(tmp_path, medium):
     """Three live readings came before them, and the last old number is the live one: it is in no time without readings any more."""
@@ -548,6 +611,21 @@ def test_a_virtual_meter_adds_two_meters_that_were_cut_off_together(field):
     first = dt.datetime.fromtimestamp(T0, dt.timezone.utc)
     days = field.get(f"{ENERGY}/virtual-meters/{made.json()['id']}/history", key="energy", by="day", **{"from": iso(first), "to": iso(first + dt.timedelta(days=1))})
     assert days["v"][0] == pytest.approx(432.0, abs=0.01)
+
+
+def test_a_bill_that_ends_among_false_numbers_waits_for_a_person(field):
+    """Four days of 288 kWh, and 366 kWh that were counted twice. The bill said nothing, and an automatic one would have been sent."""
+    account = field.account()
+    shows, live = slowly(12_000, 90)
+    store = energy_store.store_for(field.settings)
+    for start in range(0, live + 60, 60):
+        store.apply([Sample(field.meter[1], T0 + 60 * m, shows(m), 100.0) for m in range(start, start + 60)], TZ)
+    field.at += dt.timedelta(minutes=live + 60)
+    r = field.c.post(f"{ENERGY}/accounts/{account}/bills", json={"period": {"from": "2026-12-01", "to": "2026-12-04"}, "client_request_id": uuid.uuid4().hex})
+    assert r.status_code == 201, r.text
+    said = field.c.get(f"{ENERGY}/bills/{r.json()['id']}/before-issue").json()
+    assert said["reason_required"] and [x["kind"] for x in said["readings"]] == ["overcounted"]
+    assert float(said["readings"][0]["amount"]) == pytest.approx(float(r.json()["kwh"]) - 4 * 288, rel=0.01)
 
 
 def test_the_bill_of_a_counter_that_fell_has_all_of_it_and_asks(field):

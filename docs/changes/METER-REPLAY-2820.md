@@ -69,13 +69,31 @@ A meter that was replaced, a counter that began again, a rebase and a return to 
 first stays open with it. On a meter that is read once an hour every hour is a time without readings, and each kept the one before it open: a number from weeks ago waited as an old report, and 1.38 hours
 of real use were not counted (found by the review of the trial merge). So a time of four hours or less stays open for a day after its own end at the latest. A longer one is a gateway that was really cut
 off, and has no such limit: with it, a gateway that was cut off for a day, was back for three hours, and was cut off again for 20 or 30 hours sent the rest of the first day afterwards, and 26 and 34
-hours of use were counted that never were (found by the second review; nothing is now). A meter that is read once an hour and really falls to a number of the last day still waits for
+hours of use were counted that never were (found by the second review; not in these cases now, two others are below). A meter that is read once an hour and really falls to a number of the last day still waits for
 some hours, and all that it used after the fall is counted in the end.
 
 No migration and no new setting. The new bit `F_OLD` (32768) is written on the readings that waited. An older release that reads them takes them for noise, which they are to it.
 
+## False numbers that are on two bills
+
+Old readings that are sent so slowly that they are taken for a fall in the end, and then the live number again, are counted twice and told: "up to {amount} more than it measured were counted". It was
+told where the counter was back at its level, so a bill that ended a short time before that said nothing, and an automatic one was sent. An example, 12 kW, cut off for two days, back for three hours, cut
+off again for an hour and a half, and then one old reading each two minutes: a bill of four days that ended 79 minutes before the counter was back had 1,518 kWh in place of 1,152, and only the one
+after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two says that the counter fell, because the fall was believed at once.
+
+- **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly. Such a bill always waits
+  for a person, as one with a fall does. The bill in which the counter was back is asked with the whole amount, as before.
+- **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, the
+  bill that has the fall asked, and the next one said nothing (water, 20 litres an hour: 1.33 m3 too much in a bill of three days with 1.44). It is asked now, and it waits when this is more than a
+  hundredth of the bill.
+
+Nothing is counted in another way: only `odd_steps`, which nothing but the bills reads. The alerts of water and the search for leaks do not use it.
+
 ## What is still open
 
+- **Two times without readings, and the second is short.** A day and then two hours, and two days and then forty minutes, can still count 26 and 22.6 kWh twice (a meter of 12 kW), as in 2.81. The bill
+  is asked.
+- **A bill that ends among such numbers and is made before the counter is back** is asked only when it is made again. An automatic bill is made six hours after its period, or later when the settings say so.
 - **A replay that is as slow as the meter was, or slower,** can be counted twice and is told, as in 2.80: it cannot be told apart from a counter that fell. So is one that begins later, or
   goes on for longer, than the time without readings lasted.
 - **A counter that fell to the start of that time and climbed fast** sends the same numbers as a replay. What tells them apart is where the meter is afterwards: it lost the time in which it

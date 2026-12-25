@@ -1229,7 +1229,58 @@ class EnergyStore:
         if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
             up = cur["held_value_wh"] - cur["last_value_wh"]
             out.append((cur["held_ts"], "held", up if up > 0 else None))
+        out += self._false_part(mid, start, end, last)
         return sorted(out, key=lambda x: x[0])
+
+    def _false_part(self, mid: int, start: int, end: int, last: int) -> list[tuple[int, str, int]]:
+        """METER-REPLAY-2820: the bill that has only a part of false numbers: [(the second before the counter was back, overcounted, how much of what they added is in
+        [start, end))]. The steps say it where the counter was back, and nothing in the bill before that. The part is what was counted then beyond what the counter
+        shows for the whole time, spread evenly; when that says nothing, up to all that was counted."""
+        out = []
+        with self.db.connection(mode="read", label="energy.false_part") as conn:
+            back = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 ORDER BY ts",
+                                (mid, start, last + ec.REMEMBER_S, ec.F_RETURNED)).fetchall()
+            undone = [x[:3] for x in self._undone(conn, mid, [tuple(r) for r in back])]
+            found = [x for x in undone if x[1] - 1 >= last]
+            found += [x for x in self._climbed_back(conn, mid, start) if not any(then < x[1] and x[0] < at for then, at, _over in undone)]
+            for then, at, over in found:
+                a = max(start, then)
+                if not over or a >= end:
+                    continue
+                whole, here = self._counted(conn, mid, then, at), self._counted(conn, mid, a, end)
+                part = round(here - (whole - over) * (end - a) / (at - then))
+                part = min(over, part if part > 0 else round(here))
+                if part > 0:
+                    out.append((at - 1, "overcounted", part))
+        return out
+
+    def _climbed_back(self, conn: sqlite3.Connection, mid: int, start: int) -> list[tuple[int, int, int]]:
+        """The falls before `start` after which the counter climbed to the level it fell from within a week, more than twice as fast as the meter is, and was not
+        there yet at `start`: [(the last reading before the fall, the reading at the level, what was counted between them beyond what the counter shows)]. They are
+        probably old readings that were sent once more. The bill with the fall asks about it (`level_down`); this is for the one after it."""
+        out = []
+        good = f"meter_id = ? AND (flags & {NOT_ACCEPTED}) = 0"
+        falls = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 AND (flags & ?) = 0 ORDER BY ts",
+                             (mid, start - ec.REMEMBER_S, start + ec.REMEMBER_S, ec.F_REBASE, ec.F_MANUAL | ec.F_LAST_RESET)).fetchall()
+        for ts, value in falls:
+            p = conn.execute(f"SELECT ts, value_wh FROM readings WHERE {good} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, ts)).fetchone()
+            low, low_value = self._was_held(conn, mid, ts) or (ts, value)
+            if p is None or p["ts"] >= start or low >= start or low_value >= p["value_wh"] or value >= p["value_wh"]:
+                continue
+            b = conn.execute(f"SELECT ts, value_wh FROM readings WHERE {good} AND ts > ? AND ts <= ? AND value_wh >= ? ORDER BY ts LIMIT 1",
+                             (mid, ts, p["ts"] + ec.REMEMBER_S, p["value_wh"])).fetchone()
+            first = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, p["ts"] - ec.REMEMBER_S)).fetchone()[0]
+            if b is None or b["ts"] <= start or first >= p["ts"]:
+                continue
+            if (b["value_wh"] - low_value) * (p["ts"] - first) > 2 * self._counted(conn, mid, first, p["ts"]) * (b["ts"] - low):
+                out.append((p["ts"], b["ts"], max(0, round(self._counted(conn, mid, p["ts"], b["ts"])) - (b["value_wh"] - p["value_wh"]))))
+        return out
+
+    @staticmethod
+    def _counted(conn: sqlite3.Connection, mid: int, start: int, end: int) -> float:
+        """What was counted in [start, end); of a quarter of an hour that is cut, its part."""
+        rows = conn.execute("SELECT bucket, wh FROM intervals WHERE meter_id = ? AND bucket > ? AND bucket < ?", (mid, start - BUCKET_S, end)).fetchall()
+        return sum(wh * (min(end, b + BUCKET_S) - max(start, b)) / BUCKET_S for b, wh in rows)
 
     def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
         """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""

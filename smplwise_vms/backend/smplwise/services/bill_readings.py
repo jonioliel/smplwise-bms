@@ -227,7 +227,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         told = doubts_that_matter(mine, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole)
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
-                s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh)))
+                most = next((n for b, n in back if b.at == s.at), s.detail_wh)
+                s = replace(s, detail_wh=max(0, most if s.at < stop else min(most, s.detail_wh)))
             if s.kind == "maybe_fell":  # METER-REPLAY-2820: the same words as of a restart, and only when it matters
                 if s not in told:
                     continue
@@ -237,7 +238,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
                 continue  # SILENT-METER-QUARTER-2810: this bill stopped before it and has nothing of it, so the next one, which has it, asks. A held reading is in no bill
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
-            if s.kind in ("reset", "level_down") or s.detail_wh is None:
+            if s.kind in ("reset", "level_down") or s.detail_wh is None or s.at >= stop:  # false numbers that went on after this bill: asked, as a fall is
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
