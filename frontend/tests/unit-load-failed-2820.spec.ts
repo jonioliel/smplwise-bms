@@ -156,12 +156,12 @@ test('playback: a bar without marks says that the events did not load, and reads
   read.up();
   await pb.locator('[data-events-again]').click();
   await expect(pb.locator('[data-load-failed]')).toHaveCount(0);
-  await expect(pb.locator('sw-chip[icon="bell"]')).toContainText('1');
+  await expect(pb.locator('sw-chip[icon="bell"]')).toContainText('אירוע אחד');
   expect(recordings).toBe(0);
 });
 
 test('home recordings: a day whose events did not load is not a day without events', async ({ page }) => {
-  await mockHome(page);
+  await mockHome(page, { perms: ['devices.read', 'video.live', 'video.playback'] }); // the screen is there only for who may play recordings
   await page.route((url) => /\/cameras\/[^/]+\/recordings$/.test(url.pathname), (route) => json(route, DAY));
   await page.route((url) => /\/cameras\/[^/]+\/events$/.test(url.pathname), (route) => json(route, { events: [], timezone: 'Asia/Jerusalem' }));
   const read = await failing(page, /\/cameras\/[^/]+\/events$/);
