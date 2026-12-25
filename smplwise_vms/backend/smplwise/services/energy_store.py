@@ -33,6 +33,7 @@ from . import meter_climb
 from . import meter_clock
 from . import meter_pace
 from . import meter_unit
+from .background_jobs import everybody
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -283,9 +284,11 @@ class EnergyStore:
                 (mid, d.isoformat(), wh, cov, b - a, span.quality),
             )
 
-    def apply(self, samples: Sequence[Sample], tz: ZoneInfo, billed: meter_clock.Billed | None = None) -> dict[str, dict[str, Any]]:
+    def apply(self, samples: Sequence[Sample], tz: ZoneInfo, billed: meter_clock.Billed | None = None, broken: list[str] | None = None) -> dict[str, dict[str, Any]]:
         """Process one poll for all meters in ONE energy.db transaction. Returns {ext_id: {flags, events, stored}}, and `moved_s` for a meter whose
-        readings were moved back by so much because the clock had been ahead (METER-CLOCK-JUMP-2810). `billed`: until when a meter was billed."""
+        readings were moved back by so much because the clock had been ahead (METER-CLOCK-JUMP-2810). `billed`: until when a meter was billed.
+        `broken` (JOBS-FAIL-SILENT-2820): a meter whose reading cannot be counted is added to it, nothing of that reading is kept, and it is not in the
+        answer; without it the error is the caller's, and nothing of the poll is kept."""
         out: dict[str, dict[str, Any]] = {}
         if not samples:
             return out
@@ -296,9 +299,21 @@ class EnergyStore:
                 if s.value_wh is not None and s.ts != asked and (mid := self._read_later(conn, s)) is not None:
                     asked = s.ts
                     moved.update(meter_clock.corrected(self, conn, s.ts, mid, {x.ext_id: x.max_kw for x in samples}, tz, billed))
-                out[s.ext_id] = self._apply_one(conn, s, tz)
+                if broken is None:
+                    out[s.ext_id] = self._apply_one(conn, s, tz)
+                    continue
+                conn.execute("SAVEPOINT one_meter")
+                try:
+                    out[s.ext_id] = self._apply_one(conn, s, tz)
+                except Exception as exc:  # noqa: BLE001 - one meter never costs the readings of the others
+                    conn.execute("ROLLBACK TO one_meter")
+                    if everybody(exc):
+                        raise
+                    broken.append(s.ext_id)
+                    log.warning("the reading of the meter %s could not be counted", s.ext_id, exc_info=True)
+                conn.execute("RELEASE one_meter")
         for ext, seconds in moved.items():
-            out[ext]["moved_s"] = seconds
+            out.setdefault(ext, {"flags": 0, "events": [], "stored": False})["moved_s"] = seconds  # moved, also when its new reading was not counted
         return out
 
     def _read_later(self, conn: sqlite3.Connection, s: Sample) -> int | None:

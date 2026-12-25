@@ -28,10 +28,12 @@ from ..db import Database, new_id
 from ..errors import ApiError
 from ..test_reset import register_reset
 from . import meter_limits, meter_measurements, notify
+from .background_jobs import JOBS
 from .meter_tree import Tree
 from .timeutil import parse_utc
 
 log = logging.getLogger("smplwise.energy")
+JOB = "meter alerts"  # its name in services/background_jobs.py
 
 KINDS = ("silent", "voltage", "spread", "pf", "gap", "never")
 JUDGED = KINDS[1:]
@@ -251,17 +253,18 @@ def changes(where: str, open_rows: Iterable[sqlite3.Row], rows: Sequence[sqlite3
     alive = {r["id"] for r in rows}
     for meter_id in stand.keys() - alive:
         end_all(meter_id, "removed")
-    for r in rows:
+
+    def one(r: sqlite3.Row) -> None:
         mid, mine = r["id"], stand.get(r["id"], {})
         if r["status"] != "active":
             end_all(mid, "paused")
-            continue
+            return
         if states[mid].state == "not_reporting":
             end_all(mid, "silent", but="silent")
             if "silent" not in mine:
                 last = states[mid].last_report_at
                 begins.append(Begin(mid, "silent", last.timestamp() if last else now, Verdict(True)))
-            continue
+            return
         if "silent" in mine:
             ends.append(End(mine["silent"], now, "back_to_normal"))
         for kind, v in verdicts[mid].items():
@@ -279,7 +282,30 @@ def changes(where: str, open_rows: Iterable[sqlite3.Row], rows: Sequence[sqlite3
                     begins.append(Begin(mid, kind, first.at, v))
                 else:
                     ends.append(End(mine[kind], first.at, "back_to_normal"))
+
+    for r in rows:  # JOBS-FAIL-SILENT-2820: a meter that fails begins and ends nothing in this look, and the others go on
+        had = len(begins), len(ends)
+        try:
+            one(r)
+        except Exception:  # noqa: BLE001
+            del begins[had[0]:], ends[had[1]:]
+            JOBS.failed(JOB, r["id"])
+            log.warning("the alerts of the electricity meter %s could not be judged", r["id"], exc_info=True)
+        else:
+            JOBS.done(JOB, r["id"])
+    JOBS.only(JOB, alive)
     return begins, ends
+
+
+def verdicts_of(shown: Mapping[str, Shown], tree: Tree, lim: Limits) -> dict[str, dict[str, Verdict | None]]:
+    """`judge` of every meter that is shown. One that fails has none, and `changes` says so."""
+    out: dict[str, dict[str, Verdict | None]] = {}
+    for m in shown:
+        try:
+            out[m] = judge(shown, m, tree, lim)
+        except Exception:  # noqa: BLE001 - one meter never stops the alerts of the others
+            log.warning("the electricity meter %s could not be judged", m, exc_info=True)
+    return out
 
 
 # ---------------------------------------------------------------- the messages

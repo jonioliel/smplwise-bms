@@ -93,7 +93,8 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             for mid in stopped:
                 meters.resume_after_unit_change(conn, mid)
                 audit(conn, actor=None, action="energy.meter.resume", decision="allowed", resource_type="energy_meter", resource_id=mid, reason="unit_changed")
-    for r in rows:
+
+    def sample(r: sqlite3.Row) -> None:
         value = None
         other = None
         last_reset = None
@@ -115,8 +116,19 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             if str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"], other))
+
+    broken: list[str] = []  # JOBS-FAIL-SILENT-2820: a meter that fails is not read in this minute, in no database, and the others are. Its next reading
+    for one in rows:        # is of the same counter, so what was used meanwhile is in it.
+        try:
+            sample(one)
+        except Exception:  # noqa: BLE001
+            broken.append(one["id"])
+            log.warning("the electricity meter %s could not be read", one["id"], exc_info=True)
     store = st.store_for(settings)
-    result = store.apply(samples, tz, lambda mid: _billed_until(db, mid))
+    result = store.apply(samples, tz, lambda mid: _billed_until(db, mid), broken)
+    for one in rows:
+        (JOBS.failed if one["id"] in broken else JOBS.done)("energy sampler", one["id"])
+    JOBS.only("energy sampler", [r["id"] for r in rows])
     meter_limits.record(db, "electricity", {m: (at, pace * scale.get(m, 1.0)) for m, (at, pace) in meter_limits.proven(result).items()})
     moved = [v["moved_s"] for v in result.values() if "moved_s" in v]
     if moved:  # METER-CLOCK-JUMP-2810

@@ -103,7 +103,7 @@ def test_it_says_what_does_not_happen_and_no_name_of_a_job(app):  # noqa: F811
             JOBS.failed(name, at=local(20, 9, 5))
     he, en = check(settings)["detail"], check(settings, "en")["detail"]
     assert he.count("20.10, 09:05") == len(health_report.TOLD_JOBS) + 1 == en.count("20.10, 09:05")
-    assert "2 עבודות נוספות" in he and "2 other jobs" in en and "{" not in he + en
+    assert "עבודות אחרות ברקע (2)" in he and "other work in the background (2)" in en and "{" not in he + en
     assert not [w for w in ("water alerts", "sampler", "tickets", "janitor", "push") if w in he + en]
     got = next(x for x in c.get(f"{HEALTH}/report").json()["checks"] if x["id"] == "background_jobs")
     assert (got["status"], got["level"]) == ("warn", "warning")
@@ -118,7 +118,7 @@ def test_a_meter_that_fails_again_and_again_is_told_by_name_to_an_administrator(
         fails(broken, EnergyStore, "intervals", second, 1)
         for k in range(MANY):
             run(settings, BURST + k * 900)
-    assert check(settings)["meta"] == {"jobs": 0, "meters": 1} and "מונה גינה" not in check(settings)["detail"]
+    assert check(settings)["meta"] == {"jobs": 0, "items": 1} and "מונה גינה" not in check(settings)["detail"]
     assert "מונה גינה" in check(settings, names=True)["detail"]
     run(settings, BURST + MANY * 900)
     assert check(settings) is None

@@ -31,10 +31,12 @@ from ..db import Database
 from . import elevator_alerts as alerts
 from . import elevators as el
 from . import notify
+from .background_jobs import JOBS, alone
 from .timeutil import iso_utc
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.elevators")
+JOB = "elevator alerts"  # its name in services/background_jobs.py
 
 TICK_S = 15
 PRUNE_EVERY_S = 3600
@@ -149,14 +151,16 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, *, connected: bool) -> dic
         with _lock:  # review L2: a hold must be observed after the reconnect, never carried across an outage
             _PENDING.clear()
             _DEAD.clear()
-    for e in rows:
+
+    def judge(e: sqlite3.Row) -> None:
+        nonlocal areas
         rows_e = sensors.get(e["id"], [])
         live = el.live_of(rows_e, connected=connected, travel=bool(e["show_travel"]))
         # review M2: while disabled the elevator is not observed - its history says unknown, never the last state carried on
         if el.record_state(conn, e["id"], live["state"] if e["enabled"] else "unknown", now, live["since"] if e["enabled"] else None):
             out["recorded"] += 1
         if not connected:
-            continue  # the mirror is not a reading: hold every notification as it is
+            return  # the mirror is not a reading: hold every notification as it is
         flags: dict[str, bool | None] = live["flags"] if e["enabled"] else {}
         removed = {s["role"] for s in rows_e if s["domain"] is None or s["removed_at"]}
         for role in el.ALERT_ROLES:
@@ -194,6 +198,11 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, *, connected: bool) -> dic
                         _emit(conn, _signal(e, role, None, resolve=True))
                         out["cleared"] += 1
                     conn.execute("DELETE FROM infra_elevator_alerts WHERE elevator_id = ? AND role = ?", key)
+
+    for one in rows:  # JOBS-FAIL-SILENT-2820: an elevator that fails stops the alerts of no other
+        with alone(conn, JOB, one["id"], out, log):
+            judge(one)
+    JOBS.only(JOB, [e["id"] for e in rows])
     el.beat(conn, now)
     return out
 
