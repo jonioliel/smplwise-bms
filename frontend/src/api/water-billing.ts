@@ -63,11 +63,12 @@ interface WaterBillSnapshot {
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
   paid_before?: BillSnapshot['paid_before'];
+  credit?: BillSnapshot['credit'];
   /** `from_time` / `to_time` as on an electricity bill: only of a day that a turnover cut */
   period?: BillSnapshot['period'];
 }
 
-export type Bill = Omit<Wire.WaterBill, 'snapshot' | 'payments'> & { snapshot: WaterBillSnapshot; payments?: Wire.BillPayments };
+export type Bill = Omit<Wire.WaterBill, 'snapshot' | 'payments' | 'credit'> & { snapshot: WaterBillSnapshot; payments?: Wire.BillPayments; credit?: Wire.BillCredit | null };
 export type BillEvent = Wire.WaterBillEvent;
 export type SharedSettings = Wire.WaterSharedSettings;
 export type SnoozeSettings = Wire.WaterSnooze;

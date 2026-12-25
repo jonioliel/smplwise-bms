@@ -4,7 +4,7 @@ import { html, nothing, type ReactiveController, type ReactiveControllerHost, ty
 import '../components/sw-field';
 import type { Bill } from '../api/electricity-billing';
 import { dateInputLang } from '../api/day-format';
-import { after, agorot, expected, money, type Payment, type Payments } from './bill-payments-text';
+import { after, agorot, expected, money, returnsText, type Payment, type Payments } from './bill-payments-text';
 import { fmtDate, ils, isIsoDate } from './elec-format';
 import { alertBox, n } from './elec-ui';
 import { markPaidNotice } from './paid-before-rows';
@@ -100,7 +100,7 @@ export class PaymentWindow implements ReactiveController {
     const items = this.all ? p.items : p.items.slice(-SHOWN);
     const row = (key: string, name: string, sum: string | null | undefined) => (sum && Number(sum) ? html`<dt>${name}</dt><dd data-payments-sum=${key}>${n(ils(sum))}</dd>` : nothing);
     return html`<div class="card" data-card="payments"><div class="hd"><b class="h3">${tr('תשלומים')}</b></div>
-      <dl class="kv">${row('received', tr('התקבל'), p.received)}${row('left', tr('נשאר לתשלום'), p.left)}${row('over', tr('לזכות הלקוח'), p.over)}</dl>
+      <dl class="kv">${row('received', tr('התקבל'), p.received)}${row('credit_in', tr('ירדו בזכות'), p.credit_in)}${row('credit_out', tr('ירדו מחשבון אחר'), p.credit_out)}${row('left', tr('נשאר לתשלום'), p.left)}${row('over', tr('לזכות הלקוח'), p.over)}</dl>
       <div class="list">
         ${b.paid && !p.items.some((x) => !x.cancelled && x.bill_id === b.id)
           ? html`<div class="row" data-payment="mark"><div class="grow"><div class="b">${n(fmtDate(b.paid.at))}</div><div class="mut">${tr('סומן כשולם, הסכום לא נרשם')}</div></div>${this.backButton(null, fmtDate(b.paid.at))}</div>`
@@ -112,10 +112,11 @@ export class PaymentWindow implements ReactiveController {
   }
   private line(b: Paid, x: Payment) {
     const gone = x.cancelled;
-    const about = [x.direction === 'out' ? tr('החזר') : '', x.reference, x.by, x.bill_id === b.id ? '' : tr('בחשבון {no}', { no: x.number ?? '' })].filter(Boolean).join(' · ');
+    const used = x.credit;
+    const about = [used ? (x.direction === 'out' ? tr('ירדו מחשבון {no}', { no: used.number }) : tr('זכות מחשבון {no}', { no: used.number })) : x.direction === 'out' ? tr('החזר') : '', x.reference, x.by, x.bill_id === b.id ? '' : tr('בחשבון {no}', { no: x.number ?? '' })].filter(Boolean).join(' · ');
     return html`<div class="row" data-payment=${x.id} ?data-cancelled=${!!gone}><div class="grow"><div class="b">${gone ? html`<s>${n(ils(x.amount))}</s>` : n(ils(x.amount))} <span class="mut">${n(fmtDate(x.on))}</span></div>
-        <div class="mut" data-content>${about}</div>${gone ? html`<div data-payment-reason data-content>${tr('בוטל ב-{day}, {name}. הסיבה: {reason}', { day: fmtDate(gone.at.slice(0, 10)), name: gone.by, reason: gone.reason })}</div>` : nothing}</div>
-      ${gone ? nothing : this.backButton(x, `${ils(x.amount)}, ${fmtDate(x.on)}`)}</div>`;
+        <div class="mut" data-content>${about}</div>${gone ? html`<div data-payment-reason data-content>${used ? tr('הזכות חזרה ב-{day}', { day: fmtDate(gone.at.slice(0, 10)) }) : tr('בוטל ב-{day}, {name}. הסיבה: {reason}', { day: fmtDate(gone.at.slice(0, 10)), name: gone.by, reason: gone.reason })}</div>` : nothing}</div>
+      ${gone || used ? nothing : this.backButton(x, `${ils(x.amount)}, ${fmtDate(x.on)}`)}</div>`;
   }
   private backButton(x: Payment | null, what: string) {
     return html`<sw-button size="sm" data-payment-cancel description=${tr('ביטול התשלום: {what}', { what })} @click=${() => this.start('back', x)}>${tr('ביטול')}</sw-button>`;
@@ -143,7 +144,7 @@ export class PaymentWindow implements ReactiveController {
         <sw-button slot="actions" data-cancel @click=${() => this.close()}>${tr('ביטול')}</sw-button>
       </elec-dialog>
       <elec-dialog heading=${tr('ביטול תשלום')} ?open=${this.asks === 'back'} data-dialog="payment-cancel" @close=${() => this.close()}>
-        <div>${x ? tr('{sum}, {day}. התשלום יישאר ברשימה כמבוטל, והסכום שנשאר לתשלום יחושב מחדש.', { sum: ils(x.amount), day: fmtDate(x.on) }) : tr('החשבון לא יהיה מסומן כשולם.')} ${tr('הדייר יראה שאישור התשלום בוטל, בלי הסיבה.')}</div>
+        <div>${x ? tr('{sum}, {day}. התשלום יישאר ברשימה כמבוטל, והסכום שנשאר לתשלום יחושב מחדש.', { sum: ils(x.amount), day: fmtDate(x.on) }) : tr('החשבון לא יהיה מסומן כשולם.')} ${tr('הדייר יראה שאישור התשלום בוטל, בלי הסיבה.')}</div>${x?.returns?.length ? html`<div data-returns>${alertBox('warn', html`${returnsText(x.returns).map((t) => html`<div>${t}</div>`)}`)}</div>` : nothing}
         <div class="fld"><label for="pcr">${tr('סיבת הביטול')}</label><textarea id="pcr" rows="2" maxlength="300" data-reason aria-required="true" placeholder=${tr('חובה')} .value=${this.text} @input=${(e: Event) => this.set({ text: (e.target as HTMLTextAreaElement).value })}></textarea></div>${err}
         <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy || !this.text.trim()} @click=${() => void this.send(() => this.calls.takeBack(x?.id ?? null, { reason: this.text.trim(), row_version: b.row_version }))}>${tr('ביטול התשלום')}</sw-button>
         <sw-button slot="actions" data-cancel @click=${() => this.close()}>${tr('חזרה')}</sw-button>

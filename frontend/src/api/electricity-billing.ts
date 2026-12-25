@@ -10,7 +10,7 @@
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
 import { paymentEventText } from '../electricity/bill-payments-text';
-import type { PaidBefore } from '../electricity/paid-before';
+import type { BillCredit, PaidBefore } from '../electricity/paid-before';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
@@ -254,6 +254,8 @@ export interface BillSnapshot {
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
   paid_before?: PaidBefore;
+  /** BILL-CREDIT-NEXT-2830: on a bill that what was paid above others comes off */
+  credit?: BillCredit;
   /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
   how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
@@ -278,6 +280,7 @@ export interface Bill extends BillSummary {
   /** BILL-PAID-AMOUNT-2830; absent from an older server, which marks a bill as paid and takes no sum */
   payments?: Wire.BillPayments;
   paid_before_moved?: boolean;
+  credit_moved?: boolean;
   void: { at: string; reason: string } | null;
   actions: BillAction[];
   /** absent from an older server: treated as "ready" */
@@ -328,7 +331,10 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pay_on_paper?: boolean;
   /** BILL-CORRECTION-PAID-2810: absent from an older server */
   paid_correction_to_pay?: boolean;
+  /** BILL-CREDIT-NEXT-2830: absent from an older server */
+  overpaid?: Overpaid;
 };
+export type Overpaid = Wire.EnergyBillingSettings['overpaid'];
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
 /** What a change of the bank account, the payment link, the free words or the fixed note takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
@@ -349,6 +355,7 @@ type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
   paid_correction_to_pay?: boolean;
+  overpaid?: Overpaid;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };

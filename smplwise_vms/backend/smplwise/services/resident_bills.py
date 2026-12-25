@@ -430,7 +430,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
     elif sums.settling or (was and sums.before):
         corrected = {"number": sums.before["number"], "paid_total": f"{sums.received:.2f}", "paid_on": sums.on, "difference": f"{sums.still:.2f}", "settles": None}
     receipt = None
-    if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
+    if r["state"] == "paid" and (sums.money or not sums.credit_in):  # nothing was received for a bill that a credit covered; the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": f"{sums.money:.2f}" if sums.written else r["total"], "name": r["customer_name"] or "",
                    "means": said["means"] if said and said["action"] == REPORTED and not r["paid_ref"] else None}
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": _told(_days_of(r), r["zone"]),

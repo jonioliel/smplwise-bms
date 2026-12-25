@@ -14,7 +14,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, state } from 'lit/decorators.js';
 import { recommendedColors } from '../design/palette';
 import { problemsOf } from '../api/client';
-import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
+import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type Overpaid, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
@@ -369,6 +369,7 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
 
 /** BILL-CORRECTION-PAID-2810: how a bill that corrects one that was marked as paid is issued. */
 const correctionChoices = () => ([['total', tr('סה״כ החשבון, בלי מועד תשלום')], ['to_pay', tr('סה״כ לתשלום, עם מועד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-paid-correction-as': value } }));
+const overpaidChoices = () => ([['next_bill', tr('יורד מהחשבון הבא')], ['show', tr('רק להציג')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-overpaid-as': value } }));
 const payChoices = () => ([['ask', tr('חלון אישור')], ['ask_and_tell', tr('חלון אישור והודעה למנהלי המערכת')], ['log', tr('רישום ביומן בלבד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-pay-confirm': value } }));
 
 @customElement('elec-settings-business')
@@ -390,6 +391,7 @@ export class ElecSettingsBusiness extends ElecBase {
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
   @state() private onPaper: boolean | undefined;
   @state() private correctionToPay: boolean | undefined;
+  @state() private overpaid: Overpaid | undefined;
 
   connectedCallback() {
     super.connectedCallback();
@@ -413,6 +415,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.ask = s.pay_confirm;
     this.onPaper = s.pay_on_paper;
     this.correctionToPay = s.paid_correction_to_pay;
+    this.overpaid = s.overpaid;
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -453,7 +456,7 @@ export class ElecSettingsBusiness extends ElecBase {
   }
   /** The save, asked about when the server asks (another bank account, payment link, free words or fixed note); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
-    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }), ...(this.correctionToPay === s.paid_correction_to_pay ? {} : { paid_correction_to_pay: this.correctionToPay }) };
+    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }), ...(this.correctionToPay === s.paid_correction_to_pay ? {} : { paid_correction_to_pay: this.correctionToPay }), ...(this.overpaid === s.overpaid ? {} : { overpaid: this.overpaid }) };
     let confirmed: { pay_confirmed?: string } = {};
     for (;;) {
       try {
@@ -510,6 +513,15 @@ export class ElecSettingsBusiness extends ElecBase {
         ? html`<textarea id="h-text" name="how-text" rows="4" maxlength=${HOW_FIELDS.text} .value=${how.text} @input=${typed}></textarea>`
         : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
+  }
+  /** BILL-CREDIT-NEXT-2830: what was paid above a bill comes off the next one, or is only shown. */
+  private overpaidBlock(edit: boolean) {
+    if (!this.overpaid) return nothing; // an older server
+    const name = tr('כשהלקוח שילם יותר מסכום החשבון');
+    return html`<div class="fld wide" data-overpaid><span class="lbl">${name}</span>
+      <sw-chip-choice label=${name} value=${this.overpaid} ?disabled=${!edit} .options=${overpaidChoices()} @change=${(e: CustomEvent<ChipChoiceChange<Overpaid>>) => (this.overpaid = e.detail.value)}></sw-chip-choice>
+      <div class="mut">${tr('הזכות מוצגת תמיד. זכות מחשמל יורדת רק מחשבון חשמל, וזכות ממים רק מחשבון מים.')}</div>
+      <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
   }
   /** A correction of a bill that was marked as paid: the difference alone, or the whole sum by a day; the risk of the second is said beside it. */
   private correctionBlock(edit: boolean) {
@@ -571,7 +583,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => (this.terms = { ...t, day_of_month: Number((e.target as HTMLInputElement).value) })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.delay} @input=${(e: Event) => { this.delay = (e.target as HTMLInputElement).value; this.errs = { ...this.errs, delay_hours: '' }; }} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
-        ${this.correctionBlock(edit)}
+        ${this.correctionBlock(edit)}${this.overpaidBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.')) : nothing}

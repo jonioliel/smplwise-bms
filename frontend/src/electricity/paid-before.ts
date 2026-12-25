@@ -33,11 +33,19 @@ export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (Pai
 /** The server's sentence that only the difference is settled; it stands beside the sum and not among the notes at the foot. */
 export const SETTLES = 'paid_before';
 
-/** Is the sum of this bill to pay by a day? Not where the difference to a marked bill is all that is left. */
-export const asksToPay = (sealed: Partial<PaidBefore> | null | undefined): boolean => paidBefore(sealed)?.asks ?? true;
+/** BILL-CREDIT-NEXT-2830: the section `credit` of a bill: what was paid above others and comes off it, and what is to pay after it. */
+export interface BillCredit {
+  items: { bill_id: string; number: string; amount: string }[];
+  total: string;
+  to_pay: string;
+}
+
+/** Is the sum of this bill to pay by a day? Not where the difference to a marked bill is all that is left, nor where a credit comes off it. */
+export const asksToPay = (sealed: Partial<PaidBefore> | null | undefined, credit?: BillCredit | null): boolean => !credit && (paidBefore(sealed)?.asks ?? true);
 
 /** Has it a day to pay by: for its sum, or for what is left after a part was paid? */
-export const hasDay = (sealed: Partial<PaidBefore> | null | undefined): boolean => {
+export const hasDay = (sealed: Partial<PaidBefore> | null | undefined, credit?: BillCredit | null): boolean => {
+  if (credit) return Number(credit.to_pay) > 0;
   const p = paidBefore(sealed);
   return !p || p.asks || (p.part && p.way === 'add');
 };

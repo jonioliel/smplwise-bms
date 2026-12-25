@@ -457,6 +457,20 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   });
 }
 
+// BILL-CREDIT-NEXT-2830: what was overpaid on the bill before it came off this one; the bill is whole, and the rest is asked for
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: a bill that a credit came off asks for the rest and says why`, async ({ page }, info) => {
+    const b = toPay('electricity', '2026-12', '2027-01-20', { total: '424.80', credit: '10.00', received: '0.00', left: '414.80' });
+    await open(page, newGate({ lang, bills: bills([b]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
+    await tap(page, `[data-bill="${b.id}"]`);
+    await expect(page.locator('.bl-big')).toContainText('414.80');
+    await expect(page.locator('[data-note="credit"]')).toContainText('424.80');
+    await expect(page.locator('[data-note="credit"]')).toContainText('10.00');
+    await expect(page.locator('[data-note="part"]')).toHaveCount(0);
+    await shot(page, info, `${lang}-7e-credit`);
+  });
+}
+
 // BILL-PAID-AMOUNT-2830: a part was received, so the rest is asked for by the same day; then the management took the payment back, and why is not said
 for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   test(`${lang}: a bill that was paid in part asks for the rest, and one whose payment was cancelled says so`, async ({ page }, info) => {

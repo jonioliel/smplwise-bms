@@ -48,7 +48,7 @@ export function row(kind: Kind, month: string, over: Partial<BillRow> = {}): Bil
     kind, id: `${kind[0]}${month.replace('-', '')}`, number: `${month}-1007${kind === 'water' ? '/2' : ''}`, period: wholeMonth(month),
     issued_on: after(month, '04'), due_on: null, quantity, unit: kind === 'water' ? 'm3' : 'kwh',
     total, state: 'paid', corrected: null, receipt: { paid_on: after(month, '08'), total, name: 'דנה לוי', means: 'transfer' },
-    received: null, received_on: null, left: null, payment_cancelled: false, report: null, can_report: false, file: true, places: [HOME], ...over,
+    received: null, received_on: null, credit: null, left: null, payment_cancelled: false, report: null, can_report: false, file: true, places: [HOME], ...over,
   };
 }
 export const toPay = (kind: Kind, month: string, due: string | null, over: Partial<BillRow> = {}): BillRow =>

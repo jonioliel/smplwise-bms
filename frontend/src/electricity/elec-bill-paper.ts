@@ -302,7 +302,7 @@ export class ElecBillPaper extends LitElement {
     const pay = paperPay(s.how_to_pay);
     const before = paidBefore(s.paid_before);
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
-    const asks = asksToPay(s.paid_before);
+    const asks = asksToPay(s.paid_before, s.credit);
     const sumName = asks ? 'סה״כ לתשלום' : 'סה״כ החשבון';
     // METERS-RATIO-2790: a meter with a transformer ratio also says the number that is written on it (the PDF: services/bill_pdf_html.py)
     const faceLine = (side: SnapshotMeter['start']) => (side.face_kwh ? html`<div class="face" data-face>על המונה: ${n(readingText(side.face_kwh))}</div>` : nothing);
@@ -335,12 +335,13 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />קבוצת מונים: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${!hasDay(s.paid_before) ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
+              <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${!hasDay(s.paid_before, s.credit) ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
             </div>
           </div>
           <div class="big"><span>${sumName}</span><b class="n">${f2(total)} ₪</b></div>
           ${s.notes.filter((x) => x.code === SETTLES).map((x) => html`<div class="settles" data-paper-settles>${x.text_he}</div>`)}
           ${before ? html`<div class="paidb" data-paper-paid-before><span>${before.part ? 'על החשבון הקודם התקבלו' : 'החשבון הקודם סומן כשולם'}: <b class="n">${f2(before.total)} ₪</b> <small>(מספר ${n(before.number)}${before.on ? html`, ${n(fmtDate(before.on))}` : nothing})</small></span><span class="res">${before.way === 'none' ? 'אין הפרש' : html`${before.way === 'refund' ? 'להחזר' : before.part ? 'נשאר לשלם' : 'להשלמה'} <b class="n">${f2(before.sum)} ₪</b>`}</span></div>` : nothing}
+          ${s.credit ? html`<div class="paidb" data-paper-credit><span>${s.credit.items.map((x) => html`<div>זכות מתשלום עודף בחשבון ${n(x.number)} <b class="n">${f2(`-${x.amount}`)} ₪</b></div>`)}</span><span class="res">לתשלום <b class="n">${f2(s.credit.to_pay)} ₪</b></span></div>` : nothing}
           ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
             ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
             ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}

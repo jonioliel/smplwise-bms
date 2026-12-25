@@ -30,8 +30,12 @@ export function after(p: Payments, typed: string): { text: string; more: boolean
       : { text: tr('זה יותר ב-{sum} ממה שיש להחזיר. אחרי הרישום הסכום הזה יהיה שוב לתשלום.', { sum }), more: true };
   return rest > 0 ? { text: tr('אחרי הרישום יישאר לתשלום {sum}.', { sum }), more: false }
     : rest === 0 ? { text: tr('החשבון יסומן כשולם.'), more: false }
-    : { text: tr('זה יותר ב-{sum} ממה שנשאר לתשלום. היתרה תירשם לזכות הלקוח ולא תקוזז מחשבון אחר.', { sum }), more: true };
+    : { text: p.over_goes_on ? tr('זה יותר ב-{sum} ממה שנשאר לתשלום. היתרה תירשם לזכות הלקוח ותרד מהחשבון הבא שלו.', { sum }) : tr('זה יותר ב-{sum} ממה שנשאר לתשלום. היתרה תירשם לזכות הלקוח ולא תקוזז מחשבון אחר.', { sum }), more: true };
 }
+
+/** BILL-CREDIT-NEXT-2830: before a payment is taken back, the bills that its credit came off and that will ask for that part again. */
+export const returnsText = (list: Payment['returns']): string[] =>
+  list.map((r) => { const p = { no: r.number, sum: ils(r.amount) }; return r.reopens ? tr('חשבון {no} כבר מסומן כשולם. הוא ייפתח מחדש ויבקש עוד {sum}, שירדו ממנו בזכות התשלום הזה.', p) : tr('חשבון {no} יבקש עוד {sum}, שירדו ממנו בזכות התשלום הזה.', p); });
 
 /** The journal of the bill; null: an event of another kind, or a mark without a sum. */
 export function paymentEventText(e: { action: string; details?: Record<string, unknown> | null }): string | null {
@@ -45,6 +49,18 @@ export function paymentEventText(e: { action: string; details?: Record<string, u
     case 'payment_cancelled':
       return (!sum ? tr('סימון התשלום מ-{day} בוטל', { day }) : back ? tr('ההחזר של {sum} מ-{day} בוטל', { sum, day }) : tr('התשלום של {sum} מ-{day} בוטל', { sum, day }))
         + tr('. הסיבה: {reason}', { reason: String(d.reason ?? '') });
+    case 'credit_used':
+      return tr('זכות של {sum} ירדה מחשבון {no}', { sum, no: String(d.number ?? '') });
+    case 'credit_taken':
+      return tr('ירדה ממנו זכות של {sum} מתשלום עודף בחשבון {no}', { sum, no: ((d.numbers as string[] | undefined) ?? []).join(', ') });
+    case 'credit_covered':
+      return tr('כוסה מהזכות: {sum} מתשלום עודף בחשבון {no}', { sum, no: ((d.numbers as string[] | undefined) ?? []).join(', ') });
+    case 'credit_back':
+      return tr('{sum} חזרו לזכות הלקוח מחשבון {no}', { sum, no: String(d.number ?? '') });
+    case 'credit_returned':
+      return tr('התשלום העודף בחשבון {no} בוטל, ולכן נוספו כאן {sum} לתשלום', { sum, no: String(d.number ?? '') });
+    case 'credit_released':
+      return tr('זכות של {sum} חזרה לחשבון {no}', { sum, no: String(d.number ?? '') });
     default:
       return null;
   }

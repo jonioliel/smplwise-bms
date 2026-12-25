@@ -355,6 +355,13 @@ def test_the_resident_is_asked_for_the_rest_and_is_told_why(w, base):
     assert "נרשם בחשבון הלא נכון" not in json.dumps(seen, ensure_ascii=False)
 
 
+@BOTH
+def test_the_resident_gets_no_confirmation_of_a_payment_that_did_not_arrive(w, base):
+    over(w, base, "900.00")
+    seen = resident(w, base, issue(w, base))
+    assert (seen["state"], seen["credit"], seen["receipt"], seen["received_on"]) == ("paid", NEXT[base], None, None)
+
+
 # ---------------------------------------------------------------- the paper
 
 def test_the_paper_says_the_bill_then_the_credit_then_what_to_pay(w):

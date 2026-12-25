@@ -98,6 +98,7 @@ export interface ResidentBillRow {
   receipt: ResidentBillReceipt | null;
   received: string | null;
   received_on: string | null;
+  credit: string | null;
   left: string | null;
   payment_cancelled: boolean;
   report: ResidentBillReport | null;
