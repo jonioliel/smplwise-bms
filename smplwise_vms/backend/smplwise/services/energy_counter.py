@@ -177,11 +177,14 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
 
 def _ends(gaps: Iterable[tuple[int, int, int, int]], most: int) -> list[tuple[tuple[int, int, int, int], int]]:
     """The times without readings, the oldest first, and until when the readings of each can be sent again: for as long as it was, and `most` seconds. A
-    gateway that is cut off again before that goes on with them afterwards."""
+    gateway that is cut off again before that goes on with them afterwards, until a day after that time at the latest: a meter that is read once an hour is
+    cut off again and again, and what it showed weeks ago is no old report."""
     out: list[tuple[tuple[int, int, int, int], int]] = []
     for g in sorted(gaps, reverse=True):
         end = g[2] + min(g[2] - g[0], most) + MEASURED_SPAN_S
-        out.append((g, max(end, out[-1][1]) if out and end >= out[-1][0][0] else end))
+        if out and end >= out[-1][0][0]:
+            end = min(max(end, out[-1][1]), g[2] + OLD_SENT_S + MEASURED_SPAN_S)
+        out.append((g, end))
     return out[::-1]
 
 
