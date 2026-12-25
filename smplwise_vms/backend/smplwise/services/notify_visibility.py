@@ -172,6 +172,11 @@ class Reach:
             self._cache["incidents"] = set(closed_sources(self.conn, self.principal))
         return self._cache["incidents"]
 
+    def _alarm_hidden(self) -> frozenset[str]:
+        if "alarm_hidden" not in self._cache:
+            self._cache["alarm_hidden"] = ha_scope.alarm_hidden(self.conn, self.principal)
+        return self._cache["alarm_hidden"]
+
     def _floors(self, perm: str):
         k = "floors:" + perm
         if k not in self._cache:
@@ -237,7 +242,7 @@ class Reach:
         sid = n.get("subject_id")
         if origin.get("events_scope"):
             sc, camera, entity = self._events(), origin.get("camera_id"), str(origin.get("entity_id") or "")
-            if entity.startswith("alarm_control_panel.") and not self._entity("alarm.view", entity, own=True):
+            if entity.split(".", 1)[0] in ha_scope.ALARM_DOMAINS and entity in self._alarm_hidden():
                 return False  # SCOPE-LISTS-2820: a rule's alert about the alarm, as in GET /rules/alerts
             return sc.allows_row(camera, None) and (bool(camera) or sc.recorders is None or sc.allows_recorder(note_recorder(self.conn, n)))
         if kind == "camera":

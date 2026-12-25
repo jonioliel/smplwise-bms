@@ -455,7 +455,7 @@ def test_the_events_of_the_alarm_are_shown_to_holders_of_the_alarm(events):
         def got(path: str, **params) -> dict:
             r = c.get(f"{API}/{path}", params=params, headers=h)
             assert r.status_code == 200, (user, path, r.text)
-            assert (PANEL in r.text) is (user == "both") or path in ("events/facets", "events/summary", "events/windows"), (user, path)
+            assert user == "both" or PANEL not in r.text, (user, path)
             return r.json()
 
         assert {e["id"] for e in got("events")["events"]} == shown
@@ -482,6 +482,49 @@ def test_the_events_of_the_alarm_are_handled_by_holders_of_the_alarm(events):
         assert r.status_code in (200, 201) and set(r.json()["skipped"]) == OWN_EVENTS and set(r.json()[done]) == w["ids"] - OWN_EVENTS, r.text
     assert c.post(f"{API}/events/e-panel/ack", headers=as_user("log")).status_code == 404
     assert c.post(f"{API}/events/e-panel/ack", headers=as_user("both")).status_code == 200
+
+
+def test_a_panel_that_left_the_catalogue_keeps_the_same_rule(events):
+    w, c = events, events["c"]
+    for column, value in (("removed_at", "2026-09-16T00:00:00Z"), ("disabled", 1)):
+        with w["app"].state.db.connection() as conn:
+            conn.execute("UPDATE ha_entities SET removed_at = NULL, disabled = 0 WHERE entity_id = ?", (PANEL,))
+            conn.execute(f"UPDATE ha_entities SET {column} = ? WHERE entity_id = ?", (value, PANEL))
+        for user, shown in (("log", False), ("both", True)):
+            for path in ("events", f"floors/{w['floor']}/anchors", f"floors/{w['floor']}/map"):
+                r = c.get(f"{API}/{path}", headers=as_user(user))
+                assert r.status_code == 200 and (PANEL in r.text) is shown, (column, user, path)
+
+
+def test_an_event_that_is_not_shown_takes_no_place_on_the_page(events):
+    w, c = events, events["c"]
+    with w["app"].state.db.connection() as conn:
+        for n in range(6):  # newer than everything else, more than a page
+            at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            conn.execute("INSERT INTO events(id, source, raw_type, type, occurred_at, received_at, state, count, severity, confidence, details_json, dedup_key, created_at) "
+                         "VALUES (?,'ha','x','other',?,?,'none',1,'info','measured',?,?,?)", (f"p{n}", at, at, json.dumps({"entity_id": PANEL}), f"t:p{n}", at))
+    r = c.get(f"{API}/events", params={"source": "ha", "limit": 1}, headers=as_user("log"))
+    assert r.status_code == 200 and [e["id"] for e in r.json()["events"]] == ["e-door"], r.text
+
+
+def test_an_incident_is_opened_from_an_event_its_opener_is_shown(events):
+    c = events["c"]
+    assert c.put(f"{API}/incidents/settings", json={"settings": {"incident.enabled": True}}).status_code == 200
+    for user, event, status in (("log", "e-panel", 404), ("log", "e-door", 201), ("both", "e-panel", 201)):
+        r = c.post(f"{API}/incidents", json={"event_id": event}, headers=as_user(user))
+        assert r.status_code == status, (user, event, r.text)
+
+
+def test_an_event_that_is_not_shown_is_not_put_in_a_case(events):
+    w, c = events, events["c"]
+    bind(c, c.app.state.settings, "clerk", c.post(f"{API}/access/roles", json={"name": "תיקים", "permissions": ["map.read", "events.read", "cases.manage"], "sensitive": []}).json()["id"],
+         "installation", "*")
+    h = as_user("clerk")
+    case = c.post(f"{API}/cases", json={"title": "בדיקה"}, headers=h)
+    assert case.status_code == 201, case.text
+    path = f"{API}/cases/{case.json()['id']}/items"
+    assert c.post(path, json={"kind": "event", "event_id": "e-panel"}, headers=h).status_code == 404
+    assert c.post(path, json={"kind": "event", "event_id": "e-door"}, headers=h).status_code == 201
 
 
 def test_a_new_event_of_the_alarm_is_pushed_to_holders_of_the_alarm(events):
@@ -531,10 +574,9 @@ def test_no_built_in_role_loses_an_alert_about_the_alarm(events):
     w, c = events, events["c"]
     s = c.app.state.settings
     roles = json.loads((Path(smplwise.__file__).parent / "roles.json").read_text(encoding="utf-8"))
-    roles = roles.get("roles", roles)
-    held = {name: set(r["permissions"] if isinstance(r, dict) else r) for name, r in roles.items()}
-    reads = sorted(n for n, p in held.items() if "events.read" in p)
-    alarm_view = sorted(n for n, p in held.items() if "alarm.view" in p)
+    held = {r["id"]: set(r["permissions"]) for r in roles["roles"]}
+    reads = sorted(n for n, p in held.items() if p & {"events.read", "*"})
+    alarm_view = sorted(n for n, p in held.items() if p & {"alarm.view", "*"})
     assert reads and set(reads) <= set(alarm_view), "a built-in role that reads events also sees the alarm"
     rule_note = {"subject_kind": "entity", "subject_id": PANEL, "category": "security",
                  "origin": {"events_scope": True, "alert_id": "a", "event_id": "e-panel", "entity_id": PANEL}}

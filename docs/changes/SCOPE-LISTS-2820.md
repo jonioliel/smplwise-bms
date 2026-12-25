@@ -41,6 +41,10 @@ A panel and a zone's bypass control are shown to holders of `alarm.view` where t
   card leads to the alarm page only for whoever may arm, disarm or bypass.
 - Without `alarm.view`: nothing. There is no mark and no line about it, neither on the screen nor in the answer of the server. The same for
   whoever places devices; a mark that is not shown to them stays where it was, and realigning a floor moves it with the others.
+- A body whose link is not shown follows its mark: a save puts it back at the place of the mark, whatever the editor did with it.
+- A panel that was removed or disabled keeps the rule: its mark and its past events are still the alarm's.
+- An incident that was opened from the alarm and an item somebody put in a case stay with the readers of that incident and that case. Opening
+  one from an event needs the event itself.
 - The prepared pictures of a floor (stills, masks, lightmaps) follow the cameras of the reader only, so a wall display keeps them.
 - The built-in wall display role (`kiosk`) has no `alarm.view`, so a panel placed on a map is not drawn there. A display that should show it
   needs a role with `alarm.view`.

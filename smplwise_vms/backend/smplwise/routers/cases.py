@@ -46,6 +46,7 @@ from ..services import signing
 from ..services import exports as ex
 from ..services import nvr, recordings
 from ..services.access import camera_allowed, camera_scope, require_camera, visible_camera_ids
+from ..services.ha_scope import event_hidden
 from ..services.page_sources import require_recorder
 from ..services.events_ingest import row_to_event
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
@@ -495,7 +496,7 @@ def add_item(case_id: str, body: ItemIn, request: Request, principal: Principal 
         if not body.event_id:
             raise ApiError(422, "validation", "חסר מזהה אירוע.")
         ev = store.event(conn, body.event_id)
-        if not ev:
+        if not ev or event_hidden(conn, principal, row_to_event(ev)):
             raise not_found("האירוע לא נמצא.")
         if store.event_in_case(conn, case_id, ev["id"]):
             raise conflict("already_in_case", "האירוע כבר בתיק.")
@@ -574,6 +575,8 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
     if not row:
         raise not_found("האירוע לא נמצא.")
     ev = row_to_event(row)
+    if event_hidden(conn, principal, ev):
+        raise not_found("האירוע לא נמצא.")
     if ev["camera_id"]:
         require_camera(conn, principal, ev["camera_id"], "events.read")
     else:

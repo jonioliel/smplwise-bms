@@ -229,7 +229,7 @@ def _list_window(conn: sqlite3.Connection, wide: bool, ids: RowScope, date: str 
         end = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=5)
         start = end - dt.timedelta(hours=24, minutes=5)
     found = store.list_window_rows(conn, iso_utc(start), iso_utc(end), camera_id, recorder_id, type, source, severity, q, place, unacked, acked,
-                                   limit * 3 if not wide else limit)
+                                   limit * 3 if not wide else limit, ids.entities_hidden)
     rows = [events_ingest.row_to_event(r) for r in found]
     rows = [r for r in rows if _visible(r, wide, ids)][:limit]
     return {

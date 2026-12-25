@@ -213,7 +213,9 @@ def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[st
         from . import alarm
 
         managed = alarm.managed_controls(conn)
-    owned = [e for e in managed if e.split(".", 1)[0] in ALARM_DOMAINS]
+    owned = {e for e in managed if e.split(".", 1)[0] in ALARM_DOMAINS}
+    # a panel that was removed or disabled is no longer managed; its mark and its past events are still the alarm's
+    owned |= {r[0] for r in conn.execute("SELECT entity_id FROM ha_entities WHERE domain = 'alarm_control_panel'").fetchall()}
     placed = own_placements(conn) if owned else {}
     return frozenset(e for e in owned if not entity_visible(False, floors, placed, e))
 

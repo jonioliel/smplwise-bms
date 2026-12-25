@@ -31,8 +31,9 @@ def camera_events_between(conn: sqlite3.Connection, camera_id: str, start: str, 
 
 def list_window_rows(conn: sqlite3.Connection, start: str, end: str, camera_id: str | None, recorder_id: str | None, type: str | None,
                      source: str | None, severity: str | None, q: str | None, place: tuple[set[str], set[str], Any] | None,
-                     unacked: bool, acked: bool, fetch: int) -> Rows:
-    """The rows of the events list window, newest first, at most `fetch` of them (the filters of GET /events)."""
+                     unacked: bool, acked: bool, fetch: int, entities_hidden: frozenset[str] = frozenset()) -> Rows:
+    """The rows of the events list window, newest first, at most `fetch` of them (the filters of GET /events), without the events of
+    `entities_hidden`."""
     sql = "SELECT * FROM events WHERE occurred_at >= ? AND occurred_at < ?"
     args: list[Any] = [start, end]
     if camera_id:
@@ -64,6 +65,9 @@ def list_window_rows(conn: sqlite3.Connection, start: str, end: str, camera_id: 
             parts.append(f"(source = 'ha' AND json_extract(details_json, '$.entity_id') IN ({','.join('?' * len(ents))}))")
             args.extend(sorted(ents))
         sql += " AND (" + " OR ".join(parts) + ")" if parts else " AND 0"
+    if entities_hidden:
+        sql += " AND NOT (source = 'ha' AND COALESCE(json_extract(details_json, '$.entity_id'), '') IN (SELECT value FROM json_each(?)))"
+        args.append(json.dumps(sorted(entities_hidden)))
     if unacked:
         sql += " AND acked_at IS NULL"
     if acked:
