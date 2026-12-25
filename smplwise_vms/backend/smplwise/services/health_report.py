@@ -709,7 +709,7 @@ def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "people_writes"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -877,6 +877,35 @@ def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
     return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="now", conflicts=found, ha_version=ha, wiskey_version=version)
 
 
+def people_writes_check(conn: sqlite3.Connection, now: float | None = None) -> dict[str, Any] | None:
+    """PEOPLE-WRITES-OPEN-2830: writes to people that WisKey never clearly answered (services/people_writes_open), per channel, with the time
+    of the oldest. An orange warning in the report, never the top banner; shown only while there is one. Counts only, never a person."""
+    from datetime import datetime, timezone
+
+    from . import people_writes_open
+    from .timeutil import iso_from_epoch_or_none, site_zone
+
+    try:
+        v = people_writes_open.view(conn, now)
+        since = v.pop("since_ts")
+        at = None if since is None else datetime.fromtimestamp(since, timezone.utc).astimezone(site_zone(conn)).strftime("%d.%m %H:%M")
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    n, unread = v["regular"] + (v["direct"] or 0), v["direct"] is None
+    if not n and not unread:
+        return None
+    parts: list[Any] = []
+    if n:
+        parts = [t("health.people_writes.one") if n == 1 else t("health.people_writes.many", n=n), t("health.people_writes.rule")]
+        if at:
+            parts.append(t("health.people_writes.since", at=at))
+        if not unread:
+            parts.append(t("health.people_writes.channels", regular=v["regular"], direct=v["direct"]))
+    if unread:
+        parts.append(t("health.people_writes.unread"))
+    return _check("people_writes", t("health.people_writes.label"), "warn", join(" · ", parts), since=iso_from_epoch_or_none(since), **v)
+
+
 def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     """RECORDING-PROOF-2640: the newest night's recording proof (stored results, no device call) - a WARNING (orange) while a camera has a gap
     or keeps fewer days than its target; shown only while the check is on and has cameras."""
@@ -939,7 +968,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn)):
+                  critical_mail_check(conn), people_writes_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
