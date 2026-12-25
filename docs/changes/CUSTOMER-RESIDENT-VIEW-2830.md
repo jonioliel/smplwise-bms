@@ -57,4 +57,35 @@ them; a press on a bill opens the office's own bill.
 `tests/test_customer_resident_view_2830.py`: every test of the hour of a turnover and the tests of the corrections run again with each answer of the
 app compared with the office's; one person is taken through 17 states; the buildings; and every table of the database before and after looking.
 
-Results: see the end of this file once the runs are done.
+## Results
+
+On the workstation, 25.12.2026. The full gate and the groups on the server were NOT_RUN.
+
+| What | At | Result |
+|---|---|---|
+| `test_customer_resident_view_2830.py`, in parts because of the ten minutes of the light lane | `3c72928b59` to `9bd21ac31d`, the same server code | its 43 tests of then passed, each in one of the parts |
+| the same: each choice of the setting (2) and every state, on the newer base | `71b1e67b88` | 3 passed |
+| the same with the building limit taken out (red proof) | `3c72928b59` | 5 of 5 failed on what they check |
+| both files of the view, by a second reader | `3c72928b59` | 131 passed, 1 failed: `last_seen_at` of the worker moves once a minute. Put right in `9bd21ac31d`, then passed |
+| `test_customer_resident_view_2810.py`, who is told what | `b887ac7d7a` | 13 passed, the other tests were not selected |
+| types, lint, build | `b023a0ae63` | exit 0 |
+| unit specs: the view, the new number, the English ratchet | `b023a0ae63` | 22 passed |
+| `customer-resident-view-2810.spec.ts` and `bills-new-number-2800.spec.ts`, three sizes | `b023a0ae63` | 166 passed, 6 skipped, 14 failed; see below |
+| six older specs of the card, three sizes | `b023a0ae63` | 128 passed, 55 skipped, 12 failed; see below |
+
+The 14: opening the panel of a person with a new number asked twice, and the line "number changed" was cut (both put right in `38d1477bf5`); one test
+expected a message that 2.81 takes away on purpose; two waited five seconds on a loaded computer.
+
+| Again, after the corrections | At | Result |
+|---|---|---|
+| types of the app, lint, build | `38d1477bf5` | exit 0 |
+| `customer-resident-view-2810.spec.ts`, three sizes | `38d1477bf5` | 87 passed |
+| the pictures, Hebrew and English, light and dark, three sizes | `38d1477bf5` | 33 passed |
+| `customer-figures-2800.spec.ts`, the 8 that failed, in a copy that waits 40 seconds and not 5 | `38d1477bf5` | 8 passed: the page was still loading |
+| `customer-card-on-2780.spec.ts`, the one that failed | `38d1477bf5` | 1 passed |
+| `customer-review-2790.spec.ts`, the two tests that failed, both languages, three sizes | `38d1477bf5` | 11 passed, 1 failed |
+
+The one of `customer-review-2790.spec.ts` is open: the question "is it the same customer?" did not come within five seconds. The three cases that
+failed the first time passed now, and another one failed. This branch does not change that window; the cause was not proven.
+`bills-new-number-2800.spec.ts` passed before `38d1477bf5` changed `new-number.ts`, and was NOT_RUN after it.
+
