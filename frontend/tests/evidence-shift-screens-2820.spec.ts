@@ -697,7 +697,7 @@ test.describe('an alert that goes on waking everybody', () => {
     await box.click();
     await expect(box).toHaveJSProperty('checked', true); // the first save met somebody else's
     expect(st.calls.filter((c) => c.path === 'settings').map((c) => c.body.revision)).toEqual([1, 2]);
-    expect(st.calls.at(-1)?.body).toMatchObject({ revision: 2, alerts: { take_minutes: 5, severities: 'critical', ring_everyone: ['rule:r1'] } });
+    expect(st.calls.at(-1)?.body).toMatchObject({ revision: 2, alerts: { ring_everyone: ['rule:r1'] } });
     await shot(page, 'ring-rule');
   });
   test('without a team there is no mark', async ({ page }) => {
@@ -732,4 +732,91 @@ test.describe('settings', () => {
       expect(st.calls.at(-1)?.body).toMatchObject({ revision: 1, end_by: 'manager', rest: { warn: true, hours: 12 }, events: { record: { backup: true }, close: { backup: false } } });
     });
   }
+});
+
+test.describe('the steps of an alert', () => {
+  const at = '/system/notifications?section=esc';
+  const card = (p: Page) => p.locator('sw-app shift-escalation');
+  for (const v of LOOKS) {
+    test(`three steps, each with its people, and how it goes out now: ${v.name}`, async ({ page }) => {
+      await open(page, at, v);
+      await expect(card(page).locator('[data-step]')).toHaveCount(3);
+      await expect(card(page).locator('[data-now] [data-line]')).toHaveCount(4); // three steps and the stop
+      if (!v.en) {
+        await expect(card(page).locator('[data-now]')).toContainText('14:05');
+        await expect(card(page).locator('[data-now]')).toContainText('14:10');
+        await expect(card(page).locator('[data-now]')).toContainText('ליאור חן');
+        await expect(card(page).locator('[data-locked]')).toHaveCount(2);
+      }
+      await noScroll(page);
+      await shot(page, `steps-${v.name}`);
+    });
+  }
+  test('the minutes and the people are saved at once; a role that moves leaves its place to the other', async ({ page }) => {
+    const st = await open(page, at);
+    await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
+    await expect.poll(() => st.calls.at(-1)?.body.steps).toEqual([{ after: 0, to: 'shift', users: [] }, { after: 6, to: 'backup', users: [] }, { after: 10, to: 'managers', users: [] }]);
+    await expect(card(page).locator('[data-now]')).toContainText('14:11');
+    await card(page).locator('[data-step="1"] [data-to]').selectOption('managers');
+    await expect.poll(() => (st.calls.at(-1)?.body.steps as { to: string }[]).map((s) => s.to)).toEqual(['shift', 'managers', 'backup']);
+    expect(st.calls.at(-1)?.body.revision).toBe(2);
+    await card(page).locator('[data-severities]').getByText('גם חשובות').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 3, severities: 'alert' });
+  });
+  test('chosen users: picked by name, and the step says who', async ({ page }) => {
+    const st = await open(page, at);
+    await card(page).locator('[data-step="2"] [data-to]').selectOption('users');
+    const pick = page.locator('sw-app shift-escalation sw-dialog');
+    await expect(pick.locator('[data-users-save]')).toBeDisabled();
+    await pick.locator('[data-pick="step-user"]').selectOption('u-noa');
+    await pick.locator('[data-pick="step-user"]').selectOption('u-gil');
+    await noScroll(page);
+    await shot(page, 'steps-users');
+    await pick.locator('[data-users-save]').click();
+    await expect.poll(() => (st.calls.at(-1)?.body.steps as unknown[])[2]).toEqual({ after: 10, to: 'users', users: ['u-noa', 'u-gil'] });
+    await expect(card(page).locator('[data-step="2"]')).toContainText('נועה פרידמן');
+  });
+  test('a team without a backup goes on to the next step at once, and says so; the team is chosen', async ({ page }) => {
+    await open(page, at);
+    await card(page).locator('[data-team]').getByText('אחזקה').click();
+    await expect(card(page).locator('[data-now]')).toContainText('נועם ברק');
+    await expect(card(page).locator('[data-now] [data-skipped]')).toContainText('אין גיבוי');
+    await noScroll(page);
+    await shot(page, 'steps-no-backup');
+  });
+  test('nobody can be reached: everybody who receives it today', async ({ page }) => {
+    await open(page, at, { steps: 'nobody' });
+    await expect(card(page).locator('[data-now]')).toContainText('כל מי שמקבל אותה היום');
+    await noScroll(page);
+  });
+  test('twelve teams and a full shift fit, nothing scrolls', async ({ page }) => {
+    await open(page, at, { worst: true, steps: 'many', names: 'long' });
+    await expect(card(page).locator('[data-now] [data-line]').first()).toContainText('ועוד');
+    await noScroll(page);
+    await shot(page, 'steps-worst');
+  });
+  test('switched off: only the shift is called', async ({ page }) => {
+    const st = await open(page, at);
+    await card(page).locator('[data-escalate]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 1, escalate: false });
+    await expect(card(page).locator('[data-now] [data-line]')).toHaveCount(2);
+  });
+  test('somebody saved meanwhile: read again, and said', async ({ page }) => {
+    await open(page, at, { race: true });
+    await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
+    await expect(card(page).getByRole('status')).toContainText('מישהו שינה את זה בינתיים');
+    await expect(card(page).locator('[data-step="1"] output')).toHaveText('5');
+  });
+  test('without the area the card of today stays', async ({ page }) => {
+    await open(page, at, { noAlerts: true });
+    await expect(page.locator('sw-app system-notifications [data-set-section="esc"] [data-esc-min]')).toBeVisible();
+    await expect(card(page).locator('[data-step]')).toHaveCount(0);
+  });
+  test('the settings of the shift lead there', async ({ page }) => {
+    await open(page, '/system/security/shift?pane=area');
+    const area = page.locator('shift-area-settings');
+    if (!wide()) await area.locator('[data-area-panes]').getByRole('button').last().click();
+    await area.locator('a[href="#/system/notifications?section=esc"]').click();
+    await expect(card(page).locator('[data-step]')).toHaveCount(3);
+  });
 });

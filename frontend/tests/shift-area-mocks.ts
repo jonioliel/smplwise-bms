@@ -1,7 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import type {
-  AlertKind, AlertPerson, BoardTeam, Candidate, PartHours, PatternIn, Person, PlannedTask, Reach, RunningShift, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamHandover, TeamPerson,
+  AlertKind, AlertPerson, AlertStep, AlertSteps, BoardTeam, Candidate, PartHours, PatternIn, Person, PlannedTask, Reach, RunningShift, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamHandover, TeamPerson,
 } from '../src/api/shift-area';
 
 // SHIFT-SCREENS-2820: the wire contract of the shift area (docs/changes/SHIFT-AREA-2820.md) with fake people, for the screens' tests. It
@@ -36,6 +36,8 @@ export interface AreaOpts {
   moreAlerts?: boolean;
   /** the moment of the page, instead of NOW */
   at?: string;
+  /** the steps of an alert: nobody of the shift and the backup can be reached; or twelve people on the shift */
+  steps?: 'nobody' | 'many' | 'none';
   /** the setting that tells people of a change is off */
   quiet?: boolean;
   /** the shift ended a while ago and is still to be handed over */
@@ -100,8 +102,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       people: [alertPerson('u-shay'), alertPerson('u-david', { status: 'read', at: '2026-12-29T12:03:00Z' }), alertPerson('u-ido', { status: 'not_reached', at: null }), ...(o.alert === 'backup' ? [alertPerson('u-lior', { step: 'backup' as const, at: '2026-12-29T12:07:00Z' })] : [])],
       taken_by: o.alert === 'passed' || o.alert === 'mine' ? person('u-shay') : held ? person('u-david') : null, taken_at: held ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
       backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
-    settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { take_minutes: 5, severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
-      end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24], take_minutes: [1, 60] }, short_rest_next_14_days: 2,
+    settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
+      end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24] }, short_rest_next_14_days: 2,
       alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
   };
   let race = !!o.race;
@@ -188,6 +190,22 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     sections: [section('alarms', 'אזעקות', { raised: 3, active: 1, safety: 0, safety_active: 0 }, 3), section('doors', 'דלתות', { emergency: 0, relock_unconfirmed: 0, window_not_started: 0, left_open: 2, rings: 4 }, 2), section('devices', 'התקנים', { dropped: 1, unavailable_now: 1 }, 1), section('elevators', 'מעליות', { affected: 0, down_minutes: 0, fire_service: 0, down_now: 0 }, 0)] }));
 
   const answers: Record<string, unknown> = {};
+  const stepsRow = { escalate: true, severities: 'critical' as 'critical' | 'alert', revision: 1, steps: [{ after: 0, to: 'shift', users: [] }, { after: 5, to: 'backup', users: [] }, { after: 10, to: 'managers', users: [] }] as { after: number; to: AlertStep['to']; users: string[] }[] };
+  /** Who would be called for an alert of this moment: a step nobody can be reached in brings the next one forward. */
+  const stepsNow = (): AlertSteps => ({ zone: ZONE, at, ...stepsRow, steps: stepsRow.steps.map((s) => ({ ...s, users: s.users.map(person) })), ranges: { second: [1, 60], third: [2, 120] },
+    now: o.steps === 'none' ? [] : teams.map((t) => {
+      const who = (to: AlertStep['to'], users: string[]) => (to === 'managers' ? ['u-owner', 'u-dana'] : to === 'users' ? users : o.steps === 'nobody' && t.id === 't-security' ? [] : to === 'backup' ? (t.backup ? [t.backup] : [])
+        : o.steps === 'many' ? Object.keys(NAMES).slice(0, 12) : t.parts.flatMap((x) => slotOf(t, today, x)).filter((s) => s.state === 'now').flatMap((s) => s.people.map((x) => x.user_id)));
+      let back = 0;
+      const steps = stepsRow.steps.map((s, i) => {
+        const people = who(s.to, s.users).map((id) => ({ ...person(id), reach: REACH[id] ?? ('app_whatsapp' as const) }));
+        const after = Math.max(0, s.after - back);
+        const skipped = !people.length;
+        if (skipped) back = (stepsRow.steps[i + 1]?.after ?? 0) - after;
+        return { to: s.to, after, at: new Date(Date.parse(at) + after * 60_000).toISOString(), people, skipped, off: i > 0 && !stepsRow.escalate };
+      });
+      return { team: { id: t.id, name: t.name }, covers: true, everyone: !!steps[0]?.skipped && !!steps[1]?.skipped, steps };
+    }) });
   await page.route('**/api/v1/shift/**', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -332,6 +350,17 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       return json(route, st.settings);
     }
     if (o.noAlerts) return err(route, 404, 'not_found');
+    if (p === 'alerts/steps') {
+      if (method === 'PUT') {
+        if (lost()) { stepsRow.revision += 1; return err(route, 412, 'settings_conflict'); }
+        if (body.revision !== stepsRow.revision) return err(route, 412, 'settings_conflict');
+        const next = (body.steps ?? stepsRow.steps) as { after: number; to: string; users: string[] }[];
+        const to = next.map((s) => s.to).filter((x) => x !== 'users');
+        if (new Set(to).size !== to.length || next.some((s, i) => (i ? s.after <= (next[i - 1]?.after ?? 0) : s.after !== 0) || (s.to === 'users') !== !!s.users.length)) return err(route, 422, 'validation_error');
+        Object.assign(stepsRow, { steps: next, revision: stepsRow.revision + 1, ...(body.escalate === undefined ? {} : { escalate: body.escalate }), ...(body.severities ? { severities: body.severities } : {}) });
+      }
+      return json(route, stepsNow());
+    }
     if (p === 'alerts') return json(route, { items: [...(st.alert ? [st.alert] : []), ...(o.moreAlerts && st.alert ? ['אזעקת עשן בלובי', 'מצלמת השער לא משדרת'].map((title, i) => ({ ...(st.alert as ShiftAlert), notification_id: `n${i + 2}`, title, first_at: `2026-12-29T12:0${1 - i}:00Z`, state: 'waiting' as const, taken_by: null, can_take: false })) : [])] });
     if (p === 'alerts/impact') {
       const kinds = body.kinds as AlertKind[];
