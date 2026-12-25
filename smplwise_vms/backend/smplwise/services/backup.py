@@ -13,6 +13,7 @@ import errno
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import sqlite3
@@ -633,6 +634,27 @@ def restorable(rel: str | None) -> bool:
     return _NEVER_RESTORED_NAME.search(parts[-1]) is None
 
 
+class Damaged(OSError):
+    """BACKUP-CHECKED-2830: an archive that was just written and does not read back."""
+
+
+def _read_back(path: Path) -> None:
+    """Every file of the archive against its checksum, or `Damaged`. What was written is sent to the disk and dropped from the memory first where the
+    system can do that (Linux), so that the disk is what is read."""
+    with open(path, "r+b") as f:
+        os.fsync(f.fileno())
+        if hasattr(os, "posix_fadvise"):
+            with contextlib.suppress(OSError):
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    try:
+        with zipfile.ZipFile(path) as z:
+            bad = z.testzip()
+    except (zipfile.BadZipFile, zlib.error, struct.error, EOFError) as exc:
+        raise Damaged(errno.EIO, f"the archive does not read back ({type(exc).__name__})") from None
+    if bad:
+        raise Damaged(errno.EIO, f"the archive does not read back: {bad}")
+
+
 @contextlib.contextmanager
 def _whole(out: Path, *, read_back: bool = False) -> Iterator[Path]:
     """PRE-UPGRADE-COPY-2800: an archive is written beside its name and takes it only when it is whole. A write that failed leaves nothing.
@@ -642,10 +664,7 @@ def _whole(out: Path, *, read_back: bool = False) -> Iterator[Path]:
     try:
         yield tmp
         if read_back:
-            with zipfile.ZipFile(tmp) as z:
-                bad = z.testzip()
-            if bad:
-                raise zipfile.BadZipFile(f"the archive does not read back: {bad}")
+            _read_back(tmp)
         tmp.replace(out)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -1797,9 +1816,10 @@ def _store_daily_state(db: Database, state: dict[str, Any], made: bool = False) 
 
 
 def _retry_later(state: dict[str, Any], sent: list[dict[str, Any]], now: float, tries: int) -> None:
-    """BACKUP-CHECKED-2830: which targets did not get the copy (`sent`: offbox_runtime.after_backup), after `tries` further attempts, and when the
+    """BACKUP-CHECKED-2830: which targets did not get the copy (`sent`: offbox_runtime.after_backup; one that arrived and whose older copies could not be
+    deleted is there: the alert says it, and sending it again would not help), after `tries` further attempts, and when the
     next attempt is due; nothing when all of them have it or the attempts are over - the next daily copy then has attempts of its own."""
-    left = [r["target"] for r in sent if not r.get("ok")]
+    left = [r["target"] for r in sent if not r.get("ok") and not r.get("verified")]
     state.pop("offbox_retry", None)
     if left and tries < len(OFFBOX_RETRY_S):
         state["offbox_retry"] = {"targets": left, "tries": tries, "at": now + OFFBOX_RETRY_S[tries]}

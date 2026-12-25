@@ -1,4 +1,5 @@
 {
+"הגיבוי נכתב פגום ולכן לא נשמר. הגיבויים הקיימים נשארו כמו שהם. כדאי לבדוק את הדיסק ולנסות שוב.": "The backup was written damaged, so it was not kept. The existing backups stay as they are. Check the disk and try again.",
 "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
 "אין מספיק מקום פנוי בדיסק לשחזור. שום דבר לא השתנה.": "There is not enough free space on the disk for the restore. Nothing changed.",
 "\"כל המפסקים\" חל רק על הדלקת תאורה וכיבוי תאורה.": "\"All switches\" applies only to switching lights on and off.",

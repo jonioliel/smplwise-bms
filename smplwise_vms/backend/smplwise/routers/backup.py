@@ -140,9 +140,11 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
         with unlocked(conn):
             e = svc.write_prepared(settings_of(request), prepared)
     except (OSError, sqlite3.Error) as exc:
-        if not backup_space.is_full(exc):
+        if not backup_space.is_full(exc) and not isinstance(exc, svc.Damaged):
             raise
         svc.note_failure(conn, "manual", exc)
+        if isinstance(exc, svc.Damaged):  # BACKUP-CHECKED-2830
+            raise ApiError(500, "backup_damaged", "הגיבוי נכתב פגום ולכן לא נשמר. הגיבויים הקיימים נשארו כמו שהם. כדאי לבדוק את הדיסק ולנסות שוב.") from None
         raise no_space(exc) from None
     svc.forget_failure(conn)
     audit(conn, actor=principal, action="backup.create", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),

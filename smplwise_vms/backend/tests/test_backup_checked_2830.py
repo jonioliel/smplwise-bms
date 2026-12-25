@@ -9,7 +9,7 @@ import pytest
 from smplwise.db import Database, get_setting
 from smplwise.services import backup as svc
 from smplwise.services import offbox_runtime, offbox_store
-from smplwise.services.backup_offbox import RetentionPolicy
+from smplwise.services.backup_offbox import LocalPathDestination, RetentionPolicy
 
 T0 = 1_790_000_000.0
 HOUR = 3600
@@ -61,6 +61,16 @@ def test_a_damaged_archive_is_a_failed_backup_and_not_a_file_in_the_list(setting
     assert alerts(db, "backup.failed") == ["open"]
     disk["on"] = False
     assert svc.daily_tick(db, settings, T0 + 26 * HOUR)["backup"]
+
+
+def test_a_manual_backup_says_that_it_was_written_damaged(client, disk):
+    disk["on"] = True
+    r = client.post("/api/v1/backups", json={})
+    assert r.status_code == 500 and r.json()["code"] == "backup_damaged", r.text
+    listed = client.get("/api/v1/backups").json()
+    assert listed["backups"] == [] and listed["failed"]["kind"] == "manual"
+    disk["on"] = False
+    assert client.post("/api/v1/backups", json={}).status_code == 201
 
 
 def test_the_copy_before_an_upgrade_is_read_back_too(settings, db, disk):
@@ -135,6 +145,26 @@ def test_what_an_administrator_sent_or_switched_off_meanwhile_is_not_sent_again(
     assert offbox_runtime.run_push(db, settings, targets["far"], trigger="manual")["ok"]
     looks(db, settings, range(1, 24))
     assert pushes(db, targets["far"]) == [False, True]
+
+
+def test_a_newer_copy_that_was_sent_by_hand_is_enough(settings, db, targets, tmp_path, monkeypatch):
+    svc.daily_tick(db, settings, T0)
+    (tmp_path / "far").mkdir()
+    newer = svc.backups_dir(settings) / "manual-20991231-000000.zip"
+    newer.write_bytes(next(svc.backups_dir(settings).glob("auto-daily-*.zip")).read_bytes())
+    assert offbox_runtime.run_push(db, settings, targets["far"], trigger="manual", archive=newer)["ok"]
+    looks(db, settings, range(1, 24))
+    assert pushes(db, targets["far"]) == [False, True]
+
+
+def test_a_copy_that_arrived_is_not_sent_again_because_the_old_ones_stay(settings, db, targets, tmp_path, monkeypatch):
+    (tmp_path / "far").mkdir()
+    plan = RetentionPolicy.plan
+    monkeypatch.setattr(RetentionPolicy, "plan", lambda *a, **k: {**plan(*a, **k), "delete": ["auto-daily-20200101-000000.zip.swxb"]})
+    monkeypatch.setattr(LocalPathDestination, "delete", lambda *_a: (_ for _ in ()).throw(PermissionError("read only")))
+    svc.daily_tick(db, settings, T0)
+    looks(db, settings, range(1, 24))
+    assert pushes(db, targets["far"]) == [False] and alerts(db, "backup.offbox_failed") == ["open", "open"], "said, and sent once"
 
 
 def test_a_target_that_was_switched_off_is_left_alone(settings, db, targets):
