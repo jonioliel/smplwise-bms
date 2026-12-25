@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.81.1 (pilot) - DRAFT - Calls of the intercom: a ring is not lost, one talk at a time, and the screen tells the truth about the microphone
+## 2.81.1 (pilot) - 2026-12-25 - Calls of the intercom: a ring is not lost, one talk at a time, and the screen tells the truth about the microphone
 
 תקציר: גרסת תיקון לשיחות האינטרקום, ועוד שני תיקונים קטנים. צלצול לא הולך לאיבוד בזמן שהמסך קורא את רשימת השיחות, מיקרופון לא נשאר פתוח אחרי שעוזבים את המסך, ובמסך הבית כתוב "שומעים אותך" רק כשזה נכון.
 
