@@ -213,7 +213,7 @@ def test_a_name_in_the_temperatures_is_never_a_formula(cold, name):
 # ================================================================ how many files one person is given
 
 def refused(r) -> None:
-    assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited", r.text
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited", r.text
 
 
 def test_ten_files_of_the_log_a_minute(log):
