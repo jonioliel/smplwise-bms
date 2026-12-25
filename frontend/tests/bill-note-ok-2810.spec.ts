@@ -35,7 +35,7 @@ test('bill note: a change is asked about, old beside new with its lines, and not
   await page.locator('#b-footer_note').fill(NOTE);
   await save(page);
   await expect(page.locator(dlg)).toContainText('לשנות את ההערה הקבועה בחשבונות?');
-  expect(await rows(page)).toEqual([`הערה קבועה בתחתית החיוב עכשיו ${was || 'לא רשום'} אחרי השינוי ${NOTE.replace('\n', ' ')}`]);
+  expect(await rows(page)).toEqual([`הערה קבועה בתחתית החשבון עכשיו ${was || 'לא רשום'} אחרי השינוי ${NOTE.replace('\n', ' ')}`]);
   await expect(page.locator(dlg)).toContainText('השינוי בהערה יופיע בחשבונות שיופקו מעכשיו.');
   await expect(page.locator(dlg), 'nothing is said of the details').not.toContainText('הפרטים החדשים');
   await noOverflow(page);
@@ -48,7 +48,7 @@ test('bill note: a change is asked about, old beside new with its lines, and not
   await confirmed(page);
   await page.locator('#b-footer_note').fill('');
   await save(page);
-  expect(await rows(page), 'taking it out too').toEqual([`הערה קבועה בתחתית החיוב עכשיו ${NOTE.replace('\n', ' ')} אחרי השינוי יימחק`]);
+  expect(await rows(page), 'taking it out too').toEqual([`הערה קבועה בתחתית החשבון עכשיו ${NOTE.replace('\n', ' ')} אחרי השינוי יימחק`]);
   await expect(page.locator(dlg)).toContainText('חשבון שכבר הופק נשאר כפי שהודפס');
   await confirmed(page);
   errs.expectNone();
@@ -78,7 +78,7 @@ test('bill note: the note and an account are one question', async ({ page }) => 
 
 test('bill note: the settings say that the note is asked about too', async ({ page }) => {
   await start(page);
-  await expect(page.locator('[data-how]')).toContainText('ההגדרה חלה גם על ההערה הקבועה בתחתית החיוב.');
+  await expect(page.locator('[data-how]')).toContainText('ההגדרה חלה גם על ההערה הקבועה בתחתית החשבון.');
   await page.locator('[data-pay-confirm="log"]').click();
   await save(page);
   await expect(page.locator(`${page_} .alert.ok`)).toBeVisible();

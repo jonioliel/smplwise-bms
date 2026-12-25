@@ -30,7 +30,7 @@ def w(settings, monkeypatch):
 
 def shown(w, bill: dict, kind: str = "electricity"):
     got = w.get(DANA, f"/{kind}/{bill['id']}")
-    assert TW.ResidentBill.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBill.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     return got["how_to_pay"]
 
 

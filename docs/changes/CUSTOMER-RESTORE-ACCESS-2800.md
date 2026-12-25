@@ -34,7 +34,8 @@ The answer and the sentence on the backup screen count who lost it (`marks`), an
 Known limit: a full restore brings back the state of the backup, so a turnover that was made since has to be made again.
 
 Known limit: what a restore keeps in the log is there as long as the log is kept (a year, or as it is set). A second restore after that takes the rows of the
-first one for what the office decided.
+first one for what the office decided. A part of it may be gone too: after two restores, the line of the first one was removed and the line of
+the second one is still there. Then what the first one kept (who was marked, the last days, when the numbers were written) is not known any more.
 
 Known limit: a card that was given to another person, who was then marked, loses the mark when a backup from before that is restored, and a newer one does not
 bring it back: the office marks him again. The backup screen says how many, and the log names the customer and the card of each (`customers.contact.set`, `why`:

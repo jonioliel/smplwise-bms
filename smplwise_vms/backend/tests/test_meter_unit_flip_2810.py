@@ -76,9 +76,8 @@ def test_a_meter_that_changed_its_unit_for_good_goes_on(flip, name, short):
     """From reading 20 on. A number that says the energy exactly is counted exactly; one that is rounded to 10 kWh is counted up to what is certain, never
     more, and the rest comes with the next exact number, in the bill after an issued one.
 
-    The meter has all of the 576 kWh of two days. The two bills have less when the last reading of the first one is inside a quarter of an hour, here
-    23:50: 1/3 of that quarter hour was billed, and the 2.22 kWh that were counted in it later are carried for the other 2/3 only. That is so for every
-    meter that is silent when its bill is issued, and not of this row (docs/changes/METER-UNIT-FLIP-2810.md, section 4)."""
+    The two bills have all of the 576 kWh of two days, also when the last reading of the first one is inside a quarter of an hour, here 23:50: that bill
+    stops at 23:45, and the next one goes on from there (SILENT-METER-QUARTER-2810)."""
     flip.shows = lambda k, kwh: ONE[name](kwh) if 20 <= k < 300 else None
     account = flip.account()
     flip.minutes(DAY + 5)
@@ -90,8 +89,7 @@ def test_a_meter_that_changed_its_unit_for_good_goes_on(flip, name, short):
     second = flip.bill(account, 2)  # with what became known of the first day after its bill
     counted = energy_store.store_for(flip.settings).consumption(flip.meter[1], T0, T0 + 2 * DAY * 60, tz=TZ, interval_floor=None)["wh"]
     assert counted == pytest.approx(576_000, abs=2)
-    split = 2.22 / 3 if short else 0
-    assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0 - split, abs=0.02) and ("carried_in" in codes(second)) == bool(short)
+    assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0, abs=0.02) and ("carried_in" in codes(second)) == bool(short)
 
 
 @pytest.mark.parametrize(("name", "unit"), [("power", "W"), ("the unit only", "MWh"), ("milliwatt hours", "mWh")])

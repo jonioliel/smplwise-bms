@@ -7,6 +7,7 @@ Everything here is invented."""
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import html
 import inspect
@@ -37,19 +38,20 @@ from smplwise.services.bill_pdf_model import BillSnapshot, BillSnapshotError  # 
 HEBREW = re.compile(r"[\u0590-\u05ff]")
 NAMES = sorted(P.papers())
 # the first 16 digits of the sha256 of the page, and of every call of the plain layout, drawn by the code of 36b7b0ebcb, before this row
+# opening, silent and rich: the page also says the ID of the sample, and a note sealed in it says "חשבון" since BILL-ONE-WORD-2810 (nothing else differs)
 BEFORE = {
     "base": ("ef60941f84381583", "80702528c4a27831"),
     "copy": ("f171cfc39ad0c14a", "547d07a08312001b"),
     "void": ("988dae82cdd23b17", "3a8ab2b03e646ef8"),
     "draft": ("01e73e9d56c50ed0", "5350cc64fc504bba"),
     "revision": ("2ec52225bc611ec4", "6eaedc8f8a2bc901"),
-    "opening": ("e8bbb8e87a0a8e0b", "5dc9ba1d89024fea"),
-    "silent": ("ada31483a92d7a5a", "d5540df1b4d74280"),
+    "opening": ("ea9e1678b4812c8c", "5dc9ba1d89024fea"),
+    "silent": ("ba1f0e4c4f2f06e4", "d5540df1b4d74280"),
     "alone": ("b3476b0449c2ed6c", "b72a56cbbaec1152"),
     "big": ("1ed086bb53b81cdb", "da502f2a5f7fe37e"),
     "water": ("2355028cb7907898", "bf20734f33a5fb2c"),
     "tou": ("d4f873a14b44a47b", "bbbc722cf720eaac"),
-    "rich": ("1eab5be43ef8dba8", "d6ccb4005aeb7809"),
+    "rich": ("6065bdd453fa0703", "d6ccb4005aeb7809"),
     "nothing": ("24fba8daaff1500b", "133337a5fd2257bc"),
 }
 
@@ -86,9 +88,20 @@ def numbers(text: str) -> Counter:
 
 # ---------------------------------------------------------------- the Hebrew file
 
+# BILL-ONE-WORD-2810 changed these words of the Hebrew file on purpose; BEFORE is of the words before it, so nothing but them may differ
+ONE_WORD = {"קבוצת מונים: ": "חשבון: ", "תקופת החשבון": "תקופת החיוב", "נוסחת החישוב: ": "נוסחת החשבון: ", "והחשבון מחושב": "והחיוב מחושב",
+            "החשבון כולל רק": "החיוב כולל רק", "אין שורות בחשבון": "אין שורות חיוב", "בחשבון הבא": "בחיוב הבא"}
+
+
+def in_the_words_of_then(text: str) -> str:
+    for now, then in ONE_WORD.items():
+        text = text.replace(now, then)
+    return text
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_the_hebrew_file_does_not_change_by_a_letter(name, monkeypatch):
-    assert (sha(page(name)), sha(repr(plain(name, "he", monkeypatch)))) == BEFORE[name]
+    assert (sha(in_the_words_of_then(page(name))), sha(in_the_words_of_then(repr(plain(name, "he", monkeypatch))))) == BEFORE[name]
 
 
 def test_hebrew_is_what_is_drawn_when_nobody_says_a_language(monkeypatch):
@@ -182,6 +195,42 @@ def test_a_note_is_in_english_by_what_was_sealed_beside_it_or_by_the_catalogue()
     assert bw.note({"code": n["code"], "text_he": n["text_he"]}) == english, "a bill from before the form was sealed"
     assert bw.note({"text_he": "המשרד כתב משהו"}) == "המשרד כתב משהו" and bw.note({}) == ""
     assert bw.note({**n, "text_he": "טקסט אחר"}) == "טקסט אחר", "the form does not say what the bill says: the bill's own words"
+
+
+@pytest.mark.parametrize("key, params, text, english", [
+    ("opening_unknown", {"name": "לוח א"}, "קריאת הפתיחה של המונה לוח א לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+     "The opening reading of meter לוח א was not captured. An administrator can enter it manually; until then the bill includes only measured usage."),
+    ("reading_difference", {"name": "לוח א", "usage": "13.85", "delta": "13.90"},
+     "הצריכה של המונה לוח א (13.85 קוט״ש) שונה מהפרש הקריאות (13.90 קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+     "The usage of meter לוח א (13.85 kWh) differs from the difference of its readings (13.90 kWh) because of a calibration or a manual reading. "
+     "The bill follows the measured usage."),
+    ("not_reporting", {"name": "לוח א", "since": {"k": "note.bill.since", "p": {"at": "29.09.2026 07:10"}}},
+     "המונה לוח א לא מדווח מאז 29.09.2026 07:10. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+     "Meter לוח א has not reported since 29.09.2026 07:10. The usage after that will be billed in the next bill."),
+])
+def test_the_english_file_of_a_bill_that_was_issued_before_the_words_changed(key, params, text, english):
+    """BILL-ONE-WORD-2810 changed the Hebrew of three notes; issued bills keep the old one, with its form beside it or (older) without."""
+    bare = lambda t: re.sub(r"[\s\u2066-\u2069]", "", t)  # noqa: E731 - a number and a name stand in elements of their own
+    for form in ({"text_i18n": {"k": f"note.bill.{key}", "p": params}}, {}):
+        n = {"code": "x", "text_he": text, **form}
+        assert bw.note(n) == english
+        doc = copy.deepcopy(P.papers()["base"][0])
+        doc["notes"] = [n]
+        assert bare(text) in bare(words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc), False)))
+        drawn = bare(words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc, lang="en"), False)))
+        assert bare(text) not in drawn and bare(english) in drawn
+
+
+@pytest.mark.parametrize(("difference", "hebrew", "english"), [
+    ("-283.20", "להחזר", "Refund due:"), ("283.20", "להשלמה", "Balance due:"), ("0.00", "אין הפרש", "No difference")])
+def test_the_line_of_a_bill_that_was_marked_as_paid_is_in_english_too(difference, hebrew, english):
+    """BILL-CORRECTION-PAID-2810 in the file of this row: every part of the line."""
+    doc = copy.deepcopy(P.papers()["base"][0])
+    doc["paid_before"] = {"number": "2026-10-0002", "total": "900.00", "on": "2026-12-09", "difference": difference}
+    he, en = (words_of(bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc, **lang), False)) for lang in ({}, {"lang": "en"}))
+    assert "החשבון הקודם סומן כשולם:" in he and hebrew in he
+    assert "The previous bill was marked as paid:" in en and english in en
+    assert not any(text in en for text in ("החשבון הקודם", "סומן כשולם", "מספר", hebrew))
 
 
 def test_the_special_days_of_a_period():

@@ -55,7 +55,7 @@ export function leftOutText(l: LeftOut = {}): string {
   const say = (n: number | undefined, one: string, many: string) => (n ? [oneOr(n, one, many)] : []);
   const list = [...say(l.turnovers, tr('החלפת לקוח אחת'), tr('החלפות לקוח')), ...say(l.customers, tr('לקוח אחד'), tr('לקוחות')),
     ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.contacts, tr('איש קשר אחד של לקוח'), tr('אנשי קשר של לקוח')),
-    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות')), ...say(l.given_up, tr('החלטה אחת שאין צורך בחיוב'), tr('החלטות שאין צורך בחיוב'))].join(', ');
+    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות')), ...say(l.given_up, tr('החלטה אחת שאין צורך בחשבון'), tr('החלטות שאין צורך בחשבון'))].join(', ');
   const rest = [...say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים')),
     ...say(l.numbers, tr('לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר'), tr('לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר')),
     ...say(l.residents, tr('כרטיס אחד של דייר שנמחק נשאר בחוץ'), tr('כרטיסים של דיירים שנמחקו נשארו בחוץ')),

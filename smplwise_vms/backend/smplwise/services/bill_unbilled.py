@@ -24,8 +24,10 @@ if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
 
-def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """`amount` in the unit of the bill, None while nobody knows; `bill` the last bill of who left, None when it is this one."""
+def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], snapshot: Mapping[str, Any], *,
+         named: frozenset[str] | None = None) -> list[dict[str, Any]]:
+    """`amount` in the unit of the bill, None while nobody knows; `bill` the last bill of who left, None when it is this one. A bill of an account that
+    is not in `named` (None: every one is) is told without which it is, as the days of before_issue."""
     days = _days(bill)
     span, period = account_span.of(conn, kind.name, bill["account_id"]), snapshot["period"]
     meters = {m["meter_id"]: {"id": m["meter_id"], "name": m["name"]} for m in snapshot.get("meters") or ()}
@@ -38,7 +40,7 @@ def read(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[
                 out.append({"meter": meter, "from": iso(max(known, start)), "to": iso(end), "amount": None, "bill": None})
     if span.first == days.start:
         for meter_id, meter in meters.items():
-            out += _before(kind, conn, provider, bill, meter_id, meter)
+            out += _before(kind, conn, provider, bill, meter_id, meter, named)
     return out
 
 
@@ -46,7 +48,8 @@ def _days(bill: Mapping[str, Any]) -> per.Period:
     return per.Period(dt.date.fromisoformat(bill["period_start"]), dt.date.fromisoformat(bill["period_end"]))
 
 
-def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], meter_id: str, meter: dict[str, str]) -> list[dict[str, Any]]:
+def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mapping[str, Any], meter_id: str, meter: dict[str, str],
+            named: frozenset[str] | None) -> list[dict[str, Any]]:
     """What the last bill of whoever had this meter before does not have, when it is known by now."""
     last = conn.execute(
         f"""SELECT b.id, b.number, b.account_id, b.period_start, b.period_end, b.snapshot_json, m.value AS meter_json, json_extract(m.value, '$.end.at') AS stopped
@@ -67,12 +70,16 @@ def _before(kind: BillKind, conn: sqlite3.Connection, provider: Any, bill: Mappi
     since = at_of(sealed["start"]["at"] if sealed["start"]["kind"] == "carried" else period["start_utc"])
     try:
         used = (between(provider, meter_id, stopped, end).wh or 0) if stopped < end else 0
-        short = _short(kind, provider, sealed, since, stopped, off) if cut != stopped else Decimal(0)
     except ValueError:  # its quarter hours were deleted already
         return []
+    try:
+        short = _short(kind, provider, sealed, since, stopped, off) if cut != stopped else Decimal(0)
+    except ValueError:  # those of the day the last bill began: what came after it is still known
+        short = Decimal(0)
     whole, places = UNITS[kind.quantity]
     amount = ((bill_removed.without(off, meter_id, used, stopped, end) + short) / whole).quantize(places)
-    return [{"meter": meter, "from": iso(stopped if stopped < end else cut), "to": iso(end), "amount": str(amount), "bill": {"id": last["id"], "number": last["number"]}}] if amount else []
+    ref = {"id": last["id"], "number": last["number"]} if named is None or last["account_id"] in named else {"id": "other", "number": ""}
+    return [{"meter": meter, "from": iso(stopped if stopped < end else cut), "to": iso(end), "amount": str(amount), "bill": ref}] if amount else []
 
 
 def _short(kind: BillKind, provider: Any, sealed: Mapping[str, Any], since: dt.datetime, stopped: dt.datetime, off: Sequence[bill_removed.Removal]) -> Decimal:
@@ -86,4 +93,5 @@ def _short(kind: BillKind, provider: Any, sealed: Mapping[str, Any], since: dt.d
         false = sum((r.inside(quarter(stopped), stopped) for r in off if r.meter_id == sealed["meter_id"]), Decimal(0))
         now, part = now - false, part - false
     more = now - Decimal(sealed[f"consumption_{kind.quantity}"]) * whole
-    return more if (1 + len(gone)) * places * whole < more <= part else Decimal(0)  # each number of a bill is rounded
+    slack = (1 + len(gone)) * places * whole  # each number of a bill is rounded, down as well: `more` can be over the part by that
+    return min(more, part) if slack < more <= part + slack else Decimal(0)

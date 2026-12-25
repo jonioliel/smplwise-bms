@@ -57,7 +57,8 @@ The same meter in 2.80: 19 kWh, and then nothing until a person turns it on.
 - A meter that changed for good to a unit of very few digits (whole MWh) is counted in steps, and between them it may be "not reporting" for a while.
 - One reading in another unit in the very minute in which a counter begins again is refused; the restart is counted from the next one.
 
-**Found here, and open: a bill that ends at the last reading of a silent meter loses a part of one quarter of an hour.** It is in 2.80 as well, for every meter, whatever its unit, and this row
+**Found here, and closed in 2.81 by SILENT-METER-QUARTER-2810:** the bill stops at the beginning of that quarter hour, and the two bills of the test have all of the 576 kWh. What follows is how it
+was in 2.80. **A bill that ends at the last reading of a silent meter loses a part of one quarter of an hour.** It is in 2.80 as well, for every meter, whatever its unit, and this row
 does not change it. The bill ends at the last reading, and the next one goes on from there (`energy_consumption.meter_window`, `carried_from`). When that reading is inside a quarter of an
 hour, the store divides the energy of that quarter by time, each time as it is at that moment (`EnergyStore._sum_rows`). By hand, with the meter of the test: the last reading is at 23:50.
 
@@ -69,7 +70,7 @@ hour, the store divides the energy of that quarter by time, each time as it is a
 
 What is lost is what came later into that quarter hour, times the part of it that was before the last reading. It is never billed twice, and it is at most a quarter of what the meter counts
 in a quarter of an hour at a steady load. A bill that ends at the beginning of that quarter hour, with the next one going on from there, would lose nothing. That changes where the bills
-of all silent meters end, so it needs a row of its own.
+of all silent meters end, so it got a row of its own.
 
 ## 5. Tests
 
