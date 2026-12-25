@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -771,6 +771,15 @@ class EnergyAlsoCorrect(WireModel):
     jumps: list[EnergyJumpApart]
 
 
+class EnergyMarkedPayment(WireModel):
+    """BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days."""
+    number: str
+    total: str
+    on: str
+    from_: str = Field(alias="from")
+    to: str
+
+
 class EnergyBeforeIssue(WireModel):
     """What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue."""
     billed: list[EnergyBilledDays]
@@ -785,7 +794,10 @@ class EnergyBeforeIssue(WireModel):
     reason_required: bool
     """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
     also: list[EnergyAlsoCorrect]
-    """Told, and not asked about. An issued bill says only this."""
+    """Told, and not asked about. An issued bill says only this and `payments`."""
+    payments: list[EnergyMarkedPayment] = None
+    """Only when there are such: on the days of a draft, bills that were marked as paid and voided since, so its whole sum is asked again. Of an issued bill: the one
+    that no bill in force remembers once this bill is voided."""
 
 
 class EnergyAutoRun(WireModel):

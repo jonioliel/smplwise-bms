@@ -990,6 +990,15 @@ export const en = {
   'הנוסחה מכפילה את המונה, ולכן אי אפשר לדעת אם זה חלק מהצריכה או כולה.': 'The formula multiplies the meter, so it cannot tell a share of the consumption from all of it.',
   'הנפקה בכל זאת': 'Issue anyway',
   'מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר': 'Waiting for approval: the meter was already billed for these days in another bill',
+  // BILL-VOID-AFTER-PAID-2820
+  'חשבון {no}, {days}, על סך {sum}, סומן כשולם ב־{date} ואחר כך בוטל.': 'Bill {no}, {days}, {sum}, was marked as paid on {date} and voided afterwards.',
+  'התשלום הזה לא מקוזז כאן, והחשבון ידרוש את מלוא הסכום.': 'This payment is not taken off here, and the bill will ask for its whole sum.',
+  'התשלומים האלה לא מקוזזים כאן, והחשבון ידרוש את מלוא הסכום.': 'These payments are not taken off here, and the bill will ask for its whole sum.',
+  'חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.':
+    'Bill {no} of {sum} was marked as paid on {date}, and this bill corrects it. Once it is voided, no bill in force mentions the payment, and a new bill for the same days will ask for its whole sum. If only the sum is wrong, a correction is better.',
+  'מחכה לאישור: על הימים האלה כבר סומן תשלום': 'Waiting for approval: a payment was already marked for these days',
+  'הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}': 'Issued after confirming a payment that was already marked ({numbers}), {name}',
+  '. אושר גם תשלום שכבר סומן ({numbers})': '. A payment that was already marked was confirmed too ({numbers})',
   'מחכה לאישור: בתקופה יש קריאה חריגה של מונה': 'Waiting for approval: the period has an unusual reading of a meter',
   'המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.': 'The meter {meter} restarted on {day}. The first reading after the restart counted {n} {unit}.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is counted in the bill.',

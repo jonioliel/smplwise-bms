@@ -327,6 +327,23 @@ def refunds_marked(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Map
     return {bid: gone for bid, paid in sums.items() if (gone := sum((max(a - b, Decimal(0)) for a, b in pairwise(paid)), Decimal("0.00")))}
 
 
+def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> list[dict[str, str]]:
+    """BILL-VOID-AFTER-PAID-2820: bills that were marked as paid (number, sum, day, and the days they were for) and that no bill in force remembers. Of an issued bill: the
+    one that is left so when this bill is voided. Of a draft: those whose line ended with a void, on its days and of its customer; a draft that corrects a bill
+    comes after that was decided. It is said and nothing more: no payment is moved to another bill."""
+    if bill["state"] in ("issued", "sent"):
+        ends = [bill]
+    elif bill["state"] == "draft" and not bill["replaces_bill_id"]:
+        ends = conn.execute(
+            f"SELECT b.id, b.period_start, b.period_end FROM {kind.table} b WHERE b.account_id = ? AND b.customer_id = ? AND b.state = 'void' AND b.period_start < ? AND b.period_end > ? "
+            f"AND NOT EXISTS (SELECT 1 FROM {kind.table} n WHERE n.replaces_bill_id = b.id AND n.state != 'draft') ORDER BY b.period_start, b.created_at",
+            (bill["account_id"], bill["customer_id"], bill["period_end"], bill["period_start"])).fetchall()
+    else:
+        return []
+    marked = marked_paid(kind, conn, [b["id"] for b in ends])
+    return [{**marked[b["id"]], "from": b["period_start"], "to": (dt.date.fromisoformat(b["period_end"]) - dt.timedelta(days=1)).isoformat()} for b in ends if b["id"] in marked]
+
+
 def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
     """A marked bill beside the bill of `total` that corrects it: below 0 is to refund, above 0 is to add. It is said and nothing more: no
     bill is offset and no payment is made."""

@@ -460,7 +460,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
 }
 export function demoControl(): DemoControl {
   try {
@@ -614,9 +614,11 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const bills = (d.bills as { number: string }[] | undefined) ?? [];
       const numbers = bills.map((b) => b.number || tr('חשבון שאינו בהרשאה שלך')).join(', ');
       const p = { numbers, name: e.actor?.display_name ?? '' };
-      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      const paid = ((d.payments as { number: string }[] | undefined) ?? []).map((x) => x.number).join(', ');
+      if (paid && !numbers && !(d.readings as unknown[] | undefined)?.length) return tr('הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}', { ...p, numbers: paid });
+      const why = (d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '') + (paid ? tr('. אושר גם תשלום שכבר סומן ({numbers})', { numbers: paid }) : '');
       if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
-      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p) + why;
     }
     case 'readings_unchecked':
       return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });

@@ -16,7 +16,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from './before-issue';
+import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
@@ -58,7 +58,8 @@ export class ElecBillPage extends ElecBase {
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
-  @state() private also: BeforeIssue['also'] = [];
+  /** what is said of this bill once it is issued */
+  @state() private about: Pick<BeforeIssue, 'also' | 'payments'> = { also: [] };
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'energy', {
     preview: (c) => elec().previewJump(this.bill as Bill, c),
@@ -87,11 +88,11 @@ export class ElecBillPage extends ElecBase {
     this.pdfFail = null;
     try {
       const [b, e] = await Promise.all([elec().getBill(id), elec().billEvents(id).catch(() => [] as BillEvent[])]);
-      const also = await this.readAlso(b);
+      const about = await this.readAbout(b);
       if (my !== this.loadSeq) return;
       this.bill = b;
       this.events = e;
-      this.also = also;
+      this.about = about;
       this.st = 'ready';
     } catch (e) {
       if (my !== this.loadSeq) return;
@@ -99,8 +100,8 @@ export class ElecBillPage extends ElecBase {
       this.st = elecErrorCode(e) === 'forbidden' ? 'forbidden' : 'error';
     }
   }
-  private async readAlso(b: Bill): Promise<BeforeIssue['also']> {
-    return b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? ((await elec().beforeIssue(b.id).catch(() => null))?.also ?? []) : [];
+  private async readAbout(b: Bill): Promise<Pick<BeforeIssue, 'also' | 'payments'>> {
+    return (b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? await elec().beforeIssue(b.id).catch(() => null) : null) ?? { also: [] };
   }
   /** The correction of this bill or of another one: the draft that is there, or a new one. */
   private openCorrection(c: Correction) {
@@ -163,10 +164,10 @@ export class ElecBillPage extends ElecBase {
     const b = this.bill as Bill;
     void this.act(async () => {
       const done = await elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
-      this.also = await this.readAlso(done);
+      this.about = await this.readAbout(done);
       return done;
     }, () => {
-      if (this.also.length) this.open('also'); // what is left to do is said where the bill was issued
+      if (this.about.also.length) this.open('also'); // what is left to do is said where the bill was issued
       // the first PDF is rendered when the bill is issued: a failure is shown at once, the bill stays issued
       // (CR-FE-PROMISES-2442: pdf() never rejects - a failed render is the PDF note of this page, `pdfFail`)
       void this.pdf('check');
@@ -245,7 +246,7 @@ export class ElecBillPage extends ElecBase {
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b, 'energy'))}</div>` : nothing}
       ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', e.text)}</div>`)}
-      ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
+      ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.about.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
@@ -373,7 +374,7 @@ export class ElecBillPage extends ElecBase {
   }
 
   private alsoOf(b: Bill) {
-    return alsoNotice(this.also, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+    return alsoNotice(this.about.also, 'energy', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
   // ---------------------------------------------------------------- dialogs
@@ -395,7 +396,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חשבון {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
-        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>
+        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>${voidNotice(this.about.payments)}
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>
           <textarea id="vr" data-reason class="${reasonEmpty && this.reasonTouched ? 'err' : ''}" aria-required="true" placeholder=${tr('חובה')} .value=${this.reason} @input=${(e: Event) => { this.reason = (e.target as HTMLTextAreaElement).value; this.reasonTouched = true; }} @blur=${() => (this.reasonTouched = true)}></textarea>
           ${reasonEmpty && this.reasonTouched ? html`<div class="msg" role="alert" data-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>${err}

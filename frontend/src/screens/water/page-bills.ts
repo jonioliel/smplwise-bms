@@ -7,7 +7,7 @@ import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
-import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from '../../electricity/before-issue';
+import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import { residentBillsOn } from '../../customer-card/switch';
@@ -89,7 +89,8 @@ export class WaterBillsPage extends LitElement {
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
-  @state() private also: BeforeIssue['also'] = [];
+  /** what is said of the bill once it is issued */
+  @state() private about: Pick<BeforeIssue, 'also' | 'payments'> = { also: [] };
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'water', {
     preview: (c) => waterBilling.previewJump(this.bill as Bill, c),
@@ -143,9 +144,9 @@ export class WaterBillsPage extends LitElement {
     this.billSt = 'loading';
     try {
       const b = await waterBilling.bill(id);
-      const also = await this.readAlso(b);
+      const about = await this.readAbout(b);
       if (id !== this.shown) return; // another bill was opened meanwhile
-      this.also = also;
+      this.about = about;
       this.bill = b;
       this.billSt = 'ready';
       void this.loadEvents(id);
@@ -155,8 +156,8 @@ export class WaterBillsPage extends LitElement {
     }
   }
 
-  private async readAlso(b: Bill): Promise<BeforeIssue['also']> {
-    return b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? ((await waterBilling.beforeIssue(b.id).catch(() => null))?.also ?? []) : [];
+  private async readAbout(b: Bill): Promise<Pick<BeforeIssue, 'also' | 'payments'>> {
+    return (b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? await waterBilling.beforeIssue(b.id).catch(() => null) : null) ?? { also: [] };
   }
   /** The correction of this bill or of another one: the draft that is there, or a new one. */
   private openCorrection(c: Correction) {
@@ -219,14 +220,14 @@ export class WaterBillsPage extends LitElement {
   private issue(b: Bill) {
     void this.act(async () => {
       const done = await waterBilling.issue(b, this.told?.revision ?? undefined, this.reason.trim() || undefined);
-      this.also = await this.readAlso(done);
+      this.about = await this.readAbout(done);
       return done;
     }).then(() => {
-      if (this.bill?.id === b.id && this.bill.state === 'issued' && this.also.length) this.open('also'); // what is left to do is said where the bill was issued
+      if (this.bill?.id === b.id && this.bill.state === 'issued' && this.about.also.length) this.open('also'); // what is left to do is said where the bill was issued
     });
   }
   private alsoOf(b: Bill) {
-    return alsoNotice(this.also, 'water', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+    return alsoNotice(this.about.also, 'water', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
   /** A draft opens beside the page, an issued bill is saved with its number; `lang` 'en': its English translation. */
@@ -403,7 +404,7 @@ export class WaterBillsPage extends LitElement {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.m3, total: b.total })}
       <elec-dialog heading=${wt('dVoidTitle')} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => (this.dlg = '')}>
-        <div>${wt('dVoidBody')}</div>
+        <div>${wt('dVoidBody')}</div>${voidNotice(this.about.payments)}
         <div class="fld"><label for="wvr">${wt('dVoidReason')}</label><textarea id="wvr" data-reason aria-required="true" .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLTextAreaElement).value)}></textarea></div>${err}
         <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy || empty} @click=${() => void this.act(() => waterBilling.void(b, this.reason.trim()))}>${wt('aVoid')}</sw-button>${cancel}
       </elec-dialog>

@@ -647,7 +647,7 @@ const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
-  return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
+  return t?.billed.length ? ('billed_days' as const) : t?.payments ? ('payment_marked' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
 };
 const waiting = (b: StoredBill): Pick<BillSummary, 'waits_for' | 'waits_for_period'> => {
   const why = waitsFor(b);
@@ -704,6 +704,7 @@ function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
   if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
   if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (ctl === 'payment') return { ...NOTHING_TOLD, revision: 'demo-payment', payments: [{ number: '2026-09-0004', total: '743.40', on: '2026-10-02', from: '2026-09-01', to: '2026-09-30' }] };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
@@ -1175,7 +1176,9 @@ export const mockBackend: ElecBackend = {
   async beforeIssue(id) {
     await tick();
     guardMoney();
-    return toldOf(id);
+    const b = getBillRaw(id);
+    const left = b.state === 'issued' || b.state === 'sent' ? beforeOf(b, '0').paid_before : undefined;
+    return { ...toldOf(id), ...(left ? { payments: [{ number: left.number, total: left.total, on: left.on, from: b.period.from, to: b.period.to }] } : {}) }; // BILL-VOID-AFTER-PAID-2820
   },
   async previewJump(s, c) {
     await tick();
@@ -1218,7 +1221,7 @@ export const mockBackend: ElecBackend = {
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
-    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings, ...(reason ? { reason } : {}) }, actor: { kind: 'user', display_name: 'דנה' } }));
+    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings, payments: found.payments, ...(reason ? { reason } : {}) }, actor: { kind: 'user', display_name: 'דנה' } }));
     if (orig && orig.state !== 'void') {
       orig.state = 'void';
       orig.replaced_by_bill_id = b.id;

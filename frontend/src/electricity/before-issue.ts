@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, alsoKey, alsoText, billedText, climbedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, type Also, type BeforeIssue, type Medium } from './before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -42,10 +42,16 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
   })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
 }
 
+/** BILL-VOID-AFTER-PAID-2820: said in the dialog that voids a bill. */
+export const voidNotice = (list: Payment[] | undefined): TemplateResult | typeof nothing => (list?.length ? html`<div data-void-payment>${alertBox('warn', html`${list.map((p) => html`<div>${voidPaymentText(p)}</div>`)}`)}</div>` : nothing);
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
-  const most = found.billed.length && found.readings.length ? BOTH : undefined;
+  const payments = found.payments ?? [];
+  const kinds = [found.billed, found.readings, payments].filter((x) => x.length).length;
+  const most = kinds > 2 ? 1 : kinds > 1 ? BOTH : undefined;
+  const p = paymentsText(payments, most);
   // a key under a reading needs the height of a bill's line
   const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some((x) => x.take_off) ? 1 : most);
   // both that a fall can mean take the height of two readings
@@ -54,7 +60,9 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   const climbed = climbedText(found.small, medium);
   const gone = removedText(found.removed, medium);
   const hours = unbilledText(found.unbilled_hours, medium);
-  return html`${found.billed.length
+  return html`${payments.length
+    ? html`<div data-payments>${alertBox('warn', html`${p.rows.map((x) => html`<div>${x}</div>`)}${p.more ? html`<div class="mut">${p.more}</div>` : nothing}<div>${p.so}</div>`)}</div>`
+    : nothing}${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`

@@ -159,6 +159,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 # phrase for each, keyed by the source and the placeholder, then by the Hebrew value. render(lang="en") swaps a value found here; any
 # other value (a name, a number, an older text) stays as written. The Hebrew rendering never reads this table.
 _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
+                  ' היא מחכה לאישור: על הימים האלה כבר סומן תשלום.': ' It is waiting for approval: a payment was already marked for these days.',
                   ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
                   ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
                   ' היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much electricity may have been counted, because a meter rose at once.',

@@ -2,7 +2,7 @@
  * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
  * before-issue.ts. */
 import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
-import { MONTH_NAMES, f2, fmtDateTime, fmtRange, ilsOr, wholeMonth } from './elec-format';
+import { MONTH_NAMES, f2, fmtDate, fmtDateTime, fmtRange, ilsOr, wholeMonth } from './elec-format';
 import { tr } from '../i18n/msg/electricity';
 
 export type BeforeIssue = EnergyBeforeIssue;
@@ -11,6 +11,7 @@ type Step = BeforeIssue['readings'][number];
 type Removed = BeforeIssue['removed'][number];
 type Hours = BeforeIssue['unbilled_hours'][number];
 export type Also = BeforeIssue['also'][number];
+export type Payment = NonNullable<BeforeIssue['payments']>[number];
 export type Medium = 'energy' | 'water';
 
 /** More lines than these would make the dialog scroll: the rest is a number. */
@@ -175,12 +176,23 @@ export const alsoText = (list: Also[], medium: Medium, issued: boolean): { rows:
 /** The key that opens the correction. */
 export const alsoKey = (a: Also): string => (a.correction_id ? tr('לטיוטת התיקון') : a.needs === 'this' ? tr('תיקון החשבון הזה') : tr('תיקון חשבון {no}', { no: a.bill?.number ?? '' }));
 
+/** BILL-VOID-AFTER-PAID-2820: bills for the same days that were marked as paid and voided since. The mark holds no sum, so nobody is told that he paid. */
+export function paymentsText(list: Payment[], most = SMALL): { rows: string[]; more: string; so: string } {
+  const lines = cut(list, most, (p) => tr('חשבון {no}, {days}, על סך {sum}, סומן כשולם ב־{date} ואחר כך בוטל.', { no: p.number, days: days(p).text, sum: ilsOr(p.total), date: fmtDate(p.on) }));
+  return { ...lines, so: list.length > 1 ? tr('התשלומים האלה לא מקוזזים כאן, והחשבון ידרוש את מלוא הסכום.') : tr('התשלום הזה לא מקוזז כאן, והחשבון ידרוש את מלוא הסכום.') };
+}
+/** Before the void of a bill that corrects a marked one: no bill in force will remember the payment. */
+export const voidPaymentText = (p: Payment): string =>
+  tr('חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.',
+    { no: p.number, sum: ilsOr(p.total), date: fmtDate(p.on) });
+
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */
-export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_climb' | 'previous_bill' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_climb' | 'previous_bill' | 'payment_marked' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
   switch (b.waits_for) {
     case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
+    case 'payment_marked': return tr('מחכה לאישור: על הימים האלה כבר סומן תשלום');
     case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
     case 'auto_failed': return tr('מחכה לאישור: בהפקה האוטומטית הייתה תקלה');
     case 'meter_climb': return medium === 'energy' ? tr('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה') : tr('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
