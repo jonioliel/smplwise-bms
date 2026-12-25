@@ -385,20 +385,22 @@ class EnergyStore:
         if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
             pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"], self.profile)
             proven = None if pace is None else (p["ts"], pace)
-        gaps = self._gaps(conn, mid, state.last_ts, max_kw if proven is None else max(max_kw, proven[1])) if state.held_kind == "down" else ()
-        old, sent, waited = self._old_reports(conn, mid, state, gaps) if gaps else (None, None, ())
+        limit = max_kw if proven is None else max(max_kw, proven[1])
+        gaps = self._gaps(conn, mid, state.last_ts, limit) if state.held_kind == "down" else ()
+        old, sent, waited = self._old_reports(conn, mid, state, gaps, limit) if gaps else (None, None, ())
         return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), gaps=gaps,
                        old=old, sent=sent, waited=waited, proven=proven)
 
     def _old_reports(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState,
-                     gaps: Sequence[tuple[int, int, int, int]]) -> tuple[tuple[int, int] | None, int | None, tuple[tuple[int, int, int, int], ...]]:
+                     gaps: Sequence[tuple[int, int, int, int]], max_kw: float) -> tuple[tuple[int, int] | None, int | None, tuple[tuple[int, int, int, int], ...]]:
         """METER-REPLAY-2820: of the numbers that wait since the last accepted reading, the last old report and those before a still lower number; and the
         last one that was dropped before that reading, when live numbers come between the old ones."""
         assert state.last_ts is not None and state.last_value_wh is not None
         blocks: list[list[int]] = []
         for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? ORDER BY ts", (mid, state.last_ts)):
             if r["flags"] & ec.F_OLD and blocks:
-                blocks[-1][2:] = [r["ts"], r["value_wh"]]
+                hts, hv, *before = blocks[-1]
+                blocks[-1][2:] = ec.last_old((hts, hv), (before[0], before[1]) if before else None, state.last_value_wh, r["ts"], r["value_wh"], max_kw, self.profile)
             elif r["flags"] & ec.F_GLITCH and not (blocks and r["value_wh"] == blocks[-1][1]):
                 blocks.append([r["ts"], r["value_wh"]])
         now = blocks[-1] if blocks else []

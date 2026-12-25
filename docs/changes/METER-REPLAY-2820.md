@@ -81,6 +81,10 @@ No migration and no new setting. The new bit `F_OLD` (32768) is written on the r
   told as one; the warning above is what was told. The average over the wait could say more, and is left for 2.83.
 - **A meter that was replaced while nothing was read, and the gateway then sends the old numbers of the one that was taken out:** they are far above the new one and look like a jump.
   As in 2.81 all but two of them are counted, and exactly that amount is told.
+- **A sensor that went on showing its last number, and old readings after that.** Readings did come, so there is no time without readings here and the rule does not look for a replay. When the limit of the
+  meter is far above its use, the old readings are counted twice and told, as in 2.81: a meter of 10 kW that stood still for 72 hours and then sent them one a minute has 1,987.5 kWh in place of 1,270 with
+  a limit of 4,000 kW, and is right with a limit of 100 kW. Beginning the time at the first reading of the number that stood still would also take in an empty flat, so it has to be tried on the 1,000
+  meters first. Left for 2.83.
 - **Old readings from before the time without readings.** When the first one that is sent is lower than the last reading before the cable was out, the rule does not hold, and it is counted as in 2.80.
 - **The sentence of the doubtful case** is the one that exists: "If it began again then, {amount} were not counted". The amount is right; "began again" is not exactly what happened.
 - **The hundredth of the whole bill**, above which an automatic bill waits for a person, is not changed. A doubt of one meter among many can be told and still not stop it.
