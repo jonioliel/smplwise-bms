@@ -39,8 +39,8 @@ once without one (FIX-FE3-2571), so the built-in values are never shown as the s
 - `unit-load-state-2820.spec.ts`: the logic, node only.
 - `unit-load-failed-2820.spec.ts`: a page spec over a mocked wire, one test or more for each screen above except the map at a past time.
   That screen has no mocked page of its own; it is covered by types and by reading only.
-
 - `unit-tickets-prefs-2820.spec.ts`: the store of the tickets table's layout, node only.
 
-On the PC, 25.12: the two node files 4/4 and 1/1, `unit-tickets-table` and `unit-i18n-home` 18/18. The page spec, its red run on the base,
-the whole `tsc` and the lint are NOT_RUN yet; `progress-2770/lf2820_server.sh` runs them in one job after the gate.
+On the PC, 25.12: the two node files 4/4 and 1/1, `unit-tickets-table` 16/16 (the message of `99a9a4bc53` says 17 by mistake),
+`unit-i18n-home` 6/6. The page spec, its red run on the base, the whole `tsc` and the lint of the whole row are NOT_RUN yet;
+`progress-2770/lf2820_server.sh` runs them in one job after the gate.
