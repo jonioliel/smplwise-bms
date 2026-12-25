@@ -90,7 +90,7 @@ export class ShiftAlertCard extends LitElement {
       ${a.can_take ? html`<sw-button ?block=${this.phone} variant="primary" icon="hand" ?disabled=${this.busy} data-take @click=${() => void this.take(a)}>${tr('לקיחת אחריות')}</sw-button>` : nothing}</div>`;
     const next = a.next_step;
     const text = taken ? (!a.open_by ? '' : a.taken_by?.me ? tr('האחריות הועברה אליך. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.', { t: clockIn(this.zone, a.open_by) })
-      : tr('האחריות הועברה אל {n}. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.', { n: a.taken_by?.name ?? '', t: clockIn(this.zone, a.open_by) })) : a.backup_told_at ? tr('איש לא לקח אחריות עד {t}, ולכן ההתראה עברה גם לגיבוי.', { t: clockIn(this.zone, a.backup_told_at) })
+      : tr('האחריות הועברה אל {n}. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.', { n: a.taken_by?.name ?? '', t: clockIn(this.zone, a.open_by) })) : a.backup_told_at ? tr('איש לא לקח אחריות עד {t}, ולכן ההתראה עברה גם לשלב הבא.', { t: clockIn(this.zone, a.backup_told_at) })
       : next ? tr('הראשון שלוקח אחריות מטפל. ב־{t} ההתראה עוברת גם אל {n}.', { t: clockIn(this.zone, next.at), n: next.names.join(', ') || tr('מנהלי ההתראות') }) : '';
     return html`<section data-state=${a.state} role=${taken ? 'status' : 'alert'} data-shift-alert=${a.notification_id}>
       <div class="top"><sw-icon name=${taken ? 'check' : 'bell'} size="24"></sw-icon><span class="tx"><strong>${head}</strong><span>${under}</span></span>${this.phone ? nothing : acts}</div>

@@ -86,7 +86,7 @@ test.describe('now', () => {
   });
   test('nobody took it: the backup was told, and the shift may still take it', async ({ page }) => {
     await open(page, '/shift/now', { as: 'worker', alert: 'backup' });
-    await expect(now(page).locator('shift-alert')).toContainText('עברה גם לגיבוי');
+    await expect(now(page).locator('shift-alert')).toContainText('עברה גם לשלב הבא');
     await expect(now(page).locator('shift-alert [data-take]')).toBeVisible();
     await noScroll(page);
     await shot(page, 'alert-backup');
@@ -215,7 +215,7 @@ test.describe('now', () => {
     await shot(page, 'end-worker');
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => st.calls.at(-1)?.path).toBe('end');
-    expect(st.calls.at(-1)?.body).toEqual({ team_id: 't-security', notes: 'השער הצפוני תקוע', items: [], closed: [], previous_id: null, closed_events: [{ id: 'e1', revision: 1 }] });
+    expect(st.calls.at(-1)?.body).toEqual({ team_id: 't-security', slot: { day: '2026-12-29', part: 'morning' }, notes: 'השער הצפוני תקוע', items: [], closed: [], previous_id: null, closed_events: [{ id: 'e1', revision: 1 }] });
     await expect(sheet.locator('[data-shift-submit]')).toHaveCount(0);
   });
   test('who is on the shift of two teams chooses which one ends', async ({ page }) => {
@@ -244,6 +244,7 @@ test.describe('now', () => {
     await open(page, '/shift/now', { as: 'worker', grace: true });
     await now(page).locator('[data-end]').click();
     await expect(now(page).locator('shift-end-sheet [data-which]')).toContainText('נגמרה ב־15:00');
+    await expect(now(page).locator('shift-end-sheet li sw-checkbox')).toHaveCount(0); // after the shift its events are not closed from here
   });
   test('who ends the shift with an alert of their own is reminded, and closes it or passes it on from there', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'worker', alert: 'mine' });
@@ -256,7 +257,8 @@ test.describe('now', () => {
     await shot(page, 'end-my-alert');
     await mine.locator('[data-pass]').click();
     await noScroll(page);
-    await mine.locator('[data-user="u-lior"]').click();
+    await mine.locator('[data-pass-to]').selectOption('u-lior');
+    await mine.locator('[data-pass-go]').click();
     await expect.poll(() => st.calls.at(-1)?.path).toBe('alerts/n1/pass');
     await expect(mine).toHaveCount(0);
     await expect(sheet.locator('[data-shift-notes]')).toHaveValue('בדקתי את הדלת');
@@ -508,7 +510,7 @@ test.describe('team', () => {
     await expect(team(page).locator('.toast')).toHaveText('נשמר.');
   });
   test('days off of who is on the shift now: it is kept until its end unless it is marked', async ({ page }) => {
-    const st = await open(page, '/shift/team?team=t-security', { as: 'manager', quiet: true });
+    const st = await open(page, '/shift/team?team=t-security', { as: 'manager', quiet: true, at: '2026-12-28T23:00:00Z' });
     const running = await page.evaluate(async () => (await (await fetch('/api/v1/shift/now')).json()).teams[0].slot.people[0].user_id as string);
     await team(page).locator(`[data-person="${running}"] .open`).click();
     await team(page).locator('[data-absence]').click();

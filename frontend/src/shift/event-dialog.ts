@@ -40,6 +40,9 @@ export class ShiftEventDialog extends LitElement {
   @state() private team = '';
   @state() private status: EventState = 'open';
   @state() private photo: File | null = null;
+  /** The photo that is seen: of the event, or the one that was just chosen. */
+  @state() private seen = '';
+  @state() private large = false;
   @state() private ticket = false;
   @state() private dept = '';
   @state() private depts: readonly MetaDepartment[] = [];
@@ -56,11 +59,34 @@ export class ShiftEventDialog extends LitElement {
     .form .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     :host([phone]) .pick button { min-block-size: 2.75rem; padding-inline: var(--sw-s-2); }
     .pic { display: flex; align-items: center; gap: var(--sw-s-3); min-block-size: 3rem; padding: var(--sw-s-1) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); }
+    .pic button { all: unset; flex: none; display: grid; cursor: pointer; border-radius: var(--sw-r-md); }
+    .pic button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: 0.125rem; }
+    .pic img { inline-size: 4rem; block-size: 3rem; object-fit: cover; border-radius: var(--sw-r-md); }
+    .big { margin: 0; display: grid; place-items: center; }
+    .big img { max-inline-size: 100%; max-block-size: 55dvh; border-radius: var(--sw-r-md); }
     .pic span { flex: 1; min-inline-size: 0; }
   `];
 
+  disconnectedCallback() {
+    this.show('');
+    super.disconnectedCallback();
+  }
+  private show(url: string) {
+    if (this.seen) URL.revokeObjectURL(this.seen);
+    this.seen = url;
+  }
+  private async readPhoto(id: string) {
+    const url = await shiftArea.photo(id).catch(() => ''); // without it the line says that there is a photo
+    if (this.open && this.event?.id === id && !this.photo) this.show(url);
+    else if (url) URL.revokeObjectURL(url);
+  }
+
   protected willUpdate(changed: Map<string, unknown>) {
-    if (!changed.has('open') || !this.open || !this.now) return;
+    if (!changed.has('open')) return;
+    this.show('');
+    this.large = false;
+    if (!this.open || !this.now) return;
+    if (this.event?.photo) void this.readPhoto(this.event.id);
     const e = this.event;
     const zone = this.now.zone;
     const at = e ? Date.parse(e.at) : Date.now();
@@ -87,7 +113,7 @@ export class ShiftEventDialog extends LitElement {
     const f = input.files?.[0] ?? null;
     input.value = '';
     if (f && f.size > PHOTO_MAX) this.error = tr('התמונה גדולה מדי. אפשר עד 8 מגה.');
-    else if (f) { this.photo = f; this.error = ''; }
+    else if (f) { this.photo = f; this.error = ''; this.show(URL.createObjectURL(f)); }
   }
   private instant(): string {
     const zone = this.now?.zone ?? 'UTC';
@@ -133,6 +159,8 @@ export class ShiftEventDialog extends LitElement {
     const locked = !!e && !e.can_edit;
     const slot = now.teams.find((t) => t.team.id === this.team)?.slot;
     const ready = !!this.what.trim() && !!this.time && (!this.ticket || !!this.dept);
+    if (this.large && this.seen) return html`<sw-dialog wide open heading=${this.what || tr('אירוע')} data-photo-large @close=${() => { this.large = false; }}><figure class="big"><img src=${this.seen} alt=${tr('תמונה של האירוע: {n}', { n: this.what })}></figure>
+      <sw-button slot="footer" data-photo-back @click=${() => { this.large = false; }}>${tr('חזרה לאירוע')}</sw-button></sw-dialog>`;
     return html`<sw-dialog wide open heading=${e ? tr('אירוע') : tr('אירוע חדש')} subheading=${!e && slot && !this.phone ? tr('נרשם במשמרת {s}', { s: slot.part_name }) : ''} data-shift-event-dialog @close=${() => this.done()}><div class="form">
       <sw-field class="all" label=${tr('מה קרה')}><input maxlength="200" dir="auto" .value=${this.what} ?disabled=${locked} data-what @input=${(x: Event) => { this.what = (x.target as HTMLInputElement).value; }}></sw-field>
       <sw-field label=${tr('איפה')}><select data-where ?disabled=${locked} @change=${(x: Event) => { this.place = (x.target as HTMLSelectElement).value; }}><option value="" ?selected=${!this.place}>${tr('לא נבחר')}</option>${this.places.filter((p) => p.type !== 'installation').map((p) => html`<option value=${`${p.type}:${p.id}`} ?selected=${`${p.type}:${p.id}` === this.place}>${p.name}</option>`)}</select></sw-field>
@@ -141,7 +169,9 @@ export class ShiftEventDialog extends LitElement {
       ${mates.length > 9 ? html`<sw-field class="all" label=${tr('מי מטפל')}><select data-handler ?disabled=${locked} @change=${(x: Event) => { this.who = (x.target as HTMLSelectElement).value; }}><option value="">${tr('לא נבחר')}</option>${mates.map((m) => html`<option value=${m.user_id} ?selected=${m.user_id === this.who}>${m.name}</option>`)}</select></sw-field>`
         : mates.length ? html`<div class="group all"><span class="lbl">${tr('מי מטפל')}</span><div class="pick" role="group" aria-label=${tr('מי מטפל')}>${mates.map((m) => html`<button type="button" aria-pressed=${String(this.who === m.user_id)} ?disabled=${locked} data-user=${m.user_id} @click=${() => { this.who = this.who === m.user_id ? '' : m.user_id; }}>${this.phone ? nothing : html`<sw-avatar name=${m.name} size="28" decorative></sw-avatar>`}<span class="tx"><span class="cut" dir="auto">${m.me ? tr('אני') : m.name}</span>${this.phone ? nothing : html`<small class="cut">${m.team}</small>`}</span></button>`)}</div></div>` : nothing}
       <input type="file" accept="image/*" hidden @change=${(x: Event) => this.take(x)}>
-      ${locked ? nothing : html`<div class="all">${this.photo || e?.photo ? html`<div class="pic"><sw-icon name="image" size="20"></sw-icon><span class="cut">${this.photo ? this.photo.name : tr('יש תמונה')}</span>${this.photo ? html`<sw-button size="sm" variant="ghost" @click=${() => { this.photo = null; }}>${tr('הסרה')}</sw-button>` : html`<sw-button size="sm" variant="ghost" @click=${() => this.file?.click()}>${tr('החלפה')}</sw-button>`}</div>` : html`<sw-button icon="camera" data-photo @click=${() => this.file?.click()}>${tr('צירוף תמונה')}</sw-button>`}</div>`}
+      ${this.photo || e?.photo ? html`<div class="all pic">${this.seen ? html`<button type="button" aria-label=${tr('הגדלת התמונה')} data-photo @click=${() => { this.large = true; }}><img src=${this.seen} alt=""></button>` : html`<sw-icon name="image" size="20"></sw-icon>`}<span class="cut">${this.photo ? this.photo.name : tr('יש תמונה')}</span>${locked ? nothing
+          : this.photo ? html`<sw-button size="sm" variant="ghost" @click=${() => { this.photo = null; this.show(''); if (e?.photo) void this.readPhoto(e.id); }}>${tr('הסרה')}</sw-button>` : html`<sw-button size="sm" variant="ghost" @click=${() => this.file?.click()}>${tr('החלפה')}</sw-button>`}</div>`
+        : locked ? nothing : html`<div class="all"><sw-button icon="camera" data-photo @click=${() => this.file?.click()}>${tr('צירוף תמונה')}</sw-button></div>`}
       <div class="group all"><span class="lbl">${tr('מצב')}</span><sw-segmented ?block=${this.phone} label=${tr('מצב')} value=${this.status} ?disabled=${!!e && !e.can_close} .options=${[{ value: 'open', label: tr('עדיין פתוח') }, { value: 'done', label: tr('טופל') }]} @change=${(x: CustomEvent<SegmentedChange>) => { this.status = x.detail.value as EventState; }}></sw-segmented>
         ${this.status === 'open' ? html`<p class="note">${tr('אירוע פתוח עובר לבד למשמרת הבאה.')}</p>` : locked && e?.can_close ? html`<p class="note">${tr('אירוע שטופל לא משתנה. כדי לשנות אותו, פותחים אותו מחדש.')}</p>` : nothing}
         ${e?.updated_by && e.updated_at ? html`<p class="note" data-updated>${tr('עדכון אחרון: {n}, {t}', { n: e.updated_by.name, t: `${dm(todayIn(now.zone, Date.parse(e.updated_at)))} ${clockIn(now.zone, e.updated_at)}` })}</p>` : nothing}</div>

@@ -18,6 +18,10 @@ import type { ShiftDeliveryCard } from './delivery-card';
 @customElement('shift-settings-page')
 export class ShiftSettingsPage extends LitElement {
   @state() private pane: 'general' | 'auto' | 'area' = 'general';
+  connectedCallback() {
+    super.connectedCallback();
+    if (new URLSearchParams(window.location.hash.split('?')[1]).get('pane') === 'area') this.pane = 'area';
+  }
   @query('shift-delivery-card') private card!: ShiftDeliveryCard | null;
 
   static styles = css`
@@ -46,8 +50,8 @@ export class ShiftSettingsPage extends LitElement {
             ...(area ? [{ value: 'area', label: tr('צוותים'), attrs: { 'data-pane': 'area' } }] : [])]}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'general' | 'auto' | 'area'; }}></sw-segmented>
       </div>
-      ${this.pane === 'area' ? html`<shift-area-settings></shift-area-settings>` : ''}
-      <div class="cards" ?hidden=${this.pane === 'area'} data-pane=${this.pane} @shift-settings-saved=${() => void this.card?.load()}>
+      ${this.pane === 'area' && area ? html`<shift-area-settings></shift-area-settings>` : ''}
+      <div class="cards" ?hidden=${this.pane === 'area' && area} data-pane=${this.pane} @shift-settings-saved=${() => void this.card?.load()}>
         <shift-settings-form data-shift-settings-page></shift-settings-form>
         <shift-delivery-card></shift-delivery-card>
       </div>`;

@@ -286,7 +286,7 @@ export class ShiftTeamForm extends LitElement {
       el.value = take === null ? '' : String(take);
       if (take !== this.draft.take) this.set({ take });
     };
-    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${this.administer ? tr('ריק: לפי ההגדרה של כל האתר') : tr('ריק: לפי ההגדרה של כל האתר. זמן ארוך יותר קובע רק מנהל המערכת.')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
+    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${this.administer ? tr('ריק: לפי ההגדרה של כל האתר') : tr('ריק: לפי ההגדרה של כל האתר. אפשר לקצר. להאריך את מה שקבע מנהל המערכת יכול רק הוא.')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
   }
 
   /** The alerts of these kinds that go on waking everybody, and the way to each of them for whoever may change that. */

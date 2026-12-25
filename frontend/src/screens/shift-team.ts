@@ -15,7 +15,7 @@ import { SHIFT_TEAM_VIEWS } from '../shell/nav';
 import { doneText } from '../shift/stale-line';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
-import { dm, failText, isConflict, offText, reachText, slotText, todayIn } from '../shift/area-text';
+import { dm, failText, isConflict, offText, reachText, slotText, toldText, todayIn } from '../shift/area-text';
 import type { PersonAction } from '../shift/person-dialog';
 import '../shift/person-dialog';
 import { draftOf, emptyDraft, patternOf, peopleOf, teamOf, type TeamDraft } from '../shift/team-draft';
@@ -169,12 +169,17 @@ export class ShiftTeamScreen extends ControlScreen {
       const old = teamOf(before);
       const keys = (Object.keys(next) as (keyof typeof next)[]).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(old[k]));
       let team = own;
+      let told = 0;
       if (keys.length) team = await shiftArea.saveTeam(own.id, { ...Object.fromEntries(keys.map((k) => [k, next[k]])), revision: team.revision });
+      told += keys.length ? team.told ?? 0 : 0;
       this.own = team;
-      if (JSON.stringify(patternOf(draft)) !== JSON.stringify(patternOf(before))) team = await shiftArea.savePattern(own.id, { revision: team.revision, pattern: patternOf(draft) });
+      if (JSON.stringify(patternOf(draft)) !== JSON.stringify(patternOf(before))) {
+        team = await shiftArea.savePattern(own.id, { revision: team.revision, pattern: patternOf(draft) });
+        told += team.told ?? 0;
+      }
       this.own = team;
       this.draft = draftOf(team, this.today);
-      this.toaster.show(tr('נשמר. העובדים קיבלו הודעה.'));
+      this.toaster.show(toldText(tr('נשמר.'), told));
     } catch (e) {
       this.problem = failText(e);
       if (isConflict(e)) await this.loadTeam(true);
@@ -301,7 +306,7 @@ export class ShiftTeamScreen extends ControlScreen {
     if (this.onePart && this.team) return html`${this.formPage(this.onePart, phone)}${toast}`;
     const d = this.data;
     const access = shiftAccess();
-    const setup = html`<shift-team-setup ?phone=${phone} .open=${this.setup} today=${this.today} @close=${() => { this.setup = false; }} @saved=${() => { this.setup = false; this.toaster.show(tr('הצוות נשמר.')); void this.load(); }}></shift-team-setup>`;
+    const setup = html`<shift-team-setup ?phone=${phone} .open=${this.setup} today=${this.today} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void this.load(); }}></shift-team-setup>`;
     if (!d) {
       return html`<sw-page heading=${tr('צוות')} data-shift-team>${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>` : this.error ? html`<sw-state-panel state="error" heading=${tr('הצוות לא נטען')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(); }}></sw-state-panel>`
         : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>${toast}`;
@@ -316,7 +321,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const teams = [{ id: 'all', label: tr('כולם') }, ...d.teams.map((t) => ({ id: t.id, label: t.name }))];
     const leaveTeam = this.team || person?.teams[0] || '';
     return html`<sw-page heading=${tr('צוות')} data-shift-team>
-      ${access?.can_configure && !phone ? html`<sw-button slot="actions" icon="system" data-settings @click=${() => { window.location.hash = '#/system/security/shift'; }}>${tr('הגדרות')}</sw-button>` : nothing}
+      ${access?.can_configure && !phone ? html`<sw-button slot="actions" icon="system" data-settings @click=${() => { window.location.hash = '#/system/security/shift?pane=area'; }}>${tr('הגדרות')}</sw-button>` : nothing}
       ${mine ? manage ? html`<sw-button slot="actions" icon="edit" data-hours @click=${() => this.goTo(mine.id, 'hours')}>${tr('שעות וכמות')}</sw-button><sw-button slot="primary" variant="primary" icon="plus" data-add @click=${() => void startAdding()}>${tr('הוספת עובד')}</sw-button>` : nothing : fresh}
       <div class="rows">${this.tabRow('shift.team.teams', teams, mine?.id ?? 'all', tr('צוות'), (id) => this.goTo(id === 'all' ? '' : id))}</div>
       ${this.people(d)}

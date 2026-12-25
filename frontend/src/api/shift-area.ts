@@ -3,7 +3,7 @@
  * The contract: docs/changes/SHIFT-AREA-2820.md. The generated families `shift-roster`, `shift-events` and `shift-alert` have the same fields;
  * the types here are narrower (the alert kinds are a closed list).
  */
-import { del, get, path, post, put, query, upload } from './client';
+import { apiBlob, del, get, path, post, put, query, upload } from './client';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
 
 type ShiftTabId = 'now' | 'board' | 'team';
@@ -76,6 +76,8 @@ export interface ShiftTeam {
   revision: number; manage: boolean; administer: boolean; pattern: Pattern<Person | null> | null; next_pattern: Pattern<Person | null> | null; members: Person[];
   /** false: nobody of the team is an active user here, so its alerts go to whoever receives them without a team */
   covers: boolean;
+  /** after a save: how many people were told of a change in their shifts */
+  told?: number;
 }
 export interface TeamIn { name: string; place: { type: string; id: string }; kinds: AlertKind[]; manager_user_id: string | null; backup_user_id: string | null; take_minutes: number | null }
 
@@ -94,17 +96,19 @@ export interface SlotToFill extends SlotRef { team_name: string; part_name: stri
 /** A shift that runs now with the person on it; `alone`: no other active person is on it. */
 export interface RunningShift { slot: SlotRef; to: string; alone: boolean }
 /** `running`: a person who leaves a team today and is on a shift now; after a save, the shift that was kept. Empty for days off. */
-export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[]; running?: RunningShift[] }
+export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[]; running?: RunningShift[]; tells?: boolean; told?: number }
 export interface Replacement extends SlotRef { version: string; user_id: string | null }
 
 interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
 export interface ShiftEnd {
   zone: string; from: string; source: string; default_hours: number; previous_id: string | null; items: string[];
-  events: { id: string; title: string; place_name: string | null; at: string; revision: number; ticket_id: string | null; from_earlier_shift: boolean }[]; next_people: string[];
+  events: { id: string; title: string; place_name: string | null; at: string; revision: number; ticket_id: string | null; from_earlier_shift: boolean; can_close?: boolean }[]; next_people: string[];
   /** the team whose shift ends (null: the handover of the whole site alone), and the teams there is a choice between */
   team?: { id: string; name: string } | null; teams?: { id: string; name: string }[];
   /** false: only the team's handover is written - notes and events, no items and no start */
   site?: boolean;
+  /** the shift that ends; `over`: its hours have passed, and it is still to be handed over */
+  slot?: { day: string; part: string; part_name: string; start: string; end: string; over: boolean } | null;
 }
 
 export type EndBy = 'on_shift' | 'manager';
@@ -117,11 +121,12 @@ export interface ShiftAreaSettings {
   ranges: { rest_hours: [number, number]; take_minutes: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
 }
 
-export interface AlertPerson { user_id: string; name: string; me: boolean; step: 'shift' | 'backup' | 'managers'; status: 'sent' | 'read' | 'taken' | 'not_reached'; at: string | null }
+export type AlertTo = 'shift' | 'backup' | 'managers' | 'users';
+export interface AlertPerson { user_id: string; name: string; me: boolean; step: AlertTo; status: 'sent' | 'read' | 'taken' | 'not_reached'; at: string | null }
 export interface ShiftAlert {
   notification_id: string; title: string; place_name: string | null; severity: string; kind: AlertKind; first_at: string; link: string | null; state: 'waiting' | 'taken' | 'done' | 'ended';
   teams: { id: string; name: string }[]; people: AlertPerson[]; taken_by: Person | null; taken_at: string | null;
-  next_step: { step: 'backup' | 'managers'; at: string; names: string[] } | null; backup_told_at: string | null; done_by: Person | null; done_at: string | null;
+  next_step: { step: AlertTo; at: string; names: string[] } | null; backup_told_at: string | null; done_by: Person | null; done_at: string | null;
   /** passed to `taken_by`, who has not opened it: after this time the steps begin again */
   open_by: string | null; can_take: boolean; can_pass: boolean; can_done: boolean; pass_to: Person[];
 }
@@ -151,7 +156,7 @@ export const shiftArea = {
     post<Changes>(path`shift/teams/${id}/members/${user}/leave`, body),
   slot: (s: SlotRef) => get<SlotDetail>(slotPath(s)),
   saveSlot: (s: SlotRef, body: { version: string; people: string[]; need: number; apply: 'once' | 'onward' }) => put<SlotDetail>(slotPath(s), body),
-  absence: (body: { user_id: string; from_day: string; to_day: string; reason: AbsenceReason; dry_run: boolean; replacements: Replacement[] | null }) => post<Changes>('shift/absences', body),
+  absence: (body: { user_id: string; from_day: string; to_day: string; reason: AbsenceReason; from_running?: boolean; dry_run: boolean; replacements: Replacement[] | null }) => post<Changes>('shift/absences', body),
   cancelAbsence: (id: string) => del(path`shift/absences/${id}`),
   /** `from_user_id` null: the caller's own slot. */
   askSwap: (body: SlotRef & { from_user_id: string | null; to_user_id: string; note: string }) => post<Swap>('shift/swaps', body),
@@ -165,6 +170,8 @@ export const shiftArea = {
     form.append('file', file);
     return upload<ShiftEvent>(path`shift/events/${id}/photo`, form);
   },
+  /** An object address for an <img>; the caller revokes it. */
+  photo: async (id: string) => URL.createObjectURL((await apiBlob(path`shift/events/${id}/photo`)).blob),
   end: (team_id: string | null = null) => get<ShiftEnd>(`shift/end${query({ team_id })}`),
   settings: () => get<ShiftAreaSettings>('shift/settings'),
   saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
@@ -189,4 +196,4 @@ export const shiftTasks = {
   finish: (run: string, note?: string) => post<ShiftTaskRun>(`shift/runs/${encodeURIComponent(run)}/finish`, note ? { note } : {}),
 };
 /** The end of a shift: the body of the handover, and the events that are closed with it. */
-export const endShift = (body: { team_id?: string; start?: string; notes: string; items: string[]; closed: string[]; previous_id: string | null; closed_events: { id: string; revision: number }[] }) => post<{ handover: ShiftHandoverDetail['handover'] | null; team_handover?: TeamHandover | null }>('shift/end', body);
+export const endShift = (body: { team_id?: string; slot?: { day: string; part: string }; start?: string; notes: string; items: string[]; closed: string[]; previous_id: string | null; closed_events: { id: string; revision: number }[] }) => post<{ handover: ShiftHandoverDetail['handover'] | null; team_handover?: TeamHandover | null }>('shift/end', body);

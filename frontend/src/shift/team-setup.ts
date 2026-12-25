@@ -6,7 +6,7 @@ import '../components/sw-steps';
 import { shiftArea } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { refreshShiftAccess } from './area-store';
-import { failText } from './area-text';
+import { failText, toldText } from './area-text';
 import { emptyDraft, patternOf, peopleOf, teamOf, type TeamDraft } from './team-draft';
 import type { FormPart } from './team-form';
 import './team-form';
@@ -56,8 +56,8 @@ export class ShiftTeamSetup extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      await shiftArea.addTeam({ ...teamOf(this.draft), pattern: patternOf(this.draft) });
-      this.dispatchEvent(new CustomEvent('saved'));
+      const t = await shiftArea.addTeam({ ...teamOf(this.draft), pattern: patternOf(this.draft) });
+      this.dispatchEvent(new CustomEvent<string>('saved', { detail: toldText(tr('הצוות נשמר.'), t.told) }));
       void refreshShiftAccess();
     } catch (e) {
       this.error = failText(e);
@@ -80,7 +80,7 @@ export class ShiftTeamSetup extends LitElement {
         <shift-team-form ?phone=${this.phone} .parts=${parts} .draft=${this.draft} today=${this.today} @draft=${(e: CustomEvent<TeamDraft>) => { this.draft = e.detail; this.error = ''; }}></shift-team-form></div>
       <div class="foot" slot="footer"><span ?data-bad=${!!this.error} role=${this.error ? 'alert' : nothing}>${this.error || (parts.includes('about') && named && !led ? tr('צריך לבחור מי מנהל את הצוות.') : parts.includes('preview') && !this.phone ? tr('הסבב ממשיך לבד עד שמשנים אותו.') : '')}</span>
         <sw-button data-back @click=${() => { if (this.step) this.step -= 1; else this.close(); }}>${this.step ? tr('חזרה') : tr('ביטול')}</sw-button>
-        <sw-button variant="primary" ?disabled=${!ready || this.busy} data-next @click=${() => { if (last) void this.save(); else this.step += 1; }}>${last ? tr('שמירה ושליחה לעובדים') : tr('המשך')}</sw-button></div>
+        <sw-button variant="primary" ?disabled=${!ready || this.busy} data-next @click=${() => { if (last) void this.save(); else this.step += 1; }}>${last ? tr('שמירת הצוות') : tr('המשך')}</sw-button></div>
     </sw-dialog>`;
   }
 }

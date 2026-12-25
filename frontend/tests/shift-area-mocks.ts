@@ -276,7 +276,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       }
       return json(route, { ...teamDoc(t), ...(method === 'PUT' || method === 'POST' ? { told: (body.pattern || body.user_ids) && !o.quiet ? 3 : 0 } : {}) });
     }
-    if (p === 'absences') return json(route, { id: body.dry_run ? null : 'a2', saved: !body.dry_run, slots: fill(String(body.user_id)), warnings: [], tells: !o.quiet, told: body.dry_run || o.quiet ? 0 : 3, running: body.from_running && !body.dry_run ? [] : teams.flatMap((t) => runs(t, String(body.user_id))) }, body.dry_run ? 200 : 201);
+    if (p === 'absences') return json(route, { id: body.dry_run ? null : 'a2', saved: !body.dry_run, slots: fill(String(body.user_id)), warnings: [], tells: !o.quiet, told: body.dry_run || o.quiet ? 0 : 3, running: body.from_running && !body.dry_run ? [] : teams.flatMap((t) => runs(t, String(body.user_id))).filter((r) => r.slot.day < String(body.from_day)) }, body.dry_run ? 200 : 201);
     if (p.startsWith('absences/')) return json(route, { ok: true });
     if (p === 'swaps') return json(route, { ...(st.swaps[0] as Swap), id: 'sw3' }, 201);
     const swap = /^swaps\/([^/]+)(\/answer)?$/.exec(p);
@@ -313,13 +313,14 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       const site = as !== 'worker';
       const t = teams.find((x) => x.id === (method === 'POST' ? body.team_id : u.searchParams.get('team_id'))) ?? teams[0];
       if (method === 'POST') {
+        if (t && !(body.slot as { day?: string } | undefined)?.day) return err(route, 422, 'validation_error');
         if (st.over) return err(route, 409, 'shift_not_running');
         if (!site && ((body.items as string[]).length || (body.closed as string[]).length)) return err(route, 422, 'validation_error'); // a team's handover has no items of its own
         return json(route, { handover: site ? { id: 'h3' } : null, team_handover: t ? { ...handed(t)[1], id: 'th2' } : null }, 201);
       }
       return json(route, { slot: t ? { day: today, part: 'morning', part_name: 'בוקר', start: '07:00', end: '15:00', over: !!o.grace } : null, site, team: t ? { id: t.id, name: t.name } : null, teams: o.twoTeams ? teams.slice(0, 2).map((x) => ({ id: x.id, name: x.name })) : [],
         zone: ZONE, from: '2026-12-29T05:00:00Z', source: site ? 'last_handover' : 'shift', default_hours: 12, previous_id: site ? 'h2' : null, items: site ? ['תאורת הכניסה כבויה'] : [], next_people: ['אורן דקל', 'נועה פרידמן'].slice(0, 2),
-        events: st.events.filter((e) => e.state === 'open').map((e) => ({ id: e.id, title: e.title, place_name: e.place?.name ?? null, at: e.at, revision: e.revision, ticket_id: null, from_earlier_shift: e.from_earlier_shift })) });
+        events: st.events.filter((e) => e.state === 'open').map((e) => ({ id: e.id, title: e.title, place_name: e.place?.name ?? null, at: e.at, revision: e.revision, ticket_id: null, from_earlier_shift: e.from_earlier_shift, can_close: !o.grace })) });
     }
     if (p === 'settings') {
       if (method === 'PUT') {

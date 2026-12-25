@@ -4,6 +4,7 @@ import '../components/sw-avatar';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-page';
+import '../components/sw-pager';
 import '../components/sw-state-panel';
 import type { IconName } from '../components/sw-icon';
 import { ApiError } from '../api/client';
@@ -63,6 +64,8 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private history = false;
   @state() private handed: { h: TeamHandover; head: string } | null = null;
   @state() private calling = false;
+  /** Which of the open alerts is drawn, by its id: a new one does not push away the one that is read. */
+  @state() private alertId = '';
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
@@ -103,6 +106,7 @@ export class ShiftNowScreen extends ControlScreen {
     .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 0.125rem var(--sw-surface); }
     .mine { background: var(--sw-accent-soft); border-color: color-mix(in srgb, var(--sw-accent) 40%, transparent); }
     .mine strong { font-size: var(--sw-fs-lg); }
+    .more { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-3); }
     .left { flex: none; position: relative; box-sizing: border-box; block-size: 5rem; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); overflow: hidden; }
     .left .open { all: unset; display: grid; inline-size: 100%; min-inline-size: 0; cursor: pointer; }
     .left .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
@@ -296,11 +300,12 @@ export class ShiftNowScreen extends ControlScreen {
   private alertBox(zone: string) {
     const rank = (a: ShiftAlert) => (a.can_take ? 0 : a.taken_by?.me ? 1 : a.state === 'waiting' ? 2 : 3);
     const open = this.alerts.filter((a) => a.state === 'waiting' || a.state === 'taken').sort((a, b) => rank(a) - rank(b) || b.first_at.localeCompare(a.first_at));
-    const [top] = open;
+    const at = Math.max(0, open.findIndex((a) => a.notification_id === this.alertId));
+    const top = open[at];
     if (!top) return nothing;
     return html`<shift-alert ?phone=${this.layout === 'phone'} .alert=${top} zone=${zone} @call=${(e: CustomEvent<string>) => void this.call({ user_id: e.detail })} @say=${(e: CustomEvent<string>) => this.toaster.show(e.detail)}
         @changed=${(e: CustomEvent<ShiftAlert | null>) => { const next = e.detail; if (next) this.alerts = this.alerts.map((a) => (a.notification_id === next.notification_id ? next : a)); void this.loadAlerts(); void refreshShiftAccess(); }}></shift-alert>
-      ${open.length > 1 ? html`<p class="note" data-more-alerts>${open.length === 2 ? tr('ועוד התראה אחת מחכה') : tr('ועוד {n} התראות מחכות', { n: open.length - 1 })}</p>` : nothing}`;
+      ${open.length > 1 ? html`<div class="more" data-more-alerts><span class="note">${tr('התראות פתוחות: {n}', { n: open.length })}</span><sw-pager .page=${at + 1} .pages=${open.length} @page-change=${(e: CustomEvent<{ page: number }>) => { this.alertId = open[e.detail.page - 1]?.notification_id ?? ''; }}></sw-pager></div>` : nothing}`;
   }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
   private mine(d: ShiftNow) {
@@ -343,7 +348,7 @@ export class ShiftNowScreen extends ControlScreen {
       <shift-team-handover ?phone=${phone} .handover=${this.handed?.h ?? null} .head=${this.handed?.head ?? ''} @close=${() => { this.handed = null; }}></shift-team-handover>
       <shift-event-dialog ?phone=${phone} .open=${this.writing} .event=${this.event} .now=${d} @done=${(e: CustomEvent<string>) => { this.writing = false; if (e.detail) { this.toaster.show(e.detail); } void this.load(false); }}></shift-event-dialog>
       ${this.steps ? html`<shift-task-steps .task=${this.steps} @close=${() => { this.steps = null; void this.load(false); }} @say=${(e: CustomEvent<string>) => this.toaster.show(e.detail)}></shift-task-steps>` : nothing}
-      ${ends ? html`<shift-end-sheet .open=${!!this.end} .current=${this.end && (this.end.site === false || !this.cur) ? currentOf(this.end) : this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => (t.time ? `${t.title}, ${t.time}` : t.title))} @close=${() => { this.end = null; }} @moved=${() => void this.endShift(this.end?.team?.id ?? null)} @team=${(e: CustomEvent<string>) => void this.endShift(e.detail)} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>` : nothing}${site ? html`<shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
+      ${ends || this.end ? html`<shift-end-sheet .alert=${this.alerts.find((a) => a.state === 'taken' && a.taken_by?.me) ?? null} @alerts=${() => void this.loadAlerts()} .open=${!!this.end} .current=${this.end && (this.end.site === false || !this.cur) ? currentOf(this.end) : this.cur} .area=${this.end} .tasks=${(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done').map((t) => (t.time ? `${t.title}, ${t.time}` : t.title))} @close=${() => { this.end = null; }} @moved=${() => void this.endShift(this.end?.team?.id ?? null)} @team=${(e: CustomEvent<string>) => void this.endShift(e.detail)} @sent=${() => { this.end = null; this.toaster.show(sh('esSent')); void refreshShift(); void this.load(true); }}></shift-end-sheet>` : nothing}${site ? html`<shift-history-sheet .open=${this.history} @close=${() => { this.history = false; }} @show-summary=${() => { this.history = false; window.location.hash = '#/shift/now?view=full'; }}></shift-history-sheet>` : nothing}${toast}`;
   }
 }
 

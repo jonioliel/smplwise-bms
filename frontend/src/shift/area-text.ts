@@ -68,6 +68,8 @@ export function warningsText(list: readonly PlanWarning[] | undefined): string {
 }
 
 const CONFLICT = ['shift_slot_changed', 'shift_team_changed', 'shift_event_changed', 'shift_alert_changed', 'settings_conflict'];
+/** What was saved, and how many people were told; nothing is said of people when nobody was. */
+export const toldText = (text: string, told = 0): string => (told ? `${text} ${told === 1 ? tr('עובד אחד קיבל הודעה.') : tr('{n} עובדים קיבלו הודעה.', { n: told })}` : text);
 /** Somebody else saved meanwhile: read again, keep what the person typed. */
 export const isConflict = (e: unknown): boolean => e instanceof ApiError && CONFLICT.includes(e.body.code);
 export function failText(e: unknown): string {

@@ -223,7 +223,8 @@ export class ShiftBoardScreen extends ControlScreen {
     const t = this.shown(d);
     const days = Array.from({ length: 7 }, (_x, i) => addDays(d.from, i));
     const today = todayIn(d.zone, Date.parse(d.at));
-    const day = days.includes(this.day) ? this.day : days.includes(today) ? today : days[0] ?? '';
+    const runs = t.slots.find((s) => s.state === 'now')?.day ?? today; // a night shift belongs to the day it began
+    const day = days.includes(this.day) ? this.day : [runs, today].find((x) => days.includes(x)) ?? days[0] ?? '';
     const slots = t.slots.filter((s) => s.day === day);
     return html`<section class="card grow" data-day-view>${this.teamRow(d)}
       <div class="week7" role="group" aria-label=${tr('יום')}>${days.map((x) => html`<button type="button" aria-pressed=${String(x === day)} aria-label=${`${DAYS[weekday(x)] ?? ''} ${dm(x)}`} ?data-short=${t.slots.some((s) => s.day === x && s.missing > 0 && s.state !== 'past')} @click=${() => { this.day = x; }}>${SHORT_DAYS[weekday(x)]}<b>${dm(x)}</b></button>`)}</div>
@@ -255,7 +256,7 @@ export class ShiftBoardScreen extends ControlScreen {
     const d = this.data;
     const phone = this.layout === 'phone';
     const toast = this.toaster.text ? html`<div class="toast" role="status" aria-live="polite">${this.toaster.text}</div>` : nothing;
-    const setup = html`<shift-team-setup ?phone=${phone} .open=${this.setup} today=${d ? todayIn(d.zone, Date.parse(d.at)) : ''} @close=${() => { this.setup = false; }} @saved=${() => { this.setup = false; this.toaster.show(tr('הצוות נשמר.')); void this.load(); }}></shift-team-setup>`;
+    const setup = html`<shift-team-setup ?phone=${phone} .open=${this.setup} today=${d ? todayIn(d.zone, Date.parse(d.at)) : ''} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void this.load(); }}></shift-team-setup>`;
     if (!d) {
       return html`<sw-page heading=${tr('לוח')} data-shift-board>${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>`
         : this.error ? html`<sw-state-panel state="error" heading=${tr('הלוח לא נטען')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(); }}></sw-state-panel>`
