@@ -677,6 +677,7 @@ class AutoHooks:
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
     hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
+    hold_part: Callable[[sqlite3.Connection, dict[str, Any]], bool] | None = None  # WATER-PART-MEASURED-HOLD-2830: whether a bill with this snapshot waits; None = never
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
@@ -755,8 +756,9 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
     try:
         found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings)
         climb = found.readings.doubtful and hooks.hold_climb is not None and hooks.hold_climb(conn)
-        if found.why or climb:
-            out = "created", before_issue.hold(kind, conn, bill["id"], found, climb)  # BILL-SAME-DAYS-WARN-2800: a person decides
+        part = hooks.hold_part is not None and hooks.hold_part(conn, comp.snapshot)
+        if found.why or climb or part:
+            out = "created", before_issue.hold(kind, conn, bill["id"], found, climb, part)  # BILL-SAME-DAYS-WARN-2800: a person decides
         else:
             hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, account["timezone"]), request_id=None, client_request_id=None, found=found)
             if hooks.hold_climb is not None:

@@ -2290,7 +2290,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "part_measured" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -2357,7 +2357,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "part_measured" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }

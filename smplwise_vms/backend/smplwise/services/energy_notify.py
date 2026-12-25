@@ -64,7 +64,8 @@ WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר ח�
             "meter_climb": " היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.",
             "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.",
             "auto_failed": " היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה."}
-WATER_WAITS_HE = {**WAITS_HE, "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה."}
+WATER_WAITS_HE = {**WAITS_HE, "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.",
+                  "part_measured": " היא מחכה לאישור: מונה אחד או יותר נמדד רק בחלק מהתקופה."}
 
 
 def _params(start: dt.date, end_exclusive: dt.date, waits: str | None, said: Mapping[str, str] = WAITS_HE) -> dict[str, str]:

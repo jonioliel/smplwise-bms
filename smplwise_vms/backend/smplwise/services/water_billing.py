@@ -38,6 +38,7 @@ from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_catch_up
 from . import bill_ledger as bl
+from . import bill_part_measured
 from . import bill_readings
 from . import bill_removed
 from . import energy_billing as eb
@@ -1112,6 +1113,7 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
         hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
+        hold_part=lambda c, snapshot: bool(ws.value(c, ws.HOLD_PART) and bill_part_measured.meters(snapshot)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
     ))
 

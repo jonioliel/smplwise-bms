@@ -11,7 +11,7 @@ import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
 import { catchUpCard, climbCard } from '../../electricity/climb-choice';
 import { ApiError, describeError } from '../../api/client';
-import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CATCH_UP, HOLD_CLIMB, TELL_CATCH_UP, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
+import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CATCH_UP, HOLD_CLIMB, HOLD_PART, TELL_CATCH_UP, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
@@ -179,7 +179,9 @@ export class WaterSettingsPage extends LitElement {
 
   private renderClimbCard() {
     const v = this.mod?.values[HOLD_CLIMB];
-    return typeof v === 'boolean' ? climbCard('water', { hold: v, edit: !!this.mod?.editable[HOLD_CLIMB], busy: this.busy, save: (hold) => void this.saveChoice(HOLD_CLIMB, hold) }) : nothing;
+    const part = this.mod?.values[HOLD_PART];
+    return typeof v === 'boolean' ? climbCard('water', { hold: v, edit: !!this.mod?.editable[HOLD_CLIMB], busy: this.busy, save: (hold) => void this.saveChoice(HOLD_CLIMB, hold),
+      part: typeof part === 'boolean' ? { hold: part, save: (hold) => void this.saveChoice(HOLD_PART, hold) } : undefined }) : nothing;
   }
 
   private renderCatchUpCard() {
