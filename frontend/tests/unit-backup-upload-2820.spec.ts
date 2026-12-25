@@ -179,6 +179,24 @@ test('a confirmation that was refused in the middle keeps the upload, to be cont
   });
 });
 
+test('a confirmation that was refused at the end: the file is not sent again, only the check is asked for', async () => {
+  await withServer({}, async (d) => {
+    const through = globalThis.fetch;
+    let closed = true;
+    globalThis.fetch = ((url: string | URL, init?: RequestInit) => (closed && String(url).endsWith('/finish')
+      ? Promise.resolve(new Response(JSON.stringify({ code: 'step_up_required', user_message: '', details: {} }), { status: 403 }))
+      : through(url, init))) as typeof fetch;
+    const f = file();
+    const err = await runUpload(f).then(() => null, (e: unknown) => e);
+    expect((err as ApiError).code).toBe('step_up_required');
+    expect(currentUpload()).toMatchObject({ id: 'u1', received: TEXT.length, going: false });
+    closed = false;
+    const before = d.calls.length;
+    expect((await runUpload(f))?.name).toBe('upload-1.zip');
+    expect(d.calls.slice(before)).toEqual(['GET uploads/u1', 'POST uploads/u1/finish']);
+  });
+});
+
 test('cancel stops the upload, tells the server, and is not an error', async () => {
   await withServer({ put: (n) => {
     if (n === 2) void cancelUpload();

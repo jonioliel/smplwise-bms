@@ -1833,4 +1833,11 @@ export const en = {
   'רק כשיש בעיה: האריח מציג את הסמל רק כשהווידאו לא מגיע בדרך הרגילה (תמונה מתרעננת, מעבר דרך השרת). תמיד: בכל אריח, כמו קודם': 'Only on a problem: a tile shows the icon only when the video does not arrive the usual way (a refreshing picture, through the server). Always: on every tile, as before',
   'רק כשיש בעיה (מומלץ)': 'Only on a problem (recommended)',
   'תמיד': 'Always',
+  'שחזור הגיבוי נעצר באמצע, והכול הוחזר למצב שלפניו.': 'The restore stopped in the middle, and everything was put back as it was before it.',
+  'שחזור הגיבוי נעצר באמצע.': 'The restore stopped in the middle.',
+  'קובץ אחד לא הוחזר.': 'One file was not put back.',
+  'קבצים לא הוחזרו.': 'files were not put back.',
+  'המערכת תנסה להחזיר אותם שוב בכל הפעלה.': 'The system tries to put them back at every start.',
+  'אילו קבצים': 'Which files',
+  'ועוד {n}': 'and {n} more',
 };
