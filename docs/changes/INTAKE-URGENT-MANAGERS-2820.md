@@ -12,9 +12,9 @@ request arrives urgent and when a later message makes it urgent. `ticket.intake_
 | Recipients: the managers of the request's department (`intake_managers`) who may handle it in the queue and may open a request in the department | `services/tickets/intake_managers.py` |
 | The recipients can be changed in the settings; only who may approve the request is told | `services/notify.py`, `recipients_for` |
 | Whoever `ticket.intake_new` of the same request reached is not told again, whichever recipients are chosen; when that one has neither push nor WhatsApp, it rang for nobody and they are told | `services/tickets/intake_managers.py`, `told` |
-| A failure while the recipients or the severity are read does not lose the request; it is then critical | `services/tickets/intake.py` |
+| A failure while the recipients or the count of the hour are read does not lose the request | `services/tickets/intake.py` |
 | Who sees it: whoever may approve the request at that moment (subject kind `ticket_intake`) | `services/notify_visibility.py` |
-| Severity: critical where an urgent ticket of the department is critical, so it passes the quiet hours; otherwise the severity of its policy (`alert`) | `services/tickets/intake.py` |
+| Severity: a request in which a danger was found is critical in both notifications, so it passes the quiet hours, whatever the installation, the department or the priority say of urgent requests; those hold for the request once it is approved | `services/tickets/intake.py`, `DANGER` |
 | It is not raised again to the administrators: `ticket.intake_new` of the same request is | `services/notify.py`, `_escalate_at` |
 | It closes with the approval, the merge or the rejection, and an approval within the hour does not ring the same phone again | `services/tickets/intake.py` |
 

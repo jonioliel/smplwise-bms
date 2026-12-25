@@ -391,11 +391,13 @@ def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -
 
 def _notify_beyond(conn: sqlite3.Connection, now: dt.datetime) -> None:
     """One notification an hour with the number of messages of danger past those bounds: it rings once, and then only its number grows."""
-    from . import notify_bridge
-
     key = f"ticket-intake-beyond:{now.strftime('%Y-%m-%dT%H')}"
-    row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
-    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות. ייתכן שחלקם לא נשמרו", severity=notify_bridge.urgent_severity(conn, None))
+    try:
+        row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
+    except sqlite3.Error:  # a notification never loses a message
+        log.warning("the count of dangers past the bounds could not be read", exc_info=True)
+        row = None
+    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות. ייתכן שחלקם לא נשמרו", severity=DANGER)
 
 
 def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
@@ -438,21 +440,12 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
         log.warning("intake notification failed", exc_info=True)
 
 
-def _urgent_severity(conn: sqlite3.Connection, draft_id: str) -> str | None:
-    """By the department the request waits in. When it cannot be read the request counts as critical: it never costs the draft or the ring."""
-    from . import notify_bridge
-
-    try:
-        r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
-        return notify_bridge.urgent_severity(conn, draft_department(conn, r))
-    except Exception:  # noqa: BLE001
-        log.warning("the severity of an urgent intake draft could not be read", exc_info=True)
-        return "critical"
+DANGER = "critical"  # INTAKE-URGENT-MANAGERS-2820: a danger found in the words rings in the quiet hours, whatever a department says of its urgent requests
 
 
 def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
     safety = "safety" in sug.get("flags", [])
-    severity = _urgent_severity(conn, draft_id) if safety else None
+    severity = DANGER if safety else None
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
             "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
             severity=severity)

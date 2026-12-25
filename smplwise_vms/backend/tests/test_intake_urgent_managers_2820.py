@@ -79,15 +79,13 @@ def test_people_the_settings_name_are_told_where_the_department_has_no_manager(n
     assert night.told(told(night.message(FIRE))["id"]) == {"joni"}
 
 
-@pytest.mark.parametrize("name", ["intake_managers.anyone_to_tell", "notify_bridge.urgent_severity"])
-def test_a_failure_on_the_way_loses_neither_the_request_nor_the_first_notification(night, told, monkeypatch, name):  # noqa: F811
-    from smplwise.services.tickets import intake_managers, notify_bridge
+def test_a_failure_on_the_way_loses_neither_the_request_nor_the_first_notification(night, told, monkeypatch):  # noqa: F811
+    from smplwise.services.tickets import intake_managers
 
     def broken(*_a, **_k):
         raise RuntimeError("broken")
 
-    module, attr = name.split(".")
-    monkeypatch.setattr({"intake_managers": intake_managers, "notify_bridge": notify_bridge}[module], attr, broken)
+    monkeypatch.setattr(intake_managers, "anyone_to_tell", broken)
     did = night.message(FIRE)
     assert night.rows("SELECT state FROM ticket_intake_drafts WHERE id = ?", did) and night.waiting(did)["severity"] == "critical"
 
@@ -132,7 +130,7 @@ def test_a_rejection_closes_it(night, told):  # noqa: F811
     assert told(did)["state"] == "resolved"
 
 
-def test_where_urgent_is_not_critical_the_manager_is_told_without_a_ring_at_night(night, told):  # noqa: F811
+def test_a_danger_rings_the_manager_at_night_also_where_urgent_is_not_critical(night, told):  # noqa: F811
     night.tickets_settings(urgent_is_critical=False)
     row = told(night.message(FIRE))
-    assert row["severity"] == "alert" and rang(night, row) == {"mona": ("skipped", "quiet_hours")}
+    assert row["severity"] == "critical" and rang(night, row) == {"mona": ("sent", None)}
