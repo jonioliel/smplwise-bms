@@ -49,8 +49,8 @@ the notice; the drill; the log; a user whose data was deleted; the decisions of 
 
 ## 3. Change log line
 
-- he: אחרי שחזור מגיבוי, משתמש שפרטיו נמחקו נשאר מחוק. כתובת מייל שהוסרה מאז מרשימת הנמענים לא חוזרת אליה, וכתובת שלא ידוע אם הוסרה מחכה לאישור מנהל. מיזוג גיבוי לא מחזיר החלטה "אין צורך בחיוב" שבוטלה.
-- en: After a restore, a user whose personal data was deleted stays deleted. A mail address that was removed from the recipients since the backup does not come back, and one that may have been removed waits for an administrator. Merging a backup does not bring back a cancelled "no bill needed" decision.
+- he: אחרי שחזור מגיבוי, משתמש שפרטיו נמחקו נשאר מחוק. כתובת מייל שיצאה מרשימת הנמענים יחד עם המשתמש שלה לא חוזרת אליה, וכתובת שלא ידוע אם הוסרה מחכה לאישור מנהל. כתובת של משתמש פעיל שהוסרה ידנית מהרשימה חוזרת עם הגיבוי. מיזוג גיבוי לא מחזיר החלטה "אין צורך בחיוב" שבוטלה.
+- en: After a restore, a user whose personal data was deleted stays deleted. A mail address that left the recipients with its user since the backup does not come back, and one that may have been removed waits for an administrator. The address of an active user that was taken off the list by hand comes back with the backup. Merging a backup does not bring back a cancelled "no bill needed" decision.
 
 ## 4. For the register
 
