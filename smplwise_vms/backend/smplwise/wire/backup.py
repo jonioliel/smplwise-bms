@@ -30,6 +30,7 @@ class BackupBackupsApiBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     sensitive: BackupBackupsApiBackupSensitive
@@ -70,6 +71,7 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive
@@ -187,6 +189,12 @@ class BackupDrillSchedule(ExactModel):
 class BackupBackupManifestEnergy(ExactModel):
     daily: Num
     history: bool
+    measurements: bool = None
+    hours: Num = None
+    last_hour: Num = None
+    error: bool = None
+    lost_days: Num = None
+    lost_hours: Num = None
     split_days: Num = None  # TURNOVER-HOUR-AND-CARD-2800: the days that are split between two customers, with their quarter hours; absent = none
 
 
@@ -219,6 +227,9 @@ class BackupBackupManifest(ExactModel):
     tables: dict[str, Num]
     files: Num
     missing_files: list[Any]
+    missing_files_count: Num = None  # since 2.83
+    without_files: bool = None
+    measured_from: str = None
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -235,6 +246,7 @@ class BackupBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive

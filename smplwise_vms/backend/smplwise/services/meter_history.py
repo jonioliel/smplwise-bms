@@ -337,6 +337,15 @@ class MeasureStore:
 
     # ---------------------------------------------------------------- size
 
+    def last_hour(self) -> int | None:
+        with self._read("last_hour") as conn:
+            return conn.execute("SELECT MAX(h) FROM hours").fetchone()[0]
+
+    def hours_in(self, after: int, until: int) -> int:
+        """How many hours of all the meters are kept in (after, until]."""
+        with self._read("hours_in") as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM hours WHERE h > ? AND h <= ?", (after, until)).fetchone()[0])
+
     def counts(self) -> dict[str, int]:
         with self._read("counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("detail", "hours")}

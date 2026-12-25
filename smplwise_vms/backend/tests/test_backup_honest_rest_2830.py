@@ -1,0 +1,127 @@
+"""BACKUP-HONEST-REST-2830: "it is meant, start from here", the hourly history that is gone, the files that are gone from the disk, and what the
+readiness page says. docs/changes/BACKUP-HONEST-REST-2830.md"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import time
+import types
+
+import pytest
+from conftest import as_user, bind
+from test_backup_honest_2820 import STORES, alarm, archive, at, days, db, lose, measure, put, said, summary_label  # noqa: F401 - db is a fixture
+from test_backup_size_2820 import API
+
+from smplwise.services import backup as svc
+from smplwise.services import backup_measured as bm
+from smplwise.services import backup_offbox as ob
+from smplwise.services import readiness
+
+
+def zipped(settings, part: str = "energy", **kw):
+    return svc.write_zip(settings, {f"{part}_meters": [{"id": "a"}]}, "auto-daily", 1, **kw)
+
+
+def aged(path, seconds: float) -> None:
+    os.utime(path, (time.time() - seconds,) * 2)
+
+
+@pytest.mark.parametrize("since", [0, 1])
+@pytest.mark.parametrize("part", list(STORES))
+def test_from_here_on_the_older_measurements_are_not_missed(settings, monkeypatch, part, since):
+    measure(settings, part, ["a"], days(60, "2026-06-01"))
+    good = zipped(settings, part)
+    aged(good, 9000)
+    lose(settings, part, monkeypatch)
+    if since:
+        measure(settings, part, ["a"], days(since, "2026-08-01"))
+    assert svc.entry(zipped(settings, part))["missing_parts"] == [part]
+    time.sleep(1.1)
+    here = zipped(settings, part, start_here=True)
+    assert svc.entry(here)["missing_parts"] == [] and svc.read_manifest(here)["measured_from"] == svc.entry(here)["created_at"]
+    for n in range(10):
+        time.sleep(1.1 if n < 2 else 0)
+        later = zipped(settings, part)
+        here.unlink(missing_ok=True)  # the later copies carry the date on: the one that said it is not needed
+        aged(later, 5000 - n)
+        svc.prune(settings)
+        assert svc.entry(later)["missing_parts"] == [] and good.is_file(), "the good one does not go at once"
+    month = time.time() + (bm.HOLD_DAYS + 1) * 86400
+    monkeypatch.setattr(bm.time, "time", lambda: month)
+    svc.prune(settings)
+    assert good.is_file() is (since == 0), "after the time to regret it goes by the count, unless no newer one has any measurements"
+
+
+def test_what_is_lost_after_the_new_start_is_missed_again(settings, monkeypatch):
+    measure(settings, "energy", ["a"], days(60, "2026-06-01"))
+    zipped(settings, start_here=True)
+    lose(settings, "energy", monkeypatch)
+    assert svc.entry(zipped(settings))["missing_parts"] == ["energy"]
+
+
+def test_the_good_off_box_copy_stays_for_a_while_too():
+    policy = ob.RetentionPolicy(2, 0, 0, 0)
+    names = [ob.object_name(f"auto-daily-202611{d:02d}-030000.zip", ("energy",) if 3 <= d < 9 else ()) for d in range(1, 16)]
+    assert names[1] in policy.plan(names, "2026-11-09T03:00:00Z")["keep"], "the last whole one from before"
+    assert policy.plan(names, "2026-11-09T03:00:00Z")["keep"] == [names[1], *names[-2:]]
+    assert policy.plan(names)["keep"] == names[-2:]
+
+
+def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypatch):  # noqa: F811
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO energy_meters(id, source_kind, source_ref, display_name, unit, unit_factor, status, max_kw, revision, created_at, updated_at)
+                        VALUES ('a', 'ha_entity', 'sensor.a', 'a', 'kWh', 1000, 'active', 100, 1, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')""")
+    measure(settings, "energy", ["a"], days(60, "2026-06-01"))
+    assert client.post(API, json={}).json()["missing_parts"] == []
+    lose(settings, "energy", monkeypatch)
+    time.sleep(1.1)
+    assert svc.daily_tick(db, settings, time.time())["backup"]
+    assert alarm(db, settings) is not None and "חסרות מדידות חשמל" in summary_label(client)
+    bind(client, settings, "operator-1", "operator", "installation", "*")
+    assert client.post(API, json={"start_here": True}, headers=as_user("operator-1")).status_code == 403
+    time.sleep(1.1)
+    made = client.post(API, json={"start_here": True})
+    assert made.status_code == 201 and made.json()["missing_parts"] == []
+    assert alarm(db, settings) is None and summary_label(client) == ""
+    with db.connection(mode="read") as conn:
+        rows = conn.execute("SELECT resource_id, details_json FROM audit_log WHERE action = 'backup.measurements.start_here'").fetchall()
+    assert [(r[0], json.loads(r[1])) for r in rows] == [(made.json()["name"], {"missing_parts": []})]
+
+
+class Hours:
+    def __init__(self, first: int, last: int) -> None:
+        self.h = range(first, last + 1)
+
+    def last_hour(self):
+        return self.h[-1] if self.h else None
+
+    def hours_in(self, after, until):
+        return sum(1 for h in self.h if after < h <= until)
+
+
+def test_the_hourly_history_that_is_gone_is_missed():
+    full = bm.history(None, Hours(0, 5000))
+    assert full == {"measurements": True, "hours": bm.HOURS_BACK, "last_hour": 5000}
+    was = bm._hours(full)
+    assert bm.history(None, None) == {} and "error" not in bm.history(was, Hours(4000, 5100)), "what the retention removed is not missed"
+    assert bm.history(was, None) == {"error": True, "lost_hours": bm.HOURS_BACK}
+    assert bm.history(was, Hours(5001, 5010))["error"] is True and bm.history(was, Hours(0, -1))["error"] is True
+    assert bm._hours(bm.history(was, None)) is None, "a copy without them is not what the next one is compared with"
+
+
+def test_files_that_are_gone_from_the_disk_are_a_number_and_no_alert(client, settings, db):  # noqa: F811
+    refs = {"floor_images": [{"path": f"plans/gone-{n}.png"} for n in range(60)]}
+    p = svc.write_zip(settings, refs, "auto-daily", 1)
+    assert svc.entry(p)["missing_files"] == 60 and len(svc.read_manifest(p)["missing_files"]) == 50
+    assert "לא נמצאו בדיסק: 60" in said(client) and summary_label(client) == ""
+    put(settings, "auto-daily-20260601-000000.zip", kind="auto-daily", created_at=at(days=1), missing_files=["x", "y"])
+    assert svc.entry(svc.backups_dir(settings) / "auto-daily-20260601-000000.zip")["missing_files"] == 2, "an archive from before 2.83"
+
+
+@pytest.mark.parametrize(("parts", "words"), [((), "כן"), (("energy",), "כן, וחסרות בו מדידות חשמל"), (("energy", "water"), "כן, וחסרות בו מדידות חשמל ומים")])
+def test_the_readiness_page_says_that_measurements_are_missing(client, settings, db, parts, words):  # noqa: F811
+    put(settings, "auto-daily-20261101-000000.zip", kind="auto-daily", **{p: {"error": True} for p in parts})
+    with db.connection(mode="read") as conn:
+        fact = readiness.check_backup(readiness.Ctx(conn, settings, dt.datetime.now(dt.timezone.utc)))["facts"][0]
+    assert (str(fact["value"]), fact["ok"]) == (words, not parts)
