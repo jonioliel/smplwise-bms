@@ -196,6 +196,14 @@ def test_who_may_choose_and_what_is_kept(auto):
     assert _audit(auto) == [{"sections": ["auto"], "hold_climb": False}, {"sections": ["auto"]}]
 
 
+@pytest.mark.parametrize("body", [{}, {"hold_climb": None}, {"delay_hours": None, "hold_climb": None}])
+def test_a_request_that_changes_nothing_is_refused_and_leaves_no_trace(auto, body):
+    """METERS-DIRTY-DATA-2820: it was accepted, with a new revision and a line in the audit log."""
+    before = auto.ok(auto.c.get(SETTINGS))
+    assert auto.c.put(SETTINGS, json={"auto": body}).status_code == 422
+    assert auto.ok(auto.c.get(SETTINGS)) == before and _audit(auto) == []
+
+
 def test_water_and_electricity_have_each_its_own_choice(auto):
     auto.ok(auto.choose(False))
     with auto.db.connection() as conn:
