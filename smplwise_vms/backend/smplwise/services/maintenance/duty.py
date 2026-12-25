@@ -103,18 +103,22 @@ class Duty:
             return None
         b = self.board
         when = moment(b.tz, row["due_date"], row["due_time"])
-        if when is None:
-            return self.of_day(team["id"], row["due_date"]) if row["due_date"] <= b.today.isoformat() else None
-        at = max(b.now, when)
-        if at > b.now + AHEAD:
+        if row["due_date"] > b.today.isoformat() if when is None else when > b.now + AHEAD:
             return None
-        return list(dict.fromkeys(u for s in b.running(team["id"], at) for u in s.people if u in b.active))
+        return self.shift_of(b, row)
 
-    def of_day(self, team_id: str, due: str) -> list[str]:
-        """A task without an hour: the shift that runs, or the next one with people that begins today. A shift that began before the day of the task is not
-        the one (shifts/planned.py `falls`): after midnight the task of the new day waits for the morning."""
-        b = self.board
-        left = [(s, [u for u in s.people if u in b.active]) for s in b.slots(team_id, b.today - dt.timedelta(days=1), b.today) if s.b > b.now and s.day.isoformat() >= due]
+    def shift_of(self, b: Any, row: Any) -> list[str]:
+        """The people the plan has for the task, however far ahead it is (`b` has to be loaded up to its day)."""
+        when = moment(b.tz, row["due_date"], row["due_time"])
+        if when is None:
+            return self.of_day(b, row["owner_team_id"], row["due_date"])
+        return list(dict.fromkeys(u for s in b.running(row["owner_team_id"], max(b.now, when)) for u in s.people if u in b.active))
+
+    def of_day(self, b: Any, team_id: str, due: str) -> list[str]:
+        """A task without an hour: the shift that runs, or the next one with people that begins today, or on its day when that is still ahead. A shift that
+        began before the day of the task is not the one (shifts/planned.py `falls`): after midnight the task of the new day waits for the morning."""
+        last = max(b.today, dt.date.fromisoformat(due))
+        left = [(s, [u for u in s.people if u in b.active]) for s in b.slots(team_id, last - dt.timedelta(days=1), last) if s.b > b.now and s.day.isoformat() >= due]
         manned = [(max(s.a, b.now), people) for s, people in left if people]
         first = min((a for a, _people in manned), default=None)
         return list(dict.fromkeys(u for a, people in manned if a == first for u in people))
@@ -125,10 +129,24 @@ class Duty:
         people, head = self.on(row), self.head(row["owner_team_id"])
         return {"owner_team": head, "on_shift": [self.board.person(u, "")["name"] for u in people] if people and self.reads(self.teams[head["id"]]) else [], "unassigned": people == []}
 
-    def told(self, row: Any) -> list[str]:
-        """Who hears a reminder of the task: the shift, or the team's manager when nobody is on it."""
+    def told(self, row: Any, soon: bool = False) -> list[str]:
+        """Who hears a reminder of the task: `soon`, the shift that will do it; a late one, the shift that works now. Nobody there = the team's manager."""
         team = self.teams.get(row["owner_team_id"]) if row["owner_team_id"] else None
-        return ((self.board.on_now(team["id"]) if covers(team, row) else []) or [team["manager_user_id"]]) if team else []
+        if team is None:
+            return []
+        people: list[str] = []
+        if covers(team, row):
+            people = self.shift_of(self.until(row["due_date"]), row) if soon and row["due_date"] else self.board.on_now(team["id"])
+        return people or [team["manager_user_id"]]
+
+    def until(self, due: str) -> Any:
+        """The board, loaded up to a day: the changes of the plan are read only around the days a board is asked for."""
+        day = dt.date.fromisoformat(due)
+        if day <= self.board.today + AHEAD:
+            return self.board
+        from ..shifts.board import Board
+
+        return Board(self.conn, hi=day)
 
 
 def covers(team: dict[str, Any], row: Any) -> bool:
