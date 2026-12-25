@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { MapBundle } from '../src/api/maps';
-import { GRACE_MS, LiveLine, samePlan, withCameraStatus, withLiveState } from '../src/screens/floor-map-live';
+import { GRACE_MS, LiveLine, samePlan, withCameraStatus, withHeard, withLiveState } from '../src/screens/floor-map-live';
 
 // MAP-LIVE-STATE-2820: the live values of an open floor map (screens/floor-map-live.ts), without a browser.
 
@@ -49,6 +49,16 @@ test('what was missed comes in, the places stay, and what was told meanwhile is 
   expect([next.anchors[2].entity?.state, next.circuitStates.k.state]).toEqual(['on', 'on']);
   const kept = withLiveState(bundle(), read, new Set(['light.x']));
   expect([kept.anchors[2].entity?.state, kept.circuitStates.k.state]).toEqual(['off', 'off']);
+});
+
+test('a new plan comes in with what was told while it was read', () => {
+  const shown = bundle({ anchors: [{ id: '3', resource_id: 'light.x', position: { x: 0.3, y: 0.3 }, camera: null, entity: { state: 'on' } }], circuitStates: { k: { entity_id: 'light.x', state: 'on' } } });
+  const read = bundle({ planVersionId: 'v2' });
+  const next = withHeard(read, shown, { cameras: new Map([['a', { id: 'a', status: 'offline' as const }]]), entities: new Set(['light.x']) });
+  expect(next.planVersionId).toBe('v2');
+  expect(statuses(next)).toEqual(['offline', 'online', null]);
+  expect([next.anchors[2].entity?.state, next.circuitStates.k.state]).toEqual(['on', 'on']);
+  expect(withHeard(read, shown, { cameras: new Map(), entities: new Set() })).toBe(read);
 });
 
 test('another plan, another structure, another shared room', () => {

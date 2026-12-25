@@ -211,6 +211,7 @@ def test_an_open_map_hears_it(w):
     watch, q = map_live.Watch(), ha_sync.subscribe()
     try:
         watch.look(w.db, 0)
+        q.get_nowait()  # how things stand
         w.go(180, False)
         watch.look(w.db, 5)
         assert q.get_nowait() == {"type": "camera_health_changed", "cameras": [{"id": w.cid, "status": "offline"}]}

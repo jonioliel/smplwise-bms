@@ -5,6 +5,7 @@ The same column the map draws at load decides (`cameras.status`); a flickering c
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from conftest import as_user, png_bytes, seed_tree
@@ -13,6 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 from test_ha import bind
 
 from smplwise.main import create_app
+from smplwise.routers import ha as ha_router
 from smplwise.services import ha_sync, map_live
 
 API = "/api/v1"
@@ -77,7 +79,7 @@ def cams(*pairs):
 
 def test_down_and_back(w):
     a, b = w.camera(1), w.camera(2)
-    assert w.look(0) == []  # what is there at the first look is not news
+    assert [c["status"] for c in w.look(0)[0]["cameras"]] == ["online", "online"]  # the first look says how things stand
     w.status(a, "offline")
     assert w.look(5) == [cams((a, "offline"))]
     assert w.look(10) == []
@@ -112,15 +114,30 @@ def test_a_flickering_camera_does_not_flood(w):
     assert last[-1]["cameras"][0]["status"] == "offline"  # the last word is the true one
 
 
-def test_a_blink_inside_the_hold_is_not_told(w):
+def test_a_blink_inside_the_hold_is_told_at_its_end(w):
+    """Whoever opened the map while the camera was up for a moment read "online": the word at the end of the hold puts his map right,
+    though it is the word the others heard already."""
     cid = w.camera(1)
     w.look(0)
     w.status(cid, "offline")
     w.look(5)
     w.status(cid, "online")
-    assert w.look(10) == []
+    assert w.look(10) == []  # a map opened now reads "online"
     w.status(cid, "offline")
-    assert w.look(5 + map_live.HOLD_S) == []  # it is what was told already
+    assert w.look(20) == []
+    assert w.look(5 + map_live.HOLD_S) == [cams((cid, "offline"))]
+    assert w.look(10 + 2 * map_live.HOLD_S) == []  # and that is the end of it
+
+
+def test_the_first_look_after_silence_tells_every_camera(w):
+    """Nobody listened; the camera was off at the last look, a map opened and read "online", and it fell again before the next look."""
+    a, b = w.camera(1), w.camera(2)
+    w.look(0)
+    w.status(a, "offline")
+    w.look(5)
+    w.watch.look(w.db, 10)  # the last map was closed
+    assert w.look(60) == [{"type": "camera_health_changed", "cameras": sorted([{"id": a, "status": "offline"}, {"id": b, "status": "online"}], key=lambda x: x["id"])}]
+    assert w.look(65) == []
 
 
 def test_many_cameras_are_one_message(w):
@@ -220,6 +237,26 @@ def test_a_wall_account_without_the_devices_hears_the_map_only(w):
             ha_sync.publish(m)
         m = json.loads(ws.receive_text())
         assert m["type"] == "camera_health_changed" and m["payload"] == {"cameras": [{"id": cid, "status": "offline"}]}
+
+
+def test_a_busy_site_does_not_silence_the_heartbeat(w, monkeypatch):
+    """The wall account hears nothing of the devices. Their messages must not put its heartbeat off: a browser that hears nothing takes the
+    line for dead, opens another and reads the whole floor again."""
+    f2 = w.floors["floor2"]
+    cid = w.camera(1)
+    w.publish(w.version(f2))
+    w.ok(w.c.post(f"{API}/floors/{f2}/anchors", json={"resource_type": "camera", "resource_id": cid, "x": 0.2, "y": 0.2}), 201)
+    bind(w.c, w.settings, "wall", "kiosk", "floor", f2)
+    monkeypatch.setattr(ha_router, "HEARTBEAT_S", 1)
+    with w.c.websocket_connect(MAP_WS, headers=as_user("wall")) as ws:
+        for _ in range(15):
+            ha_sync.publish({"type": "schedules_changed"})
+            time.sleep(0.2)
+        ha_sync.publish(cams((cid, "offline")))
+        heard = []
+        while "camera_health_changed" not in heard:
+            heard.append(json.loads(ws.receive_text())["type"])
+    assert "heartbeat" in heard
 
 
 def test_who_has_no_map_is_not_let_in(w):

@@ -223,7 +223,7 @@ export interface PerfBundle {
 }
 
 /** Installs the mocked API and HA socket on `page` (before the first navigation). `install` is plan.quality. */
-export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor; map?: (bundle: PerfBundle) => void } = {}): Promise<PerfMock> {
+export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor; map?: (bundle: PerfBundle) => void | Promise<void> | null } = {}): Promise<PerfMock> {
   const h = opts.house ?? HOUSE;
   const custom = opts.floor ?? null;
   const doc = custom ? custom.doc : houseDoc(h);
@@ -273,7 +273,7 @@ export async function installPerfMock(page: Page, opts: { install?: string; own?
     if (p === 'sites' && url.searchParams.get('tree') === 'true') return json(route, { sites: [site], can_create_site: false });
     if (p === `floors/${FLOOR}/map`) {
       const b = structuredClone(bundle());
-      opts.map?.(b as unknown as PerfBundle);
+      await opts.map?.(b as unknown as PerfBundle);
       return json(route, b);
     }
     if (p === `plan-versions/${VERSION}/image.png`) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });

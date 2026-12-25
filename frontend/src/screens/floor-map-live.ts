@@ -2,6 +2,7 @@
  * MAP-LIVE-STATE-2820: what an open floor map does with the live messages, apart from the element so a node unit can test it.
  *
  * - `withCameraStatus` / `withLiveState`: the live values put into the shown bundle, never the places or the plan;
+ * - `withHeard`: a bundle that was just read, with what was told while it was on its way;
  * - `samePlan`: whether a bundle read again shows the plan and the structure that are on the screen;
  * - `LiveLine`: when the live connection counts as lost - after GRACE_MS without it, so a reconnect of a moment says nothing.
  */
@@ -30,6 +31,21 @@ export function withLiveState(b: MapBundle, read: MapBundle, newer: ReadonlySet<
   const circuits = Object.entries(read.circuitStates).map(([id, s]) => [id, s.entity_id && newer.has(s.entity_id) && b.circuitStates[id] ? b.circuitStates[id] : s] as const);
   const next = withCameraStatus(b, read.cameras.concat(read.anchors.flatMap((a) => (a.camera ? [a.camera] : []))));
   return { ...next, anchors: next.anchors.map((a) => (a.entity && entities.has(a.resource_id) ? { ...a, entity: entities.get(a.resource_id)! } : a)), circuitStates: { ...b.circuitStates, ...Object.fromEntries(circuits) } };
+}
+
+/** What the live messages told while a floor was being read. */
+export interface Heard {
+  cameras: Map<string, CameraStatus>;
+  entities: Set<string>;
+}
+
+/** A bundle that was just read, with what is newer than it: the told cameras, and the told entities as the map on the screen has them. */
+export function withHeard(read: MapBundle, shown: MapBundle | null, heard: Heard): MapBundle {
+  const next = withCameraStatus(read, [...heard.cameras.values()]);
+  if (!shown || !heard.entities.size) return next;
+  const told = new Map(shown.anchors.filter((a) => a.entity && heard.entities.has(a.resource_id)).map((a) => [a.resource_id, a.entity]));
+  const circuits = Object.entries(next.circuitStates).map(([id, s]) => [id, s.entity_id && heard.entities.has(s.entity_id) && shown.circuitStates[id] ? shown.circuitStates[id] : s] as const);
+  return { ...next, anchors: next.anchors.map((a) => (a.entity && told.has(a.resource_id) ? { ...a, entity: told.get(a.resource_id)! } : a)), circuitStates: Object.fromEntries(circuits) };
 }
 
 export function samePlan(a: MapBundle, b: MapBundle): boolean {

@@ -21,11 +21,14 @@ The plan in the band of the portrait wall (`sw-wall-plan`) already read its floo
 `services/map_live.py` looks every 5 seconds at `cameras.status` and at the published version and structure of each floor, and tells what changed on `/ha/ws`.
 
 - **One rule.** `cameras.status` is the column that `GET /floors/{id}/map` answers with. There is no other judgement of a camera here.
-- **No flood.** The first change of a camera is told at once, then at most one word in 30 seconds for each camera; many cameras are one message. The last word is always the true one.
+- **No flood.** The first change of a camera is told at once, then at most one word in 30 seconds for each camera; many cameras are one message. The last word is always the true one, and a camera that
+  changed inside those 30 seconds is told at their end also when it is back where it was: a map opened in between read the other state.
 - **Who hears.** `camera_health_changed` carries only the cameras in the person's `map.read` scope, `plan_published` only the floors he may open. Nothing for him: no message.
 - **The wall role.** It holds `map.read` and no device states, and `/ha/ws` refuses it. The map now asks for `/ha/ws?for=map`: who sees a map is let in, and without device states hears the two
   messages of the map alone (and the heartbeat, with nothing but whether the platform is connected). Without `for=map` the refusal is as before.
-- While no socket is open nothing is read. `SW_MAP_LIVE=0` switches it off. No migration, no setting.
+- **The heartbeat** of `/ha/ws` counts 30 seconds from the last frame that was sent to this person. It counted from the last message in the queue, so on a busy site a person who sees little (the wall
+  account, or somebody with a few floors) got none, and his browser replaced the line and read the floor again, over and over. `/access/ws` and `/events/ws` have the same wait and were not changed.
+- While no socket is open nothing is read, and the first look after that tells the state of every camera. `SW_MAP_LIVE=0` switches it off. No migration, no setting.
 
 ## 3. One state for a camera everywhere
 

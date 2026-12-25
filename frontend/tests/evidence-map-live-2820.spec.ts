@@ -13,7 +13,7 @@ const SHOTS = process.env.SW_SHOTS ?? '';
 const NEXT = 'v-next';
 
 async function open(page: Page, { wall = false, lang = 'he', scheme = 'light' } = {}) {
-  const site = { version: VERSION, down: new Set<string>(), reads: 0, fail: false };
+  const site = { version: VERSION, down: new Set<string>(), reads: 0, fail: false, slow: null as Promise<void> | null };
   await page.addInitScript((l) => {
     localStorage.setItem('sw.map.sidelist', '1');
     localStorage.setItem('sw.ui.lang', l);
@@ -25,6 +25,7 @@ async function open(page: Page, { wall = false, lang = 'he', scheme = 'light' } 
       b.plan.id = site.version;
       b.geometry.doc_hash = site.version === VERSION ? 'h-perf' : 'h-next';
       for (const a of b.anchors) if (a.camera) a.camera.status = site.down.has(a.camera.id) ? 'offline' : 'online';
+      return site.slow; // the answer, made now, on its way
     },
   });
   await page.route('**/plan-versions/v-next/image.png', (r) => r.fallback({ url: r.request().url().replace(NEXT, VERSION) }));
@@ -80,6 +81,25 @@ test('a published plan waits for the viewer', async ({ page }) => {
   await note.getByRole('button').click();
   await expect(note).toHaveCount(0);
   expect((await shown()).plan).toBe(NEXT);
+});
+
+test('a camera that falls while the new plan is read is not green on it', async ({ page }) => {
+  const { site, mock, map, cameras, shown } = await open(page);
+  const id = (await cameras.first().getAttribute('data-side-camera'))!;
+  site.version = NEXT;
+  mock.say('plan_published', { floor_ids: [FLOOR] });
+  const note = map.locator('[data-new-plan]');
+  await expect(note).toContainText('יש תוכנית חדשה');
+  let answer: () => void = () => {};
+  site.slow = new Promise<void>((done) => (answer = done));
+  const before = site.reads;
+  await note.getByRole('button').click();
+  await expect.poll(() => site.reads).toBe(before + 1); // the answer is made, with the camera up, and is on its way
+  mock.say('camera_health_changed', { cameras: [{ id, status: 'offline' }] });
+  await expect(cameras.first()).toContainText('מנותקת');
+  answer();
+  await expect.poll(async () => (await shown()).plan).toBe(NEXT);
+  expect((await shown()).cameras).toEqual(['live', 'offline']);
 });
 
 test('a wall display takes the new plan by itself', async ({ page }) => {
