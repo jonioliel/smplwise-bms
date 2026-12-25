@@ -194,6 +194,7 @@ export const en = {
   'קהל היעד של ההודעה': 'The audience of the notice',
   'המוזמן לאירוע ביומן': 'The person invited to the calendar event',
   'הנמענים שנבחרו בתרחיש': 'The recipients chosen in the scenario',
+  'מנהלי המחלקה שרשאים לאשר את הפנייה': 'The department managers who may approve the request',
   'אנשי הקשר של הבעלים וכל מנהלי המערכת': 'The owner contacts and all system administrators',
   'פעיל תמיד': 'Always on',
   '{devices} מכשירים רשומים': '{devices} registered devices',

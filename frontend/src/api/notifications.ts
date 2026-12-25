@@ -161,7 +161,7 @@ export interface NotifyPolicy extends Omit<Wire.NotifyPolicy, 'category' | 'reci
   /** A quiet "resolved" update (default false; true for critical). */
   resolve_notice: boolean;
   /** `initiator` = the bulk starter / the account's owner. */
-  recipients: { rule: 'scope' | 'managers' | 'initiator' | 'users' | 'generator' | 'ticket_managers' | 'ticket_assignee' | 'rfq_managers' | 'elevator' | 'temperature' | 'energy_bills' | 'water' | 'maintenance' | 'scenario' | 'notice' | 'calendar_attendee' | 'bridge_key_owner'; user_ids?: string[] }; // bridge_key_owner: WXH-LEFTOVERS-2405; elevator: CR-INFRA-ELEVATORS 2.8.0; energy_bills: ELECBILL77; maintenance: CR-MAINT215
+  recipients: { rule: 'scope' | 'managers' | 'initiator' | 'users' | 'generator' | 'ticket_managers' | 'ticket_assignee' | 'rfq_managers' | 'elevator' | 'temperature' | 'energy_bills' | 'water' | 'maintenance' | 'scenario' | 'notice' | 'calendar_attendee' | 'bridge_key_owner' | 'intake_managers'; user_ids?: string[] }; // bridge_key_owner: WXH-LEFTOVERS-2405; elevator: CR-INFRA-ELEVATORS 2.8.0; energy_bills: ELECBILL77; maintenance: CR-MAINT215
   /** inbox is fixed on; ha_mobile is fixed false (reserved); whatsapp is a real channel since NOTIFWA (off by default). */
   channels: { inbox: true; webpush: boolean; email: boolean; app?: boolean; announce?: boolean; ha_mobile: false; whatsapp: boolean };
   /** always sent (the catalogue's label, subject kind, whether the source resolves); optional for the demo store */
@@ -1051,6 +1051,7 @@ export const RECIPIENT_LABEL: Record<NotifyPolicy['recipients']['rule'], string>
   notice: tr('קהל היעד של ההודעה'), // NOTICEPUSH-295: the audience chosen when the notice was written
   calendar_attendee: tr('המוזמן לאירוע ביומן'), // CAL-ATTENDEES-2343: exactly the attendee the notice is about
   scenario: tr('הנמענים שנבחרו בתרחיש'), // XSCENARIO109-295: the recipients chosen on the scenario's notify action (or the default list in Settings)
+  intake_managers: tr('מנהלי המחלקה שרשאים לאשר את הפנייה'), // INTAKE-URGENT-MANAGERS-2820 (services/tickets/intake_managers.py)
   bridge_key_owner: tr('אנשי הקשר של הבעלים וכל מנהלי המערכת'), // WXH-LEFTOVERS-2405: the owner contacts first, then every other system administrator (services/bridge_key_notice.py)
 };
 export const RECIPIENT_LABEL_EN: Record<NotifyPolicy['recipients']['rule'], string> = packTable<typeof import('../i18n/lang/en/api/notifications').RECIPIENT_LABEL_EN>('en', 'api/notifications', 'RECIPIENT_LABEL_EN');

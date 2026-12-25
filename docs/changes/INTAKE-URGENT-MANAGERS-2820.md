@@ -29,4 +29,6 @@ The notification has a row of its own in Settings > Notifications, where it can 
 |---|---|
 | `tests/test_intake_urgent_managers_2820.py` | NOT_RUN |
 | `tests/test_intake_urgent_rings_2811.py` | NOT_RUN |
-| Notification policy, visibility and settings tests | NOT_RUN |
+| `tests/test_notify_core.py`, `tests/test_notify_recipients.py`, `tests/test_tickets_rfq_notify.py`, `tests/test_i18n_backend_2490b.py`, `tests/test_i18n_backend_2490c.py` | NOT_RUN |
+| `tests/test_bill_ledger_lifecycle_b.py`: its recorded statements hold one more policy row, written by hand | NOT_RUN |
+| `tsc` (the name of the recipient rule on the settings screen) | NOT_RUN |
