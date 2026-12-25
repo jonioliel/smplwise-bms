@@ -69,7 +69,7 @@ class Mock {
     const kinds = ((body.audience ?? {}) as { kinds?: string[] }).kinds ?? [];
     const units = this.floors.flatMap((f) => f.units.filter((u) => kinds.includes(u.kind)).map((u) => ({ unit_id: u.id, unit_label: u.label, unit_kind: u.kind, floor_id: f.id,
       floor_name: f.name, area_centi: null, amount_minor: body.split === 'kind' ? amounts[u.kind] ?? null : Number(body.amount_minor), problem: null })));
-    return { split: body.split ?? 'same', currency: 'ILS', count: units.length, total_minor: units.reduce((s, u) => s + (u.amount_minor ?? 0), 0), problems: 0, units };
+    return { split: body.split ?? 'same', currency: 'ILS', count: units.length, total_minor: units.reduce((s, u) => s + (u.amount_minor ?? 0), 0), problems: 0, same: [], units };
   }
   charge() {
     const rows = this.floors.flatMap((f) => f.units.filter((u) => u.kind === 'apartment').map((u) => ({ id: `r-${u.id}`, unit_id: u.id, unit_label: u.label, unit_kind: u.kind,

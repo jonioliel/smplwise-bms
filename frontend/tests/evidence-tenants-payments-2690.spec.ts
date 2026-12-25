@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import path from 'node:path';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
@@ -14,6 +15,9 @@ import { named, unitTypes } from './helpers/unit-types';
 
 // UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
+// PAYMENT-ASK-ONCE-2820: the pictures are kept with SW_BILLS_OUT=<dir>
+const OUT = process.env.SW_BILLS_OUT ?? '';
+const shot = async (page: Page, name: string) => { if (OUT) await page.screenshot({ path: path.join(OUT, `${test.info().project.name}-pay-${name}.png`) }); };
 const LONG = 'דמי ועד בית חודשיים לתחזוקת הלובי, המעליות והגינה - מגדל הים בניין מגורים';
 const CYCLE = ['paid', 'reported', 'late', 'unpaid', 'exempt', 'paid', 'none'] as const;
 // the new demand's due date: ten days from the day the test runs (inside the form's window of a monthly demand)
@@ -27,6 +31,9 @@ interface Opts {
   noCharges?: boolean;
   many?: boolean;
   canDelete?: boolean;
+  loseAnswer?: boolean; // PAYMENT-ASK-ONCE-2820: the first demand is opened and its answer never arrives
+  alreadyOpened?: boolean;
+  same?: { id: string; title: string; state: 'open' | 'closed'; created_at: string }[];
 }
 
 interface Calls {
@@ -104,14 +111,17 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       calls.previews.push(body);
       const units = picture().flatMap((f) => f.units.map((x) => ({ unit_id: x.id, unit_label: x.label, unit_kind: 'apartment', floor_id: f.id, floor_name: f.name, area_centi: null,
         amount_minor: Number(body.amount_minor), problem: null })));
-      return json(route, { split: 'same', currency: 'ILS', count: units.length, total_minor: units.length * Number(body.amount_minor), problems: 0, units });
+      return json(route, { split: 'same', currency: 'ILS', count: units.length, total_minor: units.length * Number(body.amount_minor), problems: 0, same: o.same ?? [], units });
     }
     if (p === 'tenants/charges' && m === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown>;
       calls.creates.push(body);
+      if (o.alreadyOpened) return json(route, { code: 'tenants_charge_already_opened', user_message: 'x' }, 409);
+      const there = calls.creates.findIndex((x) => x.client_request_id === body.client_request_id) < calls.creates.length - 1;
+      if (there) return json(route, { charge: all.find((x) => x.id === 'ch-new') });
       const c = charge('ch-new', String(body.title), body.recurrence === 'monthly' ? 'monthly' : 'once', String(body.due_date).slice(0, 7), Number(body.amount_minor));
       all.unshift(c);
-      return json(route, { charge: c }, 201);
+      return o.loseAnswer ? route.abort() : json(route, { charge: c }, 201);
     }
     const detail = /^tenants\/charges\/([^/]+)$/.exec(p);
     if (detail && m === 'GET') {
@@ -297,9 +307,83 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await s.locator('[data-save-charge]').click();
     await expect.poll(() => calls.creates.length).toBe(1);
     expect(calls.previews).toEqual(calls.creates);
-    expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
+    expect(calls.creates[0]).toEqual({ client_request_id: expect.stringMatching(/^[A-Za-z0-9_-]{8,80}$/) as unknown, building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
       audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד', pay_link: 'https://pay.example.test/b7' });
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');
+  });
+
+  /** PAYMENT-ASK-ONCE-2820: the new-demand form filled and its preview open. */
+  async function filled(page: Page) {
+    const s = scr(page);
+    await s.locator('[data-new-charge-open]').click();
+    const dlg = s.locator('[data-new-charge]');
+    await dlg.locator('input[data-f="title"]').fill('ועד בית אפריל');
+    await dlg.locator('input[data-f="amount"]').fill('250');
+    await dlg.locator('input[data-f="due"]').fill(DUE);
+    await s.locator('[data-preview-charge]').click();
+    await expect(s.locator('[data-preview]')).toBeVisible();
+    return s;
+  }
+
+  test('the answer was lost: the form stays, sending again carries the same id and one demand is there; the next form has an id of its own', async ({ page }) => {
+    const calls = await open(page, { loseAnswer: true });
+    const s = await filled(page);
+    await s.locator('[data-save-charge]').click();
+    await expect(s.locator('[data-form-error]')).toBeVisible();
+    await expect(s.locator('input[data-f="title"]')).toHaveValue('ועד בית אפריל');
+    await s.locator('[data-preview-charge]').click();
+    await s.locator('[data-save-charge]').click();
+    await expect(s.locator('[data-notice]')).toContainText('נפתחה');
+    const ids = [...calls.previews, ...calls.creates].map((x) => x.client_request_id);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(1);
+    await filled(page);
+    expect(calls.previews[2].client_request_id).not.toBe(ids[0]);
+  });
+
+  test('changed after the answer was lost: it says that the demand was opened with the earlier details, and nothing more is opened', async ({ page }) => {
+    await open(page, { alreadyOpened: true });
+    const s = await filled(page);
+    await s.locator('[data-save-charge]').click();
+    await expect(s.locator('[data-form-error]')).toContainText('כבר נפתחה בניסיון הקודם');
+    await expect(s.locator('[data-new-charge]')).toBeVisible();
+    await shot(page, 'already-opened');
+  });
+
+  test('a demand with the same title, sum and day is said before another one is opened, and does not stop it', async ({ page }) => {
+    const one = { id: 'ch-1', title: 'ועד בית אפריל', state: 'open' as const, created_at: '2027-03-02T08:00:00Z' };
+    const o: Opts = { same: [one] };
+    const calls = await open(page, o);
+    const s = await filled(page);
+    await expect(s.locator('[data-preview-same]')).toContainText('2.3.2027');
+    await expect(s.locator('[data-preview-same]')).toContainText('פעמיים');
+    await shot(page, 'same');
+    for (const [same, text] of [[[{ ...one, state: 'closed' as const }], 'ונסגרה'], [[one, { ...one, id: 'ch-2' }], 'כמה דרישות'], [[], '']] as const) {
+      o.same = [...same];
+      await s.locator('[data-preview-back]').click();
+      await s.locator('[data-preview-charge]').click();
+      if (text) await expect(s.locator('[data-preview-same]')).toContainText(text);
+      else await expect(s.locator('[data-preview-same]')).toHaveCount(0);
+    }
+    o.same = [one];
+    await s.locator('[data-preview-back]').click();
+    await s.locator('[data-preview-charge]').click();
+    await expect(s.locator('[data-preview-same]')).toBeVisible();
+    await s.locator('[data-save-charge]').click();
+    await expect.poll(() => calls.creates.length).toBe(1);
+  });
+
+  test('in English and dark: the same demand is said in English and the dialog keeps its buttons in the page', async ({ page }) => {
+    await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+    await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', created_at: '2027-03-02T08:00:00Z' }] });
+    await gotoApp(page, screenUrl().replace('scheme=light', 'scheme=dark'));
+    await expect(scr(page)).toBeVisible({ timeout: 30_000 });
+    const s = await filled(page);
+    await expect(s.locator('[data-preview-same]')).toContainText('already has a request');
+    await settle(page);
+    await expect(s.locator('[data-save-charge]')).toBeInViewport({ ratio: 1 });
+    await expectNoSidewaysScroll(page, 'the preview');
+    await shot(page, 'same-en-dark');
   });
 
   test('close asks first; the export downloads the shown period in the page language', async ({ page }) => {

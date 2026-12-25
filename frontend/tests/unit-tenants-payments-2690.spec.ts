@@ -135,6 +135,7 @@ test.describe('TENANTS-PAY-2690 payments logic', () => {
     expect(refusalOf(422, 'tenants_means_reference', { fields: ['reference'] })).toEqual({ key: 'means_reference', fields: ['reference'] });
     expect(refusalOf(422, 'validation', { fields: ['reference'], problems: [{ field: 'reference', code: 'card_like' }] })).toEqual({ key: 'card_like', fields: ['reference'] });
     expect(refusalOf(409, 'tenants_charge_has_payments', {})).toEqual({ key: 'has_payments' });
+    expect(refusalOf(409, 'tenants_charge_already_opened', null)).toEqual({ key: 'already_opened' }); // PAYMENT-ASK-ONCE-2820
     expect(refusalOf(422, 'validation', { fields: ['due_date'], problems: [{ field: 'due_date', code: 'date_window' }] })).toEqual({ key: 'date_window', fields: ['due_date'] });
     expect(refusalOf(422, 'validation', { fields: ['pay_link'], problems: [{ field: 'pay_link', code: 'https_link' }] })).toEqual({ key: 'link', fields: ['pay_link'] });
     expect(refusalOf(404, 'not_found', null)).toEqual({ key: 'gone' });

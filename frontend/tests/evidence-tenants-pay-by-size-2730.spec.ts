@@ -46,7 +46,7 @@ function previewOf(body: Record<string, unknown>, missingArea: string[] = []) {
       problem: noArea ? 'no_area' : amount === null ? 'no_amount' : null };
   }));
   const priced = units.filter((u) => u.problem === null);
-  return { split, currency: 'ILS', count: priced.length, total_minor: priced.reduce((s, u) => s + (u.amount_minor ?? 0), 0), problems: units.length - priced.length, units };
+  return { split, currency: 'ILS', count: priced.length, total_minor: priced.reduce((s, u) => s + (u.amount_minor ?? 0), 0), problems: units.length - priced.length, same: [], units };
 }
 
 function detailOf(split: Split) {

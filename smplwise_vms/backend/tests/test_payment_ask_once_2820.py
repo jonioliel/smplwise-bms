@@ -4,13 +4,16 @@ By hand: a demand of 250.00 in a building of N units opens N rows. Sent twice wi
 asked for 500.00."""
 from __future__ import annotations
 
+import sqlite3
 import threading
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from tenants_gate_world import API, crid
 from test_tenants_payments_2690 import acts, audits, charge_body, detail, g, mark, set_today  # noqa: F401 - `g` is the fixture
 
+from smplwise import db as db_module
 from smplwise.main import create_app
 from smplwise.services.tenants import gate_payments as gp
 
@@ -166,3 +169,16 @@ def test_a_closed_demand_is_said_as_closed(g):  # noqa: F811
     first = ask(g, crid(), 201)["charge"]
     assert g.c.post(f"{URL}/{first['id']}/close", json={"revision": first["revision"]}).status_code == 200
     assert [x["state"] for x in preview(g)] == ["closed"]
+
+
+def test_a_site_that_has_two_alike_already_is_upgraded_and_both_stay():
+    """The rows from before have no id, so the unique index has nothing to say about them."""
+    [file] = (Path(db_module.__file__).parent / "migrations").glob("*_tenant_charge_request.sql")
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE tenant_charges(id TEXT PRIMARY KEY, title TEXT, amount_minor INTEGER, due_date TEXT)")
+    conn.executemany("INSERT INTO tenant_charges VALUES (?, 'ועד בית מרץ', 25000, '2027-03-10')", [("a",), ("b",)])
+    conn.executescript(file.read_text(encoding="utf-8"))
+    assert conn.execute("SELECT id, client_request_id, request_hash FROM tenant_charges ORDER BY id").fetchall() == [("a", None, None), ("b", None, None)]
+    conn.execute("UPDATE tenant_charges SET client_request_id = 'one-id-00' WHERE id = 'a'")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE tenant_charges SET client_request_id = 'one-id-00' WHERE id = 'b'")
