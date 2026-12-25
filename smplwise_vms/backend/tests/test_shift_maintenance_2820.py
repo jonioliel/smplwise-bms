@@ -183,6 +183,47 @@ def test_nobody_on_shift_marks_the_task_and_keeps_it(w):
         assert ids(w, u) == [] if u != "dana" else w.call("GET", "/shift/now", u).status_code in (200, 403, 404)
 
 
+def test_the_manager_sees_in_the_morning_that_nobody_is_there_in_the_evening(w):
+    team = w.team(parts=MORNING)
+    w.at = utc(2026, 12, 29, 6, 0)  # 08:00
+    t = new(w, owner_team_id=team["id"], due_time="20:00")
+    new(w, title="מחר בערב", owner_team_id=team["id"], due_time="20:00", anchor_date="2026-12-30")  # more than a day ahead
+    [item] = planned(w, "lior")["items"]
+    assert (item["id"], item["unassigned"], item["overdue"], item["can_do"]) == (t["id"], True, False, False)
+    assert ids(w, on_now(w)) == []  # the person on the morning shift has nothing to do with it
+
+
+def test_a_manager_who_is_on_the_shift_sees_it_too(w):
+    team = w.team(parts=MORNING, order=("lior",), backup="noa")
+    w.at = utc(2026, 12, 29, 6, 0)
+    t = new(w, owner_team_id=team["id"], due_time="20:00")
+    assert on_now(w) == "lior" and [(i["id"], i["unassigned"], i["can_do"]) for i in planned(w, "lior")["items"]] == [(t["id"], True, False)]
+
+
+def test_what_a_later_shift_will_do_is_not_shown_ahead(w):
+    team = w.team()
+    w.at = utc(2026, 12, 29, 6, 0)
+    new(w, owner_team_id=team["id"], due_time="20:00")
+    assert ids(w, "lior") == []
+
+
+def test_a_task_of_today_waits_for_the_shift_of_the_evening(w):
+    team = w.team(parts=[{"key": "evening", "name": "", "start": "15:00", "end": "23:00", "need": 1}])
+    w.at = utc(2026, 12, 29, 6, 0)  # 08:00, nobody works yet
+    t = new(w, owner_team_id=team["id"])
+    evening = w.who(w.slot(team["id"], "2026-12-29", "evening")["slot"])
+    assert t["on_shift"] == evening and not t["unassigned"]
+    w.at = utc(2026, 12, 29, 21, 30)  # 23:30: today nobody comes any more
+    assert get(w, t)["unassigned"] and get(w, t)["on_shift"] == []
+
+
+def test_after_midnight_the_task_of_the_new_day_is_of_the_morning(w):
+    team = w.team()
+    t = new(w, owner_team_id=team["id"], anchor_date="2026-12-30")
+    w.at = utc(2026, 12, 29, 22, 30)  # 00:30 on the 30th; the night shift began on the 29th
+    assert get(w, t)["on_shift"] == w.who(w.slot(team["id"], "2026-12-30", "morning")["slot"]) != [on_now(w)]
+
+
 def test_a_disabled_person_is_nobody(w):
     team = w.team(order=("shay",))
     t = new(w, owner_team_id=team["id"])
@@ -241,6 +282,43 @@ def test_the_reminder_goes_to_the_shift_or_to_the_manager(w):
         assert reminders.recipient_users(conn, {"subject_id": t["id"]})[0] == w.ids["lior"]
 
 
+def test_the_reminder_reaches_a_person_of_the_shift_only_with_a_right_to_the_maintenance(w):
+    """The whole way to the last recipient: the rule names the shift, the centre lets through who may see the maintenance. The others have the page of the shift."""
+    from smplwise.services import notify
+
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+    new(w, owner_team_id=w.team()["id"])
+    on = on_now(w)
+    rule = {"recipients": {"rule": "maintenance"}}
+    with w.db.connection() as conn:
+        assert reminders.tick(conn, utc(2026, 12, 30, 6, 0))["overdue"] == 1
+        n = notify._row_note(conn.execute("SELECT * FROM notifications WHERE source = 'maintenance.overdue'").fetchone())
+        assert w.ids[on] in reminders.recipient_users(conn, n) and w.ids[on] not in notify.recipients_for(conn, rule, n)
+    bind(w.c, w.settings, on, "operator", "installation", "*")
+    with w.db.connection() as conn:
+        assert w.ids[on] in notify.recipients_for(conn, rule, n)
+
+
+def test_the_manager_is_told_that_somebody_gets_no_reminder(w):
+    team = w.team()
+    new(w, owner_team_id=team["id"])
+    mine = new(w, title="בלי צוות")
+
+    def said(user=None):
+        return {i["title"]: i["no_reminder"] for i in planned(w, user)["items"]}
+    assert said("lior") == {"סיור חניון": False}  # reminders are off here, as in a new installation: nobody gets one
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+    assert said("lior") == {"סיור חניון": True}
+    assert said() == {"סיור חניון": True, "בלי צוות": False} and mine["owner_team_id"] is None  # joni runs every team
+    on = on_now(w)
+    assert said(on) == {"סיור חניון": False}  # it is for whoever runs the team, not for the person it is about
+    for u in ("shay", "noa", "yael", "omer"):
+        bind(w.c, w.settings, u, "operator", "installation", "*")
+    assert said("lior") == {"סיור חניון": True}  # tamar is left
+    w.run("UPDATE users SET active = 0 WHERE id = ?", w.ids["tamar"])
+    assert said("lior") == {"סיור חניון": False}
+
+
 # ---------------------------------------------------------------- "planned for the shift"
 
 def test_the_order_late_then_by_the_hour_then_without(w):
@@ -281,7 +359,7 @@ def test_a_person_of_the_shift_without_the_maintenance_sees_only_this(w):
     assert p["available"] and not p["can_add"] and p["more"] == 0
     assert p["items"] == [{"id": mine["id"], "kind": "round", "title": "סיור חניון", "place_name": None, "due_day": "2026-12-29", "time": "14:30", "overdue": False,
                            "team": {"id": guards["id"], "name": "אבטחה", "known": True}, "unassigned": False, "points": 2, "steps": ["שער", "תאורה"], "state": "planned", "by_name": None,
-                           "at": None, "can_do": True, "by_shift": True, "link": None}]
+                           "at": None, "can_do": True, "by_shift": True, "link": None, "no_reminder": False}]
     assert not {theirs["id"], personal["id"], plain["id"]} & set(ids(w, worker))
     # the maintenance itself stays closed
     for method, path in (("GET", "/maintenance/tasks"), ("GET", f"/maintenance/tasks/{mine['id']}"), ("GET", f"/maintenance/tasks/{mine['id']}/records"),

@@ -186,7 +186,7 @@ class ShiftPlanned(ExactModel):
     """A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
     it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
     person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
-    on that shift now."""
+    on that shift now. `no_reminder`: said to whoever runs the team - somebody in it may not see the maintenance, so no reminder of the task reaches that person."""
     id: str
     kind: Literal["round", "preventive"]
     title: str
@@ -204,6 +204,7 @@ class ShiftPlanned(ExactModel):
     can_do: bool
     by_shift: bool
     link: str | None
+    no_reminder: bool
 
 
 class ShiftNowPlanned(ExactModel):

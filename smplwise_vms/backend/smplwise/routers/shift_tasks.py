@@ -36,6 +36,10 @@ class FinishIn(_In):
     note: str | None = Field(default=None, max_length=model.NOTE_MAX)
 
 
+class DoneIn(_In):
+    due_day: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
 @router.post("/shift/tasks/{task_id}/run", **wire(W.ShiftTaskRun))
 def begin(request: Request, task_id: Id, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-MAINTENANCE-2820: start the round of the team, or go on with the one that is open."""
@@ -43,9 +47,9 @@ def begin(request: Request, task_id: Id, principal: Principal = Depends(current_
 
 
 @router.post("/shift/tasks/{task_id}/done", **wire(W.ShiftTaskDone))
-def done(request: Request, task_id: Id, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def done(request: Request, task_id: Id, body: DoneIn | None = None, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-MAINTENANCE-2820: a preventive task of the team is done."""
-    return tasks.done(Ctx(conn, principal), task_id, _rid(request))
+    return tasks.done(Ctx(conn, principal), task_id, body.due_day if body else None, _rid(request))
 
 
 @router.put("/shift/runs/{run_id}/answers", **wire(W.ShiftTaskRun))

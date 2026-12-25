@@ -897,6 +897,7 @@
 "המשימה אינה סבב.": "The task is not a round.",
 "המשימה כבר אינה בשלב התצוגה המקדימה.": "The job is no longer in the preview stage.",
 "המשימה כבר הסתיימה.": "The job has already finished.",
+"המשימה כבר סומנה כבוצעה, והמועד הבא שלה נקבע.": "The task was already marked as done, and its next date is set.",
 "המשימה לא נמצאה ב־WisKey.": "The task was not found in WisKey.",
 "המשימה לא נמצאה.": "The job was not found.",
 "המשימה מושהית.": "The task is paused.",
