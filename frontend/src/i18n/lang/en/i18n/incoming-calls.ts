@@ -35,6 +35,7 @@ export const en = {
     noPicture: 'No picture',
     offline: 'The station is offline',
     pictureAlt: 'Picture from {name}',
+    detailsLate: 'The details of the station did not come in time. You can press Answer again.',
     noTalk: 'No talk from here: {why}. Opening the station.',
     talkReasonOff: 'talk is off in settings',
     talkReasonUnsupported: 'talk is available in the classic panel',

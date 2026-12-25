@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
-import { ApiError, describeError } from '../api/client';
+import { ApiError, ApiUnreachable, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
 import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
@@ -122,6 +122,8 @@ export class SwIncomingCall extends LitElement {
   protected left = 0;
   /** Counts the answers that were pressed: only the last one goes on after a wait. */
   protected turn = 0;
+  /** The calls whose answer was pressed once and got no details of the station in time: the next press reads them anew. */
+  protected late = new Set<string>();
   protected loading = false;
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
@@ -471,6 +473,7 @@ export class SwIncomingCall extends LitElement {
     }
     this.talking.delete(callId);
     this.kept.delete(callId);
+    this.late.delete(callId);
     const { [callId]: _n, ...notes } = this.notes;
     this.notes = notes;
     if (this.doorAsk?.startsWith(`${callId}/`)) this.doorAsk = null;
@@ -481,9 +484,18 @@ export class SwIncomingCall extends LitElement {
     const have = this.media.get(stationId);
     if (have instanceof Promise) return have;
     if (have !== undefined) return Promise.resolve(have);
-    const p = getStationMedia(stationId, DETAILS_DEADLINE_MS).then(
-      (m) => (this.media.set(stationId, m), m),
-      () => (this.media.set(stationId, null), null),
+    const mine = () => this.media.get(stationId) === p; // not when a newer read took its place
+    const p: Promise<StationMedia | null> = getStationMedia(stationId, DETAILS_DEADLINE_MS).then(
+      (m) => {
+        if (mine()) this.media.set(stationId, m);
+        return m;
+      },
+      (err) => {
+        // a server that is only slow may answer the next read; any other failure is "no talk" to the end of the call
+        if (mine() && err instanceof ApiUnreachable && err.reason === 'timeout') this.media.delete(stationId);
+        else if (mine()) this.media.set(stationId, null);
+        return null;
+      },
     );
     this.media.set(stationId, p);
     return p;
@@ -578,11 +590,18 @@ export class SwIncomingCall extends LitElement {
     const turn = ++this.turn;
     this.setBusy(c.call_id, 'answer'); // from the press on: a second press while the details are on their way sent a second answer
     this.note(c.call_id, null);
+    if (this.late.has(c.call_id) && this.media.get(c.station_id) instanceof Promise) this.media.delete(c.station_id); // a read of its own, with all of its time
     const have = this.media.get(c.station_id);
     const media = have instanceof Promise || have === undefined ? await this.mediaOf(c.station_id) : have;
     // no microphone, no answer and no other screen for somebody who left meanwhile, or for a call that is not drawn any more (it has no "hang up")
     const off = () => here !== this.left || turn !== this.turn || !this.shown().some((x) => x.call_id === c.call_id);
     if (off()) return this.setBusy(c.call_id, null);
+    if (!media && !this.media.has(c.station_id) && !this.late.has(c.call_id)) {
+      // the details did not come in time: said here, and the next press reads them again - the station's screen, without talk, only after that
+      this.late.add(c.call_id);
+      this.note(c.call_id, { text: t.banner.detailsLate, tone: 'warn' });
+      return this.setBusy(c.call_id, null);
+    }
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)

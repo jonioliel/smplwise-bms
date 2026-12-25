@@ -39,6 +39,7 @@ const he = {
     noPicture: 'אין תמונה',
     offline: 'העמדה אינה מחוברת',
     pictureAlt: 'תמונה מהעמדה {name}',
+    detailsLate: 'פרטי העמדה לא הגיעו בזמן. אפשר ללחוץ שוב על מענה.',
     noTalk: 'אין דיבור מכאן: {why}. נפתחת התחנה.',
     talkReasonOff: 'דיבור כבוי בהגדרות',
     talkReasonUnsupported: 'דיבור זמין בלוח הקלאסי',
