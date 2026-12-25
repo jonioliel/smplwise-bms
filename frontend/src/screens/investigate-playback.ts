@@ -125,6 +125,8 @@ export class InvestigatePlayback extends LitElement {
   @state() private date = '';
   @state() private rec: RecordingsResponse | null = null;
   @state() private dayEvents: VmsEvent[] = [];
+  /** LOAD-FAILED-2820: the day's events were not read: a bar without marks is not a day without events. */
+  @state() private dayEventsUnread = false;
   /** The day's case items of this camera, shown as flags on the timeline (T049); the one last clicked. */
   @state() private bookmarks: Bookmark[] = [];
   @state() private activeBookmark: Bookmark | null = null;
@@ -855,6 +857,16 @@ export class InvestigatePlayback extends LitElement {
     void this.loadRecordings();
   }
 
+  /** The events alone are read again: the recordings on the screen, and what plays, stay. */
+  private async retryDayEvents() {
+    const id = this.cameraId;
+    const date = this.date;
+    const ev = await cameraEvents(id, date).catch(() => null);
+    if (!ev || id !== this.cameraId || date !== this.date) return;
+    this.dayEvents = ev.events;
+    this.dayEventsUnread = false;
+  }
+
   private async loadRecordings() {
     if (!this.cameraId || !this.date) return;
     const current = this.recReads.begin(); // 06:RACE-5: a slower answer for the camera or day that was left is dropped
@@ -865,11 +877,12 @@ export class InvestigatePlayback extends LitElement {
       // fails (0.1.79 sweep with the NVR unreachable: the failure used to drop them together with the recordings)
       const [rec, ev, bm] = await Promise.all([
         recordingsForDay(this.cameraId, this.date).then((r) => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e })),
-        cameraEvents(this.cameraId, this.date).catch(() => ({ events: [] as VmsEvent[] })),
+        cameraEvents(this.cameraId, this.date).catch(() => null),
         listBookmarks(this.cameraId, this.date).catch(() => ({ bookmarks: [] as Bookmark[] })),
       ]);
       if (!current()) return;
-      this.dayEvents = ev.events;
+      this.dayEvents = ev?.events ?? [];
+      this.dayEventsUnread = !ev;
       this.bookmarks = bm.bookmarks;
       this.activeBookmark = null;
       if (!rec.ok) throw rec.e;
@@ -1606,6 +1619,7 @@ export class InvestigatePlayback extends LitElement {
       <div class="filters">
         ${this.rec ? html`<sw-chip icon="history">${tr('{n} מקטעים', { n: this.rec.segments.length })} · ${tr('{n} קבצים', { n: this.rec.matches })}</sw-chip>` : nothing}
         ${this.dayEvents.length ? html`<sw-chip icon="bell" @click=${() => canOpen('#/investigate/events') && navigate('/investigate/events', { camera: this.cameraId, date: this.date })}>${tr('{n} אירועים', { n: this.dayEvents.length })}${this.dayEvents.every((e) => e.confidence === 'inferred') ? ` ${tr('(מהקלטות)')}` : ''}</sw-chip>` : nothing}
+        ${this.dayEventsUnread ? html`<span class="warn" role="status" data-load-failed>${tr('האירועים לא נטענו')}</span><sw-button size="sm" data-events-again @click=${() => void this.retryDayEvents()}>${tr('לנסות שוב')}</sw-button>` : nothing}
         ${this.bookmarks.length
           ? html`<sw-chip icon="case" data-bookmarks-count title=${tr('סימניות מתיקי חקירה על ציר הזמן · Alt+לחיצה על הציר מוסיפה סימנייה')}>${tr('{n} סימניות', { n: this.bookmarks.length })}</sw-chip>`
           : html`<span class="session" data-bookmarks-hint>${tr('אין עדיין סימניות · "הוסף לתיק" מסמן את הרגע הנוכחי, או Alt+לחיצה על הציר מסמנת נקודה אחרת')}</span>`}
