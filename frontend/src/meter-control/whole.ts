@@ -242,7 +242,7 @@ export class McWhole extends LitElement {
     const part = takes(m, up);
     const of = part && share(part.kw, part.of);
     const checks = !bad ? nothing : px >= 150 ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : html`<span class="bad" title=${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}><sw-icon name="warning" size="12"></sw-icon> <span class="num">${bad}</span></span>`;
-    const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>${g.missing ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacking(g.missing)}</span>` : nothing}` : nothing;
+    const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)} kW${g.pct === null ? '' : ` (${fixed(g.pct, 1)}%)`}</span></span>${g.missing ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacking(g.missing)}</span>` : nothing}` : nothing;
     const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]
       : [`${m.name}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), lacks ? sayPart(lacks) : '', bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
     const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
@@ -258,13 +258,13 @@ export class McWhole extends LitElement {
     const all = !!m.below && m.below.measured === m.below.count;
     // a narrow board has room for one of the two, the sum: its mark says how many are measured when it is not all of them
     const narrow = px < 160;
-    const sum = !silent || t.value === null || (narrow && !three) ? nothing : html`<span><span class="num">${showLoad(t.value)}</span>${px < 130 ? nothing : ' kW'}</span>${narrow ? sumMark(m, px < 150) : calc(px < 200)}`;
+    const sum = !silent || t.value === null || (narrow && !three) ? nothing : html`<span class="num">${showLoad(t.value)}${px < 130 ? nothing : ' kW'}</span>${narrow ? sumMark(m, px < 150) : calc(px < 200)}`;
     const under = sum !== nothing && (narrow || (px < 230 && all)) ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
     const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : lacks ? html`<span class="cut" title=${sayPart(lacks)}>${told ? quiet.short : metersText(b.under.length)}</span>` : html`<span>${metersText(b.under.length)}</span>`;
     const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
       : html`${value}${of && px >= (t.worked ? 200 : 120) ? html`<span class="num">${of}</span>` : nothing}${wide && state ? html`<span class="off">${state}</span>` : nothing}${three ? nothing : wide ? html`${count}${checks}${px >= 460 ? gap : nothing}` : state ? count : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
-    const third = silent ? html`<span class="cut">${under}</span>${sum}` : html`${count}${checks}${wide ? gap : nothing}`;
+    const third = silent ? html`${under ? html`<span class="cut">${under}</span>` : nothing}${sum}` : html`${count}${checks}${wide ? gap : nothing}`;
     return html`<div class="hd" ?data-root=${!depth} data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${px >= 126 ? solo : nothing}</div><div class="ln sub">${second}</div>${three ? html`<div class="ln sub">${third}</div>` : nothing}</div>`;
   }
 
