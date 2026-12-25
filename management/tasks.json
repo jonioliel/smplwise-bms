@@ -50475,10 +50475,11 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started",
-      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -50562,10 +50563,11 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 25). Nothing of it is in 2.79: first a mockup, for approval. The line of the units under a main meter that does not report belongs to 2.79",
-      "2026-12-23: Moved to 2.81 by the release lead; it was VIRTUAL-METER-2800"
+      "2026-12-23: Moved to 2.81 by the release lead; it was VIRTUAL-METER-2800",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -51313,10 +51315,11 @@
       "docs/changes/METER-REPLACE-REFUSED-READING-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Built for 2.81 on pilot/METER-REPLACE-REFUSED-READING-2810, by the plan METER-REPLACE-REFUSED-READING-2800. It is BACKLOG only because the two rows it stands on are registered as BACKLOG: it goes to REVIEW together with them, when they are in the train"
+      "2026-12-24: Built for 2.81 on pilot/METER-REPLACE-REFUSED-READING-2810, by the plan METER-REPLACE-REFUSED-READING-2800. It is BACKLOG only because the two rows it stands on are registered as BACKLOG: it goes to REVIEW together with them, when they are in the train",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -51443,10 +51446,11 @@
       "docs/changes/METER-UNIT-FLIP-2810.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead; the content is to be made exact by the row"
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead; the content is to be made exact by the row",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -51523,10 +51527,11 @@
       "docs/changes/METERS-RATIO-REST-2810.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead, from the review of METERS-RATIO-2790"
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead, from the review of METERS-RATIO-2790",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -51697,10 +51702,11 @@
       "docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52012,10 +52018,11 @@
       "docs/changes/BILL-JUMP-MIDNIGHT-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered as BACKLOG for 2.81, by the release lead, from the review of BILL-JUMP-REMOVE-2800"
+      "2026-12-24: Registered as BACKLOG for 2.81, by the release lead, from the review of BILL-JUMP-REMOVE-2800",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52551,10 +52558,11 @@
       "pilot/CUSTOMER-RESTORE-ACCESS-2800"
     ],
     "evidence": [
-      "2026-12-24: moved to 2.81 by the release lead. Its first two rules, CUSTOMER-RESTORE-CONTACT-2800 and BILLS-PAGE-ACCESS-2800, are in 2.80 with CUSTOMER-ROLE-2800; the rest was taken out of the train in 29696372c, and boards after the release on 2.80.0"
+      "2026-12-24: moved to 2.81 by the release lead. Its first two rules, CUSTOMER-RESTORE-CONTACT-2800 and BILLS-PAGE-ACCESS-2800, are in 2.80 with CUSTOMER-ROLE-2800; the rest was taken out of the train in 29696372c, and boards after the release on 2.80.0",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52594,10 +52602,11 @@
       "docs/changes/BILL-NOTE-OK-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-NOTE-OK-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-NOTE-OK-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52639,10 +52648,11 @@
       "docs/changes/BILL-ONE-WORD-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-ONE-WORD-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-ONE-WORD-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52685,10 +52695,11 @@
       "docs/changes/BILL-PDF-ENGLISH-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-PDF-ENGLISH-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-PDF-ENGLISH-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52729,10 +52740,11 @@
       "docs/changes/BILL-SAME-DAYS-REST-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-SAME-DAYS-REST-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-SAME-DAYS-REST-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52774,10 +52786,11 @@
       "docs/changes/COUNT-BY-TYPE-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/COUNT-BY-TYPE-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/COUNT-BY-TYPE-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52816,10 +52829,11 @@
       "docs/changes/CUSTOMER-FORM-ASK-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-FORM-ASK-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-FORM-ASK-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52860,10 +52874,11 @@
       "docs/changes/CUSTOMER-NUMBER-CHANGED-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-NUMBER-CHANGED-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-NUMBER-CHANGED-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52902,10 +52917,11 @@
       "docs/changes/CUSTOMER-ROLE-BUILDING-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-ROLE-BUILDING-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/CUSTOMER-ROLE-BUILDING-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52943,10 +52959,11 @@
       "docs/changes/DOOR-FINDINGS-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/DOOR-FINDINGS-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/DOOR-FINDINGS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -52986,10 +53003,11 @@
       "docs/changes/FLAKY-WAITS-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/FLAKY-WAITS-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/FLAKY-WAITS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53028,10 +53046,11 @@
       "docs/changes/LOW-SCREEN-CUTS-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/LOW-SCREEN-CUTS-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/LOW-SCREEN-CUTS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53070,10 +53089,11 @@
       "docs/changes/METER-LEVEL-SPEED-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/METER-LEVEL-SPEED-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/METER-LEVEL-SPEED-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53114,10 +53134,11 @@
       "docs/changes/RESIDENT-BANK-AS-PRINTED-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/RESIDENT-BANK-AS-PRINTED-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/RESIDENT-BANK-AS-PRINTED-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53156,10 +53177,11 @@
       "docs/changes/RESIDENT-BILLS-PHONE-OK-REST-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/RESIDENT-BILLS-PHONE-OK-REST-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/RESIDENT-BILLS-PHONE-OK-REST-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53199,10 +53221,11 @@
       "docs/changes/RESTORE-KEEPS-REMOVED-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/RESTORE-KEEPS-REMOVED-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/RESTORE-KEEPS-REMOVED-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53241,10 +53264,11 @@
       "docs/changes/SENSOR-PICK-FAST-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/SENSOR-PICK-FAST-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/SENSOR-PICK-FAST-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53287,10 +53311,11 @@
       "docs/changes/SMALL-FINDINGS-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/SMALL-FINDINGS-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/SMALL-FINDINGS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53331,10 +53356,11 @@
       "docs/changes/STATION-SAME-NAME-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/STATION-SAME-NAME-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/STATION-SAME-NAME-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53371,10 +53397,11 @@
       "docs/changes/BILL-CORRECTION-PAID-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-CORRECTION-PAID-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-CORRECTION-PAID-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53411,10 +53438,11 @@
       "docs/changes/BILLS-TOGETHER-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILLS-TOGETHER-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILLS-TOGETHER-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53451,10 +53479,11 @@
       "docs/changes/DASH-CARD-WAKE-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/DASH-CARD-WAKE-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/DASH-CARD-WAKE-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53492,10 +53521,11 @@
       "docs/changes/FORMULA-TEXT-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/FORMULA-TEXT-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/FORMULA-TEXT-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53533,10 +53563,11 @@
       "docs/changes/HA-2701-READY-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/HA-2701-READY-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/HA-2701-READY-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53573,10 +53604,11 @@
       "docs/changes/LATE-BILL-WORDS-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/LATE-BILL-WORDS-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/LATE-BILL-WORDS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53614,10 +53646,11 @@
       "docs/changes/PRE-UPGRADE-COPY-KEEP-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/PRE-UPGRADE-COPY-KEEP-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/PRE-UPGRADE-COPY-KEEP-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53655,10 +53688,11 @@
       "docs/changes/PRICE-MOVED-BACK-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/PRICE-MOVED-BACK-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/PRICE-MOVED-BACK-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53695,10 +53729,11 @@
       "docs/changes/SILENT-METER-QUARTER-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/SILENT-METER-QUARTER-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/SILENT-METER-QUARTER-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53737,10 +53772,11 @@
       "docs/changes/TURNOVER-HOUR-REST-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/TURNOVER-HOUR-REST-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/TURNOVER-HOUR-REST-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53778,10 +53814,11 @@
       "docs/changes/TURNOVER-RATIO-SAME-DAY-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/TURNOVER-RATIO-SAME-DAY-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/TURNOVER-RATIO-SAME-DAY-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53818,10 +53855,11 @@
       "docs/changes/VIRTUAL-METER-UI-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/VIRTUAL-METER-UI-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/VIRTUAL-METER-UI-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53859,10 +53897,11 @@
       "docs/changes/WATER-CLIMB-WARN-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/WATER-CLIMB-WARN-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/WATER-CLIMB-WARN-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53899,10 +53938,11 @@
       "docs/changes/BILL-REMOVED-TAKER-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/BILL-REMOVED-TAKER-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/BILL-REMOVED-TAKER-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53939,10 +53979,11 @@
       "docs/changes/ELEC-CLIMB-WARN-2810.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/ELEC-CLIMB-WARN-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/ELEC-CLIMB-WARN-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -53966,7 +54007,7 @@
     "test_ids": [
       "AT-RELEASE-2810-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -53979,10 +54020,11 @@
       "docs/changes/RELEASE-2810-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-24: Registered for 2.81; developed on pilot/TRAIN-2810. Nothing of it is in 2.80"
+      "2026-12-24: Registered for 2.81; developed on pilot/TRAIN-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   },
   {
@@ -54022,10 +54064,11 @@
       "docs/changes/UNIT-STRIP-RESTLESS-2810.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81; developed on pilot/UNIT-STRIP-RESTLESS-2810. Nothing of it is in 2.80"
+      "2026-12-25: Registered for 2.81; developed on pilot/UNIT-STRIP-RESTLESS-2810. Nothing of it is in 2.80",
+      "2026-12-25: Released in 2.81.0 (tag v2.81.0). The full gate passed at f2a8a6a7ca: backend 57,034, preview 36,579, dev 1,407, fixture 324, visual 72, pixel 542, and the image of the add-on was built and started. (docs/changes/RELEASE-2810-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f2a8a6a7c",
     "actual_cost_usd": null
   }
 ]
