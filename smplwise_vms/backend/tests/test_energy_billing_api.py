@@ -704,7 +704,8 @@ def test_auto_restart_in_the_middle_leaves_nothing_and_concurrent_passes_make_on
         eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))
     with w.db.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM energy_bills").fetchone()[0] == 0
-        assert conn.execute("SELECT COUNT(*) FROM energy_auto_runs").fetchone()[0] == 0
+        # BILL-FAIL-SHOWN-2820: that it failed is kept (one account, one period), and the next pass tries at once
+        assert [tuple(r) for r in conn.execute("SELECT status, error_code, attempts, bill_id FROM energy_auto_runs")] == [("failed", "internal", 1, None)]
     monkeypatch.setattr(eb, "insert_draft", real)
     outs: list = []
     threads = [threading.Thread(target=lambda: outs.append(eb.auto_generate(w.db, now=utc(2026, 10, 2, 9)))) for _ in range(4)]

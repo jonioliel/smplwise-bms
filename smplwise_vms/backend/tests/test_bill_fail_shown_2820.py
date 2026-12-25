@@ -3,6 +3,7 @@ whoever keeps the bills is told once it failed a second time. Until now it was c
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 
@@ -173,6 +174,74 @@ def test_failures_from_before_the_update_are_told_once(u):
     u.go(T2)
     u.go(utc(2026, 10, 5, 9))
     assert len(notices(u)) == 1
+
+
+def _insert_breaks(monkeypatch, u, broken: dict[str, Exception]) -> None:
+    """The draft of these accounts cannot be stored."""
+    module = eb if isinstance(u, Electricity) else wb
+    real = module.insert_draft
+
+    def insert(conn, acc, *args, **kw):
+        bid = real(conn, acc, *args, **kw)
+        if acc["id"] in broken:
+            raise broken[acc["id"]]
+        return bid
+
+    monkeypatch.setattr(module, "insert_draft", insert)
+
+
+def test_a_bill_that_could_not_be_stored_is_listed_and_told_like_the_others(u, monkeypatch):
+    _a, b, _c = u.ids
+    broken: dict[str, Exception] = {b: sqlite3.IntegrityError("UNIQUE constraint failed")}
+    _insert_breaks(monkeypatch, u, broken)
+    with pytest.raises(sqlite3.IntegrityError):  # still said at the end of the pass
+        u.go(T1)
+    [one] = not_made(u)
+    assert (one["account_id"], one["reason"], one["attempts"]) == (b, "internal", 1) and notices(u) == []
+    with pytest.raises(sqlite3.IntegrityError):  # the next pass tries at once
+        u.go(T1)
+    assert [i["attempts"] for i in not_made(u)] == [2] and len(notices(u)) == 1
+    assert u.go(utc(2026, 10, 2, 10)).failed == 0, "and from the second failure on it waits as the others do"
+    broken.clear()
+    assert u.go(T3).created == 1 and not_made(u) == [] and len(notices(u)) == 1
+
+
+def test_the_database_failed_in_a_later_bill_and_the_earlier_one_is_told_all_the_same(u, monkeypatch):
+    a, b, c = u.ids
+    u.broken = {a: NO_PRICE}
+    broken: dict[str, Exception] = {b: sqlite3.OperationalError("database is locked"), c: sqlite3.OperationalError("database is locked")}
+    _insert_breaks(monkeypatch, u, broken)
+    for at in (T1, T2):
+        with pytest.raises(sqlite3.OperationalError):
+            u.go(at)
+    assert len(notices(u)) == 1
+    assert [i["account_id"] for i in not_made(u)] == [a], "the database is not a failure of these bills"
+
+
+def test_the_system_stopped_before_it_was_told_and_the_next_pass_tells(u, monkeypatch):
+    from smplwise.services import energy_notify
+
+    b = u.ids[1]
+    u.broken = {b: NO_PRICE}
+    u.go(T1)
+    with monkeypatch.context() as m:
+        m.setattr(energy_notify, "bills_failed", lambda *_a, **_k: None)
+        u.go(T2)
+    assert notices(u) == []
+    u.go(utc(2026, 10, 2, 17))  # nothing is tried in this pass
+    assert len(notices(u)) == 1
+    u.go(T3)
+    assert len(notices(u)) == 1
+
+
+def test_a_bill_whose_days_were_given_up_is_not_counted(u):
+    _a, b, c = u.ids
+    u.broken = {b: NO_PRICE, c: NO_PRICE}
+    u.go(T1)
+    with u.db.connection() as conn:
+        bill_gaps._write(u.kind, conn, b, [{"from": "2026-09-01", "to": "2026-09-30", "reason": "המקום היה ריק", "at": "2026-10-02T10:00:00Z", "by": "דנה"}])
+    u.go(T2)
+    assert [json.loads(n["params_json"])["count"] for n in notices(u)] == ["1"]
 
 
 def test_a_notice_that_cannot_be_made_costs_no_bill(u, monkeypatch):

@@ -492,7 +492,7 @@ def test_a_crash_after_the_draft_write_leaves_nothing_and_concurrent_passes_make
     monkeypatch.setattr(m, "insert_draft", crash)
     with pytest.raises(RuntimeError):
         _auto(kind, db, NOW, settings)
-    assert counts(db, kind) == (0, 0)
+    assert counts(db, kind) == (0, 3)  # BILL-FAIL-SHOWN-2820: no bill of the three periods, and that each failed is kept; the next pass tries at once
     monkeypatch.setattr(m, "insert_draft", real_insert)
     outs: list = []
     threads = [threading.Thread(target=lambda: outs.append(_auto(kind, db, NOW, settings))) for _ in range(4)]
