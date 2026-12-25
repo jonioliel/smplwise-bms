@@ -308,7 +308,8 @@ export interface PendingPolicy {
   pending_max_per_vendor: number;
 }
 export const getPendingPolicy = () => get<GrantRules & ScreenSettings & PendingPolicy>('access-grants/settings');
-export const putPendingPolicy = (body: Partial<PendingPolicy>) => put<GrantRules & ScreenSettings & PendingPolicy>('access-grants/settings', body);
+/** Only what was changed, with what was there when the form was opened (LOST-EDITS-REST-2830). */
+export const changePendingPolicy = (changes: Partial<PendingPolicy>, was: Partial<PendingPolicy>) => patch<GrantRules & ScreenSettings & PendingPolicy>('access-grants/settings', { changes, was });
 export const matchLink = (contactId: string, wiskeyPersonId: string) => post<{ link: GrantLink }>('access-grants/links', { contact_id: contactId, wiskey_person_id: wiskeyPersonId });
 export const unlinkPerson = (linkId: string) => api_del(`access-grants/links/${enc(linkId)}`);
 export const deletePersonNow = (linkId: string, confirm: string) => post<{ outcome: string; pending: boolean }>(`access-grants/links/${enc(linkId)}/delete-person`, { confirm });

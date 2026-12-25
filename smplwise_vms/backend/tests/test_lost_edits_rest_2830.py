@@ -142,6 +142,11 @@ def test_the_rooms_and_the_categories_of_a_person(w):
     status, said = p.save({"modules": [m for m in modules if m != b]}, opened, "dana")
     assert status == 200, said
     assert sorted(p.read()["modules"]) == sorted(rest)
+    opened = p.read()
+    assert p.save({"modules": [*rest, a]}, opened)[0] == 200
+    status, said = p.save({"modules": [*rest, b]}, opened, "dana")
+    assert status == 200, said
+    assert p.read()["modules"] is None, "all of them again: also those of a later version"
 
 
 def test_notices_that_two_managers_added_to_a_board_and_took_off_it(w):

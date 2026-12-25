@@ -173,6 +173,28 @@ test('the home interface: categories that two administrators took off are both o
   await expect(el.locator('label.chk', { hasText: 'מצלמות' }).locator('input')).toBeChecked();
 });
 
+test('the home interface: nothing else is pressed while a press is saved, and the keyboard stays where it was', async ({ page }) => {
+  const el = await openHome(page);
+  let go = () => {};
+  const held = new Promise<void>((r) => (go = r));
+  await page.route('**/api/v1/home/policies/*', async (r) => {
+    if (r.request().method() !== 'GET') await held;
+    await r.fallback();
+  });
+  const box = el.locator('label.chk', { hasText: 'תאורה' }).locator('input');
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).toBeDisabled();
+  await expect(el.locator('[data-home-detail] .cols > div').nth(1).locator('label.chk input').first()).toBeDisabled();
+  await expect(el.locator('[data-home-detail] sw-view-switch')).toHaveAttribute('disabled', '');
+  go();
+  await expect(box).toBeEnabled();
+  await expect(box).not.toBeChecked();
+  await expect(box).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await savedNow(page, PERSON)).modules, 'the second press is saved too').toContain('lights');
+});
+
 test('the home interface: a list of rooms that began meanwhile is not written over, and the card shows what is saved', async ({ page }) => {
   const el = await openHome(page);
   const ids = ((await savedNow(page, 'home/overview')).rooms as { id: string }[]).map((r) => r.id);

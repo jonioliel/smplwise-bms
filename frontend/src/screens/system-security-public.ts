@@ -6,7 +6,9 @@ import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
 import { ApiError, describeError, get, patch, put } from '../api/client';
-import { getPendingPolicy, putPendingPolicy, type PendingPolicy } from '../api/access-grants';
+import { changePendingPolicy, getPendingPolicy, type PendingPolicy } from '../api/access-grants';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit, part, type EditFields } from '../components/shared-edit';
 import { can, isApi } from '../api/session';
 import { statusStyles } from '../access-control/status-css';
 import { parseCap, parseRetention } from '../access-external/pending-model';
@@ -20,6 +22,16 @@ interface SettingsReply {
   settings: Record<string, unknown>;
   can_edit: boolean;
 }
+
+// LOST-EDITS-REST-2830: the two numbers as a form that another administrator may be saving too; as they are typed
+interface PolicyForm { retention: string; cap: string }
+type PolicyKey = keyof PolicyForm;
+const POLICY_FIELDS: EditFields<PolicyForm, PolicyKey> = { retention: { of: ['retention'], same: (a, b) => num(a.retention) === num(b.retention) }, cap: { of: ['cap'], same: (a, b) => num(a.cap) === num(b.cap) } };
+const num = (typed: string): string => (/^\d+$/.test(typed.trim()) ? String(Number(typed)) : typed.trim());
+const policyForm = (p: PendingPolicy): PolicyForm => ({ retention: String(p.pending_retention_days), cap: String(p.pending_max_per_vendor) });
+const policyBody = (p: Partial<PolicyForm>): Partial<PendingPolicy> => ({
+  ...(p.retention === undefined ? {} : { pending_retention_days: Number(p.retention) }), ...(p.cap === undefined ? {} : { pending_max_per_vendor: Number(p.cap) }),
+});
 
 interface TicketsDoc {
   revision: number;
@@ -39,9 +51,9 @@ interface TicketsDoc {
 export class SystemSecurityPublic extends LitElement {
   @state() private loading = true;
   @state() private failed = '';
-  @state() private policy: PendingPolicy | null = null;
-  @state() private retention = '';
-  @state() private cap = '';
+  @state() private policy: SharedEdit<PolicyForm, PolicyKey> | null = null;
+  /** the last save was refused: somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private worker: boolean | null = null;
   @state() private uniform: boolean | null = null;
   @state() private canEdit = false;
@@ -99,9 +111,8 @@ export class SystemSecurityPublic extends LitElement {
         getPendingPolicy().catch(() => null), // system administrators only: a refusal hides the group
         ticketsOn ? get<TicketsDoc>('tickets/settings').catch(() => null) : Promise.resolve(null),
       ]);
-      this.policy = pol ? { pending_retention_days: pol.pending_retention_days, pending_max_per_vendor: pol.pending_max_per_vendor } : null;
-      this.retention = pol ? String(pol.pending_retention_days) : '';
-      this.cap = pol ? String(pol.pending_max_per_vendor) : '';
+      this.policy = pol && new SharedEdit(POLICY_FIELDS, policyForm(pol));
+      this.stale = false;
       this.worker = doc ? !!doc.vendor_portal?.start_worker : null;
       this.ticketsRev = doc?.revision ?? 0;
     } catch (err) {
@@ -127,15 +138,29 @@ export class SystemSecurityPublic extends LitElement {
   }
 
   private savePolicy(): void {
-    const days = parseRetention(this.retention);
-    const cap = parseCap(this.cap);
-    if (days === null || cap === null) return;
+    const form = this.policy;
+    if (!form?.ready || parseRetention(form.draft.retention) === null || parseCap(form.draft.cap) === null) return;
+    const [which, sent] = [form.changed, form.draft];
+    this.stale = false;
     void this.run('policy', async () => {
-      const r = await putPendingPolicy({ pending_retention_days: days, pending_max_per_vendor: cap });
-      this.policy = { pending_retention_days: r.pending_retention_days, pending_max_per_vendor: r.pending_max_per_vendor };
-      this.retention = String(r.pending_retention_days);
-      this.cap = String(r.pending_max_per_vendor);
+      try {
+        form.saved(sent, policyForm(await changePendingPolicy(policyBody(part(POLICY_FIELDS, which, sent)), policyBody(part(POLICY_FIELDS, which, form.base)))));
+      } catch (e) {
+        const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getPendingPolicy().catch(() => null) : null;
+        if (now) {
+          form.moved(policyForm(now));
+          this.stale = true;
+        }
+        throw e;
+      }
+    }).then(() => {
+      if (this.stale) this.error = ''; // the form says what was changed and what to choose
     });
+  }
+
+  private typed(part: Partial<PolicyForm>): void {
+    this.policy?.set(part);
+    this.requestUpdate();
   }
 
   private flipWorker(): void {
@@ -179,22 +204,23 @@ export class SystemSecurityPublic extends LitElement {
   private body() {
     if (this.loading) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (this.failed) return html`<sw-state-panel state="error" heading=${spt('loadFailed')} hint=${this.failed} actionLabel=${spt('retry')} @action=${() => void this.load()}></sw-state-panel>`;
-    const days = parseRetention(this.retention);
-    const cap = parseCap(this.cap);
-    const changed = !!this.policy && (days !== this.policy.pending_retention_days || cap !== this.policy.pending_max_per_vendor);
+    const form = this.policy;
+    const days = form && parseRetention(form.draft.retention);
+    const cap = form && parseCap(form.draft.cap);
     return html`<sw-card flush data-public-settings>
-      ${this.policy
+      ${form
         ? html`<section class="grp" data-public-group="pending">
             <h4>${spt('secPending')}</h4>
             <div class="fields">
               <div class="f"><label for="ret">${spt('retention')}</label>
-                <input id="ret" inputmode="numeric" data-public-retention .value=${this.retention} aria-invalid=${String(days === null)} ?disabled=${!this.canEdit} @input=${(e: Event) => (this.retention = (e.target as HTMLInputElement).value)} />
+                <input id="ret" inputmode="numeric" data-public-retention .value=${form.draft.retention} aria-invalid=${String(days === null)} ?disabled=${!this.canEdit} @input=${(e: Event) => this.typed({ retention: (e.target as HTMLInputElement).value })} />
                 <small class=${days === null ? 'bad' : ''}>${days === null ? spt('invalidRetention') : spt('zeroOff')}</small></div>
               <div class="f"><label for="cap">${spt('cap')}</label>
-                <input id="cap" inputmode="numeric" data-public-cap .value=${this.cap} aria-invalid=${String(cap === null)} ?disabled=${!this.canEdit} @input=${(e: Event) => (this.cap = (e.target as HTMLInputElement).value)} />
+                <input id="cap" inputmode="numeric" data-public-cap .value=${form.draft.cap} aria-invalid=${String(cap === null)} ?disabled=${!this.canEdit} @input=${(e: Event) => this.typed({ cap: (e.target as HTMLInputElement).value })} />
                 <small class=${cap === null ? 'bad' : ''}>${cap === null ? spt('invalidCap') : spt('zeroOff')}</small></div>
             </div>
-            <div class="row"><sw-button variant="primary" data-public-save ?disabled=${!this.canEdit || !changed || days === null || cap === null || !!this.busy} @click=${() => this.savePolicy()}>${spt('save')}</sw-button></div>
+            ${conflictBox(form, { label: (f) => spt(f), value: (f, of) => of[f], disabled: !!this.busy, refused: this.stale, chosen: () => this.requestUpdate() })}
+            <div class="row"><sw-button variant="primary" data-public-save ?disabled=${!this.canEdit || !form.ready || days === null || cap === null || !!this.busy} @click=${() => this.savePolicy()}>${spt('save')}</sw-button></div>
           </section>`
         : nothing}
       ${this.worker !== null

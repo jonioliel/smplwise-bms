@@ -370,7 +370,8 @@ POLICY_FIELDS = ("default_interface", "may_switch", "home_only", "kiosk", "kiosk
 
 def merge_policy(conn: sqlite3.Connection, user_id: str, was: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
     """LOST-EDITS-REST-2830: what one administrator changed on a person's card, over what is stored now (services/shared_edit.merge). All the
-    categories (null) are written out for the comparison, so two people who each took one off all of them both get it; "all" stays null."""
+    categories (null) are written out for the comparison, so two people who each took one off all of them both get it. All of them, also when it was
+    two people who put the last ones back, is stored as null: a category of a later version is in it."""
     if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
         raise HomeInterfaceError(404, "not_found", "המשתמש לא נמצא.")
     now = effective(conn, user_id)
@@ -379,7 +380,7 @@ def merge_policy(conn: sqlite3.Connection, user_id: str, was: dict[str, Any], ch
         return {**d, "modules": list(MODULES)} if "modules" in d and d["modules"] is None else d
 
     out = shared_edit.merge(full({k: now.get(k) for k in POLICY_FIELDS}), full(was), full(changes), lists=("rooms", "modules"))
-    if "modules" in changes and changes["modules"] is None and set(out["modules"]) == set(MODULES):
+    if "modules" in changes and set(out["modules"]) == set(MODULES):
         out["modules"] = None
     return out
 
