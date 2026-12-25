@@ -3,22 +3,27 @@
 - Cases: the list, its counts and the case page show what the reader's cameras are in. The owner of a case, a reader of the whole
   installation, a case without items and a case with one item in reach stay as they were.
 - The alarm's own rows (a panel, a zone's bypass control) need alarm.view in the catalogue, the search, the map and the push socket, as in
-  the devices area."""
+  the devices area.
+- A page that stays open is asked again what its opening was asked: the home interface policy and the required sensors too."""
 from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import fake_alarm
 import pytest
 from conftest import as_user, bind, png_bytes, seed_tree
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from smplwise.db import now_iso
 from smplwise.main import create_app
 from smplwise.services import alarm as alarm_svc
-from smplwise.services import ha_client, ha_sync
+from smplwise.services import ha_client, ha_sync, page_sources, presence
+from smplwise.services.access_grants import principal_of
 
 API = "/api/v1"
 FROM, TO = "2026-09-20T10:00:00Z", "2026-09-20T10:05:00Z"
@@ -261,3 +266,66 @@ def test_the_push_socket_sends_the_alarm_rows_to_holders_of_the_alarm(alarm):
         return out
 
     assert set(pushed("dev")) == {"light.lobby"} and set(pushed("vera")) == {PANEL, "light.lobby"}
+
+
+# ================================================================ a page that stays open
+
+APP_UA = presence.APP_UA_MARK + "2.82 (iOS app)"
+
+
+@pytest.fixture()
+def sockets(settings):
+    app = create_app(settings)
+    c = TestClient(app)
+    assert c.get(f"{API}/me").status_code == 200  # joni: the system administrator
+    bind(c, settings, "dana", "operator", "installation", "*")
+    assert c.get(f"{API}/me", headers=as_user("dana")).status_code == 200
+
+    def gate(path: str, user: str = "dana", ua: str = "Mozilla/5.0") -> page_sources.SocketGate:
+        ws = SimpleNamespace(scope={"path": f"{API}{path}", "root_path": "", "path_params": {}}, headers={"user-agent": ua})
+        return page_sources.SocketGate(app.state.db, principal_of(f"dev-{user}"), ws)
+
+    return {"c": c, "app": app, "gate": gate}
+
+
+def _refusals(w) -> int:
+    with w["app"].state.db.connection(mode="read") as conn:
+        return conn.execute("SELECT COUNT(*) FROM audit_log WHERE action IN ('home_interface.gate.refused', 'presence.gate.refused')").fetchone()[0]
+
+
+def _ends(ws, within: float) -> int:
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < within:
+        try:
+            ws.receive_text()
+        except WebSocketDisconnect as e:
+            return e.code
+    raise AssertionError(f"still open after {within} s")
+
+
+def test_an_open_page_follows_the_home_interface_policy(sockets):
+    w, c = sockets, sockets["c"]
+    with c.websocket_connect(f"{API}/events/ws", headers=as_user("dana")) as ws:
+        assert w["gate"]("/events/ws").open_now() is True
+        assert c.put(f"{API}/home/policies/dev-dana", json={"home_only": True}).status_code == 200
+        t0 = time.monotonic()
+        assert _ends(ws, 12) == 4403 and time.monotonic() - t0 < 10
+    before = _refusals(w)
+    assert w["gate"]("/events/ws").open_now() is False and w["gate"]("/me/ws").open_now() is True, "the home interface keeps its own"
+    assert w["gate"]("/events/ws", "joni").open_now() is True
+    assert _refusals(w) == before, "asking again writes nothing"
+    assert c.put(f"{API}/home/policies/dev-dana", json={"home_only": False}).status_code == 200
+    assert w["gate"]("/events/ws").open_now() is True
+
+
+def test_an_open_page_follows_the_required_sensors(sockets, monkeypatch):
+    monkeypatch.setattr(page_sources, "RECHECK_S", 1.0)
+    w, c = sockets, sockets["c"]
+    with c.websocket_connect(f"{API}/events/ws", headers={**as_user("dana"), "User-Agent": APP_UA}) as ws:
+        r = c.put(f"{API}/presence/settings", json={"enabled": True, "notice_text": "הודעה לעובדים: המערכת אוספת מיקום לצורך נוכחות.",
+                                                    "required_sensors": {"enabled": True, "sensors": ["location"]}})
+        assert r.status_code == 200, r.text
+        assert _ends(ws, 12) == 4403
+    before = _refusals(w)
+    assert w["gate"]("/events/ws", ua=APP_UA).open_now() is False and w["gate"]("/events/ws").open_now() is True, "the browser is not covered by the policy"
+    assert w["gate"]("/events/ws", "joni", APP_UA).open_now() is True and _refusals(w) == before

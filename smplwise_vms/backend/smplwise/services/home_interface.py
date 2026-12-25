@@ -24,7 +24,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..db import get_setting, now_iso, set_setting
 from ..errors import ApiError
@@ -620,6 +620,47 @@ def is_kiosk(conn: sqlite3.Connection, user_id: str) -> bool:
     return bool(r and r["kiosk"])
 
 
+class Refusal(NamedTuple):
+    code: str
+    text: str
+    action: str | None  # the audit action; None = refused without a row
+
+
+def refusal(conn: sqlite3.Connection, principal: Principal, path: str, *, root_path: str = "", method: str = "GET") -> Refusal | None:
+    """Why the person's interface policy refuses this route, or None. A question only (nothing is written): a request asks it through
+    `enforce`, a socket that stays open asks it again (services/page_sources.SocketGate)."""
+    allowed = home_allowed(path, root_path, method)
+    mod = module_route(path, root_path) if allowed else None
+    bills = allowed and bills_route(path, root_path)  # HOME-PERMS-WARN-2550
+    if allowed and mod is None and not bills:
+        return None
+    try:
+        r = conn.execute("SELECT * FROM home_interface_policy WHERE user_id = ?", (principal.user_id,)).fetchone()
+    except sqlite3.OperationalError as exc:
+        # A database from before migration 0211 (no policy table yet) has no home-only person: nothing to refuse.
+        if "no such table" in str(exc):
+            return None
+        raise
+    if r is None or not (r["home_only"] or r["kiosk"]):
+        return None
+    mods = _loads(r["modules_json"]) if allowed else None
+    if bills and not is_system_admin(conn, principal.user_id):
+        # HOME-PERMS-WARN-2550 (owner Q1 = a): the bill screen's own rule - the "bills" category and energy.bills
+        if isinstance(mods, list) and "bills" not in mods:
+            return Refusal("home_module_off", "המסך הזה לא הופעל עבורך.", "home_interface.bills.refused")
+        if not authorize(conn, principal, HOME_BILLS_PERMISSION, INSTALLATION).allowed:
+            return Refusal("home_bills_permission", "אין לך הרשאה לחשבונות החשמל.", "home_interface.bills.refused")
+        return None
+    if allowed:
+        if not isinstance(mods, list) or mod in mods or is_system_admin(conn, principal.user_id):
+            return None
+        return Refusal("home_module_off", "המסך הזה לא הופעל עבורך.", None)
+    flag = flag_route(path, root_path)
+    if (flag and flag in r.keys() and r[flag]) or is_system_admin(conn, principal.user_id):
+        return None
+    return Refusal("home_interface_only", "החשבון הזה פתוח לממשק הביתי בלבד.", "home_interface.gate.refused")
+
+
 def enforce(conn: sqlite3.Connection, principal: Principal, path: str, request_id: str | None = None, *, root_path: str = "", method: str = "GET") -> None:
     """Refuse (403 `home_interface_only`) a home-only person's request outside the home interface's own routes. One cheap primary-key
     read for everyone else. Never applies to a system administrator (set_policy refuses that combination; this is the second lock).
@@ -638,50 +679,12 @@ def enforce(conn: sqlite3.Connection, principal: Principal, path: str, request_i
             audit(conn, actor=principal, action="home_interface.kiosk.refused", decision="denied", resource_type="route", resource_id=(api_route_of(path, root_path) or path)[:200],
                   reason="kiosk_calendar_add_only", request_id=request_id)
         raise HomeInterfaceError(403, "kiosk_calendar_add_only", "ממסך הקיר אפשר רק להוסיף אירוע ליומן המשפחתי.")
-    allowed = home_allowed(path, root_path, method)
-    mod = module_route(path, root_path) if allowed else None
-    bills = allowed and bills_route(path, root_path)  # HOME-PERMS-WARN-2550
-    if allowed and mod is None and not bills:
+    r = refusal(conn, principal, path, root_path=root_path, method=method)
+    if r is None:
         return
-    try:
-        r = conn.execute("SELECT * FROM home_interface_policy WHERE user_id = ?", (principal.user_id,)).fetchone()
-    except sqlite3.OperationalError as exc:
-        # A database from before migration 0211 (no policy table yet) has no home-only person: nothing to refuse.
-        if "no such table" in str(exc):
-            return
-        raise
-    if r is None or not (r["home_only"] or r["kiosk"]):
-        return
-    if bills and not is_system_admin(conn, principal.user_id):
-        # HOME-PERMS-WARN-2550 (owner Q1 = a): the bill screen's own rule - the "bills" category and energy.bills
-        mods = _loads(r["modules_json"])
-        if isinstance(mods, list) and "bills" not in mods:
-            _refuse_audited(conn, principal, path, root_path, request_id, "home_interface.bills.refused", "home_module_off", "המסך הזה לא הופעל עבורך.")
-        if not authorize(conn, principal, HOME_BILLS_PERMISSION, INSTALLATION).allowed:
-            _refuse_audited(conn, principal, path, root_path, request_id, "home_interface.bills.refused", "home_bills_permission",
-                            "אין לך הרשאה לחשבונות החשמל.")
-        return
-    if allowed:
-        mods = _loads(r["modules_json"])
-        if not isinstance(mods, list) or mod in mods or is_system_admin(conn, principal.user_id):
-            return
-        raise HomeInterfaceError(403, "home_module_off", "המסך הזה לא הופעל עבורך.")
-    flag = flag_route(path, root_path)
-    if flag and flag in r.keys() and r[flag]:
-        return
-    if is_system_admin(conn, principal.user_id):
-        return
-    now = time.monotonic()
-    with _LOCK:
-        audit_now = now - _GATE_AUDITED.get(principal.user_id, 0.0) >= GATE_AUDIT_EVERY_S
-        if audit_now:
-            _GATE_AUDITED[principal.user_id] = now
-    if audit_now:
-        from ..audit import audit
-
-        audit(conn, actor=principal, action="home_interface.gate.refused", decision="denied", resource_type="route", resource_id=(api_route_of(path, root_path) or path)[:200],
-              reason="home_interface_only", request_id=request_id)
-    raise HomeInterfaceError(403, "home_interface_only", "החשבון הזה פתוח לממשק הביתי בלבד.")
+    if r.action is None:
+        raise HomeInterfaceError(403, r.code, r.text)
+    _refuse_audited(conn, principal, path, root_path, request_id, r.action, r.code, r.text)
 
 
 # ---------------------------------------------------------------- favourites and layout

@@ -31,3 +31,14 @@ push socket ask it. A zone's sensor stays a device like any other.
 - On the map, whoever places devices keeps the mark of such an entity, without its state; for everybody else it is not on the map.
 - The built-in wall display role (`kiosk`) has no `alarm.view`, so a panel placed on a map is not drawn there. A display that should show it
   needs a role with `alarm.view`.
+
+## 3. A page that stays open
+
+A socket (events, live view, playback, intercom, wall, devices) asks again, while it is open, what its opening was asked: the
+page choice, the home interface policy and the required-sensors policy, each through the function that judges a request
+(`home_interface.refusal`, `presence.blocking_gate`: a question only, no row in the action log). A change of either is followed within
+20 seconds at most (`page_sources.RECHECK_S`), a saved home policy usually at once. Close code 4403, as for a page that was closed.
+
+## Tests
+
+`tests/test_scope_lists_2820.py`; `tests/test_bundle_import.py` follows section 1.
