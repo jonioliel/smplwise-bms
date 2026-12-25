@@ -5,7 +5,9 @@
  * (routers/messaging_accounts.py); this only keeps the screen honest.
  */
 import type { AccountState, Pacing, PacingKey, PutAccount, PutBody, WaAccount, WaUse, WaWarning, WhatsappView } from '../api/messaging-accounts';
+import { sameValue } from '../components/shared-edit';
 import { wt, type WaTextKey } from '../i18n/messaging-accounts';
+import { flatDraft } from './accounts-edit';
 
 export const DEPT_SEP = '@dept:';
 export const PACING_KEYS: readonly PacingKey[] = ['min_gap_s', 'jitter_s', 'per_hour', 'per_day', 'per_recipient_hour', 'hold_when_down_min'];
@@ -39,10 +41,9 @@ export function draftFrom(view: WhatsappView): Draft {
   };
 }
 
-const norm = (uses: Record<string, string | null>) => JSON.stringify(Object.entries(uses).filter(([, v]) => v).sort(([a], [b]) => a.localeCompare(b)));
-
 export function isDirty(view: WhatsappView, draft: Draft): boolean {
-  return JSON.stringify(draftFrom(view).accounts) !== JSON.stringify(draft.accounts) || norm(view.mapping) !== norm(draft.uses);
+  const [saved, now] = [flatDraft(draftFrom(view)), flatDraft(draft)];
+  return Object.keys({ ...saved, ...now }).some((k) => !sameValue(saved[k], now[k]));
 }
 
 export function toPutBody(view: WhatsappView, draft: Draft, confirmQueued = false): PutBody {

@@ -70,6 +70,8 @@ export interface OffboxTargetIn {
   /** field -> new value; omit a field to keep it; '' clears it. */
   secrets: Record<string, string>;
   retention: OffboxRetention;
+  /** LOST-EDITS-REST-2830: the revision the form shows; a target that was saved after it is 409 `settings_stale`. */
+  revision?: number;
 }
 
 interface OffboxCheckResult {

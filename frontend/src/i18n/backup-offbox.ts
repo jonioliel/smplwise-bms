@@ -166,6 +166,7 @@ const he = {
   err_gdrive_consent_not_configured: 'מסך ההסכמה לא הוגדר בפרויקט ב־Google Cloud',
   err_gdrive_api_disabled: 'Google Drive API לא הופעל בפרויקט ב־Google Cloud',
   err_remote_error: 'תשובה לא צפויה מהיעד',
+  err_settings_stale: 'מישהו אחר שמר את היעד בינתיים. בדקו מה השתנה ושמרו שוב.',
   err_other: 'שגיאה בהעברה',
 };
 type Key = keyof typeof he;

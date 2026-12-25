@@ -162,5 +162,6 @@ export const en = {
   err_gdrive_consent_not_configured: 'The consent screen is not configured in the Google Cloud project',
   err_gdrive_api_disabled: 'The Google Drive API is not enabled in the Google Cloud project',
   err_remote_error: 'Unexpected answer from the target',
+  err_settings_stale: 'Somebody else saved this target meanwhile. Check what changed and save again.',
   err_other: 'Transfer error',
 };

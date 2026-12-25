@@ -162,5 +162,6 @@ export const ru = {
   err_gdrive_consent_not_configured: 'Экран согласия не настроен в проекте Google Cloud',
   err_gdrive_api_disabled: 'Google Drive API не включён в проекте Google Cloud',
   err_remote_error: 'Неожиданный ответ хранилища',
+  err_settings_stale: 'Кто-то другой уже сохранил это место. Проверьте, что изменилось, и сохраните снова.',
   err_other: 'Ошибка передачи',
 };

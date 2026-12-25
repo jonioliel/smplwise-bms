@@ -5,6 +5,10 @@ import './sw-button';
 import './sw-card';
 import './sw-dialog';
 import { toggled } from './sw-toggle';
+import './sw-edit-conflict';
+import type { ConflictChoice } from './sw-edit-conflict';
+import { flatTarget, targetFields, targetOf, type FlatTarget } from './offbox-edit';
+import { SharedEdit } from './shared-edit';
 import { ApiError, describeError } from '../api/client';
 import {
   CONFIG_FIELDS, SECRET_FIELDS, blankTarget, checkTarget, createTarget, deleteTarget, drillStatus, exportKey, importKey, offboxStatus, pushTarget,
@@ -34,6 +38,8 @@ export class SwOffboxBackup extends LitElement {
   @state() private status: OffboxStatus | null = null;
   @state() private drill: DrillStatus | null = null;
   @state() private form: (OffboxTargetIn & { id?: string }) | null = null;
+  /** LOST-EDITS-REST-2830: what the form of a saved target began from, and what somebody else saved meanwhile */
+  private shared: SharedEdit<FlatTarget, string> | null = null;
   @state() private clear: string[] = [];
   @state() private busy = '';
   @state() private msg: { ok: boolean; text: string } | null = null;
@@ -98,6 +104,10 @@ export class SwOffboxBackup extends LitElement {
     }, obr('saved'));
   }
 
+  willUpdate(changed: Map<PropertyKey, unknown>) {
+    if (changed.has('form') && this.form && this.shared) this.shared.set(flatTarget(this.form));
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     window.clearTimeout(this.poll);
@@ -141,8 +151,9 @@ export class SwOffboxBackup extends LitElement {
     this.clear = [];
     this.msg = null;
     this.form = t
-      ? { id: t.id, name: t.name, kind: t.kind, enabled: t.enabled, config: { ...t.config }, secrets: {}, retention: { ...t.retention } }
+      ? { id: t.id, name: t.name, kind: t.kind, enabled: t.enabled, config: { ...t.config }, secrets: {}, retention: { ...t.retention }, revision: t.revision }
       : blankTarget(kind);
+    this.shared = t ? new SharedEdit(targetFields(flatTarget(t), flatTarget(blankTarget(t.kind as FormKind))), flatTarget(t)) : null;
   }
 
   private async save() {
@@ -151,10 +162,42 @@ export class SwOffboxBackup extends LitElement {
     await this.act('save', async () => {
       const body = toRequest(f, this.clear);
       if (f.kind === 'gdrive' && !(f.id && this.status?.targets.find((t) => t.id === f.id)?.secrets.refresh_token)) body.enabled = false;
-      if (f.id) await updateTarget(f.id, body);
+      if (f.id) {
+        try {
+          await updateTarget(f.id, body);
+        } catch (err) {
+          if (err instanceof ApiError && err.code === 'settings_stale') await this.savedMeanwhile(f.id);
+          throw err;
+        }
+      }
       else await createTarget(body);
       this.form = null;
     }, obt('saved'));
+  }
+
+  /** Somebody saved this target while the form was open: what he changed comes in, what both changed waits for a choice, and the form stays open. */
+  private async savedMeanwhile(id: string) {
+    this.status = await offboxStatus();
+    const now = this.status.targets.find((t) => t.id === id);
+    if (!now || !this.shared || !this.form) return;
+    this.shared.moved(flatTarget(now));
+    this.form = { ...this.form, ...targetOf(this.shared.draft), revision: now.revision };
+  }
+
+  private choose(c: ConflictChoice) {
+    if (!this.shared || !this.form) return;
+    this.shared.choose(c.key, c.whose);
+    this.form = { ...this.form, ...targetOf(this.shared.draft) };
+  }
+
+  private fieldLabel(key: string): string {
+    const k = key.slice(key.indexOf('.') + 1) as ObtKey;
+    return key.startsWith('retention.') ? `${obt('retention')}: ${obt(k)}` : obt(k);
+  }
+
+  private fieldText(key: string, v: FlatTarget[string]): string {
+    if (typeof v === 'boolean') return obt(v ? 'enabled' : 'disabled');
+    return key === 'config.prune_mode' ? obt(v === 'trash' ? 'prune_trash' : 'prune_delete') : String(v ?? '');
   }
 
   private async test(t: OffboxTarget) {
@@ -253,12 +296,15 @@ export class SwOffboxBackup extends LitElement {
   private renderForm() {
     const f = this.form;
     if (!f || f.kind === 'local') return nothing;
-    const kind = f.kind;
+    const [kind, s] = [f.kind, this.shared];
     const saved = f.id ? this.status?.targets.find((t) => t.id === f.id)?.secrets ?? {} : {};
     // a Google Drive target can be switched on only once an account is connected (after saving, from the target row)
     const canEnable = kind !== 'gdrive' || !!saved.refresh_token;
     return html`<div class="form" data-offbox-form=${kind}>
       ${kind === 'gdrive' ? html`<div class="muted" role="note" data-offbox-gdrive-hint>${obt('gdriveSetupHint')}</div>` : nothing}
+      ${s ? html`<sw-edit-conflict ?disabled=${!!this.busy} .theirs=${s.theirs.map((k) => ({ label: this.fieldLabel(k), now: this.fieldText(k, s.base[k]) }))}
+        .both=${s.both.map((k) => ({ key: k, label: this.fieldLabel(k), mine: this.fieldText(k, s.mine[k]), now: this.fieldText(k, s.base[k]) }))}
+        @choose=${(e: CustomEvent<ConflictChoice>) => this.choose(e.detail)}></sw-edit-conflict>` : nothing}
       <label class="row"><span class="lbl">${obt('name')}</span><input class="ctl" data-f="name" .value=${f.name} maxlength="80"
         @input=${(e: Event) => { if (this.form) this.form = { ...this.form, name: (e.target as HTMLInputElement).value }; }} /></label>
       ${CONFIG_FIELDS[kind].map((k) => {
@@ -302,7 +348,7 @@ export class SwOffboxBackup extends LitElement {
       <div class="row"><span class="lbl">${obt('enabled')}${canEnable ? nothing : html`<span class="muted">${obt('gdriveEnableAfter')}</span>`}</span>
         <sw-toggle ?checked=${f.enabled && canEnable} label=${obt('enabled')} labelHidden ?disabled=${!canEnable}
         @change=${(e: CustomEvent<{ checked: boolean }>) => { if (this.form) this.form = { ...this.form, enabled: e.detail.checked }; }}></sw-toggle></div>
-      <div class="foot"><sw-button variant="primary" ?disabled=${!!this.busy || !f.name.trim()} data-offbox-save @click=${() => void this.save()}>${obt('save')}</sw-button>
+      <div class="foot"><sw-button variant="primary" ?disabled=${!!this.busy || !f.name.trim() || !!s?.both.length} data-offbox-save @click=${() => void this.save()}>${obt('save')}</sw-button>
         <sw-button variant="ghost" @click=${() => { this.form = null; }}>${obt('cancel')}</sw-button></div>
     </div>`;
   }

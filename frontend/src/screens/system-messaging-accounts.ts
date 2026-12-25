@@ -24,6 +24,9 @@ import {
   stateWord, toPutBody, useOptions, useWarnings, usesOf, usesText, warningText, type Draft, type DraftAccount,
 } from '../messaging/accounts-model';
 import '../components/sw-field';
+import '../components/sw-edit-conflict';
+import type { ConflictChoice } from '../components/sw-edit-conflict';
+import { beginEdit, draftOf, flatDraft, widen, type DraftEdit, type FlatDraft } from '../messaging/accounts-edit';
 
 /**
  * CR-038 slice 5a: Settings › ערוץ ההודעות (`#/system/messaging-accounts`, section 9.9.3; the approved mock-up's "ערוץ ההודעות" settings tab,
@@ -43,6 +46,7 @@ import '../components/sw-field';
 export class SystemMessagingAccounts extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @state() private view: WhatsappView | null = null;
+  private shared: DraftEdit | null = null;
   @state() private draft: Draft | null = null;
   @state() private selected = '';
   @state() private busy = false;
@@ -332,9 +336,64 @@ export class SystemMessagingAccounts extends LitElement {
   private take(v: WhatsappView): void {
     this.view = v;
     this.draft = draftFrom(v);
+    this.shared = beginEdit(this.draft);
     this.fieldErrors = {};
     if (!this.selected || !v.accounts.some((a) => a.key === this.selected)) this.selected = v.accounts[0]?.key ?? '';
     this.loadState = 'ready';
+  }
+
+  /** LOST-EDITS-REST-2830: what is saved now came while something was typed. What somebody else changed comes into the draft, what both changed waits
+   * for a choice. `sent` = after a save that went through. */
+  private follow(v: WhatsappView, sent?: FlatDraft): void {
+    if (!this.shared || !this.draft) return this.take(v);
+    const now = draftFrom(v);
+    const edit = widen(this.shared, this.draft, now);
+    edit.set(flatDraft(this.draft));
+    if (sent) edit.saved(sent, flatDraft(now));
+    else edit.moved(flatDraft(now));
+    this.shared = edit;
+    this.view = v;
+    this.draft = draftOf(edit.draft, now);
+    this.fieldErrors = {};
+    if (!this.draft.accounts.some((a) => a.key === this.selected) && !v.accounts.some((a) => a.key === this.selected)) this.selected = v.accounts[0]?.key ?? '';
+  }
+
+  willUpdate(changed: Map<PropertyKey, unknown>) {
+    if (changed.has('draft') && this.draft) this.shared?.set(flatDraft(this.draft));
+  }
+
+  private choose(c: ConflictChoice): void {
+    if (!this.shared || !this.view) return;
+    this.shared.choose(c.key, c.whose);
+    this.draft = draftOf(this.shared.draft, draftFrom(this.view));
+  }
+
+  /** What a field of the draft is called, and what it says. */
+  private fieldLabel(id: string): string {
+    const [part, key, k] = id.split('|');
+    if (part === 'use') {
+      const [use, dept] = key.split(DEPT_SEP);
+      const u = this.view!.uses.find((x) => x.key === use);
+      return [u?.label ?? use, dept && (u?.departments?.find((d) => d.id === dept)?.name ?? dept)].filter(Boolean).join(' · ');
+    }
+    const word: Partial<Record<string, WaTextKey>> = { label: 'labelField', shared_outside: 'sharedOutside', account: 'manualValue', status_entity_id: 'manualStatus', kind: 'manualTitle' };
+    return `${displayLabel(this.view!, this.draft!, key)} · ${wt(k.startsWith('pacing.') ? (`p_${k.slice(7)}` as WaTextKey) : word[k] ?? 'selected')}`;
+  }
+
+  private fieldText(id: string, v: FlatDraft[string]): string {
+    if (id.startsWith('use|')) return v ? displayLabel(this.view!, this.draft!, String(v)) : wt('none');
+    return typeof v === 'boolean' ? wt(v ? 'yes' : 'no') : id.endsWith('|kind') ? wt(v ? 'st_exists' : 'st_removed') : String(v ?? '');
+  }
+
+  private conflict(): TemplateResult | typeof nothing {
+    const s = this.shared;
+    if (!s) return nothing;
+    // a new or a removed account is one thing to a person, not each of its settings
+    const whole = new Set(s.theirs.filter((id) => id.endsWith('|kind')).map((id) => id.split('|')[1]));
+    const said = s.theirs.filter((id) => id.startsWith('use|') || id.endsWith('|kind') || !whole.has(id.split('|')[1]));
+    return html`<sw-edit-conflict ?disabled=${this.busy} .theirs=${said.map((k) => ({ label: this.fieldLabel(k), now: this.fieldText(k, s.base[k]) }))}
+      .both=${s.both.map((k) => ({ key: k, label: this.fieldLabel(k), mine: this.fieldText(k, s.mine[k]), now: this.fieldText(k, s.base[k]) }))}
+      @choose=${(e: CustomEvent<ConflictChoice>) => this.choose(e.detail)}></sw-edit-conflict>`;
   }
 
   private async load(): Promise<void> {
@@ -381,7 +440,8 @@ export class SystemMessagingAccounts extends LitElement {
     }
     this.busy = true;
     try {
-      this.take(await messagingAccountsApi().save(toPutBody(this.view, this.draft, confirmQueued)));
+      const sent = flatDraft(this.draft);
+      this.follow(await messagingAccountsApi().save(toPutBody(this.view, this.draft, confirmQueued)), sent);
       this.confirm = null;
       this.say(wt('saved'));
     } catch (e) {
@@ -393,7 +453,12 @@ export class SystemMessagingAccounts extends LitElement {
         this.error = describeError(e);
       } else {
         this.error = describeError(e);
-        if (e instanceof ApiError && e.status === 409) void this.load();
+        if (e instanceof ApiError && e.status === 409) {
+          this.confirm = null;
+          if (e.code === 'settings_stale') this.error = wt('savedMeanwhile');
+          const now = await messagingAccountsApi().view().catch(() => null);
+          if (now) this.follow(now);
+        }
       }
     } finally {
       this.busy = false;
@@ -406,7 +471,7 @@ export class SystemMessagingAccounts extends LitElement {
     try {
       const keepDraft = this.view && this.draft && isDirty(this.view, this.draft);
       const v = await messagingAccountsApi().refresh();
-      if (keepDraft) this.view = v; // the edits stay; the states and digits are fresh
+      if (keepDraft) this.follow(v); // the edits stay; the states and digits are fresh, and so is what somebody else saved
       else this.take(v);
       this.say(wt('refreshed'));
     } catch (e) {
@@ -630,6 +695,7 @@ export class SystemMessagingAccounts extends LitElement {
     const dirty = isDirty(this.view, this.draft);
     return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} subheading=${wt('sub')} data-messaging-accounts data-state="ready">
       ${this.error ? html`<div class="msg err" role="alert" data-error>${this.error}</div>` : nothing}
+      ${this.editable ? this.conflict() : nothing}
       ${this.ok ? html`<div class="msg ok" role="status" data-ok>${this.ok}</div>` : nothing}
       <div class="cols">
         <div class="col">${this.accountsCard()}${this.channelsCard()}</div>
@@ -638,7 +704,7 @@ export class SystemMessagingAccounts extends LitElement {
       ${this.editable ? html`<div class="savebar" data-savebar>
         <span class=${dirty ? 'dirty' : 'muted'}>${dirty ? wt('dirty') : ''}</span><span class="grow"></span>
         <sw-button size="sm" variant="ghost" data-discard ?disabled=${!dirty || this.busy} @click=${() => this.view && this.take(this.view)}>${wt('discard')}</sw-button>
-        <sw-button size="sm" variant="primary" data-save ?disabled=${!dirty || this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button>
+        <sw-button size="sm" variant="primary" data-save ?disabled=${!dirty || this.busy || !!this.shared?.both.length} @click=${() => void this.save()}>${wt('save')}</sw-button>
       </div>` : html`<p class="muted" data-read-only>${wt('readOnly')}</p>`}
       ${this.manualDialog()}${this.confirmDialog()}${this.testDialog()}
     </sw-page>`;

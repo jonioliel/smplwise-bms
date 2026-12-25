@@ -162,5 +162,6 @@ export const ar = {
   err_gdrive_consent_not_configured: 'شاشة الموافقة غير مُعدّة في مشروع Google Cloud',
   err_gdrive_api_disabled: 'Google Drive API غير مفعّل في مشروع Google Cloud',
   err_remote_error: 'رد غير متوقع من الوجهة',
+  err_settings_stale: 'حفظ شخص آخر هذه الوجهة في هذه الأثناء. تحققوا مما تغيّر واحفظوا مرة أخرى.',
   err_other: 'خطأ في النقل',
 };

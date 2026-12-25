@@ -88,6 +88,13 @@ async function setup(page: Page): Promise<Mock> {
       st.targets = [...st.targets, t];
       return json(route, t, 201);
     }
+    const put = /^backups\/offbox\/targets\/(t\d)$/.exec(p);
+    if (put && method === 'PUT') { // LOST-EDITS-REST-2830: as the server - a target that was saved after the form opened is refused
+      const [b, at] = [body as { revision?: number }, st.targets.findIndex((t) => t.id === put[1])];
+      if (b.revision !== undefined && b.revision !== st.targets[at].revision) return apiErr(route, 'settings_stale', 409);
+      st.targets = st.targets.map((t, i) => (i === at ? { ...t, ...b, secrets: t.secrets, revision: Number(t.revision) + 1 } : t));
+      return json(route, st.targets[at]);
+    }
     if (p === 'backups/offbox/targets/t1/copies') return json(route, { target_id: 't1', copies: [{ name: 'manual-20261020-030000.zip.swxb', bytes: 1048576, stamp: '2026-10-20T03:00:00Z' }] });
     if (p === 'backups/offbox/restore/prepare') {
       return json(route, { id: 'a1b2c3d4e5f60718', object: 'manual-20261020-030000.zip.swxb', key_id: '3f2a9c1d7b6e5a40', sealed_sha256: 'a'.repeat(64), sealed_bytes: 1048576,
@@ -162,6 +169,52 @@ test('adding an S3 target sends the credentials once and never shows them', asyn
   await expect(card.locator('[data-secret="secret_key"]')).toHaveAttribute('placeholder', /שמור/);
   expect(await page.content()).not.toContain('SECRET-INVENTED-123');
 });
+
+/** LOST-EDITS-REST-2830: what another administrator saved while the form is open. */
+const saveByOther = (mock: Mock, change: { name?: string; config?: Record<string, unknown> }) => {
+  mock.targets = mock.targets.map((t) => (t.id !== 't1' ? t : { ...t, ...change, config: { ...(t.config as object), ...change.config }, revision: Number(t.revision) + 1 }));
+};
+const puts = (mock: Mock) => mock.calls.filter((c) => c.method === 'PUT').map((c) => c.body as { name: string; config: Record<string, unknown>; revision: number });
+
+test('a target that somebody else saved meanwhile: his change comes into the form and is kept', async ({ page }) => {
+  const mock = await setup(page);
+  const card = await open(page);
+  await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+  await card.locator('[data-f="prefix"]').fill('mine');
+  saveByOther(mock, { name: 'Cloud of the other' });
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-changed-by-other]')).toContainText('שם: Cloud of the other');
+  await expect(card.locator('[data-f="name"]')).toHaveValue('Cloud of the other');
+  await expect(card.locator('[data-f="prefix"]')).toHaveValue('mine');
+  await expect(card.getByText('בדקו מה השתנה ושמרו שוב')).toBeVisible();
+  await card.locator('[data-offbox-save]').click();
+  await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+  expect(puts(mock).map((b) => b.revision)).toEqual([2, 3]);
+  expect(mock.targets[0]).toMatchObject({ name: 'Cloud of the other', config: { prefix: 'mine', bucket: 'arx-bk' } });
+});
+
+for (const whose of ['mine', 'now'] as const) {
+  test(`a setting that both changed waits for a choice, and a second press does not write over it (${whose})`, async ({ page }) => {
+    const mock = await setup(page);
+    const card = await open(page);
+    await card.locator('[data-offbox-target="t1"] [data-offbox-edit]').click();
+    await card.locator('[data-f="bucket"]').fill('bucket-mine');
+    saveByOther(mock, { config: { bucket: 'bucket-theirs' } });
+    await card.locator('[data-offbox-save]').click();
+    const ask = card.locator('[data-conflict="config.bucket"]');
+    await expect(ask).toContainText('bucket-mine');
+    await expect(ask).toContainText('bucket-theirs');
+    await expect(card.locator('[data-offbox-save]')).toHaveAttribute('disabled', '');
+    await card.locator('[data-offbox-save]').click({ force: true });
+    expect(puts(mock)).toHaveLength(1);
+    expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe('bucket-theirs');
+    await ask.locator(`[data-take="${whose}"]`).click();
+    await expect(card.locator('[data-f="bucket"]')).toHaveValue(whose === 'mine' ? 'bucket-mine' : 'bucket-theirs');
+    await card.locator('[data-offbox-save]').click();
+    await expect(card.locator('[data-offbox-form]')).toHaveCount(0);
+    expect((mock.targets[0].config as Record<string, unknown>).bucket).toBe(whose === 'mine' ? 'bucket-mine' : 'bucket-theirs');
+  });
+}
 
 test('the key export needs EXPORT, shows the key once, then cannot run again', async ({ page }) => {
   const mock = await setup(page);
