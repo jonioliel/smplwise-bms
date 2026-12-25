@@ -345,8 +345,10 @@ def test_a_shift_that_comes_on_to_thirty_alerts_hears_three_and_one_message(w): 
     ids = many(w, 30)
     w.tick(5)
     w.tick(5)
+    w.tick(5)  # 14:55, the managers' own reminder: it comes with or without a change of the shift
     was = {u: sum(rings(w, i, u) for i in ids) for u in (first, "tamar", "joni")}
-    w.tick(11)  # 15:01
+    assert was["joni"] == 60
+    w.tick(6)  # 15:01
     assert sum(rings(w, i, second) for i in ids) == 3
     assert [rings(w, i, second) for i in ids[:3]] == [1, 1, 1]  # those that wait longest
     assert [r for _b, r in summaries(w, second)] == [1] and summaries(w, second)[0][0].startswith("30 התראות פתוחות מהמשמרת הקודמת: 30 מהן קריטיות")

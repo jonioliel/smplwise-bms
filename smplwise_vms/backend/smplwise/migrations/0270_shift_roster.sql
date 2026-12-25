@@ -1,6 +1,6 @@
 -- SHIFT-ROSTER-2820 (docs/changes/SHIFT-AREA-2820.md, section 11): the shift area - teams, who works when, absences, swaps, events.
 --
--- Number 0271: 0269 and 0270 belong to version 2.81. Additive only: new tables, every statement is IF NOT EXISTS, no row of an existing table is
+-- Number 0270: the last migration of version 2.81 is 0269. Guarded in db.py. Additive only: new tables, every statement is IF NOT EXISTS, no row of an existing table is
 -- touched. Rollback: older code never reads them (leave them; drop them to forget the plan).
 --
 -- shift_teams: scope_type 'installation' ('*') or 'building'; kinds_json the alert kinds the team takes; take_minutes NULL = the setting.

@@ -44,7 +44,7 @@ def test_a_person_outside_every_team_sees_no_area_and_no_team(w):
 
 def test_without_a_team_only_whoever_may_create_one_sees_the_area(w):
     """An upgrade alone puts nothing in anybody's menu: `shift.view` shows the area from the first team the person reads."""
-    w.bind("viki", "operator")
+    bind(w.c, w.settings, "viki", "operator", "installation", "*")
     before = w.ok("GET", "/shift/access", "viki")
     assert before["enabled"] is True and before["show"] is False and before["tabs"] == [] and before["teams"] == 0
     assert w.ok("GET", "/shift/access")["show"] is True
