@@ -126,3 +126,20 @@ test('the address moved to another unit while the building was still read: the l
   await page.waitForTimeout(500);
   expect(read.units()).toEqual([PAIR]);
 });
+
+test('the list of the unit did not load: "try again" asks for the resident of the link, not for the first one', async ({ page }) => {
+  const read = await open(page);
+  let fail = true;
+  await page.route(`**/api/v1/tenants/units/${PAIR}/cards`, (route) => {
+    if (!fail) return route.fallback();
+    return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', user_message: 'תקלה', retryable: true, correlation_id: '', details: {} }) });
+  });
+  await gotoApp(page, at(link(PAIR, `${PAIR}-1`)));
+  const panel = page.locator('tenants-residents [data-tenants-unit] sw-state-panel[state="error"]');
+  await expect(panel).toBeVisible();
+  fail = false;
+  await panel.getByRole('button').click();
+  await expect(cardOf(page, `${PAIR}-1`)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(read.people()).toEqual([`${PAIR}-1`]);
+});
