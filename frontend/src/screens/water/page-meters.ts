@@ -164,8 +164,8 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
    * hook `data-meter`. */
   private tableColumns(): TableColumn<Meter>[] {
     return [
-      { key: 'name', label: wt('colName'), render: (m) => html`<b>${m.display_name}</b>` },
-      { key: 'area', label: wt('colArea'), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>`}` },
+      { key: 'name', label: wt('colName'), kind: 'truncate', cellTitle: (m) => m.display_name, render: (m) => html`<b>${m.display_name}</b>` },
+      { key: 'area', label: wt('colArea'), kind: 'truncate', cellTitle: (m) => [spotOf(m).name, m.floor_name].filter(Boolean).join(' · '), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>`}` },
       { key: 'value', label: wt('colReading'), kind: 'num', render: (m) => m3OfL(m.value_l) },
       { key: 'today', label: wt('colToday'), kind: 'num', render: (m) => m3OfL(m.today_l) },
       ...(this.narrow ? [] : [{ key: 'month', label: wt('colMonth'), kind: 'num', render: (m) => m3OfL(m.month_l) } satisfies TableColumn<Meter>]),
@@ -175,7 +175,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected renderTable(list: Meter[]) {
-    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table .columns=${this.tableColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
+    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table ?fit=${this.narrow} .columns=${this.tableColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(e.detail.row as unknown as Meter)}></sw-table>`;
   }
 
