@@ -10,7 +10,6 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | # | Row | Branch heads | Commits in the train |
 |---|---|---|---|
 <!-- in the train -->
-| 1 | DOOR-NAMES-AND-STALE-2800 | `19c12e8cd0` | `863247f31f` |
 | 2 | PRE-UPGRADE-COPY-KEEP-2810 | `9c9088a55a` | `8f0a31f914` |
 | 3 | DASH-CARD-WAKE-2810 | `8f73a84f7e` | `8b5c24914c` |
 | 4 | HA-2701-READY-2810 | `8f73a84f7e` | `8b5c24914c` |
@@ -19,7 +18,6 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | 7 | METERS-RATIO-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 8 | TURNOVER-HOUR-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 9 | TURNOVER-RATIO-SAME-DAY-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
-| 10 | RESIDENT-BILLS-TURNOVER-HOUR-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
 | 11 | PRICE-MOVED-BACK-2810 | `36576fa13e` | `8ac1de6b1a` |
 | 12 | BILL-JUMP-MIDNIGHT-2810 | `6525972c0b` | `e24f9a8ba5` |
 | 13 | CUSTOMER-ROLE-BUILDING-2810 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
@@ -55,6 +53,9 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | 43 | ELEC-CLIMB-WARN-2810 | `9d6908e953`, `c5617fc24b` | `b598c2955a`, `bc479dbbaf` |
 | 44 | UNIT-STRIP-RESTLESS-2810 | `0b30c52411` | `8ad712c32c` |
 <!-- end of the rows in the train -->
+
+Numbers 1 and 10 are not in the table, because both rows were released in 2.80. DOOR-NAMES-AND-STALE-2800 (`19c12e8cd0`, merged as `863247f31f`) brings its document only.
+RESIDENT-BILLS-TURNOVER-HOUR-2810 came again as a part of the joined branch of the bills (rows 5 to 9).
 
 With the rows of the customers came their own tests of what a role does not show (`23f7c9a9d4`, merged as `0a89689245`).
 
