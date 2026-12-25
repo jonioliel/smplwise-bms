@@ -219,7 +219,7 @@ def refused(r) -> None:
 def test_ten_files_of_the_log_a_minute(log):
     c, settings = log
     acted(settings, 2)
-    bind(c, settings, "adam", "administrator", "installation", "*")
+    bind(c, settings, "adam", "system_admin", "installation", "*")
     of = f"{API}/audit/export.csv?prefix=t2820.&resource_id=r1"
     for _ in range(10):
         assert len(lines(c.get(of))) == 1 + 1
