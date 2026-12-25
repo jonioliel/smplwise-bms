@@ -544,7 +544,8 @@ export class SwIncomingCall extends LitElement {
     const here = this.left;
     const have = this.media.get(c.station_id);
     const media = have instanceof Promise || have === undefined ? await this.mediaOf(c.station_id) : have;
-    if (here !== this.left) return; // no microphone, no answer and no other screen for somebody who left meanwhile
+    // no microphone, no answer and no other screen for somebody who left meanwhile, or for a call that is not drawn any more (it has no "hang up")
+    if (here !== this.left || !this.shown().some((x) => x.call_id === c.call_id)) return;
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)
@@ -568,13 +569,14 @@ export class SwIncomingCall extends LitElement {
       return;
     }
     this.setBusy(c.call_id, null);
-    if (here !== this.left) {
-      session.end(); // it left while the answer was on its way: the talk and its microphone close with it
+    const gone = () => here !== this.left || this.sessions.get(c.call_id) !== session;
+    if (gone()) {
+      session.end(); // the screen, or the call, left while the answer was on its way: the talk and its microphone close with it
       return;
     }
     void this.refresh();
     await opening;
-    if (here !== this.left) session.end();
+    if (gone()) session.end();
   }
 
   protected async signal(c: IncomingCall, command: 'reject' | 'hangUp'): Promise<void> {
