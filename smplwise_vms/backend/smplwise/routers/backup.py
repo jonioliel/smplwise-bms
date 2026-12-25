@@ -37,6 +37,7 @@ class CreateIn(BaseModel):
     note: str = Field(default="", max_length=200)
     include_audit: bool = False
     include_events: bool = False
+    start_here: bool = False  # BACKUP-HONEST-REST-2830: "it is meant": the measurements the older backups have more of are not missed from now on
     # BACKUP-HASH-ENC: without it the archive leaves the sensitive section out (never plaintext). Length rules are checked in
     # the service (backup_sensitive.password_bytes) so a refusal never echoes the value.
     backup_password: SecretStr | None = None
@@ -155,7 +156,7 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
 def _create_backup(body: CreateIn, request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
     try:
         prepared = svc.prepare(conn, "manual", body.note, include_audit=body.include_audit, include_events=body.include_events,
-                               backup_password=_secret(body.backup_password))
+                               backup_password=_secret(body.backup_password), start_here=body.start_here)
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
     # CORE-RELIABILITY-2540 (deep review CORE-05): the snapshot above was read inside this request's transaction; the archive is
@@ -172,6 +173,9 @@ def _create_backup(body: CreateIn, request: Request, principal: Principal, conn:
     svc.forget_failure(conn)
     audit(conn, actor=principal, action="backup.create", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
           details={"bytes": e["bytes"], "tables": e["tables"], "files": e["files"], "sensitive": (e.get("sensitive") or {}).get("state")})
+    if body.start_here:
+        audit(conn, actor=principal, action="backup.measurements.start_here", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
+              details={"missing_parts": e["missing_parts"]})
     return e
 
 

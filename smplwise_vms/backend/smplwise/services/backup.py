@@ -705,11 +705,12 @@ def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
 
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
               backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None,
-              with_files: bool = True) -> Path:
+              with_files: bool = True, start_here: bool = False) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
-    in the manifest (`without_files`): a way back on the installation whose files are still there."""
+    in the manifest (`without_files`): a way back on the installation whose files are still there. `start_here`: what the older backups had more of
+    is not missed any more (backup_measured)."""
     now = dt.datetime.now(dt.timezone.utc)
     created_at = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
     data, payload = sens.split(data)
@@ -719,7 +720,8 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     stamp = now.strftime("%Y%m%d-%H%M%S")
     files = 0
     missing: list[str] = []
-    was = backup_measured.before(settings, data)  # BACKUP-HONEST-2820: the measurements the last archive had
+    # BACKUP-HONEST-2820: the measurements the last archive had
+    was = backup_measured.Was(since=created_at) if start_here else backup_measured.before(settings, data)
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     # BACKUP-SIZE-2820: the space is asked for before a byte is written, and again when the tables are in
@@ -737,10 +739,11 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()), was=was.get("energy", frozenset()))
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()), was=was.days.get("energy", frozenset()),
+                                           was_hours=was.hours)
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()), was=was.get("water", frozenset()))
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()), was=was.days.get("water", frozenset()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -753,7 +756,9 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "tables": {t: len(rows) for t, rows in data.items()},
             "files": files,
             "missing_files": missing[:50],
+            "missing_files_count": len(missing),
             **({} if with_files else {"without_files": True}),
+            **({"measured_from": was.since} if was.since else {}),
             "energy": energy,
             "water": water,
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),
@@ -857,6 +862,7 @@ def entry(path: Path) -> dict[str, Any]:
         "schema_version": _of(m, "schema_version", int),
         "tables": {t: n for t, n in tables.items() if type(n) is int and _sendable(t)},
         "files": _of(m, "files", int) or 0,
+        "missing_files": _of(m, "missing_files_count", int) or len(_of(m, "missing_files", list) or []),  # before 2.83 the names alone, 50 at most
         "valid": bool(m),
         "without_files": m.get("without_files") is True,
         "missing_parts": [p for p in ("energy", "water") if (_of(m, p, dict) or {}).get("error") is True],
@@ -911,9 +917,10 @@ def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
     PRE-UPGRADE-COPY-KEEP-2810: the files named in `held` count among the N before all the others (`_way_back`).
     BACKUP-HONEST-2820: the copies of the tables alone are counted by themselves (N of them too), so they never push out one that has its files. And
     beyond every count stay the newest one with everything in it and the newest one with measurements of each kind, however many without them came
-    after it: they are what the measurements are brought back from."""
+    after it: they are what the measurements are brought back from. So do the ones of `backup_measured.held` for a while."""
     removed: list[str] = []
     ahead = time.time() + CLOCK_SLACK_S
+    before = {backups_dir(settings) / n for n in backup_measured.held(settings)}
     for kind, keep in KEEP.items():
         age = {p: ((m := p.stat().st_mtime) <= ahead, m) for p in backups_dir(settings).glob(f"{kind}-*.zip")}
         rows = sorted(age, key=lambda p: (p.name in held, *age[p]), reverse=True)
@@ -924,7 +931,7 @@ def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
         full = [p for p in rows if not made[p]["without_files"]]
         newest = sorted(full, key=age.__getitem__, reverse=True)
         stay = {next((p for p in newest if made[p]["valid"] and not made[p]["missing_parts"]), None)}
-        stay |= {next((p for p in newest if backup_measured.has_days(p, part)), None) for part in backup_measured.PARTS}
+        stay |= {next((p for p in newest if backup_measured.has_days(p, part)), None) for part in backup_measured.PARTS} | before
         for p in [p for p in full[keep:] if p not in stay] + light[keep:]:
             try:
                 p.unlink()
@@ -941,7 +948,7 @@ def create(settings: Settings, conn: sqlite3.Connection, kind: str = "manual", n
 
 
 def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", include_access: bool = True, include_audit: bool = False, include_events: bool = False,
-            backup_password: str | None = None) -> dict[str, Any]:
+            backup_password: str | None = None, start_here: bool = False) -> dict[str, Any]:
     """CORE-RELIABILITY-2540 (deep review CORE-05): everything an archive needs from the database, read on `conn` - one consistent
     snapshot. Writes nothing. `write_prepared` then writes the archive WITHOUT the database (the slow part: deflating the plan files,
     the energy / water copies), so a caller can give the write lock up in between."""
@@ -952,14 +959,14 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
         sens.password_bytes(backup_password, min_chars)  # refuse a weak / oversized password before the snapshot is taken
     return {"data": snapshot(conn, include_access, include_audit, include_events), "kind": kind, "schema": schema_version(conn), "note": note,
             "energy_history": energy_backup.include_history(conn), "water_history": water_backup.include_history(conn),
-            "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn)}
+            "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn), "start_here": start_here}
 
 
 def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, Any]:
     """CORE-05: the archive of a `prepare` snapshot - no database connection is used here."""
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
-                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"])
+                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"], start_here=p["start_here"])
     return entry(out)
 
 

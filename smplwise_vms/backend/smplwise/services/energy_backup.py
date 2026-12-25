@@ -108,22 +108,22 @@ def include_history(conn: sqlite3.Connection) -> bool:
     return bool(row and row[0] == "true")
 
 
-def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool | None:
-    """Whether they are in; None when they could not be read."""
+def _add_measurements(settings: Any, z: zipfile.ZipFile, was: tuple[int, int] | None) -> dict[str, Any]:
+    """What the manifest says of them (backup_measured.history); an error when they could not be read."""
     try:
         store = mh.existing(settings)
         if store is None:
-            return False
+            return backup_measured.history(was, None)
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / mh.FILE_NAME
             store.copy_to(copy)
             z.write(copy, mh.DB_MEMBER)
-        return True
+        return backup_measured.history(was, store)
     except Exception as exc:  # noqa: BLE001 - never raises, like the rest
         if backup_space.is_full(exc):
             raise
         log.warning("the measurements were left out of the backup", exc_info=True)
-        return None
+        return {"error": True}
 
 
 def _extract(z: zipfile.ZipFile, member: str, dest: Path) -> None:
@@ -171,13 +171,13 @@ def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names:
     return {"split_quarters": store.import_split(rows, allowed, replace)} if isinstance(rows, list) else {}
 
 
-def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = (), was: backup_measured.Days = frozenset()) -> dict[str, Any]:
-    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk. `was`: the days
-    the last archive had (backup_measured)."""
+def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = (), was: backup_measured.Days = frozenset(),
+               was_hours: tuple[int, int] | None = None) -> dict[str, Any]:
+    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk. `was`, `was_hours`: the
+    days and the hours the last archive had (backup_measured)."""
     info = _add_counters(settings, z, with_history=with_history, split=split, was=was)
     if with_history:
-        added = _add_measurements(settings, z)
-        info.update({"error": True} if added is None else {"measurements": True} if added else {})
+        info |= _add_measurements(settings, z, was_hours)
     return info
 
 

@@ -19,6 +19,7 @@ from ..config import Settings
 from ..db import Database
 from ..sysnote import note as sysnote
 from . import backup as backup_svc
+from . import backup_measured
 from . import offbox_keys, offbox_store
 from .backup_offbox import CREDENTIAL_FIELDS, Destination, OffboxError, RetentionPolicy, build_destination, check_connection, open_file, push
 
@@ -144,7 +145,8 @@ def run_push(db: Database, settings: Settings, target_id: str, *, trigger: str, 
             else:
                 try:
                     result = push(archive, dest, key, policy=RetentionPolicy(**(target["retention"] or {})), dry_run=dry_run,
-                                  workdir=workdir(settings), left_out=backup_svc.entry(archive)["missing_parts"] if archive.is_file() else ())
+                                  workdir=workdir(settings), left_out=backup_svc.entry(archive)["missing_parts"] if archive.is_file() else (),
+                                  hold_before=backup_measured.held_before(settings))
                 finally:
                     dest.close()
         result.pop("destination", None)  # describe() is safe, but the run row and the answer do not need it

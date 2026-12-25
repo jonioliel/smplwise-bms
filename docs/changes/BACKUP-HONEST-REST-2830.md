@@ -1,0 +1,33 @@
+# BACKUP-HONEST-REST-2830 - what is left of "nobody is told that there is a good backup when there is none" (server, 2.83)
+
+On top of BACKUP-HONEST-2820. No migration. After OFFBOX-OWN-COPIES-2820 and BACKUP-NOT-INCLUDED-2820 in the order of merges.
+
+## Rules
+
+1. **"It is meant, start from here".** `POST /backups` with `start_here: true` (permission `backup.manage`, like every backup) makes a backup that is
+   compared with nothing. Its manifest has `measured_from` (its own time), and every later backup carries the date on, so that backup itself may be
+   deleted. Backups from before that date are not compared any more: the notification closes, and what is lost after it is missed as before. A part
+   that cannot be read stays missing: the action is not for a damaged file. Audit: `backup.create`, and `backup.measurements.start_here`.
+   The newest archive with the measurements from before that date stays 30 days more, here and at every off-box target
+   (`RetentionPolicy.plan(names, hold_before)`). After that it goes by the counts, unless no newer one has any measurements.
+2. **The hourly history** (`measure.db`, only when the setting puts it into the backup). The manifest says how many hours of the last 28 days are in it
+   (`energy.hours`, `energy.last_hour`). When the next backup has less than half of the same hours, electricity is a missing part (`lost_hours`).
+   A backup from before 2.83 has no such number, so the first one to compare with is made by 2.83.
+3. **Files on record that are gone from the disk.** `missing_files` of an entry is their number (the manifest names the first 50, and has the count in
+   `missing_files_count`). The health page adds the number to the line of the backups. No warning and no notification.
+4. **The readiness page** says "yes, and electricity measurements are missing" and does not count the fact as met.
+
+## For the screen (not built)
+
+The button beside the notification of the missing measurements. Proposed: "זה בכוונה, להתחיל מכאן", and in the confirmation: "ייווצר גיבוי חדש, ומעכשיו
+משווים אליו. הגיבוי הקודם עם המדידות יישמר עוד 30 יום." The entries have the new field `missing_files`.
+
+## New texts (waiting for the owner)
+
+- "קבצים שרשומים במערכת ולא נמצאו בדיסק: {n}" (health page)
+- "כן, וחסרות בו מדידות חשמל" / "... מים" / "... חשמל ומים" (readiness page)
+
+## Tests
+
+`tests/test_backup_honest_rest_2830.py`. The suite did not run yet. The seven cases that need no application, and the eight of BACKUP-HONEST-2820, were
+driven by hand and held. The cases with the application (the route, the audit, the health and readiness pages) did not run.
