@@ -13,11 +13,11 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, restoreBackup, setMeterBackup, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, missingBytes, missingPartsText, restoreBackup, setMeterBackup, sizeText, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
-import { counted } from '../i18n/core';
+import { counted, oneOr } from '../i18n/core';
 
 /** CR-023: "include the meter readings in the backup" (energy.include_history_in_backup) - saved at once, like the other switches. */
 async function toggleMeterBackup(h: SystemDiagnostics, on: boolean) {
@@ -49,6 +49,7 @@ function renderMeterBackup(h: SystemDiagnostics) {
 async function createBackupNow(h: SystemDiagnostics) {
   h.backupBusy = true;
   h.backupMsg = '';
+  h.uploadTooBig = null;
   h.setError('backup', '');
   try {
     const pw = h.backupPassword;
@@ -56,10 +57,14 @@ async function createBackupNow(h: SystemDiagnostics) {
     h.backupNote = '';
     h.backupPassword = '';
     const sens = e.sensitive?.state === 'encrypted' ? bpt('createdEncrypted') : (e.sensitive?.counts?.password_hashes ?? 0) > 0 ? bpt('createdOmitted') : '';
-    h.backupMsg = tr('הגיבוי {name} נוצר ({fmtBytes}){v}', { name: e.name, fmtBytes: fmtBytes(e.bytes), v: sens ? ` · ${sens}` : '' });
+    h.backupMsg = tr('הגיבוי {name} נוצר ({fmtBytes}){v}', { name: e.name, fmtBytes: fmtBytes(e.bytes), v: [missingPartsText(e), sens].filter(Boolean).map((x) => ` · ${x}`).join('') });
     await h.loadBackups();
   } catch (err) {
-    h.setError('backup', describeError(err));
+    if (err instanceof ApiError && err.code === 'backup_no_space') {
+      const d = err.body.details ?? {};
+      const num = (v: unknown) => (typeof v === 'number' ? v : null);
+      h.backupFailed = { at: new Date().toISOString(), kind: 'manual', reason: 'no_space', needed_bytes: num(d.needed_bytes), free_bytes: num(d.free_bytes) };
+    } else h.setError('backup', describeError(err));
   } finally {
     h.backupBusy = false;
   }
@@ -128,15 +133,23 @@ async function toggleLocalSafety(h: SystemDiagnostics, on: boolean) {
 
 async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
   if (!file) return;
-  h.backupBusy = true;
   h.backupMsg = '';
   h.setError('backup', '');
+  const tooBig = (max: number) => (h.uploadTooBig = { name: file.name, bytes: file.size, max });
+  h.uploadTooBig = null;
+  if (h.backupMax !== null && file.size > h.backupMax) {
+    tooBig(h.backupMax); // BACKUP-SIZE-2820: said before anything is sent
+    return;
+  }
+  h.backupBusy = true;
   try {
     const e = await uploadBackup(file);
     h.backupMsg = tr('הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו', { name: e.name });
     await h.loadBackups();
   } catch (err) {
-    h.setError('backup', describeError(err));
+    const max = err instanceof ApiError && (err.code === 'backup_too_large' || err.code === 'payload_too_large') ? err.body.details?.max_bytes : null;
+    if (typeof max === 'number') tooBig(max);
+    else h.setError('backup', noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
   } finally {
     h.backupBusy = false;
   }
@@ -177,6 +190,13 @@ function openRestore(h: SystemDiagnostics, b: BackupEntry) {
   h.restoreSafety = '';
 }
 
+/** BACKUP-SIZE-2820: `lead` and how much is missing, when the server refused for want of room (else null). */
+function noSpaceText(err: unknown, lead: string): string | null {
+  if (!(err instanceof ApiError) || !(err.code === 'backup_no_space' || (err.code === 'safety_failed' && err.body.details?.reason === 'no_space'))) return null;
+  const missing = missingBytes(err.body.details);
+  return lead + (missing === null ? '' : ` ${tr('חסרים {size}.', { size: sizeText(missing) })}`);
+}
+
 async function doRestore(h: SystemDiagnostics) {
   const b = h.restoreTarget;
   if (!b || h.restoreConfirm !== 'RESTORE') return;
@@ -197,11 +217,16 @@ async function doRestore(h: SystemDiagnostics) {
     invalidateSettings();
     await h.loadBackups();
   } catch (err) {
-    h.setError('backup', err instanceof ApiError && err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : describeError(err));
+    h.setError('backup', err instanceof ApiError && err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : noSpaceText(err, err instanceof ApiError && err.code === 'safety_failed' ? tr('השחזור לא התחיל: אין מקום פנוי לגיבוי הביטחון.') : tr('השחזור לא התחיל: אין מקום פנוי.')) ?? describeError(err));
     // BACKUP-HASH-ENC: a missing / wrong password (or a damaged encrypted part) offers "restore without the passwords"
     h.restoreCanSkip = err instanceof ApiError && err.body.details?.can_skip === true;
     h.restorePassword = '';
     h.restoreSafety = '';
+    if (err instanceof ApiError && err.code === 'restore_failed') { // RESTORE-SAFE-2820: the safety copy stays, and the page tells of the restore from now on
+      const kept = err.body.details?.safety;
+      if (typeof kept === 'string') h.setError('backup', `${describeError(err)} ${obr('safetyKept', { safety: kept })}`);
+      await h.loadBackups();
+    }
   } finally {
     h.backupBusy = false;
   }
@@ -211,12 +236,81 @@ function fmtWhen(iso: string) {
   return dayTimeText(new Date(iso));
 }
 
+const helpKey = (h: SystemDiagnostics, name: string) =>
+  html`<button type="button" class="lnk" data-backup-size-help @click=${() => (h.sizeHelp = name)}>${tr('איך משחזרים במחשב חדש')}</button>`;
+
+/** The page itself tells of a restore that stopped: its error goes with the dialog, the same thing is not said twice. */
+function closeRestore(h: SystemDiagnostics) {
+  h.restoreTarget = null;
+  if (h.restoreStopped) h.setError('backup', '');
+}
+
+/** RESTORE-SAFE-2820: a restore that did not reach its end, and what is not as it was. */
+function renderStoppedRestore(h: SystemDiagnostics) {
+  const s = h.restoreStopped;
+  if (!s) return nothing;
+  const more = s.left_count - s.left.length;
+  return html`<div class="msg ${s.undone ? '' : 'warn'} note" role=${s.undone ? 'status' : 'alert'} data-restore-stopped=${s.undone ? 'undone' : 'left'}><sw-icon name=${s.undone ? 'history' : 'warning'} size=${13}></sw-icon><span>
+      <b>${s.undone ? tr('שחזור הגיבוי נעצר באמצע, והכול הוחזר למצב שלפניו.') : `${tr('שחזור הגיבוי נעצר באמצע.')} ${oneOr(s.left_count, tr('קובץ אחד לא הוחזר.'), tr('קבצים לא הוחזרו.'))}`}</b> <span class="ltr">${s.archive}</span> · ${fmtWhen(s.at)}
+      ${s.safety ? html`<span class="muted">${obr('safetyKept', { safety: s.safety })}</span>` : nothing}
+      ${s.undone ? nothing : html`<span class="muted">${s.retry ? tr('המערכת תנסה שוב בכל הפעלה להחזיר את הקבצים שאפשר.') : tr('העותק הקודם נשמר, והמערכת לא תחזיר אותו לבד.')}</span>
+        ${s.left.length ? html`<details data-restore-left><summary>${tr('אילו קבצים')}</summary>${s.left.map((p) => html`<div class="path" dir="ltr">${p}</div>`)}${more > 0 ? html`<div>${tr('ועוד {n}', { n: more })}</div>` : nothing}</details>` : nothing}`}</span></div>`;
+}
+
+/** BACKUP-SIZE-2820: the copy that was not made, and the file that is too large to upload - above the list, each with what to do. */
+function renderSizeNotes(h: SystemDiagnostics) {
+  const f = h.backupFailed;
+  const missing = missingBytes(f);
+  const why = !f ? '' : f.reason === 'no_space' ? (f.without_files ? tr('העותק לפני השדרוג נוצר בלי הקבצים, אין מספיק מקום בדיסק.') : tr('לא נוצר עותק, אין מקום פנוי.')) + (missing === null ? '' : ` ${tr('חסרים {size}.', { size: sizeText(missing) })}`)
+    : f.reason === 'denied' ? tr('לא נוצר עותק, אי אפשר לכתוב לתיקיית הגיבויים.') : tr('לא נוצר עותק. הסיבה כתובה ביומן המערכת.');
+  const big = h.uploadTooBig;
+  return html`${f ? html`<div class="msg ${f.without_files ? 'warn' : 'err'} note" role="alert" data-backup-failed=${f.reason}><sw-icon name="warning" size=${13}></sw-icon><span><b>${why}</b> ${KIND_LABEL[f.kind] ?? f.kind} · ${fmtWhen(f.at)}
+      ${f.reason === 'no_space' ? html`<span class="muted">${tr('מוחקים כאן גיבויים ישנים או מפנים מקום בדיסק, ואז לוחצים "צור גיבוי".')}</span>` : nothing}</span></div>` : nothing}
+    ${big ? html`<div class="msg err note" role="alert" data-backup-upload-too-big><sw-icon name="warning" size=${13}></sw-icon><span><b>${tr('הקובץ גדול מדי להעלאה: {size}. אפשר להעלות עד {max}.', { size: sizeText(big.bytes), max: sizeText(big.max) })}</b>
+      ${helpKey(h, big.name)}</span></div>` : nothing}`;
+}
+
+/** The way that has no limit of size: the new computer reads the copy from outside by itself. */
+function renderSizeHelp(h: SystemDiagnostics, name: string) {
+  return html`<sw-dialog open heading=${tr('שחזור גיבוי גדול במחשב חדש')} subheading=${name} data-backup-size-dialog @close=${() => (h.sizeHelp = null)}>
+    <div>${tr('את הגיבוי הזה לא מעלים כקובץ. המחשב החדש מוריד אותו בעצמו מעותק מחוץ למכונה:')}</div>
+    <ol class="steps">
+      <li>${tr('במערכת הקיימת, ב"עותקים מחוץ למכונה", מוסיפים יעד ולוחצים "העלאה עכשיו". הגיבוי האחרון נשלח ליעד.')}</li>
+      <li>${tr('מייצאים את מפתח ההצפנה ושומרים אותו מחוץ למכונה. בלי המפתח אי אפשר לפתוח את העותק.')}</li>
+      <li>${tr('במחשב החדש מייבאים את המפתח, מוסיפים את אותו יעד ולוחצים "שחזור מעותק".')}</li>
+    </ol>
+    <div class="muted">${tr('כשהגיבוי כבר ברשימה, לוחצים "שחזר" כרגיל. הגודל לא מפריע.')}</div>
+    <div slot="footer"><sw-button variant="primary" @click=${() => (h.sizeHelp = null)}>${tr('הבנתי')}</sw-button></div>
+  </sw-dialog>`;
+}
+
+/** Beside the row's "download", and in the restore dialog: such a copy is no way to another computer. */
+function renderWithoutFiles() {
+  return html`<div class="sub big" data-backup-without-files><sw-icon name="warning" size=${13}></sw-icon><span>${tr('בלי הקבצים (תוכניות ומסמכים). מחזיר אחורה רק במחשב הזה; במחשב אחר הם יחסרו.')}</span></div>`;
+}
+
+/** BACKUP-HONEST-2820: in the same two places - a backup that was made while the measurements could not be read. */
+function renderMissingParts(b: BackupEntry) {
+  const text = missingPartsText(b);
+  return text ? html`<div class="sub big" data-backup-missing-parts><sw-icon name="warning" size=${13}></sw-icon><span>${text}</span></div>` : nothing;
+}
+
+/** How much all the copies take together, and what is left on the disk. */
+function renderTotal(h: SystemDiagnostics) {
+  const t = h.backupTotal;
+  if (!t) return nothing;
+  return html`<div class="muted" data-backup-total>${tr('כל הגיבויים יחד: {size}', { size: sizeText(t.all) })}${t.free === null ? nothing : html` · ${tr('פנוי בדיסק: {size}', { size: sizeText(t.free) })}`}</div>`;
+}
+
 function renderBackupRow(h: SystemDiagnostics, b: BackupEntry) {
+  const big = h.backupMax !== null && b.bytes > h.backupMax;
   const counts = ['sites', 'floors', 'plan_versions', 'map_anchors', 'spatial_zones', 'cameras'].filter((k) => b.tables[k] !== undefined).map((k) => `${b.tables[k]} ${TABLE_LABEL[k]}`).join(' · ');
   return html`<div class="brow" data-backup-row>
     <div>
       <div class="name"><span class="ltr">${b.name}</span><sw-badge kind=${b.kind.startsWith('auto') ? 'neutral' : b.kind === 'upload' ? 'stale' : 'live'} label=${KIND_LABEL[b.kind] ?? b.kind}></sw-badge>${renderSensitiveBadge(b)}${!b.valid ? html`<sw-badge kind="error" label=${tr('קובץ לא תקין')}></sw-badge>` : nothing}</div>
-      <div class="sub">${tr('{fmtWhen} · {fmtBytes} · גרסה {v}{v2}', { fmtWhen: fmtWhen(b.created_at), fmtBytes: fmtBytes(b.bytes), v: b.app_version ?? '?', v2: b.note ? ` · ${b.note}` : '' })}</div>
+      <div class="sub"><b class="size" data-backup-size>${sizeText(b.bytes)}</b> · ${tr('{fmtWhen} · גרסה {v}{v2}', { fmtWhen: fmtWhen(b.created_at), v: b.app_version ?? '?', v2: b.note ? ` · ${b.note}` : '' })}</div>
+      ${big ? html`<div class="sub big" data-backup-too-big><sw-icon name="warning" size=${13}></sw-icon><span>${tr('גדול מדי להעלאה במחשב חדש (עד {max}).', { max: sizeText(h.backupMax ?? 0) })} ${helpKey(h, b.name)}</span></div>` : nothing}
+      ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
       ${counts ? html`<div class="sub">${tr('{counts} · {files} קבצי תוכנית', { counts, files: b.files })}</div>` : nothing}
     </div>
     <div class="acts">
@@ -259,16 +353,17 @@ function renderRestoreSafety(h: SystemDiagnostics) {
 }
 
 function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
-  return html`<sw-dialog open heading=${tr('שחזור גיבוי')} subheading=${b.name} @close=${() => (h.restoreTarget = null)}>
+  return html`<sw-dialog open heading=${tr('שחזור גיבוי')} subheading=${b.name} @close=${() => closeRestore(h)}>
     <div class="row"><span class="lbl">${tr('אופן השחזור')}<span class="muted">${h.restoreMode === 'replace' ? tr('הנתונים הנוכחיים של הפרויקט מוחלפים במה שבגיבוי') : tr('רק פריטים שחסרים היום מתווספים; הקיימים נשארים')}</span></span>
       <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" ?selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" ?selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
     <div class="row"><span class="lbl">${obr('accessLabel')}<span class="muted">${obr('accessHint')}</span></span><sw-toggle data-restore-access ?checked=${h.restoreAccess} label=${obr('accessLabel')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => (h.restoreAccess = e.detail.checked)}></sw-toggle></div>
+    ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
     <div class="muted" style="margin-block-start:8px">${tr('הגיבוי מגרסה {v} מ־{fmtWhen}. השחזור נרשם באודיט. לאישור הקלד', { v: b.app_version ?? '?', fmtWhen: fmtWhen(b.created_at) })} <code>RESTORE</code>:</div>
     <input class="confirm-in" data-restore-confirm placeholder="RESTORE" .value=${h.restoreConfirm} @input=${(e: Event) => (h.restoreConfirm = (e.target as HTMLInputElement).value)} />
-    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => (h.restoreTarget = null)}>${tr('ביטול')}</sw-button></div>
+    <div slot="footer"><sw-button variant="danger" icon="history" ?disabled=${h.restoreConfirm !== 'RESTORE' || h.backupBusy} data-restore-go @click=${() => doRestore(h)}>${h.backupBusy ? tr('משחזר…') : tr('שחזר עכשיו')}</sw-button><sw-button variant="ghost" @click=${() => closeRestore(h)}>${tr('ביטול')}</sw-button></div>
   </sw-dialog>`;
 }
 
@@ -291,6 +386,8 @@ function renderBackup(h: SystemDiagnostics) {
       <div class="row"><span class="lbl">${tr('העלאת גיבוי')}<span class="muted">${tr('קובץ zip שהורד מכאן (גם מהתקנה קודמת); אחרי ההעלאה לוחצים "שחזר"')}</span></span>
         <span><input type="file" accept=".zip,application/zip" hidden @change=${(e: Event) => { const inp = e.target as HTMLInputElement; void onBackupFile(h, inp.files?.[0]); inp.value = ''; }} /><sw-button size="sm" icon="upload" ?disabled=${h.backupBusy || !isApi()} @click=${() => (h.renderRoot.querySelector('input[type=file]') as HTMLInputElement | null)?.click()}>${tr('בחר קובץ…')}</sw-button></span></div>
       ${renderMeterBackup(h)}
+      ${renderStoppedRestore(h)}
+      ${renderSizeNotes(h)}
       ${h.backupMsg ? html`<div class="msg ok" role="status" data-backup-msg><sw-icon name="check" size=${13}></sw-icon>${h.backupMsg}</div>` : nothing}
       ${h.errorOf('backup') && !h.restoreTarget ? html`<div class="msg err" role="alert" data-backup-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
       ${!isApi()
@@ -298,12 +395,12 @@ function renderBackup(h: SystemDiagnostics) {
         : h.backups === null
           ? html`<sw-state-panel compact state="loading"></sw-state-panel>`
           : list.length
-            ? html`<div class="blist" data-backups>${list.map((b) => renderBackupRow(h, b))}</div>`
+            ? html`<div class="blist" data-backups>${renderTotal(h)}${list.map((b) => renderBackupRow(h, b))}</div>`
             : h.loadFailed.backup // LOWS-FRONTEND-2550 (review SCR-47): the backup read's own failure - `loadFailed` itself (an object) was always true
               ? html`<sw-state-panel compact state="error" heading=${tr('רשימת הגיבויים לא נטענה')} hint=${h.loadFailed.backup} actionLabel=${tr('נסו שוב')} @action=${() => void h.loadBackups()}></sw-state-panel>`
               : html`<sw-state-panel icon="history" compact state="empty" heading=${tr('עדיין אין גיבויים')} hint=${tr('הראשון ייווצר אוטומטית לפני העדכון הבא, או עכשיו בלחיצה.')}></sw-state-panel>`}
     </sw-card>
-    ${isApi() && can('backup.manage') ? html`<sw-offbox-backup data-offbox-section></sw-offbox-backup>` : nothing}
+    ${isApi() && can('backup.manage') ? html`<sw-offbox-backup data-offbox-section @backups-changed=${() => void h.loadBackups()}></sw-offbox-backup>` : nothing}
     ${isApi() && can('system.configure') ? html`<sw-legacy-import data-legacy-section @backups-changed=${() => void h.loadBackups()}></sw-legacy-import>` : nothing}
     <sw-card heading=${tr('אוטומטי ו־Rollback')}>
       <div class="row"><span class="lbl">${tr('לפני כל עדכון גרסה')}<span class="muted">${tr('עותק של הנתונים נכתב לפני שהגרסה החדשה נוגעת במסד; נשמרים {v} האחרונים', { v: h.backupPolicy['auto-pre-upgrade'] ?? 5 })}</span></span><sw-badge kind="live" label=${tr('פעיל')}></sw-badge></div>
@@ -313,7 +410,8 @@ function renderBackup(h: SystemDiagnostics) {
     </sw-card>
   </div>
   ${h.restoreTarget ? renderRestoreDialog(h, h.restoreTarget) : nothing}
-  ${h.removeTarget ? renderRemoveDialog(h, h.removeTarget) : nothing}`;
+  ${h.removeTarget ? renderRemoveDialog(h, h.removeTarget) : nothing}
+  ${h.sizeHelp === null ? nothing : renderSizeHelp(h, h.sizeHelp)}`;
 }
 
 SystemDiagnostics.tabViews.backup = renderBackup;

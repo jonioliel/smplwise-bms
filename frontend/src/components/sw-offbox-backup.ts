@@ -370,16 +370,26 @@ export class SwOffboxBackup extends LitElement {
       invalidateSettings();
       this.closeDialog();
       this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }) };
+      this.tellBackups();
       await this.load();
     } catch (err) {
+      // RESTORE-SAFE-2820: what was put back is in the server's own words; its safety copy stays in the list
+      const kept = err instanceof ApiError && err.code === 'restore_failed' ? err.body.details?.safety : null;
+      if (err instanceof ApiError && err.code === 'restore_failed') this.tellBackups();
       this.rErr = err instanceof ApiError
-        ? (err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : err.body.details?.can_skip ? describeError(err) : obrError(err.code))
+        ? (err.code === 'restore_failed' ? describeError(err) + (typeof kept === 'string' ? ` ${obr('safetyKept', { safety: kept })}` : '')
+          : err.code.startsWith('safety_password_') ? obrApiError(err.code, err.body.details) : err.body.details?.can_skip ? describeError(err) : obrError(err.code))
         : describeError(err);
       this.rPassword = '';
       this.rSafety = '';
     } finally {
       this.busy = '';
     }
+  }
+
+  /** The list of the page above has a new safety copy, and may tell of a restore that stopped. */
+  private tellBackups() {
+    this.dispatchEvent(new CustomEvent('backups-changed'));
   }
 
   private renderRestore(t: OffboxTarget) {
