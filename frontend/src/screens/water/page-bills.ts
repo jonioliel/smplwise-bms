@@ -5,6 +5,7 @@ import type { SegmentedChange } from '../../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-state-panel';
+import { seen } from '../../components/seen';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
 import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue, type Correction } from '../../electricity/before-issue';
@@ -385,7 +386,7 @@ export class WaterBillsPage extends LitElement {
   }
 
   private dialogs(b: Bill) {
-    const err = this.error && this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing;
+    const err = this.error && this.dlg ? html`<div class="alert err" role="alert" ${seen(this.error)}>${this.error}</div>` : nothing;
     const cancel = html`<sw-button slot="actions" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
     const ask = asks(this.told);
     const empty = !this.reason.trim();

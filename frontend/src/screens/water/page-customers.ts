@@ -231,9 +231,8 @@ export class WaterCustomersPage extends LitElement {
           ${c ? html`<b class="h3">${wt('accounts')}</b>
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a class="li" href=${`#/infra/water/accounts/${a.id}`}><div class="grow"><div class="t1">${a.name}</div></div>${a.status === 'paused' ? html`<span class="chip c-mut">${wt('accPaused')}</span>` : nothing}</a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${wt('cNoAccounts')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${wt('cRecentBills')}</b>${billsTable(c.bills.slice(0, 4), true)}` : nothing}` : nothing}
-          ${this.error ? html`<div class="alert err" role="alert" data-customer-error>${this.error}</div>` : nothing}
-          ${this.changes ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
-            ${c && this.access.manage ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
+          ${this.changes ? html`<div class="formacts">${this.error ? html`<div class="alert err" role="alert" data-customer-error>${this.error}</div>` : nothing}<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
+            ${c && this.access.manage ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div></div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>
           ${customersOn() ? html`<div data-delete-places>${wt('cDeletePlaces')}</div>` : nothing}

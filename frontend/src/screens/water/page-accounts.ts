@@ -337,7 +337,7 @@ export class WaterAccountsPage extends LitElement {
     if (id && this.formOf?.id !== id) {
       return html`<sw-sheet open wide solid .heading=${wt('accFormEdit')} data-account-form data-form-loading @close=${() => navigate(`${BASE}/${id}`)}>
         <div class="col">${this.error ? html`<div class="alert err" role="alert" data-form-error>${this.error}</div>` : skeletonCard(5)}
-          <div class="row formacts"><sw-button variant="primary" data-save disabled>${wt('save')}</sw-button><sw-button @click=${() => navigate(`${BASE}/${id}`)}>${wt('cancel')}</sw-button></div></div></sw-sheet>`;
+          <div class="formacts"><div class="row"><sw-button variant="primary" data-save disabled>${wt('save')}</sw-button><sw-button @click=${() => navigate(`${BASE}/${id}`)}>${wt('cancel')}</sw-button></div></div></div></sw-sheet>`;
     }
     const meterOpts = (sel: string) => html`<option value="" ?selected=${!sel}>${wt('accPickMeter')}</option>${this.meters.map((m) => html`<option value=${m.id} ?selected=${m.id === sel}>${m.display_name}</option>`)}`;
     return html`<sw-sheet open wide solid .heading=${id ? wt('accFormEdit') : wt('accFormNew')} data-account-form @close=${() => navigate(id ? `${BASE}/${id}` : BASE)}>
@@ -369,10 +369,9 @@ export class WaterAccountsPage extends LitElement {
           ${id ? html`<div class="fld"><span class="lbl">${wt('accStatus')}</span><sw-segmented label=${wt('accStatus')} value=${f.status} @change=${(e: CustomEvent<SegmentedChange>) => this.setStatus(e.detail.value as 'active' | 'paused')}
             .options=${[{ value: 'active', label: wt('accActive') }, { value: 'paused', label: wt('accPaused') }]}></sw-segmented></div>` : nothing}
         </div>
-        ${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
-        <div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save(id)}>${wt('save')}</sw-button>
+        <div class="formacts">${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save(id)}>${wt('save')}</sw-button>
           <sw-button @click=${() => navigate(id ? `${BASE}/${id}` : BASE)}>${wt('cancel')}</sw-button><span class="sp"></span>
-          ${id && this.access.manage ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${wt('accDelete')}</sw-button>` : nothing}</div>
+          ${id && this.access.manage ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${wt('accDelete')}</sw-button>` : nothing}</div></div>
       </div>
       <elec-dialog heading=${wt('accDelete')} ?open=${this.confirmDel} data-dialog="delete-account" @close=${() => (this.confirmDel = false)}>
         <div>${wt('accDeleteBody')}</div>

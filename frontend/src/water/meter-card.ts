@@ -27,6 +27,7 @@ import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER
 import { wt } from './i18n';
 import { MeterCardBase, meterCardCss, type MeterRange, type MeterSeriesStep } from '../electricity/meter-card-base';
 import { ToastController } from '../components/toast-controller';
+import { seen } from '../components/seen';
 
 type Range = MeterRange;
 const RANGE_KEY = { hours: 'r24h', days: 'r30d', months: 'r12m' } as const;
@@ -435,7 +436,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   protected renderDialogs() {
-    const err = this.actionError && this.dlg ? html`<div class="alert err wide" role="alert">${this.actionError}</div>` : nothing;
+    const err = this.actionError && this.dlg ? html`<div class="alert err wide" role="alert" ${seen(this.actionError)}>${this.actionError}</div>` : nothing;
     const foot = (label: string, danger = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
     const d = this.detail;
     return html`
