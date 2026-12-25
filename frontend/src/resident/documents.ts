@@ -55,6 +55,7 @@ const DOC_WORDS = {
   sending: { he: 'שולחים…', en: 'Sending the answer…' },
   readOn: { he: 'אישרתם שקראתם, {when}', en: 'You confirmed that you read it, {when}' },
   newer: { he: 'המסמך עודכן בזמן שקראתם. זו הגרסה החדשה.', en: 'The document was updated while you were reading. This is the new version.' },
+  notAsked: { he: 'כבר לא מבקשים אישור למסמך הזה.', en: 'A confirmation is no longer asked for this document.' },
   gone: { he: 'המסמך הזה כבר לא זמין', en: 'This document is no longer available' },
   goneBody: { he: 'הנהלת הבניין הסירה אותו.', en: 'The building management removed it.' },
   preparing: { he: 'העמודים עוד לא מוכנים. נסו שוב בעוד כמה דקות.', en: 'The pages are not ready yet. Try again in a few minutes.' },
@@ -122,6 +123,8 @@ const closed = () => ({
   /** the version that was refused before this reading (0: none), and whether the one read now is another */
   was: 0,
   newer: false,
+  /** the press was refused: no confirmation is asked any more */
+  notAsked: false,
   large: false,
   sending: false,
   refusal: '',
@@ -217,8 +220,9 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
 }
 
 /** The version on the screen was refused: the document is read again from its first page, and the screen says so when it is a new one. */
-function renew(ctx: SectionCtx, was: ResidentDocument): void {
+function renew(ctx: SectionCtx, was: ResidentDocument, notAsked = false): void {
   close();
+  s.notAsked = notAsked;
   s.at = was.id;
   s.was = was.version;
   read(ctx);
@@ -246,7 +250,7 @@ function confirmRead(ctx: SectionCtx, d: ResidentDocument): void {
     if (r.ok) docs = docs.map((x) => (x.id === d.id && x.version === r.value.version ? { ...x, state: 'read' as const, read_at: r.value.read_at, waiting: false, reminded_at: null } : x));
     else if (s === mine) {
       if (r.failure.status === 404) return lost(ctx, d.id);
-      if (r.failure.status === 409) return renew(ctx, d);
+      if (r.failure.status === 409) return renew(ctx, d, r.failure.code === 'not_asked');
       const why = writeRefusal(r.failure);
       s.refusal = text(ctx.lang, why.key, why.vars);
     }
@@ -308,7 +312,7 @@ function list(ctx: SectionCtx): (Node | null)[] {
 function one(ctx: SectionCtx, d: ResidentDocument): (Node | null)[] {
   return [
     h('div', { class: 'doc-head' }, h('h2', { class: 'section-title', attrs: { tabindex: -1, 'data-docs-head': '' } }, h('bdi', null, d.title)), h('p', null, about(ctx, d))),
-    s.newer ? h('p', { class: 'note', attrs: { role: 'status', 'data-note': 'changed' } }, icon(ICONS.refresh), h('span', null, say(ctx, 'newer'))) : null,
+    s.newer || (s.notAsked && !d.ask_read) ? h('p', { class: 'note', attrs: { role: 'status', 'data-note': s.newer ? 'changed' : 'not-asked' } }, icon(ICONS.refresh), h('span', null, say(ctx, s.newer ? 'newer' : 'notAsked'))) : null,
     d.what_changed ? h('div', { class: 'changed', attrs: { 'data-changed': '' } }, h('b', null, say(ctx, 'changed')), h('bdi', null, d.what_changed)) : null,
     paper(ctx, d),
     h('div', { class: 'doc-pages', attrs: { 'data-key': 'pages' } },

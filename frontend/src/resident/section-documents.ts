@@ -14,6 +14,7 @@ let part: typeof import('./documents') | null = null;
 /** whose page asked last, and when */
 let owner = '';
 let askedAt = 0;
+let later: ReturnType<typeof setTimeout> | undefined;
 
 const here = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.id}`;
 
@@ -28,7 +29,9 @@ function ask(ctx: SectionCtx): void {
     if (r.ok && r.value.documents.length) part = await import('./documents');
     if (here(ctx) !== owner) return;
     if (!r.ok && r.failure.status !== 404) {
-      askedAt = 0; // the next drawing of home asks again
+      askedAt = 0; // the next drawing of home asks again, and one comes by itself in a minute
+      clearTimeout(later);
+      later = setTimeout(() => ctx.rerender(), FRESH_MS);
       return;
     }
     part?.take(who, r.ok ? r.value.documents : []);
@@ -44,6 +47,7 @@ export const documentsScreen = (ctx: SectionCtx): Node | null => (ctx.me.feature
 
 /** Home is no longer drawn, or (`ended`) the person is gone. */
 export function leaveDocuments(ended: boolean): void {
+  clearTimeout(later);
   if (ended) owner = '';
   part?.leave(ended);
 }

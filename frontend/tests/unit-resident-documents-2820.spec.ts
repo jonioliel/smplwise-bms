@@ -167,6 +167,37 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.end();
   });
 
+  test('the office stopped asking for a confirmation meanwhile: the screen says so, and nothing is said to be read', async () => {
+    const w = await world(gateOf());
+    await w.press('[data-action="doc-open"]');
+    w.gate['POST documents/d1/read'] = no(409, 'not_asked');
+    w.gate['documents/d1'] = ok({ document: { ...ASKED, ask_read: false, waiting: false, state: 'opened' } });
+    await w.press('[data-action="doc-read"]');
+    expect(w.all('[data-note="not-asked"]')).toHaveLength(1);
+    expect(w.words()).toContain('כבר לא מבקשים אישור');
+    expect(w.all('[data-action="doc-read"], [data-read]')).toHaveLength(0);
+    w.end();
+  });
+
+  test('a list that did not come is asked for again in a minute, while home is on the screen', async () => {
+    const real = globalThis.setTimeout;
+    const minute: (() => void)[] = [];
+    globalThis.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) => (ms === 60_000 ? (minute.push(run), 0) : real(run, ms, ...rest))) as unknown as typeof setTimeout;
+    try {
+      const w = await world({ documents: no(503, 'unavailable') });
+      expect(w.asked).toEqual(['documents']);
+      expect(minute).toHaveLength(1);
+      w.gate['documents'] = gateOf()['documents'];
+      minute[0]();
+      await w.settle();
+      expect(w.asked).toEqual(['documents', 'documents']);
+      expect(w.all('[data-card="to-read"]')).toHaveLength(1);
+      w.end();
+    } finally {
+      globalThis.setTimeout = real;
+    }
+  });
+
   test('one picture is held at a time, and none once the screen is left or the person is gone', async () => {
     const w = await world(gateOf());
     await w.press('[data-action="doc-open"]');

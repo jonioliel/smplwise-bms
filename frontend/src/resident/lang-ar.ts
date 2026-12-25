@@ -510,6 +510,7 @@ const AR: Readonly<Record<string, string>> = {
   'Sending the answer…': 'جارٍ الإرسال…',
   'You confirmed that you read it, {when}': 'أكدتم أنكم قرأتموه، {when}',
   'The document was updated while you were reading. This is the new version.': 'تم تحديث المستند أثناء قراءتكم. هذا هو الإصدار الجديد.',
+  'A confirmation is no longer asked for this document.': 'لم يعد تأكيد قراءة هذا المستند مطلوبًا.',
   'This document is no longer available': 'هذا المستند لم يعد متاحًا',
   'The building management removed it.': 'أزالته إدارة المبنى.',
   'The pages are not ready yet. Try again in a few minutes.': 'الصفحات ليست جاهزة بعد. حاولوا مرة أخرى بعد بضع دقائق.',
