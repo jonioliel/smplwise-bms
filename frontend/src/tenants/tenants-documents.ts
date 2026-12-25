@@ -22,7 +22,7 @@ import { tm } from '../i18n/tenants-messages';
 import { unitName } from '../i18n/unit-name';
 import { parseRoute } from '../router';
 import { DocumentsFit, PHONE_BELOW } from './documents-fit';
-import { audienceText, changeRefusal, codeOf, day, donePct, doneText, isGone, joined, kindName, missingCount, notReachedText, num, pctText } from './documents-logic';
+import { audienceText, changeRefusal, codeOf, countedText, day, donePct, doneText, isGone, joined, kindName, missingCount, notReachedText, num, pctText } from './documents-logic';
 import { tenantsKind } from './shell';
 import './tenants-document-form';
 import './tenants-document-viewer';
@@ -71,7 +71,8 @@ export class TenantsDocuments extends LitElement {
   @state() private remind: DocumentRemindPreview | null = null;
   @state() private remindError = '';
   @state() private busy = '';
-  private draft: DocumentDraft | null = null;
+  /** what was filled in and not sent yet: of a new document ('') and of the next version of each document */
+  private drafts = new Map<string, DocumentDraft>();
   private undo: (() => void) | null = null;
   /** the building being moved to, until its page came: nothing of the one before it can be used meanwhile */
   @state() private wanted = '';
@@ -168,7 +169,7 @@ export class TenantsDocuments extends LitElement {
     try {
       const c = await documentsCompose(buildingId);
       if (mine !== this.composeSeq) return;
-      if (c.building_id !== this.compose?.building_id) this.draft = null; // a file belongs to the building it was uploaded for
+      if (c.building_id !== this.compose?.building_id) this.drafts.clear(); // a file belongs to the building it was uploaded for
       this.compose = c;
       this.wanted = '';
       this.off = false;
@@ -257,6 +258,26 @@ export class TenantsDocuments extends LitElement {
     void this.readMissing(d.document, 0);
   }
 
+  /** A form's document changed under it: the form gets it as it is now; one that was deleted closes the form. */
+  private async changedMeanwhile(e: CustomEvent<() => void>) {
+    await this.open(this.chosen, true);
+    await this.updateComplete;
+    e.detail();
+    const d = this.detail?.document;
+    if (d?.state !== 'deleted' || this.bin) return;
+    this.dialog = '';
+    this.leave(d.id);
+    this.say(tr('המסמך נמחק בינתיים. הוא נמצא ב"נמחקו".'));
+  }
+
+  /** A floor or an apartment that was chosen is gone: the form gets the building as it is now. */
+  private async places() {
+    try {
+      const c = await documentsCompose(this.compose?.building_id ?? undefined);
+      if (c.building_id === this.compose?.building_id) this.compose = c;
+    } catch { /* the form has said what to do; the next press asks again */ }
+  }
+
   private async readMissing(doc: TenantDocument, offset: number) {
     this.missingError = '';
     if (doc.receipts !== 'names' || doc.state === 'deleted' || !missingCount(doc)) {
@@ -267,7 +288,9 @@ export class TenantsDocuments extends LitElement {
     try {
       const r = await documentMissing(doc.id, offset, CHUNK);
       if (mine !== this.detailSeq) return;
-      this.missing = offset && this.missing ? { ...r, people: joined(this.missing.people, r.people, (p) => p.card_id) } : r;
+      const had = offset && this.missing ? this.missing.people : [];
+      const people = joined(had, r.people, (p) => p.card_id);
+      this.missing = { ...r, people, total: offset && people.length === had.length ? people.length : r.total }; // nothing new came: this is all there is
     } catch (err) {
       if (mine === this.detailSeq) this.missingError = describeError(err);
     }
@@ -386,8 +409,8 @@ export class TenantsDocuments extends LitElement {
     this.detailSeq += 1;
     this.chosen = detail.document.id;
     this.take(detail);
+    if (mode !== 'edit') this.drafts.delete(mode === 'new' ? '' : detail.document.id);
     if (mode === 'new') {
-      this.draft = null;
       this.bin = false;
       if (this.filter !== detail.document.kind) this.filter = 'every';
     }
@@ -417,7 +440,7 @@ export class TenantsDocuments extends LitElement {
   private chooser() {
     const c = this.compose!;
     if (c.buildings.length < 2) return nothing;
-    const go = (id: string) => { this.chosen = ''; this.detail = null; this.docs = null; this.listSeq += 1; this.detailSeq += 1; this.wanted = id; void this.load(id); };
+    const go = (id: string) => { this.toaster.clear(); this.chosen = ''; this.detail = null; this.docs = null; this.listSeq += 1; this.detailSeq += 1; this.wanted = id; void this.load(id); };
     const at = this.wanted || (c.building_id ?? '');
     if (!this.phone && c.buildings.length <= SEGMENTED_MAX) {
       return html`<sw-segmented size="sm" label=${tm('building')} value=${at} data-building-chooser .options=${c.buildings.map((b) => ({ value: b.id, label: b.name }))} @change=${(e: CustomEvent<SegmentedChange>) => go(String(e.detail.value))}></sw-segmented>`;
@@ -471,9 +494,10 @@ export class TenantsDocuments extends LitElement {
     if (doc.done === null) return html`<p class="note" data-receipts=${doc.receipts}>${doc.receipts === 'small' ? tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, לא מראים כמה קראו. כך לא נחשף מי קרא.') : tr('אישורי הקריאה כבויים בהגדרות, ולכן לא רואים כאן מי קרא.')}</p><span class="sp"></span>`;
     const left = missingCount(doc) ?? 0;
     const read = doc.counted === 'read';
+    const lost = doc.audience_gone ? html`<p class="note" data-audience-gone>${tr('{n} מהמקומות שנבחרו למסמך כבר לא קיימים בבניין. אפשר לשנות מי רואה בעריכת הפרטים.', { n: doc.audience_gone })}</p>` : nothing;
     const hero = html`<div class="hero" data-done=${doc.done}><b>${num(doc.done)}</b><span class="muted">${read ? tr('מתוך {all} קראו', { all: num(doc.people) }) : tr('מתוך {all} פתחו', { all: num(doc.people) })}</span></div>
-      <span class="meter" role="img" aria-label=${doneText(doc)}><i style=${`inline-size:${donePct(doc) ?? 0}%`}></i></span>`;
-    if (!doc.people) return html`<p class="note">${tr('עוד אין מי שיקרא')}</p><span class="sp"></span>`;
+      <span class="meter" role="img" aria-label=${doneText(doc)}><i style=${`inline-size:${donePct(doc) ?? 0}%`}></i></span>${countedText(doc) ? html`<small data-counted-from>${countedText(doc)}</small>` : nothing}${lost}`;
+    if (!doc.people) return html`${lost}<p class="note">${tr('עוד אין מי שיקרא')}</p><span class="sp"></span>`;
     if (!left) return html`${hero}<p class="note" data-all-read>${read ? tr('כולם קראו.') : tr('כולם פתחו.')}</p><span class="sp"></span>`;
     const bell = d.may_remind ? html`<sw-button size="sm" icon="bell" data-remind ?disabled=${!!this.busy} @click=${() => void this.askRemind(doc)}>${tr('תזכורת ל־{k}', { k: num(left) })}</sw-button>` : nothing;
     const title = html`<h3>${read ? tr('עוד לא קראו') : tr('עוד לא פתחו')}${bell}</h3>`;
@@ -540,7 +564,7 @@ export class TenantsDocuments extends LitElement {
     const r = this.remind;
     const missed = r ? r.not_reached.reduce((a, g) => a + g.n, 0) : 0;
     const reached = r ? Math.max(0, r.missing - missed) : 0;
-    return html`<sw-dialog open heading=${tr('תזכורת למי שעוד לא קרא')} subheading=${doc.title} .locked=${this.busy === 'remind'} data-remind-dialog @close=${() => { this.dialog = ''; }}>
+    return html`<sw-dialog open heading=${doc.counted === 'read' ? tr('תזכורת למי שעוד לא קרא') : tr('תזכורת למי שעוד לא פתח')} subheading=${doc.title} .locked=${this.busy === 'remind'} data-remind-dialog @close=${() => { this.dialog = ''; }}>
       ${this.remindError ? html`<p class="err" role="alert">${this.remindError}</p>` : !r ? html`<sw-state-panel compact state="loading"></sw-state-panel>`
         : html`<p class="note" data-remind-line>${reached ? tr('באפליקציה: {app}. בוואטסאפ: {wa}.', { app: num(r.in_app), wa: num(r.by_whatsapp) }) : tr('כרגע התזכורת לא תגיע לאף אחד.')}</p>
           ${missed ? html`<p class="note">${tr('לא יקבלו: {why}', { why: notReachedText(r.not_reached) })}</p>` : nothing}
@@ -554,8 +578,9 @@ export class TenantsDocuments extends LitElement {
     const doc = this.detail?.document;
     const close = () => { this.dialog = ''; };
     if (this.dialog === 'new' || ((this.dialog === 'version' || this.dialog === 'edit') && doc)) {
-      return html`<tenants-document-form .mode=${this.dialog} .compose=${c} .doc=${doc ?? null} .draft=${this.draft} kind=${tenantsKind()} ?phone=${this.phone} @draft=${(e: CustomEvent<DocumentDraft>) => { this.draft = e.detail; }}
-        @close=${close} @saved=${(e: CustomEvent<DocumentSaved>) => this.saved(e)} @moved=${() => void this.open(this.chosen, true)}></tenants-document-form>`;
+      const draftOf = this.dialog === 'new' ? '' : doc?.id ?? '';
+      return html`<tenants-document-form .mode=${this.dialog} .compose=${c} .doc=${doc ?? null} .draft=${this.drafts.get(draftOf) ?? null} kind=${tenantsKind()} ?phone=${this.phone} @draft=${(e: CustomEvent<DocumentDraft>) => { this.drafts.set(draftOf, e.detail); }}
+        @close=${close} @saved=${(e: CustomEvent<DocumentSaved>) => this.saved(e)} @moved=${(e: CustomEvent<() => void>) => void this.changedMeanwhile(e)} @places=${() => void this.places()}></tenants-document-form>`;
     }
     if (this.dialog === 'view' && doc && this.viewing) return html`<tenants-document-viewer .doc=${doc} .version=${this.viewing} @close=${close} @moved=${() => void this.open(doc.id, true)}></tenants-document-viewer>`;
     return this.dialog === 'remind' && doc ? this.remindDialog(doc) : nothing;

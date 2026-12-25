@@ -276,7 +276,8 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(f.locator('[data-audience-change="wider"]')).toContainText('52');
     await f.locator('[data-save]').click();
     await page.locator('sw-dialog[open]').last().getByRole('button', { name: 'ביטול', exact: true }).click();
-    expect(patches(m)).toHaveLength(1);
+    expect(m.rows[0]!.doc.audience.floors).toEqual(['gone1']); // refused by the server, and not agreed to here
+    expect(patches(m).some((b) => 'whole_building' in b)).toBe(false);
     await f.locator('[data-save]').click();
     await page.getByRole('button', { name: 'לפתוח לכל הבניין', exact: true }).click();
     await expect(f).toHaveCount(0);

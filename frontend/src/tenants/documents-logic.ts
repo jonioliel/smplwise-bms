@@ -40,6 +40,8 @@ export function audienceText(d: Pick<TenantDocument, 'audience' | 'floor_names' 
   if (d.floor_names.length === 1) places.push(tr('קומה {name}', { name: d.floor_names[0] ?? '' }));
   else if (d.floor_names.length) places.push(tr('קומות {names}', { names: d.floor_names.join(', ') }));
   if (d.unit_labels.length) places.push(`${tenantsWord('units', kind)}: ${d.unit_labels.join(', ')}`);
+  // every floor that was chosen is gone from the building: nobody sees it, and it must never read as "everybody"
+  if (!places.length && d.audience.floors.length + d.audience.units.length) places.push(tr('מקום שכבר לא קיים בבניין'));
   const all = d.audience.rule === 'all';
   return [...(all && places.length ? [] : [all ? everybody(kind) : tmAny(`rule.${d.audience.rule}`)]), ...places].join(', ');
 }
@@ -49,6 +51,13 @@ export function floorUnits(f: DocumentComposeFloor, kind: TenantsKind): string {
   const [a, b] = [f.units[0], f.units[f.units.length - 1]];
   if (!a || !b) return '';
   return a === b ? unitName({ unit_name: null, ...a }) : tr('{units} {a} עד {b}', { units: unitsWord(f.units, kind), a: a.label, b: b.label });
+}
+
+/** Which version a number is of; '' while there was only one. */
+export function countedText(d: Pick<TenantDocument, 'version' | 'counted' | 'counted_from'>): string {
+  const from = d.counted_from ?? d.version;
+  if (d.version < 2) return '';
+  return d.counted === 'opened' ? tr('נספר מי שפתח את גרסה {n}.', { n: from }) : from < d.version ? tr('נספר מי שקרא את גרסה {n} או גרסה אחריה.', { n: from }) : tr('נספר מי שקרא את גרסה {n}.', { n: from });
 }
 
 /** The share that is done, 0 to 100; null while the numbers are hidden. A share that is not whole never reads 0 or 100. */
@@ -128,6 +137,7 @@ export function changeRefusal(err: unknown): string {
   if (isGone(err)) return tr('המסמך כבר לא קיים.');
   switch (codeOf(err)) {
     case 'tenants_document_moved': return tr('המסמך השתנה בינתיים. זה המצב המעודכן, אפשר לנסות שוב.');
+    case 'tenants_audience_gone': return tr('קומה או דירה שנבחרו כבר לא קיימות בבניין. בחרו שוב מי רואה.');
     case 'tenants_document_not_yours': return tr('רק מי שפרסם את המסמך יכול לשנות אותו.');
     case 'tenants_preview_changed': return tr('מי שיקבל את המסמך השתנה. זה המצב המעודכן, אפשר לפרסם שוב.');
     case 'document_file_gone': return tr('הקובץ שהועלה כבר לא זמין. העלו אותו שוב.');
