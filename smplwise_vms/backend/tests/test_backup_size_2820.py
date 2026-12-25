@@ -144,7 +144,7 @@ def test_an_upgrade_without_space_for_the_files_still_has_its_way_back(client, s
     back = c.post(f"{API}/{made[0]['name']}/restore", json={"mode": "replace", "scope": "project", "confirm": "RESTORE"})
     assert back.status_code == 200, back.text
     m = c.get(f"/api/v1/floors/{ids['floor2']}/map").json()
-    assert m["plan"]["id"] == ids["version"] and c.get(f"/api/v1/floors/{ids['floor2']}").json()["name"] != "אחרי השדרוג"
+    assert m["plan"]["id"] == ids["version"] and c.get(f"/api/v1/floors/{ids['floor2']}").json()["floor"]["name"] != "אחרי השדרוג"
     assert hashlib.sha256((settings.data_dir / rel).read_bytes()).hexdigest() == want, "the files stayed where they were"
     c.post(API, json={})
     assert c.get(API).json()["failed"] is None and "נוצר בלי הקבצים" not in said(c)

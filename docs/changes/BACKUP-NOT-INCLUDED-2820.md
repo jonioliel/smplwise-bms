@@ -20,7 +20,9 @@ buildings were carried, but their pictures were not, so they came back pointing 
 - **An archive that was made before this** does not say what it lacks. The restore dialog says so and shows the whole list.
 - **The pictures** of case items, residents' inquiries, sites and buildings are carried and restored. A file under those folders that does not start
   as a JPEG is not written and is counted in `files_skipped`. A merge does not write over the picture of a row that is already here;
-  it brings back only one whose file is gone. They are stored in the archive as they are: a JPEG does not get smaller.
+  it brings back only one whose file is gone. A row that is new here does not write over the picture of another row. They are stored in the archive as they are: a JPEG does not get smaller.
+- **The restore drill** compares the kept settings before and after. Since RESTORE-SAFE-2820 every restore writes its own id
+  (`backup.restore.done`), so every drill failed; that key is left out of the comparison.
 - The guides: what does not come back, and what is set up again on a new computer.
 
 ## 3. Wire
