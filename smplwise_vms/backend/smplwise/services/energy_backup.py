@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from . import backup_measured, backup_space
 from . import energy_store as st
 from . import meter_history as mh
 
@@ -127,7 +128,8 @@ def include_history(conn: sqlite3.Connection) -> bool:
     return bool(row and row[0] == "true")
 
 
-def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
+def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool | None:
+    """Whether they are in; None when they could not be read."""
     try:
         store = mh.existing(settings)
         if store is None:
@@ -137,9 +139,11 @@ def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
             store.copy_to(copy)
             z.write(copy, mh.DB_MEMBER)
         return True
-    except Exception:  # noqa: BLE001 - never raises, like the rest
+    except Exception as exc:  # noqa: BLE001 - never raises, like the rest
+        if backup_space.is_full(exc):
+            raise
         log.warning("the measurements were left out of the backup", exc_info=True)
-        return False
+        return None
 
 
 def _extract(z: zipfile.ZipFile, member: str, dest: Path) -> None:
@@ -187,23 +191,25 @@ def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names:
     return {"split_quarters": store.import_split(rows, allowed, replace)} if isinstance(rows, list) else {}
 
 
-def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
-    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part)."""
-    info = _add_counters(settings, z, with_history=with_history, split=split)
-    if with_history and _add_measurements(settings, z):
-        info["measurements"] = True
+def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = (), was: backup_measured.Days = frozenset()) -> dict[str, Any]:
+    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk. `was`: the days
+    the last archive had (backup_measured)."""
+    info = _add_counters(settings, z, with_history=with_history, split=split, was=was)
+    if with_history:
+        added = _add_measurements(settings, z)
+        info.update({"error": True} if added is None else {"measurements": True} if added else {})
     return info
 
 
-def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]]) -> dict[str, Any]:
+def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]], was: backup_measured.Days) -> dict[str, Any]:
     path = Path(settings.data_dir) / st.FILE_NAME
     if not path.exists():
-        return {"daily": 0, "history": False}
+        return {"daily": 0, "history": False, **backup_measured.lost(was, [])}
     try:
         store = st.store_for(settings)
         rows = store.export_daily()
         z.writestr(DAILY_MEMBER, json.dumps(rows, ensure_ascii=False))
-        info: dict[str, Any] = {"daily": len(rows), "history": False, **add_split(store, z, SPLIT_MEMBER, split)}
+        info: dict[str, Any] = {"daily": len(rows), "history": False, **add_split(store, z, SPLIT_MEMBER, split), **backup_measured.lost(was, rows)}
         if with_history:
             with tempfile.TemporaryDirectory() as tmp:
                 copy = Path(tmp) / "energy.db"
@@ -211,7 +217,9 @@ def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, spli
                 z.write(copy, DB_MEMBER)
             info["history"] = True
         return info
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        if backup_space.is_full(exc):
+            raise  # BACKUP-SIZE-2820: the disk is full, so there is no archive to save
         log.warning("energy part of the backup skipped", exc_info=True)
         return {"daily": 0, "history": False, "error": True}
 

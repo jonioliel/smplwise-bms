@@ -273,6 +273,8 @@ STEPS: tuple[Step, ...] = (
     # TENANTS-PRIVACY-2690: the residents' data retention pass (hourly inside) and the WhatsApp opt-out subscription following the module
     Step("tenants retention", "services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed"),
     Step("tenants documents", "services.tenants.document_files:janitor", ("db", "data_dir"), "tenants documents janitor failed"),  # TENANT-DOCUMENTS-2820
+    # TENANT-DOCUMENTS-2820: "a new document" to whoever's first day came after it was published (every 10 min inside)
+    Step("tenants document arrivals", "services.tenants.document_arrivals:janitor", ("db",), "tenants document arrivals janitor failed"),
     # TENANTS-COMMITTEE-SCHEDULES-2740: committee requests nothing took, unapproved ones expire after a day, unknown outcomes settled by a read
     Step("tenants committee schedules", "services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed"),
     # NVR-less mode: no NVR storage report to keep warm, no NVR recording to stop (these two were never guarded)

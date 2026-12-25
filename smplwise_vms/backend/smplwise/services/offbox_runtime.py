@@ -80,11 +80,7 @@ def _load(db: Database, settings: Settings, target_id: str) -> tuple[dict[str, A
 
 
 def latest_archive(settings: Settings) -> Path | None:
-    d = backup_svc.backups_dir(settings)
-    for e in backup_svc.list_backups(settings):
-        if e.get("valid"):
-            return d / e["name"]
-    return None
+    return backup_svc.latest(settings)
 
 
 def view(conn: Any, target: dict[str, Any]) -> dict[str, Any]:
@@ -148,7 +144,7 @@ def run_push(db: Database, settings: Settings, target_id: str, *, trigger: str, 
             else:
                 try:
                     result = push(archive, dest, key, policy=RetentionPolicy(**(target["retention"] or {})), dry_run=dry_run,
-                                  workdir=workdir(settings))
+                                  workdir=workdir(settings), left_out=backup_svc.entry(archive)["missing_parts"] if archive.is_file() else ())
                 finally:
                     dest.close()
         result.pop("destination", None)  # describe() is safe, but the run row and the answer do not need it

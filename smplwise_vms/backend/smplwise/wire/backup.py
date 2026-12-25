@@ -30,7 +30,18 @@ class BackupBackupsApiBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    without_files: bool
+    missing_parts: list[str]
     sensitive: BackupBackupsApiBackupSensitive
+
+
+class BackupBackupsApiFailed(ExactModel):
+    at: str
+    kind: str
+    reason: str
+    needed_bytes: Num | None
+    free_bytes: Num | None
+    without_files: bool
 
 
 class BackupBackupsApi(ExactModel):
@@ -38,6 +49,9 @@ class BackupBackupsApi(ExactModel):
     policy: dict[str, Num]
     bytes: Num
     schema_version: Num
+    max_upload_bytes: Num
+    free_bytes: Num | None
+    failed: BackupBackupsApiFailed | None
 
 
 class BackupCreateBackupSensitive(ExactModel):
@@ -56,6 +70,8 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    without_files: bool
+    missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive
 
 
@@ -219,6 +235,8 @@ class BackupBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    without_files: bool
+    missing_parts: list[str]
     sensitive: BackupCreateBackupSensitive
     manifest: BackupBackupManifest
 

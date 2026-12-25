@@ -1,4 +1,6 @@
 {
+"אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
+"אין מספיק מקום פנוי בדיסק לשחזור. שום דבר לא השתנה.": "There is not enough free space on the disk for the restore. Nothing changed.",
 "\"כל המפסקים\" חל רק על הדלקת תאורה וכיבוי תאורה.": "\"All switches\" applies only to switching lights on and off.",
 "\"כל המפסקים\" חל רק על רשימת התאורה.": "\"All switches\" applies only to the lights list.",
 "Arx לא התחיל קריאה כזו - אין מה לבדוק.": "Arx did not start such a read - there is nothing to check.",

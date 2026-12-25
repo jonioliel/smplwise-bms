@@ -218,6 +218,7 @@ export interface ResidentDocumentRead {
 /**
  * TENANT-DOCUMENTS-2820: one document of the building as the resident sees it now. `state` is of the version that counts; `read_at`: the
  * first confirmation; `waiting`: a confirmation is asked and was not given; `reminded_at`: only while the resident did not do it.
+ * `unseen`: the resident did not open the current version yet, also when an earlier confirmation still holds (`state` is `read`).
  */
 export interface ResidentDocumentRow {
   id: string;
@@ -232,6 +233,7 @@ export interface ResidentDocumentRow {
   state: "new" | "opened" | "read";
   read_at: string | null;
   waiting: boolean;
+  unseen: boolean;
   reminded_at: string | null;
 }
 

@@ -22871,5 +22871,37 @@
     "test_ids": [
       "AT-DOCUMENTS-OFFICE-2820-1"
     ]
+  },
+  {
+    "id": "R-BACKUP-SIZE-2820-1",
+    "title": "A backup file that is too large is called so, and the free space is checked before every copy (server)",
+    "statement": "A file over the limit is refused with its size and the limit; without free space no partial file is written, no good copy is lost and the administrators are told; an upgrade without room for the whole copy still gets the tables, and says what is missing",
+    "task_ids": [
+      "BACKUP-SIZE-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-SIZE-2820-1"
+    ]
+  },
+  {
+    "id": "R-BACKUP-SHARED-FILES-2830-1",
+    "title": "The stored files of a site are kept once and shared by all its automatic backups (server)",
+    "statement": "Seven daily copies of a site with 5 GiB of files take about as much space as one of them; every copy can still be restored and downloaded whole; no copy a customer has today is deleted or changed",
+    "task_ids": [
+      "BACKUP-SHARED-FILES-2830"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKUP-SHARED-FILES-2830-1"
+    ]
   }
 ]

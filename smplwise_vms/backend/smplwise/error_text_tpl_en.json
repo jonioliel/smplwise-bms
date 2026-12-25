@@ -1,5 +1,6 @@
 {
  "templates": {
+  "הקובץ גדול מדי: {size}. הגבול הוא {limit}.": "The file is too large: {size}. The limit is {limit}.",
   "{name} חייב להיות זמן ISO עם אזור זמן (למשל 2026-09-27T08:00:00Z).": "{name} must be an ISO time with a time zone (for example 2026-09-27T08:00:00Z).",
   "ההודעה חייבת להכיל 1-{tts_message_max} תווים.": "The message must have 1-{tts_message_max} characters.",
   "לעמדה {name} אין מנעול מנוהל ב־WisKey, ולכן אי אפשר לקרוא בה כרטיס.": "Station {name} has no lock managed in WisKey, so a card cannot be read there.",

@@ -62,6 +62,9 @@ KEY_FILE = "offbox_backup.key"  # phase 1's single key file; services/offbox_key
 OBJECT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.zip\.swxb$")
 MARKER_RE = re.compile(r"^arx-test-[0-9a-f]{16}\.txt$")
 STAMP_RE = re.compile(r"(\d{8})-(\d{6})")
+# BACKUP-HONEST-2820: a copy whose archive was made without the measurements says so in its name (`...-without-energy.zip.swxb`): the destination is
+# the only place that is still there after a disaster, and a copy is not opened to decide which of them goes
+LEFT_OUT_RE = re.compile(r"-without(-[a-z]+)+\.zip\.swxb$")
 
 SecretLookup = Callable[[str], "str | None"]
 
@@ -663,7 +666,8 @@ class RetentionPolicy:
         return dataclasses.asdict(self)
 
     def plan(self, names: Iterable[str]) -> dict[str, list[str]]:
-        """{keep, delete, unmanaged}: unmanaged = names without a time stamp this module can read (never deleted)."""
+        """{keep, delete, unmanaged}: unmanaged = names without a time stamp this module can read (never deleted). The newest copy with everything in
+        it stays beyond every count, until there is a newer one."""
         stamped: list[tuple[dt.datetime, str]] = []
         unmanaged: list[str] = []
         for n in set(names):
@@ -680,6 +684,7 @@ class RetentionPolicy:
                 stamped.append((t, n))
         stamped.sort(reverse=True)
         keep = {n for _, n in stamped[: self.keep_last]}
+        keep.update([n for _, n in stamped if not LEFT_OUT_RE.search(n)][:1])
         for count, bucket in ((self.keep_daily, lambda t: t.date()), (self.keep_weekly, lambda t: t.isocalendar()[:2]),
                               (self.keep_monthly, lambda t: (t.year, t.month))):
             seen: list[Any] = []
@@ -697,8 +702,10 @@ class RetentionPolicy:
 # ---------------------------------------------------------------- the push
 
 
-def object_name(archive: Path) -> str:
-    return check_name(f"{Path(archive).stem}.zip{SUFFIX}")
+def object_name(archive: Path, left_out: Iterable[str] = ()) -> str:
+    """`left_out`: the parts the archive was made without (an entry's `missing_parts`)."""
+    without = "".join(f"-{p}" for p in left_out)
+    return check_name(f"{Path(archive).stem}{'-without' + without if without else ''}.zip{SUFFIX}")
 
 
 def sha256_file(path: Path) -> str:
@@ -713,7 +720,7 @@ _sha256 = sha256_file
 
 
 def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolicy | None = None, dry_run: bool = False,
-         verify: str = "deep", workdir: Path | None = None) -> dict[str, Any]:
+         verify: str = "deep", workdir: Path | None = None, left_out: Iterable[str] = ()) -> dict[str, Any]:
     """Seal `archive`, upload it, verify the uploaded copy, then prune per `policy`. `dry_run`: list + plan only, nothing written
     anywhere. `verify`: deep | hash (`none` is refused - an unverified copy is not a backup). Never raises for a destination or
     verification problem: the answer says `ok: false` with the `error` code; nothing is pruned unless the new copy verified."""
@@ -721,7 +728,7 @@ def push(archive: Path, dest: Destination, key: bytes, *, policy: RetentionPolic
         raise OffboxError("verify_invalid", "verify must be deep | hash")
     policy = policy or RetentionPolicy()
     archive = Path(archive)
-    name = object_name(archive)
+    name = object_name(archive, left_out)
     t0 = time.monotonic()
     timings: dict[str, int] = {}
 

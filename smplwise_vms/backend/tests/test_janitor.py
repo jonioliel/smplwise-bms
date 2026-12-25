@@ -132,6 +132,7 @@ GOLDEN = [
     ("services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed", False),
     ("services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed", False),
     ("services.tenants.document_files:janitor", ("db", "data_dir"), "tenants documents janitor failed", False),
+    ("services.tenants.document_arrivals:janitor", ("db",), "tenants document arrivals janitor failed", False),
     ("services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed", False),
     ("services.storage:warm", ("db", "settings"), None, True),
     ("services.nvr_write:stop_expired_manual", ("db", "settings"), None, True),

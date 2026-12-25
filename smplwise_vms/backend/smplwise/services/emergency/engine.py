@@ -478,7 +478,7 @@ def e16(ctx: Ctx) -> dict[str, Any]:
     from .. import backup as backup_svc
     from .. import backup_drill
 
-    entries = [e for e in backup_svc.list_backups(ctx.settings) if e.get("valid", True)]
+    entries = backup_svc.own(backup_svc.list_backups(ctx.settings))
     local = model.age_days(entries[0]["created_at"], ctx.now_iso) if entries else None
     last = backup_drill.read_last(ctx.settings, backup_drill.LAST_FILE)
     drill = model.age_days((last or {}).get("finished_at"), ctx.now_iso) if last and last.get("result") == "PASS" else None
