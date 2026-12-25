@@ -191,7 +191,7 @@ export class SystemPresencePlaces extends LitElement {
     if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
     const title: Record<PlaceList, PtKey> = { sites: 'sitesTitle', beacons: 'beaconsTitle', wifi_sites: 'wifiTitle' };
     const list = (k: string) => k.slice(0, k.indexOf(':')) as PlaceList;
-    const label = (k: string) => `${pt(title[list(k)])} · ${(f.row(k) ?? f.row(k, f.mine) ?? f.row(k, f.base))?.name || '—'}`;
+    const label = (k: string) => `${pt(title[list(k)])} · ${f.named(k)?.name || '—'}`;
     const value = (k: string, of: typeof f.draft): string => {
       const r = f.row(k, of);
       if (!r) return noRow();

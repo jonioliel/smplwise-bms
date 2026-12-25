@@ -192,11 +192,10 @@ export class NoticeNewsSources extends LitElement {
   private meanwhile() {
     const f = this.form;
     if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
-    const row = (k: string, of?: typeof f.draft) => f.row(k, of);
-    const label = (k: string) => (k === 'sources/order' ? orderWord() : (row(k) ?? row(k, f.mine) ?? row(k, f.base))?.name || nt('nsCard'));
+    const label = (k: string) => (k === 'sources/order' ? orderWord() : f.named(k)?.name || nt('nsCard'));
     const value = (k: string, of: typeof f.draft) => {
       if (k === 'sources/order') return f.rows('sources', of).map((r) => r.name).join(', ');
-      const r = row(k, of);
+      const r = f.row(k, of);
       return r ? `${r.name} · ${r.url} · ${nt('nsEnabled')}: ${yesNo(r.enabled)}` : noRow();
     };
     return conflictBox(f, { label, value, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() });

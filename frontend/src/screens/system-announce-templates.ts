@@ -98,7 +98,7 @@ export class SystemAnnounceTemplates extends LitElement {
     const f = this.form;
     if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
     const t = announceText();
-    const name = (id: string) => templateName((f.row(id) ?? f.row(id, f.mine) ?? f.row(id, f.base))!, announceUiLang()) || t.templates;
+    const name = (id: string) => templateName(f.named(id)!, announceUiLang());
     const words = (id: string, of: typeof f.draft) => {
       const x = f.row(id, of);
       return x ? [x.kind === 'emergency' ? t.kindEmergency : t.kindRoutine, ...ANNOUNCE_LANGS.flatMap((l) => [x.name[l], x.text[l]])].filter(Boolean).join(' · ') : noRow();

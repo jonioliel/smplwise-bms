@@ -33,6 +33,8 @@ def merge(stored: Mapping[str, Any], was: Mapping[str, Any], changes: Mapping[st
           lists: Collection[str] = (), empty_is_all: Collection[str] = ()) -> dict[str, Any]:
     """`shared_edit.merge`, where the fields `rows` are lists of rows. `ordered`: the order of the list is a choice too, and is refused as "sources/order" when
     both changed it. Whoever did not touch the order keeps the other's."""
+    if bad := sorted(n for n in lists if any(n in d and not isinstance(d[n], list) for d in (was, changes))):
+        raise field_error("הרשימה אינה תקינה.", bad)
     mine = [n for n in changes if n in rows and n in was]  # one without a `was` is refused there, as any field
     now, old, new = ({k: v for k, v in d.items() if k not in mine} for d in (stored, was, changes))
     parts: dict[str, tuple[dict[str, Row], dict[str, Row], dict[str, Row], list[Row]]] = {}

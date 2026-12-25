@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { groupDoc } from './shared-rows-mock';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,11 +49,11 @@ async function mockBackend(page: Page, opts: { gate?: Record<string, unknown> | 
       });
     }
     if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
-    if (p === 'presence/settings' && req.method() === 'PUT') {
-      const body = req.postDataJSON() as Record<string, unknown>;
+    if (p === 'presence/settings' && req.method() === 'PATCH') {
+      const body = (req.postDataJSON() as { changes: Record<string, unknown> }).changes; // LOST-EDITS-REST-B-2830: only what the page changed
       state.puts.push(body);
       const prev = state.settings;
-      const next = { ...prev, ...body, required_sensors: { ...(prev.required_sensors as object), ...((body.required_sensors as object) ?? {}) } } as Record<string, unknown>;
+      const next = groupDoc(prev, body);
       if (typeof body.notice_text === 'string' && body.notice_text !== prev.notice_text) next.notice_version = (prev.notice_version as number) + 1;
       state.settings = next;
       return json({ settings: state.settings, sensors: [], devices: 1 });
@@ -113,7 +114,8 @@ test.describe('הגדרות › אפליקציה לנייד (CR-027)', () => {
     await policy.locator('[data-presence-save]').click();
     await expect(policy.locator('[data-presence-message]')).toHaveText('ההגדרות נשמרו');
     expect(mock.puts).toHaveLength(1);
-    expect(mock.puts[0]).toMatchObject({ enabled: true, retention_days: 90, sensors_allowed: SENSORS.filter((k) => k !== 'beacon'), required_sensors: { enabled: true, sensors: ['location'], apply_to_web: false } });
+    expect(mock.puts[0]).toMatchObject({ enabled: true, retention_days: 90, sensors_allowed: SENSORS.filter((k) => k !== 'beacon'), 'required_sensors.enabled': true, 'required_sensors.sensors': ['location'] });
+    expect(Object.keys(mock.puts[0])).not.toContain('required_sensors.apply_to_web');
     expect(mock.puts[0].notice_text).toContain('הודעה לעובדים');
     await expect(card.locator('[data-presence-row="notice"] .muted')).toContainText('גרסה 2');
     await expect(policy.locator('[data-presence-save] button')).toBeDisabled();

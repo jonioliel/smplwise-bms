@@ -220,6 +220,23 @@ def test_the_door_pairs_of_two_managers():
     assert e.value.status == 409 and e.value.details == {"fields": ["doors.pairs:a"]}
 
 
+@pytest.mark.parametrize("path,field", [("/insights/settings", "report.sections"), ("/insights/settings", "waste.domains"), ("/presence/settings", "sensors_allowed")])
+@pytest.mark.parametrize("bad", [5, None, "summary", {"a": 1}])
+def test_a_list_of_ids_that_is_no_list_is_refused_and_named(w, path, field, bad):
+    opened = read(w, path)
+    status, said = save(w, path, {field: bad}, opened)
+    assert (status, said["details"]["fields"]) == (422, [field]), said
+    assert save(w, path, {field: opened[field]}, {**opened, field: bad})[0] == 422
+    assert read(w, path)[field] == opened[field]
+
+
+def test_a_name_without_a_value_is_refused_and_not_passed_over(w):
+    opened = read(w, "/brand")
+    status, said = save(w, "/brand", {"company_name": None, "project_name": "North Quarter"}, opened)
+    assert (status, said["details"]["fields"]) == (422, ["company_name"]), said
+    assert read(w, "/brand") == opened
+
+
 def test_two_managers_who_tag_different_presence_sensors(w):
     path = f"{API}/presence/building/sensors"
     ids = [f"binary_sensor.presence_{n}" for n in ("hall", "lobby", "roof")]

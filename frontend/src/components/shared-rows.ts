@@ -31,6 +31,7 @@ export function readAgain<T, F extends string>(form: SharedEdit<T, F>, now: T): 
 
 export class SharedRows<N extends string, R extends object> extends SharedEdit<RowForm, string> {
   private readonly known: Record<string, EditField<RowForm>>;
+  private readonly seen = new Map<string, R>();
 
   constructor(private readonly rules: RowRules<N, R>, start: RowLists<N, R>, plain: RowForm = {}) {
     const fields: Record<string, EditField<RowForm>> = { ...rules.plain };
@@ -49,6 +50,7 @@ export class SharedRows<N extends string, R extends object> extends SharedEdit<R
       for (const row of rows) {
         const f = `${list}:${this.rules.key(row)}`;
         out[f] = row;
+        this.seen.set(f, row);
         this.known[f] ??= { of: [f], same: (a, b) => this.sent(list, a[f]) === this.sent(list, b[f]) };
       }
     }
@@ -73,6 +75,11 @@ export class SharedRows<N extends string, R extends object> extends SharedEdit<R
   }
   row(field: string, of: RowForm = this.draft): R | undefined {
     return of[field] as R | undefined;
+  }
+
+  /** The row a message is about, also when it was taken off: as it was last seen. */
+  named(field: string): R | undefined {
+    return this.row(field) ?? this.seen.get(field);
   }
 
   /** The person's own edit of a list: all its rows, as they are now on the screen. */

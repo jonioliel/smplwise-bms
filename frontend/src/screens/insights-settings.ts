@@ -257,8 +257,7 @@ export class InsightsSettings extends LitElement {
     if (!e.theirs.length && !e.both.length && !this.stale) return nothing;
     const text: Record<string, IxKey> = { 'waste.night_from': 'fNight', 'waste.night_to': 'fNight', 'waste.domains': 'fDomains', 'report.sections': 'sectionsGroup', 'report.generator_runs': 'runsModeTitle' };
     const labelOf = (f: string): string => {
-      const pair = e.row(f) ?? e.row(f, e.mine) ?? e.row(f, e.base);
-      return e.isPlain(f) ? ix(text[f] ?? NUM_ORDER.find((n) => n.k === numOf(f))!.label) : label(this.byId((pair as DoorPair).sensor_entity_id));
+      return e.isPlain(f) ? ix(text[f] ?? NUM_ORDER.find((n) => n.k === numOf(f))!.label) : label(this.byId(e.named(f)!.sensor_entity_id));
     };
     const value = (f: string, of: RowForm): string => {
       if (e.isPlain(f)) {
