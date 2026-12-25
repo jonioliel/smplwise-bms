@@ -340,6 +340,25 @@ def test_the_archive_carries_both_and_an_old_archive_restores(w):
     assert (got["due_time"], got["owner_team_id"], got["unassigned"], got["state"]) == (None, None, False, "due_soon")
 
 
+def test_the_project_archive_brings_the_task_back_with_its_team(w):
+    """The shift plan travels too (SHIFT-ALERT-2820), so the same shift is responsible after a restore; an archive without the teams leaves nobody."""
+    from test_shift_backup_2820 import edited, load, save
+
+    team = w.team()
+    t = new(w, owner_team_id=team["id"], due_time="14:30")
+    on, path = on_now(w), save(w)
+    w.run("DELETE FROM maint_tasks")
+    w.run("DELETE FROM shift_slot_people")
+    load(w, path)
+    got = get(w, t)
+    assert (got["due_time"], got["owner_team"]["name"], got["on_shift"], got["unassigned"]) == ("14:30", "אבטחה", [on], False)
+    assert ids(w, on) == [t["id"]]
+    load(w, edited(path, "no-teams.zip", shift_teams=[]))
+    got = get(w, t)
+    assert got["unassigned"] and got["owner_team"] == {"id": team["id"], "name": None, "known": False} and got["due_time"] == "14:30"
+    assert ids(w, on) == []
+
+
 # ---------------------------------------------------------------- the security review of 2026-12-24
 
 def test_a_team_that_moved_to_one_building_does_not_cover_the_task(w):

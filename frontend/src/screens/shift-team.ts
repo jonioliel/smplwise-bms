@@ -14,7 +14,7 @@ import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_TEAM_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
-import { dm, failText, isConflict, reachText, slotText, todayIn } from '../shift/area-text';
+import { dm, failText, isConflict, offText, reachText, slotText, todayIn } from '../shift/area-text';
 import type { PersonAction } from '../shift/person-dialog';
 import '../shift/person-dialog';
 import { draftOf, emptyDraft, patternOf, peopleOf, teamOf, type TeamDraft } from '../shift/team-draft';
@@ -63,7 +63,7 @@ export class ShiftTeamScreen extends ControlScreen {
     .row[data-on] { border-color: var(--sw-accent); background: var(--sw-accent-soft); }
     .open { all: unset; cursor: pointer; display: grid; min-inline-size: 0; }
     .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-    .open:focus-visible::after { outline: 2px solid var(--sw-accent); outline-offset: -2px; }
+    .open:focus-visible::after { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: -0.125rem; }
     .open strong { font-size: var(--sw-fs-base); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .open small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     .wa { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; pointer-events: none; }
@@ -227,7 +227,7 @@ export class ShiftTeamScreen extends ControlScreen {
   }
   private people(d: ShiftPeople) {
     const phone = this.layout === 'phone';
-    const rank = (p: TeamPerson) => (p.reach === 'none' ? 0 : p.whatsapp === 'connected' ? 2 : 1); // whoever is not connected comes first
+    const rank = (p: TeamPerson) => (p.unlinked ? -1 : p.reach === 'none' ? 0 : p.whatsapp === 'connected' ? 2 : 1); // whoever is not connected comes first
     const list = [...d.people].sort((a, b) => rank(a) - rank(b));
     const chosen = list.find((p) => p.user_id === this.who) ?? (phone ? undefined : list[0]);
     if (phone && chosen && !this.action) return html`<div class="body"><div class="col"><div><sw-button size="sm" variant="ghost" icon="users" data-all @click=${() => { this.who = ''; }}>${tr('כל העובדים')}</sw-button></div>${this.one(d, chosen)}</div></div>`;
@@ -237,7 +237,7 @@ export class ShiftTeamScreen extends ControlScreen {
         <h2>${tr('עובדים')}<small>${tr('{n}, מתוכם {a} עם וואטסאפ', { n: d.total, a: d.whatsapp_connected })}</small></h2>
         ${cut.length ? html`<div class="alarm" role="status" data-cut><sw-icon name="warning" size="20"></sw-icon><span><b>${cut.length === 1 ? tr('ההתראות לא מגיעות אל {n}.', { n: cut[0]?.name ?? '' }) : tr('ההתראות לא מגיעות אל {n} עובדים.', { n: cut.length })}</b>${phone ? nothing : html` ${tr('אין אפליקציה ואין וואטסאפ, ולכן ההתראה הולכת רק לשאר המשמרת ולגיבוי.')}`}</span></div>` : nothing}
         ${list.length ? this.fitList('team', list, (p) => html`<div class="row" role="listitem" data-person=${p.user_id} ?data-on=${p.user_id === chosen?.user_id && !phone}><sw-avatar name=${p.name} size="36" decorative></sw-avatar>
-            <button type="button" class="open" aria-pressed=${String(p.user_id === chosen?.user_id)} @click=${() => void this.open(p.user_id)}><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${!p.active ? tr('המשתמש לא פעיל') : p.roles.includes('manager') ? tr('מנהל הצוות: {t}', { t: teams(p) }) : p.roles.includes('member') ? teams(p) : tr('גיבוי: {t}', { t: teams(p) })}</small></button>
+            <button type="button" class="open" aria-pressed=${String(p.user_id === chosen?.user_id)} @click=${() => void this.open(p.user_id)}><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${!p.active ? offText(p) : p.roles.includes('manager') ? tr('מנהל הצוות: {t}', { t: teams(p) }) : p.roles.includes('member') ? teams(p) : tr('גיבוי: {t}', { t: teams(p) })}</small></button>
             <span class="wa">${this.wa(p, !phone)}</span>
             <span class="tx wide"><span class="cut">${this.when(p.next)}</span>${p.absence ? html`<small class="cut">${this.away(p.absence)}</small>` : nothing}</span>
             <span class="n wide">${p.shifts_14_days ? tr('{n} בשבועיים', { n: p.shifts_14_days }) : ''}</span></div>`) : html`<p class="note">${tr('אין עוד עובדים בצוות הזה.')}</p>`}</section>
@@ -252,6 +252,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const team = this.team || (p.teams.length === 1 ? p.teams[0] : '');
     return html`<section class="card side" data-one-person=${p.user_id}>
       <div class="head"><sw-avatar name=${p.name} size="48" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><small class="cut">${p.teams.map((id) => d.teams.find((t) => t.id === id)?.name ?? '').join(', ')}</small></span>${p.can_call && !p.me ? html`<sw-button iconOnly icon="phone" label=${tr('חיוג אל {n}', { n: p.name })} @click=${() => void this.call(p)}></sw-button>` : nothing}</div>
+      ${p.unlinked ? html`<p class="note">${tr('השם הגיע מגיבוי, ואין לו חשבון כאן. אפשר להוציא אותו מהצוות ולבחור מי נכנס במקומו.')}</p>` : nothing}
       <h3>${tr('איך ההתראה מגיעה')}: ${reachText(p.reach).text}</h3>
       <div><div class="way" ?data-on=${p.app}><sw-icon name=${p.app ? 'check' : 'close'} size="18"></sw-icon><span>${p.app ? tr('אפליקציה') : tr('אפליקציה, עוד לא הופעלה')}</span></div>
         <div class="way" ?data-on=${p.whatsapp === 'connected'}><sw-icon name=${p.whatsapp === 'connected' ? 'check' : 'close'} size="18"></sw-icon><span>${wa}</span></div></div>

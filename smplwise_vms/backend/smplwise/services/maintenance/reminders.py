@@ -26,7 +26,7 @@ from typing import Any
 
 from ..janitors import Every
 from ...sysnote import note as sysnote
-from . import access, duty, model
+from . import access, duty
 from ...test_reset import register_reset
 
 log = logging.getLogger(__name__)

@@ -1,7 +1,7 @@
 """SHIFT-MAINTENANCE-2820: a person of the running shift carries out a task of the own team without a right to the maintenance (owner, 2026-12-24).
 
 The grant is computed here for one task and one call and is never stored. All of it must hold at that moment, inside the transaction of the write:
-the shift area and the maintenance are on, the user is active and is in the team's running slot, the team is open and does this place, the maintenance was not denied to the user on purpose, and the task is one
+the shift area and the maintenance are on, the user is active and is in a running slot of the team, the team is open and does this place, the maintenance was not denied to the user on purpose, and the task is one
 that the page of the shift offers now (planned.Reader.falls). So it ends with the shift, with a replacement and with a disabled user, also in the middle of
 a round; the next shift goes on with the same round. The backup and the manager get nothing here by being that.
 

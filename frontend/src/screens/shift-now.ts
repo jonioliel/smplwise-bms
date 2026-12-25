@@ -18,7 +18,7 @@ import { figureLabel, sh } from '../i18n/shift-handover';
 import { SHIFT_NOW_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess } from '../shift/area-store';
-import { clockIn, dm, failText, shortNames, todayIn } from '../shift/area-text';
+import { clockIn, dm, failText, runningOf, shortNames, todayIn } from '../shift/area-text';
 import { handoverCss, handoverView } from '../shift/handover-view';
 import { plannedRow } from '../shift/planned-row';
 import { refreshShift } from '../shift/store';
@@ -74,7 +74,7 @@ export class ShiftNowScreen extends ControlScreen {
     .item time { font-variant-numeric: tabular-nums; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .item .open { all: unset; display: grid; min-inline-size: 0; cursor: pointer; }
     .item .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-    .item .open:focus-visible::after { outline: 2px solid var(--sw-accent); outline-offset: -2px; }
+    .item .open:focus-visible::after { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: -0.125rem; }
     .late { color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); }
     .nobody { color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
     .marks { position: relative; display: flex; align-items: center; gap: var(--sw-s-2); color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
@@ -90,7 +90,7 @@ export class ShiftNowScreen extends ControlScreen {
     :host([data-layout='phone']) .strip sw-button { margin: 0; }
     .faces { display: flex; flex: none; }
     .faces sw-avatar + sw-avatar { margin-inline-start: calc(-1 * var(--sw-s-2)); }
-    .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 2px var(--sw-surface); }
+    .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 0.125rem var(--sw-surface); }
     .mine { background: var(--sw-accent-soft); border-color: color-mix(in srgb, var(--sw-accent) 40%, transparent); }
     .mine strong { font-size: var(--sw-fs-lg); }
     .hand { --hv-lines: 3; flex: none; }
@@ -173,7 +173,7 @@ export class ShiftNowScreen extends ControlScreen {
     return day === todayIn(d.zone, Date.parse(d.at)) ? clockIn(d.zone, iso) : `${dm(day)} ${clockIn(d.zone, iso)}`;
   }
   private mates(d: ShiftNow): Mate[] {
-    return d.teams.flatMap((t) => (t.slot?.people ?? []).filter((p) => p.active).map((p) => ({ ...p, team: t.team.name, until: this.until(d, t.slot?.to ?? d.at) })));
+    return d.teams.flatMap((t) => runningOf(t).map(({ person, slot }) => ({ ...person, team: t.team.name, until: this.until(d, slot.to) })));
   }
   private left(min: number): string {
     return min < 60 ? tr('נשארו {n} דקות', { n: min }) : tr('נשארו {h} שעות', { h: Math.round(min / 6) / 10 });
@@ -185,7 +185,7 @@ export class ShiftNowScreen extends ControlScreen {
   private onShift(d: ShiftNow) {
     const mates = this.mates(d);
     const next = d.teams.find((t) => t.team.id === d.mine?.team_id && t.next) ?? d.teams.find((t) => t.next);
-    const short = d.teams.reduce((n, t) => n + (t.slot?.missing ?? 0), 0);
+    const short = d.teams.reduce((n, t) => n + (t.slot?.missing ?? 0) + t.also.reduce((k, s) => k + s.missing, 0), 0);
     return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}</h2>
       ${mates.length ? this.fitList('mates', mates, (m) => html`<div class="mate" role="listitem"><sw-avatar name=${m.name} size="36" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto">${m.me ? tr('אני') : m.name}</strong><small class="cut">${tr('{t}, עד {h}', { t: m.team, h: m.until })}</small></span>
         ${m.me ? nothing : html`<sw-button iconOnly size="sm" icon="phone" label=${tr('חיוג אל {n}', { n: m.name })} @click=${() => void this.call(m)}></sw-button>`}</div>`) : html`<p class="note">${tr('אין עכשיו אף אחד במשמרת.')}</p>`}
@@ -196,7 +196,7 @@ export class ShiftNowScreen extends ControlScreen {
     const phone = this.layout === 'phone';
     const day = todayIn(d.zone, Date.parse(e.at));
     const where = [e.place?.name ?? '', e.from_earlier_shift ? tr('מהמשמרת הקודמת') : todo ? '' : e.handler?.name ?? ''].filter(Boolean).join(' · ');
-    const close = () => void this.act(() => shiftArea.saveEvent(e.id, { revision: e.revision, state: 'closed' }), tr('האירוע נסגר.'));
+    const close = () => void this.act(() => shiftArea.saveEvent(e.id, { revision: e.revision, state: 'done' }), tr('האירוע נסגר.'));
     const open = e.state === 'open';
     return html`<div class="item" role="listitem" data-event=${e.id} ?data-open=${open}><time>${day === todayIn(d.zone, Date.parse(d.at)) ? clockIn(d.zone, e.at) : dm(day)}</time>
       <button type="button" class="open" @click=${() => { this.event = e; this.writing = true; }}><span class="tx"><strong class="cut" dir="auto">${e.title}</strong><small class="cut">${where}</small></span></button>

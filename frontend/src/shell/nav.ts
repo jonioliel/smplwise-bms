@@ -1234,8 +1234,8 @@ export function incidentsOpen(): number {
 /** SHIFT-HANDOVER-2640: "עכשיו" - the shift summary and the handover to the next shift; offered only while the part is on (`/me`
  * modules.shift, applyShift) and never in the static demo, with a dot while the latest handover waits for this reader (shift/store.ts). */
 export const SHIFT_TAB: TabItem = { id: 'now', label: tr('עכשיו'), href: SHIFT_HREF };
-export const SHIFT_BOARD_HREF = '#/shift/board';
-export const SHIFT_TEAM_HREF = '#/shift/team';
+const SHIFT_BOARD_HREF = '#/shift/board';
+const SHIFT_TEAM_HREF = '#/shift/team';
 /** SHIFT-NAV-2820: the pages of the shift area: what happens in this shift, the plan, the people. */
 const SHIFT_TABS: TabItem[] = [SHIFT_TAB, { id: 'board', label: tr('לוח'), href: SHIFT_BOARD_HREF }, { id: 'team', label: tr('צוות'), href: SHIFT_TEAM_HREF }];
 /** SHIFT-SCREENS-2820: the parts of a page on a tablet and a phone, and of one team's own page: rows of the tab settings (`shift.*`). */

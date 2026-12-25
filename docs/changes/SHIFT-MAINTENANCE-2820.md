@@ -42,7 +42,7 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 The owner decided on 2026-12-24 that a person of the shift without the maintenance's rights sees the tasks of the own team **and does them**. This
 widens rights, so the limits are part of the decision:
 
-1. **Who:** an active user who is in the team's running slot at that moment. Not the backup, not the manager, not a member at home.
+1. **Who:** an active user who is in a running slot of the team at that moment (with overlapping hours, of every part that runs; each until the own end). Not the backup, not the manager, not a member at home.
 2. **What:** a round or a preventive task that is given to that team, that the team may do (a team of a building only there), and that the page of the shift
    offers now: planned until the shift ends, late, or begun. Another task by its number is the same 404 as one that does not exist.
 3. **What goes out:** the name, the kind, the place, the day and hour, the points of the checklist with their marks, whether it is late or began and by whom.
@@ -82,8 +82,8 @@ A round: `id`, `task_id`, `title`, `status`, `started_by_name`, `started_at`, `r
 
 ## Archive
 
-`maint_tasks` is in the project's archive and the shift tables are not. A task restored elsewhere keeps its hour, and its team reads as one that no longer
-exists until somebody chooses another. An archive from before this version restores with both empty.
+`maint_tasks` is in the project's archive, and so is the shift plan (SHIFT-ALERT-2820): after a restore the same shift is responsible. A task whose team did not
+come along (an archive without it, or a merge that left the team out) keeps its hour, and reads as unassigned until somebody chooses another team. An archive from before this version restores with both empty.
 
 ## Rollback
 

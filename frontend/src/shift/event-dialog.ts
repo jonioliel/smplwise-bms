@@ -14,7 +14,7 @@ import { shiftArea, type EventState, type ShiftEvent, type ShiftNow, type ShiftP
 import { ticketsModuleOn } from '../shell/nav';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
-import { addDays, clockIn, failText, instantOf, isConflict, todayIn } from './area-text';
+import { addDays, clockIn, dm, failText, instantOf, isConflict, runningOf, todayIn } from './area-text';
 
 const PHOTO_MAX = 8 * 1024 * 1024;
 const requestId = (): string => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `shift-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -73,7 +73,7 @@ export class ShiftEventDialog extends LitElement {
   }
   /** Everybody who is on now, once; the handler of an old event stays in the list. */
   private mates() {
-    const all = (this.now?.teams ?? []).flatMap((t) => (t.slot?.people ?? []).filter((p) => p.active).map((p) => ({ user_id: p.user_id, name: p.name, me: p.me, team: t.team.name })));
+    const all = (this.now?.teams ?? []).flatMap((t) => runningOf(t).map(({ person: p }) => ({ user_id: p.user_id, name: p.name, me: p.me, team: t.team.name })));
     const h = this.event?.handler;
     if (h && !all.some((p) => p.user_id === h.user_id)) all.push({ user_id: h.user_id, name: h.name, me: h.me, team: '' });
     return all.filter((p, i) => all.findIndex((x) => x.user_id === p.user_id) === i);
@@ -141,8 +141,9 @@ export class ShiftEventDialog extends LitElement {
         : mates.length ? html`<div class="group all"><span class="lbl">${tr('מי מטפל')}</span><div class="pick" role="group" aria-label=${tr('מי מטפל')}>${mates.map((m) => html`<button type="button" aria-pressed=${String(this.who === m.user_id)} ?disabled=${locked} data-user=${m.user_id} @click=${() => { this.who = this.who === m.user_id ? '' : m.user_id; }}>${this.phone ? nothing : html`<sw-avatar name=${m.name} size="28" decorative></sw-avatar>`}<span class="tx"><span class="cut" dir="auto">${m.me ? tr('אני') : m.name}</span>${this.phone ? nothing : html`<small class="cut">${m.team}</small>`}</span></button>`)}</div></div>` : nothing}
       <input type="file" accept="image/*" hidden @change=${(x: Event) => this.take(x)}>
       ${locked ? nothing : html`<div class="all">${this.photo || e?.photo ? html`<div class="pic"><sw-icon name="image" size="20"></sw-icon><span class="cut">${this.photo ? this.photo.name : tr('יש תמונה')}</span>${this.photo ? html`<sw-button size="sm" variant="ghost" @click=${() => { this.photo = null; }}>${tr('הסרה')}</sw-button>` : html`<sw-button size="sm" variant="ghost" @click=${() => this.file?.click()}>${tr('החלפה')}</sw-button>`}</div>` : html`<sw-button icon="camera" data-photo @click=${() => this.file?.click()}>${tr('צירוף תמונה')}</sw-button>`}</div>`}
-      <div class="group all"><span class="lbl">${tr('מצב')}</span><sw-segmented ?block=${this.phone} label=${tr('מצב')} value=${this.status} ?disabled=${!!e && !e.can_close} .options=${[{ value: 'open', label: tr('עדיין פתוח') }, { value: 'closed', label: tr('טופל') }]} @change=${(x: CustomEvent<SegmentedChange>) => { this.status = x.detail.value as EventState; }}></sw-segmented>
-        ${this.status === 'open' ? html`<p class="note">${tr('אירוע פתוח עובר לבד למשמרת הבאה.')}</p>` : nothing}</div>
+      <div class="group all"><span class="lbl">${tr('מצב')}</span><sw-segmented ?block=${this.phone} label=${tr('מצב')} value=${this.status} ?disabled=${!!e && !e.can_close} .options=${[{ value: 'open', label: tr('עדיין פתוח') }, { value: 'done', label: tr('טופל') }]} @change=${(x: CustomEvent<SegmentedChange>) => { this.status = x.detail.value as EventState; }}></sw-segmented>
+        ${this.status === 'open' ? html`<p class="note">${tr('אירוע פתוח עובר לבד למשמרת הבאה.')}</p>` : locked && e?.can_close ? html`<p class="note">${tr('אירוע שטופל לא משתנה. כדי לשנות אותו, פותחים אותו מחדש.')}</p>` : nothing}
+        ${e?.updated_by && e.updated_at ? html`<p class="note" data-updated>${tr('עדכון אחרון: {n}, {t}', { n: e.updated_by.name, t: `${dm(todayIn(now.zone, Date.parse(e.updated_at)))} ${clockIn(now.zone, e.updated_at)}` })}</p>` : nothing}</div>
       ${this.depts.length && !locked ? html`<sw-toggle class=${this.ticket ? '' : 'all'} label=${tr('לפתוח גם פנייה')} .checked=${this.ticket} data-ticket @change=${(x: Event) => { this.ticket = toggled(x); if (this.depts.length === 1) this.dept = this.depts[0]?.id ?? ''; }}></sw-toggle>
         ${this.ticket ? html`<sw-field label=${tr('לאיזו מחלקה')}><select data-dept @change=${(x: Event) => { this.dept = (x.target as HTMLSelectElement).value; }}><option value="">${tr('לבחור')}</option>${this.depts.map((d) => html`<option value=${d.id} ?selected=${d.id === this.dept}>${d.name}</option>`)}</select></sw-field>` : nothing}` : nothing}
       ${this.error ? html`<p class="err all" role="alert">${this.error}</p>` : nothing}</div>

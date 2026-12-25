@@ -6,12 +6,13 @@
 import { del, get, path, post, put, query, upload } from './client';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
 
-export type ShiftTabId = 'now' | 'board' | 'team';
+type ShiftTabId = 'now' | 'board' | 'team';
 export interface ShiftAccess {
   enabled: boolean; show: boolean; tabs: ShiftTabId[]; can_create_team: boolean; can_configure: boolean; teams: number; on_shift: boolean;
   open_alerts: number; waiting_swaps: number; whatsapp_waiting: boolean;
 }
-export interface Person { user_id: string; name: string; me: boolean; active: boolean }
+/** `unlinked`: came with a restored backup and has no account here. */
+export interface Person { user_id: string; name: string; me: boolean; active: boolean; unlinked: boolean }
 export interface SlotPerson extends Person { via: 'rotation' | 'change' | 'swap' | 'absence'; rest_hours: number | null; rest_short: boolean }
 export interface SlotRef { team_id: string; day: string; part: string }
 export interface Slot extends SlotRef {
@@ -19,16 +20,17 @@ export interface Slot extends SlotRef {
   need: number; need_changed: boolean; have: number; missing: number; version: string; people: SlotPerson[];
 }
 export type AlertKind = 'break_in' | 'doors' | 'cameras' | 'smoke_gas' | 'leaks' | 'elevators' | 'generator' | 'temperature' | 'recorders' | 'devices';
-export interface TeamHead { id: string; name: string; kinds: AlertKind[]; manage: boolean }
-export type EventState = 'open' | 'closed';
+interface TeamHead { id: string; name: string; kinds: AlertKind[]; manage: boolean }
+export type EventState = 'open' | 'done';
 export interface ShiftPlace { type: 'installation' | 'building' | 'floor'; id: string; name: string | null }
 export interface ShiftEvent {
   id: string; title: string; place: ShiftPlace | null; at: string; team_id: string; day: string; part: string; handler: Person | null; state: EventState;
   from_earlier_shift: boolean; photo: boolean; ticket_id: string | null; revision: number; created_by: Person; created_at: string;
-  closed_by: Person | null; closed_at: string | null; can_edit: boolean; can_close: boolean;
+  closed_by: Person | null; closed_at: string | null; updated_by: Person | null; updated_at: string | null; can_edit: boolean; can_close: boolean;
 }
-export interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
-export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null; backup: Person | null }
+interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
+/** `also`: with overlapping hours, the other parts that run at this moment. */
+export interface TeamNow { team: TeamHead; slot: Slot | null; also: Slot[]; next: Slot | null; backup: Person | null }
 /** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done. `time`: the hour it is planned for, null = by the day.
  * `team`: whoever of it is on shift is responsible, `unassigned`: nobody is. `link` null: seen as a person of the team, with the checklist in `steps`, and not through the maintenance.
  * `by_shift`: the reader does it here, through /shift/tasks, because of being on that shift now. */
@@ -41,7 +43,7 @@ export interface ShiftNow { zone: string; at: string; teams: TeamNow[]; mine: My
 export interface PartHours { key: string; name: string; start: string; end: string; need: number }
 export interface MissingSlot extends SlotRef { team_name: string; part_name: string; start: string; have: number; need: number }
 export interface Swap extends SlotRef {
-  id: string; team_name: string; part_name: string; start: string; from_user: Person; to_user: Person;
+  id: string; team_name: string; part_name: string; start: string; from_user: Person; to_user: Person; asked_by: Person;
   note: string | null; state: 'waiting' | 'agreed' | 'declined' | 'cancelled' | 'expired'; can_answer: boolean; can_cancel: boolean; created_at: string; answered_at: string | null;
 }
 export interface BoardTeam { team: TeamHead; revision: number; parts: PartHours[]; backup: Person | null; slots: Slot[] }
@@ -61,10 +63,12 @@ export interface MarkedAlert { key: string; name: string; kind: AlertKind; rule:
 export interface AlertChoice extends MarkedAlert { severity: string | null; on: boolean }
 export interface AlertImpact { marked: MarkedAlert[]; severities: 'alert' | 'critical'; total: number; stop: ImpactPerson[]; start: ImpactPerson[]; unseen: ImpactPerson[] }
 export interface ShiftPlan { slots: Slot[]; counts: { user_id: string; name: string; shifts: number; reach: Reach }[]; total: number; full: number; min_rest_hours: number | null; warnings: PlanWarning[] }
-export interface PlanIn { team_id: string | null; pattern: PatternIn; days: number }
+interface PlanIn { team_id: string | null; pattern: PatternIn; days: number }
 export interface ShiftTeam {
   id: string; name: string; place: ShiftPlace; kinds: AlertKind[]; manager: Person | null; backup: Person | null; take_minutes: number | null; take_minutes_effective: number;
-  revision: number; manage: boolean; administer: boolean; pattern: Pattern<Person | null>; next_pattern: Pattern<Person | null> | null; members: Person[];
+  revision: number; manage: boolean; administer: boolean; pattern: Pattern<Person | null> | null; next_pattern: Pattern<Person | null> | null; members: Person[];
+  /** false: nobody of the team is an active user here, so its alerts go to whoever receives them without a team */
+  covers: boolean;
 }
 export interface TeamIn { name: string; place: { type: string; id: string }; kinds: AlertKind[]; manager_user_id: string | null; backup_user_id: string | null; take_minutes: number | null }
 
@@ -83,7 +87,7 @@ export interface SlotToFill extends SlotRef { team_name: string; part_name: stri
 export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[] }
 export interface Replacement extends SlotRef { version: string; user_id: string | null }
 
-export interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
+interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
 export interface ShiftEnd {
   zone: string; from: string; source: string; default_hours: number; previous_id: string | null; items: string[];
   events: { id: string; title: string; place_name: string | null; at: string; revision: number; ticket_id: string | null; from_earlier_shift: boolean }[]; next_people: string[];
@@ -101,9 +105,10 @@ export interface ShiftAlert {
   notification_id: string; title: string; place_name: string | null; severity: string; kind: AlertKind; first_at: string; link: string | null; state: 'waiting' | 'taken' | 'done' | 'ended';
   teams: { id: string; name: string }[]; people: AlertPerson[]; taken_by: Person | null; taken_at: string | null;
   next_step: { step: 'backup' | 'managers'; at: string; names: string[] } | null; backup_told_at: string | null; done_by: Person | null; done_at: string | null;
-  can_take: boolean; can_pass: boolean; can_done: boolean; pass_to: Person[];
+  /** passed to `taken_by`, who has not opened it: after this time the steps begin again */
+  open_by: string | null; can_take: boolean; can_pass: boolean; can_done: boolean; pass_to: Person[];
 }
-export interface TakeAnswer { outcome: 'taken' | 'already_mine' | 'taken_by_other' | 'closed'; alert: ShiftAlert }
+interface TakeAnswer { outcome: 'taken' | 'already_mine' | 'taken_by_other' | 'closed'; alert: ShiftAlert }
 
 const slotPath = (s: SlotRef) => path`shift/teams/${s.team_id}/slots/${s.day}/${s.part}`;
 
