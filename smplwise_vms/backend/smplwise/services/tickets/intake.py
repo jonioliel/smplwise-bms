@@ -387,8 +387,10 @@ def _urgent_room(conn: sqlite3.Connection, sender: str, now: dt.datetime) -> boo
     """INTAKE-CAP-URGENT-2812: a message of danger has room above every allowance, within bounds of its own: whoever is told has been rung by then."""
     opened = dict(tuple(r) for r in conn.execute("SELECT sender_key, COUNT(*) FROM ticket_intake_drafts WHERE received_at >= ? AND flags LIKE '%\"safety\"%' GROUP BY sender_key",
                                                  (_iso(now - dt.timedelta(hours=1)),)))
-    # nobody fills the common bound alone: a number counts there up to its own bound
-    return opened.get(sender, 0) < URGENT_OVER_CAP and sum(min(n, URGENT_OVER_CAP) for n in opened.values()) < URGENT_OVER_CAP_ALL
+    mine = opened.get(sender, 0)
+    if not mine:  # the first of a number in the hour always has a place: it may be the only one who saw it. The list of numbers is the installation's own
+        return True
+    return mine < URGENT_OVER_CAP and sum(min(n, URGENT_OVER_CAP) for n in opened.values()) < URGENT_OVER_CAP_ALL  # nobody fills the common bound alone
 
 
 def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -> str | None:
@@ -399,9 +401,8 @@ def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -
         return None
     merged = (r["text"] or "") + "\n" + body
     if r["message_count"] < MESSAGES_MAX and len(merged) <= TEXT_MAX:
-        sug = suggestion_for(conn, merged)
-        conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, urgency_key = ?, flags = ?, "
-                     "revision = revision + 1 WHERE id = ?", (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), r["id"]))
+        conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, revision = revision + 1 WHERE id = ?",
+                     (merged, stamp, r["id"]))
     else:  # full: the time alone, so that a handler's decision is not refused for it
         conn.execute("UPDATE ticket_intake_drafts SET last_message_at = ? WHERE id = ?", (stamp, r["id"]))
     return r["id"]
@@ -413,7 +414,7 @@ def _notify_beyond(conn: sqlite3.Connection, now: dt.datetime) -> None:
 
     key = f"ticket-intake-beyond:{now.strftime('%Y-%m-%dT%H')}"
     row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
-    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות", severity=notify_bridge.urgent_severity(conn, None))
+    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות. ייתכן שחלקם לא נשמרו", severity=notify_bridge.urgent_severity(conn, None))
 
 
 def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
@@ -842,6 +843,9 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime) -> int:
     n += conn.execute("DELETE FROM ticket_intake_blocks WHERE until < ?", (stamp,)).rowcount
     n += conn.execute("DELETE FROM ticket_intake_unlisted WHERE day < ?", ((now - dt.timedelta(days=14)).date().isoformat(),)).rowcount
     n += daily_summary(conn, now)
+    for r in conn.execute("SELECT dedupe_key FROM notifications WHERE dedupe_key LIKE 'ticket-intake-beyond:%' AND state != 'resolved' AND last_at < ?",
+                          (_iso(now - dt.timedelta(days=1)),)).fetchall():  # INTAKE-CAP-URGENT-2812: a day later it is no news
+        _signal(conn, NOTIFY_NEW, None, r["dedupe_key"], "", "", resolve=True)
     return n
 
 
