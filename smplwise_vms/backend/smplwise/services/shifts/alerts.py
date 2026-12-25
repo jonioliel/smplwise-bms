@@ -319,11 +319,16 @@ def _rose(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board:
     release(conn, a, n, board, now, "severity_rose")
 
 
-def _left(board: Board, a: dict[str, Any]) -> bool:
-    """The holder took it on a shift that has ended, and is not on now. The backup and the managers have no shift that ends."""
+def _left(board: Board, a: dict[str, Any]) -> dt.datetime | None:
+    """When the shift ended on which the holder took it, if they are not on now. The backup and the managers have no shift that ends."""
     if a["taken_by"] in _on_now(board, a):
-        return False
-    return any(s.team_id in a["teams"] and a["taken_at"] < iso_utc(s.b) and s.a <= parse_utc(a["taken_at"]) and s.b <= board.now for s in board.work(a["taken_by"]))
+        return None
+    ends = [s.b for s in board.work(a["taken_by"]) if s.team_id in a["teams"] and a["taken_at"] < iso_utc(s.b) and s.a <= parse_utc(a["taken_at"]) and s.b <= board.now]
+    return max(ends, default=None)
+
+
+def _told_since(conn: sqlite3.Connection, a: dict[str, Any], since: dt.datetime) -> set[str]:
+    return {u for u, r in _told(conn, a).items() if r["at"] >= iso_utc(since)}
 
 
 def release(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime, why: str) -> None:
@@ -391,6 +396,15 @@ def _alive(conn: sqlite3.Connection, a: dict[str, Any]) -> bool:
     return _pending(conn, a["notification_id"]) or any(r["mode"] == "escalate" and r["status"] in GOING and r["user_id"] in told for r in _sends(conn, a))
 
 
+def _heard(conn: sqlite3.Connection, a: dict[str, Any], since: set[str], now: dt.datetime) -> bool:
+    """After the end of a shift: a message to one of them left, or is on its way for less than the time to take an alert (a restart forgets what waits for a retry)."""
+    if _pending(conn, a["notification_id"]):
+        return True
+    told = _told(conn, a)
+    fresh = any(told[u]["at"] > iso_utc(now - dt.timedelta(minutes=a["take_minutes"])) for u in since)
+    return any(r["mode"] == "escalate" and r["user_id"] in since and r["status"] in (GOING if fresh else ("sent",)) for r in _sends(conn, a))
+
+
 def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.datetime) -> int:
     """An alert in somebody's care: is the holder there, did the one it was passed to open it, has the holder's shift ended."""
     nid, holder = a["notification_id"], a["taken_by"]
@@ -409,14 +423,20 @@ def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.dat
             release(conn, a, n, board, now, "not_opened")
             return 1
         return 0
-    if not board.settings["enabled"] or not _left(board, a):
+    if not board.settings["enabled"] or (ended := _left(board, a)) is None:
         return 0
-    on, reach = _on_now(board, a), Reachable(conn, board.active)
-    told = _tell(conn, a, n, "shift", on, board, now, held=True)
-    if not any(reach.of(u)["reach"] != "none" for u in on):
-        since = {u for u, r in _told(conn, a).items() if r["at"] > a["taken_at"]}
-        backups = [u for t in a["teams"] if t in board.teams and (u := board.teams[t]["backup_user_id"]) and u not in since]
-        told += _tell(conn, a, n, "backup", backups, board, now, held=True, again=True)
+    since = _told_since(conn, a, ended)
+    if not since:  # from here on only what is sent about the end of the shift counts
+        a["after_row"] = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries").fetchone()[0]
+        conn.execute("UPDATE shift_alerts SET after_row = ? WHERE notification_id = ?", (a["after_row"], nid))
+    told = _tell(conn, a, n, "shift", [u for u in _on_now(board, a) if u not in since], board, now, held=True, again=True)
+    if not told and not _heard(conn, a, since, now):  # nobody of the next shift, or no message to them left: the backup, and then the managers
+        from .. import notify
+
+        backups = [u for t in a["teams"] if t in board.teams and (u := board.teams[t]["backup_user_id"])]
+        for step, people in (("backup", backups), ("managers", notify.escalation_targets(conn, nsettings.load(conn)["escalation"], n))):
+            if told := _tell(conn, a, n, step, [u for u in people if u not in since and u != holder], board, now, held=True, again=True):
+                break
     if told:
         _audit_step(conn, a, "shift_ended", told)
     return int(told > 0)
@@ -673,7 +693,8 @@ class Viewer:
     def may_take(self, a: dict[str, Any], n: dict[str, Any]) -> bool:
         crew = {u for t in a["teams"] if t in self.board.teams for u in (self.board.teams[t]["backup_user_id"], self.board.teams[t]["manager_user_id"])}
         if a["taken_by"] and a["taken_by"] != self.me:
-            return _left(self.board, a) and self.me in _on_now(self.board, a)
+            ended = _left(self.board, a)
+            return ended is not None and (self.me in _on_now(self.board, a) or self.me in _told_since(self.conn, a, ended))
         return was_told(self.conn, n["id"], self.me) or self.me in crew or self.me in _on_now(self.board, a) or a["taken_by"] == self.me
 
     def pass_to(self, a: dict[str, Any], n: dict[str, Any]) -> list[str]:

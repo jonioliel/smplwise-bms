@@ -60,15 +60,22 @@ def content(path: Path) -> dict[str, list[dict]]:
         return {n[5:-5]: json.loads(z.read(n)) for n in z.namelist() if n.startswith("data/")}
 
 
+def planned(w: World, path: str, body: dict, status: int = 200) -> None:
+    """Save what the preview offers, as the screen does."""
+    slots = w.ok("POST", path, json={**body, "dry_run": True})["slots"]
+    choice = [{"team_id": s["team_id"], "day": s["day"], "part": s["part"], "version": s["version"], "user_id": s["suggested_user_id"]} for s in slots]
+    w.ok("POST", path, status=status, json={**body, "dry_run": False, "replacements": choice})
+
+
 def full(w: World) -> dict:
     """A team with everything in it: a changed slot, a number for one slot, an absence, a request to swap."""
     t = w.team(manager="lior", backup="dana")
     w.put_slot(t["id"], ["shay", "noa"], need=2)
-    w.ok("POST", "/shift/absences", status=201, json={"user_id": w.ids["yael"], "from_day": "2027-01-04", "to_day": "2027-01-05", "reason": "sick"})
+    planned(w, "/shift/absences", {"user_id": w.ids["yael"], "from_day": "2027-01-04", "to_day": "2027-01-05", "reason": "sick"}, 201)
     s = w.slot(t["id"], "2026-12-31", "evening")["slot"]
     giver = w.who(s)[0]
     taker = next(u for u in ("shay", "noa", "yael", "omer", "tamar") if u != giver)
-    w.ok("POST", "/shift/swaps", status=201, json={"team_id": t["id"], "day": "2026-12-31", "part": "evening", "from_user_id": w.ids[giver], "to_user_id": w.ids[taker]})
+    w.ok("POST", "/shift/swaps", status=201, json={"team_id": t["id"], "day": "2026-12-31", "part": "evening", "from_user_id": w.ids[giver], "to_user_id": w.ids[taker], "note": "בבדיקה רפואית"})
     return t
 
 
@@ -104,12 +111,15 @@ def test_the_archive_says_nothing_of_a_sickness_an_event_or_an_alert(w):
     w.ok("POST", "/shift/events", "lior", status=201, json={"title": "דבר סודי", "team_id": t["id"]})
     path = save(w)
     data = content(path)
-    assert "reason" not in data["shift_absences"][0] and not NEVER & set(data) and "shift_handovers" not in data
+    assert "reason" not in data["shift_absences"][0] and "note" not in data["shift_swaps"][0] and not NEVER & set(data) and "shift_handovers" not in data
     load(w, path)
     assert [a["reason"] for a in w.rows("SELECT * FROM shift_absences")] == ["sick"]  # this installation still knows its own
+    assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == ["בבדיקה רפואית"]
     w.run("DELETE FROM shift_absences")
+    w.run("DELETE FROM shift_swaps")
     load(w, path)
     assert [(a["from_day"], a["reason"]) for a in w.rows("SELECT * FROM shift_absences")] == [("2027-01-04", "other")]
+    assert [x["note"] for x in w.rows("SELECT * FROM shift_swaps")] == [None]
     assert len(w.rows("SELECT 1 FROM shift_events")) == 1  # what happened here stays here, like the handovers
 
 
@@ -138,7 +148,7 @@ def test_whoever_manages_puts_a_person_in_the_place_of_one_who_is_missing(w, oth
     team = new.ok("PUT", f"/shift/teams/{t['id']}", json={"revision": team["revision"], "manager_user_id": new.ids["shay"], "backup_user_id": new.ids["shay"]})
     assert not team["manager"]["unlinked"]
     gone = w.ids["noa"]
-    new.ok("POST", f"/shift/teams/{t['id']}/members/{gone}/leave", json={"revision": team["revision"], "from_day": "2026-12-29", "mode": "replace", "replace_with": new.ids["gal"]})
+    planned(new, f"/shift/teams/{t['id']}/members/{gone}/leave", {"revision": team["revision"], "from_day": "2026-12-29", "mode": "replace", "replace_with": new.ids["gal"]})
     names = {m["name"] for m in new.ok("GET", f"/shift/teams/{t['id']}")["members"]}
     assert "gal" in names and "noa" not in names
 

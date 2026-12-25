@@ -401,8 +401,10 @@ A message that was dropped because the server was down for more than an hour is 
 - `pass` rings at the new person like a step of the shift, also in the quiet hours. A person whom no channel reaches is not in `pass_to`. The new person has `take_minutes` to open it (`open_by`): reading it in
   the inbox or pressing "take" (`already_mine`). Otherwise, or when the sending failed, the steps begin again from the shift.
 - The holder is disabled: the steps begin again.
-- The shift of the holder ended and the alert is not done: the people of the running shift are told once, and one of them may take it over (`can_take`, outcome `taken`); when nobody of that shift can be
-  reached, the backup is told once. A backup or a manager who holds it has no shift that ends.
+- The shift of the holder ended and the alert is not done: the people of the running shift are told once. When nobody of that shift can be
+  reached, or no message to them left (one that still waits after `take_minutes` counts as not left), the backup is told, and after the backup, in the same way, the managers. Whoever was told, and the running shift, may take it over (`can_take`, outcome
+  `taken`). A backup or a manager who holds it has no shift that ends.
+- A message about an alert that somebody holds is checked before every attempt like any other (ended, account, rights, consent, number); only the condition that nobody took it is left out. WhatsApp calls it an update.
 - The severity rose: the holder and the whole running shift are told again. When the holder is gone, or it was already done, the steps begin again.
 
 ### When a team begins to change who is woken
@@ -508,7 +510,8 @@ Both migrations are additive. Going back to an older version needs nothing: it n
 what happened: events and their photos, `shift_handover_events`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
 not change (`services/shifts/backup_lists.py`).
 
-- The kind of an absence never leaves the installation. A restore keeps the kind of an absence it still knows; any other comes back as `other`.
+- The kind of an absence never leaves the installation. A restore keeps the kind of an absence it still knows; any other comes back as `other`. The note of a swap is free text
+  and is treated the same way; one that is not known here comes back empty.
 - An archive from before the area, or without these tables, leaves the teams and the settings of the area as they are.
 - A person of the archive who has no account here keeps their place and the name they had, with `unlinked: true`. Nobody is ever put in their place by itself, not even a person with the same name; a manager does
   it (`leave` with `replace`, or another manager or backup). The same account that arrives later is linked again by itself, because the id is the same.
@@ -550,6 +553,7 @@ Corrections since the first commit:
   keep every slot that somebody had already changed by hand as it is, and stop where a later version that was already saved begins. `PUT .../pattern` cannot start today when a shift of today has already begun (422
   `pattern.from_day`): that shift would vanish from the history.
 - 2026-12-25, the backup of the project, decided by the lead: the plan is in the archive (section 11). Until then no shift table was.
+- 2026-12-25, second review: a message about a held alert really leaves on WhatsApp and on a retry; the end of a shift goes on to the backup and the managers when no message left; the note of a swap is not archived.
 - 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
 - 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is
   `{"places": [{"type", "id", "name", "team"}]}`; `team` is true where the reader may put a team; the installation is listed only then, and is not a place of an event. `POST .../members` takes

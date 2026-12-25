@@ -508,6 +508,7 @@ class Job:
     notification_id: str | None = None  # CR-018: set for a notification delivery - reach is then re-checked through services/notify_visibility
     delivery_id: str | None = None  # the delivery-log row this attempt updates
     mode: str = "new"  # new | renotify | escalate | resolved
+    in_care: bool = False  # SHIFT-ALERT-2820: an escalation that is wanted although somebody holds the alert
 
 
 # test-only: legacy notice planner; its only caller is the queue fed by PushNotifier.enqueue (test-only); used by tests/test_push.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -579,7 +580,7 @@ def still_allowed(conn: sqlite3.Connection, job: Job) -> Job | None:
         from .notify_visibility import Reach
 
         n = conn.execute("SELECT * FROM notifications WHERE id = ?", (job.notification_id,)).fetchone()
-        if n is None or (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open") or not Reach(conn, principal).can_see(_row_note(n)):
+        if n is None or (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open" and not job.in_care) or not Reach(conn, principal).can_see(_row_note(n)):
             STATS["refused"] += 1
             return None
     elif not row_scope(conn, principal, "events.read").allows_row(job.camera_id, job.recorder_id):
@@ -870,7 +871,7 @@ class PushNotifier:
                     if job.recheck(self.db):
                         job.run_retry(self)
                     else:
-                        STATS["retry_skipped"] += 1
+                        self._retry_dropped(job)
                 else:
                     with self.db.connection(mode="read", label="push.retry") as conn:
                         key = signing_key(conn)
@@ -878,11 +879,19 @@ class PushNotifier:
                     if key and fresh:
                         self.attempt(fresh, key)
                     else:
-                        STATS["retry_skipped"] += 1
+                        self._retry_dropped(job)
                 n += 1
             finally:
                 self.inflight -= 1
         return n
+
+    def _retry_dropped(self, job: Any) -> None:
+        """A retry that may not go out any more. Its delivery row says so (SHIFT-ALERT-2820): left at `retry` it would look like a message on its way for ever."""
+        STATS["retry_skipped"] += 1
+        did = getattr(job, "delivery_id", None)
+        if did and self.db is not None:
+            with self.db.connection(label="push.retry.dropped") as conn:
+                conn.execute("UPDATE notification_deliveries SET status = 'skipped', reason = 'no_reach' WHERE id = ? AND status IN ('queued', 'retry')", (did,))
 
     def outbox_pending(self) -> bool:
         if self.db is None:

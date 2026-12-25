@@ -28,7 +28,7 @@ Rows = dict[str, list[dict[str, Any]]]
 # ---------------------------------------------------------------- out
 
 def export(conn: sqlite3.Connection, data: Rows) -> None:
-    """Make the archive's part whole, in place: the name of a manager or a backup who is no member, and no kind of absence."""
+    """Make the archive's part whole, in place: the name of a manager or a backup who is no member, no kind of absence and no note of a swap."""
     if "shift_teams" not in data:
         return
     known = {(m["team_id"], m["user_id"]) for m in data["shift_members"]}
@@ -39,6 +39,8 @@ def export(conn: sqlite3.Connection, data: Rows) -> None:
             data["shift_members"].append({"team_id": t["id"], "user_id": u, "user_name": name, "joined_at": t["created_at"], "left_at": t["created_at"]})
     for a in data["shift_absences"]:
         a.pop("reason", None)
+    for x in data["shift_swaps"]:  # free words to a colleague, often about health
+        x.pop("note", None)
 
 
 # ---------------------------------------------------------------- in
@@ -106,7 +108,7 @@ FITS: dict[str, Callable[[dict[str, Any]], bool]] = {
     "shift_slots": lambda r: _slot(r) and _int(r.get("need"), 0, 99),
     "shift_slot_people": lambda r: _slot(r) and _text(r.get("user_id")) and _one(r.get("action"), "add", "drop") and _one(r.get("via"), "change", "swap", "absence")
     and _maybe(r.get("ref_id")) and _text(r.get("by_user_id")) and _text(r.get("at")),
-    "shift_swaps": lambda r: _id(r.get("id")) and _slot(r) and _text(r.get("from_user_id")) and _text(r.get("to_user_id")) and (r.get("note") is None or isinstance(r["note"], str))
+    "shift_swaps": lambda r: _id(r.get("id")) and _slot(r) and _text(r.get("from_user_id")) and _text(r.get("to_user_id"))
     and _one(r.get("state"), "waiting", "agreed", "declined", "cancelled") and _text(r.get("created_at")) and _text(r.get("created_by")) and _maybe(r.get("answered_at")),
     "shift_absences": lambda r: _id(r.get("id")) and _text(r.get("user_id")) and _day(r.get("from_day")) and _day(r.get("to_day")) and _text(r.get("created_at"))
     and _text(r.get("created_by")) and _maybe(r.get("cancelled_at")),
@@ -137,6 +139,9 @@ def take_in(conn: sqlite3.Connection, data: Rows, merge: bool) -> tuple[dict[str
     reasons = {r["id"]: r["reason"] for r in conn.execute("SELECT id, reason FROM shift_absences").fetchall()}
     for a in data.get("shift_absences", []):  # this installation still knows the kind of its own absence
         a["reason"] = reasons.get(a["id"], "other")
+    notes = {r["id"]: r["note"] for r in conn.execute("SELECT id, note FROM shift_swaps WHERE note IS NOT NULL").fetchall()}
+    for x in data.get("shift_swaps", []):
+        x["note"] = notes.get(x["id"])
     return bad, sorted(twice.values())
 
 
