@@ -44,6 +44,7 @@ export class SwHomeCall extends SwIncomingCall {
 
   protected updated(): void {
     super.updated();
+    if (!this.started) return;
     this.modal.sync(!!this.renderRoot.querySelector('.ovl'));
     const calls = this.active?.calls ?? [];
     const ringing = calls.filter((c) => c.state === 'ringing').length;
