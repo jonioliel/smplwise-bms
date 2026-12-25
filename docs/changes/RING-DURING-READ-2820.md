@@ -18,8 +18,10 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
 - The same for the read after answer, decline and hang up.
 - The read of the calls has a deadline of its own, 8 seconds (`CALLS_DEADLINE_MS`; every other read keeps 60): a ring no longer waits a minute for a read that hangs.
 - A read that failed after a notice is tried again after 4 seconds, not after 20 or 60: five reads for a notice (`RETRY_READS`), then the usual pace, so a long outage makes no load. A refusal (403) is not tried again.
+- Privacy: who pressed "answer" and left the screen before the station's details came got an open microphone with no button to end it. After every wait `answer()` checks that the element did not leave the page
+  (also when it came back): no microphone is opened, no answer is sent, and what was opened is closed.
 
 ## Tests
 
-- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, and a storm of notices.
+- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, and an answer whose screen was left.
 - `tests/unit-incoming-calls.spec.ts`: the wait of a notice.
