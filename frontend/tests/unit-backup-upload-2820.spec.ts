@@ -121,8 +121,20 @@ test('a file that was turned down while the connection was away is told as refus
   });
   await withServer({ known: false }, async (d) => {
     const go = sendInParts(file(), { signal: new AbortController().signal, id: 'u1', whole: true, onState: () => undefined });
-    await expect(go).rejects.toMatchObject({ body: { code: 'invalid_backup' } });
+    await expect(go).rejects.toMatchObject({ body: { code: 'backup_upload_gone' } }); // nobody knows why it is gone: never "not a valid backup"
     expect(d.calls).toEqual(['GET uploads/u1']);
+  });
+});
+
+test('a whole upload that is gone before its check began is told as gone, not as refused', async () => {
+  await withServer({}, async (d) => {
+    d.finish = () => {
+      d.known = false;
+      return 'cut-after';
+    };
+    const err = await send([]).then(() => null, (e: unknown) => e);
+    expect((err as ApiError).code).toBe('backup_upload_gone');
+    expect(d.calls.filter((c) => c === 'POST uploads')).toHaveLength(1);
   });
 });
 

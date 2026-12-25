@@ -150,8 +150,10 @@ async function onBackupFile(h: SystemDiagnostics, file: File | undefined) {
     await h.loadBackups();
   } catch (err) {
     const max = err instanceof ApiError && (err.code === 'backup_too_large' || err.code === 'payload_too_large') ? err.body.details?.max_bytes : null;
+    if (err instanceof ApiError && err.code === 'backup_upload_gone') await h.loadBackups(); // the message sends the reader to the list
     if (typeof max === 'number') tooBig(max);
-    else h.setError('backup', currentUpload() ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
+    // stopped for want of a connection: the row says it all; for another reason (a confirmation that was not given) the reason is told too
+    else h.setError('backup', currentUpload() && !(err instanceof ApiError) ? '' : noSpaceText(err, tr('אין מקום פנוי להעלאת הקובץ.')) ?? describeError(err));
   } finally {
     h.backupBusy = false;
   }

@@ -29,8 +29,12 @@ const unconfirmed = (err: unknown): boolean => err instanceof ApiError && err.co
 
 /** How often the check of a large file is asked about. */
 const CHECK_MS = 3_000;
-/** A whole file that the server no longer has was checked and turned down (its own answer was lost on the way). */
+/** An upload that is gone while its file is being checked was turned down (the answer itself was lost on the way). */
 const refused = () => new ApiError(422, { code: 'invalid_backup', user_message: tr('הקובץ נבדק ונדחה: הוא לא גיבוי תקין.'), retryable: false, correlation_id: '', details: {} });
+
+/** Gone in any other way: turned down, kept for too long, or the backup that was made of it was deleted. The list tells. */
+const gone = () => new ApiError(404, { code: 'backup_upload_gone', user_message: tr('ההעלאה כבר לא קיימת בשרת. בדקו אם הגיבוי ברשימה, ואם לא, העלו שוב.'), retryable: false, correlation_id: '', details: {} });
+const missing = (err: unknown): boolean => err instanceof ApiError && err.status === 404;
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done, stop) => {
@@ -70,8 +74,8 @@ export async function sendInParts(file: File, o: SendOptions): Promise<BackupEnt
   try {
     s = o.id ? await stateOf(o.id, o.signal) : await begin(file, o.signal);
   } catch (err) {
-    if (!o.id || !(err instanceof ApiError) || err.status !== 404) throw err;
-    if (o.whole) throw refused();
+    if (!o.id || !missing(err)) throw err;
+    if (o.whole) throw gone();
     s = await begin(file, o.signal);
   }
   o.onState(s);
@@ -105,6 +109,7 @@ export async function sendInParts(file: File, o: SendOptions): Promise<BackupEnt
  * second call brings the same answer. */
 async function finish(id: string, o: SendOptions, waits: readonly number[]): Promise<BackupEntry> {
   let failures = 0;
+  let checked = false;
   const pause = async (err: unknown) => {
     if (o.signal.aborted || !passing(err) || failures >= waits.length) throw err;
     await wait(waits[failures], o.signal);
@@ -114,14 +119,17 @@ async function finish(id: string, o: SendOptions, waits: readonly number[]): Pro
     try {
       return await post<BackupEntry>(path`backups/uploads/${id}/finish`, undefined, { signal: o.signal });
     } catch (err) {
+      if (missing(err)) throw checked ? refused() : gone();
       if (!(err instanceof ApiError) || err.code !== 'backup_upload_checking') await pause(err);
+      else checked = true;
     }
     for (let checking = true; checking; ) {
       try {
         checking = (await stateOf(id, o.signal)).checking === true;
+        checked ||= checking;
         if (checking) await wait(o.checkMs ?? CHECK_MS, o.signal);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) throw refused();
+        if (missing(err)) throw checked ? refused() : gone();
         await pause(err);
       }
     }

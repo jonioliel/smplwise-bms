@@ -5,7 +5,7 @@ import { MB, backup, choose, json, noSideScroll, open, screen, shot, type World 
 //   SW_BASE_URL=http://127.0.0.1:5262/ npx playwright test tests/backup-upload-parts-2820.spec.ts --workers=1
 
 interface Parts extends World {
-  parts: 'ok' | 'hold' | 'broken' | 'checking';
+  parts: 'ok' | 'hold' | 'broken' | 'checking' | 'unconfirmed';
 }
 
 async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts> {
@@ -27,6 +27,8 @@ async function openParts(page: Page, how: Parts['parts'] = 'ok'): Promise<Parts>
       return true; // the second part stays on its way
     } else if (method === 'PUT' && received >= 8 && w.parts === 'broken') {
       await route.abort('connectionreset');
+    } else if (method === 'PUT' && received >= 8 && w.parts === 'unconfirmed') {
+      await json(route, { code: 'step_up_required', user_message: 'server: confirm again', retryable: false, correlation_id: 'mock', details: {} }, 403);
     } else {
       if (method === 'PUT') received = Math.min(total, received + 8);
       await json(route, state());
@@ -72,6 +74,20 @@ test('after the connection was lost the upload stops where it was, and "continue
   await row.locator('[data-backup-upload-continue]').click();
   await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
   expect(w.calls.filter((c) => c === 'POST backups/uploads')).toHaveLength(1);
+});
+
+test('an upload that stopped for a confirmation says why, and "continue" ends it', async ({ page }) => {
+  const w = await openParts(page, 'unconfirmed');
+  await choose(page);
+  const row = screen(page).locator('[data-backup-upload="stopped"]');
+  await expect(row).toContainText('25%');
+  await expect(screen(page).locator('[data-backup-error]')).toContainText('server: confirm again');
+  await noSideScroll(page);
+  await shot(page, 'unconfirmed');
+  w.parts = 'ok';
+  await row.locator('[data-backup-upload-continue]').click();
+  await expect(screen(page).locator('[data-backup-msg]')).toContainText('upload-20261225-060000.zip');
+  await expect(screen(page).locator('[data-backup-error]')).toHaveCount(0);
 });
 
 test('while the server checks a large file the row says so and offers no cancel; then the backup is there', async ({ page }) => {
