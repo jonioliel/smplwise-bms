@@ -42,5 +42,8 @@ once without one (FIX-FE3-2571), so the built-in values are never shown as the s
 - `unit-tickets-prefs-2820.spec.ts`: the store of the tickets table's layout, node only.
 
 On the PC, 25.12: the two node files 4/4 and 1/1, `unit-tickets-table` 16/16 (the message of `99a9a4bc53` says 17 by mistake),
-`unit-i18n-home` 6/6. The page spec, its red run on the base, the whole `tsc` and the lint of the whole row are NOT_RUN yet;
+`unit-i18n-home` 6/6. `unit-tickets-prefs-2820` over the store of the base: red, the defaults were written after the failed read.
+`tsc` over the changed files and what they import: clean.
+
+NOT_RUN yet: the page spec, its red run on the base, the whole `tsc`, and the lint (stopped twice by its time limit on a loaded PC).
 `progress-2770/lf2820_server.sh` runs them in one job after the gate.
