@@ -33,7 +33,7 @@ export class SystemCallScreens extends LitElement {
     css`
       :host {
         display: contents;
-        --row: max(44px, var(--sw-touch-desktop, 2.75rem));
+        --row: max(2.75rem, var(--sw-touch-desktop, 2.75rem));
         --sw-ctl-h-md: var(--row);
         --sw-ctl-h-sm: var(--row);
       }
@@ -112,7 +112,7 @@ export class SystemCallScreens extends LitElement {
     this.message = this.error = '';
   }
 
-  private patch(id: string, p: Partial<CallScreen>): void {
+  private redraft(id: string, p: Partial<CallScreen>): void {
     this.edit(this.rows.map((r) => (r.user_id === id ? { ...r, ...p } : r)));
   }
 
@@ -137,7 +137,7 @@ export class SystemCallScreens extends LitElement {
 
   private flag(r: CallScreen, key: 'picture' | 'sound', label: string, text: string): TemplateResult {
     return html`<div class="row"><span class="lbl">${label}<span class="muted">${text}</span></span>
-      <sw-toggle size="sm" labelHidden data-call-screen-flag=${key} label=${label} .checked=${r[key]} ?disabled=${this.busy} @change=${(e: Event) => this.patch(r.user_id, { [key]: toggled(e) })}></sw-toggle></div>`;
+      <sw-toggle size="sm" labelHidden data-call-screen-flag=${key} label=${label} .checked=${r[key]} ?disabled=${this.busy} @change=${(e: Event) => this.redraft(r.user_id, { [key]: toggled(e) })}></sw-toggle></div>`;
   }
 
   private options(r: CallScreen, stations: CallScreensView['stations']): TemplateResult {
@@ -146,13 +146,13 @@ export class SystemCallScreens extends LitElement {
     return html`<div class="row stack"><span class="lbl">${s.stationsLabel}<span class="muted">${r.stations.length ? '' : s.stationsAll}</span></span>
         ${stations.length
           ? html`<div class="checks">${stations.map((x) => html`<label><sw-toggle size="sm" in-label labelHidden label=${x.name || '—'} data-call-screen-station=${x.id} .checked=${r.stations.includes(x.id)} ?disabled=${this.busy}
-              @change=${(e: Event) => this.patch(r.user_id, { stations: toggled(e) ? [...r.stations, x.id] : r.stations.filter((id) => id !== x.id) })}></sw-toggle>${x.name || '—'}</label>`)}</div>`
+              @change=${(e: Event) => this.redraft(r.user_id, { stations: toggled(e) ? [...r.stations, x.id] : r.stations.filter((id) => id !== x.id) })}></sw-toggle>${x.name || '—'}</label>`)}</div>`
           : html`<span class="muted">${s.stationsNone}</span>`}</div>
       ${this.flag(r, 'picture', t.picture, t.pictureText)}
       ${this.flag(r, 'sound', s.sound, s.soundText)}
       ${r.kind === 'person'
         ? html`<div class="row"><span class="lbl">${t.actions}</span><sw-field class="ctl"><select data-call-screen-actions aria-label=${t.actions} ?disabled=${this.busy}
-            @change=${(e: Event) => this.patch(r.user_id, { actions: (e.target as HTMLSelectElement).value === 'rights' })}>
+            @change=${(e: Event) => this.redraft(r.user_id, { actions: (e.target as HTMLSelectElement).value === 'rights' })}>
             <option value="show" ?selected=${!r.actions}>${t.showOnly}</option><option value="rights" ?selected=${r.actions}>${t.byRights}</option></select></sw-field></div>`
         : html`<p class="muted" data-call-screen-only>${t.alwaysShowOnly}</p>`}`;
   }
@@ -164,7 +164,7 @@ export class SystemCallScreens extends LitElement {
         ${r.kind === 'person'
           ? html`<sw-button variant="ghost" icon="trash" data-call-screen-remove aria-label=${fill(t.removeName, { name: r.name })} ?disabled=${this.busy} @click=${() => this.edit(this.rows.filter((x) => x.user_id !== r.user_id))}>${t.remove}</sw-button>`
           : nothing}
-        <sw-toggle size="sm" labelHidden data-call-screen-show label=${fill(t.showOn, { name: r.name })} .checked=${r.show} ?disabled=${this.busy} @change=${(e: Event) => this.patch(r.user_id, { show: toggled(e) })}></sw-toggle></div>
+        <sw-toggle size="sm" labelHidden data-call-screen-show label=${fill(t.showOn, { name: r.name })} .checked=${r.show} ?disabled=${this.busy} @change=${(e: Event) => this.redraft(r.user_id, { show: toggled(e) })}></sw-toggle></div>
       ${r.show ? this.options(r, stations) : nothing}
     </div>`;
   }
