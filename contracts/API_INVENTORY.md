@@ -348,6 +348,10 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | access-control | GET | `/api/v1/intercom/background` | The background (read) channel (B0, D-006): the closed station-health projection `{schema_version, generated_at, |
 | access-control | GET | `/api/v1/intercom/calls` | The call log, newest first. `before` = the previous page's last `rang_at`. Rows of stations the caller may not read are left out. |
 | access-control | GET | `/api/v1/intercom/calls/active` | `{enabled, mode, feed, sound, sound_reason, server_time_ms, calls: [...]}`. `calls` is empty unless the feed is live: a ring |
+| access-control | GET | `/api/v1/intercom/calls/screen` | The calls the screen of this account shows. An account that was not switched on gets `shown: false` and nothing else, not a refusal: |
+| access-control | GET | `/api/v1/intercom/calls/screen/{call_id}/picture.jpg` | Named by the call, so the screen never learns the station. 404 for every reason: not switched on, another station, no longer ringing. |
+| access-control | GET | `/api/v1/intercom/calls/screens` |  |
+| access-control | PUT | `/api/v1/intercom/calls/screens` | `{screens: [{user_id, show, stations (empty = all), picture, sound, actions}]}`, the whole list. Audited with the old and new value. |
 | access-control | GET | `/api/v1/intercom/calls/settings` |  |
 | access-control | PATCH | `/api/v1/intercom/calls/settings` | Only what the form changed, each field with the value it had when the form was opened. 409 `changed_meanwhile` when a field moved meanwhile. |
 | access-control | PUT | `/api/v1/intercom/calls/settings` | `{mode: off\|everyone\|roles, roles: [role id], stations: [station id] (empty = all), sound: bool}`; a field that is not sent stays as it is. |

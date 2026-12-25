@@ -6,7 +6,7 @@ from typing import Any
 from . import ExactModel, Num
 
 # routes without a JSON body
-NO_JSON: frozenset[str] = frozenset()
+NO_JSON: frozenset[str] = frozenset({"GET /intercom/calls/screen/{call_id}/picture.jpg"})
 # JSON routes without a model yet: no test reaches a successful answer (or the answer is not one object); counted by the ratchet
 # (scripts/wire_ratchet.py) until they are modelled
 UNMODELLED: frozenset[str] = frozenset()
@@ -82,3 +82,39 @@ class IntercomCallsCallSettings(ExactModel):
     roles: list[IntercomCallsCallSettingsRole]
     stations: list[IntercomCallsCallSettingsRole]
     defaults: IntercomCallsCallSettingsDefaults
+
+
+class IntercomCallsScreensScreen(ExactModel):
+    user_id: str
+    name: str
+    kind: str
+    show: bool
+    stations: list[str]
+    picture: bool
+    sound: bool
+    actions: bool
+
+
+class IntercomCallsScreens(ExactModel):
+    """CALL-ON-WALL-KIOSK-2830: the wall displays and kiosks that show a call."""
+    screens: list[IntercomCallsScreensScreen]
+    people: list[IntercomCallsCallSettingsRole]
+    stations: list[IntercomCallsCallSettingsRole]
+
+
+class IntercomCallsScreenCall(ExactModel):
+    call_id: str
+    station_name: str
+    elapsed_s: Num
+    picture: bool
+    act: IntercomCallsActiveCallsCall | None
+
+
+class IntercomCallsScreen(ExactModel):
+    """The calls the screen of this account shows: `act` only for a person's account that may act there."""
+    shown: bool
+    sound: str
+    sound_reason: str | None
+    feed: str
+    server_time_ms: Num
+    calls: list[IntercomCallsScreenCall]
