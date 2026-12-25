@@ -19,6 +19,7 @@ An operator saw the names in the list of the customers and in the list of the ac
 - **A name that is not shown finds nobody and orders nothing**: a search and the order of the customer cards go by what the reader is told.
 - Whoever keeps the residents of a building (`tenants.view`) goes on seeing on the customer card the names of who has, or had, a place in it. That is a permission of its own.
 - Whoever holds `energy.bills`, `energy.manage`, `water.bills` or `water.manage`, for the installation or for the building of that customer, is never limited.
+- A backup that does not have the choice keeps the choice of today when it is restored. One that has it brings it, like every other setting.
 
 One module decides, `services/customer_names.py`; the customer card asks it in `Reach.named`. `test_no_read_says_a_name_that_is_limited` walks over the application's own list of routes,
 so a new read that says a name fails it until it is decided.
@@ -45,6 +46,7 @@ so a new read that says a name fails it until it is decided.
 | --- | --- |
 | `test_operator_customer_names_everywhere_2820.py` (every read, by the list of routes), `test_customers_speed_2790.py`, `test_customer_role_building_2800.py`, `test_customer_turnover_2780.py` | NOT_RUN |
 | `test_operator_customer_names_2820.py`, `test_diagram_all_2830.py`, `test_meter_control_server_2780.py`, `test_meter_sum_settings_2800.py`, `test_energy_billing_api.py`, `test_customer_role_2800.py` | NOT_RUN |
+| `test_operator_customer_names_restore_2820.py`, and the same on the code before it | NOT_RUN |
 | The new tests on the code before the row | NOT_RUN |
 | `meter-sum-settings-2800.spec.ts` with the third choice, three sizes | NOT_RUN; the syntax was checked with esbuild |
 | Types, eslint, units, the generated wire types | NOT_RUN |
