@@ -22,8 +22,10 @@ Decisions of the owner this contract implements:
 - Fewer than 11 hours of rest is a warning, never a refusal. The number and the switch are settings.
 - An alert goes to the whole shift. The first who takes it handles it, the others see who. Nobody in time: the backup is told as well.
 
-Out: pay, time clock, leave requests with an approval, external calendars, automatic placement by preferences, tasks planned for a shift
-(maintenance rounds; a row of its own).
+Out: pay, time clock, leave requests with an approval, external calendars, automatic placement by preferences.
+
+Tasks planned for a shift (maintenance rounds) are in 2.82 and are written down in a contract of their own, `SHIFT-MAINTENANCE-2820.md`. Here only
+the `planned` fields they add to the answers of this area appear.
 
 ## 2. What is reused, and what stays as it is
 
@@ -475,7 +477,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 | key | default | meaning |
 | --- | --- | --- |
-| `enabled` | true | the area. Off: hidden, and alerts behave as if there were no teams |
+| `enabled` | true | teams, the board and events. Off: these three are hidden, and alerts behave as if there were no teams. The summary of a shift, its handover and their history stay for whoever holds `reports.shift`, as before 2.82: turning the area off takes away nothing that was there before it |
 | `events.record.*`, `events.close.*` | on_shift and manager | who records and who closes. A holder of `shift.manage` always may |
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
 | `alerts.take_minutes` | 5 | the time until the backup, 1 to 60; a team can have its own |
@@ -507,7 +509,8 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_handover_events` | the open events that were handed over with a handover |
 
 Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
-Both migrations are additive. Going back to an older version needs nothing: it never reads these tables.
+Both migrations are additive, and an older version never reads these tables. The rule for the version as a whole is the stricter one and it holds here too: going back to 2.81 or older is
+done only by restoring the backup that was made before the update.
 
 **The project archive** carries the plan: `shift_teams`, `shift_members`, `shift_patterns`, `shift_slots`, `shift_slot_people`, `shift_absences`, `shift_swaps`, and the settings row. It does not carry
 what happened: events and their photos, `shift_handover_events`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
