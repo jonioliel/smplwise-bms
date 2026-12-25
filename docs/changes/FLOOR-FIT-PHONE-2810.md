@@ -41,10 +41,12 @@ All of it on the test server, which was busy (a load of 13 to 30). The base is `
 | the same scratch copy with the change | `7b00f2290f` | 4 passed |
 | the fence tests 20 times, four processes at once on one core | the base and `7b00f2290f` | passed on both: load alone did not bring the fault back, only the longer transaction did |
 | `test_wiskey_m12_s3_maintenance.py`, the whole file | `7b00f2290f` | passed, one skipped |
+| the old test on a server that does nothing else, its steps measured | the base | passed, and its two tests took 58 seconds side by side, with 60 allowed for each |
+| the old test on two cores, 4 times in both languages | the base | 8 failed, all out of time: a part had not been drawn yet |
+| "loading" against the development server, 10 times, where it was first seen | `7b00f2290f` | 240 passed, 200 skipped, none failed |
+| `evidence-tenants-floor-fit-by-height-2750.spec.ts`, the whole file, three sizes | `7b00f2290f` | 58 passed, 104 skipped, none failed |
 | types, ESLint of the changed file, ruff, the design and the translation ratchets, the build | `7b00f2290f` | clean |
 
-NOT_RUN on 25.12 at 08:40, waiting in the queue of the server until 2.81 is published: the measuring of the old test and its run on two
-cores, the same states against the development server, and the whole file `evidence-tenants-floor-fit-by-height-2750.spec.ts`.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
