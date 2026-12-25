@@ -21,14 +21,16 @@ import { fixed, isLate, isLive, isOld, num, read, showLoad, type ControlMeter } 
 import { BoxController, ago, calc, go, meterHref, partSilent, readText, sayState, share, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
-import { GAP, LONE, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
+import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
 import { badUnder, boardTile, leaf, leafCss, lookIn, sayFolded, sayMeter, saySilent, weight } from './whole-leaf';
 import './whole-phone';
 import { wholeCss } from './whole-styles';
 
-const WIDE: readonly Size[] = ([[104, 48], [96, 44], [88, 42], [80, 38], [74, 34]] as const).map(([w, h]) => ({ w, h, head: [58, 50, 62], drop: 12 }));
-const MID: readonly Size[] = ([[88, 40], [80, 38], [74, 36], [68, 33], [66, 30], [62, 30]] as const).map(([w, h]) => ({ w, h, head: [46, 44, 56], drop: 9 }));
+const tight = ([w, h]: readonly [number, number]): Size => ({ w, h, head: [46, 44, 56], drop: 9 });
+const MID: readonly Size[] = ([[88, 40], [80, 38], [74, 36], [68, 33], [66, 30], [62, 30]] as const).map(tight);
+/** The last three, with the lower boards of a tablet, are for a low screen (1366x768). */
+const WIDE: readonly Size[] = [...([[104, 48], [96, 44], [88, 42], [80, 38], [74, 34]] as const).map(([w, h]) => ({ w, h, head: [58, 50, 62], drop: 12 }) as const), ...([[80, 36], [74, 33], [68, 31]] as const).map(tight)];
 /** The head of the box of the meters nobody placed. */
 const LOOSE_HEAD = 86;
 /** The line under the tree that stands for that box where there is no room beside the tree. */
@@ -110,8 +112,9 @@ export class McWhole extends LitElement {
       @change=${(e: CustomEvent<SegmentedChange<Form>>) => this.choose(e.detail.value)}></sw-segmented>`;
     if (form === 'one') return html`<div class="top">${pick}</div>${one}`;
     const change = this.canManage ? html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>` : nothing;
-    if (phone) return html`<div class="top">${pick}${change}</div><mc-whole-phone .data=${data} .forest=${f} .params=${this.params} ?canManage=${this.canManage}></mc-whole-phone>`;
-    const fit = this.measure(f);
+    const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params} ?canManage=${this.canManage}></mc-whole-phone>`;
+    if (phone) return html`<div class="top">${pick}${change}</div>${list}`;
+    const fit = this.fitOf(data, f);
     const pages = fit ? (fit.lay?.pages.length ?? Math.ceil(f.loose.length / (fit.cols * fit.rows))) : 1;
     const page = Math.min(pages, Math.max(1, Number(this.params.get('page')) || 1));
     const all = data.meters.length;
@@ -120,7 +123,7 @@ export class McWhole extends LitElement {
         ${pages > 1 ? html`<span class="push cut" data-page-of style="color:var(--sw-text)">${this.names(fit?.lay?.pages[page - 1] ?? [])}</span><sw-pager label=${dt('tree')} .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}
         <span data-tree-source class="src ${pages > 1 ? '' : 'push'}">${pages > 1 && this.layout === 'mid' ? nothing : html`<sw-icon name="info" size="14"></sw-icon><span class="cut">${mt('treeFrom')}</span>`}${change}</span></div>
       <p class="sr" id="keys">${dt('keys')}</p>
-      <div class="stage" data-stage @keydown=${this.onKey}>${fit ? this.stage(fit, page) : nothing}</div>`;
+      <div class="stage" data-stage @keydown=${this.onKey}>${fit ? this.stage(fit, page) : this.box.h ? list : nothing}</div>`;
   }
 
   /** Which boards are on a page: "Floor 4 board to Floor 7 board". */
@@ -132,6 +135,14 @@ export class McWhole extends LitElement {
     };
     plans.forEach(walk);
     return out.length > 1 ? dt('pageOf', { a: out[0] ?? '', b: out.at(-1) ?? '' }) : (out[0] ?? '');
+  }
+
+  /** Turning a page or opening the list measures nothing again: the same answer in the same box. */
+  private last: { data: Control; at: string; fit: Fit | null } | null = null;
+  private fitOf(data: Control, f: Forest): Fit | null {
+    const at = `${this.layout} ${this.box.w} ${this.box.h}`;
+    if (this.last?.data !== data || this.last.at !== at) this.last = { data, at, fit: this.box.h < LOW ? null : this.measure(f) };
+    return this.last.fit;
   }
 
   /** The largest meters with which the tree and the box beside it fit; with none of them the tree goes in pages, and a tree too deep for a page is folded. */
@@ -178,7 +189,7 @@ export class McWhole extends LitElement {
     const all = plans.reduce((a, p) => a + p.wide, 0);
     const room = W - SIDE * Math.max(0, plans.length - 1);
     const rich = plans.every((p) => !p.b || (room * p.wide) / all >= 560); // beside each other the main meters are drawn alike
-    return html`<div class="forest" data-grid role="group" aria-label=${dt('tree')} aria-describedby="keys" style="inline-size:${W}px;block-size:${h - strip}px;gap:${SIDE}px">${plans.map((p) => (p.b ? this.block(p, p.b, 0, (room * p.wide) / all, top, lay, f, null, rich) : html`<div style="inline-size:${(room * p.wide) / all}px">${this.cells(p, lay, f, false, false, true)}</div>`))}</div>
+    return html`<div class="forest" ?data-tight=${lay.size.drop < 12} data-grid role="group" aria-label=${dt('tree')} aria-describedby="keys" style="inline-size:${W}px;block-size:${h - strip}px;gap:${SIDE}px">${plans.map((p) => (p.b ? this.block(p, p.b, 0, (room * p.wide) / all, top, lay, f, null, rich) : html`<div style="inline-size:${(room * p.wide) / all}px">${this.cells(p, lay, f, false, false, true)}</div>`))}</div>
       ${!f.loose.length ? nothing : side ? this.side(f, side, cols, rows, lay.h) : this.strip(f)}`;
   }
 

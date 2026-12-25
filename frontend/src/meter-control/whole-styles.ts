@@ -41,6 +41,9 @@ export const wholeCss = css`
     flex: 1 1 0;
     min-block-size: 0;
   }
+  .stage > mc-whole-phone {
+    block-size: 100%;
+  }
   .stage {
     position: relative;
     flex: 1 1 0;
@@ -143,7 +146,7 @@ export const wholeCss = css`
     font-weight: var(--sw-fw-semibold);
     color: var(--sw-text);
   }
-  :host([layout='mid']) .hd b {
+  .forest[data-tight] .hd b {
     font-size: var(--sw-fs-md);
   }
   .hd[data-rich] b {
@@ -160,10 +163,10 @@ export const wholeCss = css`
     font-size: var(--sw-fs-sm);
     color: var(--sw-text-2);
   }
-  :host([layout='mid']) .hd[data-rich] b {
+  .forest[data-tight] .hd[data-rich] b {
     font-size: var(--sw-fs-2xl);
   }
-  :host([layout='mid']) .hd {
+  .forest[data-tight] .hd {
     padding-inline: var(--sw-s-2);
   }
   .off {

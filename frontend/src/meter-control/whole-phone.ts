@@ -18,7 +18,7 @@ import type { Control } from './data';
 import { num, showLoad, shown, type ControlMeter } from './model';
 import { BoxController, go, meterHref, share } from './parts';
 import { mcCss, seriesCss } from './styles';
-import { GAP, through, type Branch, type Forest } from './whole-forest';
+import { GAP, LOW, through, type Branch, type Forest } from './whole-forest';
 import { badUnder, leaf, leafCss, lookIn, sayMeter, saySilent, weight } from './whole-leaf';
 
 const LOOSE = '_loose';
@@ -219,9 +219,9 @@ export class McWholePhone extends LitElement {
     if (!opened) {
       // more rows than the screen has: pages, and the meters nobody placed stay in sight on each
       const paged = list.length * least > h;
-      const pinned = paged ? list.filter((r) => r.kind === 'loose') : [];
-      if (paged) list = list.filter((r) => r.kind !== 'loose');
-      const per = paged ? Math.floor((h - FOOT) / least) - pinned.length : list.length;
+      const pinned = paged && h >= LOW ? list.filter((r) => r.kind === 'loose') : [];
+      if (pinned.length) list = list.filter((r) => r.kind !== 'loose');
+      const per = paged ? Math.max(1, Math.floor((h - FOOT) / least) - pinned.length) : list.length;
       const pages = paged ? Math.ceil(list.length / per) : 1;
       const page = Math.min(pages, Math.max(1, Number(this.params.get('page')) || 1));
       const rh = Math.min(50, Math.floor((h - (paged ? FOOT : 0)) / Math.max(per + pinned.length, 1)));
@@ -236,9 +236,10 @@ export class McWholePhone extends LitElement {
     const ch = 36;
     const tall = Math.ceil(cells / cols) * (ch + GAP) + 4;
     const rh = 40;
-    const min = this.path(list, at);
+    const low = h < LOW; // a phone on its side: the open board and its meters, alone
+    const min = low ? new Set([at]) : this.path(list, at);
     const room = h - Math.min(tall, h - (min.size + 2) * rh);
-    const here = this.nearest(list, at, min, Math.floor(room / rh), opened.kind === 'loose');
+    const here = low ? [opened] : this.nearest(list, at, min, Math.floor(room / rh), opened.kind === 'loose');
     const left = h - here.length * rh;
     const lines = Math.max(1, Math.floor((left - 4 + GAP) / (ch + GAP)));
     const whole = Math.ceil(cells / cols) <= lines;
@@ -279,7 +280,8 @@ export class McWholePhone extends LitElement {
     const say = (): void => {
       const depth = Math.min(...gone.map((r) => r.depth));
       const at = gone.filter((r) => r.depth === depth).pop();
-      if (at) out.push({ kind: 'hidden', id: `hidden${out.length}`, n: gone.length, depth, rails: at.rails, last: at.last });
+      if (at && gone.length === 1) out.push(at); // it takes the place its "and 1 more" would
+      else if (at) out.push({ kind: 'hidden', id: `hidden${out.length}`, n: gone.length, depth, rails: at.rails, last: at.last });
       gone = [];
     };
     list.forEach((r, i) => {

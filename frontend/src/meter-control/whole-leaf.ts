@@ -64,6 +64,12 @@ export const leafCss = css`
     border-block-end: 0.2rem solid var(--mc-line);
     font: inherit;
     cursor: pointer;
+    container-type: inline-size;
+  }
+  @container (max-width: 4.5rem) {
+    .lf .many sw-icon {
+      display: none;
+    }
   }
   .lf .two,
   .lf .many {

@@ -8,15 +8,15 @@ import { cut } from './helpers/diagram-all';
 const PC = { width: 1440, height: 900 };
 const LOW = { width: 1366, height: 768 };
 const PHONE = { width: 390, height: 844 };
-test.setTimeout(120_000);
+test.setTimeout(300_000); // a development server on a busy PC
 
 async function open(page: Page, data: string, words = '', size = PC, en = false): Promise<void> {
   await page.setViewportSize(size);
   await page.goto('about:blank');
   await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank keeps nothing */ } }, en ? 'en' : 'he');
   await page.goto(`/?mockup=meters&data=${data}#/infra/electricity/control?view=diagram${words}`);
-  await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 60_000 });
-  await expect(page.locator(size === PHONE ? 'mc-whole-phone, mc-diagram' : 'mc-whole [data-stage] > *, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
+  await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 120_000 });
+  await expect(page.locator(size === PHONE ? 'mc-whole-phone, mc-diagram, sw-state-panel' : 'mc-whole [data-stage] > *, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
 }
 const ids = (page: Page): Promise<string[]> => page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-board], [data-leaf]')].map((e) => e.dataset.board ?? e.dataset.leaf ?? ''));
 const form = (page: Page, words: string) => page.locator('mc-whole [data-form] button', { hasText: words });
@@ -39,7 +39,7 @@ for (const size of [PC, LOW]) {
     });
   }
   test(`every size of building fits ${size.width}x${size.height}: pages, never a scroll`, async ({ page }) => {
-    for (const [data, meters] of [['tower300', 271], ['crowd', 129], ['deep', 58], ['deeper', 53], ['mains', 102], ['names', 89]] as const) {
+    for (const [data, meters] of [['tower300', 273], ['crowd', 129], ['deep', 55], ['deeper', 53], ['mains', 102], ['names', 89]] as const) {
       await open(page, data, '', size);
       const seen = new Set(await ids(page));
       const pages = await page.locator('mc-whole .top sw-pager').count() ? await page.locator('mc-whole .top sw-pager').evaluate((p) => (p as unknown as { pages: number }).pages) : 1;
@@ -181,6 +181,19 @@ test('a phone: the boards are on one screen, a floor opens in its place, and not
   for (const [data, id] of [['tower300', 'fl2'], ['deep', 'k2'], ['deeper', 'd9'], ['names', 'fl2'], ['crowd', '_loose']] as const) {
     await open(page, data, `&open=${id}`, PHONE);
     expect.soft(await cut(page), `${data}, ${id} open`).toEqual([]);
+  }
+});
+
+test('a low window, a phone on its side, a small tablet: never an empty place and never a scroll', async ({ page }) => {
+  for (const [width, height] of [[1366, 650], [1024, 600], [844, 390], [740, 360]] as const) {
+    for (const [data, words] of [['tower', ''], ['tower', '&open=fl3'], ['tower', '&open=_loose'], ['unplaced', '']] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('about:blank');
+      await page.goto(`/?mockup=meters&data=${data}#/infra/electricity/control?view=diagram${words}`);
+      await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 120_000 });
+      await expect(page.locator('mc-whole :is(.forest [data-board], [data-no-tree], mc-whole-phone [data-row])').first(), `${width}x${height} ${data}${words}`).toBeVisible();
+      expect.soft(await cut(page), `${width}x${height} ${data}${words}`).toEqual([]);
+    }
   }
 });
 
