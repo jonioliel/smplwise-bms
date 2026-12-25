@@ -217,7 +217,9 @@ export class SwHomeAdmin extends LitElement {
   private async save(u: PolicyRow, press: PolicyEdit) {
     const body = policyChange(u, press);
     if (!body) return this.requestUpdate();
-    const at = (this.renderRoot as ShadowRoot).activeElement as HTMLElement | null; // what is pressed is off while it is saved, and loses the keyboard
+    // what is pressed is off while it is saved, and loses the keyboard; in a switch or a list it is the button inside
+    const at = (this.renderRoot as ShadowRoot).activeElement;
+    const key = (at?.shadowRoot?.activeElement ?? at) as HTMLElement | null;
     this.busy = true;
     this.message = '';
     try {
@@ -229,7 +231,8 @@ export class SwHomeAdmin extends LitElement {
     } finally {
       this.busy = false;
       await this.updateComplete;
-      if (at?.isConnected && !(this.renderRoot as ShadowRoot).activeElement) at.focus();
+      await (at as Partial<LitElement> | null)?.updateComplete;
+      if (key?.isConnected && document.activeElement === document.body) key.focus(); // not when the person went on to another place
     }
   }
 

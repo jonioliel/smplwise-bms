@@ -195,6 +195,32 @@ test('the home interface: nothing else is pressed while a press is saved, and th
   await expect.poll(async () => (await savedNow(page, PERSON)).modules, 'the second press is saved too').toContain('lights');
 });
 
+test('the home interface: a switch keeps the keyboard too, unless the person went on to another place', async ({ page }) => {
+  const el = await openHome(page);
+  let go = () => {};
+  const next = () => new Promise<void>((r) => (go = r));
+  let held = next();
+  await page.route('**/api/v1/home/policies/*', async (r) => {
+    if (r.request().method() !== 'GET') await held;
+    await r.fallback();
+  });
+  const key = el.locator('sw-toggle[label="רשאי להחליף ממשק"] button');
+  const was = await key.getAttribute('aria-checked');
+  await key.focus();
+  await page.keyboard.press('Space');
+  await expect(key).toBeDisabled();
+  go();
+  await expect(key).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true');
+  await expect(key).toBeFocused();
+  held = next();
+  await page.keyboard.press('Space');
+  await expect(key).toBeDisabled();
+  await page.evaluate(() => { const b = document.createElement('button'); b.id = 'elsewhere'; document.body.append(b); b.focus(); });
+  go();
+  await expect(key).toBeEnabled();
+  await expect(page.locator('#elsewhere')).toBeFocused();
+});
+
 test('the home interface: a list of rooms that began meanwhile is not written over, and the card shows what is saved', async ({ page }) => {
   const el = await openHome(page);
   const ids = ((await savedNow(page, 'home/overview')).rooms as { id: string }[]).map((r) => r.id);
