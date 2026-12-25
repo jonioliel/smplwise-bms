@@ -41,7 +41,7 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
 
 * Every change carries the document's revision. One that somebody else changed meanwhile is read again and the screen says so; one that is gone
   leaves the list, and one that was deleted meanwhile closes its form and says where it is.
-* **Two managers, one document** (`tenants/documents-draft.ts`). A correction sends only the fields this person changed. After a conflict the
+* **Two managers, one document** (`components/shared-edit.ts`, of LOST-EDITS-2820). A correction sends only the fields this person changed. After a conflict the
   form shows what the other manager changed and takes it over; a field that both changed keeps the saved value until this person chooses
   between the two, and nothing is saved before that. The audience is one field, so a wider one never comes back by pressing again.
 * **A change of the audience** is counted before it can be saved: the screen shows who sees the document now and who will, and marks a wider one.

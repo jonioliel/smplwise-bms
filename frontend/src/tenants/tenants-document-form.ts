@@ -3,12 +3,15 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
 import '../components/sw-dialog';
+import '../components/sw-edit-conflict';
 import '../components/sw-field';
 import '../components/sw-icon';
 import '../components/sw-pager';
 import '../components/sw-segmented';
 import '../components/sw-toggle';
 import { confirmDialog } from '../components/confirm-dialog';
+import { SharedEdit } from '../components/shared-edit';
+import type { ConflictChoice } from '../components/sw-edit-conflict';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { switchPress } from '../components/sw-toggle';
 import { ApiError } from '../api/client';
@@ -19,7 +22,6 @@ import {
 import { tr } from '../i18n/msg/tenants-documents';
 import { tmAny } from '../i18n/tenants-messages';
 import type { TenantsKind } from '../i18n/tenants';
-import { changedFields, rebase, take, type Facts, type Field } from './documents-draft';
 import { audienceText, changeRefusal, codeOf, fileProblem, fileRefusal, floorUnits, kindName, notReachedText, num, seesText, sizeText, titleFromFile, toPeople, type Refusal } from './documents-logic';
 
 const PREVIEW_DELAY_MS = 350;
@@ -36,6 +38,11 @@ export interface DocumentDraft { file: DocumentFile | null; title: string; kind:
   changed: string; again: boolean }
 export const newDraft = (c: DocumentCompose): DocumentDraft => ({ file: null, title: '', kind: c.kinds[0] ?? 'rules', rule: 'all', floors: [], units: [], ask: c.defaults.ask_read, notify: c.defaults.notify, changed: '', again: true });
 const draftOf = (d: TenantDocument): DocumentDraft => ({ file: null, title: d.title, kind: d.kind, rule: d.audience.rule, floors: [...d.audience.floors], units: [...d.audience.units], ask: d.ask_read, notify: false, changed: '', again: true });
+
+/** What a correction changes, as a person sees it: who sees the document is one thing. */
+const FIELDS = { title: { of: ['title'] }, kind: { of: ['kind'] }, ask: { of: ['ask'] }, audience: { of: ['rule', 'floors', 'units'] } } as const;
+type Field = keyof typeof FIELDS;
+type Facts = Pick<DocumentDraft, 'title' | 'kind' | 'ask' | 'rule' | 'floors' | 'units'>;
 
 export interface DocumentSaved { detail: TenantDocumentDetail; mode: 'new' | 'version' | 'edit' }
 
@@ -55,12 +62,8 @@ export class TenantsDocumentForm extends LitElement {
   @property() kind: TenantsKind = 'residential';
   @property({ type: Boolean, reflect: true }) phone = false;
   @state() private d!: DocumentDraft;
-  /** what the document was when its correction began (or after another manager's change came in) */
-  private base: DocumentDraft | null = null;
-  /** this person's values of what both changed */
-  private mine: DocumentDraft | null = null;
-  @state() private theirs: Field[] = [];
-  @state() private both: Field[] = [];
+  /** a correction, which somebody else may be making too */
+  private edit: SharedEdit<DocumentDraft, Field> | null = null;
   @state() private stale = false;
   @state() private queued = false;
   @state() private sending: File | null = null;
@@ -124,10 +127,7 @@ export class TenantsDocumentForm extends LitElement {
     .sum { padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); color: var(--sw-accent-text); min-block-size: 1.5rem; }
     .sum b { display: block; font-weight: var(--sw-fw-semibold); }
     .sum small { color: inherit; display: block; }
-    .diff { display: grid; gap: var(--sw-s-2); margin-block-end: var(--sw-s-3); padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); }
-    .diff .note { color: var(--sw-text); overflow-wrap: anywhere; }
-    .pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2); }
-    .pick span { flex: 1 1 100%; }
+    sw-edit-conflict { margin-block-end: var(--sw-s-3); }
     .sum[data-audience-change='wider'] { background: var(--sw-warning-soft); color: var(--sw-text); }
     .err { margin: 0; color: var(--sw-danger-text, var(--sw-danger)); font-size: var(--sw-fs-sm); }
     .note { margin: 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
@@ -138,7 +138,7 @@ export class TenantsDocumentForm extends LitElement {
   protected willUpdate(ch: PropertyValues<this>) {
     if (!this.hasUpdated || ch.has('mode')) {
       const of = this.doc && this.mode !== 'new' ? draftOf(this.doc) : null;
-      this.base = of;
+      this.edit = this.mode === 'edit' && of ? new SharedEdit<DocumentDraft, Field>(FIELDS, of) : null;
       this.d = this.mode !== 'edit' && this.draft ? this.draft : !of ? newDraft(this.compose) : { ...of, notify: this.mode === 'version' && this.compose.defaults.notify };
       if (this.unseen) this.d = { ...this.d, notify: false };
       this.schedule(true);
@@ -150,17 +150,11 @@ export class TenantsDocumentForm extends LitElement {
 
   /** The document changed under the form: what this person did not touch follows it, and what both changed is asked about. */
   private moved(doc: TenantDocument) {
-    const now = draftOf(doc);
-    if (this.mode === 'edit' && this.base) {
-      const r = rebase(this.base, this.d, now);
-      const mine = r.both.reduce((m, f) => take(f, this.d, m), this.mine ?? this.d);
-      this.mine = mine;
-      this.both = [...new Set([...this.both, ...r.both])];
-      this.theirs = [...new Set([...this.theirs, ...r.theirs])].filter((f) => !this.both.includes(f));
-      this.d = r.draft;
+    if (this.edit) {
+      this.edit.moved(draftOf(doc));
+      this.d = this.edit.draft;
     }
-    this.base = now;
-    if (this.stale) this.error = this.both.length ? tr('המסמך השתנה בינתיים. בחרו מה לשמור.') : changeRefusal(this.staleBy);
+    if (this.stale) this.error = this.edit?.both.length ? tr('המסמך השתנה בינתיים. בחרו מה לשמור.') : changeRefusal(this.staleBy);
     this.stale = false;
     this.schedule(true);
   }
@@ -168,10 +162,13 @@ export class TenantsDocumentForm extends LitElement {
   /** the server said that a chosen place is gone, whatever the document says of itself */
   @state() private lost = false;
 
-  private settle(f: Field, whose: 'mine' | 'now') {
-    this.both = this.both.filter((x) => x !== f);
-    if (!this.both.length) this.error = '';
-    if (whose === 'mine' && this.mine) this.set(take(f, this.mine, this.d));
+  private settle(e: CustomEvent<ConflictChoice>) {
+    if (!this.edit) return;
+    this.edit.choose(e.detail.key as Field, e.detail.whose);
+    this.d = this.edit.draft;
+    if (!this.edit.both.length) this.error = '';
+    this.requestUpdate();
+    this.schedule();
   }
 
   disconnectedCallback() {
@@ -182,9 +179,8 @@ export class TenantsDocumentForm extends LitElement {
   }
 
   private set(part: Partial<DocumentDraft>, count = true) {
-    const was = this.d;
-    this.d = { ...was, ...part };
-    if (this.both.length) this.both = this.both.filter((f) => !changedFields(was, this.d).includes(f)); // set by hand: chosen
+    this.edit?.set(part);
+    this.d = this.edit?.draft ?? { ...this.d, ...part };
     this.error = '';
     if (this.mode !== 'edit') this.dispatchEvent(new CustomEvent<DocumentDraft>('draft', { detail: this.d }));
     if (count) this.schedule();
@@ -347,7 +343,7 @@ export class TenantsDocumentForm extends LitElement {
   }
 
   private get touched(): boolean {
-    return this.mode === 'edit' && !!this.base && changedFields(this.base, this.d).includes('audience');
+    return !!this.edit?.changed.includes('audience');
   }
 
   private whoText(d: Facts): string {
@@ -365,7 +361,7 @@ export class TenantsDocumentForm extends LitElement {
       const doc = this.doc!;
       const wider = p.people > doc.people;
       return html`<div class="sum" role="status" data-audience-change=${wider ? 'wider' : 'other'} data-sees=${p.people}><b>${wider ? tr('אחרי השמירה המסמך ייפתח לעוד אנשים') : seesText(p.people, this.kind)}</b>
-        <small>${tr('עכשיו: {who}, {n}', { who: this.whoText(this.base!), n: num(doc.people) })}</small><small>${tr('אחרי השמירה: {who}, {n}', { who: this.whoText(this.d), n: num(p.people) })}</small></div>`;
+        <small>${tr('עכשיו: {who}, {n}', { who: this.whoText(this.edit!.base), n: num(doc.people) })}</small><small>${tr('אחרי השמירה: {who}, {n}', { who: this.whoText(this.d), n: num(p.people) })}</small></div>`;
     }
     const m = p.message;
     const missed = m ? notReachedText(m.not_reached) : '';
@@ -400,7 +396,7 @@ export class TenantsDocumentForm extends LitElement {
 
   private ready(): boolean {
     if (this.busy || this.sending || !this.d.title.trim()) return false;
-    if (this.mode === 'edit') return !this.both.length && !!this.base && changedFields(this.base, this.d).length > 0 && (!this.touched || this.fresh());
+    if (this.mode === 'edit') return !!this.edit?.ready && (!this.touched || this.fresh());
     return !!this.d.file && this.fresh() && !this.gone.length && (this.mode === 'new' || !!this.d.changed.trim());
   }
 
@@ -420,7 +416,7 @@ export class TenantsDocumentForm extends LitElement {
 
   /** Only what this person changed goes out: the rest is the document's, whoever changed it. Null: the whole building was not agreed to. */
   private async correct(doc: TenantDocument): Promise<TenantDocumentDetail | null> {
-    const [d, fields] = [this.d, changedFields(this.base!, this.d)];
+    const [d, fields] = [this.d, this.edit!.changed];
     const send = (whole: boolean) => changeDocument(doc.id, { revision: doc.revision, ...(fields.includes('title') ? { title: d.title.trim() } : {}), ...(fields.includes('kind') ? { kind: d.kind } : {}),
       ...(fields.includes('audience') ? { audience: { ...this.audience(), roles: doc.audience.roles ?? [] } } : {}), ...(fields.includes('ask') ? { ask_read: d.ask } : {}), ...(whole ? { whole_building: true as const } : {}) });
     try {
@@ -436,7 +432,7 @@ export class TenantsDocumentForm extends LitElement {
     if (!this.ready()) return;
     this.busy = true;
     this.error = '';
-    this.theirs = [];
+    if (this.edit) this.edit.theirs = [];
     const doc = this.doc;
     try {
       const detail = this.mode === 'new' ? await this.publish() : this.mode === 'version' ? await this.nextVersion(doc!) : await this.correct(doc!);
@@ -499,12 +495,10 @@ export class TenantsDocumentForm extends LitElement {
   /** What another manager changed meanwhile, and what has to be chosen because both changed it. */
   private meanwhile(): TemplateResult | typeof nothing {
     const label: Record<Field, string> = { title: tr('שם'), kind: tr('סוג'), ask: tr('אישור קריאה'), audience: tr('מי רואה') };
-    const [now, mine] = [this.base, this.mine];
-    if (!now || (!this.theirs.length && !this.both.length)) return nothing;
-    return html`<div class="diff">${this.theirs.length ? html`<p class="note" data-changed-by-other>${tr('מישהו אחר שינה בינתיים:')} ${this.theirs.map((f) => `${label[f]}: ${this.valueText(f, now)}`).join('. ')}</p>` : nothing}
-      ${mine ? this.both.map((f) => html`<div class="pick" role="group" aria-label=${label[f]} data-conflict=${f}><span>${tr('גם אתם וגם מישהו אחר שיניתם את "{what}". מה לשמור?', { what: label[f] })}</span>
-        <sw-button size="sm" data-take="now" @click=${() => this.settle(f, 'now')}>${tr('מה שנשמר: {value}', { value: this.valueText(f, now) })}</sw-button>
-        <sw-button size="sm" data-take="mine" @click=${() => this.settle(f, 'mine')}>${tr('מה שבחרתם: {value}', { value: this.valueText(f, mine) })}</sw-button></div>`) : nothing}</div>`;
+    if (!this.edit) return nothing;
+    const { base, mine, theirs, both } = this.edit;
+    return html`<sw-edit-conflict .theirs=${theirs.map((f) => ({ label: label[f], now: this.valueText(f, base) }))} .both=${both.map((f) => ({ key: f, label: label[f], mine: this.valueText(f, mine), now: this.valueText(f, base) }))}
+      ?disabled=${this.busy} @choose=${(e: CustomEvent<ConflictChoice>) => this.settle(e)}></sw-edit-conflict>`;
   }
 
   render() {
