@@ -70,6 +70,14 @@ On the runner, 24.12, cf744bcf4d: the file itself 20 passed, `test_bill_*_2800.p
 
 NOT_RUN: screens, which this row does not change.
 
+## Left for 2.82
+
+Found in the second review, and not of this row:
+
+- `settled` does not count what another bill took off: 40 can stay off where 38 were too much, when two different jumps share one excess and the counter is back only later.
+- What a neighbour on the same meter took off is taken as the larger of the accounts, so the removals of different accounts can be mixed up.
+- An event without parts (a small jump, or one that was not counted) in the quarter hour where a bill stopped is told in both bills.
+
 ## 6. Merging with BILLS-TOGETHER-2810
 
 Its commit 12e9d99b10 corrects the limit for issued bills in the same lines. Four places conflict, one in `bill_readings.py` (the signature of `read`) and three in `bill_removed.py` (the signature of
@@ -78,6 +86,6 @@ Its commit 12e9d99b10 corrects the limit for issued bills in the same lines. Fou
 
 ## 7. Release notes
 
-- **עברית:** חשבון מאוחר שהונפק לפני חשבון מוקדם לא אומר יותר "נספרו יותר מדי" על קפיצה שכבר הורדה בטיוטה של החשבון המוקדם. קפיצה שנמצאת על סוף החשבון אפשר להוריד במלואה בשני החשבונות, ואי אפשר להוריד פעמיים את אותו עודף.
+- **עברית:** חשבון מאוחר שהונפק לפני חשבון מוקדם לא אומר יותר "נספרו יותר מדי" על קפיצה שכבר הורדה בטיוטה של החשבון המוקדם. קפיצה שנמצאת על סוף החשבון אפשר להוריד במלואה בשני החשבונות, ומה שכבר הורד בטיוטה לא מוצע שוב להורדה.
 - **English:** A later bill that is issued before an earlier one no longer says that too much was counted because of a jump that was already taken off the draft of the earlier one.
-  A jump over the end of a bill can be taken off both bills as far as it was too much, and the same excess cannot be taken off twice.
+  A jump over the end of a bill can be taken off both bills as far as it was too much, and what is off a draft already is not offered again.
