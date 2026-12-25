@@ -112,3 +112,13 @@ def test_the_months_of_the_electricity_bills_are_of_all_of_them(w):
 def test_what_is_typed_in_the_search_is_only_text(w, base, typed, found):
     copies(w, base, make(w, base), [{} for _ in range(5)])
     assert page(w, base, q=typed)["total"] == found
+
+
+@BOTH
+def test_a_bill_is_found_by_the_name_that_is_written_on_it(w, base):
+    """The list shows the name that the bill was made with. The customer may be called otherwise since, and is found by both names."""
+    bill = make(w, base)
+    written = bill["customer"]["name"]
+    w.sql("UPDATE energy_customers SET name = 'שם אחר' WHERE id = ?", bill["customer"]["id"])
+    for typed in (written, "שם אחר"):
+        assert bill["id"] in [b["id"] for b in page(w, base, q=typed.replace(" ", "%20"))["items"]], typed
