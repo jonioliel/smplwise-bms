@@ -156,6 +156,7 @@ def sync_cameras(settings: Settings, conn: sqlite3.Connection, actor: Any | None
     # owner decision 2026-12-12 (CR-024 section 7.4): the serial this read-only discovery already read is kept in the equipment register
     # (no audit, never logged); a camera's below, by its row id
     from .equipment_register import note_device_serial
+    from .notify_sources import settled_status
 
     note_device_serial(conn, "recorder", rid, info.get("serial"))
     _store_capabilities(conn, rs, rid)
@@ -176,6 +177,7 @@ def sync_cameras(settings: Settings, conn: sqlite3.Connection, actor: Any | None
         caps = json.dumps({**({"stream": ch.stream} if ch.stream else {}), **({"encoding": encoding} if encoding else {})}, ensure_ascii=False)
         fp = fingerprint(conn, rid, getattr(ch, "device_model", None), getattr(ch, "device_serial", None)) if has_source_ref else None
         if existing:
+            status = settled_status(existing["id"], existing["status"], status)  # MAP-LIVE-STATE-2820: the minute check's word stands
             conn.execute(
                 "UPDATE cameras SET name_source = ?, main_track = COALESCE(?, main_track), sub_track = COALESCE(?, sub_track), capabilities_json = ?, status = ?, last_seen_at = ?, updated_at = ? WHERE id = ?",
                 (ch.name, ch.main_track, ch.sub_track, caps, status, now, now, existing["id"]),

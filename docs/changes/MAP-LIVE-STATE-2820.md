@@ -27,13 +27,30 @@ The plan in the band of the portrait wall (`sw-wall-plan`) already read its floo
   messages of the map alone (and the heartbeat, with nothing but whether the platform is connected). Without `for=map` the refusal is as before.
 - While no socket is open nothing is read. `SW_MAP_LIVE=0` switches it off. No migration, no setting.
 
-## 3. What is left
+## 3. One state for a camera everywhere
 
-`cameras.status` itself is late: the discovery writes it every 10 minutes, while the alert "camera unavailable" also reads the recorder's health once a minute. So between the fall and the next
-discovery the map is green - at load as well, before and after this row - although the alert may have come. Closing it means changing the rule of the map at load, which this row was told not to do.
+Decided by the coordinator on 2026-12-25 (separate commit). `cameras.status` was written by the discovery only, every 10 minutes, while the alert "camera unavailable" also reads the recorder's health
+once a minute: the alert came and the map, the list and the home screen stayed green, also after a reload.
+
+- `notify_sources.cameras_tick` now writes the column too. The moment its condition has held for the policy's `after_s` (the moment the alert is due) the camera becomes `offline`; the reading that ends
+  the alert makes it `online`. Same condition, same hold; also when the policy of the alert is switched off.
+- While that check judges a camera by a fresh reading of its recorder, a discovery does not move it between online and offline (`settled_status`): it is one more look without the hold, and would blink
+  against the alert. Without a fresh reading, for a disabled camera, or when the check stopped for 90 seconds, the discovery decides as before.
+- Nothing more is asked of any device. No migration, no setting.
+
+**How long it takes.** The hold is 120 seconds by default, so a camera that fell is shown as offline 2 to 3.5 minutes after the fall (a reading up to 60 s, the hold, a check up to 30 s), and an open map
+hears it up to 5 seconds later. The return has no hold: up to 1.5 minutes. A shorter hold is a change of the alert's policy in the settings, and changes both together.
+
+**Who reads the column.** The map, the camera list, the live wall, the camera cards of the home screen, readiness, the emergency readiness (a marked emergency camera), the setup wizard, the site handover
+and the technical support file: all say the new state sooner, with no code of their own. The alert reads it as well: a stored `offline` is the same key, so there is no second alert, and it ends only by a
+reading that says connected (or by a discovery, when there is no reading). `recorder_health` moves cameras of a silent recorder from `online` to `unknown` and back; a camera that was already off stays off.
+The self repair, the recording proof and the reports of the building do not read it (they use the readings and the alerts).
+
+After "read the cameras now" a camera that was just repaired can stay offline until the next reading of the recorder, up to a minute and a half.
 
 ## 4. Tests
 
+- `tests/test_camera_one_state_2820.py` (the one state).
 - `tests/test_map_live_state_2820.py` (server), `tests/unit-map-live-2820.spec.ts` (logic), `tests/evidence-map-live-2820.spec.ts` (screen, three sizes, Hebrew light and English dark).
 - Changed: `test_contract_schemas_2820.py` (two gaps fewer), `unit-floor-map-state.spec.ts` (the key of the markers), and the socket mocks of `perf-3d-mocks.ts` and
   `evidence-plan-studio-4.spec.ts` (the map's address now has a query).
