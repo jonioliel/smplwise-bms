@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.81.0 (pilot) - DRAFT - Virtual meters; a bill in English; customer management for one building; a corrected bill of a paid bill says the difference; an automatic bill with a doubtful rise of a meter stays a draft; one Hebrew word for a bill; and fixes
+## 2.81.0 (pilot) - 2026-12-25 - Virtual meters; a bill in English; customer management for one building; a corrected bill of a paid bill says the difference; an automatic bill with a doubtful rise of a meter stays a draft; one Hebrew word for a bill; and fixes
 
 תקציר: מונה וירטואלי הוא סכום של כמה מונים, עם שם משלו. חשבון חשמל או מים אפשר להוריד גם באנגלית. את התפקיד "ניהול לקוחות" אפשר לתת לבניין אחד. חשבון מתוקן של חשבון שכבר שולם אומר מה ההפרש. חשבון אוטומטי עם עלייה חשודה של מונה נשאר טיוטה עד שאדם בודק אותו, ואפשר לשנות את זה בהגדרות. במסכי החשמל והמים המסמך נקרא "חשבון" בכל מקום. הכול נבדק על נתונים מומצאים, ועוד לא באתר.
 
