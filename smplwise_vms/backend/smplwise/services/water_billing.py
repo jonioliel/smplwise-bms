@@ -760,6 +760,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     notes: list[dict[str, Any]] = eb.hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
+    opened = eb.opened_late(provider, comp, windows, w_start)
     for mid in fx.listed(comp, names_all):
         w = windows[mid]
         name = names_all.get(mid, mid)
@@ -783,6 +784,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         })
         if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
             notes.append(eb.pruned_note(mid, name))
+        elif mid in opened:
+            notes.append(eb.subtracted_opening_note(mid, name, opened[mid], tz, tell_silent))
         elif w.start.kind == "first_reading":
             notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
         notes.extend(eb.false_reading_note(provider, mid, name, w, eb.false_numbers(provider, mid, w)))

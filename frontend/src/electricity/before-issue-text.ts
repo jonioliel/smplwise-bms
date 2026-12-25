@@ -80,16 +80,21 @@ const paceText = (s: Step, medium: Medium): string => {
 
 /** BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report until the end of the bill. Nobody knows how much is missing, only which way it is wrong. */
 const SILENT = 'subtracted_silent';
+/** And one whose first reading is after the beginning of the bill: what it measured before that is not known. */
+const OPENING = 'subtracted_opening';
+const mayBeHigh = (kind: string | undefined): boolean => kind === SILENT || kind === OPENING;
 const silentText = (s: Step): string =>
-  s.count
+  s.kind === OPENING
+    ? tr('המונה {meter} מוחסר בחשבון, והקריאה הראשונה שלו היא מ-{at}. מה שהוא מדד לפני כן לא ידוע ולא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. אם הוא הותקן באותו יום, אפשר להנפיק.', { meter: s.meter.name, at: fmtDateTime(s.at) })
+    : s.count
     ? tr('המונה {meter} מוחסר בחשבון, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.', { meter: s.meter.name, at: fmtDateTime(s.at) })
     : tr('המונה {meter} מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.', { meter: s.meter.name });
 /** The same in the history of a bill: that it waits, and that it was issued all the same. */
 export const silentWaits = (why: string[] | undefined): string => (why?.includes('meter_silent') ? tr('מונה שמוחסר בחשבון לא דיווח, לאישור') : '');
-export const onlySilent = (readings: { kind?: string }[] | undefined): boolean => !!readings?.length && readings.every((r) => r.kind === SILENT);
+export const onlySilent = (readings: { kind?: string }[] | undefined): boolean => !!readings?.length && readings.every((r) => mayBeHigh(r.kind));
 
 /** What was counted too much or too little is said of the meter. The bill of a meter that its formula takes off has it the other way round. */
-const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' && s.kind !== SILENT ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
+const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' && !mayBeHigh(s.kind) ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
 
 type Stood = NonNullable<Step['stood']>;
 const spanText = (d: Pick<Stood, 'first_day' | 'last_day' | 'days'>): string => {
@@ -115,7 +120,7 @@ function stoodText(s: Step, x: Stood, unit: string): string {
 }
 
 function stepText(s: Step, unit: string, medium: Medium): string {
-  if (s.kind === SILENT) return silentText(s);
+  if (mayBeHigh(s.kind)) return silentText(s);
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
   if (s.kind === 'final_unclear') return tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.', p);

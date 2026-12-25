@@ -52,7 +52,7 @@ from . import meter_ratio as mr
 from . import safe_paths
 from .customer_span import among
 from .energy_billing_provider import BillingReadings, get_provider
-from .energy_consumption import QUARTER_S, Anchor, MeterWindow, between, data_until, is_held, meter_window
+from .energy_consumption import QUARTER_S, Anchor, MeterWindow, between, data_until, is_held, late_openings, meter_window
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy_billing")
@@ -1173,13 +1173,16 @@ def _cause(w: MeterWindow, cals: Sequence[Any], manual: Sequence[Any], ratio_not
     return "corrected" if not false and (cals or any(eff == "allocation" for _at, _v, eff in manual)) else None
 
 
-def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, cause: str | None = None) -> list[dict[str, Any]]:
+def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, cause: str | None = None, late: bool = False) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
     and say so when the consumption is not simply the end reading minus the opening reading, with the `cause` when there is one (`_cause`). What was
-    taken off for a false jump has a note of its own too (removed_notes): beside it only the rest of the difference is said (BILL-REVIEW-FIXES-2800)."""
+    taken off for a false jump has a note of its own too (removed_notes): beside it only the rest of the difference is said (BILL-REVIEW-FIXES-2800).
+    `late`: a note of its own says it (subtracted_opening_note)."""
     out: list[dict[str, Any]] = []
     if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
         out.append(pruned_note(mid, name))
+    elif late:
+        pass
     elif w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
         out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
@@ -1194,6 +1197,16 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
                     note(f"bill.reading_difference{known}", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))))
             out.append(bill_note("reading_difference", text, meter_id=mid))
     return out
+
+
+def subtracted_opening_note(mid: str, name: str, first: dt.datetime, tz: str, tell: bool) -> dict[str, Any]:
+    """BILL-SUBTRACTED-SILENT-2820 (both bills): in place of the notes about the opening reading, which say of a meter that is added that nothing is billed before it."""
+    return bill_note("subtracted_opening", note("bill.subtracted_opening", name=name, at=_fmt_local(first, tz)), meter_id=mid, at=_iso(first), **({} if tell else {"staff_only": True}))
+
+
+def opened_late(provider: BillingReadings, comp: fx.Compiled, windows: Mapping[str, MeterWindow], begin: dt.datetime) -> dict[str, dt.datetime]:
+    """`late_openings` of a bill that is computed now (both bills)."""
+    return late_openings(provider, begin, ((mid, comp.coefficients[mid] < 0, w.start.at, w.start.reading_wh, w.start.kind) for mid, w in windows.items()))
 
 
 def reset_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str], plain: str) -> list[dict[str, Any]]:
@@ -1341,6 +1354,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     # meters and notes
     notes: list[dict[str, Any]] = hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
+    opened = opened_late(provider, comp, windows, w_start)
     for mid in fx.listed(comp, names_all):
         held = is_held(provider, mid)
         stale = stale_after(conn, mid, held)
@@ -1380,7 +1394,9 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         ratio_notes = _ratio_notes(provider, mid, name, w, tz)
         false = false_numbers(provider, mid, w)
         false_reading = false_reading_note(provider, mid, name, w, false)
-        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, _cause(w, cals, manual, ratio_notes, false, bool(false_reading))))
+        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, _cause(w, cals, manual, ratio_notes, false, bool(false_reading)), mid in opened))
+        if mid in opened:
+            notes.append(subtracted_opening_note(mid, name, opened[mid], tz, tell_silent))
         notes.extend(false_reading)
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))

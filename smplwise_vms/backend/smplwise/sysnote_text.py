@@ -411,6 +411,8 @@ NOTES: dict[str, tuple[str, str]] = {
                                "Meter {name} is subtracted in this bill, and has not reported since {at}. What it measured after that is not subtracted yet, so the bill may be too high."),
     "bill.subtracted_never": ("המונה {name} מוחסר בחשבון הזה, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי.",
                               "Meter {name} is subtracted in this bill, and no reading was ever received from it. Nothing of it was subtracted, so the bill may be too high."),
+    "bill.subtracted_opening": ("המונה {name} מוחסר בחשבון הזה, והקריאה הראשונה שלו היא מ-{at}. מה שהוא מדד לפני כן לא ידוע ולא הוחסר, ולכן ייתכן שהחשבון גבוה מדי.",
+                                "Meter {name} is subtracted in this bill, and its first reading is from {at}. What it measured before that is not known and not subtracted, so the bill may be too high."),
     "bill.since": ("מאז {at}", "since {at}"),
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",

@@ -25,20 +25,26 @@ its last report is not known and is not taken off, so the bill is too high. Main
    neither the note, nor the general sentence that the file prints when a note is missing, nor when the meter last reported (`bill_catch_up.silent_hidden`).
    The answers of the residents' application never had notes. There is one file of a bill, so there is no file of the office. The choice of the moment of the issue is sealed.
 4. **No amount changes, and nothing is guessed.** How much is missing is not known, and it is not said.
-5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always.
+5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always. Not when that was its first reading ever (6).
+6. **A meter whose first reading is after the beginning of the bill** (found by a review of `521cbfa941`). The first reading does not say what the meter measured before it, so that is not taken off, and
+   it does not matter that the meter reports by now. Such a bill waits for a person as well, with a line of its own (`subtracted_opening`: since when there are readings, and that the bill can be issued
+   if the meter was installed then), and one note of its own in place of "nothing before it was billed", which is true of a meter that is added. Who reads the note is the choice of 3. A
+   meter that was really added during the bill is asked about once: the next bill has a reading before it. Nothing is asked when every meter that is added began then too, because nothing was counted before.
 
 The rule is after the computation, so one price and a price by the hour are the same. A virtual meter is in no bill: an account takes a copy of its formula, and every meter
 that comes out with a minus, also inside brackets, is covered.
 
 ## The next bill, when the meter reports again
 
-Checked, and not changed. The next bill goes on from the last report of the meter, so it takes off all of what was missing. By hand, in hours of use: 200 (instead of 144), then
+Checked, and not changed, for a meter that had reported before. The next bill goes on from the last report of the meter, so it takes off all of what was missing. By hand, in hours of use: 200 (instead of 144), then
 88 (instead of 144): 288 together, which is right. The customer pays too much first and gets it back in the next bill.
 
 - `carried_in` ("includes ... of the meter from an earlier period") now also says that the meter is subtracted, with the sentence that is there for that.
 - If the customer changed in between, the credit goes to nobody: `bill_unbilled` tells that (UNBILLED-CHANGE-2820).
 - **A credit larger than the next bill** makes its result negative, and it is refused, as before. It says now which meter reported late and since when, and that
   the earlier bill is to be corrected first.
+- **A meter that had never reported does not bring anything back.** Its first reading is where the measuring begins, so what it used before stays in the bill that was issued. By hand: 240 and 154 instead of
+  144 and 144. The way out is an opening reading that is typed for the meter, and then a correction of the bill. Not verified yet, so the screen does not advise it.
 - A correction of the first bill, before the next one is issued, puts both right (tested: 144 and 144). After the next one was issued it changes nothing, because that one has the credit.
 
 ## A band below zero after a gap (second commit)
@@ -76,4 +82,5 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 | "A band below zero", on the code before the change | the workstation | failed as expected (`formula_negative`) |
 | The three test files of this row on `b11e00dbfb` | the test server | 7 failed: mistakes of the tests, which are corrected in `6b38b686b4` |
 | ruff, and `gen_wire_types.py --check` on `521cbfa941` | the test server | clean |
+| The new cases of 6 | - | NOT_RUN |
 | The three test files, the 414 near files, the types, eslint, the unit tests and the screens on `521cbfa941` | the test server | NOT_RUN, in the queue |

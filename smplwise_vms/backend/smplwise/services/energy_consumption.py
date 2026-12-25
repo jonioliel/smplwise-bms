@@ -171,6 +171,24 @@ def _read_at(br: Any, at: dt.datetime) -> dt.datetime | None:
     return read if read != at else None
 
 
+def late_openings(provider: Any, begin: dt.datetime, meters: Iterable[tuple[str, bool, dt.datetime, Any, str]]) -> dict[str, dt.datetime]:
+    """BILL-SUBTRACTED-SILENT-2820: the meters that the formula takes off and that have no reading at the beginning of the bill or before it, with their first one. What
+    they measured until then is not known, and the first reading does not say it: it is not taken off, and the bill may be too high. Not when every other meter began
+    then too: nothing was counted before it. `meters`: (id, taken off, when the bill begins to count it, what it showed then, the kind of that reading)."""
+    def known(mid: str, at: dt.datetime, value: Any, kind: str) -> dt.datetime | None:
+        if value is not None or kind == "pruned":
+            return at
+        br = provider.reading_at(mid, at)
+        first = getattr(br, "after_at", None)
+        return at if getattr(br, "before_at", None) is not None or first is not None and measured_before(provider, mid, at, first) else first
+
+    listed = list(meters)
+    since = {mid: known(mid, at, value, kind) for mid, _minus, at, value, kind in listed}
+    added = [since[mid] for mid, minus, *_rest in listed if not minus]
+    return {mid: first for mid, minus, at, _value, kind in listed
+            if minus and (first := since[mid]) is not None and first > (at if kind == "carried" else begin) and any(a is not None and a < first - dt.timedelta(seconds=QUARTER_S) for a in added)}
+
+
 def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any:
     """The boundary reading a bill ends with. A meter that was replaced at that very instant ends with the last number of the old one: the
     first number of the new one is the opening reading of whoever comes next, and no line is drawn from the one to the other."""

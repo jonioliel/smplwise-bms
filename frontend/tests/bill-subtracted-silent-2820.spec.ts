@@ -46,6 +46,19 @@ test('the draft says why it waits, and the dialog asks for a reason', async ({ p
   errs.expectNone();
 });
 
+test('a meter whose first reading came during the bill: what it measured before is not known', async ({ page }, info) => {
+  await bill(page, 'openedLate');
+  await expect(page.locator('[data-elec="bill"]')).toContainText('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי');
+  await page.locator('[data-act="issue"]').click();
+  const d = page.locator('[data-dialog="issue"]');
+  await expect(d.locator('[data-odd-readings]')).toContainText('הקריאה הראשונה שלו היא מ-12.09.2026 07:15');
+  await expect(d.locator('[data-odd-readings]')).toContainText('אם הוא הותקן באותו יום, אפשר להנפיק');
+  await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
+  await settle(page);
+  expect(await scrolls(page)).toBe(0);
+  await shot(page, info, 'dialog-opening');
+});
+
 test('in English, in the dark', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
   await page.emulateMedia({ colorScheme: 'dark' });

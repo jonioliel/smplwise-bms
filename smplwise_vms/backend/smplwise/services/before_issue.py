@@ -26,7 +26,7 @@ from ..errors import ApiError, conflict
 from ..i18n import register, t
 from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
-from .bill_readings import LOW_LIMIT, SILENT, Readings
+from .bill_readings import LOW_LIMIT, OPENING, SILENT, Readings
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -83,7 +83,7 @@ class Found:
         if self.why and self.revision != seen:
             raise self.refusal()
         if self.readings.odd and not (reason or "").strip():
-            raise ApiError(422, "issue_reason_required", t("before_issue.reason_silent" if {r["kind"] for r in self.readings.odd} == {SILENT} else "before_issue.reason"), details={"fields": ["reason"]})
+            raise ApiError(422, "issue_reason_required", t("before_issue.reason_silent" if {r["kind"] for r in self.readings.odd} <= {SILENT, OPENING} else "before_issue.reason"), details={"fields": ["reason"]})
 
 
 def _nameless(billed: list[dict[str, Any]], named: frozenset[str] | None) -> list[dict[str, Any]]:
@@ -107,7 +107,7 @@ def as_read(kind: BillKind, conn: sqlite3.Connection, action: str, details: dict
 
 def _why(readings: Readings) -> list[str]:
     kinds = {r["kind"] for r in readings.odd}
-    return [METER_SILENT] * (SILENT in kinds) + [METER_READING] * bool(kinds - {LOW_LIMIT, SILENT}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
+    return [METER_SILENT] * bool(kinds & {SILENT, OPENING}) + [METER_READING] * bool(kinds - {LOW_LIMIT, SILENT, OPENING}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
 
 
 def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> Readings:

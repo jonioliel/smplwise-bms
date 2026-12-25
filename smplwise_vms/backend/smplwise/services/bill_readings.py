@@ -41,7 +41,7 @@ from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
 from .energy_billing_provider import MeterEvent, Stood
-from .energy_consumption import QUARTER_S, data_until, doubts_that_matter, iso, measured_before, quarter
+from .energy_consumption import QUARTER_S, data_until, doubts_that_matter, iso, late_openings, measured_before, quarter
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -53,6 +53,7 @@ DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
 SILENT = "subtracted_silent"
+OPENING = "subtracted_opening"  # and one whose first reading is after the beginning of the bill
 
 
 @dataclass(frozen=True)
@@ -232,6 +233,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
     apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
+    opened = late_openings(provider, start, ((m["meter_id"], m["meter_id"] in minus, at_of(m["start"]["at"]), m["start"].get(f"reading_{kind.quantity}"), m["start"]["kind"])
+                                             for m in snapshot.get("meters") or ())) if minus else {}
     beyond = counted = climbed = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
@@ -297,6 +300,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         if since_when is not None:
             at = since_when[0] or start
             waits[(m["meter_id"], SILENT)] = _Line(meter, SILENT, at, at, None, count=int(since_when[0] is not None))
+        if (first := opened.get(m["meter_id"])) is not None:
+            waits[(m["meter_id"], OPENING)] = _Line(meter, OPENING, first, first, None)
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
     if beyond > PART * rest:
