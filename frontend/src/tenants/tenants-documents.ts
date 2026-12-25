@@ -467,7 +467,7 @@ export class TenantsDocuments extends LitElement {
     const pages = Math.max(1, Math.ceil(total / per));
     const at = Math.min(page, pages);
     if (rows.length < Math.min(total, at * per)) queueMicrotask(need);
-    return html`<div class="fit" data-fit=${name} data-of=${rows.length} role="list" aria-label=${label}>${rows.slice((at - 1) * per, at * per).map(draw)}</div>
+    return html`<div class="fit" data-fit=${name} role="list" aria-label=${label}>${rows.slice((at - 1) * per, at * per).map(draw)}</div>
       ${pages > 1 ? html`<div class="pg"><sw-pager label=${label} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => turn(e.detail.page)}></sw-pager></div>` : nothing}`;
   }
 

@@ -52,7 +52,7 @@ export class DocumentsFit implements ReactiveController {
     return this.rooms.get(name) ?? first;
   }
 
-  /** The box had no room for two of its rows, so its neighbours give some of theirs. It stays so until `relax()`, or the two would keep trading places. */
+  /** The box had no room for one whole row, so its neighbours give some of theirs. It stays so until `relax()`, or the two would keep trading places. */
   tight(name: string): boolean {
     return this.crowded.has(name);
   }
@@ -68,12 +68,12 @@ export class DocumentsFit implements ReactiveController {
       const row = box.firstElementChild as HTMLElement | null;
       const name = box.dataset['fit'] ?? '';
       if (!row?.offsetHeight) continue;
-      const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
-      if (Number(box.dataset['of']) > 1 && box.clientHeight < 2 * row.offsetHeight + gap && !this.crowded.has(name)) {
+      if (box.clientHeight + 1 < row.offsetHeight && !this.crowded.has(name)) {
         this.crowded.add(name);
         changed = true;
       }
       if (!box.clientHeight) continue;
+      const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
       const n = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
       if (this.rooms.get(name) === n) continue;
       this.rooms.set(name, n);
