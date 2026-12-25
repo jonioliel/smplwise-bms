@@ -228,6 +228,63 @@ test.describe('now', () => {
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => st.calls.at(-1)?.body.team_id).toBe('t-care');
   });
+  test('a refusal of the end keeps what was written, also after the page read that the time has gone by', async ({ page }) => {
+    const st = await open(page, '/shift/now', { as: 'worker' });
+    await now(page).locator('[data-end]').click();
+    const sheet = now(page).locator('shift-end-sheet');
+    await expect(sheet).toContainText('בוקר, 07:00–15:00');
+    await sheet.locator('[data-shift-notes]').fill('השער הצפוני תקוע');
+    st.over = true;
+    await sheet.locator('[data-shift-submit]').click();
+    await expect(sheet.getByRole('alert')).not.toHaveText('');
+    await now(page).evaluate((el) => (el as unknown as { load(first: boolean): Promise<boolean> }).load(false)); // the page reads again, as it does twice a minute
+    await expect(sheet.locator('[data-shift-notes]')).toHaveValue('השער הצפוני תקוע');
+  });
+  test('a shift that has ended is still handed over, and the sheet says which one', async ({ page }) => {
+    await open(page, '/shift/now', { as: 'worker', grace: true });
+    await now(page).locator('[data-end]').click();
+    await expect(now(page).locator('shift-end-sheet [data-which]')).toContainText('נגמרה ב־15:00');
+  });
+  test('who ends the shift with an alert of their own is reminded, and closes it or passes it on from there', async ({ page }) => {
+    const st = await open(page, '/shift/now', { as: 'worker', alert: 'mine' });
+    await now(page).locator('[data-end]').click();
+    const sheet = now(page).locator('shift-end-sheet');
+    const mine = sheet.locator('[data-my-alert]');
+    await expect(mine).toContainText('דלת חירום נפתחה');
+    await sheet.locator('[data-shift-notes]').fill('בדקתי את הדלת');
+    await noScroll(page);
+    await shot(page, 'end-my-alert');
+    await mine.locator('[data-pass]').click();
+    await noScroll(page);
+    await mine.locator('[data-user="u-lior"]').click();
+    await expect.poll(() => st.calls.at(-1)?.path).toBe('alerts/n1/pass');
+    await expect(mine).toHaveCount(0);
+    await expect(sheet.locator('[data-shift-notes]')).toHaveValue('בדקתי את הדלת');
+  });
+  test('the photo of an event is seen in the event, and larger on a press', async ({ page }) => {
+    await open(page, '/shift/now', { as: 'worker' });
+    if (phone()) await now(page).locator('sw-tabs').getByText('אירועים').click();
+    await now(page).locator('[data-event="e1"] .open').click();
+    const dlg = now(page).locator('shift-event-dialog');
+    await expect(dlg.locator('[data-photo] img')).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'event-photo');
+    await dlg.locator('[data-photo]').click();
+    await expect(dlg.locator('[data-photo-large] img')).toBeVisible();
+    await noScroll(page);
+    await shot(page, 'event-photo-large');
+    await dlg.locator('[data-photo-back]').click();
+    await expect(dlg.locator('[data-what]')).toBeVisible();
+  });
+  test('more than one alert: each one can be reached', async ({ page }) => {
+    await open(page, '/shift/now', { as: 'worker', alert: 'waiting', moreAlerts: true });
+    await expect(now(page).locator('shift-alert')).toContainText('דלת חירום נפתחה');
+    await noScroll(page);
+    await shot(page, 'alerts-three');
+    await now(page).locator('[data-more-alerts] sw-pager').getByRole('button').last().click();
+    await expect(now(page).locator('shift-alert')).toContainText('אזעקת עשן בלובי');
+    await noScroll(page);
+  });
   test('the next shift reads every handover of its team, without the right to the summary', async ({ page }) => {
     await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'worker', longNotes: true });
     const card = now(page).locator('[data-team-hand]');
@@ -358,6 +415,13 @@ test.describe('board', () => {
     await expect.poll(() => st.calls.at(-1)?.path).toBe('swaps');
     expect(st.calls.at(-1)?.body).toMatchObject({ from_user_id: null, to_user_id: 'u-lior', team_id: 't-security' });
   });
+  test('after midnight the board of a phone opens on the shift that runs', async ({ page }) => {
+    test.skip(!phone(), 'one day at a time only on a phone');
+    await open(page, '/shift/board', { as: 'worker', at: '2026-12-28T23:00:00Z' });
+    await expect(board(page).locator('.week7 button[aria-pressed="true"]')).toHaveAttribute('aria-label', /28\.12/);
+    await expect(board(page).locator('[data-day-view]')).toContainText('לילה');
+    await shot(page, 'board-after-midnight');
+  });
   test('a manager asks for a swap for somebody of the team', async ({ page }) => {
     const st = await open(page, `/shift/board${wide() ? '' : '?view=changes'}`, { as: 'manager' });
     await board(page).locator('[data-new-swap]').click();
@@ -435,6 +499,34 @@ test.describe('team', () => {
     await next();
     await expect(team(page).locator('.toast')).toContainText('הצוות נשמר');
     expect(st.calls.at(-1)).toMatchObject({ path: 'teams', body: { name: 'קבלה', kinds: ['doors'], manager_user_id: 'u-lior', pattern: { from_day: '2026-12-30', rotate_days: 2, order: ['u-shay', 'u-david', 'u-rotem', 'u-omer', 'u-noa', 'u-yael'] } } });
+  });
+  test('people were told is written only when they were', async ({ page }) => {
+    await open(page, '/shift/team?team=t-security', { as: 'manager' });
+    await expect(team(page).locator('[data-name]')).toBeVisible();
+    await team(page).locator('[data-name]').fill('אבטחה וקבלה');
+    await team(page).locator('[data-save]').click();
+    await expect(team(page).locator('.toast')).toHaveText('נשמר.');
+  });
+  test('days off of who is on the shift now: it is kept until its end unless it is marked', async ({ page }) => {
+    const st = await open(page, '/shift/team?team=t-security', { as: 'manager', quiet: true });
+    const running = await page.evaluate(async () => (await (await fetch('/api/v1/shift/now')).json()).teams[0].slot.people[0].user_id as string);
+    await team(page).locator(`[data-person="${running}"] .open`).click();
+    await team(page).locator('[data-absence]').click();
+    const dlg = team(page).locator('shift-person-dialog');
+    await expect(dlg.locator('[data-running]')).toContainText('במשמרת עכשיו');
+    await expect(dlg.locator('[data-save]')).toHaveText('שמירה');
+    await dlg.locator('[data-from-running]').click();
+    await noScroll(page);
+    await shot(page, 'absence-running');
+    await dlg.locator('[data-save]').click();
+    await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ user_id: running, from_running: true, dry_run: false });
+    await expect(team(page).locator('.toast')).not.toContainText('הודעה');
+  });
+  test('the key to the settings opens the part of the teams', async ({ page }) => {
+    test.skip(phone(), 'the key is not on a phone');
+    await open(page, '/shift/team');
+    await team(page).locator('[data-settings]').click();
+    await expect(page.locator('shift-area-settings')).toBeVisible();
   });
   test('a new team does not go on without a manager, and says why', async ({ page }) => {
     await open(page, '/shift/team');

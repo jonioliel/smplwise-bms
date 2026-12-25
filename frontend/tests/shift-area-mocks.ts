@@ -31,7 +31,15 @@ const TEAMS: Team[] = [
 export interface AreaOpts {
   /** who looks: a manager of the teams, a worker of the security team, or the owner of the settings (default) */
   as?: 'admin' | 'manager' | 'worker';
-  teams?: number; en?: boolean; dark?: boolean; names?: 'long'; events?: 'none'; alert?: 'waiting' | 'taken' | 'backup' | 'passed';
+  teams?: number; en?: boolean; dark?: boolean; names?: 'long'; events?: 'none'; alert?: 'waiting' | 'taken' | 'backup' | 'passed' | 'mine';
+  /** two more alerts wait behind the first */
+  moreAlerts?: boolean;
+  /** the moment of the page, instead of NOW */
+  at?: string;
+  /** the setting that tells people of a change is off */
+  quiet?: boolean;
+  /** the shift ended a while ago and is still to be handed over */
+  grace?: boolean;
   /** somebody else saves first: the next save of a slot, a team or the settings answers 409 */
   race?: boolean;
   /** the worst case: twelve teams, a shift of thirty */
@@ -58,7 +66,8 @@ export interface AreaOpts {
   endsAfter?: number;
   noAlerts?: boolean; old?: boolean; tickets?: boolean; full?: boolean;
 }
-export interface AreaMock { fail: Set<string>; calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
+/** `over`: the time to end the shift has gone by. */
+export interface AreaMock { over: boolean; fail: Set<string>; calls: { method: string; path: string; body: Record<string, unknown> }[]; slots: Map<string, { people: string[]; need: number; rev: number }>; events: ShiftEvent[]; alert: ShiftAlert | null; swaps: Swap[]; settings: ShiftAreaSettings }
 
 const add = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const gap = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
@@ -67,6 +76,7 @@ const utc = (day: string, time: string) => new Date(Date.parse(`${day}T${time}:0
 
 export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<AreaMock> {
   const as = o.as ?? 'admin';
+  const at = o.at ?? NOW;
   const me = as === 'worker' ? 'u-shay' : as === 'manager' ? 'u-lior' : 'u-owner';
   const manage = as !== 'worker';
   const name = (id: string) => (o.names === 'long' ? LONG[id] : undefined) ?? NAMES[id] ?? (id === 'u-owner' ? 'מנהל המערכת' : id);
@@ -78,9 +88,9 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   const event = (id: string, over: Partial<ShiftEvent>): ShiftEvent => ({ id, title: 'דלת חניון נתקעה', place: { type: 'floor', id: 'f-1', name: 'חניון, מפלס 1' }, at: '2026-12-29T08:20:00Z', team_id: 't-security', day: today, part: 'morning', handler: person('u-noam'), state: 'open',
     from_earlier_shift: false, photo: false, ticket_id: null, revision: 1, created_by: person('u-shay'), created_at: NOW, closed_by: null, closed_at: null, updated_by: null, updated_at: null, can_edit: true, can_close: true, ...over });
   const alertPerson = (id: string, over: Partial<AlertPerson> = {}): AlertPerson => ({ user_id: id, name: name(id), me: id === me, step: 'shift', status: 'sent', at: '2026-12-29T12:02:00Z', ...over });
-  const held = o.alert === 'taken' || o.alert === 'passed';
+  const held = o.alert === 'taken' || o.alert === 'passed' || o.alert === 'mine';
   const st: AreaMock = {
-    fail: new Set(o.fail ?? []), calls: [], slots: new Map(), swaps: teams.length && !o.worst ? [
+    over: false, fail: new Set(o.fail ?? []), calls: [], slots: new Map(), swaps: teams.length && !o.worst ? [
       { id: 'sw1', team_id: 't-security', team_name: 'אבטחה', day: '2027-01-01', part: 'evening', part_name: 'ערב', start: '15:00', from_user: person('u-omer'), to_user: person('u-shay'), asked_by: person('u-omer'), note: 'יש לי אירוע משפחתי', state: 'waiting', can_answer: as === 'worker', can_cancel: manage, created_at: NOW, answered_at: null },
       { id: 'sw2', team_id: 't-security', team_name: 'אבטחה', day: '2026-12-30', part: 'night', part_name: 'לילה', start: '23:00', from_user: person('u-yael'), to_user: person('u-oren'), asked_by: person('u-lior'), note: null, state: 'agreed', can_answer: false, can_cancel: false, created_at: NOW, answered_at: NOW },
     ] : [],
@@ -88,8 +98,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       event('e3', { title: 'תאורת הכניסה כבויה', place: { type: 'building', id: 'b-1', name: 'בניין צפוני' }, at: '2026-12-28T22:10:00Z', day: '2026-12-28', part: 'night', from_earlier_shift: true, handler: null }), event('e4', { title: 'רעש חריג בחדר המשאבות', at: '2026-12-29T06:15:00Z' })],
     alert: o.alert ? { notification_id: 'n1', title: 'דלת חירום נפתחה', place_name: 'חניון, מפלס 1', severity: 'critical', kind: 'doors', first_at: '2026-12-29T12:02:00Z', link: null, state: held ? 'taken' : 'waiting', teams: [{ id: 't-security', name: 'אבטחה' }],
       people: [alertPerson('u-shay'), alertPerson('u-david', { status: 'read', at: '2026-12-29T12:03:00Z' }), alertPerson('u-ido', { status: 'not_reached', at: null }), ...(o.alert === 'backup' ? [alertPerson('u-lior', { step: 'backup' as const, at: '2026-12-29T12:07:00Z' })] : [])],
-      taken_by: o.alert === 'passed' ? person('u-shay') : held ? person('u-david') : null, taken_at: held ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
-      backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && manage, can_done: held && manage, pass_to: [person('u-shay'), person('u-lior')] } : null,
+      taken_by: o.alert === 'passed' || o.alert === 'mine' ? person('u-shay') : held ? person('u-david') : null, taken_at: held ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
+      backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
     settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { take_minutes: 5, severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
       end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24], take_minutes: [1, 60] }, short_rest_next_14_days: 2,
       alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
@@ -115,12 +125,12 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const need = own?.need ?? p.need;
     const [from, to] = [utc(day, p.start), utc(p.end > p.start ? day : add(day, 1), p.end)];
     const people = ids.map((id, i): SlotPerson => ({ ...person(id), via: own ? 'change' : 'rotation', rest_hours: 16, rest_short: i === 1 && day === '2026-12-30' }));
-    return { team_id: t.id, day, part: p.key, part_name: p.name || p.key, start: p.start, end: p.end, from, to, state: to <= NOW ? 'past' : from <= NOW ? 'now' : 'future', need, need_changed: false, have: people.length, missing: Math.max(0, need - people.length), version: `v${own?.rev ?? 0}`, people };
+    return { team_id: t.id, day, part: p.key, part_name: p.name || p.key, start: p.start, end: p.end, from, to, state: to <= at ? 'past' : from <= at ? 'now' : 'future', need, need_changed: false, have: people.length, missing: Math.max(0, need - people.length), version: `v${own?.rev ?? 0}`, people };
   };
   const head = (t: Team) => ({ id: t.id, name: t.name, kinds: t.kinds, manage });
   const board = (from: string): ShiftBoard => {
     const list = teams.map((t): BoardTeam => ({ team: head(t), revision: t.revision, parts: t.parts, backup: t.backup ? person(t.backup) : null, slots: Array.from({ length: 7 }, (_x, i) => t.parts.map((p) => slotOf(t, add(from, i), p))).flat() }));
-    return { zone: ZONE, from, days: 7, at: NOW, teams: list, swaps: st.swaps,
+    return { zone: ZONE, from, days: 7, at, teams: list, swaps: st.swaps,
       missing: list.flatMap((t) => t.slots.filter((s) => s.missing && s.state !== 'past').map((s) => ({ team_id: t.team.id, team_name: t.team.name, day: s.day, part: s.part, part_name: s.part_name, start: s.start, have: s.have, need: s.need }))) };
   };
   /** The handovers of the last two shifts, newest first: two people ended the night, one ended the evening. */
@@ -135,7 +145,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       return { can_end: as !== 'worker' || t.id === 't-security', handovers: handed(t), team: head(t), slot: all.find((s) => s.state === 'now') ?? null, also: o.overlap && t.id === 't-security' ? [{ ...slotOf(t, today, t.parts[1] ?? PARTS[1] as PartHours), state: 'now' as const }] : [], next: all.filter((s) => s.state === 'future').sort((a, b) => a.from.localeCompare(b.from))[0] ?? null, backup: t.backup ? person(t.backup) : null };
     });
     const mine = list.find((t) => t.slot?.people.some((p) => p.me));
-    return { zone: ZONE, at: NOW, can_end: true, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
+    return { zone: ZONE, at, can_end: !st.over, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
       planned: o.planned ? { available: true, can_add: manage, more: 0, items: [
         { id: 'm1', kind: 'round', title: 'סיור בוקר', place_name: null, due_day: null, points: 4, state: 'done', by_name: name('u-shay'), at: '2026-12-29T06:35:00Z', can_do: false, link: '#/tickets/maintenance?task=m1', ...NO_HOUR },
         { id: 'm2', kind: 'round', title: 'סיור חניון', place_name: 'חניון', due_day: today, points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: '#/tickets/maintenance?task=m2', ...NO_HOUR },
@@ -157,7 +167,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     .map((s) => ({ slot: { team_id: t.id, day: s.day, part: s.part }, to: s.to, alone: !s.people.some((p) => p.user_id !== id && p.active) }));
   const fill = (skip: string): SlotToFill[] => [['2026-12-31', 'morning', 'בוקר'], ['2027-01-01', 'evening', 'ערב']].map(([day, part, part_name]) => ({ team_id: 't-security', team_name: 'אבטחה', day: day as string, part: part as string, part_name: part_name as string, start: '07:00', version: 'v0', suggested_user_id: 'u-yael', options: candidates([skip]) }));
 
-  await page.clock.setFixedTime(new Date(NOW));
+  await page.clock.setFixedTime(new Date(at));
   await page.emulateMedia({ colorScheme: o.dark ? 'dark' : 'light', reducedMotion: 'reduce' });
   await page.addInitScript((en) => { if (en) localStorage.setItem('sw.ui.lang', 'en'); }, !!o.en);
   const perms = as === 'worker' ? ['video.live'] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign', 'rules.manage', 'notify.manage'] : [])];
@@ -231,7 +241,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       const pat = body.pattern as PatternIn;
       const t: Team = { id: 't-new', name: String(body.name), kinds: body.kinds as AlertKind[], parts: pat.parts, order: pat.order, every: pat.rotate_days, backup: null, manager: String(body.manager_user_id), revision: 1 };
       teams.push(t);
-      return json(route, teamDoc(t), 201);
+      return json(route, { ...teamDoc(t), told: o.quiet ? 0 : pat.order.length }, 201);
     }
     const slot = /^teams\/([^/]+)\/slots\/([^/]+)\/([^/]+)$/.exec(p);
     if (slot) {
@@ -252,7 +262,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     if (team) {
       const t = teams.find((x) => x.id === team[1]);
       if (!t) return err(route, 404, 'not_found');
-      if (team[3]) return json(route, { id: null, saved: !body.dry_run, slots: body.mode === 'share' ? fill(team[3]) : [], warnings: [], running: body.from_running && !body.dry_run ? [] : runs(t, team[3]) });
+      if (team[3]) return json(route, { id: null, saved: !body.dry_run, slots: body.mode === 'share' ? fill(team[3]) : [], warnings: [], tells: !o.quiet, told: body.dry_run || o.quiet ? 0 : 3, running: body.from_running && !body.dry_run ? [] : runs(t, team[3]) });
       if (method === 'DELETE') { teams.splice(teams.indexOf(t), 1); return json(route, { ok: true }); }
       if (method !== 'GET') {
         if (lost()) { t.revision += 1; return err(route, 409, 'shift_team_changed'); }
@@ -264,9 +274,9 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         if (body.user_ids) t.order = [...t.order, ...(body.user_ids as string[])];
         if (body.pattern) { const pat = body.pattern as PatternIn; t.parts = pat.parts; t.order = pat.order; t.every = pat.rotate_days; }
       }
-      return json(route, teamDoc(t));
+      return json(route, { ...teamDoc(t), ...(method === 'PUT' || method === 'POST' ? { told: (body.pattern || body.user_ids) && !o.quiet ? 3 : 0 } : {}) });
     }
-    if (p === 'absences') return json(route, { id: body.dry_run ? null : 'a2', saved: !body.dry_run, slots: fill(String(body.user_id)), warnings: [] }, body.dry_run ? 200 : 201);
+    if (p === 'absences') return json(route, { id: body.dry_run ? null : 'a2', saved: !body.dry_run, slots: fill(String(body.user_id)), warnings: [], tells: !o.quiet, told: body.dry_run || o.quiet ? 0 : 3, running: body.from_running && !body.dry_run ? [] : teams.flatMap((t) => runs(t, String(body.user_id))) }, body.dry_run ? 200 : 201);
     if (p.startsWith('absences/')) return json(route, { ok: true });
     if (p === 'swaps') return json(route, { ...(st.swaps[0] as Swap), id: 'sw3' }, 201);
     const swap = /^swaps\/([^/]+)(\/answer)?$/.exec(p);
@@ -288,6 +298,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     if (ev) {
       const e = st.events.find((x) => x.id === ev[1]);
       if (!e) return err(route, 404, 'not_found');
+      if (ev[2] && method === 'GET') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#9db4c8"/><path d="M400 160c70 100 110 160 110 220a110 110 0 0 1-220 0c0-60 40-120 110-220z" fill="#2f6db5"/></svg>' });
       if (ev[2]) e.photo = true;
       else if (method === 'PUT') {
         if (body.revision !== e.revision) return err(route, 409, 'shift_event_changed');
@@ -302,10 +313,11 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       const site = as !== 'worker';
       const t = teams.find((x) => x.id === (method === 'POST' ? body.team_id : u.searchParams.get('team_id'))) ?? teams[0];
       if (method === 'POST') {
+        if (st.over) return err(route, 409, 'shift_not_running');
         if (!site && ((body.items as string[]).length || (body.closed as string[]).length)) return err(route, 422, 'validation_error'); // a team's handover has no items of its own
         return json(route, { handover: site ? { id: 'h3' } : null, team_handover: t ? { ...handed(t)[1], id: 'th2' } : null }, 201);
       }
-      return json(route, { site, team: t ? { id: t.id, name: t.name } : null, teams: o.twoTeams ? teams.slice(0, 2).map((x) => ({ id: x.id, name: x.name })) : [],
+      return json(route, { slot: t ? { day: today, part: 'morning', part_name: 'בוקר', start: '07:00', end: '15:00', over: !!o.grace } : null, site, team: t ? { id: t.id, name: t.name } : null, teams: o.twoTeams ? teams.slice(0, 2).map((x) => ({ id: x.id, name: x.name })) : [],
         zone: ZONE, from: '2026-12-29T05:00:00Z', source: site ? 'last_handover' : 'shift', default_hours: 12, previous_id: site ? 'h2' : null, items: site ? ['תאורת הכניסה כבויה'] : [], next_people: ['אורן דקל', 'נועה פרידמן'].slice(0, 2),
         events: st.events.filter((e) => e.state === 'open').map((e) => ({ id: e.id, title: e.title, place_name: e.place?.name ?? null, at: e.at, revision: e.revision, ticket_id: null, from_earlier_shift: e.from_earlier_shift })) });
     }
@@ -319,7 +331,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       return json(route, st.settings);
     }
     if (o.noAlerts) return err(route, 404, 'not_found');
-    if (p === 'alerts') return json(route, { items: st.alert ? [st.alert] : [] });
+    if (p === 'alerts') return json(route, { items: [...(st.alert ? [st.alert] : []), ...(o.moreAlerts && st.alert ? ['אזעקת עשן בלובי', 'מצלמת השער לא משדרת'].map((title, i) => ({ ...(st.alert as ShiftAlert), notification_id: `n${i + 2}`, title, first_at: `2026-12-29T12:0${1 - i}:00Z`, state: 'waiting' as const, taken_by: null, can_take: false })) : [])] });
     if (p === 'alerts/impact') {
       const kinds = body.kinds as AlertKind[];
       const who = (id: string) => ({ ...person(id), kinds });
