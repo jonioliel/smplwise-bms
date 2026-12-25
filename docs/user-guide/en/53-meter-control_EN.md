@@ -18,13 +18,13 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
 2. **Open a meter:** press its row. The page of a meter has five parts: now, charts, consumption, readings and calibration, management. The same page opens from the
    side window of the meters page ("All values"), from the account and from the customer card, and Back returns to where you came from.
 3. **See what feeds what:** **Line diagram**. Each board shows the difference between what it measures and the sum of the meters under it. A difference is marked
-   "computed". From version 2.83 there are two views:
-   - **Whole tree:** every meter on one screen, without scrolling. A meter that feeds others spans all it feeds, and its line is as thick as its load. Each board shows its load, the percent of the
-     board above it, how many meters are under it and how many of them to check. A board that does not report is marked, and its number is the sum of the meters under it ("computed"). When there are too many meters for
+   "computed". From version 2.83 facility managers (`energy.manage`) have two views. An operator has one board:
+   - **Whole tree (facility managers):** every meter on one screen, without scrolling. A meter that feeds others spans all it feeds, and its line is as thick as its load. Each board shows its load, the percent of the
+     board above it, how many meters are under it and how many of them to check. A board that does not report is marked. Every number that is the sum of the meters under a board says "computed". When meters are missing from a difference, it says how many. When there are too many meters for
      one screen the tree goes in pages, whole floors on each. When there are more levels than the screen has room for, a low board is one tile with the number of meters under it, and a press opens
      it. Press a meter to open its page; the arrow keys go from meter to meter.
-   - **One board:** a single board with what is under it. The button "This board only" on every board opens it too. The device remembers your choice.
-   - **Not placed yet:** the meters nobody said what feeds them stand outside the tree. **Place them** (`energy.manage`) opens the setting.
+   - **One board:** a single board with what is under it. "To check" counts all the meters under the board, on every level. The button "This board only" on every board opens it too. The device remembers your choice.
+   - **Not placed yet:** in the whole tree, the meters nobody said what feeds them stand outside it. **Place them** opens the setting.
    - **On a phone:** the boards stand one under the other, and a press opens the meters of a board in its place.
 4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
 5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
@@ -157,6 +157,7 @@ more than what is written.
 |---|---|
 | The screen, the charts and the alerts | `energy.view` |
 | The name of the customer | `energy.bills` or `energy.manage` |
+| The diagram of all the meters ("Whole tree") | `energy.manage` for the whole installation |
 | Readings and calibration | read only without `energy.manage` |
 | Managing a meter, its time, which meter feeds which, and the meter alerts | `energy.manage` |
 | How long the data is kept | `system.configure` (the drafts: `energy.manage`) |

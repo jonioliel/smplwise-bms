@@ -39,6 +39,9 @@ const he = {
   sinceShort: 'לא מדווח מאז {t}',
   never: 'עוד לא דיווח',
   measured: '{ok} מתוך {n} המונים שתחתיו נמדדים',
+  // beside a difference
+  lacks1: 'חסר מונה אחד',
+  lacks: 'חסרים {n} מונים',
   measuredAll: 'כל {n} המונים שתחתיו נמדדים',
   measuredOne: 'המונה שתחתיו נמדד',
   measuredNone: 'גם המונים שתחתיו לא נמדדים',

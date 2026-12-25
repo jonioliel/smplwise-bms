@@ -6,8 +6,8 @@ import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ControlMeter, Reading } from '../src/meter-control/model';
-import { belowOf, gapOf } from '../src/meter-control/rules';
+import { farGap, toCheck, underOf, type ControlMeter, type MeterAlert, type Reading } from '../src/meter-control/model';
+import { DEFAULT_LIMITS, belowOf, gapOf } from '../src/meter-control/rules';
 import { formOf } from '../src/meter-control/whole-choice';
 import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
 import { nextSpot, type Spot } from '../src/meter-control/whole-keys';
@@ -127,11 +127,18 @@ test('three hundred meters are laid out in well under a frame of thought', () =>
 });
 
 // ---- the numbers
-test('what passes through a meter: its own load, else the sum the server gave, and never a sum of the screen', () => {
-  expect(through(meter('b', null, 12, { below: { sum: 10, measured: 2, count: 2 } }))).toEqual({ value: 12, worked: false });
-  expect(through(meter('b', null, null, { below: { sum: 10, measured: 2, count: 2 } }))).toEqual({ value: 10, worked: true });
-  expect(through(meter('b', null, null, { below: { sum: null, measured: 0, count: 2 } }))).toEqual({ value: null, worked: true });
-  expect(through(meter('b', null, null))).toEqual({ value: null, worked: true });
+test('what passes through a meter: its own load, else what the server counted for it, and never a sum of the screen', () => {
+  const below = (load: number | null, worked: boolean) => ({ below: { load, worked, measured: 2, count: 2 } });
+  const last: Reading = { value: null, state: 'old', reason: 'not_read', readAt: 1, last: 7 } as Reading;
+  expect(through(meter('b', null, 12, below(10, true)))).toEqual({ value: 12, worked: false });
+  expect(through(meter('b', null, null, below(10, true)))).toEqual({ value: 10, worked: true });
+  expect(through(meter('b', null, null, { ...below(10, true), status: 'reporting' })), 'it reports, and does not measure its load').toEqual({ value: 10, worked: true });
+  expect(through(meter('b', null, null, { ...below(10, true), status: 'reporting', values: { 'power:': last } })), 'an old value does not stand beside the number the board above counted').toEqual({ value: 10, worked: true });
+  expect(through(meter('b', null, null, { ...below(65, false), status: 'paused' })), 'paused and still read: the number of the server is its own').toEqual({ value: 65, worked: false });
+  expect(through(meter('b', null, 65, { ...below(65, false), status: 'stale' })), 'its counter is not counted, its load is read').toEqual({ value: 65, worked: false });
+  expect(through(meter('b', null, null, { ...below(null, true), status: 'reporting', values: { 'power:': last } }))).toEqual({ value: 7, worked: false });
+  expect(through(meter('b', null, null, below(null, true)))).toEqual({ value: null, worked: false });
+  expect(through(meter('b', null, null))).toEqual({ value: null, worked: false });
   expect(through(meter('b', null, 0))).toEqual({ value: 0, worked: false });
   for (const f of readdirSync(path.join(SRC, 'meter-control')).filter((x) => x.startsWith('whole'))) {
     const text = readFileSync(path.join(SRC, 'meter-control', f), 'utf8');
@@ -144,9 +151,25 @@ test('the demo follows the rule of the server: a silent board stands for the met
   const all = [meter('top', null, 100), meter('b', 'top', null), meter('c', 'b', null), meter('u1', 'c', 30), meter('u2', 'c', 20), meter('u3', 'b', null), meter('s', 'top', 40)];
   const by = (id: string) => all.find((m) => m.id === id) as ControlMeter;
   expect(gapOf(by('top'), all)).toEqual({ own: 100, sum: 90, gap: 10, pct: 10, missing: 1, count: 2 });
-  expect(belowOf(by('top'), all)).toEqual({ sum: 90, measured: 3, count: 6 });
-  expect(belowOf(by('c'), all)).toEqual({ sum: 50, measured: 2, count: 2 });
+  expect(belowOf(by('top'), all)).toEqual({ load: 100, worked: false, measured: 3, count: 6 });
+  expect(belowOf(by('c'), all)).toEqual({ load: 50, worked: true, measured: 2, count: 2 });
   expect(belowOf(by('s'), all)).toBeNull();
+  expect(belowOf(by('c'), all.map((m) => (m.id === 'u2' ? { ...m, status: 'paused' as const } : m))), 'a paused meter is not said to be measured').toEqual({ load: 50, worked: true, measured: 1, count: 2 });
+});
+
+test('a difference is marked by the rule of its alert: a few percent of a small load are not', () => {
+  const far = (own: number, pct: number | null) => farGap({ own, pct }, DEFAULT_LIMITS);
+  expect([far(100, 5.1), far(100, 5), far(100, -9), far(1, 7), far(0.3, 7), far(-20, null)]).toEqual([true, false, true, true, false, false]);
+});
+
+test('how many to check under a board is one count for both views: every level, once', () => {
+  const all = [meter('top', null), meter('b', 'top', null), meter('c', 'b'), meter('u1', 'c', null), meter('u2', 'c'), meter('u3', 'b', 1, { status: 'paused' }), meter('u4', 'top')];
+  const alerts = new Map<string, readonly MeterAlert[]>([['u2', [{ kind: 'voltage' } as MeterAlert]]]);
+  const f = forestOf(all);
+  const boards = (b: (typeof f.roots)[number]): (typeof f.roots)[number][] => [b, ...b.subs.flatMap(boards)];
+  for (const b of f.roots.flatMap(boards)) expect(underOf(b.m, all).map((m) => m.id).sort(), b.m.id).toEqual(b.under.map((m) => m.id).sort());
+  expect(['top', 'b', 'c', 'u4'].map((id) => toCheck(underOf({ id }, all), alerts))).toEqual([3, 2, 2, 0]);
+  expect(readFileSync(path.join(SRC, 'meter-control/diagram.ts'), 'utf8')).toContain('toCheck(underOf(');
 });
 
 // ---- the address, the device and the keys

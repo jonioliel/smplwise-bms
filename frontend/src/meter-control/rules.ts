@@ -2,7 +2,7 @@
  * METER-CONTROL-2780: the rules of the alerts and of the difference of a board, for the invented building of the demo only. In the product
  * the server judges (services of METER-CONTROL-SERVER-2780) and the page draws its answer; these follow the same table of kinds and limits.
  */
-import { PHASES, num, read, spread, type AlertKind, type Below, type ControlMeter, type Gap, type Limits, type Slot } from './model';
+import { PHASES, farGap, num, read, spread, type AlertKind, type Below, type ControlMeter, type Gap, type Limits, type Slot } from './model';
 
 /** What a meter is judged by. */
 export type Judged = Pick<ControlMeter, 'id' | 'status' | 'parent' | 'values'>;
@@ -34,14 +34,13 @@ function carried(m: Judged, all: readonly Judged[]): { kw: number | null; whole:
   const known = under.flatMap((u) => (u.kw === null ? [] : [u.kw]));
   return { kw: known.length ? known.reduce((a, v) => a + v, 0) : null, whole: known.length > 0 && under.every((u) => u.whole) };
 }
-/** The meters under a meter: their load now, and how many of them, on every level, have a value. */
+/** What passes through a meter that feeds others, and how many of the meters under it, on every level, are measured. */
 export function belowOf(m: Judged, all: readonly Judged[]): Below | null {
   const kids = all.filter((x) => x.parent === m.id);
   if (!kids.length) return null;
   const every = (list: readonly Judged[]): Judged[] => list.flatMap((k) => [k, ...every(all.filter((x) => x.parent === k.id))]);
   const under = every(kids);
-  const known = kids.flatMap((k) => carried(k, all).kw ?? []);
-  return { sum: known.length ? known.reduce((a, v) => a + v, 0) : null, measured: under.filter((k) => num(k, 'power') !== null).length, count: under.length };
+  return { load: carried(m, all).kw, worked: num(m, 'power') === null, measured: under.filter((k) => k.status !== 'paused' && num(k, 'power') !== null).length, count: under.length };
 }
 
 /** The load of a meter against the meters it feeds; null when it does not answer or feeds no meter. A board among them that does not answer stands for the
@@ -77,6 +76,6 @@ export function alertsOf(m: Judged, all: readonly Judged[], limits: Limits = DEF
   if (pf !== null && Math.abs(pf) < limits.pf_min && (num(m, 'apparent_power') ?? 0) >= limits.pf_min_kva) add('pf', Math.abs(pf));
   const g = gapOf(m, all);
   // under zero: the meters under it show more than the board does - a wrong wiring or a wrong place in the tree
-  if (g && g.pct !== null && g.own >= limits.gap_min_kw && Math.abs(g.pct) > limits.gap_pct) add('gap', g.pct, '', g.missing);
+  if (g && farGap(g, limits)) add('gap', g.pct, '', g.missing);
   return out;
 }

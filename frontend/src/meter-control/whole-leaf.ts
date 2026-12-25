@@ -5,10 +5,10 @@ import { STATUS_LABEL } from '../electricity/meter-card';
 import { dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
-import { isLive, isOld, lookOf, showLoad, shown, type ControlMeter, type Look } from './model';
-import { meterHref, readText, sayState } from './parts';
+import { isLive, isOld, lookOf, showLoad, shown, toCheck, type ControlMeter, type Look } from './model';
+import { calc, meterHref, readText, sayState } from './parts';
 import { sinceText } from './when';
-import { through, type Branch } from './whole-forest';
+import { through, type Branch, type Through } from './whole-forest';
 
 export const leafCss = css`
   .lf {
@@ -82,6 +82,21 @@ export const leafCss = css`
     font-size: var(--sw-fs-xs);
     color: var(--sw-text-2);
   }
+  /* a sum says so before anything else: in a narrow tile the number of meters gives way to the word */
+  @container (max-width: 8.5rem) {
+    .lf .calc ~ .many {
+      display: none;
+    }
+  }
+  @container (max-width: 5.5rem) {
+    .lf .two:has(.calc) {
+      gap: 0.15rem;
+    }
+    .lf .calc {
+      padding: 0;
+      background: none;
+    }
+  }
   .lf:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-focus);
     outline-offset: 0.08rem;
@@ -108,8 +123,8 @@ export function leaf(m: ControlMeter, look: Look, say: string, { unit = false, l
 
 /** A board that stands as one tile, because there is no room for another level of the tree: how much, how many are under it, and a press opens it. */
 export function boardTile(m: ControlMeter, n: number, look: Look, say: string, open: () => void, tab: boolean): TemplateResult {
-  const { value } = through(m);
-  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b><span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span></span></button>`;
+  const { value, worked } = through(m);
+  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b>${worked ? calc(true) : nothing}<span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span></span></button>`;
 }
 
 export const lookIn = (data: Control, m: ControlMeter): Look => lookOf(m, data.alerts.get(m.id) ?? []);
@@ -119,7 +134,11 @@ export const sayMeter = (data: Control, m: ControlMeter): string => {
   const v = shown(m, 'power');
   return [m.name, whose(m), v !== null && m.status === 'reporting' ? `${showLoad(v)} kW` : null, sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)].filter(Boolean).join(', ');
 };
-export const badUnder = (data: Control, b: Branch): number => b.under.filter((k) => ['alert', 'silent'].includes(lookIn(data, k))).length;
+/** What passes through a board, for a reader: a sum says that it is one. */
+export const sayLoad = ({ value, worked }: Through): string => (value === null ? '' : `${showLoad(value)} kW${worked ? ` (${mt('calc')})` : ''}`);
+export const badUnder = (data: Control, b: Branch): number => toCheck(b.under, data.alerts);
+/** How many meters are missing from a difference, beside it. */
+export const lacking = (n: number): string => (n === 1 ? dt('lacks1') : dt('lacks', { n }));
 
 /** A board that does not report, in words: since when, and how many of the meters under it are measured, as the server counts them. */
 export interface Silent {
@@ -139,6 +158,6 @@ export function saySilent({ m }: Branch): Silent {
     short: all ? dt('measuredShort', { n }) : dt('measuredPart', { ok, n }), tiny: all ? dt('measuredTiny', { n }) : dt('measuredPart', { ok, n }),
   };
 }
-export const sayFolded = (data: Control, m: ControlMeter, n: number): string => `${sayMeter(data, m)}. ${dt('folded', { m: metersText(n) })}`;
+export const sayFolded = (data: Control, m: ControlMeter, n: number): string => `${[sayMeter(data, m), through(m).worked && sayLoad(through(m))].filter(Boolean).join(', ')}. ${dt('folded', { m: metersText(n) })}`;
 /** How thick a line is: by its load against the largest one at the top. */
 export const weight = (v: number | null, top: number): string => (!v || !top ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, Math.abs(v / top)))).toFixed(2)}rem`);

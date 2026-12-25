@@ -9,7 +9,7 @@ import { mt } from '../i18n/meter-control';
 import { STATUS_LABEL } from '../electricity/meter-card';
 import type { Control } from './data';
 import { dayLine, type Lines } from './lines';
-import { childrenOf, fixed, isLate, isLive, isOld, lookOf, num, phasesOf, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
+import { childrenOf, farGap, fixed, isLate, isLive, isOld, lookOf, num, phasesOf, read, showLoad, shown, toCheck, underOf, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
 import { BoxController, ago, alertsText, calc, go, meterHref, partSilent, readText, rem, sayState, share, spark, val, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { TabRows } from './tabs';
@@ -392,7 +392,7 @@ export class McDiagram extends LitElement {
     return html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing} title=${isLate(m) || isOld(m) ? whyNot(read(m, 'power'), 'power') : nothing}>${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
   }
   private far(g: Gap): boolean {
-    return g.pct !== null && Math.abs(g.pct) > (this.data?.limits.gap_pct ?? Infinity);
+    return !!this.data && farGap(g, this.data.limits);
   }
   private gapNode(g: Gap, small = false): TemplateResult {
     return html`<div class="node gap ${this.far(g) ? 'warn' : ''}" title=${mt('gapWhat')}><span class="nm cut">${mt('gap')}</span><b class="num">${showLoad(g.gap)}<span class="u">kW</span></b>${small || g.pct === null ? nothing : html`<small>${fixed(g.pct, 1)}%</small>`}${calc()}</div>`;
@@ -423,7 +423,7 @@ export class McDiagram extends LitElement {
       <div class="feeds" style="--n:${n}">${here.map((b) => {
         const v = num(b, 'power');
         const kids = childrenOf(b, this.meters);
-        const bad = kids.filter((k) => ['alert', 'silent'].includes(this.st(k))).length;
+        const bad = toCheck(underOf(b, this.meters), this.alerts); // on every level, as in the whole tree
         return html`<div class="feed"><span class="wire ${v ? '' : 'off'}" style="--w:${this.weight(v, top)}"><small class="num">${share(v, top)}</small></span>
           <button class="node" type="button" aria-pressed=${b === open} data-s=${this.st(b)} title=${this.sayBoard(b, bad)} @click=${() => go(this, { board: b.id, direct: null })}><span class="nm cut">${b.name}</span>${this.load(b)}<small class="cut">${bad ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : mt('metersN', { n: kids.length })}</small></button></div>`;
       })}${grouped ? html`<div class="feed"><span class="wire off" style="--w:0.12rem"></span>

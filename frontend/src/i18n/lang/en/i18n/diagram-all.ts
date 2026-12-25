@@ -34,6 +34,8 @@ export const en = {
   sinceShort: 'Silent since {t}',
   never: 'Has not reported yet',
   measured: '{ok} of the {n} meters under it are measured',
+  lacks1: '1 meter missing',
+  lacks: '{n} meters missing',
   measuredAll: 'All {n} meters under it are measured',
   measuredOne: 'The meter under it is measured',
   measuredNone: 'The meters under it are not measured either',

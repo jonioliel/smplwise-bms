@@ -4,9 +4,9 @@
  * meter is the largest one with which all of them do; when even the smallest does not do, the tree is cut into pages between the boards, and every page keeps
  * the way up. A tree with more levels than the box has room for is folded: its lowest boards stand as one tile each, which opens the board.
  *
- * No number is worked out here: what passes through a meter is its own load, or the sum the server gives of the meters under it.
+ * No number is worked out here: what passes through a meter is its own load, or what the server says of it.
  */
-import { shown, type ControlMeter } from './model';
+import { num, shown, type ControlMeter } from './model';
 
 export interface Branch {
   m: ControlMeter;
@@ -61,14 +61,17 @@ export function fold(f: Forest, keep: number): Forest {
   return { ...f, roots: f.roots.map((r) => cut(r, keep)), folded };
 }
 
-/** What passes through a meter now: its own load, or - when it does not say - what the server gives for the meters under it (`worked`). */
+/** What passes through a meter now: its own load, else what the server counted for it in the board above it. `worked`: a sum of the meters under it, which
+ * every place that shows it says in a word. With neither, the last value it gave (in grey). */
 export interface Through {
   value: number | null;
   worked: boolean;
 }
 export function through(m: ControlMeter): Through {
-  const own = m.status === 'reporting' ? shown(m, 'power') : null;
-  return own !== null ? { value: own, worked: false } : { value: m.below?.sum ?? null, worked: true };
+  const own = num(m, 'power');
+  if (own !== null) return { value: own, worked: false };
+  if (m.below && m.below.load !== null) return { value: m.below.load, worked: m.below.worked };
+  return { value: m.status === 'reporting' ? shown(m, 'power') : null, worked: false };
 }
 
 /** The meters under one meter that stand together: a column or more of them. `part`: which part of them, when they are cut between pages. */

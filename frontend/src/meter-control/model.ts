@@ -70,13 +70,14 @@ export interface ControlMeter {
   yesterday: number | null;
   /** The difference between its load and the meters it feeds, as the server works it out; null = it feeds none, or has no value now. */
   gap: Gap | null;
-  /** What the meters it feeds measure now, as the server adds it up; null = it feeds none (or the server is from before 2.83). */
+  /** What passes through it and what is measured under it, as the server says; null = it feeds none, or this person does not see the whole tree. */
   below: Below | null;
 }
-/** METERS-DIAGRAM-ALL-2830: the load of the meters right under a meter (kW; a board among them that does not report stands for the meters under it), and how
- * many of all the meters under it, on every level, have a value now. */
+/** METERS-DIAGRAM-ALL-2830: a meter that feeds others, as the server counts it in the meter above it: its own load (kW), or - `worked` - the sum of the meters
+ * under it; and how many of all the meters under it, on every level, are measured now. */
 export interface Below {
-  sum: number | null;
+  load: number | null;
+  worked: boolean;
   measured: number;
   count: number;
 }
@@ -153,12 +154,30 @@ export interface Gap {
   missing: number;
   count: number;
 }
+/** Whether a difference is past the limits of its alert: a few percent of a small load are not. */
+export const farGap = (g: Pick<Gap, 'own' | 'pct'>, limits: Pick<Limits, 'gap_pct' | 'gap_min_kw'>): boolean => g.pct !== null && g.own >= limits.gap_min_kw && Math.abs(g.pct) > limits.gap_pct;
+/** All the meters under a meter, on every level. */
+export function underOf(m: Pick<ControlMeter, 'id'>, all: readonly ControlMeter[]): ControlMeter[] {
+  const seen = new Set([m.id]);
+  const out: ControlMeter[] = [];
+  for (let way = [m.id]; way.length; ) {
+    const from = new Set(way);
+    const next = all.filter((x) => x.parent !== null && from.has(x.parent) && !seen.has(x.id));
+    next.forEach((x) => seen.add(x.id));
+    out.push(...next);
+    way = next.map((x) => x.id);
+  }
+  return out;
+}
 export const childrenOf = (m: Pick<ControlMeter, 'id'>, all: readonly ControlMeter[]): ControlMeter[] => all.filter((x) => x.parent === m.id);
 /** Whether a meter measures anything besides its counter (one that was connected with its counter alone has no live values). */
 export const isLive = (m: Values): boolean => Object.keys(m.values).some((k) => !k.startsWith('energy'));
 /** The phases a meter measures: three, one, or none (a meter that says its load and nothing of its phases). */
 export const phasesOf = (m: Values): Slot[] => PHASES.filter((s) => PHASE_KEYS.some((k) => m.values[valueId(k, s)]));
 
+/** How many of these meters somebody should look at: an alert stands, or it does not report. */
+export const toCheck = (meters: readonly ControlMeter[], alerts: ReadonlyMap<string, readonly MeterAlert[]>): number =>
+  meters.filter((m) => ['alert', 'silent'].includes(lookOf(m, alerts.get(m.id) ?? []))).length;
 /** How a meter is drawn: its state, or an alert it has beside the state. A late reading is drawn as an ordinary one. */
 export type Look = 'ok' | 'late' | 'old' | 'alert' | 'never' | 'silent' | 'paused';
 export function lookOf(m: ControlMeter, alerts: readonly MeterAlert[]): Look {

@@ -1732,11 +1732,13 @@ export interface MeterAlertList {
 }
 
 /**
- * METERS-DIAGRAM-ALL-2830: the meters a meter feeds, now. `sum_kw` = the load of the meters right under it (one that has no value stands for the
- * meters under it), null when none is known. `measured` of the `count` meters under it, on every level, have a value now.
+ * METERS-DIAGRAM-ALL-2830: a meter that feeds others, as the meter above it counts it. `load_kw` = its own load, or - `worked` - the sum of the meters
+ * under it when it has none now; null when nothing is known. `measured` of the `count` meters under it, on every level, have a value now and are not
+ * paused.
  */
 export interface MeterBelow {
-  sum_kw: number | null;
+  load_kw: number | null;
+  worked: boolean;
   measured: number;
   count: number;
 }
@@ -1744,6 +1746,7 @@ export interface MeterBelow {
 /**
  * `reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
  * counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer.
+ * `whole_tree` = the diagram of all the meters at once may be shown (`energy.manage` of the installation); without it no meter says its `below`.
  */
 export interface MeterControl {
   now: string;
@@ -1752,6 +1755,7 @@ export interface MeterControl {
   tree: ControlTree;
   limits: AlertLimits;
   customers_visible: boolean;
+  whole_tree?: boolean;
   summary: ControlSummary;
   meters: ControlMeter[];
   alerts: MeterAlert[];
