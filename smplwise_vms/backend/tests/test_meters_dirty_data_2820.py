@@ -88,6 +88,19 @@ def test_what_the_gateway_kept_comes_late(meter, name):
     assert meter.kwh(account) == 288.0
 
 
+def test_what_the_gateway_kept_comes_late_in_mwh(meter):
+    """The same, and from 05:00 on the gateway sends MWh: 150.124 of them are the 150,124 kWh. Nothing was counted twice, so nothing is said."""
+    account, sent = meter.account(), after_the_cut("the newest first, then in order")
+
+    def mwh(m: int) -> Any:
+        said = "unavailable" if m == CUT else SAME if CUT < m < BACK else sent[m - BACK] if 0 <= m - BACK < len(sent) else meter.true() if m == BACK + len(sent) else meter.live(m)
+        return said if m < 300 or said is SAME or isinstance(said, str) else (said / 1000, "MWh")
+
+    meter.play(A_DAY, mwh)
+    bill = meter.bill(account, 1)
+    assert (float(bill["kwh"]), codes(bill)) == (288.0, [])
+
+
 def test_a_day_without_readings_is_in_the_day_in_which_it_was_used(meter):
     """Cut off from 08:20 of one day until 10:20 of the next: 26 hours, 312 kWh, all of it in one number. Both days have what was used in them; a third
     has nothing of it."""

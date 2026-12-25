@@ -9,6 +9,7 @@ what is right computed by hand and not taken from what came out.
 |---|---|---|
 | Every report comes twice, or every minute | 288 kWh | `test_every_report_comes_twice_or_every_minute` |
 | Cut off for two hours, and what the gateway kept comes late: in order, after the newest, from the newest back, twice each, all of it twice, shuffled, or not at all | 288 | `test_what_the_gateway_kept_comes_late` |
+| The same, from a gateway that sends MWh | 288, and nothing is said | `test_what_the_gateway_kept_comes_late_in_mwh` |
 | Cut off for 26 hours, and one number has all of it | 288 in each of the two days and in the one after | `test_a_day_without_readings_is_in_the_day_in_which_it_was_used` |
 | False numbers, words, nothing, another unit for one reading or for good (20 cases) | 288 | `test_a_wrong_report_does_not_change_the_bill` |
 | The counter begins again, falls for good, or is another one (6 cases) | What can be known, and it is told | `test_what_nobody_can_know_is_told_on_the_bill_and_before_it_is_issued` |
