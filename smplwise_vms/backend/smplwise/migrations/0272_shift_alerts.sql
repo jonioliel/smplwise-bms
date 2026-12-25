@@ -26,5 +26,7 @@ CREATE TABLE IF NOT EXISTS shift_alert_people (
   step            TEXT NOT NULL CHECK (step IN ('shift', 'backup', 'managers', 'users')),
   told            INTEGER NOT NULL,            -- 0 = no channel reaches this person
   at              TEXT NOT NULL,
+  via             TEXT,                        -- the notification that told it together with other alerts; NULL = the alert's own message
   PRIMARY KEY (notification_id, user_id)
 );
+CREATE INDEX IF NOT EXISTS idx_shift_alert_people_via ON shift_alert_people (via) WHERE via IS NOT NULL;

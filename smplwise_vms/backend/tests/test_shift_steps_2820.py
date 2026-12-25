@@ -7,7 +7,9 @@ import pytest
 from conftest import bind
 from notify_world import fake_push  # noqa: F401 - the fixture
 from test_shift_alerts_2820 import Alerts, w  # noqa: F401 - the fixture
-from test_shift_review_2820 import EIGHT, door, rings, two_shifts
+from test_shift_review_2820 import EIGHT, door, phones, rings, two_shifts  # noqa: F401 - `phones` is a fixture
+
+from smplwise.services.shifts import alerts
 
 PATH = "/shift/alerts/steps"
 
@@ -147,6 +149,38 @@ def test_the_time_of_a_team_keeps_the_proportion_of_the_third_step(w):  # noqa: 
     assert w.told(nid) == {"shay", "tamar", "joni"}
 
 
+@pytest.mark.parametrize("second, third, take, out", [
+    (5, 10, None, [("shift", 0), ("backup", 5), ("managers", 10)]),
+    (5, 10, 2, [("shift", 0), ("backup", 2), ("managers", 4)]),  # shorter: the same proportion
+    (5, 6, 1, [("shift", 0), ("backup", 1), ("managers", 2)]),
+    (2, 20, 10, [("shift", 0), ("backup", 10), ("managers", 20)]),  # longer: the third step keeps its own time
+    (1, 30, 5, [("shift", 0), ("backup", 5), ("managers", 30)]),
+    (1, 120, 60, [("shift", 0), ("backup", 60), ("managers", 120)]),
+    (2, 20, 20, [("shift", 0), ("backup", 20), ("managers", 20)]),
+    (2, 20, 30, [("shift", 0), ("managers", 20), ("backup", 30)]),  # longer than the third too: the third comes first
+])
+def test_a_long_time_of_a_team_never_puts_the_third_step_off(second, third, take, out):
+    st = {"alerts": {"escalate": True, "steps": [step(0, "shift"), step(second, "backup"), step(third, "managers")]}}
+    assert [(s["to"], s["after"]) for s in alerts.plan_of(st, take)["steps"]] == out
+
+
+def test_the_managers_come_before_the_backup_of_a_team_with_a_very_long_time(w):  # noqa: F811
+    w.subscribe("shay", "tamar", "joni")
+    t = w.crew("shay")
+    put(w, steps=[step(0, "shift"), step(2, "backup"), step(20, "managers")])
+    w.run("UPDATE shift_teams SET take_minutes = 30 WHERE id = ?", t)
+    assert [x[:2] for x in seen(w.ok("GET", PATH)["now"][0])] == [("shift", 0), ("managers", 20), ("backup", 30)]
+    nid = door(w)
+    w.tick(19)
+    assert w.told(nid) == {"shay"} and w.alert(nid)["next_step"]["step"] == "managers"
+    w.tick(1)
+    assert w.told(nid) == {"shay", "joni"} and w.alert(nid)["backup_told_at"] is None
+    w.tick(9)
+    assert w.told(nid) == {"shay", "joni"}
+    w.tick(1)
+    assert w.told(nid) == {"shay", "joni", "tamar"} and w.alert(nid)["backup_told_at"]
+
+
 # ---------------------------------------------------------------- "this is how it comes out now"
 
 def test_now_says_by_name_what_really_happens(w):  # noqa: F811
@@ -221,6 +255,82 @@ def test_an_alert_nobody_took_rings_once_at_the_next_shift(w):  # noqa: F811
     w.tick(1)
     w.tick(30)
     assert rings(w, nid, second) == 1 and rings(w, nid, first) == 1 and w.alert(nid, second)["can_take"]
+
+
+def many(w: Alerts, count: int, severity: str | None = None) -> list[str]:  # noqa: F811
+    out = [w.emit(subject=f"gate-{i}", **({"severity": severity} if severity else {})) for i in range(count)]
+    w.flush()
+    return out
+
+
+def summaries(w: Alerts, user: str) -> list[tuple[str, int]]:  # noqa: F811
+    """(the text, how many times it rang) of the messages that speak of several alerts."""
+    return [(n["body"], rings(w, n["id"], user)) for n in
+            w.rows("SELECT n.id, n.body FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = 'shift.alerts_waiting' AND r.user_id = ?", w.ids[user])]
+
+
+def before_the_change(w: Alerts) -> tuple[str, str]:  # noqa: F811
+    w.subscribe("shay", "noa", "tamar", "joni")
+    pair = two_shifts(w, backup="tamar")
+    w.at = dt.datetime(2026, 12, 29, 12, 40, tzinfo=dt.timezone.utc)  # 14:40, the shift changes at 15:00
+    return pair
+
+
+def test_a_shift_that_comes_on_to_thirty_alerts_hears_three_and_one_message(w):  # noqa: F811
+    first, second = before_the_change(w)
+    ids = many(w, 30)
+    w.tick(5)
+    w.tick(5)
+    was = {u: sum(rings(w, i, u) for i in ids) for u in (first, "tamar", "joni")}
+    w.tick(11)  # 15:01
+    assert sum(rings(w, i, second) for i in ids) == 3
+    assert [(b.split()[0], r) for b, r in summaries(w, second)] == [("30", 1)]
+    w.tick(1)
+    w.tick(30)
+    assert sum(rings(w, i, second) for i in ids) == 3 and len(summaries(w, second)) == 1
+    assert {u: sum(rings(w, i, u) for i in ids) for u in was} == was and not summaries(w, "tamar")  # nobody else is woken again
+    assert all(w.alert(i, second)["can_take"] for i in ids)
+    assert not w.rows("SELECT 1 FROM shift_alert_people WHERE via = 'gather'")
+
+
+def test_alerts_that_are_not_critical_are_one_message(w):  # noqa: F811
+    put(w, severities="alert")
+    _first, second = before_the_change(w)
+    ids = many(w, 2, "alert")
+    w.tick(21)
+    assert [rings(w, i, second) for i in ids] == [0, 0] and [r for _b, r in summaries(w, second)] == [1]
+
+
+def test_alerts_in_the_care_of_the_shift_that_ended_are_one_message_to_the_next(w):  # noqa: F811
+    first, second = before_the_change(w)
+    ids = many(w, 5)
+    for i in ids:
+        w.take(i, first)
+    w.tick(21)
+    w.tick(1)
+    w.tick(10)
+    assert [rings(w, i, second) for i in ids] == [0] * 5 and [r for _b, r in summaries(w, second)] == [1]
+    assert not any({"tamar", "joni"} & w.told(i) for i in ids)  # the one message counts for each of them: nobody further is called
+
+
+def test_when_the_message_is_switched_off_every_alert_rings(w):  # noqa: F811
+    _first, second = before_the_change(w)
+    w.run("UPDATE notify_policies SET enabled = 0 WHERE source = 'shift.alerts_waiting'")
+    ids = many(w, 5)
+    w.tick(21)
+    assert [rings(w, i, second) for i in ids] == [1] * 5 and summaries(w, second) == []
+
+
+def test_the_message_reaches_a_confirmed_whatsapp(w, phones):  # noqa: F811
+    first, second = two_shifts(w, backup="tamar")
+    w.subscribe(first, "tamar", "joni")
+    w.at = dt.datetime(2026, 12, 29, 12, 40, tzinfo=dt.timezone.utc)
+    phones.connect(second)
+    many(w, 6)
+    w.at += dt.timedelta(minutes=21)
+    phones.tick()
+    note = w.rows("SELECT id FROM notifications WHERE source = 'shift.alerts_waiting'")
+    assert len(note) == 1 and phones.got(note[0]["id"], second) == ["sent"]
 
 
 def test_an_absence_written_after_midnight_says_that_the_night_goes_on(w):  # noqa: F811

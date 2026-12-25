@@ -18,16 +18,17 @@ def when(slot: Slot, more: int = 0) -> str:
     return f"{slot.day.day}.{slot.day.month} {slot.part['start']}-{slot.part['end']}" + (f" (+{more})" if more else "")
 
 
-def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK, **more: Any) -> None:
+def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK, **more: Any) -> str | None:
     from .. import notify
 
     slots = sorted(slots, key=lambda s: s.a)
     params = {"team": team["name"], "when": when(slots[0], len(slots) - 1) if slots else "", **more}
     try:
-        notify.emit(conn, notify.Signal(source=source, subject_kind="session", subject_id=user_id, initiator_user_id=user_id, dedupe_key=f"{source}:{user_id}:{new_id()}",
+        return notify.emit(conn, notify.Signal(source=source, subject_kind="session", subject_id=user_id, initiator_user_id=user_id, dedupe_key=f"{source}:{user_id}:{new_id()}",
                                         params=params, link=link))
     except Exception:  # noqa: BLE001 - a notice never undoes the change it speaks of (emit rolls back its own part)
         log.warning("shift notice %s failed", source, exc_info=True)
+        return None
 
 
 def joined(conn: sqlite3.Connection, team: dict[str, Any], user_id: str) -> None:
@@ -38,6 +39,16 @@ def joined(conn: sqlite3.Connection, team: dict[str, Any], user_id: str) -> None
 def missing(conn: sqlite3.Connection, team: dict[str, Any], count: int) -> None:
     """The manager of a restored team: so many of its people have no account here. Their names are on the screen."""
     tell(conn, "shift.people_missing", team["manager_user_id"], team, [], link="#/shift/team", count=count)
+
+
+def waiting(conn: sqlite3.Connection, user_id: str, count: int) -> str | None:
+    """One message to somebody who came on duty: so many open alerts wait. It rings like an alert of the shift, also at night; None = it is switched off."""
+    from .. import notify
+
+    nid = tell(conn, "shift.alerts_waiting", user_id, {"name": ""}, [], count=count)
+    if nid is not None:
+        notify._enqueue(conn, "dispatch", nid, {"mode": "escalate", "step": 1, "users": [user_id], "shift": "waiting"})
+    return nid
 
 
 def changes(conn: sqlite3.Connection, team: dict[str, Any], before: dict[tuple, Slot], after: dict[tuple, Slot], actor: str, active: set[str], now) -> list[str]:
