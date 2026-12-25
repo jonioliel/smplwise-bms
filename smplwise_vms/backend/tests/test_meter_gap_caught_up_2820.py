@@ -32,7 +32,7 @@ def feed(w, first: float, last: float, extra: int = 0, every: float = 1, stuck: 
 
 
 def of_a_home(h: float) -> float:
-    """What a home used until the hour `h`, in hours of use: little all day, a boiler from 19:00 to 20:00, and at the weekend (October 2nd and 3rd) a third less. A day is 0.826 (8.26 kWh)."""
+    """What a home used until the hour `h`, in hours of use: little all day, a boiler from 19:00 to 20:00, and at the weekend a third less. A day is 0.826 (8.26 kWh)."""
     total = 0.0
     for day in range(-2, int(h // 24) + 1):
         a = min(24.0, max(0.0, h - day * 24))
@@ -40,14 +40,13 @@ def of_a_home(h: float) -> float:
     return total
 
 
-def home(w, use: float | None = None, back: float = 172, last: float = 264) -> None:
-    """A reading each quarter of an hour of such a home. Its number stands still from the hour 100 until `back`, and then has `use` hours of use more; None: what it used."""
+def home(w, use: float | None = None) -> None:
+    """A reading each quarter of an hour of such a home, two weeks and more. Its number stands still from the hour 344 (October 15th, 08:00) to 416 (the 18th), a weekend
+    among them, and then has `use` hours of use more; None: what it used. The meter of the water had another use in September, so the stop is late enough."""
     w.limit /= 10
-    first = w.at + 1
-    extra = 0.0 if use is None else use - (of_a_home(back) - of_a_home(100))
-    shown = lambda h: of_a_home(h) if h <= 100 else of_a_home(100) if h < back else of_a_home(h) + extra  # noqa: E731
-    w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(shown(h) * w.hour)), w.limit)
-                   for h in (first + i / 4 for i in range(round((last - first) * 4) + 1))], TZ)
+    first, extra = w.at + 1, 0.0 if use is None else use - (of_a_home(416) - of_a_home(344))
+    shown = lambda h: of_a_home(h) if h <= 344 else of_a_home(344) if h < 416 else of_a_home(h) + extra  # noqa: E731
+    w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(shown(h) * w.hour)), w.limit) for h in (first + i / 4 for i in range((504 - first) * 4 + 1))], TZ)
 
 
 def series(w, first: str = "2026-10-01", last: str = "2026-10-13", step: str = "1d", gaps: bool = True) -> dict:
@@ -140,12 +139,12 @@ def test_a_sensor_that_went_on_showing_its_last_number_puts_it_all_on_the_day_it
     assert len(series(world, "2026-10-06", "2026-10-07")["gaps"]) == 1, "a day of zeros is told whose it is"
 
 
-@pytest.mark.parametrize("use,told", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used, 25 kWh", "30", "100", "290", "720"])
+@pytest.mark.parametrize("use,told", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used", "30", "100", "290", "720"])
 def test_a_home_is_compared_with_its_days_and_not_with_its_boiler(world, use, told):  # noqa: F811
     """The reviewer's case. At the pace of the boiler all day long 290 kWh would be an ordinary use of three days."""
     home(world, use)
-    got = series(world)
-    assert bool(got["gaps"]) is told and marks(got) == ({"08": "added"} if told else {})
+    got = series(world, "2026-10-11", "2026-10-21")
+    assert bool(got["gaps"]) is told and marks(got) == ({"18": "added"} if told else {})
 
 
 def test_a_place_that_was_empty_is_not_a_gap(world):  # noqa: F811

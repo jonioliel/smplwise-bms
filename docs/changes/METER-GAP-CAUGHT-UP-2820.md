@@ -54,8 +54,10 @@ No amount and no day was changed. Both cases are explained where the days are sh
   - With more than one gap the last is named and the others are counted.
 - **A meter that is still silent** says first: "The meter has not reported since .... What it measures from then on is added when it is back, so the sum is not final yet." The gaps before it follow.
 - **How B is told from an empty building.** Until the number moves it cannot be: a sensor that stands still and a place without use send the same readings. Then it can. It is told when a day or more
-  of quarter hours without use ends in a step (at most three quarter hours) that is far above the ordinary quarter hour of this meter (more than five times), and that is an ordinary use when it is
-  divided over the whole time (at most 1.5 times). The ordinary quarter hour is the third highest of the highest ones of the 14 days before, as in the rule of the jumps (`meter_pace`).
+  of quarter hours without use ends in a step (at most three quarter hours) that is far above the ordinary quarter hour of this meter (more than five times), and that is no more than 1.5 times what the
+  meter uses in so many ordinary days. The ordinary quarter hour and the ordinary day are the third highest of the 14 days before, as in the rule of the jumps (`meter_pace`). The days are what decides:
+  a home of 8 kWh a day has a boiler that alone would explain 290 kWh in three days at its pace, and such a number is not called its consumption (found by the review of 2026-12-25). In doubt nothing is
+  told, and the amount is a jump that nothing explains.
 - `GET /energy/meters/{id}/series` and `GET /infra/water/meters/{id}/series` take `gaps=true`. Then the answer has `gaps` (the first and the last local day of each gap, and for B the day that has it
   all), and a day has `gap`: `split` or `added`. Without it nothing is looked for: the chart of a customer, the sums and the night rule do not ask. A gap after which nobody knows what was used (a
   lower number, another meter) is not in it: its days are not covered, and say so.
@@ -76,8 +78,8 @@ Nothing was changed, by the instruction "only the rule that is there". The tests
 ## 4. Known limits
 
 - A gap of case A is found in the kept readings (`energy.raw_retention_days`, 90 days as it comes). An older one has no line.
-- Case B has no line when the meter is younger than three days of use, when the gap began more than 31 days before the range that is shown, or when the use in it was more than 1.5 times the highest
-  ordinary one. The last is a jump that nothing explains.
+- Case B has no line when the meter is younger than three days of use, when the gap began more than 31 days before the range that is shown, or when the use in it was more than 1.5 times that of
+  ordinary days. The last is a jump that nothing explains. The same of a meter that works less than about an hour a day and stood still for a day only: its step is not far above its quarter hours.
 - In case B the days before the return show 0 with nothing beside them; the line under the chart says whose they are.
 - A gap of less than 24 hours has no line and is left in the report of the nights, although its split is by time too.
 - The page of the consumption of all the water meters, the chart in the card of a customer and the page of a virtual meter have no line. Their sums are whole after a catch-up.
@@ -97,7 +99,7 @@ Open: **A water bill whose end is inside a gap does not say that the split is by
 
 | File | What |
 | --- | --- |
-| `tests/test_meter_gap_caught_up_2820.py` | the days and `gaps` of both media in both cases, an empty place, old numbers that are ignored, what is read and when, the bills as they were, unusual use of water, the report of the nights |
+| `tests/test_meter_gap_caught_up_2820.py` | the days and `gaps` of both media in both cases, a home whose use is not even, with a completion and with wrong numbers, an empty place, old numbers that are ignored, what is read and when, the bills as they were, unusual use of water, the report of the nights |
 | `tests/meter-gap-note-2820.spec.ts` | the line and the bars of both cases, three sizes, Hebrew and English, electricity and water; the page of a meter in meter control, four sizes, also of a silent meter with two gaps before |
 
 ## 7. What ran
