@@ -1,0 +1,70 @@
+# BILL-SUBTRACTED-SILENT-2820: a meter that is taken off and did not report
+
+Base `92bf523bc9` (`pilot/METER-CATCH-UP-HOLD-2820-ON-TRIAL`). Electricity (one price, and a price by the hour) and water. No migration.
+
+## What was wrong
+
+A formula such as "the main meter less the tenant's". When the meter that is taken off does not report until the end of the period, what it measured after
+its last report is not known and is not taken off, so the bill is too high. Main 1,000 kWh, the other 400, 0.60 a kWh before VAT: 708.00 instead of 424.80.
+
+- An automatic bill was issued like that by itself.
+- Whoever issued one by hand was not asked anything.
+- Its note said "the usage after that will be billed in the next bill", which is true of a meter that is added. Of one that is taken off it is the
+  other way round: this bill has too much.
+
+## What it does now
+
+1. **The automatic bill waits.** It stays a draft by the same way as every unusual reading (`before_issue.hold`), with a reason of its own,
+   `waits_for: meter_silent`. The notice, the list, the page of the bill and its history say it. There is no setting that sends it by itself.
+2. **By hand it is approved with a reason**, as an unusual reading is: a line of its own (`subtracted_silent`) in the issue window, electricity and water.
+3. **The note says what is true**: the meter is subtracted, it has not reported since then, and so the bill may be too high. Also for a meter that never
+   reported, and in the last bill of a customer, where there is no next bill. A meter that is added keeps its note.
+4. **No amount changes, and nothing is guessed.** How much is missing is not known, and it is not said.
+5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always.
+
+The rule is after the computation, so one price and a price by the hour are the same. A virtual meter is in no bill: an account takes a copy of its formula, and every meter
+that comes out with a minus, also inside brackets, is covered.
+
+## The next bill, when the meter reports again
+
+Checked, and not changed. The next bill goes on from the last report of the meter, so it takes off all of what was missing. By hand, in hours of use: 200 (instead of 144), then
+88 (instead of 144): 288 together, which is right. The customer pays too much first and gets it back in the next bill.
+
+- `carried_in` ("includes ... of the meter from an earlier period") now also says that the meter is subtracted, with the sentence that is there for that.
+- If the customer changed in between, the credit goes to nobody: `bill_unbilled` tells that (UNBILLED-CHANGE-2820).
+- **A credit larger than the next bill** makes its result negative, and it is refused, as before. It says now which meter reported late and since when, and that
+  the earlier bill is to be corrected first.
+- A correction of the first bill, before the next one is issued, puts both right (tested: 144 and 144). After the next one was issued it changes nothing, because that one has the credit.
+
+## A band below zero after a gap (second commit)
+
+A meter that is taken off was silent for a while and came back. What it measured then is divided by time, so one band of a price by the hour can be negative although
+the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole bill is 609.15.
+
+- The bill is refused, as before, and no energy is moved between the bands.
+- The answer has a code of its own, `formula_negative_gap`, with the meter and its days, and does not send anybody to correct the formula. Only when the
+  whole bill is not negative, or when it is negative just because of a late report; otherwise it is `formula_negative` as it was.
+- The automatic run keeps this code on its row. The list "bills that were not made" and its notification are of `BILL-FAIL-SHOWN-2820`.
+
+## Limits
+
+- A sensor that goes on sending the same old number is not silent for the system, so nothing here sees it. When the number moves after the end of the bill, this bill was too high and
+  nothing said so. `METER-CATCH-UP-HOLD-2820` tells only about the bill in which it moves.
+- A meter that was taken off the wall and stays in the formula is asked about in every bill. The way out is to correct the formula.
+- A bill that was issued before this version stays as it is.
+
+## Merge notes
+
+- After `METER-CATCH-UP-HOLD-2820`. `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
+  `frontend/src/api/generated/wire-consumption.ts`.
+- `BILL-FAIL-SHOWN-2820`: add `formula_negative_gap` to `SAID` in `frontend/src/electricity/bills-not-made-text.ts`. The words are in
+  `frontend/src/api/electricity-billing.ts` already. Without it the list says "a fault".
+
+## Checks
+
+| What | Result |
+|---|---|
+| `tests/test_bill_subtracted_silent_2820.py`, `tests/test_bill_negative_gap_2820.py` | NOT_RUN |
+| The other tests of bills, meters, turnover and notices | NOT_RUN |
+| ruff, types, wire check, eslint | NOT_RUN |
+| `unit-bill-same-days-2800`, `bill-subtracted-silent-2820`, `bill-same-days-2800` in three sizes | NOT_RUN |

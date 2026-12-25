@@ -32,6 +32,7 @@ audited. Money hiding is server-side: without `energy.bills` the keys listed as 
 | `revision_conflict` | 409 | `base_revision` is not the current one; `details.current_revision` |
 | `formula_invalid` | 422 | syntax error, unknown meter, meter × meter, division by a meter or by zero, empty; `details.errors[] = {code, message, pos}` |
 | `formula_negative` | 422 | the formula gives a negative result for a period (`details.period`, `details.kwh`) |
+| `formula_negative_gap` | 422 | the same, when a gap in the reports of a meter explains it (`details.meter`: `id`, `name`, `from`, `to`; `to` null: a late report of the days before the period) |
 | `tariff_missing` | 422 | no price in force on a date of the period (`details.date`) |
 | `tariff_definition_invalid` | 422 | EL5: a time-of-use definition is invalid (`details.errors[] = {code, path, message}`, `details.fields = ["definition.<path>"]`), or a stored one no longer parses |
 | `tariff_kind_mixed` | 422 | EL5: a period has both a fixed-price version and a time-of-use version (cannot happen through the API: one kind per tariff) |
@@ -184,6 +185,9 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
 - `auto.hold_climb` (true): an automatic electricity bill whose doubtful climbs of a meter are more than a tenth of it stays a draft (`waits_for` =
   `meter_climb`); false: it is issued, and its events say so (`climb_told`). Either key of `auto` can be sent alone; a change is in the audit log with the
   new value (docs/changes/ELEC-CLIMB-WARN-2810.md). Water has its own setting, `water.auto_bill_hold_climb`.
+- No setting: an automatic bill whose formula takes a meter off stays a draft when that meter did not report until the end of the bill (`waits_for` =
+  `meter_silent`, electricity and water). What it did not report was not taken off, so the bill may be too high; whoever issues it writes a reason
+  (docs/changes/BILL-SUBTRACTED-SILENT-2820.md).
 
 Logo: `PUT /billing-settings/logo` (manage) raw body `image/png` or `image/jpeg` (≤ 1 MB; checked by magic bytes, re-encoded
 to PNG, max 800 px, metadata stripped) → `{logo}`; `DELETE /billing-settings/logo` → 204; `GET /billing-settings/logo` (manage

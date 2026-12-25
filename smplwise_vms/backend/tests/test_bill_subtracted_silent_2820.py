@@ -230,7 +230,7 @@ def test_a_credit_that_is_larger_than_the_next_bill_is_refused_as_it_was(pair):
     first = pair.issue(pair.draft())
     feed(pair, 265, 504, (265, 504), share=2)
     r = pair.c.post(f"{pair.api}/accounts/{pair.aid}/bills", json={"period": SECOND, "client_request_id": uuid.uuid4().hex})
-    assert (r.status_code, r.json()["code"]) == (422, "formula_negative")
+    assert (r.status_code, r.json()["code"]) == (422, "formula_negative_gap") and "כדאי לתקן קודם את החשבון הקודם" in r.json()["user_message"]
     pair.issue(pair.correct(first))
     assert pair.draft(SECOND)[pair.q] == pair.text(48)
 

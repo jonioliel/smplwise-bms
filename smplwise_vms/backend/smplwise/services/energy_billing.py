@@ -28,6 +28,7 @@ from typing import Any
 from .. import __version__
 from ..audit import audit
 from ..db import Database, get_setting, new_id, now_iso, set_setting
+from ..error_text import tpl
 from ..errors import ApiError, conflict, field_error, not_found
 from ..i18n import DEFAULT_LANG, Msg, cat
 from .. import sysnote
@@ -1055,6 +1056,45 @@ def period_split_note(pieces: list[Any]) -> dict[str, Any]:
     return bill_note("period_split", note("bill.period_split", dates=", ".join(_fmt_date(p.start) for p in pieces[1:])))
 
 
+def negative_by_gap(provider: BillingReadings, comp: fx.Compiled, names: Mapping[str, str], windows: Mapping[str, MeterWindow], own: Decimal,
+                    spans: Sequence[tuple[dt.datetime, dt.datetime]], tz: str, period: dict[str, str], hours: Mapping[str, str] | None = None, **details: Any) -> ApiError | None:
+    """BILL-SUBTRACTED-SILENT-2820: a part of a bill came out negative because a meter did not report for a while, and not because of the formula (both bills): what to say then,
+    None when nothing shows it. Nothing is moved and nothing is guessed: the bill is refused as before. `own`: the part without what the meters that are taken off
+    counted before the period and reported in it; `spans`: the time of the part; `hours`: the name of a band and its season."""
+    minus = [mid for mid in comp.meter_ids if comp.coefficients[mid] < 0]
+    days = {"start": _fmt_date(_date(period["from"])), "end": _fmt_date(_date(period["to"]))}
+    late = [mid for mid in minus if windows[mid].carried_in_wh > 0]
+    if late and own >= 0:
+        mid = max(late, key=lambda m: -comp.coefficients[m] * windows[m].carried_in_wh)
+        since = windows[mid].start.at
+        return _err(422, NEGATIVE_BY_GAP, tpl("התוצאה של נוסחת החישוב שלילית בתקופה {start} - {end}. המונה {name} מוחסר בחשבון ודיווח באיחור, ולכן יורד כאן גם מה שהוא מדד לפני התקופה, "
+                                              "מאז {since}. כדאי לתקן קודם את החשבון הקודם.", **days, name=names.get(mid, mid), since=_fmt_local(since, tz)),
+                    period=period, meter={"id": mid, "name": names.get(mid, mid), "from": _iso(since), "to": None}, **details)
+    gaps_fn = getattr(provider, "reporting_gaps", None)
+    if gaps_fn is None or comp.evaluate({mid: windows[mid].wh for mid in comp.meter_ids}) < 0:
+        return None  # the whole of it is negative: that is the formula
+    first, last = min(a for a, _b in spans), max(b for _a, b in spans)
+    try:
+        gaps = [(g1 - g0, mid, g0, g1) for mid in comp.meter_ids for g0, g1, _wh in gaps_fn(mid, first, last, TOU_GAP) if any(a < g1 and g0 < b for a, b in spans)]
+    except Exception:  # noqa: BLE001 - the bill is refused either way
+        log.warning("reporting gaps not available for a negative result", exc_info=True)
+        return None
+    if not gaps:
+        return None
+    _long, mid, g0, g1 = max(gaps)
+    said = {**days, "name": names.get(mid, mid), "since": _fmt_local(g0, tz), "until": _fmt_local(g1, tz)}
+    text = (tpl("התוצאה של נוסחת החישוב שלילית ב{band} ({season}) בתקופה {start} - {end}. המונה {name} לא דיווח מ-{since} עד {until}, ומה שהוא מדד אז חולק לפי זמן. "
+                "לכן התוצאה לשעות האלה היא הערכה, וייתכן שאין טעות בנוסחה.", **said, **hours) if hours else
+            tpl("התוצאה של נוסחת החישוב שלילית בתקופה {start} - {end}. המונה {name} לא דיווח מ-{since} עד {until}, ומה שהוא מדד אז חולק לפי זמן. "
+                "לכן התוצאה לימים האלה היא הערכה, וייתכן שאין טעות בנוסחה.", **said))
+    return _err(422, NEGATIVE_BY_GAP, text, period=period, meter={"id": mid, "name": names.get(mid, mid), "from": _iso(g0), "to": _iso(g1)}, **details)
+
+
+def part_of(i: int, comp: fx.Compiled, windows: Mapping[str, MeterWindow]) -> Decimal:
+    """The piece `i` of a bill with one price, without what the meters that are taken off counted before the period (`negative_by_gap`)."""
+    return comp.evaluate({mid: w.pieces_wh[i] - (w.carried_in_wh if i == 0 and comp.coefficients[mid] < 0 else 0) for mid, w in windows.items()})
+
+
 def _face(provider: BillingReadings, mid: str, a: Anchor, *, closing: bool = False) -> dict[str, str]:
     """METERS-RATIO-2790: beside a reading of a meter with a transformer ratio, the number that is written on the meter and its ratio. Nothing for
     any other meter: its reading is the number on it, and its bill is as it was."""
@@ -1157,6 +1197,7 @@ def reset_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount:
     return out
 
 
+NEGATIVE_BY_GAP = "formula_negative_gap"  # `formula_negative`, when a gap in the reports of a meter explains it
 JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
 
 
@@ -1278,6 +1319,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             values = {mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}
             kwh_exact = _kwh(comp.evaluate(values))
             if px.r2(kwh_exact) < 0:
+                found = negative_by_gap(provider, comp, names_all, windows, part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
+                                        {"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)))
+                if found is not None:
+                    raise found
                 raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(piece.end - dt.timedelta(days=1)) + ". יש לתקן את הנוסחה או את המונים.",
                            period={"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)))
             lines.append(px.line(piece, kwh_exact))
@@ -1462,7 +1507,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
     def group(key: tuple[int, str, str], at: dt.datetime) -> dict[str, Any]:
         g = groups.get(key)
         if g is None:
-            g = groups[key] = {"wh": dict(zero), "seconds": 0, "first": at}
+            g = groups[key] = {"wh": dict(zero), "late": dict(zero), "seconds": 0, "first": at}
         elif at < g["first"]:
             g["first"] = at
         return g
@@ -1481,7 +1526,10 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         cp = windows[mid].carried_pieces_wh or []
         for j, s in enumerate(cs):
             if j < len(cp):
-                group((0, s.season, s.band), s.start)["wh"][mid] += cp[j]
+                g = group((0, s.season, s.band), s.start)
+                g["wh"][mid] += cp[j]
+                if comp.coefficients[mid] < 0:
+                    g["late"][mid] += cp[j]
     # lines, in time order of the season inside each piece, bands in the definition's order
     order = sorted(groups, key=lambda k: (k[0], min(g["first"] for kk, g in groups.items() if kk[0] == k[0] and kk[1] == k[1]), definition_of(k[0]).band_index(k[2])))
     lines: list[px.Line] = []
@@ -1490,6 +1538,12 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         piece, d, g = pieces[pi], definition_of(pi), groups[key]
         kwh_exact = _kwh(comp.evaluate(g["wh"]))
         if px.r2(kwh_exact) < 0:
+            found = negative_by_gap(provider, comp, names_all, windows, comp.evaluate({mid: wh - g["late"][mid] for mid, wh in g["wh"].items()}),
+                                    [(s.start, s.end) for s in segs if (s.piece, s.season, s.band) == key] or [window], tz,
+                                    {"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()},
+                                    {"band": d.band_name(band), "season": d.season_name(season)}, kwh=str(px.r2(kwh_exact)), season=season, band=band)
+            if found is not None:
+                raise found
             raise _err(422, "formula_negative", f"התוצאה של נוסחת החישוב שלילית ב{d.band_name(band)} ({d.season_name(season)}) בתקופה "
                        + _fmt_date(piece.start) + " - " + _fmt_date(piece.end - dt.timedelta(days=1)) + ". יש לתקן את הנוסחה או את המונים.",
                        period={"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)),

@@ -1053,6 +1053,7 @@ export const en = {
   'מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי': 'Waiting for approval: a meter that the bill subtracts did not report, so the sum may be too high',
   'המונה {meter} מוחסר בחשבון, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.': 'Meter {meter} is subtracted in the bill, and has not reported since {at}. What it measured after that is not subtracted yet, so the bill may be too high. It is better to issue the bill after the meter reports again.',
   'המונה {meter} מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.': 'Meter {meter} is subtracted in the bill, and no reading was ever received from it. Nothing of it was subtracted, so the bill may be too high. It is better to issue the bill after the meter reports.',
+  'התוצאה שלילית בגלל מונה שלא דיווח חלק מהזמן. הכנת החשבון ביד תגיד איזה מונה ובאילו ימים.': 'The result is negative because a meter did not report for a while. Making the bill by hand says which meter and on which days.',
   'מונה שמוחסר בחשבון לא דיווח, לאישור': 'A meter that the bill subtracts did not report, for approval',
   'הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}': 'Issued after confirming that a meter it subtracts did not report, {name}',
   'מחכה לאישור: בהפקה האוטומטית הייתה תקלה': 'Waiting for approval: something went wrong in the automatic issue',

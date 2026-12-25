@@ -745,6 +745,10 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
         if px.r3(exact) < 0:
             last = piece.end - dt.timedelta(days=1)
+            found = eb.negative_by_gap(provider, comp, names_all, windows, eb.part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
+                                       {"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
+            if found is not None:
+                raise found
             raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
                        + ". יש לתקן את הנוסחה או את המונים.", period={"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
         lines.append(_line(piece, "water", exact, piece.price.price))

@@ -44,6 +44,7 @@ export const ERROR_TEXT: Record<string, string> = {
   revision_conflict: tr('הפריט השתנה בינתיים. רעננו ונסו שוב.'),
   formula_invalid: tr('הנוסחה אינה תקינה.'),
   formula_negative: tr('התוצאה שלילית בתקופה הזו. בדקו את הנוסחה או את המונים.'),
+  formula_negative_gap: tr('התוצאה שלילית בגלל מונה שלא דיווח חלק מהזמן. הכנת החשבון ביד תגיד איזה מונה ובאילו ימים.'),
   tariff_missing: tr('אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.'),
   vat_missing: tr('אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.'),
   period_invalid: tr('התקופה אינה תקינה.'),
