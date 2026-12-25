@@ -217,8 +217,8 @@ test.describe('TENANTS-LOBBY-POSTER-WARNING-2750 the old-poster warning stays un
     await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'current');
     await d.locator('[data-invite-replace]').click();
     await confirmBox(page).locator('[data-confirm-ok]').click();
-    expect(calls.replaces).toBe(1);
     await expect(d.locator('[data-poster-code]')).toHaveText('PRD-NEW');
+    expect(calls.replaces).toBe(1); // counted once the answer is on the screen: right after the press the request may still be on its way
     await expect(d.locator('[data-poster-stale]')).toBeVisible();
     await expect(d.locator('[data-poster-replaced]')).toBeVisible();
     await expect(d.locator('[data-invite-done]')).toBeVisible();

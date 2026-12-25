@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Bill, BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
-import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, correctedToPay, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
 // carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
@@ -81,10 +81,10 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       if (!d) return json(route, 404, { code: 'not_found' });
       if (name === 'GET /bills') return json(route, 200, d);
       if (name === 'GET /bills/usage') return json(route, 200, gate.usage);
-      const one = /^(GET|POST) \/bills\/(electricity|water)\/([^/]+)(?:\/(file|report))?$/.exec(name);
+      const one = /^(GET|POST) \/bills\/(electricity|water)\/([^/]+)(?:\/(file|file\/en|report))?$/.exec(name);
       const b = d.items.find((x) => x.kind === one?.[2] && x.id === one?.[3]);
       if (!one || !b || gate.gone.has(b.id)) return json(route, 404, { code: 'not_found' });
-      if (one[4] === 'file') return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'application/pdf' }, body: '%PDF-1.7 invented' });
+      if (one[4]?.startsWith('file')) return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'application/pdf' }, body: '%PDF-1.7 invented' });
       if (one[4] === 'report') {
         const now: BillRow = { ...b, report: { state: 'waiting', on: TODAY }, can_report: false };
         gate.bills = { ...d, items: d.items.map((x) => (x === b ? now : x)) };
@@ -202,7 +202,12 @@ for (const lang of ['he', 'en'] as const) {
     await shot(page, info, `${lang}-2-bill`);
     const file = page.waitForEvent('download');
     await tap(page, '[data-action="bill-file"]');
-    expect((await file).suggestedFilename()).toBe('bill-2026-12-1007.pdf');
+    // BILL-PDF-ENGLISH-2810: the file of the page's language first, the other one beside it
+    const names = ['bill-2026-12-1007.pdf', 'bill-2026-12-1007-en.pdf'];
+    expect((await file).suggestedFilename()).toBe(names[lang === 'he' ? 0 : 1]);
+    const other = page.waitForEvent('download');
+    await tap(page, '[data-action="bill-file-other"]');
+    expect((await other).suggestedFilename()).toBe(names[lang === 'he' ? 1 : 0]);
     await tap(page, '[data-action="bill-paid"]');
     await tap(page, '[data-means="transfer"]');
     await shot(page, info, `${lang}-3-paid-ask`, false);
@@ -311,7 +316,7 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   const big = bills([
     toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', places: [shop], total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
     toPay('water', '2026-12', TODAY, { id: 'x2', places: [flat], total: '0.05', quantity: '0.004' }),
-    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { paid_total: '1284319.55', paid_on: '2026-12-14' } }),
+    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { number: '2026-11-1007-CORRECTED-0000017/2', paid_total: '1284319.55', paid_on: '2026-12-14', difference: '', settles: null } }),
     ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, places: [i % 3 ? flat : shop] })),
   ], { more: true, unbilled: [{ kind: 'electricity', places: [shop], period: { start: '2026-12-30', end: '2026-12-31' } }] });
   const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
@@ -388,6 +393,37 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   });
 }
 
+// RESIDENT-BANK-AS-PRINTED-2810: the water bill went out before the management moved to another bank account, and the electricity bill after it; the server
+// sends each its own details
+for (const lang of ['he', 'en'] as const) {
+  test(`${lang}: how to pay, two bills around a change of the bank account`, async ({ page }, info) => {
+    const [fresh, older] = STORY.items.filter((b) => b.state === 'to_pay');
+    const moved = { ...HOW, bank: 'בנק אחר לדוגמה', branch: '111', account: '34-1111111' };
+    await open(page, newGate({ lang, lines: { [fresh.id]: billOf(fresh, { how_to_pay: moved }), [older.id]: billOf(older, { how_to_pay: HOW }) } }));
+    const how = page.locator('[data-card="how"]');
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${older.id}"]`);
+    await expect(how).toContainText('12-0000000');
+    await expect(how).not.toContainText('34-1111111');
+    await shot(page, info, `${lang}-bank-older-bill`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, `[data-bill="${fresh.id}"]`);
+    await expect(how).toContainText('34-1111111');
+    await expect(how).not.toContainText('12-0000000');
+    await shot(page, info, `${lang}-bank-newer-bill`);
+  });
+
+  test(`${lang}: today: the older of the two bills as the server answered it before, with the details of now`, async ({ page }, info) => {
+    test.skip(!process.env.SW_BANK_TODAY, 'a picture for comparison only: SW_BANK_TODAY=1');
+    const older = STORY.items.filter((b) => b.state === 'to_pay')[1];
+    await open(page, newGate({ lang, lines: { [older.id]: billOf(older, { how_to_pay: { ...HOW, bank: 'בנק אחר לדוגמה', branch: '111', account: '34-1111111' } }) } }));
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${older.id}"]`);
+    await expect(page.locator('[data-card="how"]')).toContainText('34-1111111');
+    await shot(page, info, `${lang}-bank-older-bill-today`);
+  });
+}
+
 for (const lang of ['ar', 'ru'] as const) {
   test(`${lang}: the bill and the consumption in the resident's language`, async ({ page }, info) => {
     await open(page, newGate({ lang }));
@@ -404,6 +440,20 @@ for (const lang of ['ar', 'ru'] as const) {
     await tap(page, '[data-action="bills-use"]');
     await expect(page.locator('.bl-bars')).toHaveCount(2);
     await shot(page, info, `${lang}-8-use`);
+  });
+}
+
+// BILL-CORRECTION-PAID-2810: by the setting of the office the same bill is one to pay, with its day, and the difference stays beside it
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: a corrected bill that is to pay keeps the difference`, async ({ page }, info) => {
+    const b = correctedToPay('electricity', '2026-11');
+    await open(page, newGate({ lang, bills: bills([b, row('water', '2026-11')]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
+    await tap(page, `[data-bill="${b.id}"]`);
+    await expect(page.locator('[data-card="bill"] .bl-due')).toBeVisible();
+    await expect(page.locator('[data-difference="refund"]')).toHaveText(b.corrected!.settles![lang]);
+    await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
+    await expect(page.locator('[data-card="how"]')).toBeVisible();
+    await shot(page, info, `${lang}-7b-corrected-to-pay`);
   });
 }
 

@@ -124,7 +124,7 @@ export class CustomerCardCorrections extends LitElement {
         ${c.holdings.length > 1 ? html`<sw-field label=${tr('באיזה מקום')}><sw-dropdown block ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
           label=${tr('באיזה מקום')} .items=${c.holdings.map((x) => ({ id: x.id, label: this.spanOf(x) }))} .value=${this.stay} data-stay @change=${(e: CustomEvent<{ id: string }>) => this.pickStay(e.detail.id)}></sw-dropdown></sw-field>` : nothing}
         <sw-field label=${tr('היום הראשון של הלקוח')}><input type="date" lang=${dateInputLang()} data-entry .value=${this.from} max=${h?.ends_on ?? ''} @input=${(e: Event) => { this.from = (e.target as HTMLInputElement).value; this.forget(); }} /></sw-field>
-        ${this.asked.length ? html`<p class="hint">${tr('ללקוח יש עוד מקומות. סמנו אילו חשבונות שייכים למקום הזה, והם יתחילו מאותו יום.')}</p>
+        ${this.asked.length ? html`<p class="hint">${tr('ללקוח יש עוד מקומות. סמנו אילו קבוצות מונים שייכות למקום הזה, והן יתחילו מאותו יום.')}</p>
           <div class="list" role="list" data-asked>${this.asked.map((a) => html`<div class="well" role="listitem"><sw-checkbox label=${a.name} ?checked=${this.picked.has(a.id)} ?disabled=${this.busy}
             @change=${(e: Event) => { const next = new Set(this.picked); if (checkedOf(e)) next.add(a.id); else next.delete(a.id); this.picked = next; }}>${a.name} · ${a.medium === 'water' ? tr('מים') : tr('חשמל')}</sw-checkbox></div>`)}</div>`
           : html`<p class="hint">${tr('החשבונות והצריכה של הלקוח מתחילים מהיום הזה. חשבון שכבר הופק לא משתנה.')}</p>`}
