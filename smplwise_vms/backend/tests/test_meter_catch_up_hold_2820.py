@@ -120,3 +120,25 @@ def test_whether_it_waits_is_decided_in_one_place(world, monkeypatch):  # noqa: 
     stuck(world)
     said = world.said(world.draft())
     assert said["readings"] == [] and said["revision"] is None and [(r["amount"], r["stood"]["fits"]) for r in said["small"]] == [(world.text(72), True)]
+
+
+@pytest.mark.parametrize("waits", [True, False], ids=["it waits", "it does not"])
+def test_a_small_jump_beside_a_completion(world, monkeypatch, waits):  # noqa: F811
+    """A jump of less than a percent holds no bill of its own. The completion beside it is not an odd reading once it does not wait, so it does not make the small one hold the bill."""
+    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", waits)
+    world.limit /= 2  # so two hours of use in a quarter of an hour are a jump
+    stuck(world, last=199.75)
+    feed(world, 200, 264, extra=1.75, **STUCK)
+    said = world.said(world.draft())
+    both = [(world.text(72), True), (world.text(2), False)]
+    assert [(r["amount"], "stood" in r) for r in said["readings"]] == (both if waits else [])
+    assert sorted((r["amount"], "stood" in r) for r in said["small"]) == ([] if waits else sorted(both))
+
+
+def test_a_large_jump_beside_a_completion_that_does_not_wait(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(bill_readings, "CATCH_UP_WAITS", False)
+    stuck(world, last=199.75)
+    feed(world, 200, 264, extra=20, **STUCK)
+    said = world.said(world.draft())
+    assert [(r["amount"], "stood" in r) for r in said["readings"]] == [(world.text(20.25), False)]
+    assert [(r["amount"], r["stood"]["fits"]) for r in said["small"]] == [(world.text(72), True)]
