@@ -12,7 +12,8 @@ import { BANNER, GATE_CALL, installCallsMock, LOBBY_CALL, openApp } from './inco
 //   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s;
 //   6. who answers and leaves before the station's details came (also when they come back, and when the call itself is gone by then) opens no
 //      microphone and sends no answer (staff: on the home sheet the button waits for the details);
-//   7. a second call is answered only once the server let go of the first talk, and a talk behind the call in front has its line and its end.
+//   7. a second call is answered only once the server let go of the first talk, and a talk behind the call in front has its line and its end;
+//   8. details that never come hold "decline" for 8 s.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -274,8 +275,8 @@ for (const what of ['stays', 'leaves', 'leaves and comes back', 'the call ends']
   });
 }
 
-test('staff: two calls: the talk behind has its line, and the second is answered once the server let go of the first', async ({ page, browserName }, info) => {
-  test.skip(browserName !== 'chromium', 'the microphone is made from an audio context');
+/** The server of the talks: one per user, let go of (404) only while `lets` and after two asks. `said`: what the page asked for, in order. */
+async function talks(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { tracks: MediaStreamTrack[] };
     w.tracks = [];
@@ -287,22 +288,24 @@ test('staff: two calls: the talk behind has its line, and the second is answered
   });
   await installCallsMock(page, { media: { gate: 'talk', lobby: 'talk' } });
   const l = await line(page);
-  const said: string[] = [];
-  let asked = 0;
+  const v = { said: [] as string[], asked: 0, lets: true, answered: Promise.resolve() };
   await page.routeWebSocket(/\/access-control\/talk\/[^/]+\/ws/, (ws) => ws.send(JSON.stringify({ type: 'talk/state', value: 'open' })));
   await page.route('**/api/v1/access-control/stations/*/talk', async (route) => {
     const id = `talk-${route.request().url().split('/').at(-2)}`;
-    said.push(`start ${id}`);
+    v.said.push(`start ${id}`);
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ session: id, ws_path: `api/v1/access-control/talk/${id}/ws`, max_seconds: 300 }) });
   });
   await page.route('**/api/v1/access-control/talk/*/stop', async (route) => {
-    asked += 1;
-    said.push(asked < 3 ? 'stop asked' : 'closed');
-    if (asked < 3) await route.fulfill({ contentType: 'application/json', body: '{"stopped":true}' });
-    else await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'intercom_talk_not_found', user_message: '', retryable: false, correlation_id: 't', details: {} }) });
+    v.asked += 1;
+    if (v.asked < 3 || !v.lets) await route.fulfill({ contentType: 'application/json', body: '{"stopped":true}' });
+    else {
+      v.said.push('closed');
+      await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'intercom_talk_not_found', user_message: '', retryable: false, correlation_id: 't', details: {} }) });
+    }
   });
   await page.route('**/api/v1/intercom/stations/*/call', async (route) => {
-    said.push(`answer ${route.request().url().split('/').at(-2)}`);
+    v.said.push(`${(route.request().postDataJSON() as { command: string }).command} ${route.request().url().split('/').at(-2)}`);
+    await v.answered;
     await route.fallback();
   });
   await openApp(page);
@@ -311,24 +314,108 @@ test('staff: two calls: the talk behind has its line, and the second is answered
   l.notice();
   const call = page.locator(BANNER);
   await expect(call).toBeVisible();
-  await call.locator('[data-call-answer]').click();
-  await expect(call.locator('[data-call-talk="talking"]')).toBeVisible();
-  l.calls = [{ ...GATE_CALL, state: 'in_call', answered_by_me: true }, { ...LOBBY_CALL }];
-  l.notice();
-  await expect(call.locator('[data-call-next]')).toBeVisible();
-  await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0); // the talk is the one in front
-  await call.locator('[data-call-next]').click();
-  await expect(call).toHaveAttribute('data-station', 'lobby');
-  await expect(call.locator('[data-call-elsewhere]')).toContainText('המיקרופון פתוח בשער ראשי');
-  await expect(call.locator('[data-call-disconnect]')).toBeVisible();
-  const box = (await call.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  await page.screenshot({ path: info.outputPath(`two-calls-${info.project.name}.png`) });
-  await call.locator('[data-call-answer]').click();
-  await expect.poll(() => said.length, { timeout: 10_000 }).toBe(7);
-  expect(said.slice(2, 5)).toEqual(['stop asked', 'stop asked', 'closed']);
-  expect(said.slice(5).sort()).toEqual(['answer lobby', 'start talk-lobby']);
-  expect(await page.evaluate(() => (window as unknown as { tracks: MediaStreamTrack[] }).tracks.map((t) => t.readyState))).toEqual(['ended', 'live']);
-  await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0);
+  const mics = () => page.evaluate(() => (window as unknown as { tracks: MediaStreamTrack[] }).tracks.map((t) => t.readyState));
+  return { l, v, call, mics };
+}
+
+/** In a talk with the gate, and the lobby - which rings - is in front. */
+async function secondInFront(page: Page) {
+  const s = await talks(page);
+  await s.call.locator('[data-call-answer]').click();
+  await expect(s.call.locator('[data-call-talk="talking"]')).toBeVisible();
+  s.l.calls = [{ ...GATE_CALL, state: 'in_call', answered_by_me: true }, { ...LOBBY_CALL }];
+  s.l.notice();
+  await expect(s.call.locator('[data-call-next]')).toBeVisible();
+  await expect(s.call.locator('[data-call-elsewhere]')).toHaveCount(0); // the talk is the one in front
+  await s.call.locator('[data-call-next]').click();
+  await expect(s.call).toHaveAttribute('data-station', 'lobby');
+  return s;
+}
+
+test.describe('staff: one talk at a time', () => {
+  test.beforeEach(({ browserName }) => test.skip(browserName !== 'chromium', 'the microphone is made from an audio context'));
+
+  test('the talk behind has its line, and the second call is answered once the server let go of the first', async ({ page }, info) => {
+    const { v, call, mics } = await secondInFront(page);
+    await expect(call.locator('[data-call-elsewhere]')).toContainText('המיקרופון פתוח בשער ראשי');
+    await expect(call.locator('[data-call-disconnect]')).toBeVisible();
+    const box = (await call.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await page.screenshot({ path: info.outputPath(`two-calls-${info.project.name}.png`) });
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(() => v.said.length, { timeout: 10_000 }).toBe(5);
+    expect(v.said[2]).toBe('closed');
+    expect(v.said.slice(3).sort()).toEqual(['answer lobby', 'start talk-lobby']);
+    expect(await mics()).toEqual(['ended', 'live']);
+    await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0);
+  });
+
+  test('a talk the server does not let go of: the second call is not answered, says so, and can be answered again', async ({ page }) => {
+    const { v, call, mics } = await secondInFront(page);
+    v.lets = false;
+    await call.locator('[data-call-answer]').click();
+    await expect(call.locator('[data-call-note="error"]')).toHaveText('פתוח אצלך דיבור עם עמדה אחרת', { timeout: 10_000 });
+    expect(v.said.filter((x) => x.includes('lobby'))).toEqual([]);
+    expect(await mics()).toEqual(['ended']);
+    await expect(call.locator('[data-call-answer]').locator('button')).toBeEnabled();
+    v.lets = true;
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(() => v.said.filter((x) => x === 'answer lobby').length, { timeout: 10_000 }).toBe(1);
+  });
+
+  test('the second call ends while the first talk is being let go of: no microphone and no answer', async ({ page }) => {
+    const { l, v, call, mics } = await secondInFront(page);
+    v.lets = false;
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(() => v.asked).toBeGreaterThan(0);
+    l.calls = [{ ...GATE_CALL, state: 'in_call', answered_by_me: true }];
+    l.notice();
+    await expect(call).toHaveAttribute('data-station', 'gate');
+    v.lets = true;
+    await expect.poll(() => v.said.includes('closed')).toBe(true);
+    await page.waitForTimeout(1_000);
+    expect(v.said.filter((x) => x.includes('lobby'))).toEqual([]);
+    expect(await mics()).toEqual(['ended']);
+  });
+
+  test('"disconnect" ends the call behind, not the one in front', async ({ page }) => {
+    const { v, call, mics } = await secondInFront(page);
+    await call.locator('[data-call-disconnect]').click();
+    await expect.poll(() => v.said.at(-1)).toBe('hangUp gate');
+    expect(v.said.filter((x) => x.includes('lobby'))).toEqual([]);
+    expect(await mics()).toEqual(['ended']);
+    await expect(call).toHaveAttribute('data-station', 'lobby');
+    await expect(call.locator('[data-call-elsewhere]')).toHaveCount(0);
+  });
+
+  test('who leaves while the answer is on its way: the microphone that was opened closes', async ({ page }) => {
+    const { v, call, mics } = await talks(page);
+    let sent = () => {};
+    v.answered = new Promise<void>((r) => (sent = r));
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(() => v.said.includes('answer gate')).toBe(true);
+    await expect.poll(mics).toEqual(['live']);
+    await page.locator('sw-incoming-call').evaluate((el) => el.remove());
+    sent();
+    await expect.poll(mics).toEqual(['ended']);
+    await page.waitForTimeout(500);
+    expect(await mics()).toEqual(['ended']);
+  });
+
+  test('details that never come: decline waits 8 seconds, not a minute, and nothing was answered', async ({ page }) => {
+    const { l, v, call } = await talks(page);
+    l.calls = [];
+    l.notice();
+    await expect(call).toHaveCount(0);
+    await page.route('**/api/v1/access-control/stations/*/media', () => undefined); // no answer, ever
+    l.calls = [{ ...GATE_CALL, call_id: 'call-gate-2' }];
+    l.notice();
+    await expect(call).toBeVisible();
+    await call.locator('[data-call-answer]').click();
+    const decline = call.locator('[data-call-reject]').locator('button');
+    await expect(decline).toBeDisabled();
+    await expect(decline).toBeEnabled({ timeout: 11_000 });
+    expect(v.said).toEqual([]);
+  });
 });
