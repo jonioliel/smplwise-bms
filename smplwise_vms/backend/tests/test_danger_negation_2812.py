@@ -1,0 +1,53 @@
+"""DANGER-NEGATION-2812: "מלא" (full) is a word of its own, not "לא" (no) with a letter before it. A message that says "full of smoke" is urgent and
+rings; a real negation is still a negation. Every sentence is written here. FAKES ONLY (push, SMTP, WhatsApp: those of the other tests)."""
+from __future__ import annotations
+
+import pytest
+from test_intake_urgent_rings_2811 import CHANNELS, night, statuses, world  # noqa: F401 - the fixtures
+
+from smplwise.services.tickets import intake_rules as rules
+
+FULL = (
+    "המשרד מלא עשן", "חדר המדרגות מלא בעשן", "החדר מלא אש", "הבניין מלא עשן סמיך", "המסדרון המלא עשן", "ומלא עשן בחדר", "החדר שמלא עשן",
+    "הדירה מלאה עשן", "החדרים מלאים עשן", "מלאי עשן", "מאין עשן כזה", "הכל היה מסודר, אש בלובי", "אולי אש", "אולי יש עשן",
+)
+NEGATED = (
+    "אין עשן", "אין אש", "לא רואים אש", "לא רואים עשן", "ולא אש", "שאין עשן", "ושאין אש", "שלא תהיה אש", "ואין עשן", "בלי עשן",
+    "ללא עשן", "בלא עשן", "באין עשן", "נגמר עשן", "הפסיק עשן", "סודר עשן", "כבר לא עשן",
+)
+
+
+@pytest.fixture(scope="module")
+def lex():
+    return rules.seed_lexicon()
+
+
+@pytest.mark.parametrize("text", FULL)
+def test_full_of_smoke_is_urgent(lex, text):
+    said = rules.suggest(text, lex)
+    assert "safety" in said["flags"] and "safety_negated" not in said["flags"] and said["urgency"]["value"] == "urgent"
+
+
+@pytest.mark.parametrize("text", NEGATED)
+def test_a_real_negation_is_still_a_negation(lex, text):
+    said = rules.suggest(text, lex)
+    assert "safety" not in said["flags"] and "safety_negated" in said["flags"]
+
+
+def test_only_and_that_and_without_come_off_a_negation(lex):
+    """Every word made of a negation with letters before it: these are read as a negation, "מלא", "הלא", "כלא", "מאין" and the rest are not."""
+    letters = ["", *rules.PREFIX_LETTERS, *(a + b for a in rules.PREFIX_LETTERS for b in rules.PREFIX_LETTERS), *("וש" + b for b in rules.PREFIX_LETTERS)]
+    words = {p + w for p in letters for w in ("לא", "אין", "בלי", "נגמר", "הפסיק", "סודר")}
+    read = {rules.key_of(rules.normalise(w)[0]) for w in words if "safety_negated" in rules.suggest(f"{w} עשן", lex)["flags"]}
+    joined = {p + w for p in ("", "ו", "ש", "וש", "ב", "וב", "שב", "ושב") for w in ("לא", "אינ")}  # a key has no final letters
+    assert read == joined | {"בלי", "נגמר", "הפסיק", "סודר"}
+
+
+def test_an_office_full_of_smoke_rings_in_the_quiet_hours(night):  # noqa: F811
+    row = night.waiting(night.message("המשרד מלא עשן"))
+    assert row["severity"] == "critical" and statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("sent", None))
+
+
+def test_a_message_that_says_there_is_no_smoke_is_held(night):  # noqa: F811
+    row = night.waiting(night.message("אין עשן"))
+    assert row["severity"] == "info" and statuses(night.log(row["id"])) == dict.fromkeys(CHANNELS, ("skipped", "quiet_hours"))

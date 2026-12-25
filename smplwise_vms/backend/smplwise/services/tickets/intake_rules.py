@@ -349,6 +349,14 @@ def _title(text: str) -> str:
     return ""
 
 
+_BEFORE_NOT = re.compile("^(?:וש|ו|ש)?(?:ב(?=(?:לא|אינ)$))?")
+
+
+def _is_negation(tok: Tok, lex: Lexicon) -> bool:
+    """"לא", "ולא", "שאין", "בלא". No other letter comes off a negation: "מלא" is full, not "no" (DANGER-NEGATION-2812)."""
+    return bool(set(tok.alts) & lex.negation) and (tok.key in lex.negation or _BEFORE_NOT.sub("", tok.key) in lex.negation)
+
+
 def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
     """The extraction (record 4.1). Returns a JSON-serialisable dict:
     {category: {value, confidence, evidence, candidates}, location: {value, ...}, place: {text, confidence, evidence, parts},
@@ -434,7 +442,7 @@ def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
         e = m.entry
         if e.kind == "safety":
             before = toks[max(0, m.first - NEG_WINDOW):m.first]
-            if any(set(t.alts) & lex.negation for t in before):
+            if any(_is_negation(t, lex) for t in before):
                 if "safety_negated" not in flags:
                     flags.append("safety_negated")
                 continue
