@@ -62,7 +62,7 @@ from . import image_intake, links, public_prefix
 from .cost_files import PDF_MAX_BYTES
 from .public_log import SERVER_LOG, PublicStats, exception_summary, log_request
 from .public_ports import ModuleSwitch
-from .ratelimit import TOKEN_KINDS, Network, PublicRateGate, RequestCost, classify_client, forwarded_values
+from .ratelimit import STICKER_KINDS, TOKEN_KINDS, Network, PublicRateGate, RequestCost, classify_client, forwarded_values
 
 KiB = 1024
 MULTIPART_SLACK = 64 * KiB
@@ -76,6 +76,10 @@ UPLOAD_DEADLINE_S = 60.0
 BODY_IDLE_S = 5.0  # the longest pause between two body chunks (code review V2)
 MAX_IN_FLIGHT = 16  # requests in progress at once (V5)
 MAX_BODY_REQUESTS_PER_TOKEN = 2  # requests with a body in progress at once per token
+# REPORT-STICKER-2820: a sticker's code is shared, so its places are counted per client network (a slow upload of one phone leaves room for the others at
+# the sticker), and all stickers together leave places of MAX_IN_FLIGHT to the other links
+STICKER_BODIES_PER_NETWORK = 4
+STICKER_BODIES = 10
 MAX_DRAINS = 4  # early answers draining a small body at once (V1)
 BUSY_RETRY_S = 1
 STATE_KEY = "sw_public"
@@ -348,6 +352,7 @@ class PublicRequest:
     source: str = "peer"  # where the client address came from: header | peer | trusted_no_header | unknown
     prefix: str = "t"  # TK255: the public prefix this request used (`support`, or `t` for a legacy link): the shell points its assets at it
     portal_session: str | None = None  # VPORTAL: the portal cookie's value (PORTAL_SESSION_ROUTES only; strictly shaped, never logged)
+    crowded: bool = False  # REPORT-STICKER-2820: a sticker's request without a place for its body: the route looks the code up and refuses
     portal_legacy: bool = False  # COOKIE-HOST-PREFIX-PUBLIC-2740: the request carried the legacy portal cookie (PORTAL_SESSION_ROUTES only)
 
 
@@ -520,21 +525,29 @@ class PublicEdge:
         with self._lock:
             setattr(self, counter, getattr(self, counter) - 1)
 
-    def _take_body(self, token_key: str) -> bool:
+    def _body_places(self, token_key: str, kind: str, net: str) -> dict[str, int]:
+        """{what a request with a body holds a place of: how many places it has}."""
+        if kind in STICKER_KINDS:
+            return {f"sticker:{net}": STICKER_BODIES_PER_NETWORK, "sticker:*": STICKER_BODIES}
+        return {token_key: self.body_requests_per_token}
+
+    def _take_body(self, token_key: str, kind: str, net: str) -> bool:
         with self._lock:
-            n = self._bodies.get(token_key, 0)
-            if n >= self.body_requests_per_token:
+            places = self._body_places(token_key, kind, net)
+            if any(self._bodies.get(k, 0) >= cap for k, cap in places.items()):
                 return False
-            self._bodies[token_key] = n + 1
+            for k in places:
+                self._bodies[k] = self._bodies.get(k, 0) + 1
             return True
 
-    def _give_body(self, token_key: str) -> None:
+    def _give_body(self, token_key: str, kind: str, net: str) -> None:
         with self._lock:
-            n = self._bodies.get(token_key, 0) - 1
-            if n <= 0:
-                self._bodies.pop(token_key, None)
-            else:
-                self._bodies[token_key] = n
+            for k in self._body_places(token_key, kind, net):
+                n = self._bodies.get(k, 0) - 1
+                if n <= 0:
+                    self._bodies.pop(k, None)
+                else:
+                    self._bodies[k] = n
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
         kind = scope.get("type")
@@ -738,17 +751,20 @@ class PublicEdge:
                 return
         body_slot = None
         if has_body and token_key is not None:
-            if not self._take_body(token_key):
+            if self._take_body(token_key, rule.kind, net):
+                body_slot = token_key
+            else:
                 self.stats.bump("token_bodies_refused")
-                await refuse(429, payload("busy", retry_after_s=2), close=True, extra=[(b"retry-after", b"2")])
-                return
-            body_slot = token_key
+                if rule.kind not in STICKER_KINDS:
+                    await refuse(429, payload("busy", retry_after_s=2), close=True, extra=[(b"retry-after", b"2")])
+                    return
+                flags["crowded"] = True
         try:
             await self._forward(scope, receive, send, started, box, rule, raw_headers, wanted, flags, declared, cost, net, source,
                                 token_hash, token_key, content_type)
         finally:
             if body_slot is not None:
-                self._give_body(body_slot)
+                self._give_body(body_slot, rule.kind, net)
 
     async def _forward(self, scope: dict[str, Any], receive: Callable, send: Callable, started: float, box: dict[str, Any],
                        rule: RouteRule, raw_headers: list[tuple[bytes, bytes]], wanted: dict[bytes, list[bytes]],
@@ -764,7 +780,7 @@ class PublicEdge:
                                          session=_single(wanted[b"x-ticket-session"]),
                                          user_agent=(_single(wanted[b"user-agent"]) or "")[:512],
                                          content_type=content_type, content_length=declared, started=started,
-                                         cost=cost, source=source, prefix=box["public_prefix"],
+                                         cost=cost, source=source, prefix=box["public_prefix"], crowded=bool(flags.get("crowded")),
                                          portal_session=portal.value, portal_legacy=portal.legacy_present)
         child["state"] = state
         deadline = started + rule.deadline_s

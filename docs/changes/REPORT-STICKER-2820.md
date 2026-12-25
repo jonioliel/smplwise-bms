@@ -80,28 +80,53 @@ a dead sticker apart from a guess, so the button is dropped on that screen only.
 
 ## 5. Limits
 
-A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit was met. Numbers are constants, like the existing public limits.
+A refusal is 429 `rate_limited` (or `busy`, when bodies travel at the same time) with `retry_after_s`, the same whichever limit was met. Numbers
+are constants, like the existing public limits. **Each client network has its own part** of every limit
+that a sticker's visitors share.
+
+Every refusal of a **live** sticker also carries what the page needs to help without a card:
+`{"code": "rate_limited", "retry_after_s": 42, "help": {"kind": "elevator", "emergency_phone": "031234567"}}` (an empty string: no number is
+set). A 429 without `help` was given before the code was looked up; the page then shows its fixed sentence. A dead code never gets `help`.
+A 429 of `report` means that nothing was kept.
 
 | By | Limit |
 |---|---|
-| Phone (network + browser string, keyed hash, in memory only), per sticker | 3 reports an hour |
-| Client network (/24 or /64), all stickers | 10 in 10 minutes, 30 an hour |
-| Sticker | 30 attempts an hour; 20 new drafts a day; 5 open drafts; 100 joined reports a day |
-| Installation, stickers only | 60 new drafts an hour, 200 a day, 200 open |
-| Danger only, above the four caps | sticker: 2 open drafts, 5 new drafts and 20 joins a day; installation: 20 |
+| Phone (network + browser string, keyed hash, in memory only), per sticker | 6 reports an hour |
+| Client network (/24 or /64), reading (the card and `check`), all stickers | 240 a minute |
+| All networks together, reading | 2,400 a minute; a network that is refused adds nothing to it |
+| Client network, reports, all stickers | 30 in 10 minutes, 90 an hour |
+| Client network, its part of the caps below | 20 new drafts an hour and 40 a day over all stickers, serious ones too; at one sticker 10 new drafts, 40 joined reports kept (60 of danger) a day; 10 places for words or a number in one draft a day |
+| Site with IPv6 (/48), beside each of its /64 networks | twice what one network may, in every line above but the bodies |
+| Client network, bodies on their way | 4 at once, 12 MiB; all networks: 10 at once |
+| Sticker | 300 attempts an hour; 20 new drafts a day; 5 open drafts; 100 joined reports kept a day |
+| Installation, stickers only, ordinary drafts | 60 new an hour, 200 a day, 200 open |
+| Installation, stickers only, serious drafts | counted apart: 40 new an hour, 120 a day, 120 open |
+| Danger only, above the sticker's caps | 2 open drafts, 5 new drafts and 20 joins a day |
 | Typed phone number (keyed hash) | 1 message a day |
 | Messages to typed numbers | 50 a day in all; by the setting: 3 numbers a draft in the send hours only (default), or every number at any hour |
-| Failed codes | the existing caps: 20 a minute per network, 300 a minute in total |
+| Danger past the limits of attempts, phone and network | its body is still read: 60 a minute per network, 600 in total |
+| Failed codes | the existing caps: 20 a minute per network, 300 a minute in total; under them a sticker's code is still looked up 60 times a minute per network, 600 in total |
 
-- An attempt is paid when its body starts, so a trickled or broken upload is not free.
-- **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve is used up as
-  well, it joins the open draft of the same problem, or else any open draft of the sticker. A danger is
-  **still refused** (429) after 120 joined reports of one sticker in a day; when the caps of the installation and its reserve are full and this
-  sticker has no open draft; and by the limits of attempts, phone and network, which are judged before the text is read. The refusal screen
-  offers the emergency number.
+- An attempt is paid when its body starts, so a trickled or broken upload is not free. A body that is read past the windows is paid by its network
+  only, never by the sticker's 300, which are shared.
+- Reading and reporting are counted apart: a network that read too much can still report.
+- A network is a building's Wi-Fi or a part of a mobile operator, so its windows are wide. Its address is the TCP peer's, or the one the
+  trusted proxy wrote; a header from anybody else is ignored, and a missing, repeated or broken one counts as the proxy's own network.
+  **Setup:** `CF-Connecting-IP` is for Cloudflare's tunnel. Behind another proxy (nginx, for example) choose `x-forwarded-for`
+  (`tickets.settings.public.client_ip_header`): its last hop is the address the proxy saw.
+- Without room for a new draft a report **joins** an open draft of the sticker (the same problem first), and past the joined reports of a day
+  it is only counted, without its words. An ordinary report is refused by these caps only when the sticker has no open draft.
+- **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve, or its
+  network's part of new drafts, is used up, it joins the open draft of the same problem, or else any open draft of the sticker; with none open it opens one whatever the caps say.
+  Past the attempts, phone and network limits the text is read first, and a danger is kept, without its photo (`photo_saved: false`). Past the
+  joined reports of a day it is counted and rings again after the usual quarter of an hour, and only then keeps its words. A danger is
+  **still refused** (429) past the "still read" windows of the table, and while its network has 4 bodies on the way or the upload memory is full
+  (`busy`, seconds). The refusal carries the emergency number.
+- While a network, or the whole installation, waits after failed codes, a live sticker still answers (last row of the table). A code that is
+  not live gets the same 429 as a guess then, and adds nothing to the failures.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
-  browser share it, which is why it counts per sticker. The network, sticker and installation limits do not depend on it.
+  browser share it, which is why it counts per sticker and is not lower. The network, sticker and installation limits do not depend on it.
 - The windows of a sticker, its phones and its network are judged **after** the code proved live. Otherwise a code that ran out and was then
   replaced would answer 429 where a guess answers 404. For the same reason a dead code is never treated as "known good" by the edge.
 - The typed number never refuses a report. Otherwise anyone could lock out another person's number, or learn that it had reported.
@@ -121,10 +146,11 @@ The key is sticker + problem. `other` never matches by itself.
    reports join that draft. Nothing a person wrote is lost, and the request is not changed until the handler merges it.
 4. `separate` makes a new draft, within the sticker's limits.
 
-A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
+A draft keeps up to 20 ordinary reports that brought words or a number (one network fills 10 of them; a report with neither takes no place) and up to
+5 photos (`photo_saved: false` when a photo was sent and is not kept). Beyond that only the count and the time move - except that **words of danger
 are always checked, always kept and always alert the team**: the shared list in the page's four languages (`DANGER-WORDS-2820.md`), also when
 the classifier is off, and the installation's own urgent words. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
-a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings,
+a true one. At most 80 such texts are kept, in places of their own; past them the report still counts and rings,
 and the draft says how many (`danger_more`). Its words
 come first in the internal note of the request. In doubt it is a danger: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
@@ -186,7 +212,8 @@ replaced, turned off or removed. (Putting back a copy of the whole machine or da
 | Guessing codes | 192 bits; failed-code caps; one answer for every dead or unknown code |
 | Opening a request without a person | The public code has no path to `create_ticket`; only `approve()` with a signed-in handler who may create there. A test proves it for every route and mode. |
 | Flooding | Section 5; joining; the handler can turn a sticker off or replace it in one click |
-| Filling one sticker's quota so real people cannot report | Possible for somebody at the wall, limited per network and phone. The refusal screen offers the emergency number, and the tags page shows refused reports. Accepted. |
+| Filling one sticker's quota so real people cannot report | Each network has a part of every shared cap (section 5). Without room a report joins an open draft or is counted, and a danger is kept. A refusal carries the emergency number, and the tags page shows refused reports. |
+| Choosing one's own address by a header | Only the trusted proxy's header is believed. |
 | A person in danger waits for a report | An elevator page starts with "press the bell inside" and the emergency number |
 | Hostile picture | Section 7 |
 | Script, link or direction tricks in text | Section 8 and the page's strict content policy |
@@ -210,7 +237,8 @@ replaced, turned off or removed. (Putting back a copy of the whole machine or da
 
 Dead, off, replaced, removed and guessed codes byte-identical, with and without a body, for each route; every switch of section 10; the
 card's exact set of keys; hostile text and pictures (location data gone, polyglot, bomb, wrong type); each limit and that WhatsApp drafts
-are not affected; joining, including two at once; a repeated request id; no route or mode creates a request; phone erasure and retention;
+are not affected; `test_sticker_flood_2820.py`: the part of each network, reading apart from reporting, the address
+header, danger past the limits, `help` in every refusal of a live sticker and in none of a dead one; joining, including two at once; a repeated request id; no route or mode creates a request; phone erasure and retention;
 handler scope on drafts and photos; the migration on a database with existing drafts; backup and restore of stickers.
 
 ## 14. Decisions for the owner

@@ -50,10 +50,14 @@ def handled_request(conn: sqlite3.Connection, sticker_id: str, problem: str, sin
                         "ORDER BY d.received_at LIMIT 1", (sticker_id, problem, since)).fetchone()
 
 
-def open_drafts(conn: sqlite3.Connection, sticker_id: str | None = None) -> int:
-    """Waiting drafts of one sticker, or of all of them."""
-    if sticker_id is None:
-        return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE channel = 'sticker' AND state = 'open'").fetchone()[0])
+def open_drafts_like(conn: sqlite3.Connection, opened: str, yes: bool) -> int:
+    """Waiting drafts of all stickers whose first report is `opened` (a condition on report_sticker_reports, made of constants), or is not."""
+    return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE channel = 'sticker' AND state = 'open' AND id "
+                            f"{'IN' if yes else 'NOT IN'} (SELECT draft_id FROM report_sticker_reports WHERE opened = 1 AND {opened})").fetchone()[0])
+
+
+def open_drafts(conn: sqlite3.Connection, sticker_id: str) -> int:
+    """Waiting drafts of one sticker."""
     return int(conn.execute("SELECT COUNT(*) FROM ticket_intake_drafts WHERE sticker_id = ? AND state = 'open'", (sticker_id,)).fetchone()[0])
 
 

@@ -374,6 +374,18 @@ def network_key(addr: Address | None) -> str:
     return str(ipaddress.IPv6Network((int(addr) >> 64 << 64, 64)))
 
 
+def network_shares(net: str) -> tuple[tuple[str, int], ...]:
+    """REPORT-STICKER-2820: the keys a client network is counted under, with how many times its limits each may take. A site with IPv6 often has a
+    whole /48, 65,536 networks of /64, so these are counted together as well; twice the limits, because an operator's phones may share one too."""
+    if ":" in net and net.endswith("/64"):
+        return (net, 1), (str(ipaddress.IPv6Network(net).supernet(new_prefix=48)), 2)
+    return ((net, 1),)
+
+
+def times(limits: Limits, n: int) -> Limits:
+    return tuple((window, cap * n) for window, cap in limits)
+
+
 # test-only: no product caller; used by tests/test_tickets_ratelimit.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
 def client_network(peer: str | None, forwarded: Sequence[str], trusted: Sequence[Network]) -> str:
     """The rate-limit bucket of a request: the /24 or /64 of `client_address`, or "unknown"."""
@@ -422,7 +434,7 @@ TOKEN_KINDS = frozenset({"token_read", "photo_read", "file_read", "token_write",
 # their body phase is paid when it starts (RequestCost.body_phase); RFQ-VENDOR-UPLOAD: a vendor's file on his quote (`rfq_upload`)
 UPLOAD_KINDS = frozenset({"photo", "claim_file", "rfq_upload", "sticker_report"})
 # REPORT-STICKER-2820: a sticker's code is on a wall and dies while people still hold it. Its windows are judged by the route AFTER the lookup
-# (sticker_window, sticker_report_wait): a dead code that had used them up must answer the uniform 404 of a guess, never a 429
+# (sticker_read_wait, sticker_report_wait): a dead code that had used them up must answer the uniform 404 of a guess, never a 429
 STICKER_KINDS = frozenset({"sticker_read", "sticker_report"})
 
 
@@ -463,18 +475,29 @@ class PublicLimits:
     # VPORTALRFQ: the technician requests - a write of a signed-in session (per company: 5 pending / 10 a day, in the rows themselves)
     portal_write_per_network: Limits = ((600.0, 10), (3600.0, 20))
     portal_write_global: Limits = ((3600.0, 200),)
-    # REPORT-STICKER-2820: per sticker (everyone at that wall shares it) and per client network over all stickers. The per-phone window and
-    # the daily caps are report_stickers.py's
-    token_sticker_requests: Limits = ((60.0, 120),)
-    token_sticker_reports: Limits = ((3600.0, 30),)
-    sticker_report_per_network: Limits = ((600.0, 10), (3600.0, 30))
+    # REPORT-STICKER-2820: a code is on a wall and many people use it, so each client network has its own limits. Reading (the card, "already reported?") is
+    # counted per client network over all stickers, and reporting apart from it. A network is a whole building's Wi-Fi or a part of a mobile
+    # operator, so its windows are wide; the caps over all networks are far above them and only protect the server. The per-phone window and the
+    # daily caps are public_sticker.py's and report_stickers.py's
+    sticker_read_per_network: Limits = ((60.0, 240),)
+    sticker_report_per_network: Limits = ((600.0, 30), (3600.0, 90))
+    token_sticker_reports: Limits = ((3600.0, 300),)
+    # past those two a body is still read, because a danger is kept whatever the windows say: this many of them
+    sticker_over_per_network: Limits = ((60.0, 60),)
+    # while a network, or the installation, waits after failed lookups, this many codes of stickers are still looked up
+    sticker_locked_per_network: Limits = ((60.0, 60),)
+    # over all networks; kept in a limiter of their own, in memory (PublicRateGate.ceiling)
+    sticker_read_global: Limits = ((60.0, 2400),)
+    sticker_over_global: Limits = ((60.0, 600),)
+    sticker_locked_global: Limits = ((60.0, 600),)
     known_good_ttl_s: float = 86400.0
 
     WINDOW_NAMES = ("static_per_network", "asset_per_network", "unknown_per_network", "unknown_global", "redeem_global",
                     "token_requests", "token_photo_reads", "token_file_reads", "token_evidence_parts", "token_writes", "token_photos", "token_claim_files",
                     "token_rfq_uploads", "rfq_upload_per_network", "redeem_per_network", "code_per_recipient", "portal_start_per_network", "portal_start_global",
                     "portal_verify_per_network", "portal_read_per_network", "portal_write_per_network", "portal_write_global",
-                    "token_sticker_requests", "token_sticker_reports", "sticker_report_per_network")
+                    "token_sticker_reports", "sticker_read_per_network", "sticker_report_per_network", "sticker_over_per_network", "sticker_locked_per_network")
+    CEILING_NAMES = ("sticker_read_global", "sticker_over_global", "sticker_locked_global")
 
     @property
     def horizon_s(self) -> float:
@@ -491,11 +514,10 @@ SPEND = {"token_write": ("w:", "token_writes", "write_rate"), "photo": ("p:", "t
          "sticker_report": ("sb:", "token_sticker_reports", "sticker_rate")}
 # per-token request windows of their own (prefix of the token key, limits); every other token kind uses the token key itself
 # with token_requests
-WINDOWS = {"photo_read": ("pr:", "token_photo_reads"), "file_read": ("fr:", "token_file_reads"), "evidence_part": ("ep:", "token_evidence_parts"),
-           "sticker_read": ("sr:", "token_sticker_requests"), "sticker_report": ("sr:", "token_sticker_requests")}
+WINDOWS = {"photo_read": ("pr:", "token_photo_reads"), "file_read": ("fr:", "token_file_reads"), "evidence_part": ("ep:", "token_evidence_parts")}
 # keys only valid tokens / links create: never evicted from the key table (only expired), so an address-rotating flood of
 # per-network keys cannot reset a vendor's budgets or a recipient's code count
-PROTECTED_PREFIXES = ("t:", "pr:", "fr:", "ep:", "w:", "p:", "c:", "u:", "cr:", "sr:", "sb:", "fail:*", "fail:redeem")
+PROTECTED_PREFIXES = ("t:", "pr:", "fr:", "ep:", "w:", "p:", "c:", "u:", "cr:", "sb:", "fail:*", "fail:redeem")
 
 
 @dataclass(frozen=True)
@@ -559,6 +581,8 @@ class PublicRateGate:
         if self.good.horizon_s < self.limits.known_good_ttl_s:
             raise ValueError("the known-good limiter's horizon is shorter than known_good_ttl_s")
         self.good.protect(("g:",))
+        most = max(cap for name in self.limits.CEILING_NAMES for _w, cap in getattr(self.limits, name))
+        self.ceiling = ScopedRateLimiter("tickets_sticker", horizon_s=60.0, clock=limiter.clock, max_events=2 * most)  # never written to the database
         self._trips: dict[str, MinuteCounter] = {}
 
     @property
@@ -582,7 +606,7 @@ class PublicRateGate:
         """The token resolved to a live link: "known good" for known_good_ttl_s, and - when admission only checked it - its
         request is counted now (in the window of its route kind)."""
         self.good.record("g:" + token_key, ((self.limits.known_good_ttl_s, 1),))
-        if not counted:
+        if not counted and kind not in STICKER_KINDS:
             self.limiter.record(*self.window(kind, token_key))
 
     def failure(self, net: str, token_key: str | None = None, *, lookup: bool = True, kind: str = "token") -> None:
@@ -665,7 +689,14 @@ class PublicRateGate:
             return self._locks(net, None, ()) or Decision(False, "no_token", 0)
         if kind in STICKER_KINDS:  # REPORT-STICKER-2820: the failure caps only; the sticker's own windows come after the lookup
             good = self.known_good(token_key)
-            return (None if good else self._locks(net, "fail:*", self.limits.unknown_global)) or Decision(True, counted=good)
+            lock = None if good else self._locks(net, "fail:*", self.limits.unknown_global)
+            if lock is None:
+                return Decision(True, counted=good)
+            # a sticker's code is looked up all the same, a limited number of times
+            if (self.limiter.hit(f"sk:{net}", self.limits.sticker_locked_per_network)
+                    and self.ceiling.hit("sk:*", self.limits.sticker_locked_global)):
+                return Decision(True)
+            return lock
         good = self.known_good(token_key)
         wkey, wlimits = self.window(kind, token_key)
         if not good:
@@ -685,18 +716,34 @@ class PublicRateGate:
         decision = self.admit(kind, net, token_key)
         return RequestCost(self, kind, net, token_key, decision, known_good=decision.ok and decision.counted and kind not in STICKER_KINDS)
 
-    def sticker_window(self, cost: "RequestCost") -> float:
-        """REPORT-STICKER-2820, after the lookup proved the code live: count the request in the sticker's window (a first request was already
-        counted by `success`); seconds to wait, 0 to go on."""
-        if not cost.decision.counted or not cost.token_key:
-            return 0.0
-        key, limits = self.window(cost.kind, cost.token_key)
-        return 0.0 if self.limiter.hit(key, limits) else self._refuse("sticker_rate", self.limiter.check(key, limits)).retry_after_s
+    def sticker_lock(self, net: str) -> int:
+        """For a sticker's code that is not live: the seconds a guess would be told to wait now, 0 when nothing is locked. Asked after the lookup, so
+        that a dead code, also one that was used today, and a guess get the same answer."""
+        lock = self._locks(net, "fail:*", self.limits.unknown_global)
+        return lock.retry_after_s if lock is not None else 0
+
+    def _sticker_hit(self, what: str, net: str, one: Limits, every: Limits, reason: str) -> float:
+        """The network's window, then the one of all networks: a network that is refused adds nothing to the second. Seconds to wait, 0 to go on."""
+        for key, n in network_shares(net):
+            if not self.limiter.hit(f"{what}:{key}", times(one, n)):
+                return self._refuse(reason, self.limiter.check(f"{what}:{key}", times(one, n))).retry_after_s
+        if not self.ceiling.hit(f"{what}:*", every):
+            return self._refuse("sticker_ceiling", self.ceiling.check(f"{what}:*", every)).retry_after_s
+        return 0.0
+
+    def sticker_read_wait(self, cost: "RequestCost") -> float:
+        """REPORT-STICKER-2820, after the lookup proved the code live: count one read of the client network. Never asked about a report."""
+        return self._sticker_hit("sv", cost.net, self.limits.sticker_read_per_network, self.limits.sticker_read_global, "sticker_rate")
+
+    def sticker_over_wait(self, cost: "RequestCost") -> float:
+        """A report past its windows whose body is read only to see whether it speaks of danger."""
+        return self._sticker_hit("sx", cost.net, self.limits.sticker_over_per_network, self.limits.sticker_over_global, "sticker_over_rate")
 
     def sticker_report_wait(self, cost: "RequestCost") -> float:
-        """The sticker's hourly attempts and the client network's; both are spent when a body starts (RequestCost.body_phase)."""
+        """The sticker's hourly attempts and the client network's; both are spent when a body starts (RequestCost.body_phase). Past either of them
+        a body that is still read is the network's alone: the attempts of the sticker are shared."""
         wait = max(self.limiter.check("sb:" + str(cost.token_key), self.limits.token_sticker_reports),
-                   self.limiter.check(f"sn:{cost.net}", self.limits.sticker_report_per_network))
+                   *(self.limiter.check(f"sn:{key}", times(self.limits.sticker_report_per_network, n)) for key, n in network_shares(cost.net)))
         return self._refuse("sticker_rate", wait).retry_after_s if wait > 0 else 0.0
 
     def trips(self, minutes: int = MinuteCounter.SLOTS) -> dict[str, int]:
@@ -761,16 +808,19 @@ class RequestCost:
         self.early = True
         self.gate.failure(self.net, None, lookup=False)
 
-    def body_phase(self) -> None:
-        """An upload (photo, invoice file) starts reading its body: one unit of its budget, whatever happens next (V2)."""
+    def body_phase(self, *, over: bool = False) -> None:
+        """An upload (photo, invoice file) starts reading its body: one unit of its budget, whatever happens next (V2). `over`: a sticker's report
+        past its windows, which is paid by its network only."""
         if self.body_spent or self.kind not in UPLOAD_KINDS:
             return
         self.body_spent = True
-        self.gate.spend(self.kind, self.token_key)
+        if not over:
+            self.gate.spend(self.kind, self.token_key)
         if self.kind == "rfq_upload":  # HARDEN271 (review F2): the network's upload window is spent by real upload bodies only
             self.gate.limiter.record(f"un:{self.net}", self.gate.limits.rfq_upload_per_network)
         elif self.kind == "sticker_report":
-            self.gate.limiter.record(f"sn:{self.net}", self.gate.limits.sticker_report_per_network)
+            for key, n in network_shares(self.net):
+                self.gate.limiter.record(f"sn:{key}", times(self.gate.limits.sticker_report_per_network, n))
 
     def effect(self) -> None:
         """A route's effect happened (a write stored): one unit of its budget - unless the body phase already paid."""

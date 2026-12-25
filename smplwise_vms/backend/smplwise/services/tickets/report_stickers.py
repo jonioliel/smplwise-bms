@@ -17,7 +17,7 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from ...audit import audit
 from ...db import new_id
@@ -40,25 +40,28 @@ LANGS = ("he", "en", "ar", "ru")
 STICKERS_MAX = 1000
 # ---- limits (constants, like ratelimit.PublicLimits). The per-phone, per-network and per-attempt windows live in the rate limiter
 # (public_sticker.py); these are counted in rows, so a restart does not reset them
-PHONE_PER_HOUR = 3
+PHONE_PER_HOUR = 6  # two neighbours with the same phone on the building's Wi-Fi are one "phone"
 OPEN_PER_STICKER = 5
 DRAFTS_PER_STICKER_DAY = 20
 JOINS_PER_STICKER_DAY = 100
 INSTALLATION_PER_HOUR = 60
 INSTALLATION_PER_DAY = 200
 INSTALLATION_OPEN = 200
-# room above those caps that only a danger may use, so nobody can close the way to it with ordinary reports
+# room above the sticker's caps that only a danger may use
 DANGER_OPEN = 2
 DANGER_DRAFTS_DAY = 5
 DANGER_JOINS_DAY = 20
-DANGER_INSTALLATION = 20
+# serious drafts of the whole installation, counted apart from the ordinary ones: neither kind takes the room of the other
+DANGER_PER_HOUR = 40
+DANGER_PER_DAY = 120
+DANGER_INSTALLATION_OPEN = 120
 # ---- the message "your report was approved" (a typed number may belong to a stranger)
 REPLIES_PER_DRAFT = 3
 REPLIES_PER_DAY = 50
 _REPLY_KEYS = (hours.STICKER_REPLY, hours.STICKER_REPLY_NOW)
 # ---- one draft
-REPORTS_WITH_TEXT = 20
-DANGER_TEXTS = 60  # words of danger kept beyond REPORTS_WITH_TEXT; past them the report still counts and rings
+REPORTS_WITH_TEXT = 20  # ordinary reports that brought words or a number; one with neither takes no place
+DANGER_TEXTS = 60  # words of danger have REPORTS_WITH_TEXT places of their own and these; past them the report still counts and rings
 PHOTOS_PER_DRAFT = 5
 RING_AGAIN_MIN = 15  # a joined danger rings again after this, or at once when it is another problem
 KNOWN_DAYS = 7  # how long an approved report's open request still answers "already reported"
@@ -75,12 +78,18 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "other": ("broken", "dirty", "danger", "other"),
 }
 SERIOUS = frozenset({"between", "sparks", "danger"})  # at least "high" in the queue, whatever the words say
+_OPENED_SERIOUS = "(danger = 1 OR problem_key IN (" + ", ".join(f"'{k}'" for k in sorted(SERIOUS)) + "))"  # of a row that opened a draft; constants only
 WORDS_HE = {
     "no_come": "לא מגיעה", "between": "נעצרת בין קומות", "door": "הדלת לא נסגרת", "noise": "רעש או רעידות", "light": "אין אור", "other": "משהו אחר",
     "no_open": "לא נפתח", "no_close": "לא נסגר", "slow": "נפתח לאט", "hit": "נפגע מרכב", "flicker": "האור מהבהב", "broken": "שבור",
     "no_power": "אין חשמל", "sparks": "ניצוצות או ריח שרוף", "leak": "נזילת מים", "no_water": "אין מים", "weak": "זרם חלש", "full": "מלא",
     "smell": "ריח רע", "dirty": "מלוכלך", "not_working": "לא עובד", "too_hot": "חם מדי", "too_cold": "קר מדי", "danger": "מסוכן",
 }
+
+
+def is_serious(conn: sqlite3.Connection, s: Mapping[str, Any], rep: "Report") -> bool:
+    """A danger, by the problem or by the words: no limit of the public page refuses it."""
+    return rep.problem in SERIOUS or _danger(conn, s["kind"], rep.details)
 
 
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
@@ -311,6 +320,14 @@ def lookup(conn: sqlite3.Connection, code_hash: str) -> dict[str, Any] | None:
     return dict(r)
 
 
+def help_of(conn: sqlite3.Connection, s: Mapping[str, Any]) -> dict[str, Any]:
+    """What a refusal of a live sticker carries: enough for the page to say "press the bell" and to offer the number, also when it never got the
+    card. Both are in the card."""
+    from . import settings_doc
+
+    return {"kind": s["kind"], "emergency_phone": settings_doc.read(conn)["intake"]["sticker_emergency_phone"]}
+
+
 def card(conn: sqlite3.Connection, s: Mapping[str, Any]) -> dict[str, Any]:
     """Everything the page may know (contract section 3). An allow-list: a new column never reaches it by itself."""
     from . import brand, settings_doc
@@ -358,43 +375,59 @@ class Report:
     client_request_id: str
 
 
+@dataclass(frozen=True)
+class Stored:
+    kept_photo: bool  # else the caller deletes the file
+    opened: bool  # a new draft
+    joined: bool = False  # a row beside an open one
+    wrote_in: str | None = None  # the draft where it took a place of the ordinary words
+    again: bool = False  # stored before under the same request id, with whatever photo it had then
+
+
 def _count(conn: sqlite3.Connection, sql: str, *args: Any) -> int:
     return int(conn.execute(f"SELECT COUNT(*) FROM {sql}", args).fetchone()[0])
 
 
-def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredImage | None, now: dt.datetime) -> bool:
-    """Store one report: join the open draft of the same problem, or open a new draft. Returns whether the stored picture is kept (the caller
-    deletes the file otherwise). Raises Gone / Full. The caller holds the write transaction, so two reports at once are judged in turn."""
+def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredImage | None, now: dt.datetime, *, may_open: bool = True,
+           may_keep: bool = True, may_write: Callable[[str], bool] = lambda _draft_id: True) -> Stored:
+    """Store one report: join the open draft of the same problem, or open a new draft. `may_open` false: the client network opened its part of the
+    drafts already, serious ones too; `may_keep` false: it filled its part of the sticker's joined reports, and the next ones are only counted;
+    `may_write` of a draft false: it filled its part of the ordinary words there. Without room for a new
+    draft a report joins any open one of the sticker, so a full sticker still takes reports;
+    a danger that has none to join opens one whatever the caps say (so at most one a sticker). Raises Gone, and Full for an ordinary report that
+    has no draft to join. The caller holds the write transaction, so two reports at once are judged in turn."""
     s = lookup(conn, code_hash)
     if s is None:
         raise Gone()  # turned off while the photo travelled
     if conn.execute("SELECT 1 FROM report_sticker_reports WHERE sticker_id = ? AND client_request_id = ?", (s["id"], rep.client_request_id)).fetchone():
-        return False  # a repeat of a stored report
+        return Stored(False, False, again=True)
     at, day, hour = iso_s(now), iso_s(now - dt.timedelta(days=1)), iso_s(now - dt.timedelta(hours=1))
     danger = _danger(conn, s["kind"], rep.details)
     serious = danger or rep.problem in SERIOUS
     draft = _open_same(conn, s, rep.problem) if rep.mode == "join" else None
-    if draft is None and _no_room(conn, s["id"], day, hour, serious):
-        draft = (_open_same(conn, s, rep.problem) or store_stickers.any_open_draft(conn, s["id"])) if serious else None  # no danger is refused while a draft can carry it
-        if draft is None:
+    if draft is None and (not may_open or _no_room(conn, s["id"], day, hour, serious)):
+        draft = _open_same(conn, s, rep.problem) or store_stickers.any_open_draft(conn, s["id"])
+        if draft is None and not serious:
             raise Full(1200)
-        danger = danger or draft["problem_key"] != rep.problem  # a serious problem beside another one: the handler must see it
     if draft is not None:
-        joins = _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day)
-        if joins >= JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if danger else 0):
-            raise Full(3600)
-        did = draft["id"]
-    else:
-        did = _open_draft(conn, s, rep, now, danger)
-    before = _count(conn, "report_sticker_reports WHERE draft_id = ?", did)
+        danger = serious  # also without words: the draft may be of yesterday, and somebody is stopped between floors now
+    did = draft["id"] if draft is not None else _open_draft(conn, s, rep, now, danger)
     photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
     keep = image is not None and photos < PHOTOS_PER_DRAFT
-    room = before < REPORTS_WITH_TEXT or (danger and _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND details IS NOT NULL", did)
-                                          < REPORTS_WITH_TEXT + DANGER_TEXTS)
+    if danger:
+        room = _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND details IS NOT NULL", did) < REPORTS_WITH_TEXT + DANGER_TEXTS
+        room_for_phone = _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND last4 IS NOT NULL", did) < REPORTS_WITH_TEXT
+    else:
+        room = room_for_phone = may_write(did) and _count(
+            conn, "report_sticker_reports WHERE draft_id = ? AND danger = 0 AND (details IS NOT NULL OR last4 IS NOT NULL)", did) < REPORTS_WITH_TEXT
     words = rep.details if room else ""
     rang = draft is not None and danger and not _count(
         conn, "report_sticker_reports WHERE draft_id = ? AND rang = 1 AND problem_key = ? AND at > ?", did, rep.problem, iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)))
-    phone = rep.phone if before < REPORTS_WITH_TEXT else None
+    if draft is not None and not rang and (not may_keep or _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day) >= (
+            JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if danger else 0))):
+        _joined(conn, draft, danger, False, at)  # past the cap a report is counted and takes no row
+        return Stored(False, False)
+    phone = rep.phone if room_for_phone else None
     if phone is None and rep.phone and intake.cfg(conn)["sticker_reply_to"] == "all":  # no more numbers than a day may write to
         phone = rep.phone if _count(conn, "report_sticker_reports WHERE draft_id = ? AND phone IS NOT NULL", did) < REPLIES_PER_DAY else None
     conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, details, phone, last4, lang, photo_path, "
@@ -404,16 +437,18 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     if draft is not None:
         _joined(conn, draft, danger, rang, at)
     REFUSALS.flush(conn)
-    return keep
+    return Stored(keep, draft is None, draft is not None, did if room and not danger and (words or phone) else None)
 
 
 def _no_room(conn: sqlite3.Connection, sticker_id: str, day: str, hour: str, serious: bool) -> bool:
-    a, b, c = (DANGER_DRAFTS_DAY, DANGER_OPEN, DANGER_INSTALLATION) if serious else (0, 0, 0)
+    a, b = (DANGER_DRAFTS_DAY, DANGER_OPEN) if serious else (0, 0)
+    in_hour, in_day, waiting = (DANGER_PER_HOUR, DANGER_PER_DAY, DANGER_INSTALLATION_OPEN) if serious else (INSTALLATION_PER_HOUR, INSTALLATION_PER_DAY, INSTALLATION_OPEN)
+    opened = f"report_sticker_reports WHERE opened = 1 AND {'' if serious else 'NOT '}{_OPENED_SERIOUS} AND at >= ?"
     return (_count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 1 AND at >= ?", sticker_id, day) >= DRAFTS_PER_STICKER_DAY + a
             or store_stickers.open_drafts(conn, sticker_id) >= OPEN_PER_STICKER + b
-            or store_stickers.open_drafts(conn) >= INSTALLATION_OPEN + c
-            or _count(conn, "report_sticker_reports WHERE opened = 1 AND at >= ?", hour) >= INSTALLATION_PER_HOUR + c
-            or _count(conn, "report_sticker_reports WHERE opened = 1 AND at >= ?", day) >= INSTALLATION_PER_DAY + c)
+            or store_stickers.open_drafts_like(conn, _OPENED_SERIOUS, serious) >= waiting
+            or _count(conn, opened, hour) >= in_hour
+            or _count(conn, opened, day) >= in_day)
 
 
 def _open_draft(conn: sqlite3.Connection, s: Mapping[str, Any], rep: Report, now: dt.datetime, danger: bool) -> str:
