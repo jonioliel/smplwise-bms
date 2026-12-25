@@ -72,7 +72,7 @@ export class ShiftNowScreen extends ControlScreen {
     .item time { font-variant-numeric: tabular-nums; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .item .open { all: unset; display: grid; min-inline-size: 0; cursor: pointer; }
     .item .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-    .item .open:focus-visible::after { outline: 2px solid var(--sw-accent); outline-offset: -2px; }
+    .item .open:focus-visible::after { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: -0.125rem; }
     .marks { position: relative; display: flex; align-items: center; gap: var(--sw-s-2); color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
     :host([data-layout='phone']) .item { grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: var(--sw-s-2); }
     .strip { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sw-s-2) var(--sw-s-6); padding: var(--sw-s-3) var(--sw-s-4); border-radius: var(--sw-r-lg); background: var(--sw-surface); border: thin solid var(--sw-border); font-size: var(--sw-fs-sm); min-inline-size: 0; }
@@ -86,7 +86,7 @@ export class ShiftNowScreen extends ControlScreen {
     :host([data-layout='phone']) .strip sw-button { margin: 0; }
     .faces { display: flex; flex: none; }
     .faces sw-avatar + sw-avatar { margin-inline-start: calc(-1 * var(--sw-s-2)); }
-    .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 2px var(--sw-surface); }
+    .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 0.125rem var(--sw-surface); }
     .mine { background: var(--sw-accent-soft); border-color: color-mix(in srgb, var(--sw-accent) 40%, transparent); }
     .mine strong { font-size: var(--sw-fs-lg); }
     .hand { --hv-lines: 3; flex: none; }

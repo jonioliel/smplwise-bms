@@ -63,7 +63,7 @@ export class ShiftTeamScreen extends ControlScreen {
     .row[data-on] { border-color: var(--sw-accent); background: var(--sw-accent-soft); }
     .open { all: unset; cursor: pointer; display: grid; min-inline-size: 0; }
     .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-    .open:focus-visible::after { outline: 2px solid var(--sw-accent); outline-offset: -2px; }
+    .open:focus-visible::after { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: -0.125rem; }
     .open strong { font-size: var(--sw-fs-base); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .open small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     .wa { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; pointer-events: none; }

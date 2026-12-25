@@ -62,9 +62,9 @@ export class ShiftBoardScreen extends ControlScreen {
     .tname sw-button { margin-inline-start: auto; }
     .lname { align-self: center; font-size: var(--sw-fs-sm); color: var(--sw-text-2); min-inline-size: 0; }
     .lname small { font-size: var(--sw-fs-xs); font-variant-numeric: tabular-nums; }
-    .lane { z-index: 3; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); block-size: calc(var(--lines) * 1.25rem + 14px); margin-block-end: var(--sw-s-1); }
-    .slot { margin: 3px 1px; box-sizing: border-box; display: grid; align-content: center; padding: 0 var(--sw-s-2); border-radius: var(--sw-r-sm); border: thin solid var(--sw-border-strong, var(--sw-border)); background: var(--sw-surface-2); color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); line-height: 1.25rem; text-align: center; cursor: pointer; overflow: hidden; container-type: inline-size; min-inline-size: 0; }
-    .slot:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 1px; }
+    .lane { z-index: 3; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); block-size: calc(var(--lines) * 1.25rem + 0.875rem); margin-block-end: var(--sw-s-1); }
+    .slot { margin: 0.1875rem 0.0625rem; box-sizing: border-box; display: grid; align-content: center; padding: 0 var(--sw-s-2); border-radius: var(--sw-r-sm); border: thin solid var(--sw-border-strong, var(--sw-border)); background: var(--sw-surface-2); color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); line-height: 1.25rem; text-align: center; cursor: pointer; overflow: hidden; container-type: inline-size; min-inline-size: 0; }
+    .slot:focus-visible { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: 0.0625rem; }
     .slot span { display: block; }
     .slot .p { display: flex; justify-content: center; align-items: center; gap: var(--sw-s-1); min-inline-size: 0; }
     .slot .n1 { display: none; }
@@ -72,12 +72,12 @@ export class ShiftBoardScreen extends ControlScreen {
     .slot[data-state='past'] { color: var(--sw-text-3); background: var(--sw-surface); cursor: default; }
     .slot[data-state='now'] { background: var(--sw-accent-soft); border-color: var(--sw-accent); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
     .slot [data-asked] { color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
-    .slot[data-short] { border: 2px dashed var(--sw-danger); background: color-mix(in srgb, var(--sw-danger) 5%, var(--sw-surface)); }
+    .slot[data-short] { border: 0.125rem dashed var(--sw-danger); background: color-mix(in srgb, var(--sw-danger) 5%, var(--sw-surface)); }
     .slot .miss { color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; }
     .slot .more { color: var(--sw-text-2); }
     @media (hover: hover) and (pointer: fine) { .slot[data-state='future']:not([data-short]):hover { background: var(--sw-surface-3); } }
     .backup { grid-column: 2; display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: 2.25rem; margin-block-end: var(--sw-s-1); padding-inline: var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); min-inline-size: 0; }
-    .nowline { position: absolute; inset-block: 0; inline-size: 2px; background: var(--sw-danger); }
+    .nowline { position: absolute; inset-block: 0; inline-size: 0.125rem; background: var(--sw-danger); }
     .nowline span { position: absolute; inset-block-start: 100%; inset-inline-start: 0; margin-inline-start: -2.5rem; inline-size: 5rem; text-align: center; font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); color: var(--sw-danger-text); white-space: nowrap; }
     .track { z-index: 2; position: absolute; inset-block: 1.75rem var(--sw-s-4); inset-inline: calc(var(--name) + var(--sw-s-3)) 0; pointer-events: none; }
 
@@ -93,13 +93,13 @@ export class ShiftBoardScreen extends ControlScreen {
     .week7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sw-s-1); }
     .week7 button { position: relative; display: grid; justify-items: center; align-content: center; min-block-size: 3.25rem; padding: 0; border-radius: var(--sw-r-md); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text-2); font: inherit; font-size: var(--sw-fs-xs); cursor: pointer; font-variant-numeric: tabular-nums; }
     .week7 button b { font-size: var(--sw-fs-base); color: var(--sw-text); font-weight: var(--sw-fw-semibold); }
-    .week7 button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); color: var(--sw-accent-text); box-shadow: inset 0 0 0 1px var(--sw-accent); }
+    .week7 button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); color: var(--sw-accent-text); box-shadow: inset 0 0 0 0.0625rem var(--sw-accent); }
     .week7 button[aria-pressed='true'] b { color: var(--sw-accent-text); }
-    .week7 button[data-short]::after { content: ''; position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--sw-danger); }
-    .week7 button:focus-visible, .dayshift:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 1px; }
+    .week7 button[data-short]::after { content: ''; position: absolute; inset-block-start: 0.3125rem; inset-inline-end: 0.3125rem; inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--sw-danger); }
+    .week7 button:focus-visible, .dayshift:focus-visible { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: 0.0625rem; }
     .dayshift { flex: none; display: grid; gap: var(--sw-s-2); padding: var(--sw-s-3); border-radius: var(--sw-r-md); border: thin solid transparent; background: var(--sw-surface-2); color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; min-inline-size: 0; }
     .dayshift[data-state='now'] { background: var(--sw-accent-soft); }
-    .dayshift[data-short] { border: 2px dashed var(--sw-danger); background: color-mix(in srgb, var(--sw-danger) 5%, var(--sw-surface)); }
+    .dayshift[data-short] { border: 0.125rem dashed var(--sw-danger); background: color-mix(in srgb, var(--sw-danger) 5%, var(--sw-surface)); }
     .dayshift .h { display: flex; align-items: baseline; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .dayshift .h b { font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
     .dayshift .h em { margin-inline-start: auto; font-style: normal; font-weight: var(--sw-fw-semibold); }
