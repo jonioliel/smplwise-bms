@@ -79,6 +79,42 @@ def told(store: EnergyStore, minutes: int) -> list[tuple[str, int | None]]:
     return [(k, d) for _t, k, d in store.odd_steps("m", T0, T0 + 60 * minutes)]
 
 
+# ------------------------------------------------------------------ a meter that is read once an hour
+
+def hourly(medium: str, hours: int) -> tuple[ec.CounterState, int]:
+    """One reading an hour, 12 steps of use in each: the state after the last one, and what was counted."""
+    state, wh = ec.CounterState(), 0
+    for h in range(hours + 1):
+        o = ec.process(state, T0 + 3600 * h, steps(medium, 12 * h), MEDIA[medium][1], profile=MEDIA[medium][0])
+        state, wh = o.state, wh + sum(x.wh for x in o.spans)
+    return state, wh
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_what_an_hourly_meter_showed_weeks_ago_is_no_old_report(medium):
+    """A month of hours, and then the numbers of two weeks before. Every hour was a time without readings, and each kept the one before it open: they waited."""
+    profile, limit, _base, _step = MEDIA[medium]
+    state, _wh = hourly(medium, 720)
+    assert state.gaps and min(g[2] for g in state.gaps) >= T0 + 3600 * 720 - ec.OLD_SENT_S - ec.MEASURED_SPAN_S, "a day back, and no more"
+    first = ec.process(state, T0 + 3600 * 720 + 300, steps(medium, 12 * 350), limit, profile=profile)
+    second = ec.process(first.state, T0 + 3600 * 720 + 600, steps(medium, 12 * 350 + 1), limit, profile=profile)
+    assert second.flags & ec.F_REBASE and not second.flags & ec.F_OLD
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("back", [5, 10, 23, 30])
+@pytest.mark.parametrize("pace", [1, 2, 4])
+def test_an_hourly_meter_that_really_fell_loses_nothing(medium, back, pace):
+    """It fell to what it showed `back` hours before, and uses `pace` times as much from then on. That can be an old report for some hours, and it waits; in
+    the end all of the 59 hours after the fall are counted. By hand: 240 hours of 12 steps, and 59 of 12 times the pace."""
+    profile, limit, _base, step = MEDIA[medium]
+    state, wh = hourly(medium, 240)
+    for h in range(60):
+        o = ec.process(state, T0 + 3600 * (241 + h), steps(medium, 12 * (240 - back + pace * h)), limit, profile=profile)
+        state, wh = o.state, wh + sum(x.wh for x in o.spans)
+    assert wh == (240 + 59 * pace) * 12 * step
+
+
 # ------------------------------------------------------------------ the old readings, once more
 
 @pytest.mark.parametrize("medium", MEDIA)

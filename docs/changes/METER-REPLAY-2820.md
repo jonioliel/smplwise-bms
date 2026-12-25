@@ -65,6 +65,11 @@ A meter that was replaced, a counter that began again, a rebase and a return to 
 - **The card of the meter**, electricity and water, says that the use waits to be checked and until when at the latest (`held.until` of `GET .../meters` and `.../meters/{id}`, null for a single number
   that waits for the next one). The meter counts as reporting meanwhile.
 
+**How long a time without readings stays open.** For as long as it was, a day at most. When the gateway is cut off again before that, it can go on with the first time after the second one, so the
+first stays open with it, but never longer than a day after its own end. On a meter that is read once an hour every hour is a time without readings, and without that last limit each kept the one before it
+open: a number from weeks ago waited as an old report, and 1.38 hours of real use were not counted (found by the review of the trial merge). A meter that is read once an hour and really falls to a number of
+the last day still waits for some hours, and all that it used after the fall is counted in the end.
+
 No migration and no new setting. The new bit `F_OLD` (32768) is written on the readings that waited. An older release that reads them takes them for noise, which they are to it.
 
 ## What is still open
