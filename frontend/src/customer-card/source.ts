@@ -8,7 +8,7 @@ import { tr } from '../i18n/msg/customer-card';
 import { seesMeters } from './meters-access';
 import type { Bill, CardPart, Contact, Customer, Holding, MonthUse } from './model';
 import { sidesOf } from './model';
-import { billHref, inquiryHref, meterHref, residentHref } from './routes';
+import { billHref, billsHref, inquiryHref, meterHref, residentHref } from './routes';
 import { cardRoleText, placeText } from './words';
 
 const holding = (h: CustomerHolding): Holding => {
@@ -45,19 +45,25 @@ export function customerFrom(card: CustomerCard, parts: CustomerParts): Customer
     const x = parts.use[u];
     return x ? [{ month: x.ends_on.slice(0, 7), value: Number(x.amount) }] : [];
   };
+  const items = parts.bills?.items ?? [];
+  const moreBills = (['power', 'water'] as const).flatMap((utility) => {
+    const all = parts.bills?.of_all?.[utility];
+    return all && card.billing ? [{ utility, all, listed: items.filter((b) => b.utility === utility).length, href: billsHref(utility, card.billing.id) }] : [];
+  });
   return {
     id: card.id, kind: card.kind === 'company' ? 'company' : 'person', name: card.name, number: card.billing?.customer_number ?? '', taxId: card.tax_id ?? '', phone: card.phone ?? '', email: card.email ?? '',
     since: card.holdings.flatMap((h) => (h.starts_on ? [h.starts_on] : [])).sort()[0] ?? '',
     holdings: card.holdings.map(holding),
     contacts: card.contacts.map((p): Contact => ({ id: p.card_id, name: p.name, role: 'staff', words: cardRoleText(p.role), phone: '', app: channel.get(p.card_id) === 'app', bills: !!p.sees_bills, billsUntil: p.bills_until ?? '', left: p.left, ...(p.read_only ? { readOnly: true } : {}),
       channel: (channel.get(p.card_id) ?? 'none') as Contact['channel'], ...(!p.left && building.get(p.unit_id) ? { href: residentHref(building.get(p.unit_id) ?? '', p.unit_id, p.card_id) } : {}) })),
-    bills: [...(parts.bills?.items ?? []).map(bill), ...(parts.dues ?? []).map(due)],
+    bills: [...items.map(bill), ...(parts.dues ?? []).map(due)],
     inquiries: (parts.inquiries ?? []).map((i) => ({ id: i.id, kind: 'ticket' as const, title: i.subject, when: i.created_at, open: i.open, href: inquiryHref(i.id) })),
     access: [], power: last('power'), water: last('water'), accounts: { power: 0, water: 0 },
     meters: parts.meters.filter((m) => seesMeters(m.utility)).map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id), from: m.starts_on, ...(m.ends_on ? { until: m.ends_on } : {}) })),
     ...(parts.meters.some((m) => !seesMeters(m.utility)) ? { useByBill: true } : {}),
     ...(parts.bills ? { owed: { toPay: Number(parts.bills.to_pay), open: parts.bills.open, late: parts.bills.late > 0, ...sidesOf(parts.bills) } } : {}),
     ...(card.elsewhere ? { elsewhere: true } : {}), ...(card.partial ? { partial: true } : {}),
+    ...(moreBills.length ? { moreBills } : {}),
     ...(parts.bills_lost ? { billsLost: true } : {}),
     without,
   };

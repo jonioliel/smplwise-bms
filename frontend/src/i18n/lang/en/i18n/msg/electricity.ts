@@ -267,6 +267,8 @@ export const en = {
   'כל החודשים': 'All months',
   'חיפוש מספר או לקוח': 'Search number or customer',
   'לא נמצאו חשבונות': 'No bills found',
+  'החשבונות של {name}': 'Bills of {name}',
+  'לכל החשבונות': 'All bills',
   'מספר': 'Number',
 
   // elec-chart.ts: the usage chart

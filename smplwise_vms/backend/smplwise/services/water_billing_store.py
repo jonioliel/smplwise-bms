@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from .bill_ledger import BillKind, both_sides, corrections, ended, left_to_pay, paid_voided, refunds_marked, traces
-from .customer_span import BILL_TEXTS, among, typed
+from .customer_span import BILL_TEXTS, NEWEST, among, one_answer, typed
 from .natural_name import by_name
 
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
@@ -55,8 +55,8 @@ def account_bills(conn: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
 
 
 def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, q: str | None, limit: int,
-               offset: int, today: dt.date, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], dict[str, Any], int]:
-    """(one page of bills newest period first, the number matching every filter, the counts by state, the open / paid sums and how
+               offset: int, today: dt.date, only: frozenset[str] | None = None, after: str | None = None) -> tuple[list[sqlite3.Row], str | None, int, dict[str, int], dict[str, Any], int]:
+    """(one page of bills newest period first, where the next one begins (customer_span.one_answer), the number matching every filter, the counts by state, the open / paid sums and how
     many are late on `today` - these three before the state filter)."""
     mine, args = among("b.account_id", only)
     where = ["1=1" + mine]
@@ -92,8 +92,8 @@ def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | No
         base += " AND b.state = ?"
         args.append(state)
     total = conn.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
-    rows = conn.execute(f"SELECT b.* {base} ORDER BY b.period_end DESC, b.created_at DESC, b.id DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
-    return rows, total, counts, said, late
+    rows, more = one_answer(conn, f"SELECT b.* {base}", args, NEWEST, after, limit, offset)
+    return rows, more, total, counts, said, late
 
 
 def bill_events(conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:

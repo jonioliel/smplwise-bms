@@ -333,6 +333,23 @@ def typed(q: str, columns: Sequence[str]) -> tuple[str, list[Any]]:
     return "(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in columns) + ")", [f"%{text}%"] * len(columns)
 
 
+AFTER_BILL = r"^\d{4}-\d{2}-\d{2}~[^~]+~[^~]+$"  # the place of a bill in its list, as `one_answer` writes it
+NEWEST = ("b.period_end", "b.created_at", "b.id")
+
+
+def one_answer(conn: sqlite3.Connection, sql: str, args: Sequence[Any], keys: Sequence[str], after: str | None, limit: int, offset: int,
+               order: str = "DESC") -> tuple[list[sqlite3.Row], str | None]:
+    """(the rows of one answer of a list, the place where a reading of all of it goes on; None: there are no more). `after` is such a place:
+    a row that came or went since the answer before moves no other one, as it does with `offset`. `keys` tell every two rows apart."""
+    values = [*args]
+    if after:
+        sql += f" AND ({', '.join(keys)}) {'<' if order == 'DESC' else '>'} ({', '.join('?' * len(keys))})"
+        values += after.split("~")
+    rows = conn.execute(f"{sql} ORDER BY {', '.join(f'{k} {order}' for k in keys)} LIMIT ? OFFSET ?", (*values, limit + 1, offset)).fetchall()
+    shown = rows[:limit]
+    return shown, "~".join(shown[-1][k.rpartition(".")[2]] for k in keys) if len(rows) > limit else None
+
+
 def among(column: str, ids: Iterable[str] | None) -> tuple[str, list[Any]]:
     """The condition of a query that reads these alone, with its value; nothing for None (all)."""
     return ("", []) if ids is None else (f" AND {column} IN (SELECT value FROM json_each(?))", [json.dumps(sorted(ids))])

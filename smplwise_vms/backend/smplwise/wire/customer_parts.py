@@ -41,8 +41,15 @@ class CustomerBill(ExactModel):
     refund_marked: str = None  # it was marked as paid with this to refund (BILL-CORRECTED-LIST-2820)
 
 
+class CustomerBillsOfAll(ExactModel):
+    power: int = None
+    water: int = None
+
+
 class CustomerBills(CustomerOwed):
+    """`of_all`: how many bills there are of a utility that has more than the ones in `items`."""
     items: list[CustomerBill]
+    of_all: CustomerBillsOfAll = None
 
 
 class CustomerUsed(ExactModel):

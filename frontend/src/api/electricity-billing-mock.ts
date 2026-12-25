@@ -1095,7 +1095,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     failIf('bills');
-    if (demoControl().empty) return { items: [], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, months: [] };
+    if (demoControl().empty) return { items: [], total: 0, next: null, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, months: [] };
     const s = (q.q ?? '').trim();
     const base = bills.filter((b) => (!q.account_id || b.account_id === q.account_id) && (!q.customer_id || b.customer.id === q.customer_id)
       && (!q.from || b.period.to >= q.from) && (!q.to || b.period.to <= q.to) && (!q.month || b.period.to.startsWith(q.month)) && (!s || (b.number ?? '').includes(s) || b.customer.name.includes(s) || b.account_name.includes(s)));
@@ -1103,8 +1103,9 @@ export const mockBackend: ElecBackend = {
     for (const b of base) counts[b.state] += 1;
     const items = base.filter((b) => !q.state || b.state === q.state).sort((x, y) => (x.period.to < y.period.to ? 1 : x.period.to > y.period.to ? -1 : x.id < y.id ? 1 : -1));
     const months = [...new Set(base.map((b) => b.period.to.slice(0, 7)))].sort().reverse();
-    const from = q.offset ?? 0;
-    return { items: items.slice(from, from + (q.limit ?? 500)).map(summary), total: items.length, counts, months };
+    const from = q.after ? items.findIndex((b) => b.id === q.after) + 1 : (q.offset ?? 0);
+    const to = from + (q.limit ?? 500);
+    return { items: items.slice(from, to).map(summary), total: items.length, next: to < items.length ? items[to - 1].id : null, counts, months };
   },
   async getBill(id) {
     await tick();

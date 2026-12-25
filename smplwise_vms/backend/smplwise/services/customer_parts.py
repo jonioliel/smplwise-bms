@@ -118,9 +118,12 @@ def _bills(reach: Reach, c: Mapping[str, Any], today: str) -> dict[str, Any] | N
     if not _billed(reach, c["id"], eid):
         return None
     mine = {u: _mine(reach, u, "bills", "account_id") for u in _open(reach, "bills")}
-    items = []
+    items, of_all = [], {}
     for u, (only, ids) in mine.items() if eid else ():
-        found = reach.conn.execute(f"SELECT * FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid'){only} "
+        his = f"FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid'){only}"
+        if (all_ := reach.conn.execute(f"SELECT COUNT(*) {his}", (eid, *ids)).fetchone()[0]) > BILLS_SHOWN:
+            of_all[u] = all_
+        found = reach.conn.execute(f"SELECT * {his} "
                                    "ORDER BY state = 'paid', period_end DESC, revision DESC LIMIT ?", (eid, *ids, BILLS_SHOWN)).fetchall()
         read = _read(u, reach.conn, found, today)
         items += [{"id": b["id"], "utility": u, "account_id": b["account_id"], "number": b["number"] or "", "starts_on": b["period_start"],
@@ -130,7 +133,7 @@ def _bills(reach: Reach, c: Mapping[str, Any], today: str) -> dict[str, Any] | N
                    **({"refund_marked": str(x.refund)} if x.refund is not None else {})} for b in found for x in (read[b["id"]],)]
     items.sort(key=lambda b: b["ends_on"], reverse=True)
     items.sort(key=lambda b: b["state"] == "paid")
-    return {**((owed(reach, today, eid) or {}).get(eid or "") or _owed([])), "items": items}
+    return {**((owed(reach, today, eid) or {}).get(eid or "") or _owed([])), "items": items, **({"of_all": of_all} if of_all else {})}
 
 
 def _use(reach: Reach, eid: str | None) -> dict[str, dict[str, str] | None]:
@@ -256,7 +259,7 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(conn, now[0], today) if now else None, "others": len(sharing),
             "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
-            "bills": {k: v for k, v in bills.items() if k != "items"} if bills else None, "use": _use(reach, eid), "meters": meters,
+            "bills": {k: v for k, v in bills.items() if k not in ("items", "of_all")} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
 
 

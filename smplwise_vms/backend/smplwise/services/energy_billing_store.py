@@ -9,7 +9,7 @@ import datetime as dt
 import sqlite3
 from typing import Any
 
-from .customer_span import BILL_TEXTS, among, typed
+from .customer_span import BILL_TEXTS, NEWEST, among, one_answer, typed
 from .natural_name import by_name
 
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
@@ -17,16 +17,17 @@ BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
 # ---------------------------------------------------------------- customers (shared with water)
 
-def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int, only: frozenset[str] | None = None) -> tuple[int, list[sqlite3.Row]]:
-    """(the number of live customers matching `q` by name or number, one page of them by customer number)."""
+def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int, only: frozenset[str] | None = None,
+                   after: str | None = None) -> tuple[int, list[sqlite3.Row], str | None]:
+    """(the number of live customers matching `q` by name or number, one page of them by customer number, where the next one
+    begins)."""
     mine, args = among("id", only)
     sql = "SELECT * FROM energy_customers WHERE deleted_at IS NULL" + mine
     if q:
         sql += " AND (name LIKE ? OR customer_number LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
     total = conn.execute(f"SELECT COUNT(*) FROM ({sql})", args).fetchone()[0]
-    rows = conn.execute(sql + " ORDER BY customer_number LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
-    return total, rows
+    return total, *one_answer(conn, sql, args, ("customer_number",), after, limit, offset, "ASC")
 
 
 def customer_accounts(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
@@ -110,9 +111,10 @@ def vat_rate_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 # ---------------------------------------------------------------- bills
 
 def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, from_: dt.date | None, to: dt.date | None,
-               q: str | None, limit: int, offset: int, only: frozenset[str] | None = None, month: str | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int], list[str]]:
-    """(one page of bills newest period first, the number matching every filter, the counts by state and the months that bills end in, newest first -
-    these two before the state filter). `month` (YYYY-MM): the bills that end in it."""
+               q: str | None, limit: int, offset: int, only: frozenset[str] | None = None, month: str | None = None,
+               after: str | None = None) -> tuple[list[sqlite3.Row], str | None, int, dict[str, int], list[str]]:
+    """(one page of bills newest period first, where the next one begins (customer_span.one_answer), the number matching every filter, the counts by
+    state and the months that bills end in, newest first - these two before the state filter). `month` (YYYY-MM): the bills that end in it."""
     mine, args = among("b.account_id", only)
     where = ["1=1" + mine]
     if account_id:
@@ -144,8 +146,8 @@ def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id:
         base += " AND b.state = ?"
         args.append(state)
     total = conn.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
-    rows = conn.execute(f"SELECT b.* {base} ORDER BY b.period_end DESC, b.created_at DESC, b.id DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
-    return rows, total, counts, months
+    rows, more = one_answer(conn, f"SELECT b.* {base}", args, NEWEST, after, limit, offset)
+    return rows, more, total, counts, months
 
 
 def bill_events(conn: sqlite3.Connection, bid: str) -> list[sqlite3.Row]:

@@ -562,6 +562,7 @@ export interface EnergyBillingSettings {
 export interface EnergyBillsPage {
   items: EnergyBillSummary[];
   total: number;
+  next: string | null;
   counts: EnergyBillCounts;
   months: string[];
   revision: string;
@@ -755,9 +756,11 @@ export interface EnergyCustomer {
   customer?: CustomerDone;
 }
 
+/** `next`: what `after` of the next answer is, for a reading of all of them; null when there are no more. */
 export interface EnergyCustomerList {
   items: EnergyCustomer[];
   total: number;
+  next: string | null;
 }
 
 export interface EnergyCustomerRef {
@@ -2356,6 +2359,7 @@ export interface WaterBillsCorrected {
 export interface WaterBillsPage {
   items: WaterBillSummary[];
   total: number;
+  next: string | null;
   counts: EnergyBillCounts;
   sums: WaterBillSums;
   late: number;
@@ -2453,6 +2457,7 @@ export interface WaterCustomer {
 export interface WaterCustomerList {
   items: WaterCustomer[];
   total: number;
+  next: string | null;
   shared_with: "electricity";
 }
 

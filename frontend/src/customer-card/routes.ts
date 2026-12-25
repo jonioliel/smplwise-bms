@@ -11,6 +11,8 @@ export const customerRouteOf = (segments: readonly string[] | undefined): string
   (segments?.[0] === 'tenants' && segments[1] === 'residents' && segments[2] === 'customer' ? (segments[3] ?? '') : '');
 export const matchHref = (): string => `${href.customers()}/match`;
 export const billHref = (b: { id: string; utility: string }): string => (b.utility === 'water' ? `#/infra/water/bills/${encodeURIComponent(b.id)}` : href.bill(b.id));
+/** The list of a utility's bills, of this customer alone (WATER-BILLS-200-2820). */
+export const billsHref = (utility: 'power' | 'water', billingId: string): string => `${utility === 'water' ? '#/infra/water/bills' : href.bills()}?customer=${encodeURIComponent(billingId)}`;
 
 /** A unit in the residents' screen of its building, with one of its people open. */
 export const residentHref = (building: string, unit: string, card = ''): string => `#/tenants/residents?${new URLSearchParams({ building, unit, ...(card ? { card } : {}) }).toString()}`;

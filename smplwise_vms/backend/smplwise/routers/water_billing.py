@@ -226,10 +226,11 @@ def shared_settings(principal: Principal = Depends(_money_read), conn: sqlite3.C
 
 @router.get(f"{API}/customers", **wire(W.WaterCustomerList))
 def list_customers(principal: Principal = Depends(_customers_read), conn: sqlite3.Connection = Depends(get_read_conn),
-                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
+                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+                   after: str | None = Query(None, max_length=40)) -> dict[str, Any]:
     span = Span(conn, principal)
-    total, rows = estore.customers_page(conn, q, limit, offset, span.billing_customers(BILLS, MANAGE))
-    return {"items": [_customer(conn, span, r) for r in rows], "total": total, "shared_with": "electricity"}
+    total, rows, more = estore.customers_page(conn, q, limit, offset, span.billing_customers(BILLS, MANAGE), after)
+    return {"items": [_customer(conn, span, r) for r in rows], "total": total, "next": more, "shared_with": "electricity"}
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
@@ -457,11 +458,12 @@ def formula_preset(request: Request, principal: Principal = Depends(_form), raw:
 @router.get(f"{API}/bills", **wire(W.WaterBillsPage))
 def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
-               q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    rows, total, counts, sums, late = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
-                                                       today=_today(_tz(conn)), only=Span(conn, principal).accounts("water", BILLS))
+               q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+               after: str | None = Query(None, max_length=160, pattern=customer_span.AFTER_BILL)) -> dict[str, Any]:
+    rows, more, total, counts, sums, late = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
+                                                       today=_today(_tz(conn)), only=Span(conn, principal).accounts("water", BILLS), after=after)
     fixed = bl.after_payment(wb.KIND, conn, rows)
-    return {"items": [wb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "counts": counts, "sums": sums, "late": late}
+    return {"items": [wb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "next": more, "counts": counts, "sums": sums, "late": late}
 
 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:

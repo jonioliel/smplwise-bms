@@ -304,6 +304,8 @@ export const en = {
   colDue: 'Due',
   emptyBills: 'No bills yet',
   noBillsFound: 'No bills found',
+  billsOf: 'Bills of {name}',
+  allBills: 'All bills',
   loadBillsError: 'The bills could not be loaded',
   toAccounts: 'To accounts',
   bills: 'Bills',

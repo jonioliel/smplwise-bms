@@ -382,10 +382,11 @@ def _user_key(principal: Principal) -> str:
 
 @router.get("/energy/customers", **wire(W.EnergyCustomerList))
 def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
-                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
+                   q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+                   after: str | None = Query(None, max_length=40)) -> dict[str, Any]:
     span = Span(conn, principal)
-    total, rows = store.customers_page(conn, q, limit, offset, span.read_customers())
-    return {"items": [_customer(conn, span, r) for r in rows], "total": total}
+    total, rows, more = store.customers_page(conn, q, limit, offset, span.read_customers(), after)
+    return {"items": [_customer(conn, span, r) for r in rows], "total": total, "next": more}
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
@@ -930,12 +931,13 @@ def get_logo(request: Request, principal: Principal = Depends(_logo), conn: sqli
 def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                from_: dt.date | None = Query(None, alias="from"), to: dt.date | None = None, q: str | None = Query(None, max_length=80),
-               month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
+               month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+               after: str | None = Query(None, max_length=160, pattern=customer_span.AFTER_BILL)) -> dict[str, Any]:
     mine = Span(conn, principal).accounts("energy", BILLS)
-    rows, total, counts, months = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine,
-                                                month=month)
+    rows, more, total, counts, months = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine,
+                                                month=month, after=after)
     fixed = bl.after_payment(eb.KIND, conn, rows)
-    return {"items": [eb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "counts": counts, "months": months, "revision": enotify.state(conn, mine)["revision"]}
+    return {"items": [eb.bill_summary(conn, r, fixed=fixed) for r in rows], "total": total, "next": more, "counts": counts, "months": months, "revision": enotify.state(conn, mine)["revision"]}
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:

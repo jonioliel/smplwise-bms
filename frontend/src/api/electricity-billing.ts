@@ -299,7 +299,7 @@ interface PaidBody {
   row_version?: number;
 }
 type BillEventWire = Wire.EnergyBillEvent;
-export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'counts' | 'months'> & { items: BillSummary[] };
+export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'next' | 'counts' | 'months'> & { items: BillSummary[] };
 export interface BillsQuery {
   state?: BillState | '';
   from?: string;
@@ -311,6 +311,8 @@ export interface BillsQuery {
   month?: string;
   limit?: number;
   offset?: number;
+  /** where a reading of all of them goes on: `next` of the answer before */
+  after?: string;
 }
 export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to: string };
 
@@ -762,7 +764,7 @@ const rest: ElecBackend = {
     };
   },
   nextCustomerNumber: async () => (await get<{ customer_number: string }>(`${E}customers/next-number`)).customer_number,
-  listCustomers: (q) => everyPage((o) => get<{ items: Customer[]; total: number }>(`${E}customers${qs({ q, ...o })}`)),
+  listCustomers: (q) => everyPage((o) => get<{ items: Customer[]; next: string | null }>(`${E}customers${qs({ q, ...o })}`)),
   getCustomer: (id) => get<Customer>(`${E}customers/${id}`),
   createCustomer: (body) => post<Customer>(`${E}customers`, body),
   updateCustomer: (id, revision, body) => patch<Customer>(`${E}customers/${id}`, { base_revision: revision, ...body }),

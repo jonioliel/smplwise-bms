@@ -319,6 +319,8 @@ const he = {
   colDue: 'לתשלום עד',
   emptyBills: 'אין חשבונות עדיין',
   noBillsFound: 'לא נמצאו חשבונות',
+  billsOf: 'החשבונות של {name}',
+  allBills: 'לכל החשבונות',
   loadBillsError: 'לא ניתן לטעון את החשבונות',
   toAccounts: 'לקבוצות המונים',
   bills: 'חשבונות',

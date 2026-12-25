@@ -38,7 +38,7 @@ export class ElecBillsPage extends ElecBase {
 
   render() {
     const [id] = this.segments;
-    return id ? html`<elec-bill-page .billId=${id}></elec-bill-page>` : html`<elec-bills-list></elec-bills-list>`;
+    return id ? html`<elec-bill-page .billId=${id}></elec-bill-page>` : html`<elec-bills-list .customer=${this.params.get('customer') ?? ''}></elec-bills-list>`;
   }
 }
 

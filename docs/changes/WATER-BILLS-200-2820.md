@@ -8,7 +8,7 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
   file had 200 rows at most, and nothing said so. The sums beside them were already of all the bills, so the tiles did not agree with each other.
 - **Electricity bills**: the same from 500, and the list of months as well.
 - **Customers**: the water screens read the first 200 customers and the electricity ones the first 500. Whoever came after them was in neither the list nor the choice of a customer for an account.
-- **The customer card**: its sums are of all the bills. It lists up to 60 of each utility, the unpaid ones first. Not changed (section 5).
+- **The customer card**: its sums are of all the bills. It lists up to 60 of each utility, the unpaid ones first, and did not say that there are more.
 
 ## 2. What changes
 
@@ -20,8 +20,14 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 - **The search** is text only: `%` and `_` are not wildcards. A bill is also found by the name of the customer that is written on it, as the screens did, and not only by the name he has now.
 - **The screens** ask for one page at a time, with the filter and the search (`electricity/bill-pages.ts`). The tiles and the counts stay of all the bills while something is searched, as they were. On a desktop a page is
   the rows that the window has room for; on a phone 25; with the long lists set to scroll 200. An older answer never takes the place of a newer one.
-- **The file of the water bills** has every bill of the filter, read in parts of 500.
-- **Customers** are read to the last one (`api/every-page.ts`).
+- **What is in the search box counts** also when a filter is pressed, a page is turned or the file is asked for before the typing stopped. The search was lost then, and the list and the
+  file were of everybody.
+- **The file of the water bills** has every bill of the filter, read in parts of 500. **Customers** are read to the last one (`api/every-page.ts`). Both by a place and not by the number of a page: the four lists answer `next`,
+  and `after=<next>` goes on from there (`customer_span.one_answer`). A bill that is made or removed in the middle moves no other one, so none is given twice and none is missing.
+- **The customer card** says "60 of 240 electricity bills are shown" when a utility has more than it lists, with a link to the bills of this customer. `GET /customers/{id}/parts` answers `bills.of_all` only then. The
+  limit of 60 stays.
+- **The bills of one customer**: `#/infra/water/bills?customer=<billing id>` and the same of electricity. Whose bills they are is written over the list, with the way back to all of them, and the numbers are of this customer.
+  Drafts and voided bills are there too, and are not on the card, so the list may have more than the card says.
 
 ## 3. By hand
 
@@ -31,13 +37,13 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 
 - `unit-water-billing.spec.ts` and `unit-bill-paid-difference-2820.spec.ts`: the four checks of `isLate` left with it. `test_bills_count_all_2820.py` checks the same cases on the server: issued, sent, paid, a later day,
   no day, a correction with and without the setting.
+- `test_bills_count_all_2820.py` also has whoever keeps one building (the numbers of its bills alone), the midnight of the installation, and a reading of all of them while bills come and go.
 - `wkwater-mocks.ts` answers the bills and the customers as the server does: filter, search, counts, late and pages. It used to give everything with fixed counts.
 
 ## 5. Limits
 
-1. The customer card lists 60 bills of each utility and does not say that there are more. The unpaid ones are first and the sums are right.
-2. The two dialogs that read the bills of one account (`elec-account-page.ts`, `elec-bill-create.ts`) still read up to 500 of it.
-3. The rows of a page are computed from the height of the window when the first page is read, not measured. A list of what residents reported, over the bills, can still make the page scroll.
+1. The two dialogs that read the bills of one account (`elec-account-page.ts`, `elec-bill-create.ts`) still read up to 500 of it.
+2. The rows of a page are computed from the height of the window when the first page is read, not measured. A list of what residents reported, over the bills, can still make the page scroll.
 
 ## 6. What ran
 

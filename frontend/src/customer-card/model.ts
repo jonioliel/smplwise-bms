@@ -173,6 +173,8 @@ export interface Customer {
   partial?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
   owed?: { toPay: number; open: number; late: boolean } & Sides;
+  /** A utility with more bills than are listed here: how many are, how many there are, and where all of them are. */
+  moreBills?: readonly { utility: 'power' | 'water'; listed: number; all: number; href: string }[];
   /** A backup from before him was restored, and his bills are not in it. */
   billsLost?: boolean;
   /** The parts this reader does not get: their module is off, or he may not open their screen. */

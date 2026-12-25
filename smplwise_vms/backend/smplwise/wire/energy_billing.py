@@ -144,8 +144,10 @@ class EnergyCustomer(WireModel):
 
 
 class EnergyCustomerList(WireModel):
+    """`next`: what `after` of the next answer is, for a reading of all of them; null when there are no more."""
     items: list[EnergyCustomer]
     total: int
+    next: str | None
 
 
 class EnergyNextNumber(WireModel):
@@ -612,9 +614,10 @@ class EnergyBillCounts(WireModel):
 
 class EnergyBillsPage(WireModel):
     """A page of bills, the total of the filter, the counts by state and the months that bills end in, newest first (both before the state filter), and the
-    live-state revision."""
+    live-state revision. `next` as in the list of the customers."""
     items: list[EnergyBillSummary]
     total: int
+    next: str | None
     counts: EnergyBillCounts
     months: list[str]
     revision: str

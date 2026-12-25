@@ -7,7 +7,7 @@ import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
-import { billPager, BillPages } from '../../electricity/bill-pages';
+import { billPager, BillPages, billsOfOne } from '../../electricity/bill-pages';
 import { aboutOf, alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
@@ -114,15 +114,16 @@ export class WaterBillsPage extends LitElement {
   }
 
   willUpdate(ch: Map<string, unknown>) {
-    if (!ch.has('segments')) return;
+    if (!ch.has('segments') && !ch.has('params')) return;
     const id = this.segments[0] ?? '';
-    if (id === this.shown) return;
+    const customer = id ? this.list.filter.customer_id : (this.params.get('customer') ?? '');
+    if (id === this.shown && customer === this.list.filter.customer_id) return;
     this.shown = id;
     this.dlg = '';
     this.error = '';
     this.pdfFail = null;
     if (id) void this.loadBill(id);
-    else void this.list.load();
+    else void this.list.of(customer);
   }
 
   private async loadBill(id: string) {
@@ -285,6 +286,7 @@ export class WaterBillsPage extends LitElement {
     const { sums, late } = l.whole;
     return html`<div class="page" data-water="bills" aria-busy=${l.busy} data-state=${items.length ? 'ready' : 'filtered-empty'}>
       ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void l.load(true)}></resident-bills-desk>` : nothing}
+      ${billsOfOne(l, { of: (name) => wt('billsOf', { name }), all: wt('allBills'), href: `#${BASE}` })}
       <div class="row head">
         <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${l.filter.state} @change=${(e: CustomEvent<SegmentedChange>) => l.set({ state: e.detail.value as BillState | '' })}
           .options=${[{ value: '', label: wt('fAll'), count: String(l.count()), attrs: { 'data-filter': '' } }, ...STATES.map((s) => ({ value: s, label: BILL_STATE[s].label, count: String(l.count(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>
