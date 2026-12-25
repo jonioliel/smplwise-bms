@@ -50,3 +50,7 @@ On the test server at `9e90cf8dcb`, 2026-12-25 evening, every file of the table 
 | Messages of the tickets, the residents' answers, default names, translations of the server, the error inventory | 362 passed |
 | Notifications: core, channels, recipients, sources, languages, quiet hours | 234 passed |
 | WhatsApp, mail, push, the phone app, generator alerts, the partner API, the count of SQL in the routers | 479 passed |
+
+The first runs of two groups stopped on files that were left out of the partial copy on the test server (`services/push-relay`,
+`frontend/tests/fixtures`, the bridge under `custom_components`), and a run before them on a full temporary disk. The commit is the same in all the
+runs; with the files in place every group passed in full.
