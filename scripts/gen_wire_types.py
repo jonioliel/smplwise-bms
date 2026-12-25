@@ -175,7 +175,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "AccessStationPermissions": ("wire-access-station-permissions.ts", ("access_station_permissions",)),
     "AccessWiskeyVisits": ("wire-access-wiskey-visits.ts", ("access_wiskey_visits",)),
     "Automations": ("wire-automations.ts", ("automations",)),
-    "Backup": ("wire-backup.ts", ("backup",)),
+    "Backup": ("wire-backup.ts", ("backup", "backup_uploads")),
     "Brand": ("wire-brand.ts", ("brand",)),
     "BridgeKey": ("wire-bridge-key.ts", ("bridge_key",)),
     "BuildingPresence": ("wire-building-presence.ts", ("building_presence",)),

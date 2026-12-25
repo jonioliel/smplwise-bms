@@ -1,4 +1,7 @@
 {
+"החלק הזה לא ממשיך מהמקום שבו ההעלאה עומדת.": "This part does not go on from where the upload stands.",
+"ההעלאה עוד לא הושלמה.": "The upload is not complete yet.",
+"ההעלאה לא נמצאה.": "The upload was not found.",
 "אין מספיק מקום פנוי בדיסק. לא נכתב דבר, והגיבויים הקיימים נשארו כמו שהם.": "There is not enough free space on the disk. Nothing was written, and the existing backups stay as they are.",
 "השחזור נעצר באמצע: אין מספיק מקום בדיסק. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: there is not enough space on the disk. Everything was put back as it was before the restore.",
 "השחזור נעצר באמצע: אי אפשר לכתוב אחד מהקבצים. הכול הוחזר למצב שלפני השחזור.": "The restore stopped halfway: one of the files cannot be written. Everything was put back as it was before the restore.",

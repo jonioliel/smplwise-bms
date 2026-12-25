@@ -63,7 +63,7 @@ def test_a_file_that_is_too_large_is_called_so(client, monkeypatch):
         assert d["max_bytes"] == 2 * MIB and (d["bytes"] == known if known else d["bytes"] >= size)
         assert "גדול מדי" in r.json()["user_message"] and "2 MB" in r.json()["user_message"] and "3 MB" in r.json()["user_message"] or known
         assert "אינו גיבוי" not in r.json()["user_message"]
-    assert client.get(API).json()["max_upload_bytes"] == 2 * MIB
+    assert client.get(API).json()["max_upload_bytes"] > 2 * MIB, "a larger file has a way of its own: test_backup_uploads_2820.py"
 
 
 def test_without_space_no_copy_is_written_and_none_is_lost(client, settings, disk):
