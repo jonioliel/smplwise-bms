@@ -298,6 +298,27 @@ def test_the_reminder_reaches_a_person_of_the_shift_only_with_a_right_to_the_mai
         assert w.ids[on] in notify.recipients_for(conn, rule, n)
 
 
+def test_the_manager_is_told_that_somebody_gets_no_reminder(w):
+    team = w.team()
+    new(w, owner_team_id=team["id"])
+    mine = new(w, title="בלי צוות")
+
+    def said(user=None):
+        return {i["title"]: i["no_reminder"] for i in planned(w, user)["items"]}
+    assert said("lior") == {"סיור חניון": True}
+    assert said() == {"סיור חניון": True, "בלי צוות": False} and mine["owner_team_id"] is None  # joni runs every team
+    on = on_now(w)
+    assert said(on) == {"סיור חניון": False}  # it is for whoever runs the team, not for the person it is about
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'false') ON CONFLICT(key) DO UPDATE SET value = 'false'")
+    assert said("lior") == {"סיור חניון": False}  # nobody gets one
+    w.run("DELETE FROM settings WHERE key = 'maintenance.reminders_enabled'")
+    for u in ("shay", "noa", "yael", "omer"):
+        bind(w.c, w.settings, u, "viewer", "installation", "*")
+    assert said("lior") == {"סיור חניון": True}  # tamar is left
+    w.run("UPDATE users SET active = 0 WHERE id = ?", w.ids["tamar"])
+    assert said("lior") == {"סיור חניון": False}
+
+
 # ---------------------------------------------------------------- "planned for the shift"
 
 def test_the_order_late_then_by_the_hour_then_without(w):
@@ -338,7 +359,7 @@ def test_a_person_of_the_shift_without_the_maintenance_sees_only_this(w):
     assert p["available"] and not p["can_add"] and p["more"] == 0
     assert p["items"] == [{"id": mine["id"], "kind": "round", "title": "סיור חניון", "place_name": None, "due_day": "2026-12-29", "time": "14:30", "overdue": False,
                            "team": {"id": guards["id"], "name": "אבטחה", "known": True}, "unassigned": False, "points": 2, "steps": ["שער", "תאורה"], "state": "planned", "by_name": None,
-                           "at": None, "can_do": True, "by_shift": True, "link": None}]
+                           "at": None, "can_do": True, "by_shift": True, "link": None, "no_reminder": False}]
     assert not {theirs["id"], personal["id"], plain["id"]} & set(ids(w, worker))
     # the maintenance itself stays closed
     for method, path in (("GET", "/maintenance/tasks"), ("GET", f"/maintenance/tasks/{mine['id']}"), ("GET", f"/maintenance/tasks/{mine['id']}/records"),
