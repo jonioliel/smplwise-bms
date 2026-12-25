@@ -68,6 +68,7 @@ class PacingBody(BaseModel):
     per_hour: int | None = None
     per_day: int | None = None
     per_recipient_hour: int | None = None
+    per_recipient_danger_hour: int | None = None
     hold_when_down_min: int | None = None
 
 

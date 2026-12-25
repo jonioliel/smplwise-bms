@@ -79,6 +79,7 @@ const he = {
   p_per_hour: 'בשעה',
   p_per_day: 'ביממה',
   p_per_recipient_hour: 'לנמען בשעה',
+  p_per_recipient_danger_hour: 'התראות סכנה לנמען בשעה',
   p_hold_when_down_min: 'המתנה כשמנותק (דקות)',
   remove: 'הסרה',
   removeInUse: 'החשבון בשימוש - בחרו חשבון אחר לשימושים לפני ההסרה',

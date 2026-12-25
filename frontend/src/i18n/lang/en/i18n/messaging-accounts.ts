@@ -72,6 +72,7 @@ export const en = {
   p_per_hour: 'Per hour',
   p_per_day: 'Per day',
   p_per_recipient_hour: 'Per recipient per hour',
+  p_per_recipient_danger_hour: 'Critical alerts per recipient per hour',
   p_hold_when_down_min: 'Wait when disconnected (minutes)',
   remove: 'Remove',
   removeInUse: 'The account is in use - choose another account for its uses before removing it',

@@ -53,6 +53,7 @@ log = logging.getLogger("smplwise.notify.whatsapp")
 
 CHANNEL = "whatsapp"
 USE_KEY = "notifications.whatsapp"
+DANGER_KEY, = ma.DANGER_USES                    # WA-DANGER-LIMIT-2820: the ledger's use of a critical alert; the account is that of USE_KEY
 MODULE = "notifications"
 SETTING_KEY = "notify.whatsapp"
 OPT_IN_PREF = "notify.whatsapp.opt_in"        # user_prefs row of the user's OWN opt-in: {"h": HMAC of the number they confirmed} (review F1)
@@ -400,16 +401,16 @@ SEVERITY = {
 TEXTS = {
     "he": {"generic": "Arx: התראה חדשה. הפרטים בתוך Arx.", "generic_resolved": "Arx: התראה הסתיימה. הפרטים בתוך Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · עדכון", "escalate": "Arx · {severity} · עדיין לא אושר", "resolved": "Arx · הסתיים",
-           "time": "בשעה {time}", "footer": "הודעה אוטומטית - אין להשיב.", "test": "Arx: הודעת בדיקה. התראות בוואטסאפ יגיעו למספר הזה."},
+           "time": "בשעה {time}", "footer": "הודעה אוטומטית - אין להשיב.", "together": "Arx · {severity} · {n} התראות שהמתינו", "more": "ועוד {n}. הפרטים בתוך Arx.", "test": "Arx: הודעת בדיקה. התראות בוואטסאפ יגיעו למספר הזה."},
     "ar": {"generic": "Arx: إشعار جديد. التفاصيل داخل Arx.", "generic_resolved": "Arx: انتهى إشعار. التفاصيل داخل Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · تحديث", "escalate": "Arx · {severity} · لم يتم التأكيد بعد", "resolved": "Arx · انتهى",
-           "time": "الساعة {time}", "footer": "رسالة تلقائية - لا ترد عليها.", "test": "Arx: رسالة اختبار. ستصل إشعارات واتساب إلى هذا الرقم."},
+           "time": "الساعة {time}", "footer": "رسالة تلقائية - لا ترد عليها.", "together": "Arx · {severity} · إشعارات كانت في الانتظار: {n}", "more": "وغيرها: {n}. التفاصيل داخل Arx.", "test": "Arx: رسالة اختبار. ستصل إشعارات واتساب إلى هذا الرقم."},
     "ru": {"generic": "Arx: новое уведомление. Подробности в Arx.", "generic_resolved": "Arx: уведомление завершено. Подробности в Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · обновление", "escalate": "Arx · {severity} · ещё не подтверждено", "resolved": "Arx · завершено",
-           "time": "в {time}", "footer": "Автоматическое сообщение - не отвечайте на него.", "test": "Arx: тестовое сообщение. Уведомления WhatsApp будут приходить на этот номер."},
+           "time": "в {time}", "footer": "Автоматическое сообщение - не отвечайте на него.", "together": "Arx · {severity} · ожидавшие уведомления: {n}", "more": "И ещё: {n}. Подробности в Arx.", "test": "Arx: тестовое сообщение. Уведомления WhatsApp будут приходить на этот номер."},
     "en": {"generic": "Arx: new notification. Details in Arx.", "generic_resolved": "Arx: a notification ended. Details in Arx.",
            "new": "Arx · {severity}", "renotify": "Arx · {severity} · update", "escalate": "Arx · {severity} · not acknowledged yet", "resolved": "Arx · ended",
-           "time": "at {time}", "footer": "Automatic message - do not reply.", "test": "Arx: test message. WhatsApp notifications will reach this number."},
+           "time": "at {time}", "footer": "Automatic message - do not reply.", "together": "Arx · {severity} · {n} notifications that waited", "more": "And {n} more. Details in Arx.", "test": "Arx: test message. WhatsApp notifications will reach this number."},
 }
 # review F6: ANY link-looking token - a scheme, `www.`, an IPv4 address (with a port / path), or a dotted name whose last label starts with
 # a letter (any TLD, also `.de`, `.dev`); a dotted identifier such as `ups.battery_level` is masked too (accepted)
@@ -458,6 +459,27 @@ def render(n: dict[str, Any], *, mode: str, level: str, lang: str, tz_name: str,
     lines.append(t["time"].replace("{time}", now.astimezone(zone(tz_name)).strftime("%H:%M")))
     lines.append(t["footer"])
     return "\n".join(x for x in lines if x)[:TEXT_MAX]
+
+
+def line_of(n: dict[str, Any], *, level: str, lang: str, tz_name: str, now: dt.datetime) -> str:
+    """WA-DANGER-LIMIT-2820: one alert inside a joined message: the time, and by the detail level also the title and the place."""
+    at = now.astimezone(zone(tz_name)).strftime("%H:%M")
+    if level == "generic":
+        return at
+    return " · ".join(x for x in (at, clean(n.get("title"), 80), clean(n.get("place"), 80)) if x)
+
+
+def together_text(jobs: list[Job], lang: str) -> str:
+    """The one message of several critical alerts that waited. Those that do not fit are counted."""
+    t = TEXTS[lang_of(lang)]
+    head = t["together"].replace("{severity}", SEVERITY[lang_of(lang)]["critical"]).replace("{n}", str(len(jobs)))
+    lines = [j.line for j in jobs]
+    for shown in range(len(lines), -1, -1):
+        more = [t["more"].replace("{n}", str(len(lines) - shown))] if shown < len(lines) else []
+        text = "\n".join([head, *lines[:shown], *more, t["footer"]])
+        if len(text) <= TEXT_MAX:
+            break
+    return text
 
 
 # ---------------------------------------------------------------- the account use (Settings › ערוץ ההודעות)
@@ -520,10 +542,24 @@ class Job:
     attempt: int = 0                       # attempts already made
     created: float = field(default_factory=time.monotonic)
     down_since: float | None = None
+    line: str = field(default="", repr=False)   # what it says inside a joined message
+    lang: str = "he"
+    joined: list[Job] = field(default_factory=list, repr=False)  # WA-DANGER-LIMIT-2820: those that wait with it for one message
 
     @property
     def urgent(self) -> bool:
         return self.severity in URGENT or self.mode == "escalate"
+
+    @property
+    def danger(self) -> bool:
+        return self.severity in URGENT and self.mode != "resolved"
+
+    def all(self) -> list[Job]:
+        return [self, *self.joined]
+
+    def message(self) -> str:
+        alerts = list({j.nid: j for j in self.all()}.values())  # one alert that waited twice (its reminder joined it) is said once
+        return together_text(alerts, self.lang) if len(alerts) > 1 else alerts[0].text
 
 
 _LIVE: set[str] = set()                    # delivery ids with a job alive in THIS process
@@ -538,6 +574,7 @@ class Worker(DelayedWorker):
     def __init__(self, db: Any) -> None:
         super().__init__(db, name="whatsapp-notify", queue_max=QUEUE_MAX, log=log, what="whatsapp notification")
         self.gate = ma.PacingGate(mr.DbSendLedger(db))
+        self.together: dict[str, Job] = {}     # WA-DANGER-LIMIT-2820: number -> the waiting job the next ones join (the worker's thread only)
         self._start()
 
     def submit(self, jobs: list[Job]) -> bool:
@@ -569,7 +606,8 @@ class Worker(DelayedWorker):
 
     def _job_failed(self, job: Job) -> None:
         log.exception("whatsapp notification job failed")
-        _finish(self.db, job, "failed", "channel_error", job.attempt + 1)
+        for j in job.all():
+            _finish(self.db, j, "failed", "channel_error", job.attempt + 1)
 
 
 _WORKER: Worker | None = None
@@ -586,7 +624,7 @@ def worker_for(db: Any) -> Worker:
     if w is not None:
         w.stop()
         with w.lock:
-            stale = [j.delivery_id for _t, _p, _s, j in w.heap]
+            stale = [x.delivery_id for _t, _p, _s, j in w.heap for x in j.all()]
         with _LOCK:  # review F10: the replaced worker's jobs are gone - their rows become orphans the housekeeping recovers
             _LIVE.difference_update(stale)
     return new
@@ -622,6 +660,12 @@ def _finish(db: Any, job: Job, status: str, reason: str | None, attempt: int, *,
                   details={"delivery_id": job.delivery_id, "outcome": outcome or status, "code": reason, "account": account_key, "attempt": attempt, "mode": job.mode})
     except Exception:  # noqa: BLE001 - the delivery row has the outcome
         log.warning("whatsapp notification audit row failed")
+
+
+def _all(db: Any, job: Job, status: str, reason: str | None, attempt: int, **more: Any) -> None:
+    """The final outcome of a message, for each of the alerts it carries."""
+    for j in job.all():
+        _finish(db, j, status, reason, attempt, **more)
 
 
 def _set(db: Any, job: Job, status: str, reason: str | None, attempt: int) -> None:
@@ -692,64 +736,82 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
             if cap <= 0:
                 waits.append(now + span)
                 continue
-            times = [r[0] for r in conn.execute("SELECT at FROM messaging_send_ledger WHERE account_key = ? AND use_key = ? AND at > ? ORDER BY at",
-                                                (account_key, USE_KEY, _iso_ms(now - span))).fetchall()]
+            times = [r[0] for r in conn.execute("SELECT at FROM messaging_send_ledger WHERE account_key = ? AND use_key IN (?, ?) AND at > ? ORDER BY at",
+                                                (account_key, USE_KEY, DANGER_KEY, _iso_ms(now - span))).fetchall()]
             if len(times) >= cap:
                 waits.append(dt.datetime.fromisoformat(times[len(times) - cap].replace("Z", "+00:00")) + span)
     return max(waits) if waits else None
 
 
+def _wait(worker: Worker, job: Job, wait: float, reason: str, account_key: str, *, gap: bool = False) -> None:
+    """The number's limits hold this message. An ordinary one gives up after its longest wait. WA-DANGER-LIMIT-2820: a critical one never does: beyond
+    the short gap between two messages it joins the one that already waits for the same person, and they go out as one when a place frees."""
+    db = worker.db
+    if not job.danger:
+        if time.monotonic() + wait - job.created > (MAX_HOLD_URGENT_S if job.urgent else MAX_HOLD_S):
+            _finish(db, job, "skipped", "rate_limited", job.attempt, account_key=account_key)
+            return
+    for j in job.all():
+        _set(db, j, "retry", reason, job.attempt)
+    if job.danger and not gap:
+        first = worker.together.setdefault(job.digits, job)
+        if first is not job:
+            first.joined.extend(job.all())
+            job.joined = []
+            return
+    worker.schedule(wait, job)
+
+
 def run_job(worker: Worker, job: Job) -> None:
     """One attempt for one recipient (the first and every later one)."""
     db = worker.db
+    if worker.together.get(job.digits) is job:
+        del worker.together[job.digits]
     try:
         with db.connection(mode="read", label="notify.whatsapp.recheck") as conn:
-            why = still_wanted(conn, job)
+            verdict = [(j, still_wanted(conn, j)) for j in job.all()]
     except Exception:  # noqa: BLE001 - a database hiccup: look again shortly
         log.warning("whatsapp notification re-check failed")
         worker.schedule(DOWN_RECHECK_S, job)
         return
-    if why:
-        _finish(db, job, "skipped", why, job.attempt)
+    for j, why in verdict:
+        if why:
+            _finish(db, j, "skipped", why, job.attempt)
+    kept = [j for j, why in verdict if not why]
+    if not kept:
         return
+    if kept[0] is not job:  # the one that held the others is over: the next holds them
+        kept[0].attempt, kept[0].down_since = job.attempt, job.down_since
+    job, job.joined = kept[0], kept[1:]
     svc = mr.accounts_service(db)
     account = svc.resolve(USE_KEY)
     if account is None or not account.value:
-        _finish(db, job, "failed", "channel_unavailable", job.attempt + 1)
+        _all(db, job, "failed", "channel_unavailable", job.attempt + 1)
         return
     now_m = time.monotonic()
     if not svc.status(account.key).sendable:
         job.down_since = job.down_since or now_m
         if now_m - job.down_since < svc.pacing(account.key).hold_when_down_min * 60:
-            _set(db, job, "retry", "channel_down", job.attempt)
+            for j in job.all():
+                _set(db, j, "retry", "channel_down", job.attempt)
             worker.schedule(DOWN_RECHECK_S, job)
         else:
-            _finish(db, job, "failed", "channel_down", job.attempt + 1, account_key=account.key)
+            _all(db, job, "failed", "channel_down", job.attempt + 1, account_key=account.key)
         return
     job.down_since = None
     rkey = mr.recipient_key(_messaging_key(db), job.digits)
     now = dt.datetime.now(dt.timezone.utc)
     budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now)
     if budget_until is not None:  # review F3: notifications have used their share of the account's budget - ticket messages keep the rest
-        wait = max(0.5, (budget_until - now).total_seconds())
-        if now_m + wait - job.created > (MAX_HOLD_URGENT_S if job.urgent else MAX_HOLD_S):
-            _finish(db, job, "skipped", "rate_limited", job.attempt, account_key=account.key)
-        else:
-            _set(db, job, "retry", "budget", job.attempt)
-            worker.schedule(wait, job)
+        _wait(worker, job, max(0.5, (budget_until - now).total_seconds()), "budget", account.key)
         return
-    decision, held = worker.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="message",
+    decision, held = worker.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=DANGER_KEY if job.danger else USE_KEY, recipient_key=rkey, kind="message",
                                          now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
-        wait = max(0.5, (decision.not_before - now).total_seconds())
-        if now_m + wait - job.created > (MAX_HOLD_URGENT_S if job.urgent else MAX_HOLD_S):
-            _finish(db, job, "skipped", "rate_limited", job.attempt, account_key=account.key)
-        else:
-            _set(db, job, "retry", "rate_limited", job.attempt)
-            worker.schedule(wait, job)
+        _wait(worker, job, max(0.5, (decision.not_before - now).total_seconds()), "rate_limited", account.key, gap=decision.reason == "gap")
         return
     adapter = WhatsAppChannel(transport(), svc)
-    msg = OutboundMessage(outbox_id=job.delivery_id, channel=CHANNEL, purpose="notify", recipient=Recipient(None, phone=job.digits), text=job.text, account=account)
+    msg = OutboundMessage(outbox_id=job.delivery_id, channel=CHANNEL, purpose="notify", recipient=Recipient(None, phone=job.digits), text=job.message(), account=account)
     result: SendResult = adapter.send(msg)
     svc.note_result(account.key, result)
     attempt = job.attempt + 1
@@ -759,18 +821,19 @@ def run_job(worker: Worker, job: Job) -> None:
         except Exception:  # noqa: BLE001
             log.warning("whatsapp send ledger release failed")
     if result.outcome == SENT:
-        _finish(db, job, "sent", None, attempt, account_key=account.key, outcome=SENT)
+        _all(db, job, "sent", None, attempt, account_key=account.key, outcome=SENT)
     elif result.outcome == REFUSED:
-        _finish(db, job, "failed", "provider_refused", attempt, account_key=account.key, outcome=REFUSED)
+        _all(db, job, "failed", "provider_refused", attempt, account_key=account.key, outcome=REFUSED)
     elif result.outcome == UNKNOWN:  # it may have left: never retried, never re-routed
-        _finish(db, job, "failed", "unknown_outcome", attempt, account_key=account.key, outcome=UNKNOWN)
+        _all(db, job, "failed", "unknown_outcome", attempt, account_key=account.key, outcome=UNKNOWN)
     elif result.outcome == NOT_SENT and result.outcome_code != "recipient_not_allowed" and job.attempt < len(RETRY_DELAYS_S):
-        _set(db, job, "retry", result.outcome_code or "not_sent", attempt)
+        for j in job.all():
+            _set(db, j, "retry", result.outcome_code or "not_sent", attempt)
         delay = RETRY_DELAYS_S[job.attempt]
         job.attempt = attempt
         worker.schedule(delay, job)
     else:
-        _finish(db, job, "failed", result.outcome_code or "not_sent", attempt, account_key=account.key, outcome=NOT_SENT)
+        _all(db, job, "failed", result.outcome_code or "not_sent", attempt, account_key=account.key, outcome=NOT_SENT)
 
 
 def recover_orphans(db: Any) -> int:
@@ -811,7 +874,9 @@ def _prior(conn: sqlite3.Connection, nid: str, uid: str, *, mode: str | None = N
 
 
 def _hour_count(conn: sqlite3.Connection, uid: str, since: str) -> int:
-    return int(conn.execute(f"SELECT COUNT(*) FROM notification_deliveries WHERE user_id = ? AND channel = ? AND {_MAY_LEAVE} AND created_at >= ?",
+    """The ordinary messages of a person in the last hour (WA-DANGER-LIMIT-2820: a critical alert has an allowance of its own)."""
+    return int(conn.execute(f"SELECT COUNT(*) FROM notification_deliveries WHERE user_id = ? AND channel = ? AND {_MAY_LEAVE} AND created_at >= ? "
+                            "AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.id = notification_id AND n.severity = 'critical')",
                             (uid, CHANNEL, since)).fetchone()[0])
 
 
@@ -879,12 +944,13 @@ class WhatsAppNotifyChannel(Channel):
             # review F9: the channel's own detail level (never the body); the lock-screen `generic` level is never loosened
             level = "generic" if (cfg["detail"] == "generic" or d.settings.get("lockscreen") == "generic") else "type_place"
             text = render(d.n, mode=d.mode, level=level, lang=found.lang, tz_name=d.tz, now=d.now)
-            out.append(Target(self.name, uid, ref, "queued", None, {"digits": found.digits, "text": text}))
+            out.append(Target(self.name, uid, ref, "queued", None, {
+                "digits": found.digits, "text": text, "lang": found.lang, "line": line_of(d.n, level=level, lang=found.lang, tz_name=d.tz, now=d.now)}))
         return out
 
     def send(self, notifier: Any, d: Dispatch, targets: list[Target]) -> None:
         """On the notifier thread: only hands the targets to the channel's worker (no HA call, no wait)."""
-        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity) for t in targets if t.status == "queued"]
+        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity, lang=t.data["lang"], line=t.data["line"]) for t in targets if t.status == "queued"]
         if not jobs:
             return
         with _LOCK:
