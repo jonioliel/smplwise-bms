@@ -62,3 +62,28 @@ With the rows of the customers came their own tests of what a role does not show
 
 `8a0b007258` holds what no single branch has: the fixes where two rows met for the first time, and the tests that go with them. Its message names the files.
 The trial tree has them one by one, each with its reason.
+
+## 2. Before the full gate: what ran on which head
+
+A commit that changes tests or documents alone was not a reason to run everything again. So the checks before the gate stand on two heads:
+
+| Head | What ran there | Result |
+|---|---|---|
+| `086ce6ba60` | the server tests of bills, meters and customers in three parts; `presence`, `always-run`, `wire`, `user-create`, `ratio`; the specs that need the sources; the unit specs that open a page | green |
+| `086ce6ba60` | `screens-1` | red: UNIT-STRIP-RESTLESS-2810, which is in 2.80 too. Its first part came aboard as row 44 |
+| `086ce6ba60` | `screens-4`, `pictures-2` | one red each at a high load; both passed alone, and both parts are green on `f2a8a6a7ca` |
+| `cf554b0cae` (trial tree) | row 44: the 12 sweeps, `bills-new-number-2800` 8 times (816 passed, 48 skipped), the neighbours (243 passed, 54 skipped), types and eslint | green |
+| `69b9dca0f5` | the unit specs, part 3 | red: the new spec of row 44 ran without a server. It says `@unit-page-spec` now |
+| `f2a8a6a7ca` | types, eslint, spec lint, the ratchets, tabs, the scans, `screens-1` to `4`, `pictures-1` and `2`, `matrix`, the sweeps of row 44 on the built interface | green |
+| `f2a8a6a7ca` | the unit specs, parts 2 and 4 | green |
+| `f2a8a6a7ca` | the unit specs, parts 1 and 3 | three tests out of time while the memory of the server was full (four parts, three scans and browsers at once); each passed five times alone, and then both parts passed whole |
+
+The three tests are sensitive to load, and are left for 2.82: `unit-read-back-2780` line 197, `unit-resident-2690` line 673, `unit-arx-resilience-2540` line 152.
+
+## 3. The first full run did not have the time for everything
+
+Run `tr2810r1` at `f2a8a6a7ca`, 25 December 05:23 to 09:17 UTC, 234 min: red, without a test that failed. Three groups of the dev server were cut off at the time limit, and one of them had not begun:
+`dev_desktop-mobile_p0`, `dev_desktop-mobile_p1` and `dev_desktop-tablet-mobile_p0`, ten specs together. What did not run there has to run before the release.
+
+`layout-update-screens.spec.ts` line 68 (desktop, classic, light) stood for 30 minutes at its first page: `<sw-app>` stayed empty, and the log of the dev server says nothing about it. It passed when it ran
+again, in 1.1 minutes. The gate calls it flaky; the reason is not known. A limit on the wait for the application to start is ready for 2.82 (LAYOUT-BOOT-LIMIT-2820).
