@@ -7,6 +7,9 @@
   GET  intercom/calls            the call log, newest first (per row: access.read + access.events.read or access.call on the station).
   GET  intercom/calls/settings   system.configure; the setting + the roles and stations it can name.
   PUT  intercom/calls/settings   system.configure; audited.
+  GET / PUT intercom/calls/screens   system.configure; which wall displays and kiosks show a call (CALL-ON-WALL-KIOSK-2830).
+  GET  intercom/calls/screen     any signed-in account: the calls its own screen shows; nothing unless it was switched on for it.
+  GET  intercom/calls/screen/{call_id}/picture.jpg   the visitor's picture, where it was switched on, while the call rings.
 
 Nothing here sends anything to WisKey: answer / reject / hang up stay on POST intercom/stations/{id}/call, the door on
 POST intercom/stations/{id}/release, talk on POST access-control/stations/{id}/talk - each with its own checks and audit."""
@@ -16,14 +19,15 @@ import sqlite3
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.responses import Response
 
 from ..audit import audit
-from ..auth import current_principal, get_conn, get_read_conn, read_gate, settings_of
-from ..errors import field_error
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
+from ..errors import field_error, not_found
 from ..i18n import localize_for
 from ..rbac import INSTALLATION, Principal, ROLES, custom_roles, require, role_name
-from ..services import door_authority, intercom_calls, intercom_sync, wiskey_camera
+from ..services import door_authority, intercom_call_screens as screens, intercom_calls, intercom_sync, wiskey_camera
 from ..services import intercom_authority as ia
 from ._common import rid as _rid
 from ..wire import intercom_calls as W
@@ -44,16 +48,20 @@ def _stations(request: Request) -> tuple[str, dict[str, Any] | None]:
     return intercom_sync.SYNC.served(settings_of(request))
 
 
+def _camera_and_doors(request: Request, conn: sqlite3.Connection, principal: Principal, stations: dict[str, Any], overview: dict[str, Any] | None) -> tuple[dict[str, str], dict[str, bool]]:
+    settings = settings_of(request)
+    camera = wiskey_camera.camera_access(conn, settings, overview, principal) if overview else {}
+    open_ids = [c.station_id for c in intercom_calls.BOOK.open_calls() if c.station_id in stations]
+    return camera, door_authority.door_access_map(conn, principal, open_ids, dev_mode=bool(settings.dev_user)) if open_ids else {}
+
+
 @router.get("/intercom/calls/active", **wire(W.IntercomCallsActiveCalls))
 def active_calls(request: Request, principal: Principal = Depends(_caller_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """`{enabled, mode, feed, sound, sound_reason, server_time_ms, calls: [...]}`. `calls` is empty unless the feed is live: a ring
     on a last-known copy is never offered (the station may have stopped ringing long ago)."""
     state, overview = _stations(request)
     stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
-    settings = settings_of(request)
-    camera = wiskey_camera.camera_access(conn, settings, overview, principal) if overview else {}
-    open_ids = [c.station_id for c in intercom_calls.BOOK.open_calls() if c.station_id in stations]
-    doors = door_authority.door_access_map(conn, principal, open_ids, dev_mode=bool(settings.dev_user)) if open_ids else {}
+    camera, doors = _camera_and_doors(request, conn, principal, stations, overview)
     body = intercom_calls.active_for(conn, principal, stations=stations, camera=camera, doors=doors)
     if state != "ready":
         body["calls"] = []
@@ -109,3 +117,67 @@ def put_call_settings(request: Request, body: dict[str, Any], principal: Princip
     audit(conn, actor=principal, action="intercom.call_banner.settings", decision="allowed", resource_type="setting", resource_id=intercom_calls.SETTING_KEY,
           request_id=_rid(request), details={"old": old, "new": value})
     return localize_for(conn, principal, _settings_view(conn, request))  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
+
+
+# ---------------------------------------------------------------- CALL-ON-WALL-KIOSK-2830: wall displays and kiosks
+
+def _screens_view(conn: sqlite3.Connection, request: Request) -> dict[str, Any]:
+    _state, overview = _stations(request)
+    stations = [{"id": s["id"], "name": s.get("name") or ""} for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")]
+    return {**screens.admin_view(conn), "stations": stations}
+
+
+@router.get("/intercom/calls/screens", **wire(W.IntercomCallsScreens))
+def get_call_screens(request: Request, principal: Principal = Depends(_admin_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    return _screens_view(conn, request)
+
+
+@router.put("/intercom/calls/screens", **wire(W.IntercomCallsScreens))
+def put_call_screens(request: Request, body: dict[str, Any], principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """`{screens: [{user_id, show, stations (empty = all), picture, sound, actions}]}`, the whole list. Audited with the old and new value."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    try:
+        value = screens.validate(conn, body)
+    except intercom_calls.SettingsInvalid as exc:
+        raise field_error(str(exc), [exc.field], legacy={"field": exc.field}) from None
+    old = screens.load(conn)
+    screens.save(conn, value)
+    audit(conn, actor=principal, action="intercom.call_screens.settings", decision="allowed", resource_type="setting", resource_id=screens.SETTING_KEY,
+          request_id=_rid(request), details={"old": old, "new": value})
+    return _screens_view(conn, request)
+
+
+@router.get("/intercom/calls/screen", **wire(W.IntercomCallsScreen))
+def screen_calls(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The calls the screen of this account shows. An account that was not switched on gets `shown: false` and nothing else, not a refusal:
+    every kiosk asks. A ring on a last-known copy is never shown, as on the staff card."""
+    state, overview = _stations(request)
+    body: dict[str, Any] = {"shown": False, "sound": "silent", "sound_reason": None, "feed": state, "server_time_ms": int(time.time() * 1000), "calls": []}
+    row = screens.row_for(conn, principal)
+    if row is None:
+        return body
+    body["shown"] = True
+    body["sound"], body["sound_reason"] = intercom_calls.sound_for(conn, row)
+    if state == "ready":
+        stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
+        camera, doors = _camera_and_doors(request, conn, principal, stations, overview)
+        body["calls"] = screens.calls_for(conn, principal, row, stations=stations, camera=camera, doors=doors)
+    return body
+
+
+@router.get("/intercom/calls/screen/{call_id}/picture.jpg")
+def screen_picture(request: Request, call_id: str = Path(min_length=1, max_length=64), principal: Principal = Depends(current_principal_ro),
+                   conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+    """Named by the call, so the screen never learns the station. 404 for every reason: not switched on, another station, no longer ringing."""
+    from .access_control_stills import station_still
+
+    state, overview = _stations(request)
+    row = screens.row_for(conn, principal)
+    if row is not None and row["picture"] and state == "ready":
+        stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
+        call = next((c for c in screens.ringing(conn, principal, row, stations) if c.id == call_id), None)
+        if call is not None:
+            still = station_still(settings_of(request), conn, principal, stations[call.station_id], since=intercom_calls.parse_utc(call.rang_at).timestamp())
+            if still.headers.get("X-Snapshot-Stale") != "true":
+                return Response(still.body, media_type=still.media_type, headers={"Cache-Control": "private, no-store"})
+    raise not_found("אין תמונה.")

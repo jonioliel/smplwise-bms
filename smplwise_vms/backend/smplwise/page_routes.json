@@ -280,6 +280,8 @@
   {"path": "/intercom/ws", "pages": ["#/home", "#/wiskey/overview", "#/wiskey/events", "#/wiskey/people", "#/wiskey/devices"]},
   {"path": "/intercom/calls", "pages": ["#/home", "#/wiskey/overview", "#/wiskey/events", "#/wiskey/devices"]},
   {"path": "/intercom/calls/settings", "pages": ["#/system/diagnostics"]},
+  {"path": "/intercom/calls/screens", "pages": ["#/system/diagnostics"]},
+  {"path": "/intercom/calls/screen", "common": "a wall display or a kiosk that was switched on in the call settings: the place and the time of a ring, decided for the account itself"},
   {"path": "/intercom/events", "pages": ["#/wiskey/events"]},
   {"path": "/intercom/card-capture", "pages": ["#/wiskey/people"]},
   {"path": "/intercom/people", "pages": ["#/wiskey/people"]},
