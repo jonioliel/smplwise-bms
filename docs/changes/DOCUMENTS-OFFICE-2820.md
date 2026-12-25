@@ -20,7 +20,8 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
 * **A new document**: the file goes up when it is chosen, and the row of the file says that its pages are being converted. Every refusal has its
   own words and what to do about it; the same file is offered again only when it may pass. The kind, who sees it, whether to ask for a
   confirmation and whether to send a message. "Publish" waits for the server's count, and a count that changed asks for another press.
-  A dialog closed by mistake keeps what was filled in.
+  A dialog closed by mistake keeps what was filled in, of a new version as well. The server converts one file at a time: a file that finds it
+  busy waits its turn by itself, and its row says so.
 * **A new version** needs "what changed", may ask everybody to read again, and keeps the versions before it.
 * **Deleting one earlier version** (the management alone, never the current one): asked twice, stays in the list with the day it goes for good,
   and can be brought back until then. The setting "Deleting a published document" (`documents.delete_scope`) may leave only the deletion of the
@@ -39,7 +40,16 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
 ## Rules
 
 * Every change carries the document's revision. One that somebody else changed meanwhile is read again and the screen says so; one that is gone
-  leaves the list.
+  leaves the list, and one that was deleted meanwhile closes its form and says where it is.
+* **Two managers, one document** (`tenants/documents-draft.ts`). A correction sends only the fields this person changed. After a conflict the
+  form shows what the other manager changed and takes it over; a field that both changed keeps the saved value until this person chooses
+  between the two, and nothing is saved before that. The audience is one field, so a wider one never comes back by pressing again.
+* **A change of the audience** is counted before it can be saved: the screen shows who sees the document now and who will, and marks a wider one.
+* **A floor or apartment that the building no longer has** is kept as it is, and said. It never reads as "everybody". When taking it away would
+  open the document to the whole building the server refuses, and the screen asks before it sends the agreement.
+* **Counts belong to a version.** "Opened" is of the version of today; "read" goes on from the last version that asked to read again. The
+  screen writes which. A new version of a document that asks for no confirmation starts its count again and is marked new for residents;
+  no message is sent that nobody asked for, and whoever confirmed is not asked again.
 * Nothing scrolls: lists show the rows their box holds and turn by pages, the list is asked in parts of 50.
 * An audience with single units (it can be made only through the API) is kept when a document is corrected, and can be cleared.
 
