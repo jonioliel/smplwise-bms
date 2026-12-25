@@ -4,6 +4,7 @@ import { ticketsApi, type ModuleState } from '../api/tickets';
 import { session } from '../api/session';
 import { ownNumbers, overviewSettingsOf, showsOwnNumbers, type OwnNumbers } from './overview-model';
 import { ot } from './overview-text';
+import { LOADING, loadFailed, readLoad, valueOf, type Load } from '../components/load-state';
 
 /**
  * MGRDASH phase 1 (owner decision 2026-10-17, question 4 answer b): a handler sees HIS OWN numbers - a quiet row of four tiles at the
@@ -18,7 +19,7 @@ export class TicketsMyNumbers extends LitElement {
   @property({ type: Boolean }) manager = false;
   /** the list's own rows (a new array after each refresh / change), so the row follows the list */
   @property({ attribute: false }) source: unknown = null;
-  @state() private n: OwnNumbers | null = null;
+  @state() private read: Load<OwnNumbers | null> = LOADING;
   private seq = 0;
 
   static styles = css`
@@ -51,19 +52,17 @@ export class TicketsMyNumbers extends LitElement {
     const uid = session.me?.user.id;
     const seq = ++this.seq;
     if (!this.allowed() || !uid) {
-      this.n = null;
+      this.read = { at: 'ready', value: null };
       return;
     }
-    try {
-      const page = await ticketsApi().list({ scope: 'mine', status: 'open', limit: 200 });
-      if (seq === this.seq) this.n = ownNumbers(page.items, uid, new Date());
-    } catch {
-      if (seq === this.seq) this.n = null; // the row is optional: a failure draws nothing (the list says what went wrong)
-    }
+    // LOAD-FAILED-REST-B-2830: its own read, so its own failure - the list beside it may have come
+    const read = await readLoad(async () => ownNumbers((await ticketsApi().list({ scope: 'mine', status: 'open', limit: 200 })).items, uid, new Date()));
+    if (seq === this.seq) this.read = read;
   }
 
   render() {
-    const n = this.n;
+    if (this.read.at === 'failed' && this.allowed()) return loadFailed({ error: this.read.error, heading: ot('myFailed'), retry: () => this.load() });
+    const n = valueOf(this.read);
     if (!n || !this.allowed() || n.open === 0) return nothing;
     return html`<div class="kpis" role="group" tabindex="0" aria-label=${ot('myGroup')} data-my-numbers>
       <div class="kpi" data-my="open"><small>${ot('myOpen')}</small><b>${n.open}</b></div>

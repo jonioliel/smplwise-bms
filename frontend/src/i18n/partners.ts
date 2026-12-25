@@ -18,6 +18,7 @@ const he = {
   tabTokens: 'אסימונים',
   tabEndpoints: 'יעדי הודעות',
   tabLog: 'יומן משלוחים',
+  logFailed: 'יומן המשלוחים לא נטען',
   tabSettings: 'הגדרות',
   partner: 'שותף',
   partnerName: 'שם השותף',
