@@ -4,7 +4,7 @@ import { session } from '../src/api/session';
 import { messagesApi } from '../src/api/tickets-messages';
 import { ticketsRfqApi } from '../src/api/tickets-rfq';
 import { draftOf, inputOf, newDraft } from '../src/notices/model';
-import type { Notice } from '../src/api/notices';
+import { resendNotice, type Notice } from '../src/api/notices';
 
 // SEND-ONCE-2820: the answer of a send was lost and the person pressed again. The second press carries the first one's id, so the server
 // (smplwise_vms/backend/tests/test_send_once_2820.py) answers with the message that left instead of sending another. Each test runs
@@ -46,6 +46,7 @@ const SENDS: [string, string, () => Promise<unknown>][] = [
   ['a forwarded note', 'tickets/t1/notes/7/forward', () => conversationApi().forwardNote('t1', '7', 'שלום')],
   ['"send update"', 'tickets/t1/send-update', () => messagesApi().sendUpdate('t1', 4)],
   ['the link again', 'tickets/t1/link/resend', () => messagesApi().resendLink('t1', 4)],
+  ['a published notice again', 'notices/n1/resend', () => resendNotice('n1', 'r7')],
   ['a message in a price request', 'tickets/rfqs/r1/vendors/v1/messages', () => ticketsRfqApi().writeMessage('r1', 'v1', 'שלום', true)],
 ];
 
@@ -68,6 +69,9 @@ test('other words, or a ticket edited since, are a new message; a refusal ends t
   expect(words[0]).not.toBe(words[1]);
   const edited = ids(await overFakeNetwork(['lost', 200], async () => { await press(() => messagesApi().sendUpdate('t2', 4)); await press(() => messagesApi().sendUpdate('t2', 5)); }));
   expect(edited[0]).not.toBe(edited[1]);
+  const notice = await overFakeNetwork(['lost', 200], async () => { await press(() => resendNotice('n2', 'r1')); await press(() => resendNotice('n2', 'r2')); });
+  expect(ids(notice)[0]).not.toBe(ids(notice)[1]);
+  expect(notice.map((s) => s.body.revision)).toEqual(['r1', 'r2']);
   const refused = ids(await overFakeNetwork([409, 200], async () => { await press(() => c.vendorMessage('t2', 'א')); await press(() => c.vendorMessage('t2', 'א')); }));
   expect(refused[0]).not.toBe(refused[1]);
 });

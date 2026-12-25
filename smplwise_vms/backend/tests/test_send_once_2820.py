@@ -81,6 +81,39 @@ def test_a_notice_without_an_id_works_as_before(client, settings):
     assert len(_rows(settings)) == 2 and notice_model.PERM_PUSH
 
 
+def _on_air(client, settings) -> tuple[str, str]:
+    """A published notice that never rang, so nothing holds the first "send again" back."""
+    _setup(client, settings)
+    n = client.post(f"{API}/notices", json=_notice(push=False)).json()["notice"]
+    return f"{API}/notices/{n['id']}/resend", n["revision"]
+
+
+def test_send_again_of_a_notice_rings_once_per_id_also_after_a_restart(client, settings):
+    url, revision = _on_air(client, settings)
+    body = {"revision": revision, "client_request_id": crid()}
+    first = client.post(url, json=body)
+    assert first.status_code == 200 and first.json()["push"]["sent"], first.text
+    for c in (client, make_client(settings)):
+        again = c.post(url, json=body)  # not "wait a minute": the notice did leave
+        assert again.status_code == 200, again.text
+        assert again.json()["push"] == first.json()["push"]
+    assert len(_rows(settings)) == 1, "one ring"
+    assert len(_all(Database(settings.db_path), "SELECT id FROM audit_log WHERE action = 'notices.resend'")) == 1
+    other = client.post(url, json={**body, "client_request_id": crid()})
+    assert (other.status_code, other.json()["code"]) == (429, "resend_too_soon"), "another press still waits its minute"
+
+
+def test_a_refused_send_again_leaves_its_id_free_and_an_id_is_not_of_two_actions(client, settings):
+    url, revision = _on_air(client, settings)
+    used = crid()
+    body = {"revision": "0" * len(revision), "client_request_id": used}
+    assert client.post(url, json=body).json()["code"] == "changed_meanwhile"
+    assert client.post(url, json={**body, "revision": revision}).status_code == 200
+    other = client.post(f"{API}/notices", json=_notice(client_request_id=used))
+    assert (other.status_code, other.json()["code"]) == (409, "request_id_reused")
+    assert len(_rows(settings)) == 1
+
+
 # ---------------------------------------------------------------- the messages of a request
 
 
