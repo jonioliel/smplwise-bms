@@ -32,7 +32,7 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
     { key: 'interval_retention_months', label: tr('נתוני רבע שעה') },
   ] },
   { title: tr('חשבונות'), rows: [
-    { key: 'bill_retention_years', label: tr('חיובים וקבצי PDF') },
+    { key: 'bill_retention_years', label: tr('חשבונות וקבצי PDF') },
     { key: 'draft_retention_days', label: tr('טיוטות שלא הונפקו') },
   ] },
 ];

@@ -56,7 +56,7 @@ class CustomerHolding(ExactModel):
 
 class CustomerContact(ExactModel):
     """`sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
-    turnover wrote it); null: no end."""
+    turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage."""
     card_id: str
     name: str
     role: str
@@ -64,25 +64,30 @@ class CustomerContact(ExactModel):
     left: bool
     sees_bills: bool | None
     bills_until: str | None
+    read_only: bool = False
 
 
 class CustomerMay(ExactModel):
-    """What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
-    `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong."""
+    """What this caller may put right on the card. `details`: the fields of his details; `water_details`: whether the form of
+    the water changes them; `gives_bills`: say who receives the bills; `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else."""
     details: list[str]
+    water_details: bool
     gives_bills: bool
     entry_day: bool
     separate: bool
+    turns: list[str]
 
 
 class CustomerCard(CustomerHead):
     """`elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
-    customer alike."""
+    customer alike. `left_over`: the details (of those this caller sees) that may be of a resident who was erased, until the office saves
+    them again or empties them."""
     holdings: list[CustomerHolding]
     contacts: list[CustomerContact]
     elsewhere: bool
     may: CustomerMay | None = None
     partial: bool = False
+    left_over: list[str] = []
 
 
 class CustomerBillsSide(ExactModel):

@@ -24,7 +24,6 @@ Rules held here:
 "Today" is the installation's local date (CR section 5.1: "lives from / until" are local calendar dates)."""
 from __future__ import annotations
 
-import datetime as dt
 import re
 import sqlite3
 import threading
@@ -33,12 +32,12 @@ from collections import deque
 from typing import Any
 
 from ...i18n import Msg, register, t
-from ..timeutil import site_zone
 from . import store
 from .access import Viewer
-from .gate_unit_names import unit_names
+from .gate_unit_names import load, unit_names
 from .model import CARD_ROLES, COMMITTEE_ROLES, MANAGE, FieldInvalid, clean_text, normalise_phone
 from .registry import device_counts
+from .vocabulary import is_business, site_kind
 
 STATUS_FILTERS: tuple[str, ...] = ("current", "former", "all")
 CHANNELS: tuple[str, ...] = ("app", "wa", "none")
@@ -62,15 +61,13 @@ def msg(name: str, **params: Any) -> Msg:
     return t(f"tenants_residents.{name}", **params)
 
 _CARDS_SQL = (
-    "SELECT c.*, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, f.name AS floor_name, "
+    "SELECT c.*, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, u.type_key AS unit_type_key, f.name AS floor_name, "
     "f.level AS floor_level, f.sort_order AS floor_sort, f.building_id AS building_id FROM tenant_cards c "
     "JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
     "WHERE f.building_id = ? AND f.deleted_at IS NULL AND u.deleted_at IS NULL")
 
 
-def today(conn: sqlite3.Connection) -> str:
-    """The installation's local calendar date, `YYYY-MM-DD`."""
-    return dt.datetime.now(site_zone(conn)).date().isoformat()
+today = store.today
 
 
 def status_of(card: dict[str, Any], on: str) -> str:
@@ -110,7 +107,7 @@ def _order(c: dict[str, Any]) -> tuple[Any, ...]:
 
 
 _EXTRA_SQL = (
-    "SELECT c.*, u.id AS place_id, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, "
+    "SELECT c.*, u.id AS place_id, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, u.type_key AS unit_type_key, "
     "f.name AS floor_name, f.level AS floor_level, f.sort_order AS floor_sort, f.building_id AS building_id FROM tenant_card_units l "
     "JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id JOIN floors f ON f.id = u.floor_id "
     "WHERE f.building_id = ? AND f.deleted_at IS NULL AND u.deleted_at IS NULL AND c.removed_at IS NULL")
@@ -248,13 +245,14 @@ def _seen_status(status: str, mgmt: bool) -> str:
 def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = "", floor_id: str | None = None, unit_id: str | None = None,
            role: str | None = None, channel: str | None = None, consent: str | None = None, status: str = "current", offset: int = 0,
            limit: int = LIMIT_DEFAULT) -> dict[str, Any]:
-    """{total, people, offset, limit, rows: [(card row, devices, status, channel)]} - the router draws each row. `total`: the rows, one per
-    unit; `people`: how many cards these are."""
+    """{total, people, businesses, offset, limit, rows: [(card row, devices, status, channel)]} - the router draws each row. `total`: the rows, one per
+    unit; `people`: how many cards these are; `businesses`: how many of them are businesses, by their home unit where it is among the
+    rows (COUNT-BY-TYPE-2810)."""
     on = today(conn)
     mgmt = v.holds(MANAGE, building_id)
     if not mgmt:  # former residents, the consent and the dates are the management's (CR 7.1, owner decision 15.12)
         if status == "former":
-            return {"total": 0, "people": 0, "offset": offset, "limit": limit, "rows": []}
+            return {"total": 0, "people": 0, "businesses": 0, "offset": offset, "limit": limit, "rows": []}
         status, consent = "current", None
     rows = _building_cards(conn, building_id, removed=status != "current")
     devices = device_counts(conn, [c["id"] for c in rows if not c["removed_at"]])
@@ -294,4 +292,8 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
                     continue
         picked.append((c, n, st, ch))
     picked.sort(key=lambda t: _order(t[0]))
-    return {"total": len(picked), "people": store.people((c["floor_id"], c["id"]) for c, *_ in picked)[1], "offset": offset, "limit": limit, "rows": picked[offset:offset + limit]}
+    types, site = load(conn), site_kind(conn, building_id)
+    business: dict[str, bool] = {}
+    for c, *_ in sorted(picked, key=lambda t: not t[0]["extra_unit"]):  # the home row last: it decides
+        business[c["id"]] = is_business(types, c["unit_kind"], c["unit_type_key"], site)
+    return {"total": len(picked), "people": len(business), "businesses": sum(business.values()), "offset": offset, "limit": limit, "rows": picked[offset:offset + limit]}

@@ -23,6 +23,7 @@ const he = {
     doorNumber: 'מנעול {n}',
     doorYes: 'פתיחה',
     doorNo: 'ביטול',
+    doorNotNow: 'אי אפשר לפתוח את הדלת הזו עכשיו',
     doorSending: 'שולח…',
     doorFailed: 'הדלת לא נפתחה: {why}',
     doorUnknown: 'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת',

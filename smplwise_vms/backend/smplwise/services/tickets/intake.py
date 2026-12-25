@@ -332,6 +332,8 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
         conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, "
                      "urgency_key = ?, flags = ?, revision = revision + 1 WHERE id = ?",
                      (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), open_draft["id"]))
+        if "safety" in sug["flags"] and "safety" not in json.loads(open_draft["flags"] or "[]"):
+            _notify_new(conn, open_draft["id"], sug)  # the message that joined made it urgent
         return "intake_coalesced", open_draft["id"]
     if _over_cap(conn, c, sender, now):
         return "intake_cap", None
@@ -390,7 +392,7 @@ def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digit
 
 
 def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedupe: str, title: str, body: str, *, resolve: bool = False,
-            resolution: str = "condition_ended") -> None:
+            resolution: str = "condition_ended", severity: str | None = None) -> None:
     from .. import notify
 
     try:
@@ -398,23 +400,47 @@ def _signal(conn: sqlite3.Connection, source: str, subject_id: str | None, dedup
             notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=None, dedupe_key=dedupe, resolve=True,
                                                  params={"resolution": resolution}))
         else:
-            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe,
+            notify.emit_full(conn, notify.Signal(source=source, subject_kind="system", subject_id=subject_id, dedupe_key=dedupe, severity=severity,
                                                  params={"title": title, "body": body}, link="#/tickets?intake=1"))
     except Exception:  # noqa: BLE001 - a notification never loses a draft
         log.warning("intake notification failed", exc_info=True)
 
 
 def _notify_new(conn: sqlite3.Connection, draft_id: str, sug: Mapping[str, Any]) -> None:
+    from . import notify_bridge
+
     safety = "safety" in sug.get("flags", [])
     _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake:{draft_id}",
-            "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות")  # counts / urgency only: never the text
+            "פנייה דחופה ממתינה לאישור" if safety else "פנייה חדשה ממתינה לאישור", "לאישור בתור הפניות",  # counts / urgency only: never the text
+            severity=notify_bridge.urgent_severity(conn, sug.get("department_id")) if safety else None)
+
+
+RUNG_WITHIN = dt.timedelta(hours=1)  # an approval this soon after the ring is the same news
+
+
+def rung_while_waiting(conn: sqlite3.Connection, ticket_id: str, notified_at: str) -> set[str]:
+    """INTAKE-URGENT-RINGS-2811: the people whose phone already rang for this ticket while it waited for approval, up to an hour before its
+    approval. Empty for a later notification of the ticket, for what was sent before the request became urgent, and for a ring that did not arrive."""
+    r = conn.execute("SELECT id, decided_at FROM ticket_intake_drafts WHERE ticket_id = ? AND state = 'approved'", (ticket_id,)).fetchone()
+    if r is None or notified_at > r["decided_at"]:
+        return set()
+    since = _iso((_parse(r["decided_at"]) or dt.datetime.now(UTC)) - RUNG_WITHIN)
+    return {x[0] for x in conn.execute("SELECT DISTINCT d.user_id FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id "
+                                       "WHERE n.dedupe_key IN (?, ?) AND n.severity = 'critical' AND d.status = 'sent' AND d.sent_at >= ? AND d.mode != 'resolved' "
+                                       "AND (d.mode != 'new' OR NOT EXISTS (SELECT 1 FROM notification_deliveries r WHERE r.notification_id = n.id AND r.mode = 'renotify')) "
+                                       "AND d.channel IN ('webpush', 'app', 'whatsapp') AND d.user_id IS NOT NULL", (f"ticket-intake:{r['id']}", f"ticket-intake-danger:{r['id']}", since))}
 
 
 def notify_danger(conn: sqlite3.Connection, draft_id: str) -> None:
     """REPORT-STICKER-2820: a later report on a waiting draft speaks of danger. It rings again although an alert is open: the former one is closed
-    without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined)."""
+    without a word first (an open alert folds the next one silently). The caller limits how often (report_stickers._joined). The
+    severity is that of a new urgent draft (`_notify_new`), so it rings in the quiet hours too."""
+    from . import notify_bridge
+
     _signal(conn, NOTIFY_NEW, None, f"ticket-intake-danger:{draft_id}", "", "", resolve=True, resolution="superseded")
-    _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות")
+    r = conn.execute("SELECT edited_json, suggestion_json FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    _signal(conn, NOTIFY_NEW, f"intake:{draft_id}", f"ticket-intake-danger:{draft_id}", "פנייה דחופה ממתינה לאישור", "לאישור בתור הפניות",
+            severity=notify_bridge.urgent_severity(conn, draft_department(conn, r)) if r is not None else None)
 
 
 # ---------------------------------------------------------------- drafts (the handler's side)

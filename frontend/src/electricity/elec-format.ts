@@ -20,7 +20,7 @@ export function openingSource(kind: string): string {
   switch (kind) {
     case 'reading': return tr('קריאה בתחילת התקופה');
     case 'interpolated': return tr('חישוב בין שתי קריאות');
-    case 'carried': return tr('סוף החיוב הקודם');
+    case 'carried': return tr('סוף החשבון הקודם');
     case 'first_reading': return tr('הקריאה הראשונה שנקלטה');
     case 'pruned': return tr('הקריאות של התקופה כבר לא נשמרות');  // CAL-BILL-2580 (CU4-04)
     case 'manual': return tr('קריאה ידנית');

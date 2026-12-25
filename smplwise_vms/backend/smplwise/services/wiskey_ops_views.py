@@ -147,6 +147,7 @@ def project_summary(raw: Any) -> dict[str, Any]:
     appearance / media settings."""
     raw = _dict(raw)
     stations = []
+    named = intercom_sync.SYNC.namer()
     for s in raw.get("stations") if isinstance(raw.get("stations"), list) else []:
         if not isinstance(s, dict) or not (sid := _id(s.get("id"))):
             continue
@@ -156,7 +157,7 @@ def project_summary(raw: Any) -> dict[str, Any]:
         use = [round(100 * a / b, 1) for a, b in ((users, max_users), (cards, max_cards)) if a is not None and b]
         stations.append({
             "id": sid,
-            "name": _text(s.get("name"), 80) or sid,
+            "name": named(sid, _text(s.get("name"), 80)) or sid,
             "online": s.get("online") is True,
             "loaded": s.get("loaded") is True,
             "sync_state": _enum(s.get("sync_state"), SYNC_STATES),
@@ -335,12 +336,13 @@ def _cap_values(v: Any) -> dict[str, Any]:
 def project_capacity(raw: Any) -> dict[str, Any]:
     raw = _dict(raw)
     rows = []
+    named = intercom_sync.SYNC.namer()
     for r in raw.get("records") if isinstance(raw.get("records"), list) else []:
         if not isinstance(r, dict) or not (sid := _id(r.get("station_id"))):
             continue
         rows.append({
             "station_id": sid,
-            "name": _text(r.get("name"), 80) or sid,
+            "name": named(sid, _text(r.get("name"), 80)) or sid,
             "sampled_at": _iso(r.get("sampled_at")),
             "fresh": r.get("fresh") is True,
             "sample_count": _int(r.get("sample_count")) or 0,

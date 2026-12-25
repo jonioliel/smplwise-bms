@@ -2,7 +2,7 @@
 and scripts the add-on already mirrors (`ha_config_items`, filled by the automations sync). Nothing here talks to Home Assistant and
 nothing is written anywhere.
 
-Three kinds of finding:
+Four kinds of finding:
 - `state_for_attribute` / `state_for_list` / `state_for_input_helper`: a state condition (anywhere: the conditions, a condition
   step, inside and / or / not, choose, if, repeat) that sets `for` together with an attribute, a list of states other than a
   one-item list, or a state that names an input helper. HA 2026.10 (core#174083) fails the item's configuration check, so the
@@ -12,8 +12,11 @@ Three kinds of finding:
   a device action that starts a script) fails with Unauthorized; runs started by a trigger are not affected. A templated
   service name cannot be judged and is not reported.
 - `trigger_behavior_legacy` (HA-2701-READY-2640, core#197530): an entity trigger (`trigger:` / `platform:` with `options.behavior`) that
-  still uses the legacy value `any` or `last` (now `each` / `all`; Home Assistant converts them with a repair issue that breaks in
-  2027.1, and the open PR removes the conversion, so the automation fails validation). The finding names the value.
+  still uses the legacy value `any` or `last` (now `each` / `all`; until 2026.12 Home Assistant converts them with a repair issue, 2027.1
+  removes the conversion, merged 2026-12-18, so the automation fails validation). The finding names the value.
+- `trigger_options_base_key` (HA-2701-READY-2810, core#197554, merged 2026-12-17): a trigger written with `options` that hold a field of the
+  trigger itself (`id`, `enabled` ...). Until 2026.12 it loads and the value inside `options` wins; 2027.1 refuses the automation. The
+  finding names the fields, never their values.
 
 The answer carries names, kinds and paths only, never a configuration value (the mirror may hold masked secrets)."""
 from __future__ import annotations
@@ -30,7 +33,9 @@ INPUT_HELPER_STATE = re.compile(r"^input_(?:select|text|number|boolean|datetime)
 ADMIN_ONLY_SERVICES = frozenset({"mqtt.publish", "mqtt.dump", "synology_dsm.reboot", "synology_dsm.shutdown"})
 STATE_FOR_CODES = ("state_for_attribute", "state_for_list", "state_for_input_helper")
 LEGACY_BEHAVIOR = frozenset({"any", "last"})  # renamed `each` / `all`
-CODES = (*STATE_FOR_CODES, "admin_only_service", "trigger_behavior_legacy")
+TRIGGER_BASE_KEYS = frozenset({"alias", "enabled", "id", "note", "platform", "variables"})  # HA's cv.TRIGGER_BASE_SCHEMA
+_TRIGGER_PATH = re.compile(r"(?:^|\.)(?:triggers?|wait_for_trigger)(?:\[\d+\])?$")
+CODES = (*STATE_FOR_CODES, "admin_only_service", "trigger_behavior_legacy", "trigger_options_base_key")
 MAX_ITEMS = 500  # a bound on the answer; the counts are always complete
 _MAX_DEPTH = 40
 
@@ -83,8 +88,17 @@ def legacy_behavior(d: dict[str, Any]) -> str | None:
     return value if isinstance(value, str) and value in LEGACY_BEHAVIOR else None
 
 
+def base_keys_in_options(path: str, d: dict[str, Any]) -> list[str]:
+    """The trigger fields one raw trigger dict carries inside `options` ([] = none). Only where a trigger stands (`data: {platform, options}` of
+    an action is somebody else's), and only when nothing but trigger fields stands beside `options`: any other mix is refused today already."""
+    options = d.get("options")
+    if not isinstance(options, dict) or not _TRIGGER_PATH.search(path) or not d.keys() <= TRIGGER_BASE_KEYS | {"trigger", "options"}:
+        return []
+    return sorted(TRIGGER_BASE_KEYS & options.keys())
+
+
 def scan_config(kind: str, cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    """The findings of one automation / script configuration: [{code, path, service? | behavior?}], in document order. Triggers are not
+    """The findings of one automation / script configuration: [{code, path, service? | behavior? | keys?}], in document order. Triggers are not
     conditions: a dict with `trigger:` / `platform:` is never a state condition, so walking the whole item is safe."""
     out: list[dict[str, Any]] = []
     for path, d in _walk(cfg, ""):
@@ -97,6 +111,9 @@ def scan_config(kind: str, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         behavior = legacy_behavior(d)
         if behavior:
             out.append({"code": "trigger_behavior_legacy", "path": path, "behavior": behavior})
+        keys = base_keys_in_options(path, d)
+        if keys:
+            out.append({"code": "trigger_options_base_key", "path": path, "keys": keys})
     return out
 
 

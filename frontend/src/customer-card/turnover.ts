@@ -1,17 +1,12 @@
 /**
  * CUSTOMER-CARD-2780: the way to "replacing the customer" of a unit. The dialog itself is `<customer-turnover-dialog>` (./turnover-dialog.ts,
- * the row CUSTOMER-TURNOVER-UI-2780), fetched when it is opened. It holds both sides, so its button is only for
- * whoever manages the residents of the building and the accounts and the bills.
+ * the row CUSTOMER-TURNOVER-UI-2780), fetched when it is opened. It holds both sides, so its button is only for whoever the server lets
+ * (CUSTOMER-ROLE-MIXED-RIGHTS-2810): every answer that names a stay says whether this person may turn it over (`turns`, one rule for all of them:
+ * services/customer_turnover.turns). No screen works it out of the permissions.
  */
 import { html, nothing } from 'lit';
 import '../components/sw-icon';
-import { billsAccess } from '../electricity/access';
 import { tr } from '../i18n/msg/customer-card';
-
-export const canTurnover = (residents: boolean): boolean => {
-  const energy = billsAccess();
-  return residents && energy.keeps && energy.bills;
-};
 
 export const turnoverKey = (press: () => void, mini = false) => html`<button type="button" class="pill ${mini ? 'mini' : ''}" data-turnover @click=${press}><sw-icon name="users" size="15"></sw-icon>${tr('החלפת לקוח')}</button>`;
 /** The same key where a customer is one line: its icon, named by whom it replaces. */

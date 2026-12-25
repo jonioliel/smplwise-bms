@@ -9,8 +9,9 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
+import { climbCard } from '../../electricity/climb-choice';
 import { ApiError, describeError } from '../../api/client';
-import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
+import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CLIMB, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
@@ -48,6 +49,7 @@ interface VersionForm {
  * main button and the maximum, saved with PUT /alerts (system.configure); the leak rules shown read-only.
  * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the card "יומן ההתראות" - how many days a CLOSED alert is kept (`water.alert_log_retention_days`,
  * system.configure; read-only otherwise), saved with PUT /settings.
+ * WATER-CLIMB-WARN-2810: beside the tariffs, the card "חשבון שיוצא אוטומטית" - whether an automatic bill with a doubtful climb stays a draft (water.manage).
  */
 @customElement('water-settings-page')
 export class WaterSettingsPage extends LitElement {
@@ -157,6 +159,26 @@ export class WaterSettingsPage extends LitElement {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** WATER-CLIMB-WARN-2810: the choice is saved at once, like the choice of a mode; the server keeps who changed it. */
+  private async saveClimb(hold: boolean) {
+    if (this.busy || this.mod?.values[HOLD_CLIMB] === hold) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      this.mod = await water.saveSettings({ [HOLD_CLIMB]: hold });
+      this.flash(wt('saved'));
+    } catch (e) {
+      this.error = describeError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private renderClimbCard() {
+    const v = this.mod?.values[HOLD_CLIMB];
+    return typeof v === 'boolean' ? climbCard('water', { hold: v, edit: !!this.mod?.editable[HOLD_CLIMB], busy: this.busy, save: (hold) => void this.saveClimb(hold) }) : nothing;
   }
 
   /** UTIL-FOLLOWUPS-2580: how long a closed alert stays in the log (an open one always stays). */
@@ -280,7 +302,7 @@ export class WaterSettingsPage extends LitElement {
     const right = html`<div class="card" data-card="shared"><div class="hd"><b>${wt('sharedTitle')}</b></div>
       <div class="mut" style="margin-block-end:10px">${wt('sharedNote')}</div>
       <dl class="kv"><dt>${wt('vatInForce')}</dt><dd class="num" data-vat>${vat === null ? '-' : `${vat}%`}</dd></dl>
-      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>`;
+      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>${this.renderClimbCard()}`;
     return html`<div class="cols side"><div class="col">${left}${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}</div><div class="col">${right}</div></div>`;
   }
 

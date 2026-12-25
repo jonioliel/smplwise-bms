@@ -130,6 +130,8 @@ export interface MeterAlert {
   until: number | null;
   /** A difference: how many of the meters under it have no value now (their load is in the difference). */
   missing: number;
+  /** Not reporting: the unit its readings come in, when they cannot be counted (METER-UNIT-FLIP-2810). */
+  otherUnit?: string | null;
 }
 
 export interface Gap {

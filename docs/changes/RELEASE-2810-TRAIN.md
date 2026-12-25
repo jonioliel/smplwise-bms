@@ -1,0 +1,64 @@
+# RELEASE-2810-TRAIN - the train of 2.81.0
+
+Branch `pilot/TRAIN-2810`, on 2.80.0 as released (`v2.80.0`, `647109dc58`). Plain merges only. All the branches met first on a trial tree (`pilot/TRIAL-2810`), where the conflicts were solved and the wide
+round ran; the train repeats the same merges, takes the files in conflict as they were solved there, and ends with the same tree. A row that touches money or permissions was read by somebody else.
+
+One new migration: `0269_virtual_meters.sql`, after `0268`.
+
+## 0. In the train
+
+| # | Row | Branch heads | Commits in the train |
+|---|---|---|---|
+<!-- in the train -->
+| 1 | DOOR-NAMES-AND-STALE-2800 | `19c12e8cd0` | `863247f31f` |
+| 2 | PRE-UPGRADE-COPY-KEEP-2810 | `9c9088a55a` | `8f0a31f914` |
+| 3 | DASH-CARD-WAKE-2810 | `8f73a84f7e` | `8b5c24914c` |
+| 4 | HA-2701-READY-2810 | `8f73a84f7e` | `8b5c24914c` |
+| 5 | BILLS-TOGETHER-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 6 | BILL-SAME-DAYS-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 7 | METERS-RATIO-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 8 | TURNOVER-HOUR-REST-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 9 | TURNOVER-RATIO-SAME-DAY-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 10 | RESIDENT-BILLS-TURNOVER-HOUR-2810 | `fe1ede3e21`, `81e7f0d5c9`, `f4ba646973`, `68812eec10`, `405ec229bf`, `fe82cc5214` | `7a16b6554f`, `467a70f833`, `bfe68818a2`, `b744b432d0`, `866881a12c`, `310e890ead` |
+| 11 | PRICE-MOVED-BACK-2810 | `36576fa13e` | `8ac1de6b1a` |
+| 12 | BILL-JUMP-MIDNIGHT-2810 | `6525972c0b` | `e24f9a8ba5` |
+| 13 | CUSTOMER-ROLE-BUILDING-2810 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
+| 14 | CUSTOMER-ROLE-MIXED-RIGHTS-2810 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
+| 15 | RESTORE-KEEPS-REMOVED-2810 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
+| 16 | CUSTOMER-RESTORE-ACCESS-2800 | `2b0e33efdf`, `8da1fcf842`, `24c6ed84f3`, `2ddeb673be`, `49c6bba53c`, `1a52312f3f` | `fbc51ca750`, `085657bccf`, `da7045a440`, `74e190afbf`, `44ee4146a4`, `c4c699d7cb` |
+| 17 | METER-UNIT-FLIP-2810 | `b5bddbc48b`, `492e675879` | `77471188da`, `55f826829f` |
+| 18 | METER-CLOCK-JUMP-2810 | `9afad68df2`, `cd49c6be3d` | `f8b336a6b6`, `a42de58ef0` |
+| 19 | METER-REPLACE-REFUSED-READING-2810 | `fbe1e57594`, `d47ad4885a` | `c8b7ac92f2`, `49fbbbeb89` |
+| 20 | METER-LEVEL-SPEED-2810 | `e4a72daf37`, `ae591d8994` | `89e5792571`, `786deaed73` |
+| 21 | SENSOR-PICK-FAST-2810 | `df71847350`, `097641279b` | `20c7f17839`, `ef06e52d68` |
+| 22 | VIRTUAL-METER-2810 | `0c43fbcfb5`, `706f74e962`, `f1e1cd1919`, `b91f61aa2d` | `3fd414d82b`, `e31e44cdaf`, `e3261072e9`, `6266fcc112` |
+| 23 | VIRTUAL-METER-UI-2810 | `0c43fbcfb5`, `706f74e962`, `f1e1cd1919`, `b91f61aa2d` | `3fd414d82b`, `e31e44cdaf`, `e3261072e9`, `6266fcc112` |
+| 24 | FORMULA-TEXT-2810 | `0c43fbcfb5`, `706f74e962`, `f1e1cd1919`, `b91f61aa2d` | `3fd414d82b`, `e31e44cdaf`, `e3261072e9`, `6266fcc112` |
+| 25 | SILENT-METER-QUARTER-2810 | `77917492fe`, `1480d06f33`, `2ed8bcaa97`, `6630188a38`, `859f21c004` | `370d4259a7`, `a5bc00b580`, `6218b39584`, `e80c0ae048`, `8a385d0b58` |
+| 26 | LATE-BILL-WORDS-2810 | `cf744bcf4d`, `476fa3f134`, `33e5792064` | `691bc83fd3`, `fc2a2943d8`, `bf9517a8d0` |
+| 27 | WATER-CLIMB-WARN-2810 | `169a58bb51`, `2582f78dd4`, `0057db778a`, `ca8bf71dc9`, `6e599be311` | `55fb5c3779`, `b52d89e596`, `50c2255f47`, `ba7fa80a84`, `4062714d41` |
+| 28 | BILL-NOTE-OK-2810 | `3e7acd523c`, `b91a5e18f5` | `0130164bc2`, `f90c1e9640` |
+| 29 | BILL-CORRECTION-PAID-2810 | `4b48a645f8`, `2d6668d871`, `ab1699f98b`, `469927cbe3`, `5cec7610e9`, `039465f9c8`, `956edd6666`, `d16eb986a0` | `a8429fdb72`, `cdbe6718a0`, `fbd9bda679`, `1291a96c4d`, `c2cb5d1670`, `26fd69f630`, `f6229352bd`, `c7a1c1a09b` |
+| 30 | BILL-PDF-ENGLISH-2810 | `be4829f44c`, `c2b38467cd`, `4ee3944a96`, `fac456480a`, `1b8e94c134` | `510b41f6e0`, `2af3e33fd4`, `60424a696a`, `66c754bb19`, `ab94e30344` |
+| 31 | RESIDENT-BILLS-PHONE-OK-REST-2810 | `fadb25ef3b`, `b93aa0f0cf`, `f331449550` | `f9bcecd6ee`, `2bc91b6975`, `f9f91922f6` |
+| 32 | CUSTOMER-NUMBER-CHANGED-2810 | `bcb1315002` | `003ba1da1f` |
+| 33 | RESIDENT-BANK-AS-PRINTED-2810 | `1cff889a40` | `f1f2c426c8` |
+| 34 | LOW-SCREEN-CUTS-2810 | `9c4f7085f2`, `b48dfc6f81` | `f0d37bebda`, `d25a12e44f` |
+| 35 | SMALL-FINDINGS-2810 | `6230cdb2ae`, `87d16e762f`, `f14cabc8d7` | `0b5a4f3e43`, `cc113238db`, `059381dc1d` |
+| 36 | DOOR-FINDINGS-2810 | `9f0a5e46d8` | `9900bc838c` |
+| 37 | FLAKY-WAITS-2810 | `5c6f946bba` | `a59ef9e4c6` |
+| 38 | CUSTOMER-FORM-ASK-2810 | `5c6f946bba` | `a59ef9e4c6` |
+| 39 | BILL-ONE-WORD-2810 | `75304165fc`, `f277c9677a`, `acac40ffbf`, `6cdd1113c8`, `abfd2b7ed8` | `c0a137c5f9`, `c08b8b5eaa`, `b326b13cea`, `b680667652`, `f0ae71f5a3` |
+| 40 | STATION-SAME-NAME-2810 | `3fc2afd4e3` | `ef5c9185f1` |
+| 41 | COUNT-BY-TYPE-2810 | `5173b83bd1` | `09abd6f9d4` |
+| 42 | BILL-REMOVED-TAKER-2810 | `5e4edb46af` | `8f0ad3d47b` |
+| 43 | ELEC-CLIMB-WARN-2810 | `9d6908e953`, `c5617fc24b` | `b598c2955a`, `bc479dbbaf` |
+| 44 | UNIT-STRIP-RESTLESS-2810 | `0b30c52411` | `8ad712c32c` |
+<!-- end of the rows in the train -->
+
+With the rows of the customers came their own tests of what a role does not show (`23f7c9a9d4`, merged as `0a89689245`).
+
+## 1. What was born in the merges
+
+`8a0b007258` holds what no single branch has: the fixes where two rows met for the first time, and the tests that go with them. Its message names the files.
+The trial tree has them one by one, each with its reason.

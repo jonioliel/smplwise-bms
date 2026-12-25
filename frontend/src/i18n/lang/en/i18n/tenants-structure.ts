@@ -89,7 +89,6 @@ export const en = {
   'lg.cardsCustomer': 'Has cards or a customer',
   cardsOrCustomer: '{cards} or a customer',
   'lg.vacant': 'Vacant',
-  cardsN: '{n} cards',
   floorCards: '{n} {cards}',
   unitsOnFloor: '{units} on the floor',
   unitsPrev: 'Previous {units}',

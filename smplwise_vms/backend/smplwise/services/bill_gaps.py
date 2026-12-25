@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 KEY = "billing.given_up."
 
 register("bill_gaps", {
-    "reason": ("צריך לכתוב למה אין צורך בחיוב לימים האלה.", "Write why there will be no bill for these days."),
+    "reason": ("צריך לכתוב למה אין צורך בחשבון לימים האלה.", "Write why there will be no bill for these days."),
     "changed": ("הימים האלה כבר לא חסרים, או שהשתנו בינתיים. יש לרענן את הדף.", "These days are no longer missing, or they changed meanwhile. Refresh the page."),
 })
 

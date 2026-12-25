@@ -10,7 +10,7 @@ the state mirror's availability flag - never the mirror's values:
 | night_flow | inside night_from..night_to (local), `night_min_intervals` consecutive buckets each >= `night_min_lph`    | warning; alarm when the flow ran through the whole window |
 | abnormal   | today so far > `abnormal_factor` x the median of the same weekday over `baseline_days`, and > `abnormal_min_l`; no rule for a meter younger than 7 days or without a baseline | warning |
 | burst      | a bucket's rate > `burst_lph` (= the meter's max_flow_lph)                                              | alarm at once      |
-| offline    | no accepted reading for `offline_min` AND the entity unavailable / unknown / gone (a still meter is not offline) | warning |
+| offline    | no accepted reading for `offline_min` AND the entity unavailable / unknown / gone, or a number that cannot be counted (a still meter is not offline) | warning |
 
 Irrigation meters: night rule off by default (owner Q9). One OPEN row per meter and kind (a partial unique index); a row closes when its
 condition ends (night flow: a bucket below the threshold closes, or the window ends - an alarm stays until the flow stops), when the rule
@@ -459,12 +459,12 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
             touched.append((ev, False))
 
         # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
-        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes)
+        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
         ev = evs.get("offline")
         cur = cursors.get(m["id"])
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
-        off = rules["offline_rule"] and ((cur is not None and cur.held) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
+        off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
         if ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1

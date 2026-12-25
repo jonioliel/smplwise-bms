@@ -92,7 +92,8 @@ When the ratio was entered wrong, the meter does not have to be replaced (versio
 3. The screen shows what the consumption will be after the correction, month by month. Nothing is saved before **Save the correction**.
 
 **An issued bill does not change.** When the date falls inside a period that has a bill, the screen names the bill and offers the first date the ratio can be corrected
-from. Drafts are worked out again.
+from. Drafts are worked out again. When the place passed to another customer at an hour of that day, and the final bill
+of who left was already issued, the ratio can be corrected from the same day (from version 2.81). The correction begins exactly where that bill ends, and the screen says the hour.
 
 **A meter that was replaced in the middle of a day.** A correction from the day of the replacement applies only to what the new meter counted; what the old meter counted that
 day stays as it was. When the replacement is old and its readings are not kept any more, the screen and the bill say that the division of that quarter hour is an estimate.
@@ -105,8 +106,16 @@ already issued do not change, and replacements made before 2.80 stay as they wer
 **A meter with a calibration.** If a calibration was set to put the same wrong ratio right, set a new one with factor 1 from the same date: otherwise the difference is counted twice. The screen reminds you of it
 before you save.
 
+**Power and current (from version 2.81).** The charts and the files of power and current show the corrected ratio too, from the date of the correction. In the hour in which the
+correction was saved a value can be missing, when its readings were already deleted.
+
 When a meter with a transformer ratio is replaced, the screen also asks for the ratio of the new meter. In a bill of such a meter, the number written on the meter is
 beside the reading at the start and at the end of the period.
+
+## The place of a meter
+
+The unit or the floor of an electricity meter is set on the page of the meter: Infrastructure > Electricity meters > Meters, press the meter, **Place** (`energy.manage`). From
+version 2.81 it is the same for a water meter: Infrastructure > Water > Meters, press the meter, **Place** (`water.manage`). A meter without a unit is shared, for example irrigation.
 
 ## Setting: how long the data is kept (`system.configure`)
 

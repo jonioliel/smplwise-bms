@@ -212,6 +212,7 @@ export interface EmailBody {
   from: string;
   recipients: string[];
   by_person?: boolean; // omitted = unchanged
+  waiting?: string[]; // RESTORE-KEEPS-REMOVED-2810: the ones that still wait; omitted = unchanged
 }
 /** `detail` is the SMTP class: dns, connect, tls, auth, refused, timeout. */
 export type EmailTestResult = Pick<Wire.EmailTestAnswer, 'ok' | 'detail'> & Partial<Wire.EmailTestAnswer>;
@@ -498,7 +499,7 @@ const DEFAULT_PASS_THROUGH = (): PassThrough => ({
   alert: { webpush: false, email: false, ha_mobile: false, whatsapp: false },
   critical: { webpush: true, email: true, ha_mobile: true, whatsapp: true },
 });
-export const DEFAULT_EMAIL = (): EmailSettings => ({ configured: false, host: '', port: 587, security: 'starttls', user: '', password_set: false, from: '', recipients: [], by_person: true, people: [], last_test: null });
+export const DEFAULT_EMAIL = (): EmailSettings => ({ configured: false, host: '', port: 587, security: 'starttls', user: '', password_set: false, from: '', recipients: [], waiting: [], by_person: true, people: [], last_test: null });
 /** The installation defaults (the mockup's quiet hours: 22:00-07:00, every day; CR §8.1 leaves "enabled" open). */
 export const DEFAULT_SETTINGS = (): NotifySettings => ({
   quiet: { enabled: true, from: '22:00', to: '07:00', days: [...WEEKDAYS] },
@@ -1044,7 +1045,7 @@ export const RECIPIENT_LABEL: Record<NotifyPolicy['recipients']['rule'], string>
   generator: tr('לפי הגדרות הגנרטור'), ticket_managers: tr('מנהלי השירות'), ticket_assignee: tr('הגורם המטפל בבקשה'), rfq_managers: tr('מנהלי בקשות הצעת מחיר'),
   elevator: tr('לפי הגדרות המעליות'), // CR-INFRA-ELEVATORS 2.8.0: chosen in Settings > Infrastructure > Elevators
   temperature: tr('לפי הגדרות הטמפרטורות'), // CR-INFRA-TEMPERATURE 2.9.1: chosen in Settings > Infrastructure > Temperatures (or per unit)
-  energy_bills: tr('בעלי הרשאת חיובי החשמל'), // ELECBILL77: the holders of energy.bills (installation scope; services/notify.py)
+  energy_bills: tr('בעלי הרשאת חשבונות החשמל'), // ELECBILL77: the holders of energy.bills (installation scope; services/notify.py)
   water: tr('הנמענים שנבחרו להתראות המים'), // CR-WATER78 slice 2: the recipients chosen in Settings > Infrastructure > Water (services/water_alerts.py)
   maintenance: tr('האחראי ומנהלי התחזוקה של המקום'), // CR-MAINT215: the task's responsible person and the maintenance managers of its place
   notice: tr('קהל היעד של ההודעה'), // NOTICEPUSH-295: the audience chosen when the notice was written

@@ -188,7 +188,7 @@ export const en = {
   'מנהלי בקשות הצעת מחיר': 'Quote request managers',
   'לפי הגדרות המעליות': 'By the elevator settings',
   'לפי הגדרות הטמפרטורות': 'By the temperature settings',
-  'בעלי הרשאת חיובי החשמל': 'Holders of the electricity bills permission',
+  'בעלי הרשאת חשבונות החשמל': 'Holders of the electricity bills permission',
   'הנמענים שנבחרו להתראות המים': 'The recipients chosen for water alerts',
   'האחראי ומנהלי התחזוקה של המקום': 'The responsible person and the maintenance managers of the place',
   'קהל היעד של ההודעה': 'The audience of the notice',

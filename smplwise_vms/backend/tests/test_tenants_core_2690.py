@@ -426,6 +426,7 @@ def test_the_settings_defaults_are_the_change_request(w):
                 "committee.app": False, "committee.app_devices": "approved", "committee.app_messages_per_day": 2, "committee.schedules": "off",
                 "committee.schedules_by": "chair", "committee.schedules_devices": "app", "committee.schedules_per_day": 4,
                 "committee.undo_hours": 24,
+                "count.words": "by_type",  # COUNT-BY-TYPE-2810
                 "committee.app_links": True}  # TENANTS-COMMITTEE-MODE-2740: the owner's answer to question 8 (links kept, a setting)
     for key, value in expected.items():
         assert v[key] == value, key

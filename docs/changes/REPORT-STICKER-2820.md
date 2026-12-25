@@ -153,7 +153,8 @@ A draft keeps up to 20 ordinary reports that brought words or a number (one netw
 5 photos (`photo_saved: false` when a photo was sent and is not kept). Beyond that only the count and the time move - except that **words of danger
 are always checked, always kept and always alert the team**: the shared list in the page's four languages (`DANGER-WORDS-2820.md`), also when
 the classifier is off, and the installation's own urgent words. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
-a true one. At most 80 such texts are kept, in places of their own; past them the report still counts and rings,
+a true one. It has the severity of a new urgent draft (INTAKE-URGENT-RINGS-2811): it rings in the quiet hours too, where urgent requests are
+critical, and whoever it rang is not rung again by an approval within the hour. At most 80 such texts are kept, in places of their own; past them the report still counts and rings,
 and the draft says how many (`danger_more`). Its words
 come first in the internal note of the request. In doubt it is a danger: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
@@ -249,3 +250,7 @@ handler scope on drafts and photos; the migration on a database with existing dr
 None blocks development. Decided by the owner (24.12.2026): the message to reporters goes to 3 numbers a draft in the send hours, and a
 setting may widen it (section 9). Proposed: the emergency number is one setting for the installation (empty by default, so no button). Any site
 needs the separate security review before `intake.stickers` is turned on.
+
+## 15. Verification
+
+NOT_RUN on this head: the results of the server tests are written here after the run, before the branch is pushed.

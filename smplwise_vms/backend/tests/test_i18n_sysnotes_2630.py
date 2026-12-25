@@ -358,8 +358,8 @@ def test_the_bill_notes_keep_the_old_hebrew_bytes():
     local = eb._fmt_local(at, tz)
     assert local == "26.09.2026 00:00"
     # the f-strings energy_billing / water_billing wrote before, against the catalogue notes (and the shared producers)
-    assert eb.not_reporting_note("m1", name, at, tz)["text_he"] == f"המונה {name} לא מדווח {f'מאז {local}'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
-    assert eb.not_reporting_note("m1", name, None, tz)["text_he"] == f"המונה {name} לא מדווח {'מעולם'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.not_reporting_note("m1", name, at, tz)["text_he"] == f"המונה {name} לא מדווח {f'מאז {local}'}. הצריכה שלאחר מכן תחויב בחשבון הבא."
+    assert eb.not_reporting_note("m1", name, None, tz)["text_he"] == f"המונה {name} לא מדווח {'מעולם'}. הצריכה שלאחר מכן תחויב בחשבון הבא."
     assert eb.first_reading_note("m1", name, at, tz)["text_he"] == f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{local}. צריכה שלפניה לא נמדדה ולא חויבה."
     assert eb.manual_reading_note("m1", name, at, tz)["text_he"] == f"כולל קריאה ידנית של המונה {name} מ-{local}."
     pieces = [SimpleNamespace(start=dt.date(2026, 9, 1)), SimpleNamespace(start=dt.date(2026, 9, 15)), SimpleNamespace(start=dt.date(2026, 9, 20))]
@@ -368,8 +368,8 @@ def test_the_bill_notes_keep_the_old_hebrew_bytes():
     assert pruned["text_he"] == f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו."
     assert pruned["text_en"] == f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. The consumption is calculated from the measured quarter-hour data."
     old = {
-        note("bill.opening_unknown", name=name): f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
-        note("bill.reading_difference", name=name, usage="13.85", delta="13.90"): f"הצריכה של המונה {name} ({'13.85'} קוט״ש) שונה מהפרש הקריאות ({'13.90'} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+        note("bill.opening_unknown", name=name): f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.",
+        note("bill.reading_difference", name=name, usage="13.85", delta="13.90"): f"הצריכה של המונה {name} ({'13.85'} קוט״ש) שונה מהפרש הקריאות ({'13.90'} קוט״ש) בגלל כיול או קריאה ידנית. החשבון לפי הצריכה שנמדדה.",
         note("bill.calibrated", name=name, day="16.09.2026", factor="1.1"): f"קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{'16.09.2026'} (מקדם {'1.1'}).",
         note("bill.carried_in_kwh", amount="50.00", name=name): f"כולל {'50.00'} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
         note("bill.carried_in_m3", amount="1.250", name=name): f"כולל {'1.250'} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
@@ -416,6 +416,30 @@ def test_bill_notes_for_the_reader_keyed_old_and_tampered():
     assert eb.note_texts([{k: v for k, v in never.items() if k != "text_i18n"}], "en")[0]["text"] == "Meter מזגן has not reported at all. The usage after that will be billed in the next bill."
     pruned = {k: v for k, v in eb.pruned_note("m1", "לוח").items() if k != "text_i18n"}
     assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
+
+
+SINCE = {"k": "note.bill.since", "p": {"at": "29.09.2026 07:10"}}
+
+
+@pytest.mark.parametrize("key, params, text, english", [
+    ("opening_unknown", {"name": "לוח א"}, "קריאת הפתיחה של המונה לוח א לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+     "The opening reading of meter לוח א was not captured. An administrator can enter it manually; until then the bill includes only measured usage."),
+    ("reading_difference", {"name": "לוח א", "usage": "13.85", "delta": "13.90"},
+     "הצריכה של המונה לוח א (13.85 קוט״ש) שונה מהפרש הקריאות (13.90 קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+     "The usage of meter לוח א (13.85 kWh) differs from the difference of its readings (13.90 kWh) because of a calibration or a manual reading. "
+     "The bill follows the measured usage."),
+    ("not_reporting", {"name": "לוח א", "since": SINCE}, "המונה לוח א לא מדווח מאז 29.09.2026 07:10. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+     "Meter לוח א has not reported since 29.09.2026 07:10. The usage after that will be billed in the next bill."),
+])
+def test_a_bill_of_before_2810_keeps_its_words_and_its_english(key, params, text, english):
+    """BILL-ONE-WORD-2810 changed the Hebrew of three notes. A bill that was issued before keeps the words it was sealed with, and they are still
+    known: with the key that was sealed beside them and, in an older bill, without it."""
+    from smplwise.services import energy_billing as eb
+
+    keyed = {"code": "x", "text_he": text, "text_i18n": {"k": f"note.bill.{key}", "p": params}}
+    old = {"code": "x", "text_he": text}
+    assert [n["text"] for n in eb.note_texts([keyed, old], "he")] == [text, text]
+    assert [n["text"] for n in eb.note_texts([keyed, old], "en")] == [english, english]
 
 
 # ---------------------------------------------------------------- I18N-SYSNOTES-2631: notes computed per request

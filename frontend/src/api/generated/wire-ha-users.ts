@@ -52,6 +52,7 @@ export interface HaUserPasswordRules {
 export interface HaUserRoleRef {
   id: string;
   name: string;
+  building_least: boolean;
 }
 
 /**

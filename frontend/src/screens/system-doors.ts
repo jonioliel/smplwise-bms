@@ -16,7 +16,7 @@ import {
 } from '../api/doors';
 import {
   builtinAnswer, doorsText, filterInventory, filterSubjects, grantQuestion, guardTone, INVENTORY_FILTERS, inventorySummary, itemMeta, lastRunText, mappingState, otherGrants, parsePlacement,
-  parseRelay, peopleLine, placementOptions, placementValue, relayOptions, roleQuestion, type InventoryFilter,
+  parseRelay, peopleLine, placementOptions, placementValue, relayOptions, roleQuestion, sameNameLines, type InventoryFilter,
 } from './system-doors-logic';
 import { editorBlockHint, editorBlockLabel, editorBlockQuestion, lockJobLine } from './door-path-logic';
 import { unmappedDoorsNotice } from './lock-reason';
@@ -352,6 +352,7 @@ export class SwDoorSetup extends LitElement {
     return html`<div class="stack">
       ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
       <sw-card heading=${tr('מיקום תחנות')} subheading=${tr('שיוך תחנה לאתר או למבנה: הרשאת פתיחה באתר או במבנה חלה גם על התחנות שבו')} data-door-placement-card>
+        ${sameNameLines(m).map((line) => html`<div class="notice" role="status" data-door-same-name>${line}</div>`)}
         ${m.stations.length
           ? m.stations.map((s) => html`<div class="row" data-door-placement=${s.name}>
               <div class="who"><span class="name">${s.name}</span>${s.online ? nothing : html`<span class="sub">${tr('התחנה לא זמינה')}</span>`}</div>

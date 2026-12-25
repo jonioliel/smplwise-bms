@@ -21,7 +21,7 @@ const monthBefore = (now: string): string => new Date(day(`${monthOf(now)}-01`) 
 
 export function demoRatioLog(m: Meter, now: string): RatioLog {
   const billed = m.accounts.length > 0;
-  return { ratio: m.ratio ?? 1, included: false, first_date: billed ? `${monthOf(now)}-01` : '2025-03-12', bills: billed ? [billOf(m, monthBefore(now))] : [], changes: [...(kept.get(m.id) ?? [])], stays: null };
+  return { ratio: m.ratio ?? 1, included: false, first_date: billed ? `${monthOf(now)}-01` : '2025-03-12', first_from: null, bills: billed ? [billOf(m, monthBefore(now))] : [], changes: [...(kept.get(m.id) ?? [])], stays: null };
 }
 
 export function demoCorrectRatio(m: Meter, body: { ratio: number; effective_date: string; note?: string }, dry: boolean, now: string): EnergyRatioSaved {
@@ -50,14 +50,14 @@ export function demoCorrectRatio(m: Meter, body: { ratio: number; effective_date
   const face = Math.round((reading / before) * 1000) / 1000;
   const limit = (r: number) => Math.max(100, Math.ceil((r * 3.45) / 10) * 10);
   const preview: EnergyRatioSaved['preview'] = {
-    ratio: body.ratio, ratio_before: before, effective_date: body.effective_date, until: now, before_kwh: sum('before_kwh'), after_kwh: sum('after_kwh'),
+    ratio: body.ratio, ratio_before: before, effective_date: body.effective_date, starts_at: null, until: now, before_kwh: sum('before_kwh'), after_kwh: sum('after_kwh'),
     added_kwh: r1(sum('after_kwh') - sum('before_kwh')), months, reading: { face_kwh: face, before_kwh: reading, after_kwh: r1(face * body.ratio) },
     max_kw_before: limit(before), max_kw: Math.max(limit(before), limit(body.ratio)), drafts: m.accounts.length ? 1 : 0,
     estimated: false, calibration: null,
   };
   if (dry) return { dry_run: true, preview };
   const list = (kept.get(m.id) ?? []).map((c) => (!c.voided_at && c.effective_date >= body.effective_date ? { ...c, voided_at: now } : c));
-  kept.set(m.id, [{ id: `r${list.length + 1}`, effective_date: body.effective_date, ratio: body.ratio, ratio_before: before, note: body.note ?? null, created_at: now, created_by_name: null, voided_at: null }, ...list]);
+  kept.set(m.id, [{ id: `r${list.length + 1}`, effective_date: body.effective_date, starts_at: null, ratio: body.ratio, ratio_before: before, note: body.note ?? null, created_at: now, created_by_name: null, voided_at: null }, ...list]);
   Object.assign(m, { ratio: body.ratio, reading_kwh: preview.reading?.after_kwh, month_kwh: r1((m.month_kwh ?? 0) + preview.added_kwh), revision: m.revision + 1 });
   return { dry_run: false, preview, drafts: { recomputed: preview.drafts, failed: [] } };
 }

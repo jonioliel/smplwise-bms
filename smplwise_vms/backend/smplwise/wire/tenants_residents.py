@@ -79,9 +79,10 @@ class TenantResidentRow(TenantCard):
 
 class TenantsResidentsPage(ExactModel):
     """POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all: `total` rows
-    (a person has one for each of his units), `people` cards."""
+    (a person has one for each of his units), `people` cards, `businesses` of them in a shop, an office and the like."""
     total: int
     people: int
+    businesses: int
     offset: int
     limit: int
     rows: list[TenantResidentRow]

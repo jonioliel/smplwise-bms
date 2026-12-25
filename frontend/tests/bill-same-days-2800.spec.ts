@@ -167,12 +167,12 @@ test.describe('electricity', () => {
 
 test.describe('water', () => {
   const FOUND = {
-    revision: 'w-1', unchecked_until: null, readings: [], small: [], removed: [], reason_required: false,
+    revision: 'w-1', unchecked_until: null, readings: [], small: [], removed: [], unbilled_hours: [], reason_required: false, also: [],
     billed: [{ bill_id: 'b1', account_id: 'ac2', account_name: 'משרדים צפון', customer: { id: 'c2', customer_number: '0002', name: 'משרדי הצפון' }, number: 'W-2026-0031',
       meters: [{ id: 'w2', name: 'משרדים צפון' }], from: '2026-10-01', to: '2026-10-09', multiplied: false }],
   };
   const JUMP = {
-    revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], reason_required: true,
+    revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], unbilled_hours: [], reason_required: true, also: [],
     readings: [{ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null, take_off: null, partly: false }],
   };
   async function water(page: Page, hash: string, lang?: 'en', found: object = FOUND) {

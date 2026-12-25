@@ -145,14 +145,14 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "scenario.manage": ("כתיבה ועריכה של תרחישים חוצי מודולים", "Write and edit cross-module scenarios"),
     "scenario.admin": ("הגדרות תרחישים, עצירת חירום והעברת בעלות", "Scenario settings, emergency stop and ownership transfer"),
     "energy.view": ("צפייה במונים ובצריכה", "View meters and usage"),
-    "energy.bills": ("חיובים: סכומים, לקוחות, הפקה וביטול", "Bills: amounts, customers, issuing and voiding"),
-    "energy.manage": ("ניהול מונים, חשבונות, לקוחות ומחירים", "Manage meters, accounts, customers and prices"),
+    "energy.bills": ("חשבונות: סכומים, לקוחות, הפקה וביטול", "Bills: amounts, customers, issuing and voiding"),
+    "energy.manage": ("ניהול מונים, קבוצות מונים, לקוחות ומחירים", "Manage meters, accounts, customers and prices"),
     "generator.view": ("צפייה בגנרטור והתראותיו", "View the generator and its alerts"),
     "generator.manage": ("ניהול הגנרטור: זיהוי, מיפוי חיישנים וניתוב התראות", "Manage the generator: detection, sensor mapping and alert routing"),
     "water.view": ("צפייה במוני מים ובצריכה", "View water meters and usage"),
     "water.ack": ("התראות מים: אישור והשתקה", "Water alerts: acknowledge and silence"),
     "water.manage": ("ניהול מוני מים: הגדרה, קישור, כללי דליפה", "Manage water meters: setup, linking, leak rules"),
-    "water.bills": ("חיובי מים: סכומים, לקוחות, הפקה וביטול", "Water bills: amounts, customers, issuing and voiding"),
+    "water.bills": ("חשבונות מים: סכומים, לקוחות, הפקה וביטול", "Water bills: amounts, customers, issuing and voiding"),
     "infra.elevators.manage": ("ניהול מעליות: הגדרה וקישור חיישני מצב", "Manage elevators: setup and linking of status sensors"),
     "infra.temperature.ack": ("טמפרטורות: אישור התראות והשתקת אזהרות", "Temperatures: acknowledge alerts and silence warnings"),
     "infra.temperature.manage": ("ניהול טמפרטורות: יחידות, חיישנים, ספים וכללים", "Manage temperatures: units, sensors, thresholds and rules"),
@@ -201,7 +201,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     # TENANTS-CORE-2690: Tenant Relations (CR-TENANTS-2690 section 7.1)
     "customers.manage": ("לקוחות: הוספה, עריכה, התאמה לדיירים, החלפה, וחשבונות חשמל ומים",
                          "Customers: add, edit, match with residents, change, and electricity and water accounts"),
-    "customers.bills": ("לקוחות: סכומים, הפקת חיובים וסימון שנשלחו", "Customers: amounts, issuing bills and marking them as sent"),
+    "customers.bills": ("לקוחות: סכומים, הפקת חשבונות וסימון שנשלחו", "Customers: amounts, issuing bills and marking them as sent"),
     "tenants.view": ("קשרי דיירים: צפייה ביחידות ובכרטיסי הדיירים (בלי מספרי טלפון)", "Tenant Relations: view units and resident cards (without phone numbers)"),
     "tenants.manage": ("קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים", "Tenant Relations: manage resident cards, import, send the app link and disconnect phones"),
     "tenants.structure": ("קשרי דיירים: עריכת מבנה היחידות (אשף, קומות, איחוד והסרה)", "Tenant Relations: edit the unit structure (wizard, floors, merge and remove)"),
@@ -269,8 +269,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "role_needs_permission": ("תפקיד חייב לכלול לפחות הרשאה אחת.", "A role must include at least one permission."),
     "sensitive_role_not_delegable": ("תפקיד עם הרשאה רגישה או עם שיוך תפקידים אינו ניתן להאצלה למנהל אתר.",
                                      "A role with a sensitive permission or with role assignment cannot be delegated to a site administrator."),
-    "customers_installation_only": ("תפקיד עם ניהול לקוחות אפשר לתת כרגע רק על כל ההתקנה, ולא על אתר, בניין או קומה.",
-                                    "For now a role with customer management can only be given for the whole installation, not for a site, a building or a floor."),
+    "customers_building_least": ("תפקיד עם ניהול לקוחות אפשר לתת על כל ההתקנה, על אתר או על בניין, ולא על חלק קטן יותר.",
+                                 "A role with customer management can be given for the whole installation, a site or a building, and for nothing smaller."),
 }
 
 register("perm", PERMISSIONS)

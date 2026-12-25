@@ -673,3 +673,10 @@ def test_263_the_add_on_option_is_gone(tmp_path, monkeypatch):
     path.write_text(json.dumps({"ha_users_token": "an-options-file-value"}), encoding="utf-8")
     loaded = load_settings(path)
     assert loaded.ha_users_token is None and "an-options-file-value" not in json.dumps(loaded.legacy_secret_options)
+
+
+def test_the_roles_that_are_for_a_building_at_least_are_told(ha_settings, fake):
+    """CUSTOMER-ROLE-BUILDING-2810: the form offers no floor for them (frontend role-scope.ts)."""
+    c = _client(ha_settings)
+    roles = {r["id"]: r["building_least"] for r in c.get(f"{API}/ha-users").json()["roles"]}
+    assert roles["customers_manager"] is True and roles["viewer"] is False

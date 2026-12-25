@@ -351,14 +351,14 @@ def test_consumption_csv_is_formula_safe_bom_and_audited(app):
     assert audit_rows(settings, "infra.water.export")[-1]["decision"] == "allowed"
 
 
-def test_unit_change_pauses_and_retired_meter_is_not_sampled(app):
+def test_another_unit_does_not_stop_the_meter(app):
+    """METER-UNIT-FLIP-2810 (until 2.80 the meter was paused): 12,400 L is 12.400 m³, 15 L more than the last reading."""
     c, settings = app
     m, t = _five_readings(c, settings)
     set_state(settings, "sensor.water_main", "12400", {"unit_of_measurement": "L"})
-    assert tick(settings, t + 600)["paused"] == [m["id"]]
+    assert tick(settings, t + 600)["stored"] == 1
     got = c.get(f"{API}/meters/{m['id']}").json()
-    assert got["status"] == "paused" and got["status_reason"] == "unit_changed"
-    assert audit_rows(settings, "infra.water.meter.pause")[-1]["resource_id"] == m["id"]
+    assert got["status"] == "active" and got["status_reason"] is None and got["value_l"] == 12399.0, "one step of the last digit less: what is certain"
 
 
 def test_manual_reading_closes_an_open_gap_and_undo(app):

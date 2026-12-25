@@ -262,6 +262,8 @@ test.describe('bill sent / paid and the PDF state', () => {
       ctl({ pdf_failed: true });
       expect((await mockBackend.getBill('b102')).pdf).toMatchObject({ state: 'failed', error_code: 'pdf_render_failed' });
       expect((await mockBackend.getBill('b102')).pdf?.failed_at).toMatch(/Z$/);
+      await mockBackend.fetchPdf('b102', 'en');
+      expect((await mockBackend.getBill('b102')).pdf?.state, 'the translation is not the file of the bill').toBe('failed');
       await mockBackend.fetchPdf('b102');
       expect((await mockBackend.getBill('b102')).pdf?.state).toBe('stored');
       ctl({ pdf_error: 'pdf_page_limit' });
@@ -290,8 +292,8 @@ test.describe('energy permissions: one source', () => {
     expect([...ENERGY_PERMISSIONS]).toEqual(['energy.view', 'energy.bills', 'energy.manage']);
     expect(ENERGY_PERMISSION_LABELS).toEqual({
       'energy.view': 'צפייה במונים ובצריכה',
-      'energy.bills': 'חיובים: סכומים, לקוחות, הפקה וביטול',
-      'energy.manage': 'ניהול מונים, חשבונות, לקוחות ומחירים',
+      'energy.bills': 'חשבונות: סכומים, לקוחות, הפקה וביטול',
+      'energy.manage': 'ניהול מונים, קבוצות מונים, לקוחות ומחירים',
     });
     expect(energyPermissionLabel('map.read')).toBeUndefined();
   });
@@ -310,7 +312,7 @@ test.describe('bill reading columns', () => {
   test('the source of an opening reading', () => {
     expect(openingSource('first_reading')).toBe('הקריאה הראשונה שנקלטה');
     expect(openingSource('manual')).toBe('קריאה ידנית');
-    expect(openingSource('carried')).toBe('סוף החיוב הקודם');
+    expect(openingSource('carried')).toBe('סוף החשבון הקודם');
     expect(openingSource('interpolated')).toBe('חישוב בין שתי קריאות');
     expect(openingSource('none')).toBe('לא נקלט');
   });

@@ -22,7 +22,8 @@ export const residentsCss = css`
   .sp { flex: 1; }
   .bar { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; flex: none; min-inline-size: 0; }
   .bar sw-field[type='search'] { flex: 1 1 calc(var(--sw-tree-w) * 0.8); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.4); }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 3.5), 1fr)); gap: var(--sw-s-3); flex: none; }
+  /* the figures stand in one row, whatever their number (LOW-SCREEN-CUTS-2810: the sixth used to fall to a row of its own, which took the height of the columns) */
+  .kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--sw-s-3); flex: none; }
   .kpi {
     display: flex; align-items: center; gap: var(--sw-s-3h); padding: var(--sw-s-2) var(--sw-s-4); border-radius: var(--sw-r-lg); border: 0;
     background: var(--sw-surface-3); min-inline-size: 0; font: inherit; color: inherit; text-align: start;
@@ -96,6 +97,11 @@ export const residentsCss = css`
   /* the installation's long lists set to scroll: every item is drawn and the list scrolls inside its own panel (api/long-lists.ts) */
   :host([data-long-lists='scroll']) .scrollable { overflow-y: auto; overscroll-behavior: contain; }
 
+  @media (max-width: 74.9375em) { /* 1199px: six figures in English have no room for their words side by side */
+    .kpis { gap: var(--sw-s-2); grid-auto-columns: minmax(0, auto); } /* by its words: a long one takes from a short one, and the row never leaves its place */
+    .kpi { gap: var(--sw-s-2); padding-inline: var(--sw-s-2); }
+    .kpi span.l { white-space: normal; line-height: 1.35; } /* words that do not fit beside each other stand in two lines, so none of them is cut */
+  }
   .steps { display: none; flex: none; }
   @media (max-width: 68.6875em) { /* 1099px */
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-2); }
@@ -103,7 +109,6 @@ export const residentsCss = css`
     .mid .floor { display: none; }
     .cols > .tree { display: none; }
     .panel { padding: var(--sw-s-3); }
-    .kpis { gap: var(--sw-s-2); }
   }
   @media (max-width: 56.1875em) { /* 899px */
     :host { gap: var(--sw-s-2); }
@@ -118,6 +123,10 @@ export const residentsCss = css`
     .pill.mini { min-block-size: var(--sw-ctl-h-lg); }
     .bar .filters-lb { display: none; }
     .form { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* LOW-SCREEN-CUTS-2810: a low phone gives the lines of the card the row that the last key of the bar used to take alone */
+  @media (max-width: 56.1875em) and (max-height: 47.5em) {
+    .bar sw-field[type='search'] { flex-basis: calc(var(--sw-tree-w) * 0.5); }
   }
   @media (prefers-reduced-motion: no-preference) {
     .panel { animation: rs-in var(--sw-t-slow, 280ms) var(--sw-ease-out) both; }

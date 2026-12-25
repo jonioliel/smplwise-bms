@@ -12,7 +12,7 @@ export interface CustomerBilling {
 
 /**
  * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
- * turnover wrote it); null: no end.
+ * turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage.
  */
 export interface CustomerContact {
   card_id: string;
@@ -22,6 +22,7 @@ export interface CustomerContact {
   left: boolean;
   sees_bills: boolean | null;
   bills_until: string | null;
+  read_only?: boolean;
 }
 
 /**
@@ -43,6 +44,7 @@ export interface CustomerDone {
   elsewhere: boolean;
   may?: CustomerMay | null;
   partial?: boolean;
+  left_over?: string[];
   did: "created" | "joined" | "known";
   made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
 }
@@ -70,14 +72,16 @@ export interface CustomerHolding {
 }
 
 /**
- * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
- * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ * What this caller may put right on the card. `details`: the fields of his details; `water_details`: whether the form of
+ * the water changes them; `gives_bills`: say who receives the bills; `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else.
  */
 export interface CustomerMay {
   details: string[];
+  water_details: boolean;
   gives_bills: boolean;
   entry_day: boolean;
   separate: boolean;
+  turns: string[];
 }
 
 /**
@@ -185,13 +189,15 @@ export interface TenantFloor {
  * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
  * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
  * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
- * confirmed it is the same person (`same_person_at`).
+ * confirmed it is the same person (`same_person_at`). `closed` (absent otherwise): that was taken back, and only whoever keeps the
+ * bills says it again - not the caller (RESIDENT-BILLS-PHONE-OK-REST-2810).
  */
 export interface TenantNumberWatch {
   changed_at: string;
   until: string;
   changed_by_you: boolean;
   same_person_at: string | null;
+  closed?: boolean;
 }
 
 /**

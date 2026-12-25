@@ -133,6 +133,11 @@ const he = {
   'c.site.kind.residential': 'מגורים',
   'c.site.kind.commercial': 'מסחרי',
   'c.site.kind.mixed': 'משולב',
+  // COUNT-BY-TYPE-2810
+  'k.count.words': 'ספירה ברשימות',
+  'h.count.words': 'למשל "2 דיירים ועסק אחד", או מילה אחת לכולם',
+  'c.count.words.by_type': 'לפי הסוג',
+  'c.count.words.one_word': 'מילה אחת',
   // TENANTS-ANSWERS-B-2690: the structure is the management's only (owner answer Q23); a merge folds a duplicate card (Q25)
   'k.structure.merge_duplicates': 'איחוד כרטיס כפול באיחוד יחידות',
   'h.structure.merge_duplicates': 'אותו טלפון בשתי היחידות הופך לכרטיס אחד',

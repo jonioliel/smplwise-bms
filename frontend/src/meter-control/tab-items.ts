@@ -36,9 +36,10 @@ interface PartTab extends TabItem {
 /** The part an address asks for: `part`, else the first of the row. */
 export const partOf = (params: URLSearchParams): string => offered('infra.electricity.meter', INFRA_METER_PARTS, params.get('part')).at;
 
-/** The entries of a meter's page in this layout, and the one on the screen. Parts that share a screen are one entry, at the place of the first. */
-export function partsOf(params: URLSearchParams, layout: Layout): { items: PartTab[]; at: PartTab } {
-  const { items: parts, at } = offered('infra.electricity.meter', INFRA_METER_PARTS, params.get('part'));
+/** The entries of a meter's page in this layout, and the one on the screen. Parts that share a screen are one entry, at the place of the first.
+ * `only`: a page that has some of the parts (VIRTUAL-METER-UI-2810: a virtual meter has no counter to read and nothing to replace). */
+export function partsOf(params: URLSearchParams, layout: Layout, only?: readonly string[]): { items: PartTab[]; at: PartTab } {
+  const { items: parts, at } = offered('infra.electricity.meter', only ? INFRA_METER_PARTS.filter((p) => only.includes(p.id)) : INFRA_METER_PARTS, params.get('part'));
   const items: PartTab[] = [];
   for (const screen of SCREENS[layout]) {
     const mine = parts.filter((p) => screen.parts.includes(p.id));

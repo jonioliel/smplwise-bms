@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import Principal, require
+from ..rbac import INSTALLATION, Principal, require
 from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
@@ -30,6 +30,8 @@ from . import energy_periods as per
 from . import water_billing as wb
 from . import water_billing_store as water_store
 from . import water_settings
+from .customer_span import READS
+from .natural_name import by_name
 from .tenants import card_units
 from .tenants import store as resident_cards
 from .tenants.gate_unit_names import add_names
@@ -45,9 +47,9 @@ register("customer_doors", {
     "turnover_needed": ("ביחידה הזו כבר יש לקוח. כדי להכניס לקוח אחר במקומו משתמשים בהחלפת לקוח.", "This unit already has a customer. Another one takes its place by a customer turnover."),
     "holds_floor": ("הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה, ולא ליחידה אחת ממנה.",
                     "This customer holds the whole floor. For now only the whole floor can pass to another customer, not one unit of it."),
-    "meter_taken": ("אחד המונים כבר נכלל בחשבון, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
+    "meter_taken": ("אחד המונים כבר נמצא בקבוצת מונים, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
-    "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
+    "tariff_needed": ("צריך לבחור תעריף לקבוצת המונים.", "Choose a tariff for the account."),
     "contact_unit": ("איש קשר נרשם ביחידה. יש לבחור יחידה, או לשמור בלי איש קשר.", "A contact is registered in a unit. Choose a unit, or save without a contact."),
 })
 
@@ -71,13 +73,12 @@ class Door(cs.Reach):
     open them as they do on the water's own screens."""
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
-        super().__init__(conn, principal)
-        holds = self.holds
         self.water = water_settings.enabled(conn)
-        self.opens = {ELECTRICITY: self.bills_edit, WATER: self.water and holds(wb.MANAGE)}
-        self.bills_contact = self.bills_contact or self.water and holds(wb.BILLS)
-        self.bills_edit = self.bills_edit or self.opens[WATER]
-        self.bills_view = self.bills_view or self.bills_edit or self.water and (holds(wb.VIEW) or holds(wb.BILLS))
+        if self.water:
+            self.EDITS, self.KNOWS = (*cs.Reach.EDITS, wb.MANAGE), (*cs.Reach.KNOWS, wb.BILLS)
+        self.READS = (*cs.Reach.READS, *self.EDITS, *((wb.VIEW, wb.BILLS) if self.water else ()))
+        super().__init__(conn, principal)
+        self.opens = {ELECTRICITY: self.holds("energy.manage"), WATER: self.water and self.holds(wb.MANAGE)}
 
     def edits_bills(self) -> None:
         if not self.bills_edit:
@@ -187,11 +188,14 @@ def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any
     out, ids = [], list(dict.fromkeys(h["customer_id"] for h in rows))
     with reach.every_customer():
         seen = {c["id"]: c for c in reach.conn.execute(f"{cs._SQL} WHERE c.id IN ({_marks(ids)})", ids).fetchall() if reach.sees(c)}
+    from .customer_turnover import turns
+
     for h in rows:
         c = seen.get(h["customer_id"])
         if c is not None:
-            out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.bills_view else None,
-                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
+            out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.reads_bills(c) else None,
+                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"]),
+                        "turns": len(rows) == 1 and bool(turns(reach, c, [h]))})  # the form offers it for one stay
     return out
 
 
@@ -227,7 +231,7 @@ def _held_now(reach: Door, customer_ids: list[str]) -> dict[str, list[dict[str, 
                                 "ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid", (*customer_ids, cs._today(reach.conn))).fetchall():
         if cs.left(h):
             continue
-        if reach.bills_edit or reach.building(h["building_id"]):
+        if reach.edits_at(h["building_id"]) or reach.building(h["building_id"]):
             out.setdefault(h["customer_id"], []).append({k: h[k] for k in PLACE if k != "unit_name"})
     return out
 
@@ -247,10 +251,10 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
         if reach.building(r["building_id"]) and reach.viewer.sees_phones(r["building_id"])} if phone else set()
 
     def add(ids: dict[str, str | None], row: Mapping[str, Any], shown: Mapping[str, Any], more: list[str], can_link: bool,
-            places: Iterable[dict[str, Any]] = ()) -> None:
+            places: Iterable[dict[str, Any]] = (), bills: bool = True) -> None:
         reasons = sorted({*cs.shared(typed, {"name": row["name"], **shown}), *more}, key=lambda r: -STRENGTH[r])
         if reasons and not no & set(ids.values()):
-            billing = reach.bills_view and "customer_number" in row.keys()
+            billing = bills and reach.bills_view and "customer_number" in row.keys()
             found.append({"id": None, "energy_customer_id": None, "card_id": None, **ids, "name": row["name"],
                           "customer_number": row["customer_number"] if billing else None, "reasons": reasons, "sure": cs.is_sure(reasons), "can_link": can_link,
                           "places": list(places), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
@@ -261,11 +265,13 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
                 continue
             shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
             more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
-            add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more, True)
+            bills = reach.reads_bills(c)
+            add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if bills else None}, c, shown, more, True, bills=bills)
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
-            add({"energy_customer_id": e["id"]}, e, cs.billing_details(reach, e), [], reach.bills_edit)
+            if reach.reads_billing(e["id"]):
+                add({"energy_customer_id": e["id"]}, e, cs.billing_details(reach, e), [], reach.bills_edit and reach.span.all_of(None, e["id"], *reach.EDITS))
     if reach.tenants:
         for r in conn.execute(
                 "SELECT t.id, t.name, t.phone, t.unit_id, u.label, u.kind, f.name AS floor_name, f.building_id, b.name AS building_name FROM tenant_cards t "
@@ -292,7 +298,8 @@ def _answered(reach: Door, plan: Plan, same_as: str | None) -> None:
     conn = reach.conn
     if conn.execute("SELECT 1 FROM customers WHERE id = ?", (same_as,)).fetchone():
         plan.known = Known(cid=reach.customer(same_as)["id"])
-    elif reach.bills_view and conn.execute("SELECT 1 FROM energy_customers WHERE id = ? AND deleted_at IS NULL", (same_as,)).fetchone():
+    elif (reach.bills_view and conn.execute("SELECT 1 FROM energy_customers WHERE id = ? AND deleted_at IS NULL", (same_as,)).fetchone()
+          and reach.reads_billing(same_as)):
         reach.edits_bills()
         linked = conn.execute("SELECT id FROM customers WHERE energy_customer_id = ?", (same_as,)).fetchone()
         plan.known = Known(cid=linked["id"]) if linked else Known(eid=same_as)
@@ -320,8 +327,8 @@ def _new_links(conn: sqlite3.Connection, plan: Plan) -> None:
 def _accounts_counting(conn: sqlite3.Connection, medium: str, meter_id: str, starts_on: str | None) -> list[dict[str, Any]]:
     """The accounts that count a meter from `starts_on`: one that was closed with a last day before it counts no more."""
     table = "energy" if medium == ELECTRICITY else "water"
-    rows = conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
-                        "WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()
+    rows = by_name(conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
+                                "WHERE m.meter_id = ? AND a.deleted_at IS NULL", (meter_id,)).fetchall(), "name")
     last = {r["id"]: account_span.of(conn, table, r["id"]).last for r in rows}
     return [dict(r) for r in rows if starts_on is None or last[r["id"]] is None or last[r["id"]].isoformat() >= starts_on]  # type: ignore[union-attr]
 
@@ -362,7 +369,7 @@ def _over_already(first_day: str | None, today: str) -> dict[str, str] | None:
 
 
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """For each medium this caller may open accounts of: the one account over the meters of the place."""
+    """For each medium this caller may open accounts of there: the one account over the meters of the place."""
     stand, found, since = placed_meters(reach.conn) if places else [], {}, {}
     for h in places:
         for m in stand:
@@ -370,9 +377,12 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
                 found[m.id], since[m.id] = m, h["starts_on"]
     out = []
     for medium in (ELECTRICITY, WATER):
-        meters = [m for m in found.values() if m.medium == medium]
-        if not meters or not reach.opens[medium]:
+        module = "energy" if medium == ELECTRICITY else "water"
+        mine = reach.span.meters(module, OPENS[medium]) if reach.opens[medium] else frozenset()  # `opens` is anywhere at all; a meter stands in one building
+        meters = [m for m in found.values() if m.medium == medium and (mine is None or m.id in mine)]
+        if not meters:
             continue
+        reads = [p for p in READS[module] if reach.holds(p)]
         read = _last_readings(reach.conn, settings, medium, [m.id for m in meters])
         by_unit = any(m.unit_id is not None and m.status != "paused" for m in meters)
         alone = sum(m.unit_id is None for m in meters) == 1 and not by_unit
@@ -381,9 +391,10 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
             value, at = read.get(m.id, (None, None))
             row = {"id": m.id, "name": m.name, "unit_id": m.unit_id, "value": value, "read_at": at}
             counted = _accounts_counting(reach.conn, medium, m.id, since[m.id])
+            named = [a for a in counted if reach.span.account(module, a["id"], *reads)]
             why = "charged" if counted else "paused" if m.status == "paused" else "shared" if m.unit_id is None and not alone else None
             if why:
-                left_out.append({**row, "why": why, "account": counted[0] if counted else None})
+                left_out.append({**row, "why": why, "account": named[0] if named else None})
             else:
                 take.append(row)
         tariffs, tariff_id = _tariffs(reach.conn, medium)
@@ -548,6 +559,10 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
         reach.edits(building_id)
         require(reach.conn, reach.principal, cs.TENANTS_MANAGE, ("building", building_id))
     _settle(reach, plan, door)
+    known = reach.customer(plan.customer) if plan.customer else None
+    if known and (known["energy_customer_id"] is None or known["billing_closed"]) and not reach.whole(known):  # he gets a number, and that is one for all his places
+        reach.edits_bills()
+        require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
     _check_accounts(reach, settings, plan)
     log = _Log(reach, actor.request_id)
     with cs._whole(reach.conn):
@@ -679,7 +694,7 @@ def _fill_in(reach: Door, cid: str, typed: Mapping[str, Any], door: str, log: _L
     """What was typed and he did not have yet, wherever his details are. What he has stays: it is changed on his own card. From the residents'
     door by whoever keeps his telephone and mail there."""
     c = reach.customer(cid)
-    if door == RESIDENTS and not reach.changes(c):
+    if not reach.changes(c):
         return
     eid = c["energy_customer_id"]
     if eid and not c["billing_closed"]:

@@ -2148,7 +2148,7 @@ export class SwApp extends LitElement {
       // CR-038: the optional tickets module - its switch and its configured name (D33) arrive with the session (OFF by default, the static demo too: shell/nav.ts visibleAreas)
       if (!applyTicketsHidden({ 'tickets.enabled': s.mode === 'demo' ? 'false' : String(!!s.me?.modules?.tickets) })) startRfqQuestions(); // RFQQUESTIONS: the nav badge
       applyNoticesHidden(s.mode === 'api' && !!s.me?.modules?.notices); // CR-NOTICE106: the notice board tab (OFF by default, the static demo too)
-      applyTenants(s.mode === 'api' && !!s.me?.modules?.tenants, s.me?.modules?.tenants_kind); // TENANTS-CORE-2690: OFF by default, the static demo too
+      applyTenants(s.mode === 'api' && !!s.me?.modules?.tenants, s.me?.modules?.tenants_kind, s.me?.modules?.tenants_count); // TENANTS-CORE-2690: OFF by default, the static demo too
       applyCustomers(s.mode === 'api' && !!s.me?.modules?.customers); // CUSTOMER-CARD-2780: OFF by default, the static demo too
       applyAnnounceHidden(s.mode === 'api' && !!s.me?.modules?.announce); // FIX2200: the הכרזות tab follows announce.enabled (OFF by default, the static demo too)
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)

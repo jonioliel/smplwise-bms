@@ -30,6 +30,7 @@ from ..rbac import INSTALLATION, Principal, all_roles, require, role_name, scope
 from ..services import ha_user_admin as hua
 from ..services import ha_users_store as store, revocation, secrets_store
 from ..services import push as push_svc
+from ..services.rbac_admin import building_least
 from ..services.tickets import out_documents
 from ._common import rid as _rid
 from . import access as acc
@@ -161,7 +162,7 @@ def list_managed(request: Request, principal: Principal = Depends(current_princi
         "actor_ha_admin": actor_is_ha_admin(conn, principal),
         "transport": hua.transport_kind(_ha_settings(request, conn)),
         "access": _access(conn),
-        "roles": localize_for(conn, principal, [{"id": rid, "name": role_name(conn, rid)} for rid in sorted(roles)]),  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
+        "roles": localize_for(conn, principal, [{"id": rid, "name": role_name(conn, rid), "building_least": building_least(conn, rid)} for rid in sorted(roles)]),  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
         "scopes": localize([s for s in acc.assign_scopes(conn, principal) if s["type"] in ("installation", "site", "building", "floor")], lang_of(conn, principal)),
         "password": {"min_length": hua.PASSWORD_MIN, "max_length": hua.PASSWORD_MAX},
         "limit": MAX_MANAGED,

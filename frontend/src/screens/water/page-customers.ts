@@ -21,7 +21,7 @@ import { serverDoors, type Made } from '../../customer-card/door-source';
 import { customersOn } from '../../customer-card/switch';
 import { customersOverview } from '../../api/customers';
 import type { CustomerRow } from '../../api/generated/wire-customer-parts';
-import { placesText } from '../../customer-card/place-words';
+import { notesHidden, placesText } from '../../customer-card/place-words';
 import { tr } from '../../i18n/msg/customer-card';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
@@ -113,7 +113,7 @@ export class WaterCustomersPage extends LitElement {
   private everybody(): Customer[] {
     const by = new Map((this.overview ?? []).map((r) => [r.energy_customer_id ?? '', r]));
     const here = this.list.map((c) => ({ ...c, address: [placesText(by.get(c.id)?.places ?? []), c.address].filter(Boolean).join(' · ') }));
-    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0 }));
+    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0, can_edit: false }));
     return [...here, ...rest];
   }
 
@@ -153,6 +153,11 @@ export class WaterCustomersPage extends LitElement {
   }
   private close() {
     navigate(this.editing && this.card ? `${BASE}/${this.card.id}` : BASE);
+  }
+
+  /** Whether the form can be saved: the server says of a customer who may change him. */
+  private get changes(): boolean {
+    return this.access.keeps && this.card?.can_edit !== false;
   }
 
   private validate(): boolean {
@@ -206,7 +211,7 @@ export class WaterCustomersPage extends LitElement {
 
   private field(k: keyof Form, label: WtKey, o: { wide?: boolean; ltr?: boolean; area?: boolean } = {}) {
     return customerField(k, {
-      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.access.keeps, wide: o.wide, ltr: o.ltr, area: o.area,
+      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.changes, wide: o.wide, ltr: o.ltr, area: o.area,
       onInput: (v) => {
         this.form = { ...this.form, [k]: v };
         if (this.errs[k]) this.errs = { ...this.errs, [k]: '' };
@@ -221,13 +226,13 @@ export class WaterCustomersPage extends LitElement {
       <div class="col">
         ${this.cardSt === 'loading' ? skeletonCard(4) : this.cardSt === 'error' ? html`<sw-state-panel state="error" compact heading=${wt('loadCustomerError')} actionLabel=${wt('retry')} @action=${() => void this.loadCard(this.segments[0])}></sw-state-panel>` : html`
           <div class="form">${this.field('name', 'cName', { wide: true })}${this.field('customer_number', 'cNumber', { ltr: true })}${this.field('tax_id', 'cTaxId', { ltr: true })}
-            ${this.field('address', 'cAddress', { wide: true })}${this.field('phone', 'cPhone', { ltr: true })}${this.field('email', 'cEmail', { ltr: true })}${this.field('notes', 'cNotes', { wide: true, area: true })}</div>
+            ${this.field('address', 'cAddress', { wide: true })}${this.field('phone', 'cPhone', { ltr: true })}${this.field('email', 'cEmail', { ltr: true })}${c?.notes_hidden ? notesHidden() : this.field('notes', 'cNotes', { wide: true, area: true })}</div>
           <div class="mut">${wt('cShared')}</div>
           ${c ? html`<b class="h3">${wt('accounts')}</b>
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a class="li" href=${`#/infra/water/accounts/${a.id}`}><div class="grow"><div class="t1">${a.name}</div></div>${a.status === 'paused' ? html`<span class="chip c-mut">${wt('accPaused')}</span>` : nothing}</a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${wt('cNoAccounts')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${wt('cRecentBills')}</b>${billsTable(c.bills.slice(0, 4), true)}` : nothing}` : nothing}
           ${this.error ? html`<div class="alert err" role="alert" data-customer-error>${this.error}</div>` : nothing}
-          ${this.access.keeps ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
+          ${this.changes ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
             ${c && this.access.manage ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>

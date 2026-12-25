@@ -626,7 +626,7 @@ def test_what_a_water_bill_says_of_a_meter_that_did_not_reach_the_end(water, unt
     notes = {n["code"]: n["text_he"] for n in s3.bill(c, account)["snapshot"]["notes"]}
     assert ("meter_not_reporting" in notes, "final_bill" in notes) == (said, last), notes
     if said:
-        assert ("החשבון נסגר לפי הקריאה האחרונה שהתקבלה" in notes["meter_not_reporting"], "בחיוב הבא" in notes["meter_not_reporting"]) == (last, not last), notes
+        assert ("החשבון נסגר לפי הקריאה האחרונה שהתקבלה" in notes["meter_not_reporting"], "בחשבון הבא" in notes["meter_not_reporting"]) == (last, not last), notes
 
 
 @pytest.mark.parametrize("wrong", ["zero", "x1000"])
