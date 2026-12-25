@@ -6,7 +6,7 @@ module says which days those are. There are two ways, and no number is changed i
 - `split`: nothing was reported. The store divided what the counter added evenly over the time of the silence (`energy_store._add_span`).
 - `added`: the sensor went on showing its last number, so these days have a zero that was "measured", and the quarter hour in which the number moved again
   has it all. It cannot be told from an empty building until then, so it is told only when that quarter is far above whatever the meter ordinarily uses in
-  one, and is not when it is divided over the whole time.
+  one, and the whole is what it ordinarily uses in so many days. In doubt it is not told: the amount is then a jump that nothing explains.
 
 What is not here is not whole either way: a meter that is still silent, or one that came back with a number that says nothing about the time in between
 (another meter, a lower number). Its days are not covered, and each of them says so itself. Electricity and water, one store each."""
@@ -59,18 +59,45 @@ def _split(store: st.EnergyStore, meter_id: str, rows: Sequence[Row], start: int
     return out
 
 
-def _ordinary(rows: Sequence[Row], before: int) -> int | None:
-    """The third highest of the highest quarter hours of the days before (as `meter_pace`): one wrong day, or two, cannot raise it. None: fewer days are known."""
+@dataclass(frozen=True)
+class Stop:
+    """A day or more in which the number of a meter was read and did not move, and the step with which it moved again."""
+    start: int
+    moved: int  # the quarter hour in which it moved
+    end: int  # of the step
+    rose: int
+    quarter: int | None  # the ordinary quarter hour of the meter, and its ordinary day; None: fewer than DAYS days are known
+    day: int | None
+
+    @property
+    def usual(self) -> int | None:
+        """The most that the meter ordinarily uses in so much time. Its ordinary day times the days and not its peak: a boiler works an hour a day."""
+        return None if self.day is None else self.day * (self.moved + st.BUCKET_S - self.start) // DAY
+
+    @property
+    def fits(self) -> bool:
+        return self.usual is not None and self.rose <= ec.CAP_FACTOR * self.usual
+
+    @property
+    def explains(self) -> bool:
+        """Whether the step is the use of that time, and not of a place that was empty and is used again: far above its quarter hours, one step beside two ordinary ones."""
+        return self.fits and self.quarter is not None and self.rose > (TIMES + STEP - 1) * self.quarter
+
+
+def _ordinary(rows: Sequence[Row], before: int) -> tuple[int | None, int | None]:
+    """(the highest quarter hour, the use) of an ordinary day before: the third highest of each (as `meter_pace`), so one wrong day, or two, cannot raise it."""
     top: dict[int, int] = {}
+    used: dict[int, int] = {}
     lo, hi = (bisect_left(rows, x, key=lambda r: r[0]) for x in (before - BEFORE_S, before))
     for at, much, _covered, _quality in rows[lo:hi]:
         top[at // DAY] = max(top.get(at // DAY, 0), much)
-    ranked = sorted((x for x in top.values() if x > 0), reverse=True)
-    return ranked[DAYS - 1] if len(ranked) >= DAYS else None
+        used[at // DAY] = used.get(at // DAY, 0) + much
+    third = lambda xs: sorted(xs, reverse=True)[DAYS - 1] if len(xs) >= DAYS else None  # noqa: E731
+    return third([x for x in top.values() if x > 0]), third(list(used.values()))
 
 
-def _added(rows: Sequence[Row], start: int, end: int) -> list[Gap]:
-    out: list[Gap] = []
+def _stops(rows: Sequence[Row], start: int, end: int) -> list[Stop]:
+    out: list[Stop] = []
     still: int | None = None  # the first of the quarter hours that measured nothing
     prev = None
     for i, (at, much, covered, _quality) in enumerate(rows):
@@ -81,22 +108,27 @@ def _added(rows: Sequence[Row], start: int, end: int) -> list[Gap]:
             still = at if still is None else still
             continue
         since, still = still, None
-        n = 0 if since is None else (at - since) // st.BUCKET_S
-        if since is None or n < LONG or at < start or since >= end:
+        if since is None or (at - since) // st.BUCKET_S < LONG or at < start or since >= end:
             continue
         step = [r for r in rows[i:i + STEP] if r[0] < at + STEP * st.BUCKET_S]
-        rose, ordinary = sum(r[1] for r in step), _ordinary(rows, since)
-        # beside the step itself, its three quarter hours can have two ordinary ones
-        if ordinary is not None and (TIMES + STEP - 1) * ordinary < rose <= ec.CAP_FACTOR * ordinary * (n + STEP):
-            out.append(Gap(since, step[-1][0] + st.BUCKET_S, at))
+        out.append(Stop(since, at, step[-1][0] + st.BUCKET_S, sum(r[1] for r in step), *_ordinary(rows, since)))
     return out
+
+
+def _rows(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Row]:
+    return store.intervals(meter_id, start - start % DAY - BEFORE_S - 31 * DAY, end + DAY)
+
+
+def stops(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Stop]:
+    """Those that touch [start, end) and have ended, oldest first."""
+    return _stops(_rows(store, meter_id, start, end), start, end)
 
 
 def caught_up(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Gap]:
     """The gaps that touch [start, end), oldest first. `split` is found as far back as readings are kept, `added` as far as quarter hours are."""
-    rows = store.intervals(meter_id, start - start % DAY - BEFORE_S - 31 * DAY, end + DAY)
+    rows = _rows(store, meter_id, start, end)
     near = [r for r in rows if r[0] >= start - DAY]
-    return sorted([*_split(store, meter_id, near, start, end), *_added(rows, start, end)], key=lambda g: g.start)
+    return sorted([*_split(store, meter_id, near, start, end), *(Gap(x.start, x.end, x.moved) for x in _stops(rows, start, end) if x.explains)], key=lambda g: g.start)
 
 
 def told(gaps: Sequence[Gap], tz: Any) -> list[dict[str, Any]]:
