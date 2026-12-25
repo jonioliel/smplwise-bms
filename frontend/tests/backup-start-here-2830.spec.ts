@@ -45,7 +45,7 @@ test('the measurements could not be read at all: no success, and the button stay
   await openGap(page, ['energy']);
   await button(page).click();
   await screen(page).locator('[data-start-here-go]').click();
-  await expect(screen(page).locator('[data-backup-error]')).toContainText('הכפתור לא פותר את זה');
+  await expect(screen(page).locator('[data-backup-error]')).toContainText('לא התחלנו מכאן');
   await expect(screen(page).locator('[data-backup-msg]')).toHaveCount(0);
   await expect(button(page)).toHaveCount(1);
   await shot(page, 'start-here-unread');

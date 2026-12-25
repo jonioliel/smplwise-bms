@@ -124,7 +124,7 @@ async function saveHoldDays(h: SystemDiagnostics, input: HTMLInputElement) {
 async function startedHere(h: SystemDiagnostics, e: BackupEntry) {
   h.backupMsg = '';
   await h.loadBackups();
-  if (e.missing_parts?.length) h.setError('backup', tr('נוצר גיבוי, אבל {what}. קובץ המדידות לא נקרא, והכפתור לא פותר את זה. כדאי לפנות לתמיכה.', { what: missingPartsText(e) }));
+  if (e.missing_parts?.length) h.setError('backup', tr('נוצר גיבוי, אבל {what}. לפחות אחד מקובצי המדידות לא נקרא, ולכן לא התחלנו מכאן. כדאי לפנות לתמיכה.', { what: missingPartsText(e) }));
   else {
     h.setError('backup', '');
     h.backupMsg = tr('נוצר גיבוי חדש, ומעכשיו משווים אליו.');
