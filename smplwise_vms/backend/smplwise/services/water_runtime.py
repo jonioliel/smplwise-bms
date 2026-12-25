@@ -525,6 +525,8 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
                 # CR-WATER78 section 16: a snoozed row is held like a mute (warnings; an alarm only with mute_includes_alarms), still logged
                 s_warn, s_alarm = holds(rules, quiet=quiet, muted=True)
                 _notify(conn, m, ev, now_ts, s_warn, s_alarm, out, renotify=renotify)
+            elif snoozed and (held_alarm if ev["severity"] == "alarm" else held) is not None:
+                _notify(conn, m, ev, now_ts, held, held_alarm, out)  # quiet hours or a mute hold it now: the snooze ends with them, and only then it is told
             elif snoozed:
                 # the snooze ended and the condition persists: the alert returns (re-notified once), not acknowledged
                 conn.execute("UPDATE water_alert_events SET snoozed_until = NULL, snoozed_by = NULL WHERE id = ?", (ev["id"],))

@@ -112,6 +112,28 @@ def test_a_held_alert_that_rises_rings_at_the_holder_and_the_shift(w):  # noqa: 
     assert w.alert(nid)["taken_by"]["user_id"] == w.ids["shay"]
 
 
+@pytest.mark.parametrize("how", ["runs", "off", "closed"])
+def test_a_held_alert_that_becomes_critical_reaches_somebody_when_the_area_does_not_run(w, how):  # noqa: F811
+    """ALERTS-REACH-2820: held as a warning, and then the area was switched off or its team was closed."""
+    w.set(alerts={"severities": "alert"})
+    w.subscribe("shay", "dana")
+    team = w.crew("shay")
+    nid = door(w, "alert")
+    w.take(nid, "shay")
+    before = rings(w, nid, "shay")
+    if how == "off":
+        w.set(enabled=False)
+    elif how == "closed":
+        w.run("UPDATE shift_teams SET closed_at = ? WHERE id = ?", "2026-12-01T00:00:00Z", team)
+    assert door(w, "critical") == nid
+    [n] = w.rows("SELECT state, escalate_at FROM notifications WHERE id = ?", nid)
+    assert rings(w, nid, "shay") == before + 1
+    if how == "runs":
+        assert n["state"] == "acknowledged" and "dana" not in w.told(nid), "it stays with the person who took it"
+    else:
+        assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid), "as without a team"
+
+
 @pytest.mark.parametrize("why", ["disabled", "done"])
 def test_a_rise_that_nobody_holds_any_more_begins_again(w, why):  # noqa: F811
     w.set(alerts={"severities": "alert"})

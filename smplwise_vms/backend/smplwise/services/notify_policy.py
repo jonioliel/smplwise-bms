@@ -68,6 +68,8 @@ SOURCES: tuple[Source, ...] = (
     # lasts, so what quiet hours held back (they are not sent later) is told during the day
     _s("sensor.offline", "גלאי בטיחות לא מדווח", "safety", "alert", "גלאי בטיחות לא מדווח", "{name} לא מדווח, ולכן לא יזהיר מפני סכנה.", after_s=900, window_s=43200, resolve_notice=True,
        resolve_text="הגלאי חזר לדווח"),
+    _s("sensor.offline_many", "כמה גלאי בטיחות לא מדווחים", "safety", "alert", "כמה גלאי בטיחות לא מדווחים", "{number} גלאי בטיחות לא מדווחים, ולכן לא יזהירו מפני סכנה.", window_s=43200,
+       resolve_notice=True, subject="area", resolve_text="הגלאים חזרו לדווח"),
     _s("alarm.offline", "לוח האזעקה לא מדווח", "safety", "alert", "לוח האזעקה לא מדווח", "{name} לא מדווח, ולכן אזעקה לא תגיע לכאן.", after_s=900, window_s=43200, resolve_notice=True,
        subject="alarm_panel", resolve_text="לוח האזעקה חזר לדווח"),
     _s("alarm.arm_failed", "דריכת האזעקה נכשלה", "safety", "alert", "דריכת האזעקה נכשלה", "{name} לא אישר את הדריכה.", window_s=60, subject="alarm_panel", resolves=False),

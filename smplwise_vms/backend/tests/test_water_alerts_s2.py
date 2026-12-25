@@ -372,6 +372,23 @@ def test_the_end_of_a_snooze_sends_the_alert_again_once(app, monkeypatch):
     assert sent == ["renotify"], "once"
 
 
+def test_a_snooze_that_ends_in_quiet_hours_is_told_when_they_end(app, monkeypatch):
+    c, settings = app
+    a = create(c, "sensor.water_a")
+    feed(settings, a, local(20, 1), [NIGHT] * 16)
+    run(settings, local(20, 3, 2))
+    [ev] = rows(settings, a)
+    monkeypatch.setattr(wr, "clock", lambda: float(local(20, 3, 3)))
+    assert c.post(f"{API}/events/{ev['id']}/snooze", json={"minutes": 15}).status_code == 200
+    c.put(f"{API}/alerts", json={"rules": {"quiet_enabled": True, "quiet_from": "00:00", "quiet_to": "03:40"}})
+    run(settings, local(20, 3, 32))
+    [first] = notes(settings)
+    assert first["count"] == 1
+    run(settings, local(20, 3, 47))
+    [n] = notes(settings)
+    assert n["count"] == 2 and rows(settings, a)[0]["snoozed_until"] is None
+
+
 # ---------------------------------------------------------------- acknowledge, permissions, floor scope
 
 def test_ack_needs_water_ack_once_and_acknowledges_the_notification(app):

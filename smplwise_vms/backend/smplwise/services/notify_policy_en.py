@@ -37,6 +37,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
                               'The cameras are back'),
     'camera.source': ('Camera video source not working', '{name}: {detail}.', 'Source is working again'),
     'sensor.offline': ('Safety detector not reporting', '{name} is not reporting, so it will not warn of danger.', 'The detector reports again'),
+    'sensor.offline_many': ('Several safety detectors not reporting', '{number} safety detectors are not reporting, so they will not warn of danger.', 'The detectors report again'),
     'alarm.offline': ('Alarm panel not reporting', '{name} is not reporting, so an alarm will not arrive here.', 'The alarm panel reports again'),
     'device.unavailable': ('Device unavailable', '{name} is unavailable.', 'Device is back'),
     'elevator.fire_service': ('Elevator firefighter service', '{name} switched to firefighter service.', 'Elevator left firefighter service'),

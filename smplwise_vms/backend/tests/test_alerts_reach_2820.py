@@ -68,7 +68,12 @@ def test_a_dead_smoke_detector_is_pushed_and_told_again_until_it_is_back(w, cloc
     w.scan()
     assert len(w.rows("sensor.offline", "open")) == 1, "unknown is not back"
     w.push(e, "unknown", "off", "smoke")
-    assert w.rows("sensor.offline", "open") == []
+    clock.advance(minutes=29)
+    w.scan()
+    assert len(w.rows("sensor.offline", "open")) == 1, "it is back when it has reported for half an hour"
+    clock.advance(minutes=2)
+    w.scan()
+    assert w.rows("sensor.offline", "open") == [] and w.rows("sensor.offline")[-1]["resolution"] == "condition_ended"
 
 
 def test_an_alarm_panel_that_dropped_off_is_told_and_a_disabled_one_is_not(w, clock):  # noqa: F811
@@ -82,7 +87,92 @@ def test_an_alarm_panel_that_dropped_off_is_told_and_a_disabled_one_is_not(w, cl
     assert (n["severity"], n["category"], n["subject_kind"], n["subject_id"]) == ("alert", "safety", "alarm_panel", p)
     assert "joni" in w.recipients(n["id"])
     w.push(p, "unavailable", "disarmed")
-    assert w.one("alarm.offline")["state"] == "resolved"
+    clock.advance(minutes=31)
+    w.scan()
+    assert w.one("alarm.offline")["resolution"] == "condition_ended"
+
+
+@pytest.mark.parametrize("how", ["removed_at = '2026-10-01T09:00:00Z'", "disabled = 1"])
+def test_a_panel_that_was_removed_or_disabled_is_not_back(w, clock, fake_push, how):  # noqa: F811
+    w.subscribe("joni")
+    p = w.entity("alarm_control_panel.home", None, state="unavailable", floor=w.ids["floor2"])
+    clock.advance(minutes=16)
+    w.scan()
+    w.flush()
+    with w.db.connection() as conn:
+        conn.execute(f"UPDATE ha_entities SET {how} WHERE entity_id = ?", (p,))
+    w.scan()
+    w.flush()
+    assert w.one("alarm.offline")["resolution"] == "superseded" and _sent(fake_push, w, "joni") == 1
+
+
+def test_a_detector_that_comes_and_goes_is_one_notification(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2")
+    e = w.entity("binary_sensor.k_smoke", "smoke", state="unavailable", floor=w.ids["floor2"])
+    for _ in range(4):
+        clock.advance(minutes=16)
+        w.scan()
+        w.push(e, "unavailable", "off", "smoke")
+        w.scan()
+        clock.advance(minutes=1)
+        w.push(e, "off", "unavailable", "smoke")
+        w.scan()
+        w.flush()
+    assert w.one("sensor.offline")["state"] == "open" and _sent(fake_push, w, "ops2") == 1
+
+
+def _hub(w: World, first: int = 0, n: int = 6) -> list[str]:
+    return [w.entity(f"binary_sensor.smoke_{i}", "smoke", state="unavailable", floor=w.ids["floor2"], name=f"גלאי {i}") for i in range(first, first + n)]
+
+
+def test_a_hub_that_dropped_off_is_one_notification_with_the_number(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2", "joni")
+    e = _hub(w)
+    clock.advance(minutes=16)
+    w.scan()
+    w.scan()
+    n = w.one("sensor.offline_many")
+    assert n["body"].startswith("6 ") and w.rows("sensor.offline") == []
+    assert {"joni", "ops2"} <= w.recipients(n["id"]) and "ops3" not in w.recipients(n["id"]), "whoever may see one of them"
+    w.flush()
+    assert (_sent(fake_push, w, "ops2"), _sent(fake_push, w, "joni")) == (1, 1)
+    for x in e[:4]:
+        w.push(x, "unavailable", "off", "smoke")
+    w.scan()
+    assert w.one("sensor.offline_many")["state"] == "open" and w.rows("sensor.offline") == [], "a moment is not a return"
+    clock.advance(minutes=31)
+    w.scan()
+    assert w.one("sensor.offline_many")["resolution"] == "superseded"
+    assert {r["subject_id"] for r in w.rows("sensor.offline", "open")} == set(e[4:]), "the two that are still lost are told by name"
+
+
+def test_a_hub_that_is_back_says_so_once(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2")
+    e = _hub(w)
+    clock.advance(minutes=16)
+    w.scan()
+    w.flush()
+    for x in e:
+        w.push(x, "unavailable", "off", "smoke")
+    clock.advance(minutes=31)
+    w.scan()
+    w.flush()
+    assert w.one("sensor.offline_many")["resolution"] == "condition_ended" and w.rows("sensor.offline") == []
+    assert _sent(fake_push, w, "ops2") == 2
+
+
+def test_more_detectors_lost_later_are_told_again(w, clock, fake_push):  # noqa: F811
+    w.subscribe("ops2")
+    _hub(w)
+    clock.advance(minutes=16)
+    w.scan()
+    w.flush()
+    _hub(w, 6)
+    clock.advance(minutes=16)
+    w.scan()
+    w.scan()
+    w.flush()
+    assert w.one("sensor.offline_many")["body"].startswith("12 ") and _sent(fake_push, w, "ops2") == 2
 
 
 def test_the_old_notice_of_a_dead_detector_ends_without_saying_that_it_is_back(w, clock):  # noqa: F811
@@ -249,3 +339,12 @@ def test_a_rise_below_critical_leaves_the_snooze_and_the_acknowledge(w, fake_pus
     before = _sent(fake_push, w, "ops2")
     w.flush()
     assert _sent(fake_push, w, "ops2") == before and _row(w, nid)["state"] == "acknowledged"
+
+
+def test_steps_that_ended_as_a_warning_begin_again_with_the_danger(w, clock):  # noqa: F811
+    nid = w.emit("rule.alert", "system", "fire", params={"name": "x"}, severity="alert").id
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notifications SET escalation_step = 9 WHERE id = ?", (nid,))
+    w.emit("rule.alert", "system", "fire", params={"name": "x"}, severity="critical")
+    clock.advance(minutes=20)
+    assert _escalate(w) == 1 and _row(w, nid)["escalation_step"] == 1

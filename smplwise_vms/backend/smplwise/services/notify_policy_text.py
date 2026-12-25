@@ -34,6 +34,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "camera.self_heal_mass": ("כמה מצלמות במקליט לא מחוברות", "Several cameras of a recorder not connected"),
     "camera.source": ("מקור וידאו ידני לא עובד", "Manual video source not working"),
     "sensor.offline": ("גלאי בטיחות לא מדווח", "Safety detector not reporting"),
+    "sensor.offline_many": ("כמה גלאי בטיחות לא מדווחים", "Several safety detectors not reporting"),
     "alarm.offline": ("לוח האזעקה לא מדווח", "Alarm panel not reporting"),
     "device.unavailable": ("התקן לא זמין", "Device unavailable"),
     "elevator.fire_service": ("מעלית: פיקוד כבאים", "Elevator: firefighter service"),

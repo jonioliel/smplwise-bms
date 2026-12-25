@@ -44,7 +44,7 @@ KIND_SOURCES: dict[str, tuple[str, ...]] = {
     "generator": ("generator.",),
     "temperature": ("temperature.",),
     "recorders": ("nvr.", "recorder."),
-    "devices": ("device.", "sensor.offline", "water.offline", "meters."),
+    "devices": ("device.", "sensor.offline", "sensor.offline_many", "water.offline", "meters."),
 }
 NOT_HERE = ("door.ring", "door.windows.simulated", "door.emergency.drill")
 
@@ -515,7 +515,7 @@ def _route(conn: sqlite3.Connection, nid: str, mode: str, item: dict[str, Any]) 
     if mode not in ("new", "renotify") and item.get("shift") != "step":
         return None
     a = _get(conn, nid)
-    if a is None:
+    if a is None or (mode == "renotify" and item.get("shift") is None and not _runs(conn)):  # switched off meanwhile: whoever it told hears it with everybody
         return None
     n = _note(conn, nid)
     told = frozenset(u for u, r in _told(conn, a).items() if r["told"]) | (_awake(conn, a) if item.get("shift") == "rest" else frozenset())
@@ -565,13 +565,24 @@ def claim(conn: sqlite3.Connection, nid: str, user_id: str | None, stamp: str) -
     return True
 
 
-def held(conn: sqlite3.Connection, nid: str) -> bool:
-    """A person has it in their care. An error is False: then the alert goes on as without a team."""
+def _runs(conn: sqlite3.Connection) -> bool:
+    """The area is on and has a team: a rise of an alert that it has is its business (`_rose`)."""
+    return shift_settings.load(conn)["enabled"] and conn.execute("SELECT 1 FROM shift_teams WHERE closed_at IS NULL LIMIT 1").fetchone() is not None
+
+
+def keeps(conn: sqlite3.Connection, nid: str) -> bool:
+    """ALERTS-REACH-2820: an acknowledged alert became critical. True = a person has it, and `begin` tells them and the shift. False = the ordinary pipeline
+    opens it again; what a shift had that does not run any more is let go, so that it goes to everybody. An error is False."""
     try:
         a = _get(conn, nid)
+        if a is None or a["taken_by"] is None:
+            return False
+        if _runs(conn):
+            return True
+        conn.execute("UPDATE shift_alerts SET taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (nid,))
     except sqlite3.Error:
-        return False
-    return a is not None and a["taken_by"] is not None
+        log.exception("shift rule failed for notification %s: told as without a team", nid)
+    return False
 
 
 def supersedes(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:

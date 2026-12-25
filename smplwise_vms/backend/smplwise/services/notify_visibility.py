@@ -246,8 +246,10 @@ class Reach:
             wide, floors = self._floors("devices.read")
             if wide:
                 return True
-            if not floors or not sid:
+            if not floors:
                 return False
+            if not sid:  # ALERTS-REACH-2820: several devices, and no name in the text: whoever may see one of them
+                return any(catalogued(self.conn, e) and self._entity("devices.read", e) for e in (origin.get("entity_ids") or [])[:200])
             rows = self.conn.execute("SELECT entity_id FROM ha_entities WHERE area_id = ? AND removed_at IS NULL AND disabled = 0 AND hidden = 0", (sid,)).fetchall()
             return any(self._entity("devices.read", r["entity_id"]) for r in rows)
         if kind == "alarm_panel":

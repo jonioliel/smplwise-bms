@@ -406,7 +406,7 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
     rose = SEVERITY_RANK[severity] > SEVERITY_RANK[row["severity"]]
     # ALERTS-REACH-2820: who took a warning, or put it aside, did not do so with the danger it became. A shift that holds it is told by its own rule
     danger = rose and severity == "critical"
-    reopened = danger and row["state"] == "acknowledged" and not _shift().held(conn, row["id"])
+    reopened = danger and row["state"] == "acknowledged" and not _shift().keeps(conn, row["id"])
     state = "open" if reopened else row["state"]
     again = rose or (s.remind and state == "open")
     escalate = row["escalate_at"]
@@ -415,8 +415,10 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         sets["severity"] = severity
         if state == "open" and not escalate:
             sets["escalate_at"] = _escalate_at(conn, severity, now, row["source"])
+        if danger:
+            sets["escalation_step"] = 0  # the steps it took as a warning do not count
         if reopened:
-            sets.update(state="open", acked_at=None, acked_by=None, escalation_step=0)
+            sets.update(state="open", acked_at=None, acked_by=None)
     conn.execute(f"UPDATE notifications SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), nid))
     last = conn.execute("SELECT id, kind FROM notification_events WHERE notification_id = ? ORDER BY id DESC LIMIT 1", (nid,)).fetchone()
     if last is not None and last["kind"] == "folded":  # a burst is one timeline entry that keeps counting
