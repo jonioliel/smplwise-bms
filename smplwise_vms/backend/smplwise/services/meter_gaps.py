@@ -26,6 +26,7 @@ DAY = 86400
 LONG_S = int(LONG_GAP.total_seconds())  # the bill tells of a gap from the same length
 LONG = LONG_S // st.BUCKET_S
 BEFORE_S = 14 * DAY  # how long before the range its ordinary quarter hour is looked for
+LONGEST_S = 31 * DAY  # how far from the range a stop that touches it may begin, or end
 SPLIT_IN_A_DAY = 40  # quarter hours of one day (UTC). A gap of 24 hours has at least 47 of them in one of the two days it touches
 STEP = 3  # quarter hours: a step of the counter that is held until the next reading touches at most so many
 A_PART = 0.1  # a day of which less than this lies in the gap is a day like any other
@@ -116,7 +117,10 @@ def _stops(rows: Sequence[Row], start: int, end: int) -> list[Stop]:
 
 
 def _rows(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Row]:
-    return store.intervals(meter_id, start - start % DAY - BEFORE_S - 31 * DAY, end + DAY)
+    rows = store.intervals(meter_id, start - start % DAY - BEFORE_S - LONGEST_S, end + DAY)
+    if rows and not rows[-1][1]:  # it stands still at the end of them: until it moves
+        rows += store.intervals(meter_id, end + DAY, end + LONGEST_S)
+    return rows
 
 
 def stops(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Stop]:
@@ -129,6 +133,21 @@ def caught_up(store: st.EnergyStore, meter_id: str, start: int, end: int) -> lis
     rows = _rows(store, meter_id, start, end)
     near = [r for r in rows if r[0] >= start - DAY]
     return sorted([*_split(store, meter_id, near, start, end), *(Gap(x.start, x.end, x.moved) for x in _stops(rows, start, end) if x.explains)], key=lambda g: g.start)
+
+
+def without_the_step(store: st.EnergyStore, meter_id: str, start: int, used: dict[int, int], until: int) -> dict[int, int]:
+    """These quarter hours of [start, until) without the one step, from a reading to the next, with which a number that stood still brought the use of those days.
+    What runs beside it, or after it, stays: a pipe that bursts in an empty place moves the number with every reading."""
+    out = dict(used)
+    for g in caught_up(store, meter_id, start - STEP * st.BUCKET_S, until):
+        if g.added_at is None:
+            continue
+        seen = store.accepted_window(meter_id, g.added_at, g.end)
+        t0, t1, much = next(((a[0], b[0], b[1] - a[1]) for a, b in zip(seen, seen[1:]) if b[0] > g.added_at and b[1] > a[1]), (0, 0, 0))
+        for at in range(t0 // st.BUCKET_S * st.BUCKET_S, t1, st.BUCKET_S):
+            if at in out:
+                out[at] -= much * (min(t1, at + st.BUCKET_S) - max(t0, at)) // (t1 - t0)
+    return out
 
 
 def told(gaps: Sequence[Gap], tz: Any) -> list[dict[str, Any]]:

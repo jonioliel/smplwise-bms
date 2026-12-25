@@ -35,9 +35,10 @@ Measured on this branch, whose bills are those of 2.81: the number of hour 100 w
 
 **Does a catch-up stop a bill?** In case B yes, unless the limit is high (see part 5). In case A only when the counter rose by more than 1.5 times what the limit of the meter allows for the whole time of the gap. That is the rule of every jump and was not changed.
 
-**A false alert was possible in two places:**
+**A false alert was possible in three places:**
 
 - Water, "unusual use": today against the same weekday. A meter that comes back on a quiet day brings a share of the working days, and the day looked far above an ordinary Saturday.
+- Water, "burst", in case B: 6 m3 that a sensor brings at once are 24 m3 an hour for a quarter of an hour, above the 20 m3 an hour of the rule. That is an alarm, not a warning.
 - The report of the use at night (electricity): the nights inside the gap got an even share of the days.
 
 The night rule of the water leaks already read measured quarter hours only.
@@ -63,10 +64,13 @@ No amount and no day was changed. Both cases are explained where the days are sh
   lower number, another meter) is not in it: its days are not covered, and say so.
 - **What it costs.** The quarter hours of the range and of 45 days before it, and readings only around days that were divided for hours. The first version read all the readings of the range in every
   request; the review measured 6.5 seconds for 525,600 of them.
-- **With METER-REPLAY-2820.** A reading that waits (`F_GLITCH`) or was ignored (`F_NOISE`) does not end a gap, so the old numbers that an integration sends again belong to it, as in the division of
-  the store. That covers the rows of METER-REPLAY without naming its flag.
+- **With METER-REPLAY-2820.** A reading that waits (`F_GLITCH`) or was ignored (`F_NOISE`) does not end a gap, as in the division of the store. That covers the rows of METER-REPLAY without naming its
+  flag. Some old numbers in the middle of a silence, before any live one, are a counter that fell by both rows: the days before them are not covered then, and the bill tells of the fall.
 - **"Unusual use" of water** on the day a meter came back: it is told when what was measured since then is unusual by itself, or when all the days of the gap together are above the factor of all their
   ordinary days. When one of these days has nothing to be compared with, the rule is as it was. A day without such a gap is judged as before.
+- **"Burst" of water** reads the flow without the step that caught up: the one rise, from a reading to the next, with which a number that stood still for a day or more moved again, and only
+  when it fits the ordinary use of these days. What runs beside it stays. So a pipe that bursts in a place that stood empty is told at once when the meter is read every minute. A meter that is
+  read once in a quarter of an hour tells of it with its next reading, one quarter of an hour later than before this row. A step that does not fit alarms as before.
 - **The report of the nights** leaves out the quarter hours of such a gap, so a night inside it is "not known", as a night without readings is.
 
 A gap is told from 24 hours, the length from which an electricity bill tells of it (`energy_consumption.LONG_GAP`).
@@ -104,15 +108,16 @@ Open: **A water bill whose end is inside a gap does not say that the split is by
 
 ## 7. What ran
 
-State of 2026-12-25, 03:30. **No test of this row has a result yet.** The runs wait in the ordinary line of the test server, behind 2.81.
+State of 2026-12-25, 09:00. The runs on the test server wait for the release of 2.81.
 
 | Check | At | Result |
 | --- | --- | --- |
 | The numbers of case B: a measurement that is not kept in the repository (PC, 25.12 03:15) | `2a9ed5f410` | ran to its end, 4 passed; the table is its output |
 | The numbers of case A: a measurement that is not kept in the repository, on the code before this row (PC) | `3eb50b4b86` | ran to its end; the table is its output |
+| `test_meter_gap_caught_up_2820`, 24 of its 46 tests, on the tree with 2.82 (PC, 25.12 08:21) | `42b5cefd94` | cut off at ten minutes: 17 passed, **6 failed**, 1 without a result. By their place and by a script on the store: a test with four old numbers, which are a fall; a range that ended days before the number moved (**a fault of the product, corrected**); a check that also read the days before the range; and the burst alarm (**a fault of the product, corrected**) |
+| The two corrections, by a script on the store alone (PC) | `c427ea5d7b` | the completion gives no flow, the wrong number and the real burst stay as they were |
+| `test_meter_gap_caught_up_2820` after the corrections, and on the code before this row | | NOT_RUN |
 | The generated types (`scripts/gen_wire_types.py`) | `2a9ed5f410` | written by the script; `--check` NOT_RUN |
-| `test_meter_gap_caught_up_2820` on the new code | | NOT_RUN: cut off on the PC at its limit of ten minutes, without a result |
-| The same on the code before this row, to see it fail | | NOT_RUN: cut off in the same way |
 | The water alerts, the report of the nights, the store, the meters, the virtual meters and the scans of the sources | | NOT_RUN |
 | `meter-gap-note-2820` on both codes, and `meter-card-other-meter-2800` | | NOT_RUN |
 | Types of the product and of the tests, ESLint, the unit tests of the screens | | NOT_RUN |
@@ -121,7 +126,7 @@ State of 2026-12-25, 03:30. **No test of this row has a result yet.** The runs w
 ## 8. Release notes
 
 - **עברית:** מונה שלא נקרא כמה ימים וחזר: מתחת לגרף הצריכה כתוב באילו ימים זה היה, והאם הצריכה שלהם חולקה ביניהם לפי הזמן או נכנסה כולה ליום שבו המונה חזר. כל עוד המונה לא חזר, כתוב שהסכום עוד לא
-  סופי. השלמה כזאת לא מפעילה עוד התראה על צריכת מים חריגה, ולא נחשבת צריכת לילה חריגה.
+  סופי. השלמה כזאת לא מפעילה עוד התראה על צריכת מים חריגה או על פיצוץ, ולא נחשבת צריכת לילה חריגה.
 - **English:** A meter that was not read for some days and came back: a line under the consumption chart says which days these were, and whether their consumption was split between them by time or
-  added to the day on which the meter came back. While the meter is still silent, it says that the sum is not final yet. Such a completion no longer raises the alert about unusual water use, and no
+  added to the day on which the meter came back. While the meter is still silent, it says that the sum is not final yet. Such a completion no longer raises the alerts about unusual water use and about a burst, and no
   longer counts as unusual use at night.
