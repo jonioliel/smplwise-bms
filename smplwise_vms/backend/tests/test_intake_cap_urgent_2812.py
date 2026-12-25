@@ -6,6 +6,7 @@ import datetime as dt
 
 import pytest
 from test_intake_urgent_rings_2811 import CHANNELS, FIRE, PLAIN, SENDER, night, statuses, world  # noqa: F401 - the fixtures
+from tickets_world import API
 
 from smplwise.services.tickets import intake
 from smplwise.services.tickets.keyring import KEYS
@@ -120,10 +121,13 @@ def test_a_danger_that_finds_no_place_at_all_is_told_once_an_hour(night):  # noq
     assert take(night, FIRE, 70) == FULL
     night.send()
     assert [r["count"] for r in beyond(night)] == [3, 1] and night.ringing() == rung + 2, "the next hour rings of its own"
+    night.ok(night.c.put(f"{API}/notify/policies/ticket.intake_new", json={"resolve_notice": True}))
     for hours, state in ((20, "open"), (25, "resolved")):
         with night.db.connection() as conn:
             intake.janitor(conn, dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours))
         assert {r["state"] for r in beyond(night)} == {state}, hours
+    night.send()
+    assert night.log(row["id"], "resolved") == {} and night.ringing() == rung + 2, "it closes in silence, also where the end of an alert is told"
 
 
 def test_the_first_danger_of_a_number_always_has_a_place(night):  # noqa: F811
