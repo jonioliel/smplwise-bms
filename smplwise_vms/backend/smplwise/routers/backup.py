@@ -5,6 +5,7 @@ the audit rows record only whether the section was encrypted / restored / skippe
 from __future__ import annotations
 
 import sqlite3
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,7 @@ from ..db import set_setting, unlocked
 from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_sensitive as sens
-from ..services import restore_safety
+from ..services import bill_payments, restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
 from ..wire import wire
@@ -180,6 +181,18 @@ def get_backup(name: str, request: Request, principal: Principal = Depends(curre
     return e
 
 
+@router.get("/backups/{name}/restore-check", **wire(W.BackupRestoreCheck))
+def check_restore(name: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """BILL-RESTORE-COUNT-2830: what a `replace` restore of this backup deletes and does not bring back. Changes nothing."""
+    require(conn, principal, "backup.manage", INSTALLATION)
+    p = _path(request, name)
+    try:
+        what = svc.payments_a_restore_deletes(conn, p)
+    except (ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+        raise ApiError(422, "invalid_backup", "הקובץ אינו גיבוי Arx תקין.", details={"error": type(exc).__name__}) from None
+    return {"payments_lost": bill_payments.told(what, bill_payments.seen_by(conn, principal))}
+
+
 @router.get("/backups/{name}/download")
 def download_backup(name: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> FileResponse:
     require(conn, principal, "backup.manage", INSTALLATION)
@@ -221,6 +234,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
         raise ApiError(422, "confirm_required", "לאישור השחזור יש להקליד RESTORE.")
     p = _path(request, name)
     st = settings_of(request)
+    seen = bill_payments.seen_by(conn, principal)
     scope = body.scope or restore_safety.local_scope(conn)
     safety = None
     try:
@@ -247,12 +261,14 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
 
         rollback_and_restart(conn)
         raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
+    gone = result["payments_lost"] = bill_payments.told(result["payments_lost"], seen)
     if safety:
         svc.prune(st)
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
+                   **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    "safety": safety["name"] if safety else None,
                    **({"roles_pruned": result["roles_pruned"]} if result.get("roles_pruned") else {}),
                    "sensitive": {k: result["sensitive"][k] for k in ("state", "restored", "skipped", "plaintext_ignored")},

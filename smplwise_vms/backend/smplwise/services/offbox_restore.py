@@ -213,6 +213,11 @@ def discard(settings: Settings, stage_id: str) -> bool:
     return existed
 
 
+def staged_archive(settings: Settings, stage_id: str) -> Path:
+    """The archive of a stage that was just prepared, to read from (`load_stage` checks it again before a restore)."""
+    return Path(settings.data_dir) / STAGE_DIR / stage_id / "archive.zip"
+
+
 def load_stage(settings: Settings, stage_id: str) -> tuple[dict[str, Any], Path]:
     """The staged copy: (meta, archive path). `stage_missing` (unknown id / expired / discarded), `stage_changed` (the staged archive no
     longer hashes to what was verified)."""

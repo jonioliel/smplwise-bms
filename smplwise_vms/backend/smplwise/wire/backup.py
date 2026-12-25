@@ -284,6 +284,18 @@ class BackupRestoreMailRecipients(ExactModel):
     waiting: int
 
 
+class BackupPaymentsLost(ExactModel):
+    """BILL-RESTORE-COUNT-2830: payments and refunds of bills that a restore deletes. The sums are null to whoever may not see the bills."""
+    payments: int
+    amount: str | None
+    refunds: int
+    refunded: str | None
+
+
+class BackupRestoreCheck(ExactModel):
+    payments_lost: BackupPaymentsLost
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -307,6 +319,7 @@ class BackupRestoreBackup(ExactModel):
     dependents_dropped: dict[str, Num]  # CORE-01 (SEC-FIX-2520): rows outside the archive's tables whose parent did not come back
     customers_left_out: dict[str, Num]  # CUSTOMERS-2790: rows of a merge that say something else than today of a place, an account's days, a bill or who is on a customer's card, and the cards of erased residents
     mail_recipients: BackupRestoreMailRecipients
+    payments_lost: BackupPaymentsLost
     settings_invalid: list[str]  # CORE-04 (SEC-FIX-2520): archive settings a settings write would refuse - skipped, current value kept
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None

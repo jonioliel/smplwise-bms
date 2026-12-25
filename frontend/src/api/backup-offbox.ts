@@ -4,6 +4,7 @@
  * A target is an S3-compatible bucket (Cloudflare R2, AWS, B2, MinIO ...) or an SFTP server with a pinned host key.
  */
 import { del, get, patch, post, put } from './client';
+import type { PaymentsLost } from './backup';
 
 type OffboxKind = 's3' | 'sftp' | 'local' | 'gdrive';
 /** The kinds an administrator adds from the screen (a `local` folder is configured elsewhere). */
@@ -250,6 +251,8 @@ export interface OffboxPrepared {
   sensitive: 'encrypted' | 'omitted' | 'legacy' | null;
   warnings: string[];
   expires_in_s: number;
+  /** BILL-RESTORE-COUNT-2830: what the restore deletes; null when it could not be counted. */
+  payments_lost?: PaymentsLost | null;
 }
 
 interface OffboxRestored {
@@ -257,6 +260,7 @@ interface OffboxRestored {
   safety_archive: { name: string; bytes: number; created_at: string };
   tables: Record<string, number>;
   files: number;
+  payments_lost?: PaymentsLost;
 }
 
 export const listCopies = (targetId: string) => get<{ target_id: string; copies: OffboxCopy[] }>(`backups/offbox/targets/${encodeURIComponent(targetId)}/copies`);

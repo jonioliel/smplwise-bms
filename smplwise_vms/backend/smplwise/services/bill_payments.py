@@ -196,6 +196,50 @@ def after_restore(conn: sqlite3.Connection) -> int:
     return gone
 
 
+BILL_TABLES = {"energy": "energy_bills", "water": "water_bills"}
+
+
+def money(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """BILL-RESTORE-COUNT-2830: the payments and refunds that count, by id. A credit that came off a bill is no money, so it is not here."""
+    return {r["id"]: dict(r) for r in conn.execute("SELECT id, kind, bill_id, direction, amount_agorot FROM bill_payments WHERE cancelled_at IS NULL AND credit_use IS NULL").fetchall()}
+
+
+def stays(now: Mapping[str, dict[str, Any]], archive: Mapping[str, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    """Which of them are there after a `replace` restore of an archive with these tables: those it has; and when it is from before the payments, those of
+    a bill that it has and that is not a draft in it, or of a kind whose bills it does not have at all."""
+    if "bill_payments" in archive:
+        ids = {r["id"] for r in archive["bill_payments"]}
+        return {i: p for i, p in now.items() if i in ids}
+    bills = {kind: {r["id"] for r in archive[t] if r["state"] != "draft"} for kind, t in BILL_TABLES.items() if t in archive}
+    return {i: p for i, p in now.items() if p["kind"] not in bills or p["bill_id"] in bills[p["kind"]]}
+
+
+def lost(before: Mapping[str, dict[str, Any]], after: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
+    """How many of the payments and of the refunds went, and how much money they are. `kinds`: of which bills (`told` takes it out)."""
+    gone = [p for i, p in before.items() if i not in after]
+    received, back = ([p["amount_agorot"] for p in gone if p["direction"] == d] for d in ("in", "out"))
+    return {"payments": len(received), "amount": _money(sum(received)), "refunds": len(back), "refunded": _money(sum(back)), "kinds": sorted({p["kind"] for p in gone})}
+
+
+def not_added(conn: sqlite3.Connection, archive: list[dict[str, Any]] | None, before: Mapping[str, dict[str, Any]]) -> int:
+    """How many payments of an archive a `merge` did not add, because their bill is not there or is a draft today."""
+    here = {r["id"] for r in conn.execute("SELECT id FROM bill_payments").fetchall()} | set(before)
+    return sum(1 for r in archive or [] if r["id"] not in here and not r.get("cancelled_at") and not r.get("credit_use"))
+
+
+def seen_by(conn: sqlite3.Connection, principal: Any) -> set[str]:
+    """The kinds of bills whose sums this user may see. Asked before a restore, which may replace the roles."""
+    from ..rbac import INSTALLATION, authorize
+
+    return {kind for kind in BILL_TABLES if any(authorize(conn, principal, f"{kind}.{p}", INSTALLATION).allowed for p in ("manage", "bills"))}
+
+
+def told(what: Mapping[str, Any], seen: set[str]) -> dict[str, Any]:
+    """`lost` for an answer: the sums only to somebody who may see all of them, how many to everybody who may restore."""
+    sums = set(what["kinds"]) <= seen
+    return {"payments": what["payments"], "amount": what["amount"] if sums else None, "refunds": what["refunds"], "refunded": what["refunded"] if sums else None}
+
+
 def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
     from . import bill_credit  # counts with this module
 

@@ -16,7 +16,7 @@ import {
 } from '../api/backup-offbox';
 import { keyExportReady, obt, obtError, type ObtKey } from '../i18n/backup-offbox';
 import { obr, obrApiError, obrError } from '../i18n/backup-offbox-restore';
-import { fmtBytes } from '../api/backup';
+import { fmtBytes, paymentsLostText, paymentsWarning } from '../api/backup';
 import { invalidateSettings, productSettings } from '../api/prefs';
 import { patchSettings } from '../api/media';
 import { settingsStyles } from '../styles/settings';
@@ -369,7 +369,7 @@ export class SwOffboxBackup extends LitElement {
       this.rSafety = '';
       invalidateSettings();
       this.closeDialog();
-      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }) };
+      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }) + paymentsLostText(r.payments_lost) };
       await this.load();
     } catch (err) {
       this.rErr = err instanceof ApiError
@@ -396,6 +396,7 @@ export class SwOffboxBackup extends LitElement {
               <div><dt>${obr('summary_key')}</dt><dd><code data-ltr>${p.key_id}</code></dd></div>
             </dl>
             <div class="msg warn" role="note">${obr('warnDestructive')}</div>
+            ${paymentsWarning(p.payments_lost) ? html`<div class="msg warn" role="alert" data-offbox-restore-payments>${paymentsWarning(p.payments_lost)}</div>` : nothing}
             <label class="ack"><sw-toggle size="sm" labelHidden in-label label=${obr('includeAccess')} data-offbox-restore-access .checked=${this.rAccess}
               @change=${(e: Event) => { this.rAccess = toggled(e); }}></sw-toggle><span>${obr('includeAccess')}</span></label>
             ${p.sensitive === 'encrypted'

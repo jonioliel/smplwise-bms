@@ -10,8 +10,10 @@ Included in main.py BEFORE routers/backup.py: `/backups/offbox` would otherwise 
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sqlite3
 import threading
+import zipfile
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,11 +27,12 @@ from ..errors import ApiError, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import backup as backup_svc
 from ..services import backup_sensitive as sens
-from ..services import offbox_gdrive_connect, offbox_keys, offbox_restore, offbox_runtime, offbox_store
+from ..services import bill_payments, offbox_gdrive_connect, offbox_keys, offbox_restore, offbox_runtime, offbox_store
 from ..services.backup_offbox import ALLOWED_FIELDS, CONSENT_ONLY_FIELDS, CREDENTIAL_FIELDS, OffboxError, RetentionPolicy, build_destination
 from ._common import db_of as _db, rid as _rid
 from ..error_text import tpl
 
+log = logging.getLogger("smplwise.backup.offbox")
 router = APIRouter()
 
 MESSAGES = {
@@ -575,7 +578,18 @@ def restore_prepare(body: PrepareIn, request: Request, principal: Principal = De
                           "bytes": meta["plain_bytes"], "phase": "done"})
     keys = ("id", "object", "key_id", "sealed_sha256", "sealed_bytes", "plain_sha256", "plain_bytes", "app_version", "schema_version", "kind",
             "archive_created_at", "tables", "files", "sensitive", "warnings", "timings_ms")
-    return {**{k: meta[k] for k in keys}, "expires_in_s": offbox_restore.STAGE_TTL_S}
+    return {**{k: meta[k] for k in keys}, "expires_in_s": offbox_restore.STAGE_TTL_S, "payments_lost": _payments_lost(request, principal, meta["id"])}
+
+
+def _payments_lost(request: Request, principal: Principal, stage_id: str) -> dict[str, Any] | None:
+    """BILL-RESTORE-COUNT-2830: how many payments the restore of the staged copy deletes; null when it could not be counted."""
+    try:
+        with _db(request).connection(mode="read") as conn:
+            what = backup_svc.payments_a_restore_deletes(conn, offbox_restore.staged_archive(settings_of(request), stage_id))
+            return bill_payments.told(what, bill_payments.seen_by(conn, principal))
+    except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile) as exc:
+        log.warning("the payments of a staged copy could not be counted (%s)", type(exc).__name__)
+        return None
 
 
 @router.delete("/backups/offbox/restore/{stage_id}", status_code=204)
@@ -599,6 +613,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
     step_up.require_once_when_on(conn, request, principal, step_up.ONCE_RESTORE)
     if body.confirm != "RESTORE":
         raise ApiError(422, "confirm_required", "לאישור השחזור יש להקליד RESTORE.")
+    seen = bill_payments.seen_by(conn, principal)
     try:
         out = offbox_restore.restore_staged(settings_of(request), conn, body.stage_id, mode=body.mode, scope=body.scope, actor_user_id=principal.user_id,
                                             backup_password=_secret(body.backup_password), skip_sensitive=body.skip_sensitive,
@@ -614,6 +629,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
         rollback_and_restart(conn)
         raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     meta, result = out["meta"], out["result"]
+    gone = result["payments_lost"] = bill_payments.told(result["payments_lost"], seen)
     audit(conn, actor=principal, action="backup.offbox.restore", decision="allowed", resource_type="backup_offbox_target", resource_id=meta.get("target_id") or "",
           request_id=_rid(request),
           details={"object": meta["object"], "key_id": meta["key_id"], "safety": out["safety"]["name"], "mode": body.mode, "scope": out["scope"],
@@ -622,6 +638,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                    **({"settings_invalid": result["settings_invalid"]} if result.get("settings_invalid") else {}),  # CORE-04
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
                    **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
+                   **({"payments_lost": {k: gone[k] for k in ("payments", "refunds")}} if gone["payments"] or gone["refunds"] else {}),  # BILL-RESTORE-COUNT-2830
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {})})  # CUSTOMERS-2790
     switch = result.get("update_apply_enabled") or {}
     audit(conn, actor=principal, action="system.update.apply_enabled", decision="allowed", resource_type="installation", resource_id="update",

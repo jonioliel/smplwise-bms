@@ -1016,6 +1016,21 @@ def _fill_missing_hashes(data: dict[str, list[dict[str, Any]]], current: dict[st
     return {"restored": restored, "kept_current": kept, "need_reset": need[:500], "need_reset_count": len(need), "legacy_plaintext": legacy}
 
 
+def payments_a_restore_deletes(conn: sqlite3.Connection, path: Path) -> dict[str, Any]:
+    """BILL-RESTORE-COUNT-2830: what a `replace` restore of this archive would say in `payments_lost`. Reads only; a `merge` deletes none."""
+    from . import bill_payments
+
+    now = bill_payments.money(conn)
+    said: dict[str, list[dict[str, Any]]] = {}
+    if now:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            for t in ("bill_payments", *bill_payments.BILL_TABLES.values()):
+                if f"data/{t}.json" in names:
+                    said[t] = json.loads(read_member_capped(z, f"data/{t}.json", TABLE_MEMBER_MAX_BYTES).decode("utf-8"))
+    return bill_payments.lost(now, bill_payments.stays(now, said))
+
+
 def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str = "replace", scope: str = "project", actor_user_id: str | None = None,
             backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True) -> dict[str, Any]:
     """Load a backup into the current database inside the caller's transaction. `process_hooks=False` (DATASTORE-295, the
@@ -1077,13 +1092,14 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _energy_backup.keep_what_is_not_said(conn, data, aside, merge=mode == "merge")
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
-        from . import customer_left_over, customer_restore, notify_mail_restore
+        from . import bill_payments, customer_left_over, customer_restore, notify_mail_restore
 
         # RESTORE-KEEPS-REMOVED-2810: whose the addresses of the outgoing mail are and were, before the rows are replaced
         mail_today = notify_mail_restore.remember(conn, data["users"] if "users" in data else _users_of(z, names), purged) if "notify_settings" in tables else None
         from .tenants import gate_bills_store
 
         asked_now = customer_left_over.remember(conn)  # CUSTOMER-ERASE-NUMBER-2800
+        paid_now = bill_payments.money(conn) if "bill_payments" in tables else {}  # BILL-RESTORE-COUNT-2830
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
         people_now = customer_restore.today(conn) if mode == "replace" and "customer_contacts" in tables else None  # RESIDENT-BILLS-2790
         numbers_now = gate_bills_store.new_numbers(conn) if "tenant_cards" in tables else {}  # RESIDENT-BILLS-PHONE-OK-2800
@@ -1223,10 +1239,10 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
         bridge_rotation.on_restore()
     if "bill_payments" in tables and (mode == "merge" or "bill_payments" in kept_current):  # otherwise the bills and their payments are of one moment
-        from . import bill_payments
-
-        if gone := bill_payments.after_restore(conn):
+        if (gone := bill_payments.after_restore(conn)) and process_hooks:  # a drill works on a copy
             log.warning("restore dropped %s payment(s) of bills that the restored project does not have", gone)
+    if mode == "merge" and (left := bill_payments.not_added(conn, data.get("bill_payments"), paid_now)):
+        customers_left_out["payments"] = left
     customer_left_over.put_back(conn, asked_now)  # before whoever was erased is erased again: what the office decided holds
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
@@ -1259,7 +1275,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out, "mail_recipients": mail_recipients,
+            "payments_lost": bill_payments.lost(paid_now, bill_payments.money(conn) if paid_now else {})}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:

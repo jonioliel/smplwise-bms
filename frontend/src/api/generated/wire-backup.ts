@@ -212,6 +212,14 @@ export interface BackupDrillStatusSchedule {
   due_now: boolean;
 }
 
+/** BILL-RESTORE-COUNT-2830: payments and refunds of bills that a restore deletes. The sums are null to whoever may not see the bills. */
+export interface BackupPaymentsLost {
+  payments: number;
+  amount: string | null;
+  refunds: number;
+  refunded: string | null;
+}
+
 export interface BackupRestoreBackup {
   name: string;
   mode: string;
@@ -235,6 +243,7 @@ export interface BackupRestoreBackup {
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
   mail_recipients: BackupRestoreMailRecipients;
+  payments_lost: BackupPaymentsLost;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
@@ -299,6 +308,10 @@ export interface BackupRestoreBackupUpdateApplyEnabled {
   differed: boolean;
 }
 
+export interface BackupRestoreCheck {
+  payments_lost: BackupPaymentsLost;
+}
+
 /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup and stayed out, and those that wait for an approval. */
 export interface BackupRestoreMailRecipients {
   left: number;
@@ -313,6 +326,7 @@ export interface BackupRoutes {
   "POST /api/v1/backups/drill": BackupDrillRun;
   "PUT /api/v1/backups/drill/schedule": BackupDrillSchedule;
   "GET /api/v1/backups/{name}": BackupBackup;
+  "GET /api/v1/backups/{name}/restore-check": BackupRestoreCheck;
   "POST /api/v1/backups/upload": BackupBackupsApiBackup;
   "POST /api/v1/backups/{name}/restore": BackupRestoreBackup;
 }
