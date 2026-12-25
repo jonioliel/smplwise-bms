@@ -11,6 +11,7 @@ import json
 import re
 from collections.abc import Callable
 from datetime import datetime
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +98,14 @@ def entity_action(doc: Any) -> None:
     ActionBody.model_validate(doc)
 
 
+def answer(name: str, module: str, model: str) -> Callable[[Any], None]:
+    """An answer of the server: the schema and the response model. tests/test_contract_schemas_2820.py holds the schema against real answers."""
+    def check(doc: Any) -> None:
+        by_schema(name)(doc)
+        getattr(import_module(f"smplwise.wire.{module}"), model).model_validate(doc)
+    return check
+
+
 def customer_doors(doc: Any) -> None:
     from test_customer_doors_2780 import test_the_examples_of_the_contract_fit_the_models as fits
 
@@ -166,11 +175,11 @@ CHECKS: dict[str, Callable[[Any], None]] = {
     "entity-action.example.json": entity_action,
     "event-envelope.example.json": by_schema("event-envelope"),
     "ha-identity.example.json": by_schema("ha-identity"),
-    "map-anchor.example.json": by_schema("map-anchor"),
+    "map-anchor.example.json": answer("map-anchor", "anchors", "Anchor"),
     "plan.example.json": by_schema("plan"),
-    "playback-session.example.json": by_schema("playback-session"),
+    "playback-session.example.json": answer("playback-session", "playback", "PlaybackSession"),
     "presence-sensor-values.v2.2.example.json": presence_values,
-    "rbac-binding.example.json": by_schema("rbac-binding"),
+    "rbac-binding.example.json": answer("rbac-binding", "access_groups", "AccessGroupBinding"),
     "resident-bills.example.json": resident_bills,
     "role-catalog.design.json": role_catalog,
 }
