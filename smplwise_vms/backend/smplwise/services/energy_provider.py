@@ -27,6 +27,7 @@ from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
 from . import final_reading
+from . import meter_gaps
 from . import meter_measurements as measurements
 from .timeutil import parse_utc, site_zone_name, zone
 
@@ -71,6 +72,7 @@ class MeterEvent:
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
+    still: tuple[dt.datetime, dt.datetime] | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: it is the use of this time, in which the number did not move (services/meter_gaps.py)
 
 
 @dataclass(frozen=True)
@@ -228,6 +230,7 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
     read again only when a jump is among the steps."""
     found = store.odd_steps(meter_id, start, end)
     rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
+    whole = meter_gaps.completions(store, meter_id, start, end) if any(kind == "jump" for _ts, kind, _wh in found) else []
     out = []
     for ts, kind, wh in found:
         # a jump is told a second before the reading that waited, and at its own time when none did
@@ -237,7 +240,9 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
             wh, beyond, over = (None if x is None else cal.round_int(cal.segment_at(segs, ts).energy(x)) for x in (wh, beyond, over))
             parts = tuple(p for part in parts for p in cal.spread(segs, *part))
             beyond = sum(up for _a, _b, up in parts) if parts else beyond
-        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts)))  # type: ignore[arg-type,misc]
+        gap = next((g for g in whole if g.start < ts < g.end), None) if kind == "jump" else None
+        still = (_dt(gap.start), _dt(gap.added_at)) if gap is not None else None
+        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts), still))  # type: ignore[arg-type,misc]
     return out
 
 

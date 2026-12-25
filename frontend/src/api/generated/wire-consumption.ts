@@ -680,6 +680,13 @@ export interface EnergyCandidateList {
   items: EnergyCandidate[];
 }
 
+/** METER-CATCH-UP-HOLD-2820: the days in which the number of a meter did not move, until it came with their use at once. */
+export interface EnergyCaughtUp {
+  first_day: string;
+  last_day: string;
+  days: number;
+}
+
 export interface EnergyChangedDetail {
   field: "address" | "email" | "name" | "phone" | "tax_id";
   was: string;
@@ -1042,6 +1049,7 @@ export interface EnergyOddReading {
   take_off: string | null;
   partly: boolean;
   subtracted: boolean;
+  caught_up?: EnergyCaughtUp;
 }
 
 /** Another issued bill, by its number and its days. */

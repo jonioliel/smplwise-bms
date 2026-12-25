@@ -47,6 +47,7 @@ class MeterEvent:
     beyond_wh: int | None = None
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()  # where `beyond_wh` was counted: from, to, how much
+    still: tuple[dt.datetime, dt.datetime] | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: it is the use of this time, in which the number did not move (services/meter_gaps.py)
 
 
 @dataclass(frozen=True)

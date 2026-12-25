@@ -669,6 +669,13 @@ class EnergyBilledDays(WireModel):
     """The formulas multiply the meter, so a share cannot be told from a whole."""
 
 
+class EnergyCaughtUp(WireModel):
+    """METER-CATCH-UP-HOLD-2820: the days in which the number of a meter did not move, until it came with their use at once."""
+    first_day: str
+    last_day: str
+    days: int
+
+
 class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
@@ -695,6 +702,8 @@ class EnergyOddReading(WireModel):
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
     subtracted: bool
     """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
+    caught_up: EnergyCaughtUp = Field(default=None)  # type: ignore[assignment]
+    """A jump only: it is what these days used, so nothing is proposed (`take_off` null). It can be taken off all the same."""
 
 
 class EnergyOtherBill(WireModel):

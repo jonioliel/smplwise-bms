@@ -17,6 +17,9 @@ have no pace to judge by, and always wait.
 A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
 nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
 
+A jump that is the use of days in which the number of the meter did not move (services/meter_gaps.py) is told as that, on a line of its own, and nothing
+is proposed to be taken off. It waits for a person like any other, and it can be taken off like any other (METER-CATCH-UP-HOLD-2820).
+
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
 from __future__ import annotations
@@ -41,6 +44,7 @@ PART = Decimal("0.01")
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
+CATCH_UP_WAITS = True  # METER-CATCH-UP-HOLD-2820: False: such a jump is only told, and holds no bill. Asked of the owner; if yes, a setting is read where this is
 
 
 @dataclass(frozen=True)
@@ -176,6 +180,7 @@ class _Line:
     pace: int | None = None
     steps: list[dt.datetime] = field(default_factory=list)
     parts: list[tuple[dt.datetime, dt.datetime, int]] = field(default_factory=list)
+    still: tuple[dt.datetime, dt.datetime] | None = None
 
     def add(self, at: dt.datetime, amount: int | None) -> None:
         self.last, self.count = at, self.count + 1
@@ -193,8 +198,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     whole, places = UNITS[kind.quantity]
     start, end, tz = at_of(period["start_utc"]), at_of(period["end_utc"]), ZoneInfo(period["timezone"])
     waits: dict[tuple[Any, ...], _Line] = {}
-    jumps: dict[tuple[str, str, dt.date], _Line] = {}
-    small: dict[tuple[str, str], _Line] = {}
+    jumps: dict[tuple[str, str, dt.date, bool], _Line] = {}
+    small: dict[tuple[Any, ...], _Line] = {}
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
@@ -206,7 +211,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         if key in into:
             into[key].add(step.at, amount)
         else:
-            into[key] = _Line(meter, step.kind, step.at, step.at, amount)
+            into[key] = _Line(meter, step.kind, step.at, step.at, amount, still=step.still)
         into[key].steps.append(step.at)
         into[key].parts += step.parts
         return into[key]
@@ -235,8 +240,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
-            if fast:
-                put(jumps, day, meter, s, fast)
+            if fast and s.still is not None and not CATCH_UP_WAITS:
+                put(small, (*day, True), meter, s, fast)
+            elif fast:
+                put(jumps, (*day, s.still is not None), meter, s, fast)
                 beyond += share * fast
                 counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
@@ -252,9 +259,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     if beyond > PART * rest:
         waits.update(jumps)
     else:
-        for (meter_id, name, _day), line in jumps.items():
+        for (meter_id, name, *_day), line in jumps.items():
             have = small.get((meter_id, name))
-            if have is None:
+            if line.still is not None:
+                small[(meter_id, name, line.first)] = line
+            elif have is None:
                 small[(meter_id, name)] = line
             else:
                 have.first, have.last = min(have.first, line.first), max(have.last, line.last)
@@ -264,7 +273,12 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         amount = None if line.amount is None else str((Decimal(line.amount) / whole).quantize(places))
         return {"meter": line.meter, "kind": line.kind, "at": iso(line.first),
                 "day": line.first.astimezone(tz).date().isoformat(), "last_day": line.last.astimezone(tz).date().isoformat(),
-                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False, "subtracted": line.meter["id"] in minus}
+                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False, "subtracted": line.meter["id"] in minus,
+                **({"caught_up": _days(line.still)} if line.still is not None else {})}
+
+    def _days(still: tuple[dt.datetime, dt.datetime]) -> dict[str, Any]:
+        a, b = still
+        return {"first_day": a.astimezone(tz).date().isoformat(), "last_day": (b - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat(), "days": round((b - a).total_seconds() / 86400)}
 
     def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
         m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)
@@ -295,10 +309,13 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             most = jump.counted - sum(max(0, jump.of(b) - max(0, apart[line.meter["id"]](b, jump.steps))) for b, _n in later[line.meter["id"]])
             if not (Decimal(most) / whole).quantize(places):
                 row["kind"] = "offset"
+                row.pop("caught_up", None)
                 continue
             jump = can[(line.meter["id"], row["at"])] = jump if most == jump.counted else replace(jump, most=most)
             _m, a, b = span(line.meter["id"])
             row["partly"] = jump.inside(a, b) < jump.counted
+            if line.still is not None:
+                continue
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)

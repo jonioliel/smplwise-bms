@@ -42,12 +42,15 @@ export function alsoNotice(list: Also[] | undefined, medium: Medium, fix?: { id:
   })}${t.more ? html`<div class="mut">${t.more}</div>` : nothing}`)}</div>`;
 }
 
+/** A completion of days without readings has no proposal, and can be taken off all the same (METER-CATCH-UP-HOLD-2820). */
+const canTakeOff = (x: BeforeIssue['readings'][number]): boolean => !!(x.take_off ?? x.caught_up);
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
   const most = found.billed.length && found.readings.length ? BOTH : undefined;
   // a key under a reading needs the height of a bill's line
-  const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some((x) => x.take_off) ? 1 : most);
+  const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some(canTakeOff) ? 1 : most);
   // both that a fall can mean take the height of two readings
   const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
@@ -59,7 +62,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
-    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${found.readings[i].take_off ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${tr('הורדה מהחשבון')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
+    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${found.readings[i].take_off ? tr('הורדה מהחשבון') : tr('הורדה בכל זאת')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${removedKey(found.removed[i], jump, open)}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
     : nothing}${climbed.rows.length ? html`<div data-climbed>${alertBox('warn', html`${climbed.rows.map((x) => html`<div>${x}</div>`)}${climbed.more ? html`<div class="mut">${climbed.more}</div>` : nothing}`)}</div>` : nothing}${found.unbilled_hours.length

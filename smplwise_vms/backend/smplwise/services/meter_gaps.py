@@ -92,9 +92,18 @@ def _added(rows: Sequence[Row], start: int, end: int) -> list[Gap]:
     return out
 
 
+def _rows(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Row]:
+    return store.intervals(meter_id, start - start % DAY - BEFORE_S - 31 * DAY, end + DAY)
+
+
+def completions(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Gap]:
+    """METER-CATCH-UP-HOLD-2820: the gaps of `caught_up` whose use came in one step. One rule for the chart of the meter and for its bill."""
+    return _added(_rows(store, meter_id, start, end), start, end)
+
+
 def caught_up(store: st.EnergyStore, meter_id: str, start: int, end: int) -> list[Gap]:
     """The gaps that touch [start, end), oldest first. `split` is found as far back as readings are kept, `added` as far as quarter hours are."""
-    rows = store.intervals(meter_id, start - start % DAY - BEFORE_S - 31 * DAY, end + DAY)
+    rows = _rows(store, meter_id, start, end)
     near = [r for r in rows if r[0] >= start - DAY]
     return sorted([*_split(store, meter_id, near, start, end), *_added(rows, start, end)], key=lambda g: g.start)
 
