@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
 import { codesOf } from './customer-turnover-contract';
 import { TURNOVER, TODAY, installTurnoverMock, turnoverFrom, type TurnoverMock } from './customer-turnover-mock';
-import { ADMIN } from './page-access-fixtures';
 import { at } from './page-access-mock';
 import type { TurnoverSaveAsk } from '../src/api/customer-turnover';
 import type { DemoState } from '../src/customer-card/turnover-demo';
@@ -92,12 +91,12 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await look(page);
     const his = page.locator('[data-continues=a-his]');
     await expect(his).toContainText('חשמל של עומר');
-    await expect(his).toContainText('ממשיך עם החשבון הקיים');
+    await expect(his).toContainText('ממשיך עם קבוצת המונים הקיימת');
     await expect(his).toContainText('18.12.2026');
     await expect(page.locator('[data-opens]')).toHaveCount(0);
-    await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
-    await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
-    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+    await expect(page.locator('section', { has: his })).not.toContainText('קבוצות מונים חדשות');
+    await expect(page.locator('[data-final=a-w412]')).toContainText('מושהית. נסגרת בלי חשבון סופי');
+    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('קבוצת מוני חשמל');
   });
 
   test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
@@ -231,11 +230,11 @@ test.describe('the action', () => {
     await open(page, 'preview', { set: with_(() => ({ accounts: [] })) });
     await fill(page);
     await look(page);
-    await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
+    await expect(stage(page, 'preview')).toContainText('אין ללקוח קבוצות מונים במקום הזה.');
     await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
     await approve(page).click();
-    await expect(stage(page, 'saved')).toContainText('לא נפתח חשבון חדש.');
-    await expect(stage(page, 'saved')).not.toContainText('החשבונות שנפתחו');
+    await expect(stage(page, 'saved')).toContainText('לא נפתחת קבוצת מונים חדשה.');
+    await expect(stage(page, 'saved')).not.toContainText('קבוצות המונים שנפתחו');
   });
 
   test('a customer that exists is found and chosen; who leaves is not offered', async ({ page }) => {
@@ -760,10 +759,14 @@ test.describe('the states', () => {
     expect(calls(m, 'card')).toHaveLength(2);
   });
 
-  test('one side of the permissions is not enough, and nothing is asked', async ({ page }) => {
-    const m = await open(page, 'preview', { phase: 'forbidden', person: { person: { permissions: ['tenants.view', 'tenants.manage', 'energy.view', ...ADMIN.filter((p) => !p.startsWith('energy') && !p.startsWith('tenants'))] } } });
+  test('a stay the server does not let this person turn over: it is said, and no preview is asked', async ({ page }) => {
+    const m = await open(page, 'preview', { phase: 'forbidden', set: (x) => {
+      const card = x.source.card.bind(x.source);
+      x.source.card = async (id) => { const c = await card(id); return { ...c, ...(c.may ? { may: { ...c.may, turns: [] } } : {}) }; };
+    } });
     await expect(page.locator('[data-forbidden]')).toBeVisible();
-    expect(m.sent.filter((s) => s.call !== 'customers')).toEqual([]);
+    expect(calls(m, 'preview')).toHaveLength(0);
+    expect(calls(m, 'save')).toHaveLength(0);
   });
 
   test('the server says no (another building)', async ({ page }) => {

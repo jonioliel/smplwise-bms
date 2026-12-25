@@ -64,6 +64,7 @@ export const en = {
   e_username: 'The username is not in the required format.',
   e_mismatch: 'The passwords do not match.',
   e_role: 'Choose a role.',
+  e_scope: 'Choose a scope',
   pw_too_short: 'The password is too short.',
   pw_too_long: 'The password is too long.',
   pw_repetitive: 'The password repeats the same characters.',

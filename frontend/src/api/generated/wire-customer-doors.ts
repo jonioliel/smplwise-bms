@@ -98,7 +98,10 @@ export interface OfferedMeter {
   read_at: string | null;
 }
 
-/** Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit). */
+/**
+ * Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit); `turns`: it is
+ * the only stay there, and this caller may turn it over.
+ */
 export interface PlaceCustomer {
   id: string;
   kind: string;
@@ -110,6 +113,7 @@ export interface PlaceCustomer {
   starts_on: string | null;
   ends_on: string | null;
   together: boolean;
+  turns: boolean;
 }
 
 /** A resident registered in the chosen place. `customer_ids` empty: he belongs to no customer yet. */

@@ -16,6 +16,7 @@ import {
   type DeclineReason, type PrivacyFilter, type TenantPrivacyRequest, type TenantRetention,
 } from './privacy-api';
 import { TENANTS_SETTINGS_HREF, tenantsKind } from './shell';
+import { residentCardHref } from '../customer-card/routes';
 import { tenantsSummary } from '../api/tenants';
 import type { TenantsBuilding } from '../api/generated/wire-tenants';
 import { behalfBuildings, behalfSource } from './privacy-behalf-logic';
@@ -77,6 +78,8 @@ export class TenantsPrivacy extends LitElement {
   @state() private error = '';
   @state() private forbidden = false;
   @state() private note = '';
+  /** After an erasure: the customers that still have a detail the system does not know whose it is. */
+  @state() private leftOver: readonly string[] = [];
   @state() private busy = '';
   @state() private erasing: TenantPrivacyRequest | null = null;
   @state() private typed = '';
@@ -190,6 +193,7 @@ export class TenantsPrivacy extends LitElement {
   private async act(r: TenantPrivacyRequest, run: () => Promise<unknown>, done: string) {
     this.busy = r.id;
     this.note = '';
+    this.leftOver = [];
     try {
       await run();
       this.note = done;
@@ -215,7 +219,7 @@ export class TenantsPrivacy extends LitElement {
     const r = this.erasing;
     if (!r || this.typed !== 'ERASE') return;
     this.erasing = null;
-    void this.act(r, () => fulfilRequest(r.id, r.revision, 'ERASE'), tr('הפרטים נמחקו. רישומי הבניין נשארו בלי פרטים מזהים.'));
+    void this.act(r, async () => (this.leftOver = (await fulfilRequest(r.id, r.revision, 'ERASE')).left_over ?? []), tr('הפרטים נמחקו. רישומי הבניין נשארו בלי פרטים מזהים.'));
   }
 
   private decline() {
@@ -296,6 +300,7 @@ export class TenantsPrivacy extends LitElement {
     return html`<sw-dialog open heading=${tr('מחיקת פרטי {resident}', { resident })} @close=${() => (this.erasing = null)} data-erase-dialog>
       <div class="form">
         <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של היחידה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
+        <p data-erase-bills>${tr('אם יש לו כרטיס לקוח בחשבונות החשמל או המים, השם והפרטים נשארים בו ובחשבונות שהופקו.')}</p>
         <sw-field label=${tr('כדי לאשר, הקלידו ERASE')}><input data-erase-confirm dir="ltr" autocomplete="off" .value=${this.typed}
           @input=${(e: Event) => (this.typed = (e.target as HTMLInputElement).value.trim())}></sw-field>
       </div>
@@ -335,6 +340,8 @@ export class TenantsPrivacy extends LitElement {
         @click=${() => (this.narrowView = this.narrowView === 'requests' ? 'retention' : 'requests')}>${this.narrowView === 'requests' ? tr('שמירת מידע') : tr('בקשות פרטיות')}</sw-button>
     </div>`;
     return html`${top}${this.note ? html`<p class="note" role="status" data-privacy-note>${this.note}</p>` : nothing}
+      ${this.leftOver.length ? html`<p class="note" role="status" data-left-over>${tr('נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק')}
+        ${this.leftOver.map((id) => html`<a class="settings" href=${residentCardHref(id)}>${tr('לכרטיס הלקוח')}</a> `)}</p>` : nothing}
       <div class="cols" data-view=${this.narrowView}>
         <section class="panel requests" data-privacy-list>
           <h2>${tr('בקשות פרטיות')}</h2>

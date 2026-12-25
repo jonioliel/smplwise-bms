@@ -78,6 +78,8 @@ def call_log(request: Request, station_id: str | None = Query(default=None, max_
                 rows.append({k: v for k, v in row.items() if k not in ("answered_by", "ended_by", "door_opened_by")} | {"answered_by_me": row["answered_by"] == principal.user_id})
         rows.sort(key=lambda r: r["rang_at"], reverse=True)
         rows = rows[:limit]
+    named = intercom_sync.SYNC.namer()  # STATION-SAME-NAME-2810: the log keeps the name of its time; two stations of one name say their building
+    rows = [{**r, "station_name": named(r["station_id"], r["station_name"])} for r in rows]
     return {"calls": rows, "next": rows[-1]["rang_at"] if len(rows) >= limit else None, "retention_days": intercom_calls.RETENTION_DAYS}
 
 

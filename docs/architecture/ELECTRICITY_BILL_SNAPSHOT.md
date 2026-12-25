@@ -129,6 +129,7 @@ the same in seven years.
     {"code": "reset_in_doubt", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה ב-12.10.2026 08:19 מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, 3.90 קוט״ש לא נספרו ולא חויבו."},
     {"code": "overcounted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב-12.10.2026 09:19. עד אז נספרו 9.00 קוט״ש יותר ממה שהוא מדד."},
                                              // one of each kind when there are more than five: how many, between which times, and their sum
+    {"code": "final_not_counted", "meter_id": "...", "at": "...", "text_he": "בהחלפת המונה לוח ראשי ב-12.10.2026 לא נספרו ולא חויבו 500.00 קוט״ש: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד."},
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],
   "history": {                               // owner round 3: the consumption chart; computed at generation, never invented
@@ -270,7 +271,24 @@ words it was issued with.
 
 - What the billing settings said on the day the bill was issued (a draft is computed again when it is issued). It is covered by the seal, so it
   never changes afterwards, whatever is written in the settings.
-- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and on a correction of a bill
+- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and, unless it was issued as one to pay (part 9), on a correction of a bill
   that was paid. Every bill issued before this version is without it. A renderer prints nothing then.
 - Printed right after the sum: one line with where to transfer, one with the payment site and the telephone, then the free words. An empty field is
   not named; numbers and the address are laid out from left to right; the address is text, not a link.
+
+## 9. A correction of a bill that was marked as paid (BILL-CORRECTION-PAID-2810, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"paid_before": {"number": "2026-11-0007", "total": "743.40", "on": "2026-12-09", "difference": "-283.20"}
+```
+
+- The last bill of the line that was marked as paid, of the same customer: its number, its sum and the day of the mark. The mark holds no sum of its
+  own, so a renderer says "the previous bill was marked as paid" and never "you paid". `difference` is the total of this bill less that sum: below 0
+  is to refund, above 0 is to add.
+- It is said and nothing more: `totals` are the ones of this bill, no other bill changes and no payment is made.
+- The key is absent on every other bill, and on every bill that was issued before this version. A renderer prints it as before then.
+- Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
+- `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued and `difference` is not zero. The bill is then an ordinary one to pay: the
+  sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
+  the form above. Such a bill has the note `paid_before` first in `notes`: only the difference is settled, and how much. A renderer prints it beside the
+  sum and not among the other notes.

@@ -2,7 +2,8 @@
 
 Only measured energy is billed. The readings store allocates the energy between two readings BY TIME and answers
 `consumption(meter, start, end)` (additive; only covered time counts). A meter that has not reported up to the end of the
-window is billed up to its last report; the next bill of the account starts exactly there ("carried"), so energy reported
+window is billed up to its last report, or up to the beginning of that quarter hour when a next bill goes on from there
+(SILENT-METER-QUARTER-2810); the next bill of the account starts exactly where this one stopped ("carried"), so energy reported
 late is billed once - in the next bill - never lost and never twice. Decimal Wh; nothing is estimated."""
 from __future__ import annotations
 
@@ -176,7 +177,8 @@ def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any
 
 
 def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datetime], carried_from: dt.datetime | None = None,
-                 stop_at: dt.datetime | None = None, carried_bounds: list[dt.datetime] | None = None, removals: Iterable[Removal] = ()) -> MeterWindow:
+                 stop_at: dt.datetime | None = None, carried_bounds: list[dt.datetime] | None = None, removals: Iterable[Removal] = (),
+                 next_goes_on: bool = False) -> MeterWindow:
     """Energy of one meter in [bounds[0], bounds[-1]) split into pieces bounds[i]..bounds[i+1].
 
     `carried_from` (< bounds[0]): where the previous bill of the account stopped for this meter; the energy from there to
@@ -186,7 +188,11 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     EL5 (time-of-use): `carried_bounds` = [carried_from, ..., bounds[0]] splits the carried energy by those instants into
     `carried_pieces_wh` (so each part can take the band of the time it was used) instead of adding it to piece 0.
 
-    `removals` (BILL-JUMP-REMOVE-2800): false jumps that somebody took off the bill. Each leaves the pieces it was counted in."""
+    `removals` (BILL-JUMP-REMOVE-2800): false jumps that somebody took off the bill. Each leaves the pieces it was counted in.
+
+    `next_goes_on` (SILENT-METER-QUARTER-2810): the next bill begins where this one stops. The energy is kept by quarter hours, and one that is cut is
+    divided by time as it is at that moment. The quarter hour of the last report is not full yet: what comes into it later would be divided as well, and the part
+    before the report would be on no bill. So the bill of a silent meter stops where that quarter hour begins, and the next bill has all of it."""
     w_start, w_end = bounds[0], bounds[-1]
     cut = {at for at in (w_start, w_end) if quarter(at) != at}  # the hour of a turnover: every other edge of a bill is a midnight
     stopped = stop_at is not None and stop_at < w_end
@@ -198,7 +204,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     if last is not None and last >= w_end:
         until = w_end
     elif last is not None:
-        until = min(max(last, eff_start), w_end)
+        until = min(max(quarter(last) if next_goes_on and last < w_end else last, eff_start), w_end)
     else:
         until = eff_start
     pieces = [Decimal(0)] * (len(bounds) - 1)

@@ -7,6 +7,8 @@ import { day, own } from './words';
 
 /** The days in which the word also opens the card's earlier inquiries (the server's watch week of a new number). */
 const WEEK = 7 * 86_400_000;
+/** When they are over; 0: the number was not replaced. */
+const weekOf = (n: BillsNewNumber): number => (n.changed_at ? Date.parse(n.changed_at) + WEEK : 0);
 
 const state = (n: BillsNewNumber): string => {
   const one = n.bills.count === 1;
@@ -35,25 +37,38 @@ const more = (n: BillsNewNumber): string => {
 /** The row; null: no number was replaced, or there is no bill of the days before it. */
 export const numberWords = (n: BillsNewNumber): { text: string; more: string } | null => (n.state === 'none' || !n.bills.count ? null : { text: state(n), more: more(n) });
 
+/** CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, so only that it was changed, and when - never a digit of it. The log may not
+ *  know any more whether another number was there: then it is a new number. null: a bill says it, or nothing was changed. */
+export function changedWords(n: BillsNewNumber): { label: string; on: string; text: string } | null {
+  if (n.state === 'none' || n.bills.count || n.number_before === '') return null;
+  const d = n.changed_at ? day(n.changed_at) : '';
+  const [label, text] = n.number_before ? [tr('המספר שונה'), d && tr('המספר שונה ב־{d}', { d })] : [tr('מספר חדש'), d && tr('מספר חדש נרשם ב־{d}', { d })];
+  return { label, on: d || tr('לא ידוע מתי'), text: text || label };
+}
+
 /** Before the word is given: which number came instead of which, what it opens, and when it must not be given. */
 export function askedToConfirm(n: BillsNewNumber, now: number): { heading: string; body: string; confirmLabel: string } {
   const at = n.changed_at ? day(n.changed_at) : '';
   const span = { from: day(n.bills.first ?? ''), to: day(n.bills.last ?? '') };
   const said = [
-    n.number_before ? tr('המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.', { a: own(n.number_before), b: own(n.number), d: at }) : tr('מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.', { b: own(n.number), d: at }),
+    n.number === null ? tr('מספר חדש נרשם ב־{d}.', { d: at }) : n.number_before ? tr('המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.', { a: own(n.number_before), b: own(n.number), d: at }) : tr('מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.', { b: own(n.number), d: at }),
     n.changed_by ? tr('כתב אותו: {who}.', { who: own(n.changed_by) }) : '',
     !n.receives_bills ? (n.bills.count === 1 ? tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצג לו חשבון אחד, מ־{from} עד {to}.', span)
       : tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצגו לו {n} חשבונות, מ־{from} עד {to}.', { ...span, n: n.bills.count }))
       : n.state === 'open' ? tr('החשבונות כבר מוצגים לו. האישור משאיר אותם פתוחים.')
       : n.bills.count === 1 ? tr('אחרי האישור יוצג לו חשבון אחד, מ־{from} עד {to}.', span) : tr('אחרי האישור יוצגו לו {n} חשבונות, מ־{from} עד {to}.', { ...span, n: n.bills.count }),
-    n.changed_at && now - Date.parse(n.changed_at) < WEEK ? tr('גם הפניות הקודמות של הכרטיס ייפתחו לו.') : '',
+    now < weekOf(n) ? tr('גם הפניות הקודמות של הכרטיס ייפתחו לו.') : '',
     tr('אם המספר עבר לאדם אחר, אין לאשר: הוא יראה חשבונות שאינם שלו.'),
   ];
   return { heading: tr('זה אותו דייר?'), body: said.filter(Boolean).join(' '), confirmLabel: tr('זה אותו דייר') };
 }
 
-export const askedToWithdraw = (n: BillsNewNumber): { heading: string; body: string; confirmLabel: string } => ({
-  heading: tr('להסיר את האישור?'),
-  body: n.bills.count === 1 ? tr('חשבון אחד מלפני ההחלפה ייסגר למספר החדש, עד שיאושר שוב.') : tr('{n} חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.', { n: n.bills.count }),
-  confirmLabel: tr('הסרת האישור'),
-});
+/** Before it is taken back: what closes, and in the watch week the card's earlier inquiries too, which open by themselves when it is over. */
+export function askedToWithdraw(n: BillsNewNumber, now: number): { heading: string; body: string; confirmLabel: string } {
+  const week = weekOf(n);
+  const said = [
+    n.bills.count === 1 ? tr('חשבון אחד מלפני ההחלפה ייסגר למספר החדש, עד שיאושר שוב.') : tr('{n} חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.', { n: n.bills.count }),
+    now < week ? tr('גם הפניות הקודמות של הכרטיס ייסגרו לו, עד {d}.', { d: day(new Date(week).toISOString()) }) : '',
+  ];
+  return { heading: tr('להסיר את האישור?'), body: said.filter(Boolean).join(' '), confirmLabel: tr('הסרת האישור') };
+}

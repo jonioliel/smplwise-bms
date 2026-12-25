@@ -7,7 +7,6 @@ export const en = {
   '{floor} · {building}': '{floor} · {building}',
   '{from}–{to} מתוך {total}': '{from}–{to} of {total}',
   '{n} דיירים לשעבר': '{n} former residents',
-  '{n} דיירים': '{n} residents',
   '{unit} · {floor} · {building}': '{unit} · {floor} · {building}',
   'אחר': 'Other',
   'אין דרישות תשלום': 'No payment demands',

@@ -234,6 +234,7 @@ export interface BackupRestoreBackup {
   capture_lease_settings: BackupRestoreBackupCaptureLeaseSettings;
   dependents_dropped: Record<string, number>;
   customers_left_out: Record<string, number>;
+  mail_recipients: BackupRestoreMailRecipients;
   shifts: BackupRestoreBackupShifts;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
@@ -309,6 +310,12 @@ export interface BackupRestoreBackupUpdateApplyEnabled {
   kept: boolean;
   archive: unknown;
   differed: boolean;
+}
+
+/** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup and stayed out, and those that wait for an approval. */
+export interface BackupRestoreMailRecipients {
+  left: number;
+  waiting: number;
 }
 
 export interface BackupRestoreShiftPerson {

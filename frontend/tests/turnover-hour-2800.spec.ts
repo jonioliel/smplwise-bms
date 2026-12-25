@@ -55,7 +55,7 @@ test('an hour beside the day: the next customer starts then, and both sides say 
   await expect(page.locator('[data-over] .in')).toContainText('מחויב מ־12.12.2026 בשעה 14:00');
   await expect(page.locator('[data-over] .gap')).toHaveAttribute('data-days', '0');
   await expect(page.locator('[data-final=a-e412]')).toContainText('12.12.2026 בשעה 14:00');
-  await expect(page.locator('[data-opens=a-e412]')).toContainText('חיוב מ־12.12.2026 בשעה 14:00');
+  await expect(page.locator('[data-opens=a-e412]')).toContainText('חשבונות מ־12.12.2026 בשעה 14:00');
   await fits(page, 'preview');
   await page.locator('[data-approve]').click();
   await expect(stage(page, 'saved')).toContainText('עד 12.12.2026 בשעה 14:00');

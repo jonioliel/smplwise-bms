@@ -40,6 +40,7 @@ from urllib.parse import urlsplit
 
 from . import confirm_words
 from . import intercom_adapter as ad
+from . import intercom_sync
 from .wiskey_installer import WRITE_TIMEOUT_S, Op
 
 THRESHOLD_KEYS = ("offline", "sync_stalled", "event_gap")
@@ -196,6 +197,11 @@ def project_platform(raw: Any) -> dict[str, Any]:
     }
 
 
+def _station_name(r: dict[str, Any]) -> str | None:
+    """STATION-SAME-NAME-2810: the station's name as every other screen says it."""
+    return intercom_sync.SYNC.namer()(r.get("station_id"), ad._text(r.get("name"), 64))
+
+
 def _capacity_kind(v: Any) -> dict[str, Any]:
     v = v if isinstance(v, dict) else {}
     return {k: ad._num(v.get(k)) for k in ("count", "advertised_limit", "used_percent", "remaining", "observed_growth_per_day", "estimated_days_to_limit")} | {
@@ -205,7 +211,7 @@ def _capacity_kind(v: Any) -> dict[str, Any]:
 def project_capacity(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get("records"), list):
         raise ValueError("unexpected capacity answer")
-    return {"records": [{"station_id": ad._id(r.get("station_id")), "name": ad._text(r.get("name"), 64), "sampled_at": ad._iso(r.get("sampled_at")),
+    return {"records": [{"station_id": ad._id(r.get("station_id")), "name": _station_name(r), "sampled_at": ad._iso(r.get("sampled_at")),
                          "fresh": ad._bool(r.get("fresh")), "sample_count": ad._int(r.get("sample_count")), "users": _capacity_kind(r.get("users")),
                          "cards": _capacity_kind(r.get("cards"))} for r in raw["records"][:200] if isinstance(r, dict)],
             "forecast_is_estimate": True}
@@ -290,7 +296,7 @@ def _door_values(v: Any) -> dict[str, Any] | None:
 def project_config_read(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get("rows"), list):
         raise ValueError("unexpected configuration read")
-    return {"rows": [{"station_id": ad._id(r.get("station_id")), "name": ad._text(r.get("name"), 64),
+    return {"rows": [{"station_id": ad._id(r.get("station_id")), "name": _station_name(r),
                       "values": _door_values((r.get("configuration") or {}).get("values")) if isinstance(r.get("configuration"), dict) else None,
                       "error": ad._code(r.get("error"))} for r in raw["rows"][:12] if isinstance(r, dict)]}
 
@@ -300,7 +306,7 @@ def project_change_preview(raw: Any) -> dict[str, Any]:
         raise ValueError("unexpected preview")
     return {"review_id": raw.get("review_id")[:200] if isinstance(raw.get("review_id"), str) else None,
             "count": ad._int(raw.get("apply_count") if "apply_count" in raw else raw.get("queue_count")),
-            "rows": [{"station_id": ad._id(r.get("station_id")), "name": ad._text(r.get("name"), 64), "before": _door_values(r.get("before")),
+            "rows": [{"station_id": ad._id(r.get("station_id")), "name": _station_name(r), "before": _door_values(r.get("before")),
                       "after": _door_values(r.get("after")), "window": _window(r.get("window")), "error": ad._code(r.get("error"))}
                      for r in raw["rows"][:12] if isinstance(r, dict)]}
 
@@ -318,7 +324,7 @@ def _job(j: Any) -> dict[str, Any]:
             "fingerprint": j.get("fingerprint") if isinstance(j.get("fingerprint"), str) and len(j["fingerprint"]) <= 128 else None,
             "state": ad._enum(j.get("state"), JOB_STATES), "created_at": ad._iso(j.get("created_at")), "expires_at": ad._iso(j.get("expires_at")),
             "own_request": ad._bool(j.get("own_request")), "dual_required": ad._bool(j.get("dual_required")),
-            "rows": [{"station_id": ad._id(r.get("station_id")), "name": ad._text(r.get("name"), 64), "door": ad._int(r.get("door")),
+            "rows": [{"station_id": ad._id(r.get("station_id")), "name": _station_name(r), "door": ad._int(r.get("door")),
                       "changes": _door_values(r.get("changes")), "state": ad._enum(r.get("state"), ROW_STATES), "code": ad._code(r.get("code") or None),
                       "window": _window(r.get("window"))} for r in (j.get("rows") or [])[:12] if isinstance(r, dict)]}
 

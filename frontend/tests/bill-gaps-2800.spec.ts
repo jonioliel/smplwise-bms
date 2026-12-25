@@ -33,7 +33,7 @@ test.describe('electricity: the days of a cancelled bill', () => {
     const b = await cancelled(page);
     await expect(gap(page)).toHaveCount(1);
     await expect(gap(page)).toHaveAttribute('data-billing-gap', b.from);
-    await expect(gap(page)).toContainText('בלי חיוב. בוטל חיוב שכלל ימים מהם.');
+    await expect(gap(page)).toContainText('בלי חשבון. בוטל חשבון שכלל ימים מהם.');
     await page.locator('[data-gap-draft]').click();
     await screen(page, 'bill');
     await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
@@ -121,12 +121,12 @@ async function water(page: Page, hash: string, opts: WaterMockOptions) {
 test.describe('water: the same on its pages', () => {
   test('the warning, the reason and the way back', async ({ page }) => {
     await water(page, '/infra/water/accounts/ac1', { gaps: [{ ...DAYS, cancelled: true }] });
-    await expect(gap(page)).toContainText('בלי חיוב. בוטל חיוב שכלל ימים מהם.', { timeout: 30_000 });
+    await expect(gap(page)).toContainText('בלי חשבון. בוטל חשבון שכלל ימים מהם.', { timeout: 30_000 });
     await page.locator('[data-gap-give-up]').click();
-    await page.locator('[data-dialog="give-up"] [data-reason]').fill('ויתור על החיוב');
+    await page.locator('[data-dialog="give-up"] [data-reason]').fill('ויתור על החשבון');
     await page.locator('[data-dialog="give-up"] [data-confirm]').click();
     await expect(gap(page)).toHaveCount(0);
-    await expect(page.locator('[data-given-up]')).toContainText('ויתור על החיוב');
+    await expect(page.locator('[data-given-up]')).toContainText('ויתור על החשבון');
     await page.locator('[data-take-back]').click();
     await expect(gap(page)).toHaveCount(1);
     await page.locator('[data-gap-draft]').click();
@@ -135,7 +135,7 @@ test.describe('water: the same on its pages', () => {
 
   test('a reader without the bills right sees the days, without actions and without the decisions', async ({ page }) => {
     await water(page, '/infra/water/accounts/ac1', { gaps: [{ ...DAYS, cancelled: false }], rights: { can_bills: false } });
-    await expect(gap(page)).toContainText('נמצאים בין חיובים שהונפקו', { timeout: 30_000 });
+    await expect(gap(page)).toContainText('נמצאים בין חשבונות שהונפקו', { timeout: 30_000 });
     await expect(page.locator('[data-gap-draft], [data-gap-give-up], [data-given-up]')).toHaveCount(0);
   });
 
@@ -143,7 +143,7 @@ test.describe('water: the same on its pages', () => {
     const settled = { from: '2026-06-01', to: '2026-06-30', reason: 'היחידה הייתה ריקה', at: '2026-10-01T08:00:00Z', by: 'דנה' };
     await water(page, '/infra/water/accounts/ac1', { gaps: [{ ...DAYS, cancelled: true }], givenUp: [settled], modules: { customers: true },
       rights: { can_view: false, can_manage: false, can_configure: false, can_ack: false, can_bills: false }, holds: ['customers.manage', 'customers.bills'] });
-    await expect(gap(page)).toContainText('בלי חיוב. בוטל חיוב שכלל ימים מהם.', { timeout: 30_000 });
+    await expect(gap(page)).toContainText('בלי חשבון. בוטל חשבון שכלל ימים מהם.', { timeout: 30_000 });
     await expect(page.locator('[data-given-up]')).toContainText(settled.reason);
     await expect(page.locator('[data-gap-give-up], [data-take-back]')).toHaveCount(0);
     await page.locator('[data-gap-draft]').click();

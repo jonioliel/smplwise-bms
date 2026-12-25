@@ -253,6 +253,10 @@ export const en = {
   'למשל: דנה': 'For example: Dana',
   'הטלפון של האורח': 'Guest\'s phone',
   'איזו דלת': 'Which door',
+  'חזרה להזמנה': 'Back to the invitation',
+  'חיפוש דלת': 'Search for a door',
+  'חיפוש לפי שם הדלת או הכניסה': 'Search by the name of the door or the entrance',
+  'אין דלת בשם הזה': 'No door with this name',
   'מתי': 'When',
   'היום': 'Today',
   'מחר': 'Tomorrow',
@@ -1313,7 +1317,7 @@ export const en = {
   // MEDIUM-REST-2540 (SCR-31): +/- on a unit that is off and offers no other mode
   '{name} כבוי ואי אפשר להדליק אותו מכאן.': '{name} is off and cannot be turned on from here.',
   // HOME-PERMS-WARN-2550 (D-11): the administrator's page warns when a category shows the whole site's data
-  'חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: {c}, חשבונות פעילים: {a}), לא רק של הבית שלו.': "Electricity bill: the bills and amounts of every customer on the site (customers: {c}, active accounts: {a}), not only their own household's.",
+  'חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: {c}, קבוצות מונים פעילות: {a}), לא רק של הבית שלו.': "Electricity bill: the bills and amounts of every customer on the site (customers: {c}, active accounts: {a}), not only their own household's.",
   'חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר, לא רק של הבית שלו.': "Electricity bill: the bills and amounts of every customer on the site, not only their own household's.",
   'חשמל: הצריכה של כל מוני החשמל באתר (מונים: {n}).': 'Electricity: the use of every electricity meter on the site (meters: {n}).',
   'חשמל: הצריכה של כל מוני החשמל באתר.': 'Electricity: the use of every electricity meter on the site.',
