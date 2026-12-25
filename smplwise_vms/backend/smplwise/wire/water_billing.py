@@ -96,6 +96,7 @@ class WaterCustomer(WireModel):
     open_balance: str = None
     to_refund: str = None  # of bills that correct a paid one; each side only when there is something to say (BILL-CORRECTED-LIST-2820)
     to_add: str = None  # a part of open_balance
+    refund_marked: str = None  # what was to refund when a correction was marked as paid
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
     customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
