@@ -719,11 +719,28 @@ def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
 
 
+def offbox_key_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """OFFBOX-OWN-COPIES-2820: the key of the encrypted copies outside the computer was never exported (offbox_keys.not_exported), also after
+    the key was replaced. An orange warning in the report, never the top banner (owner rule 10.12), until the key in use is exported. The card's
+    key opens Backup and restore (screens/system-diagnostics-health-view.ts)."""
+    from . import offbox_keys
+
+    try:
+        if offbox_keys.not_exported(conn, settings.data_dir) is None:
+            return None
+        detail = t("health.offbox_key.detail")
+    except offbox_keys.OffboxError:
+        detail = t("health.offbox_key.unreadable")
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    return _check("offbox_key", t("health.offbox_key.label"), "warn", detail)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail", "offbox_key"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -953,7 +970,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
-                  critical_mail_check(conn)):
+                  critical_mail_check(conn), offbox_key_check(settings, conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

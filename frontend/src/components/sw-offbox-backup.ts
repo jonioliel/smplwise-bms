@@ -198,6 +198,13 @@ export class SwOffboxBackup extends LitElement {
       <span class="muted">${this.when(r.finished_at ?? r.started_at)}${r.ok ? '' : ` · ${obtError(r.error)}`}</span></span>`;
   }
 
+  /** OFFBOX-OWN-COPIES-2820: what the last upload found at the target and leaves for a person - the server removes this installation's copies alone. */
+  private renderLeft(t: OffboxTarget) {
+    const { unmarked = 0, others = 0 } = t.last.push?.detail?.plan ?? {};
+    const line = (n: number, one: ObtKey, many: ObtKey, kind: string) => (n > 0 ? html`<div class="muted" data-offbox-left=${kind}>${n === 1 ? obt(one) : obt(many, { n })}</div>` : nothing);
+    return html`${line(unmarked, 'leftUnknownOne', 'leftUnknownMany', 'unknown')}${line(others, 'leftOthersOne', 'leftOthersMany', 'other')}`;
+  }
+
   private renderTarget(t: OffboxTarget) {
     const b = this.busy;
     const sftpMissing = t.kind === 'sftp' && this.status && !this.status.transports.sftp;
@@ -224,9 +231,10 @@ export class SwOffboxBackup extends LitElement {
                   @click=${() => void this.act(`gdoff:${t.id}`, () => gdriveDisconnect(t.id), obt('gdriveDisconnected'))}>${obt('gdriveDisconnect')}</sw-button>`
               : nothing}
           </div>
-          ${!this.status?.key.keys.some((k) => k.exported) ? html`<div class="msg warn" role="note" data-offbox-gdrive-keyfirst>${obt('gdriveKeyFirst')}</div>` : nothing}`
+          ${!this.status?.key.keys.some((k) => k.active && k.exported) ? html`<div class="msg warn" role="note" data-offbox-gdrive-keyfirst>${obt('gdriveKeyFirst')}</div>` : nothing}`
         : nothing}
       <div class="runs">${this.runBadge(t.last.push, 'lastPush')}${this.runBadge(t.last.test, 'lastTest')}${this.runBadge(t.last.drill, 'lastDrill')}</div>
+      ${this.renderLeft(t)}
       ${sftpMissing ? html`<div class="msg err" role="note">${obt('sftpMissing')}</div>` : nothing}
       <div class="actions">
         <sw-button size="sm" icon="check" ?disabled=${!!b} data-offbox-test @click=${() => void this.test(t)}>${obt('test')}</sw-button>
@@ -427,7 +435,7 @@ export class SwOffboxBackup extends LitElement {
             ? html`<div class="muted" data-offbox-restore-none>${obr('none')}</div>`
             : html`<div class="muted">${obr('pick')}</div>
               ${this.copies.slice(0, 5).map((c, i) => html`<label class="ack" data-offbox-copy=${c.name}><input type="radio" name="offbox-copy" .checked=${this.pick === c.name}
-                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${i === 0 ? ` · ${obr('newest')}` : ''}</span></span></label>`)}`}
+                  @change=${() => { this.pick = c.name; }} /><span><code data-ltr>${c.name}</code><span class="muted"> · ${fmtBytes(c.bytes)}${when(c) ? ` · ${when(c)}` : ''}${i === 0 ? ` · ${obr('newest')}` : ''}${c.owner === 'other' ? ` · ${obr('fromOther')}` : ''}</span></span></label>`)}`}
       <div slot="footer">
         ${p
           ? html`<sw-button variant="danger" icon="download" ?disabled=${!restoreReady(this.confirm, !!this.busy)} data-offbox-restore-go

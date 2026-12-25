@@ -45,12 +45,12 @@ def world(settings, tmp_path):
     share.mkdir()
     tid = c.post(f"{URL}/targets", json={"name": "USB", "kind": "local", "enabled": True, "config": {"path": str(share)}}).json()["id"]
     name = c.post("/api/v1/backups", json={"note": "for the off-box restore"}).json()["name"]
-    assert offbox_runtime.run_push(app.state.db, settings, tid, trigger="manual")["ok"]
+    obj = offbox_runtime.run_push(app.state.db, settings, tid, trigger="manual")["object"]
     key = c.post(f"{URL}/key/export", json={"confirm": "EXPORT"}).json()["key"]
     settings_b = replace(settings, data_dir=tmp_path / "dataB")
     app_b = create_app(settings_b)
     cb = TestClient(app_b)
-    return SimpleNamespace(app=app, c=c, ids=ids, share=share, tid=tid, name=name, obj=name + ".swxb", key=key, settings=settings, db=app.state.db,
+    return SimpleNamespace(app=app, c=c, ids=ids, share=share, tid=tid, name=name, obj=obj, key=key, settings=settings, db=app.state.db,
                            app_b=app_b, cb=cb, sb=settings_b, tmp=tmp_path)
 
 
