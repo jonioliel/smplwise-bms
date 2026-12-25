@@ -123,7 +123,14 @@ On a phone, and on a tablet in the settings, there is no room for both: the choi
 back after the last choice, or after "continue" when something only has to be known.
 
 The first read of the handover also reads the figures, so it is the slow one: when a later read has answered, only its figures are drawn, and
-figures that did not come at all are asked for again with the next read.
+figures that did not come at all are asked for again with the next read. While they are on their way they are not asked for a second time, so figures that
+are slower than the refresh still come.
+
+## A short window
+
+The first full run in the three sizes (0155778715) found boxes that scrolled. The end of a shift holds one row less when it also says which team
+reads the notes, the parts of a team stand closer, and the names of who stops and who starts being called turn in pages, so every name can be
+read. The new area is one more row in Settings > access to pages: a window of 740 px or lower gives it the gaps between the rows.
 
 ## Who sees the area
 
