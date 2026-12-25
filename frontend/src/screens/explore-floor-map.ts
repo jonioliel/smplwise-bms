@@ -39,11 +39,11 @@ import type { Anchor } from '../api/types';
 import { pointInPolygon } from '../api/zones';
 import { createView, listViews, wallHref, type SavedView } from '../api/views';
 import { toggled } from '../components/sw-toggle';
-import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, domainLabel, entityMarkerKind, entityTone, fmtTime, runAction, stateLabel, subscribeHa, type CameraStatus, type HaActionArgSpec, type HaActionRecord, type HaActionSpec, type HaEntity } from '../api/ha';
+import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, domainLabel, entityMarkerKind, entityTone, fmtTime, runAction, stateLabel, subscribeHa, type HaActionArgSpec, type HaActionRecord, type HaActionSpec, type HaEntity } from '../api/ha';
 import { geometryFor } from '../api/geometry';
 import { circuitToken, type AnchorPosition, type CatalogLookup, type GeometryDoc } from '../map/geometry';
 import { stateEntitiesOf } from '../map/state-facts';
-import { LiveLine, samePlan, withCameraStatus, withLiveState } from './floor-map-live';
+import { LiveLine, samePlan, withCameraStatus, withHeard, withLiveState, type Heard } from './floor-map-live';
 import { FLOOR_LAYER_IDS, LATE_FLOOR_LAYERS, LoadGeneration, RefMemo, restoredLayers, stateFactsMemo, type FloorLayer, type StateFactsMemo } from './floor-map-state';
 import { DEFAULT_PRESENCE_FADE_MIN, isLightEntity, isOpeningEntity, isPresenceEntity, layerSignature, parsePresenceFade, presenceStepMs, roomStates, type PresenceFade, type RoomStateLayer } from '../map/room-state';
 import { loadLibrary } from '../api/plan-catalog';
@@ -286,8 +286,8 @@ export class ExploreFloorMap extends LitElement {
   private lastHeardAt = new Date();
   /** A re-read that failed: the next heartbeat asks again. */
   private rereadDue = false;
-  /** What was told while a re-read is on its way: newer than its answer. */
-  private heard = { cameras: new Map<string, CameraStatus>(), entities: new Set<string>() };
+  /** What was told while a reading of the floor is on its way: newer than its answer. One for each reading. */
+  private hearing = new Set<Heard>();
   /** DOOR-RESULT-2630: `door` - a door opening's result (api/door-result.ts), shown on the entity card and the room card instead of the
    * generic action status (a WisKey door's row is "confirmed" by the door path, which is not "the state updated"). */
   @state() private action: { entityId: string; spec: HaActionSpec; record: HaActionRecord | null; error: string; busy: boolean; door?: DoorResult } | null = null;
@@ -1652,7 +1652,7 @@ export class ExploreFloorMap extends LitElement {
       this.lastHeardAt = new Date();
       if (m.type === 'entity_state_changed' && b) {
         const eid = m.entity.entity_id;
-        this.heard.entities.add(eid);
+        for (const h of this.hearing) h.entities.add(eid);
         const switches = Object.values(b.circuitStates).some((s) => s.entity_id === eid);
         if (!switches && !b.anchors.some((a) => a.resource_type === 'ha_entity' && a.resource_id === eid)) return;
         this.stateNow = Date.now(); // the state layer's instant follows the push (a fade counts from a fresh now)
@@ -1667,7 +1667,7 @@ export class ExploreFloorMap extends LitElement {
         this.syncConnected = m.sync.connected;
         if (this.rereadDue) void this.rereadLive();
       } else if (m.type === 'camera_health_changed') {
-        for (const c of m.cameras) this.heard.cameras.set(c.id, c);
+        for (const h of this.hearing) for (const c of m.cameras) h.cameras.set(c.id, c);
         if (b) this.bundle = withCameraStatus(b, m.cameras);
       } else if (m.type === 'plan_published') {
         if (m.floor_ids.includes(this.floorId)) void this.rereadLive();
@@ -1684,25 +1684,31 @@ export class ExploreFloorMap extends LitElement {
   private async rereadLive(): Promise<void> {
     const floor = this.floorId;
     this.rereadDue = false;
-    const heard = (this.heard = { cameras: new Map(), entities: new Set() });
-    let read: MapBundle;
+    const heard = this.listen();
     try {
-      read = withCameraStatus(await loadMap(floor), [...heard.cameras.values()]);
-    } catch {
-      this.rereadDue = true;
-      return;
+      const read = await loadMap(floor).catch(() => null);
+      if (!read) {
+        this.rereadDue = true;
+        return;
+      }
+      const b = this.bundle;
+      if (!this.isConnected || floor !== this.floorId || b?.floorId !== floor || b.source !== 'api') return;
+      const same = samePlan(b, read);
+      if (!same && (b.planStatus === 'none' || this.unattended)) {
+        await this.load(read, heard);
+        return;
+      }
+      this.newPlan = same ? '' : 'ready';
+      this.bundle = withLiveState(b, withCameraStatus(read, [...heard.cameras.values()]), heard.entities);
+    } finally {
+      this.hearing.delete(heard);
     }
-    const b = this.bundle;
-    if (!this.isConnected || floor !== this.floorId || b?.floorId !== floor || b.source !== 'api') return;
-    if (samePlan(b, read)) {
-      this.newPlan = '';
-      this.bundle = withLiveState(b, read, heard.entities);
-    } else if (b.planStatus === 'none' || this.unattended) {
-      await this.load(read);
-    } else {
-      this.newPlan = 'ready';
-      this.bundle = withLiveState(b, read, heard.entities);
-    }
+  }
+
+  private listen(): Heard {
+    const heard: Heard = { cameras: new Map(), entities: new Set() };
+    this.hearing.add(heard);
+    return heard;
   }
 
   /** Nobody works at this screen: a browser marked as a wall display, or an account that is only a wall display. */
@@ -1715,11 +1721,14 @@ export class ExploreFloorMap extends LitElement {
   private async takeNewPlan(): Promise<void> {
     const floor = this.floorId;
     this.newPlan = 'loading';
+    const heard = this.listen();
     try {
       const read = await loadMap(floor);
-      if (floor === this.floorId) await this.load(read);
+      if (floor === this.floorId) await this.load(read, heard);
     } catch {
       if (floor === this.floorId) this.newPlan = 'failed';
+    } finally {
+      this.hearing.delete(heard);
     }
   }
 
@@ -1908,8 +1917,8 @@ export class ExploreFloorMap extends LitElement {
     }
   }
 
-  /** `ready`: the floor as it was just read (a new plan that is taken in), instead of reading it here. */
-  private async load(ready?: MapBundle) {
+  /** `ready`: the floor as it was just read (a new plan that is taken in), instead of reading it here; `heard`: what was told since. */
+  private async load(ready?: MapBundle, heard?: Heard) {
     // 06:RACE-1: `stale()` turns true when a newer load started (another floor in the same element). It is asked after every
     // await: an old answer writes nothing, and an old failure cannot blank the newer floor.
     const stale = this.loads.begin();
@@ -1945,7 +1954,7 @@ export class ExploreFloorMap extends LitElement {
       this.restoreLayers();
       this.restorePlanImage();
       this.levelFilter = null;
-      const loaded = ready ?? (await loadMap(this.floorId));
+      const read = ready ?? (await loadMap(this.floorId));
       if (stale()) return;
       // NVR-less mode: cameras left over from an earlier NVR (a restored backup, an NVR removed from the options) are not
       // drawn - their live view and history are not available; entities, rooms, structure and the 3D are unaffected.
@@ -1955,6 +1964,7 @@ export class ExploreFloorMap extends LitElement {
         if (stale()) return;
         this.standaloneIds = new Set(list.cameras.filter(isStandaloneRow).map((c) => c.id));
       } else this.standaloneIds = new Set();
+      const loaded = heard ? withHeard(read, this.bundle, heard) : read;
       this.bundle = nvrLess() ? { ...loaded, anchors: mapCameraAnchors(loaded.anchors, false, this.standaloneIds) } : loaded;
       const b = this.bundle;
       void productSettings()

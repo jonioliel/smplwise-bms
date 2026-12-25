@@ -6,11 +6,13 @@ no second rule for "down" here) and which plan version and structure each floor 
 each place that writes them, covers every writer (discovery, the recorder's health, a manual stream, a restore) and only after its commit.
 
 - `camera_health_changed` {cameras: [{id, status}]}: the first change of a camera is told at once, and then its state at most once per
-  HOLD_S, so a flickering camera is two messages a minute at most and its last word is the true one.
+  HOLD_S, so a flickering camera is two messages a minute at most and its last word is the true one. A camera that changed inside the
+  hold is told at its end even when it is back where it was: somebody may have opened the map in between and read the other state.
 - `plan_published` {floor_ids}: also the floors that show a room of the changed floor (CR-009).
 
-Both go out on `/ha/ws`, which hands each person only the cameras and floors he sees (`Reader`). While no socket is open nothing is read,
-and the last look is kept: what changed meanwhile is told to the next one that opens."""
+Both go out on `/ha/ws`, which hands each person only the cameras and floors he sees (`Reader`). While no socket is open nothing is read.
+The first look after that tells the state of every camera, for what changed between a map's own reading and this look; the plans of the
+last look are kept, and what was published meanwhile is told."""
 from __future__ import annotations
 
 import logging
@@ -55,12 +57,16 @@ class Watch:
         self.forget()
 
     def forget(self) -> None:
-        self.status: dict[str, str] | None = None  # what the maps were told, per camera (None: no look yet)
+        self.status: dict[str, str] | None = None  # the cameras at the last look (None: no look yet)
+        self.owed: set[str] = set()  # changed and not told yet
+        self.alone = True  # nobody listened since the last look
         self.told_at: dict[str, float] = {}
         self.plans: dict[str, tuple[str, str | None]] = {}
 
     def look(self, db: Database, now: float) -> None:
-        if self.status is not None and not ha_sync.listened():
+        listened = ha_sync.listened()
+        if self.status is not None and not listened:
+            self.alone = True
             return
         with db.connection(mode="read", label="map live") as conn:
             cameras = {str(r[0]): str(r[1]) for r in conn.execute("SELECT id, status FROM cameras").fetchall()}
@@ -68,15 +74,15 @@ class Watch:
             moved = {f for f, key in plans.items() if self.plans.get(f) != key} if self.status is not None else set()
             if moved:
                 moved |= {shown for home, shown in _shares(conn) if home in moved}
-        first, before = self.status is None, self.status or {}
-        changed = [c for c, s in cameras.items() if s != before.get(c, s) and now - self.told_at.get(c, float("-inf")) >= HOLD_S]
-        self.status = {c: s if c in changed else before.get(c, s) for c, s in cameras.items()}
-        self.told_at = {c: t for c, t in self.told_at.items() if c in cameras} | dict.fromkeys(changed, now)
-        self.plans = plans
-        if first:
-            return
-        if changed:
-            ha_sync.publish({"type": "camera_health_changed", "cameras": [{"id": c, "status": cameras[c]} for c in sorted(changed)]})
+        before = self.status or {}
+        self.owed = {c for c, s in cameras.items() if c in self.owed or s != before.get(c, s)}
+        due = {c for c in self.owed if now - self.told_at.get(c, float("-inf")) >= HOLD_S}
+        tell = set(cameras) if self.alone else due
+        self.told_at = {c: t for c, t in self.told_at.items() if c in cameras} | dict.fromkeys(due, now)
+        self.owed -= tell
+        self.status, self.plans, self.alone = cameras, plans, not listened
+        if tell and listened:
+            ha_sync.publish({"type": "camera_health_changed", "cameras": [{"id": c, "status": cameras[c]} for c in sorted(tell)]})
         if moved:
             ha_sync.publish({"type": "plan_published", "floor_ids": sorted(moved)})
 
