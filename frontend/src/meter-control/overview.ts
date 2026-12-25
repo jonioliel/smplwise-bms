@@ -949,13 +949,13 @@ export class McOverview extends LitElement {
       : values === 'phases'
         ? [...PHASES.map((s) => v('voltage', s, `L${s} V`)), ...PHASES.map((s) => v('current', s, `L${s} A`))]
         : values === 'energy'
-          ? [n('reading', `${mt('counterNow')}, ${mt('kwh')}`, (x) => x.reading, fmtKwh, 'energy_import'), n('today', `${mt('today')}, ${mt('kwh')}`, (x) => x.today, fmtKwh, 'energy_import'), n('month', `${mt('month')}, ${mt('kwh')}`, (x) => x.month, fmtKwh, 'energy_import')]
+          ? [...(this.q.place === VIRTUAL ? [] : [n('reading', `${mt('counterNow')}, ${mt('kwh')}`, (x) => x.reading, fmtKwh, 'energy_import')]), n('today', `${mt('today')}, ${mt('kwh')}`, (x) => x.today, fmtKwh, 'energy_import'), n('month', `${mt('month')}, ${mt('kwh')}`, (x) => x.month, fmtKwh, 'energy_import')]
           : [{ key: 'pf', label: mt('v_power_factor'), kind: 'num', render: (r) => this.pf(m(r)) },
               // one supply, one frequency: the first value to go where there is no room
               ...(tight ? [] : [v('frequency')]),
               n('sv', mt('spreadV'), (x) => spread(x, 'voltage'), (x) => `${fixed(x, 1)}%`, 'voltage'), n('sa', mt('spreadA'), (x) => (num(x, 'power') ? spread(x, 'current') : null), (x) => `${fixed(x, 0)}%`, 'current')];
     return [
-      { key: 'name', label: mt('meter'), card: 'title', cellTitle: (r) => [m(r).name, m(r).customer].filter(Boolean).join(', '), render: (r) => isVirtual(m(r).id) ? html`<a href=${meterHref(m(r).id)} style="display:flex;align-items:center;gap:0.6em;max-inline-size:calc(${room} + 1.5rem);color:inherit;text-decoration:none"><b style="min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${m(r).name}</b>${virtualMark()}</a>` : html`<a href=${meterHref(m(r).id)} style="display:block;max-inline-size:${room};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none"><b style="font-weight:600">${m(r).name}</b>${m(r).customer ? html`<span style="color:var(--sw-text-3);margin-inline-start:0.6em">${m(r).customer}</span>` : nothing}</a>` },
+      { key: 'name', label: mt('meter'), card: 'title', cellTitle: (r) => [m(r).name, m(r).customer].filter(Boolean).join(', '), render: (r) => isVirtual(m(r).id) ? html`<a href=${meterHref(m(r).id)} style="display:flex;align-items:center;gap:0.6em;max-inline-size:${tight && give ? room : `calc(${room} + 1.5rem)`};color:inherit;text-decoration:none"><b style="min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${m(r).name}</b>${virtualMark()}</a>` : html`<a href=${meterHref(m(r).id)} style="display:block;max-inline-size:${room};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none"><b style="font-weight:600">${m(r).name}</b>${m(r).customer ? html`<span style="color:var(--sw-text-3);margin-inline-start:0.6em">${m(r).customer}</span>` : nothing}</a>` },
       ...mid,
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const sum = this.virtualOf(m(r));
