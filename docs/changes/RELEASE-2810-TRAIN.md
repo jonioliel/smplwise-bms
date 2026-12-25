@@ -88,3 +88,20 @@ Run `tr2810r1` at `f2a8a6a7ca`, 25 December 05:23 to 09:17 UTC, 234 min: red, wi
 
 `layout-update-screens.spec.ts` line 68 (desktop, classic, light) stood for 30 minutes at its first page: `<sw-app>` stayed empty, and the log of the dev server says nothing about it. It passed when it ran
 again, in 1.1 minutes. The gate calls it flaky; the reason is not known. A limit on the wait for the application to start is ready for 2.82 (LAYOUT-BOOT-LIMIT-2820).
+
+## 8. The release gate and the publish (2026-12-25)
+
+* **Run 1, full (`tr2810r1`):** at `f2a8a6a7ca`, 25 December 05:23 to 09:17 UTC, 234 min: **FAIL**, without a test that failed.
+  backend 57034 pass; preview 36583 pass; dev 1277 pass, 3 fail, 1 flaky; fixture 324 pass; visual 72 pass; pixel 542 pass.
+  The three failures are groups of the dev server that were cut off at the time limit, ten specs together (section 3). The build of the add-on's image did not run, because docker did not answer within 20 seconds.
+* **Run 2, full, continued (`tr2810r2`):** at the same commit, 25 December 09:24 to 12:22 UTC, 178 min: **PASS**.
+  requirements 1 pass; backend 57034 pass, 39 skipped; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 36579 pass, 4 flaky, 12332 skipped; dev 1407 pass, 275 skipped; fixture 324 pass, 173 skipped; visual 72 pass; pixel 542 pass, 89 skipped; addon_build 1 pass.
+  The results of the backend are those of run 1, taken over for the same commit. Most of the browser specs ran again: the gate takes a group over only when it holds the same specs, and it divides them by the times of the last runs.
+  The three groups ran to their end: 129 passed, 16 skipped. The image of the add-on was built and its server answered `/healthz`, 14 steps of 14.
+* **Four tests of run 2 failed once and passed when they ran again alone.** All four passed in run 1, at the same commit. The gate calls them flaky; two of them are open faults:
+  * `bills-new-number-2800.spec.ts` line 319, tablet: **an open fault of the keyboard focus, for 2.82.** After a reading that failed, "try again" was pressed on the keyboard, and the button was on the screen without the focus. The likely reason, from reading the code and not proven: the card is measured anew while the line of the customer above it opens, goes over to pages for a moment, and the hidden button loses the focus. No data and no bill is touched.
+  * `unit-fix-fe3-2571-ui.spec.ts` line 193, tablet: **an open fault of the layout, there since 2.79.** The sentence of the server in the form of a water account was only 74% in view.
+  * `evidence-wiskey-stations-skins.spec.ts` line 42, desktop: the browser answered "Unable to capture screenshot" at a load of 39. What the test reads before the picture was right.
+  * `evidence-media-players.spec.ts` line 355, tablet: the test reads the invented server before the write of the reset has arrived there. The test has to wait for it.
+* In run 1 `layout-update-screens.spec.ts` line 68 stood for 30 minutes at its first page and passed when it ran again (section 3). In run 2 it passed at once.
+* Tested on invented data only. Nothing was installed at a site.

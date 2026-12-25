@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-25T04:22:58.206855+00:00
+Generated: 2026-12-25T12:35:03.274143+00:00
 
 Tasks: 1281 | Requirements: 1397 | Tests: 1414 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 31
 - BLOCKED: 27
-- DONE: 562
+- DONE: 563
 - IN_PROGRESS: 3
-- REVIEW: 658
+- REVIEW: 657
 
 ## Release scope counts
 - BETA: 20
@@ -1334,5 +1334,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WATER-CLIMB-WARN-2810](tasks/WATER-CLIMB-WARN-2810.md) | V2 | REVIEW | A climb below the limit of a meter, beside a fall, is said before the bill is issued; an automatic water bill with one stays a draft | BILL-JUMP-HOLD-2800 |
 | [BILL-REMOVED-TAKER-2810](tasks/BILL-REMOVED-TAKER-2810.md) | V2 | REVIEW | What other bills took off the same false numbers of a meter is counted for every account, before more is offered | METER-LEVEL-MEMORY-2800 |
 | [ELEC-CLIMB-WARN-2810](tasks/ELEC-CLIMB-WARN-2810.md) | V2 | REVIEW | An automatic electricity bill with a large doubtful climb of a meter stays a draft, with a setting of its own | WATER-CLIMB-WARN-2810 |
-| [RELEASE-2810-TRAIN](tasks/RELEASE-2810-TRAIN.md) | V2 | REVIEW | Release 2.81.0: the train, its full gate and its publish | RELEASE-2800-TRAIN |
+| [RELEASE-2810-TRAIN](tasks/RELEASE-2810-TRAIN.md) | V2 | DONE | Release 2.81.0: the train, its full gate and its publish | RELEASE-2800-TRAIN |
 | [UNIT-STRIP-RESTLESS-2810](tasks/UNIT-STRIP-RESTLESS-2810.md) | V2 | REVIEW | The line of the customer over a resident's card does not open and close by itself | LOW-SCREEN-CUTS-2810 |
