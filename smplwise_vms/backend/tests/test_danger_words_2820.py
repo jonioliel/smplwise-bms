@@ -422,6 +422,12 @@ def test_the_shared_function_leaves_an_ordinary_sentence(text):
     assert is_danger("", text) is False
 
 
+@pytest.mark.parametrize("text", ["לא רואים אש", "לא רואים עשן", "שלא תהיה אש"])
+def test_a_word_between_a_negation_and_a_danger_leaves_it_urgent(lex, text):
+    """Intended, and different from 2.81.2 (DANGER-NEGATION-2812), where these are ordinary: "אנחנו לא רואים עשן בכל מקום" is smoke. In doubt it is urgent."""
+    assert "safety" in rules.suggest(text, lex)["flags"]
+
+
 @pytest.mark.parametrize("text", flat(EQUIPMENT_ROUTINE))
 def test_equipment_and_ordinary_upkeep_are_not_urgent(lex, text):
     assert "safety" not in rules.suggest(text, lex)["flags"] and not danger_words.is_danger("", text)
