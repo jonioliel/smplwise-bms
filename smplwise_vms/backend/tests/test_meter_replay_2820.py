@@ -102,6 +102,17 @@ def test_the_old_readings_begin_ten_minutes_late_and_go_on_to_the_live_number(tm
     assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440) and told(store, 1440) == []
 
 
+@pytest.mark.parametrize(("first", "asks"), [(111, False), (113, True)])
+def test_many_old_readings_between_two_looks(tmp_path, first, asks):
+    """Water, cut off for two hours, and the old readings come so fast that only two are seen. 12 steps in a minute, 600 litres, are more than this meter can
+    measure, so nothing fell. 10 steps are not: a counter that fell and then filled a pool looks the same, and what can be missing is told."""
+    shows = lambda m: None if CUT < m < 620 else steps("water", {621: first, 622: 123}.get(m, m // 5))  # noqa: E731
+    store = new(tmp_path, "water", "m")
+    feed(store, "water", shows, range(1440))
+    assert counted(store) == 287 * MEDIA["water"][3] == pure("water", shows, 1440)
+    assert [k for k, _d in told(store, 1440)] == ["maybe_fell"] * asks
+
+
 @pytest.mark.parametrize("medium", MEDIA)
 def test_live_readings_come_between_the_old_ones(tmp_path, medium):
     """An old number each minute and a live one each fifth. It was 299 steps, and six questions."""

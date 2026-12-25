@@ -233,6 +233,14 @@ def _old_report(state: CounterState, ts: int, value_wh: int, profile: CounterPro
     return False
 
 
+def last_old(held: tuple[int, int], old: tuple[int, int] | None, p: int, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> tuple[int, int]:
+    """The last old report, with this one: when it came, and what it said. The number that is P again came some time after the one before it. When they had risen
+    faster than the meter can measure by then, that is known and stays so, and no time that passes at P makes it possible again."""
+    if old is not None and value_wh == p and old[1] - held[1] > cap_wh(max_kw, held[0], old[0], profile):
+        return old[0], value_wh
+    return ts, value_wh
+
+
 def _as_expected(state: CounterState, gap: tuple[int, int, int, int], ts: int, value_wh: int, last: int) -> bool:
     """The live number is where the meter would be by now, had it gone on from P as in that time: at least three quarters of that use were added while the old
     numbers came. A counter that fell and climbs back is late: it needed the time to climb. `last`: the last old number, one reading below P; as much is
@@ -449,7 +457,7 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
         cleared = replace(state, held_ts=None, held_value_wh=None, held_kind=None)
         back = 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile)
         if _old_report(state, ts, value_wh, profile):
-            return Outcome(replace(state, old=(ts, value_wh)), flags=F_NOISE | F_OLD)
+            return Outcome(replace(state, old=last_old((hts, hv), state.old, p, ts, value_wh, max_kw, profile)), flags=F_NOISE | F_OLD)
         after = _after_old(state, ts, value_wh, max_kw, profile) if back else "sent"
         # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
         if _goes_on(state, ts, value_wh, max_kw, profile) and (not (back and hv < p) or after == "fell"):
