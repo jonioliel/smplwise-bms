@@ -80,6 +80,9 @@ request. All of it is `backup.manage` on the installation, under `/api/v1`:
 | 422 `invalid_backup` | the whole file is not an Arx backup, or a member does not match its checksum; it is removed | `error` |
 | 404 | an unknown id, another administrator's upload, or one that did not move for 24 hours | |
 
+With the second factor on (`security.step_up`), it is asked at the start, at `finish` and at `DELETE`, and not for every part: a part goes into a file that
+nothing reads before `finish`.
+
 A part is written whole or not at all, so `received` is always a place to go on from. `finish` reads the whole file once, because a restore writes files before
 it could notice a damaged one; that takes minutes for several GB, goes on when the connection is cut, and holds nobody else up. Meanwhile `GET` says
 `checking: true`, and a second `finish` is answered at once with 409 `backup_upload_checking`. Then `GET` has the name in `backup`, or is 404: the file was

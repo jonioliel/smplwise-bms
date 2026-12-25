@@ -15,7 +15,10 @@ from dataclasses import replace
 from conftest import as_user, bind, seed_tree
 from fastapi.testclient import TestClient
 from test_backup import _seed
+from test_alarm import alarm_app  # noqa: F401 - fixture
 from test_backup_size_2820 import API, BAD, GOOD, MIB, crafted, disk, files_of, make_big  # noqa: F401 - disk is a fixture
+from test_mfa_stepup_2490 import clock  # noqa: F401 - fixture
+from test_mfa_stepup_gates_2490 import _local_verify, gated_alarm  # noqa: F401 - fixture
 
 from smplwise.db import Database
 from smplwise.main import create_app
@@ -231,3 +234,35 @@ def test_while_one_file_is_checked_nobody_waits_and_nobody_removes_it(client, se
     assert first[0].status_code == 201 and first[0].json()["valid"] is True, first[0].text
     assert synced and synced[0] == {}, "on the disk before it takes its place in the list"
     assert not backup_upload._CHECKING
+
+
+def test_the_second_factor_is_asked_at_the_start_and_at_the_end_and_not_for_every_part(gated_alarm):  # noqa: F811
+    """`security.step_up_minutes` = 0: a proof is good for one request, and a large file has hundreds of parts."""
+    app, s, c, _calls, enable = gated_alarm
+    assert c.patch("/api/v1/settings", json={"security.step_up_minutes": 0}).status_code == 200
+    enable()
+    raw = crafted(GOOD)
+
+    def refused(r) -> bool:
+        return r.status_code == 403 and r.json()["code"] == "step_up_required"
+
+    def prove() -> None:
+        assert _local_verify(app, s, c).status_code == 200
+
+    ask = {"bytes": len(raw), "name": "x.zip"}
+    assert refused(c.post(f"{API}/uploads", json=ask))
+    prove()
+    up = c.post(f"{API}/uploads", json=ask)
+    assert up.status_code == 201, up.text
+    url = f"{API}/uploads/{up.json()['id']}"
+    for at in range(0, len(raw), 100):
+        assert c.put(url, params={"offset": at}, content=raw[at:at + 100]).status_code == 200
+    assert refused(c.post(f"{url}/finish")) and refused(c.delete(url)) and c.get(url).json()["received"] == len(raw)
+    prove()
+    assert c.post(f"{url}/finish").status_code == 201
+    # a part passes without a proof because nobody else can learn the id: no route lists it, and the audit log has it nowhere
+    uid = up.json()["id"]
+    assert c.get(f"{API}/uploads").status_code in (404, 405) and uid not in c.get(API).text
+    with app.state.db.connection(mode="read") as conn:
+        rows = [str(tuple(r)) for r in conn.execute("SELECT * FROM audit_log")]
+    assert any("backup.upload" in r for r in rows) and not any(uid in r for r in rows)
