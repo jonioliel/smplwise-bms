@@ -75,10 +75,10 @@ def test_a_home_with_a_boiler_and_weekends(world, use, fits):  # noqa: F811
 
 def test_a_meter_with_nothing_to_compare_with(energy_app):  # noqa: F811
     """It stood still on its first evening. Nobody knows what it ordinarily uses, so it is not said that this fits, and the proposal is as ever."""
-    world = Energy(energy_app)
-    stuck(world, since=1, back=73)
-    [row] = world.said(world.draft())["readings"]
-    assert (row["amount"], row["stood"]["usual"], row["stood"]["fits"], row["stood"]["days"]) == (world.text(72), None, False, 3) and row["take_off"] is not None
+    site = Energy(energy_app)
+    stuck(site, since=1, back=73)
+    [row] = site.said(site.draft())["readings"]
+    assert (row["amount"], row["stood"]["usual"], row["stood"]["fits"], row["stood"]["days"]) == (site.text(72), None, False, 3) and row["take_off"] is not None
 
 
 @pytest.mark.parametrize("extra", [50, 150, 2000])

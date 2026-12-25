@@ -312,7 +312,7 @@ export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to:
 
 export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
-export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
+export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'catch_up' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
   /** RESIDENT-BILLS-UI-2800: absent from an older server */
   how_to_pay?: HowToPay;
