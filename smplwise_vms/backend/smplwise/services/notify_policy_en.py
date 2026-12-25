@@ -97,6 +97,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'schedule.not_confirmed': ('Schedule did not run', '{name}: {detail}.', 'The next run was confirmed'),
     'automation.failed': ('Automation failed', '{name}: {detail}.', 'Ended'),
     'notify.morning': ('Alerts from the night', '{number} alerts that did not ring in quiet hours are still open: {kinds}.', 'Ended'),
+    'system.was_down': ('The system did not run', 'The system did not run from {since} to {until}. No alerts were sent in that time.', 'Ended'),
     'automation.notify': ('Message from an automation', '{name}.', 'Ended'),
     'intercom.message_dropped': ('Message not sent', '{detail}', 'Ended'),
     'bulk.partial': ('Bulk action', '{name}: {detail}.', 'Ended'),

@@ -340,6 +340,13 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
             return notify_morning.tick(conn, now)
 
     group("morning", morning)
+    def was_down() -> Any:
+        from . import was_down as down  # SYSTEM-DOWN-2820: from when until when the system did not run
+
+        with db.connection(label="notify.was_down") as conn:
+            return down.tick(conn, settings.data_dir, dt.datetime.fromtimestamp(health_report.STARTED, dt.timezone.utc), now)
+
+    group("was_down", was_down)
     group("recorders", recorders)
     group("camera_images", camera_images)
     group("camera_sources", camera_sources)

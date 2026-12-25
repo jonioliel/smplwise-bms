@@ -245,6 +245,8 @@ SOURCES: tuple[Source, ...] = (
     # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
     _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות מהלילה", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=43200,
        subject="scenario", resolves=False),
+    # SYSTEM-DOWN-2820 (services/was_down.py)
+    _s("system.was_down", "המערכת לא פעלה", "system", "alert", "המערכת לא פעלה", "המערכת לא פעלה מ־{since} עד {until}. בזמן הזה לא נשלחו התראות.", who="managers", subject="system", resolves=False),
     _s("automation.notify", "הודעה מאוטומציה", "automations", "alert", "הודעה מאוטומציה", "{name}.", window_s=600, subject="automation", resolves=False),
     # WA-CONSENT-LINK (services/intercom_consent.py): a message held for a person's consent was not sent (declined / no answer / ...) - to the
     # SENDER only, in the app; no person name, no text, no number

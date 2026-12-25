@@ -144,3 +144,50 @@ def test_the_next_morning_takes_the_place_of_the_last(w, clock, fake_push):  # n
     _at(clock, 7, 2, day=3)
     assert _morning(w) == 1
     assert len(w.rows("notify.morning", "open")) == 1 and w.rows("notify.morning", "open")[0]["body"].startswith("1 "), "only what this night held"
+
+
+# ---------------------------------------------------------------- the system did not run
+
+def _pass(w: World, tmp_path, started: dt.datetime | None = None) -> bool:
+    with w.db.connection() as conn:
+        r = was_down.tick(conn, tmp_path, started or w.clock.now, w.clock.now)
+    w.flush()
+    return r
+
+
+def test_after_an_outage_the_managers_hear_from_when_until_when(w, clock, fake_push, tmp_path):  # noqa: F811
+    w.subscribe("joni", "ops2")
+    _at(clock, 14, 38)
+    assert not _pass(w, tmp_path), "the first start of all"
+    was_down.reset()
+    _at(clock, 19, 50)
+    started = clock.now
+    clock.advance(minutes=1)
+    assert _pass(w, tmp_path, started)
+    n = w.one("system.was_down")
+    assert "02.10 14:38" in n["body"] and "19:50" in n["body"]
+    assert w.recipients(n["id"]) == {"joni"} and (_sent(fake_push, w, "joni"), _sent(fake_push, w, "ops2")) == (1, 0)
+    clock.advance(minutes=1)
+    assert not _pass(w, tmp_path, started), "once"
+
+
+def test_an_update_is_not_an_outage_and_a_running_system_never_is(w, clock, tmp_path):  # noqa: F811
+    _at(clock, 10)
+    for _ in range(3):
+        _pass(w, tmp_path)
+        clock.advance(hours=2)  # the same process: a pass that waited is not an outage
+    was_down.reset()
+    with w.db.connection() as conn:
+        assert not was_down.tick(conn, tmp_path, clock.now - dt.timedelta(hours=1, minutes=51), clock.now), "nine minutes from the last pass to the start"
+    assert w.rows("system.was_down") == []
+
+
+def test_a_machine_that_starts_with_an_old_clock_waits_for_the_time(w, clock, tmp_path):  # noqa: F811
+    _at(clock, 12)
+    _pass(w, tmp_path)
+    was_down.reset()
+    _at(clock, 1)
+    assert not _pass(w, tmp_path)
+    _at(clock, 18)
+    assert _pass(w, tmp_path)
+    assert "12:00" in w.one("system.was_down")["body"]
