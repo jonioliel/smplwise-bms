@@ -278,9 +278,10 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
     jumps, uncounted, in_doubt, over = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase", "maybe_reset", "overcounted"))
-    in_doubt = sorted({*in_doubt, *((e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == "maybe_fell" and matters(e.detail_wh, sum(pieces) + carried))})
     reset_wh = {e.at: (e.kind, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") in ("reset", "level_down") and getattr(e, "detail_wh", None)}
     removed = [(r, wh) for r in off if (wh := r.inside(eff_start, until)) > 0]
     gone = {step for r, _wh_off in removed for step in r.steps}
     jumps = [(at, wh) for at, wh in jumps if iso(at) not in gone]  # the bill says of these how much was taken off
-    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, in_doubt, over, reset_wh, carried_pieces, removed)
+    w = MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, in_doubt, over, reset_wh, carried_pieces, removed)
+    w.in_doubt = sorted({*in_doubt, *((e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == "maybe_fell" and matters(e.detail_wh, w.wh))})
+    return w
