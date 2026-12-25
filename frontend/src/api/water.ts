@@ -99,6 +99,11 @@ export const water = {
     saveBlob(blob, name);
     return name;
   },
+  /** EXPORTS-CUT-SILENT-2820: every alert of the log's filter, as a file. */
+  downloadEventsCsv: async (state: 'open' | 'all', lang: 'he' | 'en'): Promise<void> => {
+    const { blob, headers } = await apiBlob(`${W}events.csv${qs({ state, lang })}`);
+    saveBlob(blob, dispositionName(headers.get('Content-Disposition'), 'water-alerts.csv'));
+  },
   manualReadings: async (id: string): Promise<ManualReading[]> => (isApi() ? (await get<Wire.WaterManualReadings>(`${W}meters/${encodeURIComponent(id)}/manual-readings`)).items : []),
   addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),

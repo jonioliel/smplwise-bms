@@ -128,6 +128,8 @@ AUDITS_ON_SUCCESS = {
     f"GET {API}/health/logs/live",  # health.logs.view (LIVE-LOGS-2610: once per opening / filter change; the live polls write nothing)
     # VIEWING-REPORT-2640: every answer of the camera viewing report is itself recorded (ids and counts only)
     f"GET {API}/reports/viewing",  # reports.viewing.read
+    f"GET {API}/audit/export.csv",  # audit.export (EXPORTS-CUT-SILENT-2820)
+    f"GET {API}/infra/water/events.csv",  # infra.water.events.export
     f"GET {API}/reports/viewing.csv",  # reports.viewing.csv
     f"GET {API}/reports/viewing.pdf",  # reports.viewing.pdf
 }

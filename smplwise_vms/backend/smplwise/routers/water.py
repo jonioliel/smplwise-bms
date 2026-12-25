@@ -16,16 +16,17 @@ import collections
 import csv
 import datetime as dt
 import io
+import itertools
 import json
 import re
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
@@ -33,6 +34,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import csv_file
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
@@ -41,6 +43,7 @@ from ..services import meter_gaps
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
+from ..services import water_events_file
 from ..services import water_meters as wm
 from ..services import water_meters_store as wstore
 from ..services import water_runtime as wr
@@ -975,15 +978,17 @@ def _event_cursor(raw: str | None) -> tuple[str, str] | None:
 def _visible_events(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None, before: tuple[str, str] | None,
                     want: int) -> list[sqlite3.Row]:
     """UTIL-FOLLOWUPS-2580 (review CU2-27 b): up to `want` rows the caller may see, read from SQL in keyset chunks (never the whole log)."""
-    out: list[sqlite3.Row] = []
-    cur = before
-    while len(out) < want:
-        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=cur, limit=_EVENTS_CHUNK)
-        out.extend(r for r in chunk if reach.sees(r))
+    return list(itertools.islice(_each_event(conn, reach, open_only=open_only, kind=kind, meter_id=meter_id, before=before), want))
+
+
+def _each_event(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None,
+                before: tuple[str, str] | None = None) -> Iterator[sqlite3.Row]:
+    while True:
+        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=before, limit=_EVENTS_CHUNK)
+        yield from (r for r in chunk if reach.sees(r))
         if len(chunk) < _EVENTS_CHUNK:
-            break
-        cur = (chunk[-1]["opened_at"], chunk[-1]["id"])
-    return out[:want]
+            return
+        before = (chunk[-1]["opened_at"], chunk[-1]["id"])
 
 
 @router.get(f"{API}/events", **wire(W.WaterEvents))
@@ -1001,6 +1006,25 @@ def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["ni
     acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
     return {"items": [_event_out(r, acker.allows(r), places) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
             "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
+
+
+@router.get(f"{API}/events.csv")
+def events_csv(request: Request, state: Literal["open", "all"] = Query("open"), kind: Literal["night_flow", "abnormal", "burst", "offline"] | None = Query(None),
+               meter_id: str | None = Query(None, max_length=80), lang: Literal["he", "en"] = Query("he"),
+               principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> StreamingResponse:
+    """EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited, 10 a
+    minute per user with the usage file)."""
+    reach = wm.Reach(conn, principal)
+    if meter_id:
+        reach.require(conn, meter_id)
+    CSV_LIMIT.check(principal.user_id or principal.username or "-")
+    lines = water_events_file.Lines(conn, lang, int(wr.clock()))
+    acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
+    found = _each_event(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id)
+    f, rows = csv_file.written(itertools.chain([lines.head], (lines.row(_event_out(r, acker.allows(r), places)) for r in found)))
+    audit(conn, actor=principal, action="infra.water.events.export", decision="allowed", resource_type="water_meter", resource_id=meter_id,
+          request_id=_rid(request), details={"rows": rows, "state": state, "kind": kind, "lang": lang})
+    return csv_file.answer(f, rows, f"water-alerts-{lines.stamp}.csv")
 
 
 @router.get(f"{API}/events/summary", **wire(W.WaterEventsSummary))

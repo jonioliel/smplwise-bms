@@ -7,8 +7,8 @@ from typing import Any
 from . import WireModel
 from .access_groups import AccessGroupBinding
 
-# every route answers JSON
-NO_JSON: frozenset[str] = frozenset()
+# the file of the log
+NO_JSON: frozenset[str] = frozenset({"GET /audit/export.csv"})
 
 
 class AccessPreview(WireModel):

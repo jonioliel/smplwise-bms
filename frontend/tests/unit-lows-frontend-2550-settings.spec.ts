@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { boardItemIds } from '../src/notices/model';
-import { auditCsv, auditCsvCell, auditTime } from '../src/screens/audit-logic';
+import { auditTime } from '../src/screens/audit-logic';
 
 // LOWS-FRONTEND-2550: the low findings of the 2.52 deep review on the settings screens - notice boards (SCR-46), backups (SCR-47), the
 // audit log (SCR-48) and users and permissions (SCR-49), plus the administrator factor reset (SCR-45). Node only, no page:
@@ -39,22 +39,6 @@ test.describe('SCR-47 the backup tab', () => {
 });
 
 test.describe('SCR-48 the audit log', () => {
-  test('CSV cells that start like a formula are neutralised; quotes doubled', () => {
-    expect(auditCsvCell('=HYPERLINK("http://x","y")')).toBe('"\'=HYPERLINK(""http://x"",""y"")"');
-    expect(auditCsvCell('+1')).toBe('"\'+1"');
-    expect(auditCsvCell('-2')).toBe('"\'-2"');
-    expect(auditCsvCell('@SUM(A1)')).toBe('"\'@SUM(A1)"');
-    expect(auditCsvCell('＝1')).toBe('"\'＝1"');
-    expect(auditCsvCell('דנה')).toBe('"דנה"');
-    expect(auditCsvCell(null)).toBe('""');
-    expect(auditCsvCell(7)).toBe('"7"');
-    const csv = auditCsv([{ at: '2026-11-26T08:00:00Z', actor_username: '=cmd', action: 'auth.login', decision: 'allowed', reason: 'x', permission_revision: 3 }]);
-    expect(csv.split('\n')).toEqual([
-      'at,actor,action,decision,resource_type,resource_id,reason,request_id,permission_revision',
-      '"2026-11-26T08:00:00Z","\'=cmd","auth.login","allowed","","","x","","3"',
-    ]);
-  });
-
   test('the time column is in the installation zone, not the browser zone', () => {
     // 22:30 UTC is already the next day in Jerusalem (+2 in November) and still the same day in New York
     const iso = '2026-11-26T22:30:00Z';
@@ -63,11 +47,14 @@ test.describe('SCR-48 the audit log', () => {
     expect(auditTime('not a time', 'Asia/Jerusalem', 'en-GB')).toBe('not a time');
   });
 
-  test('the screen: newest filter read wins, the export waits for a read in flight and uses the neutralised CSV', () => {
+  test('the screen: newest filter read wins, the export waits for a read in flight and is the file of the server', () => {
     const s = src('screens/system-audit.ts');
     expect(s).toMatch(/const current = this\.reads\.begin\(\);/);
     expect(s).toMatch(/if \(!current\(\)\) return;\s*\n\s*this\.rows = r\.rows;/);
-    expect(s).toMatch(/new Blob\(\['\\ufeff' \+ auditCsv\(rows\)\]/);
+    // EXPORTS-CUT-SILENT-2820: the server writes the file and neutralises its cells (tests/test_exports_whole_2820.py)
+    expect(s).toMatch(/\?disabled=\$\{!rows\?\.length \|\| this\.loading \|\| this\.exporting\}/);
+    expect(s).toMatch(/apiBlob\(`\/audit\/export\.csv\?/);
+    expect(s).not.toMatch(/new Blob\(/);
     expect(s).toMatch(/auditTime\(String\(r\.at\), zone, uiLocale\(\)\)/);
     expect(s).not.toMatch(/new Date\(String\(r\.at\)\)\.toLocaleString/);
   });

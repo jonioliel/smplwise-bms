@@ -38,8 +38,6 @@ const dm = (iso: string | null) => {
   const d = new Date(iso);
   return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 };
-const csvSafe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
-const csvCell = (s: string) => `"${csvSafe(s).replace(/"/g, '""')}"`; // i18n-keep: the quote in this regex makes the report read the next lines as a string (no text here)
 
 /**
  * תשתיות › מים › התראות (CR-WATER78 sections 5.3 and 16): the alert log in the meters page's shape - the head row (פתוחות / הכול, ייצוא CSV,
@@ -225,19 +223,9 @@ export class WaterAlertsPage extends LitElement {
     navigate('/infra/water/alerts', rec);
   }
 
-  /** The visible rows as CSV (UTF-8 with BOM, formula-safe), built from what the page shows. */
-  private exportCsv(rows: WaterEvent[]) {
-    const he = wtLang() === 'he';
-    const head = [wt('colMeter'), wt('colArea'), wt('colKind'), wt('colSince'), he ? 'עד' : 'Until', wt('colValue'), wt('colState')]; // i18n-keep: the Hebrew side of a table that has its English beside it
-    const state = (e: WaterEvent) => (e.closed_at ? wt('asClosed') : e.snoozed_until ? wt('snoozedUntil', { t: dm(e.snoozed_until) }) : e.ack_at ? wt('asAcked', { who: e.ack_by_display ?? '' }) : wt('asOpen'));
-    const lines = [head, ...rows.map((e) => [e.meter_name, [spotOf(e).name, e.place?.floor_name ?? e.floor_name].filter(Boolean).join(' · '), eventKindLabel(e.kind), dm(e.opened_at), e.closed_at ? dm(e.closed_at) : '', eventValue(e), state(e)])];
-    const blob = new Blob(['﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `water-alerts-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    this.flash(wt('csvDone'));
+  /** EXPORTS-CUT-SILENT-2820: every alert of the filter, from the server - not only the pages read here. */
+  private exportCsv() {
+    return this.act(() => water.downloadEventsCsv(this.filter, wtLang()), wt('csvDone'));
   }
 
   /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the alerts as the shared sw-table - the meter, the area (its floor steps out below
@@ -298,7 +286,7 @@ export class WaterAlertsPage extends LitElement {
         .options=${[{ value: 'open', label: wt('fOpen'), attrs: { 'data-f': 'open' } }, { value: 'all', label: wt('fAll'), attrs: { 'data-f': 'all' } }]}></sw-segmented>
       <span class="sp"></span>
       ${pager}
-      <sw-button icon="download" data-csv ?disabled=${!rows.length} @click=${() => this.exportCsv(rows)}>${wt('csv')}</sw-button>
+      <sw-button icon="download" data-csv ?disabled=${!rows.length || this.busy} @click=${() => void this.exportCsv()}>${wt('csv')}</sw-button>
       ${(this.access.manage || this.access.configure) && canOpen('#/infra/water/settings') ? html`<sw-button data-leak-rules @click=${() => navigate('/infra/water/settings', { set: 'alerts' })}>${wt('leakRules')}</sw-button>` : nothing}
     </div>`;
     const tiles = html`<div class="tiles" data-tiles>
