@@ -126,6 +126,7 @@ for (const size of Object.keys(SIZES) as Size[]) {
         await largeNumbers(page);
         await longNames(page);
         await installWaterMock(page);
+        if (lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } })); // else the page goes back to Hebrew
         for (const [name, s] of Object.entries(WATER)) {
           await test.step(name, async () => {
             await page.goto('about:blank');
