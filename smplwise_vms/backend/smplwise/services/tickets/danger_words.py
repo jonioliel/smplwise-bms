@@ -1,5 +1,5 @@
 """DANGER-WORDS-2820: does a free text speak of danger? The one answer for whoever reads the words of a stranger. The words themselves are data
-(`intake_seed_he.json`: safety, safety_wide, elevator, calm) and the rules are those of `intake_rules`, so the intake queue and the report
+(`intake_seed_he.json`: safety, safety_exact, safety_wide, elevator, calm, upkeep, plain) and the rules are those of `intake_rules`, so the intake queue and the report
 stickers cannot disagree. Pure: no database and no setting, so it works while the automatic classification is off. An installation's own words
 are in `intake.build_lexicon`; whoever has a connection asks that as well."""
 from __future__ import annotations

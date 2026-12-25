@@ -87,6 +87,8 @@ class Lexicon:
     vocab: frozenset[str] = frozenset()
     place_words: frozenset[str] = frozenset()
     index: dict[str, list[Entry]] = field(default_factory=dict)
+    calm_equipment: frozenset[str] = frozenset()  # calm groups that hold only beside a word of upkeep
+    calm_open: frozenset[str] = frozenset()  # calm groups that do not ask what the rest of the message says
     stems: frozenset[str] = frozenset()  # "пожар*" of the seed, without the star: any ending
 
     def finish(self) -> "Lexicon":
@@ -164,6 +166,7 @@ class Tok:
     end: int
     num: int | None
     alts: tuple[str, ...]
+    sentence: int = 0
     joined: bool = False  # nothing but a space or a maqaf since the token before it: no word that was masked, no punctuation, no new line
 
 
@@ -211,7 +214,7 @@ def _only_space(between: str) -> bool:
 def tokenise(text: str, lex: Lexicon) -> tuple[list[Tok], str]:
     norm, idx = normalise(text)
     toks: list[Tok] = []
-    end = 0
+    end = sentence = 0
     for m in _TOKEN.finditer(norm):
         raw = m.group(0)
         if "§" in raw:
@@ -219,7 +222,8 @@ def tokenise(text: str, lex: Lexicon) -> tuple[list[Tok], str]:
         key = key_of(raw)
         num = int(key) if _NUM.match(key) else None
         s, e = idx[m.start()], idx[m.end() - 1] + 1
-        toks.append(Tok(key, s, e, num, (key,) if num is not None else _strip_options(key, lex), bool(toks) and _only_space(text[end:s])))
+        sentence += _SENTENCE.search(text[end:s]) is not None
+        toks.append(Tok(key, s, e, num, (key,) if num is not None else _strip_options(key, lex), sentence, bool(toks) and _only_space(text[end:s])))
         end = e
     return toks, norm
 
@@ -409,10 +413,34 @@ def _calms(calm: Match, m: Match) -> bool:
     return len(calm.at) > 1 and calm.first <= m.first and m.last <= calm.last and not stronger
 
 
+def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list[Match]:
+    """The calm expressions that hold. A list of what may go wrong is never complete, so it is the other way round: one holds only when EVERY other word
+    of the message is on the closed list of plain words (a place, a number, a day, a courtesy, upkeep). One word we do not know, and it is a danger.
+    Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt."""
+    upkeep = {toks[m.first].sentence for m in found if m.entry.kind == "upkeep"}
+    known = {i for m in found if m.entry.kind in ("calm", "upkeep", "plain") and m.entry.target != "equipment" for i in m.at}
+    parts = {i for m in found if m.entry.target == "equipment" for i in m.at}  # "מערכת", "דלת": plain beside fire equipment, not beside a smoker
+    words = lex.place_words | frozenset(lex.numbers) | frozenset(lex.ordinals)
+    other = {i for i, t in enumerate(toks) if not (i in known or t.num is not None or len(t.key) == 1 or words.intersection(t.alts))}
+    uneasy = any(m.entry.kind == "uneasy" for m in found)
+
+    def holds(m: Match) -> bool:
+        group = m.entry.target
+        if not group.startswith("C-"):  # the installation's own, and "לא בוער"
+            return True
+        if group in lex.calm_open:
+            return not uneasy
+        if group in lex.calm_equipment:
+            return other <= parts and toks[m.first].sentence in upkeep
+        return not other
+
+    return [m for m in found if m.entry.kind == "calm" and holds(m)]
+
+
 def dangers(toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
     """(the phrases of danger that stand, those a negation took back). A word the installation marked urgent itself is quieted by no calm expression."""
     found = _every_match(toks, lex)
-    calm = [m for m in found if m.entry.kind == "calm"]
+    calm = _calm_expressions(found, toks, lex)
     hits = [m for m in found if m.entry.kind == "safety" and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
     back = [m for m in hits if _negated(m, toks, lex)]
     # "לא תקועה, יש אש במעלית": what was taken back takes its own words with it, never a danger that stands between them
@@ -559,10 +587,12 @@ def _spread(phrase: str) -> list[str]:
     return [" ".join(words) for words in product(*(part.split("|") for part in phrase.split()))]
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
 def seed_entries(name: str) -> tuple[Entry, ...]:
-    """The phrases of one danger list of the seed file: safety | safety_exact | safety_wide | elevator | calm (by rule)."""
-    kind, gap, weight = {"calm": ("calm", 0, SEED_WEIGHT), "safety_exact": ("safety", 0, EXACT_WEIGHT),
+    """The phrases of one danger list of the seed file: safety | safety_exact | safety_wide | elevator | calm | upkeep | plain | uneasy (by rule)."""
+    kind, gap, weight = {"calm": ("calm", 0, SEED_WEIGHT), "upkeep": ("upkeep", 0, SEED_WEIGHT), "uneasy": ("uneasy", GAP_MAX, SEED_WEIGHT),
+                         "plain": ("plain", 0, SEED_WEIGHT),
+                         "safety_exact": ("safety", 0, EXACT_WEIGHT),
                          "safety_wide": ("safety", GAP_WIDE, SEED_WEIGHT)}.get(name, ("safety", GAP_MAX, SEED_WEIGHT))
     made = (_entry(p, kind, rule, rule, weight=weight, gap=gap) for rule, phrases in _seed()[name].items() for row in phrases for p in _spread(row))
     return tuple(e for e in made if e is not None)
@@ -590,7 +620,7 @@ def _shipped_entries() -> tuple[Entry, ...]:
     for domain, phrases in seed["domains"].items():
         for p in phrases:
             add(_entry(p, "cat", f"domain:{domain}", f"D-{domain}"))
-    for name in ("safety", "safety_exact", "safety_wide", "calm"):
+    for name in ("safety", "safety_exact", "safety_wide", "calm", "upkeep", "plain", "uneasy"):
         entries.extend(seed_entries(name))
     for p in seed["high"]:
         add(_entry(p, "high", "U-high", "U-high"))
@@ -627,6 +657,7 @@ def seed_lexicon(extra: Iterable[Entry] = (), *, domain_category: dict[str, str]
         floor_words=keys(seed["floor_words"]), ground_words=keys(seed["ground_words"]),
         building_words=keys(seed["building_words"]), room_words=keys(seed["room_words"]),
         emergency_rules=frozenset(seed["emergency_rules"]),
+        calm_equipment=frozenset(seed["calm_equipment"]), calm_open=frozenset(seed["calm_open"]),
         domain_category=dict(domain_category or {}), category_names=dict(category_names or {}),
     )
     return lex.finish()
