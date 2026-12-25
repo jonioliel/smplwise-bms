@@ -36,6 +36,8 @@ export interface GenMockOptions {
 export interface GenMock {
   calls: { method: string; path: string; body: unknown }[];
   viewMode: string;
+  /** What is stored for each severity: a test writes here as somebody else would (LOST-EDITS-2820). */
+  severity: Record<string, { recipients: { roles: string[]; users: string[] }; channels: string[]; row_version: number } | null>;
 }
 
 const NAMES = ['גנרטור ראשי', 'גנרטור גיבוי', 'גנרטור מרתף', 'גנרטור משרדים', 'גנרטור מחסן', 'גנרטור חצר', 'גנרטור גג', 'גנרטור חניון'];
@@ -78,14 +80,14 @@ export async function installGeneratorMock(page: Page, o: GenMockOptions = {}): 
   const level = o.level ?? 'typical';
   const sc = o.scenario ?? 'run';
   const count = o.count ?? 1;
-  const st: GenMock = { calls: [], viewMode: o.viewMode ?? 'gauges' };
+  const st: GenMock = { calls: [], viewMode: o.viewMode ?? 'gauges', severity: { critical: null, alert: null, info: null } };
   const alerts = alertsFor('g1', o.alerts === 'none');
   if (o.muteRules && o.alerts !== 'none') alerts.push({ ...alerts[0], id: 'al5', key: 'oil_pressure_low', title: 'לחץ שמן נמוך', severity: 'critical', raised_at: '2026-10-05T10:40:00Z', last_at: '2026-10-05T10:40:00Z', acknowledged: false, acked_by: null, acked_at: null });
   const muted = new Map<string, string>();
   const open = alerts.filter((a) => a.state === 'open').length;
   const devs = Array.from({ length: count }, (_, i) => deviceFor(`g${i + 1}`, NAMES[i % NAMES.length] + (i >= NAMES.length ? ` ${i + 1}` : ''), level, sc, i === 0 ? open : 0, false));
   const policies = new Map<string, unknown>();
-  const sevDefaults: Record<string, unknown> = { critical: null, alert: null, info: null };
+  const sevDefaults = st.severity;
   const bat = o.battery ? { ...o.battery } : null;
   const batteryOut = () => (bat ? { battery_nominal_v: bat.nominal, battery_system_v: bat.nominal ?? bat.known } : {});
   await page.route('**/api/v1/**', async (route) => {
@@ -157,7 +159,10 @@ export async function installGeneratorMock(page: Page, o: GenMockOptions = {}): 
       return json(route, { text: t.replace('{name}', 'גנרטור ראשי').replace('{detail}', 'מתח מצבר 23.1 V').replace('{type}', 'מתח מצבר נמוך').replace('{severity}', 'התראה') });
     }
     if (m && m[2] === 'severity-routing' && method === 'PUT') {
-      const next = { recipients: { roles: [], users: [] }, channels: [], ...(body as object), row_version: 1 };
+      const version = sevDefaults[m[3]!]?.row_version ?? 0;
+      const sent = (body as { row_version?: number }).row_version;
+      if (sent !== undefined && sent !== version) return err(route, 409, 'revision_conflict', 'ההגדרה השתנתה בינתיים.');
+      const next = { recipients: { roles: [], users: [] }, channels: [], ...(body as object), row_version: version + 1 };
       sevDefaults[m[3]!] = next;
       return json(route, next);
     }

@@ -22,6 +22,8 @@ import { effectiveRecipients, fill, hasRecipients, routeGroups, routingEmpty } f
 import { grt, grtServer } from '../i18n/generator-routing';
 import './gen-escalation';
 import { confirmDialog } from '../components/confirm-dialog';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit, type EditFields } from '../components/shared-edit';
 
 // GEN-UNITS-FIELD-2520: the texts of the ACTIVE language (English where the English catalogue has the key, else Hebrew), resolved on read;
 // a Hebrew page reads the Hebrew catalogue itself (its output is unchanged)
@@ -40,6 +42,9 @@ const sevChip = (s: Severity) => html`<span class="chip" data-tone=${SEV_TONE[s]
 /** a row of the alert-type matrix: an alert type, or the heading of its group (`grp`) */
 type MatrixRow = { key: string; grp?: string; item?: PolicyItem };
 
+interface SevValues { roles: string[]; users: string[]; channels: string[]; delay: string }
+const SEV_PARTS: EditFields<SevValues, keyof SevValues> = { roles: { of: ['roles'], list: true }, users: { of: ['users'], list: true }, channels: { of: ['channels'], list: true }, delay: { of: ['delay'] } };
+
 /**
  * הגדרות › תשתיות › גנרטור › ניתוב התראות (CR-031 GEN1): per generator and per alert type - recipients (roles and named users), channels, severity, quiet hours,
  * escalation and the message text with a live preview. The routing STARTS EMPTY (no recipients anywhere) and the screen says so. Types whose sensors the controller
@@ -55,8 +60,9 @@ export class GenRouting extends LitElement {
   @state() private error = '';
   @state() private editing: PolicyItem | null = null;
   @state() private sevEdit: Severity | null = null;
-  @state() private sevDraft: { recipients: { roles: string[]; users: string[] }; channels: string[] } = { recipients: { roles: [], users: [] }, channels: [] };
-  @state() private delay = '5';
+  /** LOST-EDITS-2820: the open drawer, beside what somebody else may save meanwhile; `sevRev` is the version it stands on (0: nothing was set). */
+  private sevForm: SharedEdit<SevValues, keyof SevValues> | null = null;
+  private sevRev = 0;
   @state() private draft: PolicyBodyValue = { ...DEFAULT_POLICY };
   @state() private text = '';
   @state() private users: DirectoryUser[] = [];
@@ -170,30 +176,51 @@ export class GenRouting extends LitElement {
     const cur = this.data?.severity_defaults?.[sev];
     this.editing = null;
     this.sevEdit = sev;
-    this.sevDraft = { recipients: { roles: [...(cur?.recipients.roles ?? [])], users: [...(cur?.recipients.users ?? [])] }, channels: [...(cur?.channels ?? [])] };
-    this.delay = String(this.data?.critical_escalate_after_min ?? 5);
+    this.sevForm = new SharedEdit(SEV_PARTS, this.sevValues(sev));
+    this.sevRev = cur?.row_version ?? 0;
     this.fail = '';
+  }
+  private sevValues(sev: Severity): SevValues {
+    const cur = this.data?.severity_defaults?.[sev];
+    return { roles: cur?.recipients.roles ?? [], users: cur?.recipients.users ?? [], channels: cur?.channels ?? [], delay: String(this.data?.critical_escalate_after_min ?? 5) };
+  }
+  private sevSet(p: Partial<SevValues>) {
+    this.sevForm?.set(p);
+    this.requestUpdate();
+  }
+  private sevMeanwhile(form: SharedEdit<SevValues, keyof SevValues>) {
+    const label = { roles: S.recRoles, users: S.recUsers, channels: S.channels, delay: grt('criticalDelay') };
+    const name = (f: keyof SevValues, id: string) => (f === 'roles' ? this.data?.roles.find((r) => r.id === id)?.label : f === 'users' ? this.users.find((u) => u.id === id)?.name : chLabel(id)) || id;
+    return conflictBox(form, { label: (f) => label[f], value: (f, v) => (f === 'delay' ? `${v.delay} ${grt('unitMin')}` : v[f].map((id) => name(f, id)).join(', ')), disabled: this.busy, refused: !!this.fail, chosen: () => { this.fail = ''; this.requestUpdate(); } });
   }
   private async saveSeverity() {
     const sev = this.sevEdit;
-    if (!sev || !this.data) return;
+    const form = this.sevForm;
+    if (!sev || !form || !this.data || form.both.length) return;
     this.busy = true;
     this.fail = '';
     try {
-      const cur = this.data.severity_defaults?.[sev];
-      const saved = await putSeverityRouting(this.device.id, sev, { recipients: this.sevDraft.recipients, channels: this.sevDraft.channels, row_version: cur?.row_version });
-      let minutes = this.data.critical_escalate_after_min;
-      if (sev === 'critical') {
-        const m = Math.round(Number(this.delay));
-        if (Number.isFinite(m) && m >= 1 && m <= 1440 && m !== minutes) minutes = (await putSettings({ critical_escalate_after_min: m })).critical_escalate_after_min;
+      const { roles, users, channels, delay } = form.draft;
+      const minutes = form.changed.includes('delay');
+      if (form.changed.some((f) => f !== 'delay')) {
+        const saved = await putSeverityRouting(this.device.id, sev, { recipients: { roles, users }, channels, row_version: this.sevRev });
+        this.data = { ...this.data, severity_defaults: { ...this.data.severity_defaults, [sev]: saved } };
+        form.saved({ roles, users, channels, delay: form.base.delay }, this.sevValues(sev));
+        this.sevRev = saved.row_version;
       }
-      this.data = { ...this.data, severity_defaults: { ...this.data.severity_defaults, [sev]: saved }, critical_escalate_after_min: minutes };
+      const m = Math.round(Number(delay));
+      if (sev === 'critical' && minutes && Number.isFinite(m) && m >= 1 && m <= 1440) this.data = { ...this.data, critical_escalate_after_min: (await putSettings({ critical_escalate_after_min: m })).critical_escalate_after_min };
       this.sevEdit = null;
       this.msg = grt('saved');
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.fail = S.conflict;
+        const before = this.data;
         await this.load();
+        if (this.data !== before && this.sevForm === form) {
+          form.moved(this.sevValues(sev));
+          this.sevRev = this.data.severity_defaults?.[sev]?.row_version ?? 0;
+        }
       } else this.fail = describeError(e);
     } finally {
       this.busy = false;
@@ -256,19 +283,21 @@ export class GenRouting extends LitElement {
   private sevDrawer() {
     const sev = this.sevEdit;
     const data = this.data;
-    const d = this.sevDraft;
-    const chk = (label: string, on: boolean, fn: () => void) => html`<label class="${on ? 'on' : ''}"><input type="checkbox" .checked=${on} @change=${fn} /> ${label}</label>`;
+    const form = this.sevForm;
+    const d = form?.draft;
+    const chk = (label: string, on: boolean, fn: () => void) => html`<label class="${on ? 'on' : ''}"><input type="checkbox" .checked=${live(on)} @change=${fn} /> ${label}</label>`;
     const users = this.users.filter((u) => !this.userQ || (u.name || u.username).toLowerCase().includes(this.userQ.toLowerCase()));
     return html`<sw-drawer modal .open=${!!sev} heading=${sev ? fill(grt('editDefault'), { name: G.alerts.sev[sev] }) : ''} @close=${() => (this.sevEdit = null)} data-drawer="severity">
-      ${sev && data ? html`<div class="drawer-body">
-        <div class="fld"><label>${S.recRoles}</label><div class="chooser" data-roles>${data.roles.map((r) => chk(r.label, d.recipients.roles.includes(r.id), () => (this.sevDraft = { ...d, recipients: { ...d.recipients, roles: this.toggle(d.recipients.roles, r.id) } })))}</div></div>
+      ${sev && data && form && d ? html`<div class="drawer-body">
+        ${this.sevMeanwhile(form)}
+        <div class="fld"><label>${S.recRoles}</label><div class="chooser" data-roles>${data.roles.map((r) => chk(r.label, d.roles.includes(r.id), () => this.sevSet({ roles: this.toggle(d.roles, r.id) })))}</div></div>
         ${this.users.length ? html`<div class="fld"><label>${S.recUsers}</label>
           ${this.users.length > 6 ? html`<input type="search" placeholder=${G.history.search} .value=${this.userQ} @input=${(e: Event) => (this.userQ = (e.target as HTMLInputElement).value)} />` : nothing}
-          <div class="chooser users" data-users>${users.map((u) => chk(u.name || u.username, d.recipients.users.includes(u.id), () => (this.sevDraft = { ...d, recipients: { ...d.recipients, users: this.toggle(d.recipients.users, u.id) } })))}</div></div>` : nothing}
-        <div class="fld"><label>${S.channels}</label><div class="chooser" data-channels><label class="on dis"><input type="checkbox" checked disabled /> ${S.inboxAlways}</label>${data.severity_channels.map((c) => chk(chLabel(c), d.channels.includes(c), () => (this.sevDraft = { ...d, channels: this.toggle(d.channels, c) })))}</div></div>
-        ${sev === 'critical' ? html`<div class="fld"><label for="crit-min">${grt('criticalDelay')}</label><sw-field style="inline-size:132px" unit=${grt('unitMin')}><input id="crit-min" class="ltr" type="number" min="1" max="1440" .value=${this.delay} @input=${(e: Event) => (this.delay = (e.target as HTMLInputElement).value)} data-critical-delay /></sw-field><div class="mut" data-critical-note>${grt('criticalNote', { n: this.delay })}</div></div>` : nothing}
+          <div class="chooser users" data-users>${users.map((u) => chk(u.name || u.username, d.users.includes(u.id), () => this.sevSet({ users: this.toggle(d.users, u.id) })))}</div></div>` : nothing}
+        <div class="fld"><label>${S.channels}</label><div class="chooser" data-channels><label class="on dis"><input type="checkbox" checked disabled /> ${S.inboxAlways}</label>${data.severity_channels.map((c) => chk(chLabel(c), d.channels.includes(c), () => this.sevSet({ channels: this.toggle(d.channels, c) })))}</div></div>
+        ${sev === 'critical' ? html`<div class="fld"><label for="crit-min">${grt('criticalDelay')}</label><sw-field style="inline-size:132px" unit=${grt('unitMin')}><input id="crit-min" class="ltr" type="number" min="1" max="1440" .value=${d.delay} @input=${(e: Event) => this.sevSet({ delay: (e.target as HTMLInputElement).value })} data-critical-delay /></sw-field><div class="mut" data-critical-note>${grt('criticalNote', { n: this.delay })}</div></div>` : nothing}
         ${this.fail ? html`<div class="alert err" role="alert"><span class="x">!</span><div>${this.fail}</div></div>` : nothing}
-        <div class="row"><sw-button variant="primary" ?disabled=${this.busy} @click=${() => this.saveSeverity()} data-save-severity>${S.save}</sw-button><sw-button @click=${() => (this.sevEdit = null)}>${S.cancel}</sw-button></div>
+        <div class="row"><sw-button variant="primary" ?disabled=${this.busy || form.both.length > 0} @click=${() => this.saveSeverity()} data-save-severity>${S.save}</sw-button><sw-button @click=${() => (this.sevEdit = null)}>${S.cancel}</sw-button></div>
       </div>` : nothing}</sw-drawer>`;
   }
 
