@@ -20,7 +20,7 @@ async function write(key: string, on: boolean): Promise<void> {
   const once = async () => {
     const d = await settings();
     const keys = d.alerts.ring_everyone.filter((k) => k !== key);
-    read = Promise.resolve(await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, alerts: { ...d.alerts, ring_everyone: on ? [...keys, key] : keys }, tell_changes: d.tell_changes }));
+    read = Promise.resolve(await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, alerts: { ring_everyone: on ? [...keys, key] : keys }, tell_changes: d.tell_changes }));
   };
   try {
     await once();

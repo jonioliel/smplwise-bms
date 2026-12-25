@@ -115,13 +115,22 @@ export type EndBy = 'on_shift' | 'manager';
 export type WhoMay = Record<'on_shift' | 'manager' | 'backup' | 'members', boolean>;
 export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
-  alerts: { take_minutes: number; severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
+  /** the steps themselves are read and changed through `steps` / `saveSteps` */
+  alerts: { severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
   /** who may end a shift: everybody on it, or its team's manager */
   end_by?: EndBy;
-  ranges: { rest_hours: [number, number]; take_minutes: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
+  ranges: { rest_hours: [number, number]; take_minutes?: [number, number] }; short_rest_next_14_days: number; alert_choices: AlertChoice[];
 }
 
 export type AlertTo = 'shift' | 'backup' | 'managers' | 'users';
+/** A step as it would go out now: `after` and `at` with the steps that are skipped taken off; `off`: the steps after the first are switched off. */
+export interface AlertStep { to: AlertTo; after: number; at: string; people: (Person & { reach: Reach })[]; skipped: boolean; off: boolean }
+/** The three steps of an alert, and for each team who is called now. `covers` false: the team receives no alerts; `everyone`: nobody of the
+ * first two steps can be reached, so it goes at once to whoever receives it without teams. */
+export interface AlertSteps {
+  zone: string; at: string; escalate: boolean; severities: 'alert' | 'critical'; steps: { after: number; to: AlertTo; users: Person[] }[]; revision: number;
+  ranges: { second: [number, number]; third: [number, number] }; now: { team: { id: string; name: string }; covers: boolean; everyone: boolean; steps: AlertStep[] }[];
+}
 export interface AlertPerson { user_id: string; name: string; me: boolean; step: AlertTo; status: 'sent' | 'read' | 'taken' | 'not_reached'; at: string | null }
 export interface ShiftAlert {
   notification_id: string; title: string; place_name: string | null; severity: string; kind: AlertKind; first_at: string; link: string | null; state: 'waiting' | 'taken' | 'done' | 'ended';
@@ -176,6 +185,8 @@ export const shiftArea = {
   settings: () => get<ShiftAreaSettings>('shift/settings'),
   saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
   impact: (body: { team_id: string | null; place: { type: string; id: string }; kinds: AlertKind[]; people: string[] }) => post<AlertImpact>('shift/alerts/impact', body),
+  steps: () => get<AlertSteps>('shift/alerts/steps'),
+  saveSteps: (body: { revision: number; escalate?: boolean; severities?: AlertSteps['severities']; steps?: { after: number; to: AlertTo; users: string[] }[] }) => put<AlertSteps>('shift/alerts/steps', body),
   alerts: () => get<{ items: ShiftAlert[] }>('shift/alerts?state=open'),
   take: (id: string) => post<TakeAnswer>(path`shift/alerts/${id}/take`),
   pass: (id: string, to_user_id: string) => post<ShiftAlert>(path`shift/alerts/${id}/pass`, { to_user_id }),

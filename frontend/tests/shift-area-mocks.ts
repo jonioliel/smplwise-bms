@@ -344,7 +344,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
       if (method === 'PUT') {
         if (lost()) { st.settings.revision += 1; return err(route, 412, 'settings_conflict'); }
         if (body.revision !== st.settings.revision) return err(route, 412, 'settings_conflict');
-        st.settings = { ...st.settings, ...body, revision: st.settings.revision + 1 } as ShiftAreaSettings;
+        st.settings = { ...st.settings, ...body, alerts: { ...st.settings.alerts, ...(body.alerts as object | undefined) }, revision: st.settings.revision + 1 } as ShiftAreaSettings;
         for (const c of st.settings.alert_choices) c.on = st.settings.alerts.ring_everyone.includes(c.key);
       }
       return json(route, st.settings);

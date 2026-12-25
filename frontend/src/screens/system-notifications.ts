@@ -31,6 +31,7 @@ import { listSubscriptions } from '../pwa/push';
 import { mediaGlassStyles } from '../styles/media-glass';
 import { mediaPageStyles } from '../styles/media-page';
 import { nIcon } from '../components/notify-icons';
+import '../shift/escalation'; // SHIFT-SCREENS-2820: with teams, every step to somebody else; the card of today is its slot
 import { notifyControls, notifyKnobs } from '../components/notify-css';
 import {
   enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
@@ -1208,7 +1209,7 @@ export class SystemNotifications extends LitElement {
     const users = e.to !== 'managers';
     const set = (patch: Partial<EscalationSettings>) => this.patchSettings({ escalation: { ...e, ...patch } });
     const lines = escalationLines(e, 14 * 60 + 2, this.nameOf);
-    return html`<section class="glass sec" data-set-section="esc" id="sec-esc"><header><h2>${nIcon('escal')}${SECTIONS[2].label}</h2><div class="sp">${this.tog(e.enabled, 'esc-on', tr('הסלמה'), () => set({ enabled: !e.enabled }))}</div></header>
+    return html`<shift-escalation><section class="glass sec" data-set-section="esc" id="sec-esc"><header><h2>${nIcon('escal')}${SECTIONS[2].label}</h2><div class="sp">${this.tog(e.enabled, 'esc-on', tr('הסלמה'), () => set({ enabled: !e.enabled }))}</div></header>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('אחרי')}</b><small>${tr('קריטי בלי אישור')}</small></div><div class="r"><span class="stp"><button type="button" data-esc-step="-1" aria-label=${tr('פחות')} @click=${() => this.patchSettings({ escalation: stepAfterMin(e, -1) })}>${nIcon('minus')}</button><span class="vv" data-esc-min><span class="n">${e.after_min}</span><small>${tr('דק׳')}</small></span><button type="button" data-esc-step="1" aria-label=${tr('יותר')} @click=${() => this.patchSettings({ escalation: stepAfterMin(e, 1) })}>${nIcon('plus')}</button></span></div></div>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('שלבים')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('שלבים')} value=${String(e.steps)} @change=${(ev: CustomEvent<SegmentedChange>) => set({ steps: Number(ev.detail.value) })}
         .options=${[1, 2, 3].map((v) => ({ value: String(v), label: String(v), attrs: { 'data-esc-steps': String(v) } }))}></sw-segmented></div></div>
@@ -1216,7 +1217,7 @@ export class SystemNotifications extends LitElement {
         .options=${[{ value: 'managers', label: tr('מנהלי התראות'), attrs: { 'data-esc-to': 'managers' } }, { value: 'users', label: tr('משתמשים נבחרים'), attrs: { 'data-esc-to': 'users' } }]}></sw-segmented>${users ? html`<span class="tag" data-esc-names>${this.nameOf(e.to)}</span>` : nothing}</div></div>
       <div class="frow ${dis ? 'dis' : ''}"><div class="l"><b>${tr('נעצרת באישור')}</b></div><div class="r"><span class="tag ok">${nIcon('lock')}${tr('תמיד')}</span></div></div>
       ${this.invalid === 'escalation_invalid' ? html`<div class="errline" data-set-error>${NOTIFY_ERROR_LABEL.escalation_invalid}</div>` : nothing}
-      <div class="escprev ${dis ? 'dis' : ''}" data-esc-preview><div class="tl">${lines.map((l) => html`<div class="ev ${l.kind}"><span class="t">${l.clock}</span><span class="d"><i></i></span><span class="b"><b>${l.title}</b><small>${l.sub}</small></span></div>`)}</div></div></section>`;
+      <div class="escprev ${dis ? 'dis' : ''}" data-esc-preview><div class="tl">${lines.map((l) => html`<div class="ev ${l.kind}"><span class="t">${l.clock}</span><span class="d"><i></i></span><span class="b"><b>${l.title}</b><small>${l.sub}</small></span></div>`)}</div></div></section></shift-escalation>`;
   }
 
   private lockPhone(level: LockscreenLevel, sel: boolean) {

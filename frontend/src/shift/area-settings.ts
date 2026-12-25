@@ -82,7 +82,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     if (!d || this.busy) return;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, alerts: d.alerts, tell_changes: d.tell_changes, ...(d.end_by ? { end_by: d.end_by } : {}) });
+      this.data = await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, tell_changes: d.tell_changes, ...(d.end_by ? { end_by: d.end_by } : {}) });
       this.draft = this.data;
       this.message = tr('נשמר');
       this.failed = false;
@@ -126,10 +126,7 @@ export class ShiftAreaSettingsCards extends LitElement {
           <need-stepper .value=${d.rest.hours} .min=${d.ranges.rest_hours[0]} .max=${d.ranges.rest_hours[1]} label=${tr('שעות מנוחה')} ?disabled=${!d.rest.warn} data-setting="rest_hours" @value=${(e: CustomEvent<number>) => this.set({ rest: { ...d.rest, hours: e.detail } })}></need-stepper></div>
         ${same ? html`<p class="effect">${!d.rest.warn ? tr('הבדיקה כבויה. אפשר לשבץ משמרת אחרי משמרת בלי אזהרה.') : n ? html`<b>${tr('{n} שיבוצים עם אזהרה בשבועיים הקרובים.', { n })}</b>` : tr('בשבועיים הקרובים אין שיבוץ שמקבל אזהרה.')}</p>` : nothing}
         <h2>${tr('התראה לכל המשמרת')}</h2>
-        <div class="srow wrap"><div class="tx"><b>${tr('אילו התראות')}</b></div><sw-segmented size="sm" label=${tr('אילו התראות')} value=${d.alerts.severities} data-setting="severities" .options=${[{ value: 'critical', label: tr('רק קריטיות') }, { value: 'alert', label: tr('גם חשובות') }]}
-          @change=${(e: CustomEvent<SegmentedChange>) => this.set({ alerts: { ...d.alerts, severities: e.detail.value as 'alert' | 'critical' } })}></sw-segmented></div>
-        <div class="srow"><div class="tx"><b>${tr('דקות עד שההתראה עוברת לגיבוי')}</b><span>${tr('אחרי זמן כפול היא עוברת גם למנהלי ההתראות')}</span></div>
-          <need-stepper .value=${d.alerts.take_minutes} .min=${d.ranges.take_minutes[0]} .max=${d.ranges.take_minutes[1]} label=${tr('דקות עד הגיבוי')} data-setting="take_minutes" @value=${(e: CustomEvent<number>) => this.set({ alerts: { ...d.alerts, take_minutes: e.detail } })}></need-stepper></div>
+        <div class="srow wrap" data-setting="steps"><div class="tx"><b>${tr('שלבי ההתראה')}</b><span>${tr('אילו התראות, למי, ואחרי כמה דקות')}</span></div><a href="#/system/notifications?section=esc">${tr('הסלמה')}</a></div>
         <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>
         <div class="srow wrap" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
           <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section></div>

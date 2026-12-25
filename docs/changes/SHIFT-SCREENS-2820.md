@@ -39,6 +39,23 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - After a restore, a person without an account here (`unlinked`) reads differently from a disabled user, and a team without any active
   member (`covers: false`) says that its alerts go to whoever receives them without the team.
 
+- The end of a shift can be written up to 60 minutes after its hour, by whoever was on it and only while nobody did. The sheet names the
+  shift it ends and sends it (`slot`), so a sheet that stayed open never ends the next shift. Events with `can_close: false` are listed
+  without a mark. An alert that the person took and that is still open is named in the sheet: close it, or pass it on.
+- "The workers were told" is said only when the server says that messages went out (`told`); before the save the words follow `tells`.
+- Days off that begin today name the shift that runs now (`running`); days off that begin later leave it alone.
+- An event shows its photo, small beside the text and large in the same dialog. On a phone the board opens on the day of the shift that runs,
+  so after midnight it is still last evening's.
+
+## The steps of an alert (`shift/escalation.ts`)
+
+Settings > Notifications > Escalation has two parts when teams exist. "Alerts of a team": three steps, each with its minutes and its people
+(the shift, the backup, the alert managers, chosen users), which alerts go this way, two rules that do not change, and beside them how an
+alert of this moment would go out, by name and for each team (`GET/PUT /shift/alerts/steps`). A change is saved at once; saves go one after
+the other. A role stands in one step only, so choosing it elsewhere exchanges the two steps. "Other alerts": the card that was there before,
+for alerts that no team takes; its "to" is also who the alert managers of a team are. Without teams, or on a server without the steps (404),
+only that card is shown. The minutes and the kinds of alerts left the shift's own settings page, which links here. A team's own take time stays.
+
 ## Not here
 
 - The hour and the team of a planned task came with SHIFT-MAINTENANCE-2820; a task without an hour leaves its place empty.
