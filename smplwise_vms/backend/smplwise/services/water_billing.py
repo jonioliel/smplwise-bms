@@ -129,6 +129,9 @@ class WaterReadings:
             return None
         return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
 
+    def usual_silence(self, meter_id: str, until: dt.datetime) -> int | None:
+        return self.store.usual_silence(meter_id, int(until.timestamp()))
+
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
         c = self.store.cursor_info([meter_id]).get(meter_id)
@@ -786,6 +789,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
             notes.append(eb.not_reporting_note(mid, name, known_to, tz, final))
+            if known_to is None or bill_part_measured.stopped(provider.usual_silence(mid, known_to), (w_end - known_to).total_seconds()):
+                meters_out[-1]["stopped"] = True  # WATER-PART-MEASURED-HOLD-2830
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))

@@ -1,8 +1,9 @@
 """WATER-PART-MEASURED-HOLD-2830: the meters of a bill that were measured for only a part of its period.
 
 A meter that was first read a day or more after the period began (it was added to the system in the middle, and nobody typed what it showed on the first day), or
-that was last read a day or more before it ended. The notes of the bill say both, and this reads them. Days without readings between two readings are no such
-part: what was used in them is in the bill. The owner, 2026-12-25: a water bill like this is not issued automatically, unless the settings say so."""
+that stopped before the period ended. Stopped is by its own pace, and not by a number of days: a meter that is read once a day is silent for most of the last day,
+and did not stop. Days without readings between two readings are no such part: what was used in them is in the bill. The owner, 2026-12-25: a water bill like this is
+not issued automatically, unless the settings say so."""
 from __future__ import annotations
 
 import datetime as dt
@@ -11,15 +12,19 @@ from typing import Any
 
 from . import energy_periods as per
 
-BEGINS, ENDS = "opening_first_reading", "meter_not_reporting"  # the codes of energy_billing.first_reading_note and not_reporting_note
+BEGINS = "opening_first_reading"  # the code of energy_billing.first_reading_note
+TIMES = 1.5  # one reading that comes late is no meter that stopped
+DAY_S = 86400  # of a meter with too few readings to know its pace
+
+
+def stopped(usual_s: int | None, silent_s: float) -> bool:
+    """Whether a meter that was silent for `silent_s` at the end of the period stopped. `usual_s`: how long it is quiet on an ordinary day (EnergyStore.usual_silence)."""
+    return silent_s > (DAY_S if usual_s is None else TIMES * usual_s)
 
 
 def meters(snapshot: Mapping[str, Any]) -> list[str]:
     period = snapshot["period"]
     zone = per.zone(period["timezone"])
-
-    def day(at: str) -> str:
-        return dt.datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(zone).date().isoformat()
-
-    return [n["meter_id"] for n in snapshot.get("notes") or [] if isinstance(n, dict) and (
-        n.get("code") == BEGINS and day(n["at"]) > period["from"] or n.get("code") == ENDS and (not n.get("at") or day(n["at"]) < period["to"]))]
+    late = {n["meter_id"] for n in snapshot.get("notes") or [] if isinstance(n, dict) and n.get("code") == BEGINS
+            and dt.datetime.fromisoformat(n["at"].replace("Z", "+00:00")).astimezone(zone).date().isoformat() > period["from"]}
+    return [m["meter_id"] for m in snapshot.get("meters") or [] if m["meter_id"] in late or m.get("stopped")]

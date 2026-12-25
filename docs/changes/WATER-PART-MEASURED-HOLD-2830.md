@@ -11,8 +11,10 @@ water, and only a note at its foot said so.
 ## 2. What it does now
 
 - **The bill stays a draft**, says why in the list, on its page and in the notice to the office: "one or more meters were measured for only a part of the period". A person issues it as any other bill, without a reason.
-- **Which bills:** one with a meter that was first read a day or more after the period began, or was last read a day or more before it ended (`services/bill_part_measured.py`). The first day and the last one count as
-  measured from any hour of them.
+- **Which bills:** one with a meter that was first read a day or more after the period began, or stopped before it ended (`services/bill_part_measured.py`). The first day counts as measured from any hour of it.
+- **Stopped is by the pace of the meter itself:** it was silent at the end for more than one and a half times as long as it is quiet on an ordinary day (the median of the last thirty). A meter that is read once
+  a day holds nothing when it was read on the last day, and does when that day is missing. One that is read every hour holds the bill after two silent hours, once it counts as not reporting
+  (`water.stale_after_minutes`). With fewer than three readings the silence is a day.
 - **When the missing reading is typed** and the draft is computed again, it waits no longer. It is not issued by itself then: the automatic run does not come back to a draft.
 - **The setting:** `water.auto_bill_hold_part_measured`, on as it comes, in the card "an automatic bill" of the water prices, beside the choice about a sudden climb. Whoever manages the prices of the water changes it,
   it is saved at once, and the audit log keeps it. Off: the bill is issued with the note it had.
@@ -27,13 +29,14 @@ water, and only a note at its foot said so.
 ## 4. Known limits
 
 - The electricity has no such hold. The owner decided on the water.
-- A meter that stops for a day at the end of every month makes a draft every month, until the setting is changed or the meter is mended.
+- A meter that stops at the end of every month makes a draft every month, until the setting is changed or the meter is mended.
+- The store keeps a reading when the counter moved. An empty flat whose source says nothing while nothing is used looks like a meter that stopped, as it does in the note of the bill until now.
 
 ## 5. Tests
 
 | Check | Result |
 | --- | --- |
-| `test_water_part_measured_hold_2830.py` | NOT_RUN |
+| `test_water_part_measured_hold_2830.py` (the pace of a meter: every hour, once a day, quiet at night) | NOT_RUN |
 | `test_water_climb_hold_2810.py`, `test_elec_climb_hold_2810.py`, `test_bill_same_days_2800.py`, `test_meter_catch_up_setting_2820.py`, `test_water_billing_s3.py` | NOT_RUN |
 | `water-part-measured-hold-2830.spec.ts`, `water-climb-warn-2810.spec.ts` | NOT_RUN |
 | Types, eslint, units | NOT_RUN |

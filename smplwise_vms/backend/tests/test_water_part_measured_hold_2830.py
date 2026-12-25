@@ -32,12 +32,12 @@ class World:
         self.customer = self.c.post(f"{API}/customers", json={"name": "דני כהן", "address": "דירה 12"}).json()
         self.tariff = self.c.post(f"{API}/tariffs", json={"name": "מים", "water_price": "10.00", "sewage_price": "0", "effective_from": "2026-01-01"}).json()
 
-    def month(self, first: int, last: int = END) -> tuple[int, int, dict]:
-        """A meter that was read from one hour of September to another, its group, and the automatic run: how many drafts, how many of them were issued, and the bill."""
+    def month(self, first: int, last: int = END, every: tuple[int, ...] = tuple(range(24))) -> tuple[int, int, dict]:
+        """A meter that was read from one hour of September to another, at `every` one of these hours of the day, its group, and the automatic run: how many drafts, how many of them were issued, and the bill."""
         self.mid = meter(self.c, "sensor.water_apt", kind="sub")
         with self.db.connection() as conn:
             conn.execute("UPDATE water_meters SET created_at = '2026-08-20T00:00:00Z' WHERE id = ?", (self.mid,))
-        wm.store_for(self.settings).apply([st.Sample(self.mid, local(9, 1) + h * 3600, 100_000_000 + h * 50_000, 20000.0) for h in range(first, last)], TZ)
+        wm.store_for(self.settings).apply([st.Sample(self.mid, local(9, 1) + h * 3600, 100_000_000 + h * 50_000, 20000.0) for h in range(first, last) if h % 24 in every], TZ)
         aid = account(self.c, {"customer": self.customer, "tariff": self.tariff}, "דירה 12", {"m": self.mid})["id"]
         with self.db.connection() as conn:
             _backdate(conn, "water_accounts", aid)
@@ -88,10 +88,19 @@ def test_when_the_missing_reading_was_typed_it_waits_no_longer(w):
     assert (b["m3"], b["state"], b["waits_for"], w.held(b)) == ("36.000", "draft", None, [["part_measured"], []])
 
 
-@pytest.mark.parametrize("last, state", [(20 * 24, "draft"), (END, "issued")], ids=["silent since the 21st", "to the end"])
-def test_a_meter_that_stopped_before_the_end(w, last, state):
-    b = w.month(0, last)[2]
+HOURLY, DAILY, BY_DAY = tuple(range(24)), (6,), tuple(range(6, 22))
+
+
+@pytest.mark.parametrize("every, last, state", [
+    (HOURLY, 20 * 24, "draft"), (HOURLY, END - 4, "draft"), (HOURLY, END, "issued"),
+    (DAILY, END, "issued"), (DAILY, 29 * 24, "draft"), (BY_DAY, END, "issued"), (BY_DAY, 29 * 24, "draft")],
+    ids=["silent since the 21st", "every hour, and the last four are missing", "every hour, to the end", "once a day, to the last day", "once a day, and the last day is missing",
+         "quiet every night", "quiet every night, and the last day is missing"])
+def test_a_meter_that_stopped_before_the_end(w, every, last, state):
+    """Stopped is by its own pace: a meter that is read once a day is no meter that stopped at six in the morning of the last day."""
+    b = w.month(0, last, every)[2]
     assert (b["state"], b["waits_for"]) == (state, "part_measured" if state == "draft" else None)
+    assert any(m.get("stopped") for m in b["snapshot"]["meters"]) is (state == "draft")
 
 
 def test_the_other_choice_issues_it_with_the_note_it_had(w):
@@ -114,17 +123,20 @@ def test_who_may_choose_and_what_is_kept(w):
     assert json.loads(row[0]) == {"keys": [KEY], "hold_part_measured": False}
 
 
-def _said(code: str, at: str | None) -> dict:
-    return {"period": {"from": "2026-09-01", "to": "2026-09-30", "timezone": TZ}, "notes": [{"code": code, "meter_id": "m", "at": at}]}
+@pytest.mark.parametrize("at, part", [("2026-08-31T21:00:00Z", False), ("2026-09-01T20:59:00Z", False), ("2026-09-01T21:00:00Z", True)])
+def test_the_first_day_counts_as_measured_from_any_hour_of_it(at, part):
+    """In the time of the place."""
+    said = {"period": {"from": "2026-09-01", "to": "2026-09-30", "timezone": "Asia/Jerusalem"}, "meters": [{"meter_id": "m"}],
+            "notes": [{"code": "opening_first_reading", "meter_id": "m", "at": at}, {"code": "carried_in", "meter_id": "m", "at": "2026-09-10T00:00:00Z"}]}
+    assert bill_part_measured.meters(said) == (["m"] if part else [])
 
 
-@pytest.mark.parametrize("code, at, part", [
-    ("opening_first_reading", "2026-08-31T21:00:00Z", False), ("opening_first_reading", "2026-09-01T20:59:00Z", False), ("opening_first_reading", "2026-09-01T21:00:00Z", True),
-    ("meter_not_reporting", "2026-09-29T21:00:00Z", False), ("meter_not_reporting", "2026-09-29T20:59:00Z", True), ("meter_not_reporting", None, True),
-    ("carried_in", "2026-09-10T00:00:00Z", False)])
-def test_a_whole_day_is_missing_or_it_is_not_said(code, at, part):
-    """The first day and the last one count as measured from any hour of them, in the time of the place."""
-    assert bill_part_measured.meters(_said(code, at)) == (["m"] if part else [])
+HOUR, DAY = 3600, 86400
+
+
+@pytest.mark.parametrize("usual, silent, stopped", [(None, DAY, False), (None, DAY + 1, True), (HOUR, 90 * 60, False), (HOUR, 90 * 60 + 1, True), (DAY, 36 * HOUR, False), (DAY, 36 * HOUR + 1, True)])
+def test_a_meter_stopped_when_it_is_silent_for_half_as_long_again_as_it_ever_is(usual, silent, stopped):
+    assert bill_part_measured.stopped(usual, silent) is stopped
 
 
 def test_the_notice_says_it_in_water_alone():
