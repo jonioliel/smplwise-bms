@@ -3,16 +3,17 @@ import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
-import { ApiError, ApiUnreachable, describeError } from '../api/client';
+import { ApiUnreachable, describeError } from '../api/client';
 import { intercomSnapshotUrl, releaseIntercomDoor, signalIntercomCall, subscribeIntercom } from '../api/intercom';
 import { getActiveCalls, stationDrawerHref, type ActiveCalls, type IncomingCall } from '../api/intercom-calls';
 import { canAnywhere, isApi, onSession } from '../api/session';
-import { getStationMedia, newRequestId, startTalk, stopTalk, talkSocketUrl, type StationMedia, type StationMediaTalk } from '../api/station-media';
+import { getStationMedia, newRequestId, stopTalk, talkSocketUrl, type StationMedia, type StationMediaTalk } from '../api/station-media';
 import { fill, ict } from '../i18n/incoming-calls';
 import { smt } from '../i18n/wiskey-station-media';
 import { onRouteChange, parseRoute, type RouteState } from '../router';
 import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
+import { endOutgoing, outgoingTalk, startPageTalk, talksClosed, watchOutgoing } from '../wiskey/page-talks';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
@@ -26,32 +27,8 @@ import { canCall, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../ac
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
 
-/** RING-DURING-READ-2820: the server holds one talk per user, and lets go of it a moment after it was ended. The next talk waits for that, this long. */
-const TALK_CLOSE_MS = 5_000;
 /** The details of a station end after this: answer and decline are busy while a pressed answer waits for them. */
 const DETAILS_DEADLINE_MS = 8_000;
-const TALK_ASK_MS = 300;
-/** The talks this page asked for and does not know to be over (the server's id; null: none was given). Of the page, not of the element: the staff
- * banner and the home sheet replace each other. */
-const openTalks = new Set<Promise<string | null>>();
-const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
-
-/** Whether the server let go of every one of them. Only its 404 says so: the 200 of a stop means "asked to", any other failure means nothing. */
-async function talksClosed(): Promise<boolean> {
-  const until = performance.now() + TALK_CLOSE_MS;
-  const all = async () => {
-    for (const talk of [...openTalks]) {
-      const id = await talk;
-      while (id && !(await stopTalk(id).then(() => false, (err) => err instanceof ApiError && err.code === 'intercom_talk_not_found'))) {
-        if (performance.now() >= until) return false;
-        await pause(TALK_ASK_MS);
-      }
-      openTalks.delete(talk);
-    }
-    return true;
-  };
-  return Promise.race([all(), pause(TALK_CLOSE_MS).then(() => false)]);
-}
 
 /** DOOR-RESULT-2630: door - the door release's outcome when the note is one (api/door-result.ts), on the line as data-door-outcome. */
 type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorOutcome };
@@ -368,6 +345,7 @@ export class SwIncomingCall extends LitElement {
     this.route = parseRoute();
     this.stops.push(onRouteChange((r) => ((this.route = r), this.requestUpdate())));
     this.stops.push(onSession(() => this.maybeStart()));
+    this.stops.push(watchOutgoing(() => this.requestUpdate()));
     this.maybeStart();
   }
 
@@ -564,11 +542,7 @@ export class SwIncomingCall extends LitElement {
     if (have) return have;
     const frameBytes = Math.max(80, Math.round(((t.sample_rate ?? 8000) * (t.frame_ms ?? 20)) / 1000));
     const deps: TalkDeps = {
-      start: (id, rid) => {
-        const reply = startTalk(id, rid);
-        openTalks.add(reply.then((r) => r.session, () => null));
-        return reply;
-      },
+      start: (id, rid) => startPageTalk(id, rid),
       stop: (s) => stopTalk(s),
       socket: (path) => new WebSocket(talkSocketUrl(path)) as unknown as ReturnType<TalkDeps['socket']>,
       mic: (codec, bytes, onFrame) => openMic(codec, bytes, onFrame),
@@ -614,13 +588,12 @@ export class SwIncomingCall extends LitElement {
     // one talk at a time: the other one ends, and this call is answered once the server let go of it - answered earlier it had no sound,
     // while the first station went on hearing
     for (const s of this.sessions.values()) s.end();
-    if (openTalks.size) {
-      const closed = await talksClosed();
-      if (off()) return this.setBusy(c.call_id, null);
-      if (!closed) {
-        this.note(c.call_id, { text: smt().talk.problems.user_busy, tone: 'error' });
-        return this.setBusy(c.call_id, null);
-      }
+    endOutgoing(); // TALK-OUT-THEN-RING-2820: "talk to the entrance" and the station's drawer too
+    const closed = await talksClosed();
+    if (off()) return this.setBusy(c.call_id, null);
+    if (!closed) {
+      this.note(c.call_id, { text: smt().talk.problems.user_busy, tone: 'error' });
+      return this.setBusy(c.call_id, null);
     }
     const session = this.talkFor(c, media!.talk!);
     this.talking.add(c.call_id);
@@ -754,10 +727,12 @@ export class SwIncomingCall extends LitElement {
 
   /** The same in words, with its end. HOME-SECOND-CALL-2820: the staff card and the home sheet say it alike, each in its own look. */
   protected micBehind(front: IncomingCall): { id: string; text: string; end: string; busy: boolean; stop: () => void } | null {
-    const e = this.talkElsewhere(front);
-    if (!e) return null;
     const t = ict().banner;
-    return { id: e.call.call_id, text: fill(e.muted ? t.micAt.muted : t.micAt.talking, { name: e.call.station_name }), end: t.disconnect, busy: !!this.busy[e.call.call_id], stop: () => void this.signal(e.call, 'hangUp') };
+    const said = (muted: boolean, name: string) => ({ text: fill(muted ? t.micAt.muted : t.micAt.talking, { name }), end: t.disconnect });
+    const e = this.talkElsewhere(front);
+    if (e) return { ...said(e.muted, e.call.station_name), id: e.call.call_id, busy: !!this.busy[e.call.call_id], stop: () => void this.signal(e.call, 'hangUp') };
+    const out = outgoingTalk(); // TALK-OUT-THEN-RING-2820: no call of a station, so nothing is sent to one: the talk ends, as with its own button
+    return out && { ...said(out.session.muted, out.name), id: `out-${out.session.stationId}`, busy: false, stop: () => out.session.end() };
   }
 
   /** The calls behind the one in front, and the way to the next of them (null: there is none). `rings`: somebody waits there. */
