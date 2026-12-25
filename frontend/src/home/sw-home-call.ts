@@ -13,6 +13,8 @@ import { ict } from '../i18n/incoming-calls';
 import { intercomSnapshotUrl } from '../api/intercom';
 import type { IncomingCall } from '../api/intercom-calls';
 import type { StationMedia } from '../api/station-media';
+import type { TalkSession } from '../wiskey/talk-session';
+import { smt } from '../i18n/wiskey-station-media';
 import { homeMockupStyles } from './home-styles';
 import { homeExtraStyles } from './home-styles-extra';
 import { hi } from './home-icons';
@@ -72,6 +74,16 @@ export class SwHomeCall extends SwIncomingCall {
     return html`<div class="cam-off big">${hi('camoff')}<span>${tr('אין תמונה מהכניסה הזו')}</span></div>`;
   }
 
+  /** TALK-MIC-TRUTH-2811: whether the entrance hears this person. "They can hear you" only while the microphone is open and its sound
+   * leaves (`talking`); a call without a talk here (the page was loaded again, the talk ended) says that nobody hears. */
+  private voice(s: TalkSession | undefined): string {
+    if (s?.problem) return (smt().talk.problems as Record<string, string>)[s.problem] ?? smt().talk.problems.failed;
+    if (s?.phase === 'starting') return tr('פותחים את המיקרופון…');
+    if (s?.phase === 'talking') return tr('שומעים אותך בכניסה. אפשר לדבר.');
+    if (s?.phase === 'open' && s.muted) return tr('המיקרופון מושתק.');
+    return tr('הדיבור נסגר. בכניסה לא שומעים אותך.');
+  }
+
   /** What the person can do with a ringing call: only what this screen offers for it. */
   private choices(talk: boolean, door: boolean): string {
     if (talk) return door ? tr('אפשר לענות, לפתוח או להתעלם.') : tr('אפשר לענות או להתעלם.');
@@ -107,7 +119,7 @@ export class SwHomeCall extends SwIncomingCall {
         return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 ? tr('פתח: {name}', { name: callDoor(c.locks, l.physical_index, ict()) }) : tr('פתח דלת')}</button>`;
       });
       side = html`<p class="ring-line">${hi('bell')}${mine ? tr('בשיחה') : tr('מצלצלים עכשיו')} <span class="num">${clockText(sec)}</span></p><h1>${mine ? tr('מדברים עם ') + c.station_name : tr('מישהו ב') + c.station_name.replace(/^ה/, '')}</h1>
-        <p class="sub">${mine ? (s?.muted ? tr('המיקרופון מושתק.') : tr('שומעים אותך בכניסה. אפשר לדבר.')) : this.choices(talkable, offered.length > 0)}</p>
+        <p class="sub">${mine ? this.voice(s) : this.choices(talkable, offered.length > 0)}</p>
         ${unread ? html`<p class="sub" role="note" data-call-caps-unread="strict">${tr('אי אפשר לפתוח את הדלת מכאן כרגע.')}</p>` : nothing}
         ${n ? html`<p class="sub" role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
         <div class="call-acts">

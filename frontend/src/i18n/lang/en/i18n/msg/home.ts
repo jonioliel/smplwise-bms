@@ -905,6 +905,8 @@ export const en = {
   'מישהו ב': 'Someone at ',
   'המיקרופון מושתק.': 'The microphone is muted.',
   'שומעים אותך בכניסה. אפשר לדבר.': 'They can hear you at the entrance. You can talk.',
+  'פותחים את המיקרופון…': 'Opening the microphone…',
+  'הדיבור נסגר. בכניסה לא שומעים אותך.': 'The talk has closed. They cannot hear you at the entrance.',
   'אפשר לענות, לפתוח או להתעלם.': 'You can answer, open or ignore.',
   'אפשר לענות או להתעלם.': 'You can answer or ignore.',
   'אפשר להתעלם. דיבור עם הכניסה הזו לא זמין מכאן.': 'You can ignore. Talking to this entrance is not available from here.',
