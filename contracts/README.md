@@ -8,3 +8,6 @@ Coordinate space is immutable original-source normalized top-left, before viewpo
 
 ## v1.1 identity and RBAC
 `ha-identity` and `rbac-binding` schemas plus examples define minimal read-only HA identity data and server-owned VMS scoped grants. `access-api.design.json` contains proposed VMS routes, not implemented or existing HA endpoints. `role-catalog.design.json` and `authorization-scenarios.design.json` are expected policy fixtures, not a deployed authorizer or evidence of tests passing. Read docs/security/HA_IDENTITY_RBAC_HE.md.
+
+## 2.82: four schemas follow the server
+`playback-session`, `map-anchor`, `event-envelope` and `rbac-binding` describe what the server answers, not the design. `smplwise_vms/backend/tests/test_contract_schemas_2820.py` holds them against real answers. Where the server departs from the specification, the `description` of the schema says so; the list is in `docs/changes/CONTRACT-SCHEMAS-CATCH-UP-2820.md`.

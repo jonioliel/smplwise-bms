@@ -7,22 +7,41 @@
     },
     "type": {
       "enum": [
-        "entity_state_changed",
         "event_added",
-        "camera_health_changed",
-        "session_state_changed",
-        "job_progress",
-        "plan_published",
-        "resync_required"
+        "event_updated",
+        "entity_state_changed",
+        "structure_changed",
+        "ha_sync_state",
+        "schedules_changed",
+        "automations_changed",
+        "cast_sessions_changed",
+        "media_state",
+        "media_devices_changed",
+        "media_groups_changed",
+        "intercom_refresh",
+        "intercom_state",
+        "intercom_tts",
+        "hello",
+        "permissions_changed",
+        "notification",
+        "notification_state",
+        "notify_summary",
+        "config",
+        "disabled",
+        "revoked",
+        "alerts",
+        "heartbeat"
       ]
     },
     "sequence": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 1,
+      "description": "From 1, for each socket on its own."
     },
     "subscription_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The user. A wall display (/wall/ws) has none."
     },
     "occurred_at": {
       "type": "string",
@@ -32,7 +51,8 @@
     "received_at": {
       "type": "string",
       "format": "date-time",
-      "pattern": "Z$"
+      "pattern": "Z$",
+      "description": "Not sent by /me/ws and /wall/ws."
     },
     "payload": {
       "type": "object"
@@ -42,11 +62,11 @@
     "version",
     "type",
     "sequence",
-    "subscription_id",
     "occurred_at",
-    "received_at",
     "payload"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:smplwise:schema:event-envelope:1.0"
+  "$id": "urn:smplwise:schema:event-envelope:1.1",
+  "title": "One live message, as the server sends it",
+  "description": "Every message of /events/ws, /ha/ws, /intercom/ws, /me/ws and /wall/ws. Gap against MASTER_SPEC_HE.md chapter 32, open until the owner decides: the specification also has camera_health_changed, session_state_changed, job_progress and plan_published, and the server sends none of them; it asks for subscription_id in every message, and a wall display gets none."
 }

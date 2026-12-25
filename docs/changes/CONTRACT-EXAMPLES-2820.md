@@ -27,7 +27,9 @@ product, so it has the product's name until then.
 
 The seven fit their schemas as they were.
 
-## 4. Open: four schemas are behind the code
+## 4. Four schemas were behind the code
+
+**Closed by `CONTRACT-SCHEMAS-CATCH-UP-2820.md`:** the four now follow the server, and the gaps against the specification are listed there. What follows is the state before it.
 
 The schemas are design documents of September, closed (`additionalProperties: false`), and the server has moved on. An example cannot fit both, and this row does not change models:
 
