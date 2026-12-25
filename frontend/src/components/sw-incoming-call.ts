@@ -735,12 +735,15 @@ export class SwIncomingCall extends LitElement {
     return out && { ...said(out.session.muted, out.name), id: `out-${out.session.stationId}`, busy: false, stop: () => out.session.end() };
   }
 
-  /** The calls behind the one in front, and the way to the next of them (null: there is none). `rings`: somebody waits there. */
-  protected moreCalls(shown: readonly IncomingCall[], front: IncomingCall): { text: string; next: string; rings: boolean; go: () => void } | null {
+  /** The calls behind the one in front, and the way to the next of them (null: there is none). `rings`: somebody waits there. `said`: SECOND-CALL-SPOKEN-2820,
+   * the words for a screen reader, with the entrance that rings ('' when only a talk is behind: its own line says it). */
+  protected moreCalls(shown: readonly IncomingCall[], front: IncomingCall): { text: string; label: string; rings: boolean; said: string; go: () => void } | null {
     const others = shown.filter((x) => x.call_id !== front.call_id);
     if (!others.length) return null;
     const t = ict().banner;
-    return { text: fill(t.more, { n: others.length }), next: t.next, rings: others.some((x) => x.state === 'ringing' && !x.answered_by_me && !this.talking.has(x.call_id)), go: () => this.showNext(shown, front) };
+    const text = fill(t.more, { n: others.length });
+    const rings = others.find((x) => x.state === 'ringing' && !x.answered_by_me && !this.talking.has(x.call_id));
+    return { text, label: `${text}, ${t.next}`, rings: !!rings, said: rings ? `${text}: ${t.ringing} ${fill(t.from, { name: rings.station_name })}` : '', go: () => this.showNext(shown, front) };
   }
 
   protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
@@ -817,6 +820,7 @@ export class SwIncomingCall extends LitElement {
     const more = this.moreCalls(shown, c);
     return html`<section class="sheet" role="region" aria-label=${t.region} data-incoming-call=${c.call_id} data-station=${c.station_id} data-state=${st}>
       <span class="sr" role="status">${st === 'ringing' ? `${t.ringing} ${fill(t.from, { name: c.station_name })}` : ''}</span>
+      <span class="sr" role="status" data-call-more-said>${more?.said ?? ''}</span>
       <div class="head">
         <span class="ring">${st === 'ringing' ? html`<sw-icon name="bell" size=${18}></sw-icon>` : wkIcon('phone', 18)}</span>
         <span class="ttl"><small>${st === 'ringing' ? t.ringing : t.inCall}</small><b data-call-station>${c.station_name}</b></span>
@@ -838,7 +842,7 @@ export class SwIncomingCall extends LitElement {
       ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
-        ${more ? html`<button class="link" data-call-next aria-label=${more.next} @click=${more.go}>${more.text}</button>` : nothing}
+        ${more ? html`<button class="link" data-call-next aria-label=${more.label} @click=${more.go}>${more.text}</button>` : nothing}
       </div>
     </section>`;
   }
