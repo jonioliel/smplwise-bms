@@ -53,7 +53,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
   };
   const pressSave = async (root: Locator) => {
     await root.locator('[data-save]').click();
-    await expect(root.locator('[data-save]')).toBeEnabled();
+    await expect(root.locator('[data-save] button')).toBeEnabled();
   };
 
   test('business: a new logo does not bring back the old phone, terms and delay', async ({ page }) => {
@@ -103,7 +103,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await root.locator('[data-save]').click();
       await expect(taken(root, 'phone', 'now')).toContainText('03-000-0001');
       await expect(taken(root, 'phone', 'mine')).toContainText('03-000-0002');
-      await expect(root.locator('[data-save]'), 'no second press before a choice').toBeDisabled();
+      await expect(root.locator('[data-save] button'), 'no second press before a choice').toBeDisabled();
       expect((await saved(page)).business.phone).toBe('03-000-0001');
       if (whose === 'now') await fits(page, root.locator('sw-edit-conflict'), 'business');
       await taken(root, 'phone', whose).click();
@@ -119,7 +119,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
     await root.locator('#b-address').fill('רחוב חדש');
     await root.locator('[data-save]').click();
     await root.locator('#b-address').fill('רחוב חדש 5');
-    await expect(root.locator('[data-save]')).toBeEnabled();
+    await expect(root.locator('[data-save] button')).toBeEnabled();
     await expect(root.locator('#b-address')).toHaveValue('רחוב חדש 5');
     await expect(root.locator('[data-conflict], [data-changed-by-other]')).toHaveCount(0);
     expect((await saved(page)).business.address).toBe('רחוב חדש');
@@ -168,7 +168,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
     await page.route(/energy\/meters\/m1$/, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
     await dlg.locator('[data-place-save]').click();
     await expect(dlg.locator('[data-save-again]')).toHaveCount(0);
-    await expect(dlg.locator('[data-place-save]')).toBeEnabled();
+    await expect(dlg.locator('[data-place-save] button')).toBeEnabled();
   });
 
   test('meter: a new place does not take off the mark that somebody else gave it', async ({ page }) => {
@@ -190,7 +190,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await dlg.locator('[data-place-save]').click();
       await expect(taken(dlg, 'place', 'now')).toBeVisible();
       await expect(taken(dlg, 'place', 'mine')).toBeVisible();
-      await expect(dlg.locator('[data-place-save]')).toBeDisabled();
+      await expect(dlg.locator('[data-place-save] button')).toBeDisabled();
       if (whose === 'now') await fits(page, dlg.locator('sw-edit-conflict'), 'meter');
       await taken(dlg, 'place', whose).click();
       if (whose === 'mine') await dlg.locator('[data-place-save]').click();
@@ -234,7 +234,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await dlg.locator('[data-dialog-save]').click();
       await expect(taken(dlg, 'name', 'now')).toContainText('מטבח שלהם');
       await expect(taken(dlg, 'name', 'mine')).toContainText('מטבח שלי');
-      await expect(dlg.locator('[data-dialog-save]')).toBeDisabled();
+      await expect(dlg.locator('[data-dialog-save] button')).toBeDisabled();
       if (whose === 'now') await fits(page, dlg.locator('sw-edit-conflict'), 'water-meter');
       await taken(dlg, 'name', whose).click();
       await dlg.locator('[data-dialog-save]').click();
@@ -249,7 +249,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await dlg.locator('[data-place-save]').click();
       await expect(taken(dlg, 'place', 'now')).toContainText('קומה 1');
       await expect(taken(dlg, 'place', 'mine')).toContainText('קומת קרקע');
-      await expect(dlg.locator('[data-place-save]')).toBeDisabled();
+      await expect(dlg.locator('[data-place-save] button')).toBeDisabled();
       await taken(dlg, 'place', whose).click();
       await dlg.locator('[data-place-save]').click();
       await expect(dlg.locator('[data-place-select]')).toBeHidden();
@@ -329,7 +329,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
     await sent;
     await notes.fill('אב');
     go();
-    await expect(card.locator('[data-contact-save]')).toBeEnabled();
+    await expect(card.locator('[data-contact-save] button')).toBeEnabled();
     await expect.poll(async () => (await stored(page)).notes).toBe('א');
     await expect(notes).toHaveValue('אב');
     await expect(card.locator('[data-conflict], [data-changed-by-other]')).toHaveCount(0);
@@ -346,7 +346,7 @@ test.describe('somebody else saved the same form meanwhile', () => {
       await save(card);
       await expect(taken(card, 'phone', 'now')).toContainText('050-000-0099');
       await expect(taken(card, 'phone', 'mine')).toContainText('050-000-0088');
-      await expect(card.locator('[data-contact-save]')).toBeDisabled();
+      await expect(card.locator('[data-contact-save] button')).toBeDisabled();
       expect((await stored(page)).phone).toBe('050-000-0099');
       if (whose === 'now') await fits(page, card.locator('sw-edit-conflict'), 'contact');
       await taken(card, 'phone', whose).click();
