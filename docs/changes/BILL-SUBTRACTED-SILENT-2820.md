@@ -65,13 +65,15 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 - After `METER-CATCH-UP-HOLD-2820`. `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
   `frontend/src/api/generated/wire-consumption.ts`.
-- `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. Nothing to add.
+- `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. `BILL-DAYS-NOT-BILLED-2820` changes the same file, `bills-not-made-text.ts`: keep
+  `formula_negative_gap` in `SAID`.
 
 ## Checks
 
-| What | Result |
-|---|---|
-| `tests/test_bill_subtracted_silent_2820.py`, `tests/test_bill_negative_gap_2820.py` | NOT_RUN |
-| The other tests of bills, meters, turnover and notices | NOT_RUN |
-| ruff, types, wire check, eslint | NOT_RUN |
-| `unit-bill-same-days-2800`, `bill-subtracted-silent-2820`, `bill-same-days-2800` in three sizes | NOT_RUN |
+| What | Where | Result |
+|---|---|---|
+| "An automatic bill waits for a person", electricity, on the code before the change, and on the new one | the workstation | failed as expected (the bill was issued); passed |
+| "A band below zero", on the code before the change | the workstation | failed as expected (`formula_negative`) |
+| The three test files of this row on `b11e00dbfb` | the test server | 7 failed: mistakes of the tests, which are corrected in `6b38b686b4` |
+| ruff, and `gen_wire_types.py --check` on `521cbfa941` | the test server | clean |
+| The three test files, the 414 near files, the types, eslint, the unit tests and the screens on `521cbfa941` | the test server | NOT_RUN, in the queue |

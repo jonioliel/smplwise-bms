@@ -161,7 +161,8 @@ the days it used); open drafts show the new day types after a recalculation.
 `GET /billing-settings` (manage or bills), `PUT /billing-settings` (manage) with `{base_revision, ...any subset}`. The GET answer also
 carries `pdf_engine: {configured, active, checked, detail, last_render_engine, slow_fallbacks, crash_fallbacks, fallback_after_s}` (which PDF engine this
 installation really renders with; null while a test renderer is registered). Stored in the settings key `energy.billing`, registered
-in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md section 5):
+in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md section 5). `silent: {tell}` (false as it comes; BILL-SUBTRACTED-SILENT-2820): whether the note
+that a meter which the bill subtracts did not report, and when it last did, are on the customer's bill. The office always has them, and such a bill always waits for a person:
 
 ```json
 {
