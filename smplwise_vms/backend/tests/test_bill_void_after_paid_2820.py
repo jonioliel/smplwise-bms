@@ -217,7 +217,24 @@ def test_the_payment_is_said_also_when_the_other_bills_cannot_be_checked(w, base
 
     monkeypatch.setattr(bill_neighbours, "also", broken)
     told = w.api("GET", f"{base}/bills/{second['id']}/before-issue")
-    assert (told["payments"], told["also"]) == ([the(first)], [])
+    assert (told["payments"], told["also"], told["also_unchecked"]) == ([the(first)], [], True)
+
+
+@BOTH
+def test_no_payment_and_the_other_bills_cannot_be_checked(w, base, monkeypatch):
+    """The payment was checked and there is none, so the answer is not a failure: only the other bills are unknown."""
+    from smplwise.services import bill_neighbours
+
+    second = w.correct(make(w, base), base)
+    path = f"{base}/bills/{second['id']}/before-issue"
+    assert "also_unchecked" not in w.api("GET", path)
+
+    def broken(*_a, **_k):
+        raise RuntimeError("the readings cannot be read")
+
+    monkeypatch.setattr(bill_neighbours, "also", broken)
+    told = w.api("GET", path)
+    assert (told["also"], told["also_unchecked"]) == ([], True) and "payments" not in told
 
 
 # ---------------------------------------------------------------- the automatic run
