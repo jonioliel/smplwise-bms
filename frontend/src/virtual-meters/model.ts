@@ -2,7 +2,7 @@
  * VIRTUAL-METER-UI-2810: a virtual meter on the screens, with no DOM. The server worked out every number (docs/changes/VIRTUAL-METER-2810.md); here it takes
  * the shapes the lists and the charts of meter control already draw. It stands beside meters and is never added to one: no function here sums meters.
  */
-import { isVirtual, type VirtualHistory, type VirtualItem, type VirtualLines, type VirtualMissing, type VirtualOffer, type VirtualOverlap, type VirtualSum, type VirtualTerm } from '../api/electricity-virtual';
+import { isVirtual, type VirtualHistory, type VirtualItem, type VirtualLines, type VirtualOffer, type VirtualOverlap, type VirtualSum, type VirtualTerm } from '../api/electricity-virtual';
 import type * as Wire from '../api/generated/wire-consumption';
 import { coefficients, parseTokens, type Tok } from '../electricity/elec-formula';
 import type { ControlMeter, Pt, Stats } from '../meter-control/model';
@@ -149,8 +149,6 @@ export function stillTwice(overlaps: readonly VirtualOverlap[], tokens: Tok[]): 
     return !twice ? [] : up === o ? [o] : [{ ...o, above_id: up.above_id, above_name: up.above_name, sure }];
   });
 }
-/** Everybody who is missing from the load now or from the use of today, once: the load names the ones that are late too. */
-export const missingNow = (v: Pick<VirtualItem, 'now' | 'today'>): readonly VirtualMissing[] => (v.now.of && v.now.missing.length ? v.now.missing : v.today.missing);
 
 /** The ids of an address or a comparison that are virtual, apart from the ids of meters. */
 export function split(ids: readonly string[]): { real: string[]; virtual: string[] } {

@@ -32,7 +32,7 @@ import { virtualStore } from './store';
 import { lackNow, named, outOf, twiceText } from './words';
 
 /** The formula of an account that is shown as a virtual meter. */
-export interface FromFormula {
+interface FromFormula {
   name: string;
   ast: unknown;
   sentence: string;
@@ -303,7 +303,7 @@ export class VmDialog extends LitElement {
         grid-column: 2;
         color: inherit;
       }
-      @media (max-width: 760px) {
+      @media (max-width: 47.5rem) {
         .two,
         .pair {
           grid-template-columns: minmax(0, 1fr);
