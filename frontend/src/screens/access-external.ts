@@ -10,6 +10,7 @@ import '../components/sw-dropdown';
 import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-state-panel';
+import { LOADING, loadFailed, readLoad, valueOf, type Load } from '../components/load-state';
 import '../components/sw-pager';
 import { PageFit } from '../components/page-fit';
 import '../access-external/identity-card';
@@ -107,10 +108,11 @@ export class AccessExternalScreen extends LitElement {
   @state() private sel: string | null = null;
   @state() private detail: Grant | null = null;
   @state() private dialog: Dialog = null;
-  @state() private digest: Digest | null = null;
-  @state() private drift: Drift | null = null;
+  /** LOAD-FAILED-2820: a read that failed is kept as such, with what came before it. */
+  @state() private digestRead: Load<Digest | null> = LOADING;
+  @state() private driftRead: Load<Drift | null> = LOADING;
   @state() private exporting = false;
-  @state() private pending: PendingReply | null = null;
+  @state() private pendingRead: Load<PendingReply | null> = LOADING;
   @state() private busy = false;
   @state() private dlgError = '';
   // EXTERNALBUILD-297 (X1): the readiness check shown in the settings dialog (system administrators); null = loading, 'error' = not loaded
@@ -373,29 +375,27 @@ export class AccessExternalScreen extends LitElement {
     }
   }
 
-  /** SECFIX2-295: the undecided vendor-typed technicians - only for those who may decide (a 403 or any failure shows nothing). */
+  /** SECFIX2-295: the undecided vendor-typed technicians - only for those who may decide (a refusal shows nothing). LOAD-FAILED-2820: any
+   * other failure is said, since a panel that is not there reads as "nobody waits". */
   private async loadPending(): Promise<void> {
-    try {
-      this.pending = await listPendingContacts();
-    } catch {
-      this.pending = null;
-    }
+    const r = await readLoad<PendingReply | null>(listPendingContacts, this.pendingRead);
+    this.pendingRead = r.at === 'failed' && r.error instanceof ApiError && r.error.status === 403 ? { at: 'ready', value: null } : r;
   }
 
   private async loadDigest(): Promise<void> {
-    try {
-      this.digest = (await getDigest()).digest;
-    } catch {
-      this.digest = null;
-    }
+    this.digestRead = await readLoad<Digest | null>(async () => (await getDigest()).digest, this.digestRead);
   }
 
   private async loadDrift(): Promise<void> {
-    try {
-      this.drift = (await getDrift()).drift;
-    } catch {
-      this.drift = null;
-    }
+    this.driftRead = await readLoad<Drift | null>(async () => (await getDrift()).drift, this.driftRead);
+  }
+
+  private get digest(): Digest | null {
+    return valueOf(this.digestRead) ?? null;
+  }
+
+  private get drift(): Drift | null {
+    return valueOf(this.driftRead) ?? null;
   }
 
   private async exportCsv(): Promise<void> {
@@ -873,8 +873,9 @@ export class AccessExternalScreen extends LitElement {
     const d = this.digest;
     const mini = (n: number, k: XtKey, tone?: string) => html`<div class="mini"><b data-tone=${tone ?? nothing}>${n}</b><span>${xt(k)}</span></div>`;
     return html`<sw-dialog open wide heading=${xt('dg_title')} subheading=${d ? xt('dg_period', { from: this.fmt(d.period.from), until: this.fmt(d.period.until) }) : ''} data-digest-dialog @close=${() => (this.dialog = null)}>
+      ${this.digestRead.at === 'failed' ? loadFailed({ error: this.digestRead.error, retry: () => this.loadDigest(), bare: !d }) : nothing}
       ${!d
-        ? html`<sw-state-panel state="loading"></sw-state-panel>`
+        ? this.digestRead.at === 'failed' ? nothing : html`<sw-state-panel state="loading"></sw-state-panel>`
         : html`<div class="ap">
             <div class="stack">
               <section class="sec"><h4><sw-icon name="layers" size="14"></sw-icon>${xt('dg_numbers')}</h4><div class="minis">
@@ -971,8 +972,9 @@ export class AccessExternalScreen extends LitElement {
   private driftDialog(): TemplateResult {
     const d = this.drift;
     return html`<sw-dialog open wide heading=${xt('drTitle')} subheading=${xt('drLead')} data-drift-dialog @close=${() => (this.dialog = null)}>
+      ${this.driftRead.at === 'failed' ? loadFailed({ error: this.driftRead.error, retry: () => this.loadDrift(), bare: !d }) : nothing}
       ${!d
-        ? html`<sw-state-panel state="loading"></sw-state-panel>`
+        ? this.driftRead.at === 'failed' ? nothing : html`<sw-state-panel state="loading"></sw-state-panel>`
         : html`<div class="stack">
             <div class="row"><span class="chip" data-tone="ok" data-drift-insync>${xt('drInSync', { n: d.in_sync })}</span>${d.name_sync === 'auto' ? html`<span class="chip" data-tone="acc">${xt('drAuto')}</span>` : nothing}</div>
             ${d.rows.length
@@ -1081,10 +1083,11 @@ export class AccessExternalScreen extends LitElement {
    * text, never a link), how long waiting, the auto-delete countdown; approve / reject-and-delete through the existing routes only.
    * Hidden when empty or when the caller may not decide (the server answered 403). */
   private pendingPanel(): TemplateResult | typeof nothing {
-    const p = this.pending;
-    if (!p || !p.pending.length) return nothing;
+    const p = valueOf(this.pendingRead);
+    const failed = this.pendingRead.at === 'failed' ? loadFailed({ error: this.pendingRead.error, retry: () => this.loadPending() }) : null;
+    if (!p || !p.pending.length) return failed ? html`<section class="tcard" data-pending-panel><div class="filters"><b>${spt('pendTitle')}</b></div>${failed}</section>` : nothing;
     return html`<section class="tcard" data-pending-panel>
-      <div class="filters"><b>${spt('pendTitle')}</b><span class="chip" data-tone="acc" data-pending-count>${p.pending.length}</span></div>
+      <div class="filters"><b>${spt('pendTitle')}</b><span class="chip" data-tone="acc" data-pending-count>${p.pending.length}</span></div>${failed ?? nothing}
       <div role="list">${sortPending(p.pending).map((r) => html`<div role="listitem" class="pd-r" data-pending=${r.contact_id}>
         <span class="pn"><b>${r.name || '—'}</b><small>${[r.vendor, ticketText(r)].filter(Boolean).join(' · ')}</small></span>
         <span class="pd-w"><span class="num">${waitText(r)}</span><span class="chip" data-tone=${leftTone(r)} data-left>${leftText(r)}</span></span>
