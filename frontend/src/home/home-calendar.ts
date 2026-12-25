@@ -19,17 +19,27 @@ import { keepBuilding, readChosen } from '../components/building-filter-logic';
 import { HomeListFilter } from './home-list-building';
 import { commandId } from '../api/request-id';
 import { newEventDefault } from './home-calendar-defaults';
+import { ApiError } from '../api/client';
 
 /** FIX-MH5-2573 (MH5-11): `rid` - the draft's client request id, made when the sheet opens: a second press after a lost answer is the same request. */
 interface Draft { title: string; day: string; from: number; to: number; cal: string; room: string; rid: string }
 const st: {
   cals: Calendar[]; occ: Occurrence[]; rooms: RoomDay[]; mine: Occurrence[]; pending: PendingRequest[];
+  /** LOAD-FAILED-REST-A-2830: why the last read of the rooms / of "my bookings" failed (null: it came); `roomsOf` is the day the rooms are of. */
+  roomsErr: unknown; mineErr: unknown; roomsOf: string;
   day: string | null; tab: 'day' | 'book'; at: number; loading: boolean; again: boolean; error: string; draft: Draft; busy: boolean; bf: HomeListFilter;
-} = { cals: [], occ: [], rooms: [], mine: [], pending: [], day: null, tab: 'day', at: 0, loading: false, again: false, error: '', draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '', rid: '' }, busy: false, bf: new HomeListFilter() };
+} = { cals: [], occ: [], rooms: [], mine: [], pending: [], roomsErr: null, mineErr: null, roomsOf: '', day: null, tab: 'day', at: 0, loading: false, again: false, error: '', draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '', rid: '' }, busy: false, bf: new HomeListFilter() };
 
 const family = () => st.cals.filter((c) => c.type !== 'room' && c.type !== 'maintenance' && !c.archived);
 const bookable = (c: Calendar) => !!c.my_role && ['book', 'edit', 'manage'].includes(c.my_role);
 const roomCals = () => st.cals.filter((c) => c.type === 'room' && !c.archived);
+
+const failed = (e: unknown) => ({ err: e ?? new Error() });
+const refused = (e: unknown) => e instanceof ApiError && e.status === 403;
+
+/** "Did not load - try again" of one half of the rooms tab; a refusal has its own words and no button. */
+const unread = (err: unknown, what: string) => (refused(err) ? html`<p class="muted pb-none" role="status" data-load-failed>${errText(err)}</p>`
+  : html`<div class="bar" role="status" data-load-failed><span class="muted">${what}</span><button class="hbtn" data-act="p2CalAgain" ?disabled=${st.loading}>${tr('נסו שוב')}</button></div>`);
 
 function load(h: HomeHost, force = false) {
   // FIX-MH5-2573 (MH5-11): a forced read (after a save) asked while another read runs is queued, not dropped - that read may have
@@ -49,15 +59,22 @@ function load(h: HomeHost, force = false) {
       const fam = family().map((c) => c.id);
       const [o, r, m] = await Promise.all([
         fam.length ? occurrences(iso(from), iso(to), fam) : Promise.resolve({ occurrences: [] as Occurrence[] }),
-        has('booking') && roomCals().length ? roomsDay(ymd(now)).catch(() => ({ rooms: [] as RoomDay[] })) : Promise.resolve({ rooms: [] as RoomDay[] }),
-        has('booking') && roomCals().length ? myCalendar(iso(now), iso(new Date(now.getTime() + 30 * 86_400_000))).catch(() => ({ occurrences: [] as Occurrence[], pending: [] })) : Promise.resolve({ occurrences: [] as Occurrence[], pending: [] }),
+        has('booking') && roomCals().length ? roomsDay(ymd(now)).catch(failed) : Promise.resolve({ rooms: [] as RoomDay[] }),
+        has('booking') && roomCals().length ? myCalendar(iso(now), iso(new Date(now.getTime() + 30 * 86_400_000))).catch(failed) : Promise.resolve({ occurrences: [] as Occurrence[], pending: [] }),
       ]);
       st.occ = o.occurrences.filter((x) => x.state !== 'cancelled').sort((a, b) => a.start.localeCompare(b.start));
-      st.rooms = r.rooms;
-      st.bf.set('building_filter' in r ? r.building_filter : null);
-      const roomIds = new Set(roomCals().map((c) => c.id));
-      st.mine = m.occurrences.filter((x) => roomIds.has(x.calendar_id) && x.state !== 'cancelled');
-      st.pending = m.pending.filter((x) => roomIds.has(x.calendar_id) && !st.mine.some((y) => y.event_id === x.event_id));
+      st.roomsErr = 'err' in r ? r.err : null;
+      if (!('err' in r)) {
+        st.rooms = r.rooms;
+        st.roomsOf = ymd(now);
+        st.bf.set('building_filter' in r ? r.building_filter : null);
+      } else if (st.roomsOf !== ymd(now) || refused(r.err)) st.rooms = []; // the hours of another day would read as "free now"
+      st.mineErr = 'err' in m ? m.err : null;
+      if (!('err' in m)) {
+        const roomIds = new Set(roomCals().map((c) => c.id));
+        st.mine = m.occurrences.filter((x) => roomIds.has(x.calendar_id) && x.state !== 'cancelled');
+        st.pending = m.pending.filter((x) => roomIds.has(x.calendar_id) && !st.mine.some((y) => y.event_id === x.event_id));
+      } else if (refused(m.err)) { st.mine = []; st.pending = []; }
       st.error = '';
       st.at = Date.now();
     } catch (e) {
@@ -99,7 +116,7 @@ registerMoreTile({
   line: (h) => {
     const now = h.now.getTime();
     const e = st.occ.find((x) => Date.parse(x.start) > now);
-    if (!e) return { text: tr('אין אירועים קרובים') };
+    if (!e) return { text: st.error ? tr('לא הצלחנו לטעון את היומן') : tr('אין אירועים קרובים') };
     const title = e.title ?? tr('אירוע');
     // HOME-V3-AUDITFIX-2437 (audit item 4): a long title does not fit the wall chip - the chip says only the hour, the title keeps it all
     const chip = title.length > 14 ? html`${tr('הבא ב-')}<span class="num">${timeOf(e.start)}</span>` : undefined;
@@ -162,6 +179,7 @@ registerScreen((h: HomeHost) => ({
   },
   acts: {
     p2CalBld: (el) => { st.bf.choose(h.bld, el.dataset.v ?? ''); h.page = { ...h.page, bkR: 0 }; h.requestUpdate(); }, // MULTI-BUILDING-FILTER-2520
+    p2CalAgain: () => { load(h, true); h.requestUpdate(); }, // the button is locked while it reads
     p2CalTab: (el) => { st.tab = el.dataset.v as 'day' | 'book'; h.page = { ...h.page, cal: 0 }; h.go('calendar/' + st.tab); },
     p2CalWeek: (el) => { h.saveMyLayout({ cal_week: el.dataset.v === 'week' ? 'week' : 'next' }); h.page = { ...h.page, cal: 0 }; },
     p2CalDay: (el) => { st.day = el.dataset.v ?? null; h.page = { ...h.page, cal: 0 }; h.requestUpdate(); },
@@ -272,17 +290,17 @@ function book(h: HomeHost, sg: unknown) {
   // MULTI-BUILDING-FILTER-2520: the chosen building's rooms (the book tab is never drawn on a locked wall panel)
   const b = st.bf.value(h.bld, h.kioskLocked(), readChosen());
   const bSeg = st.bf.drawn(h.kioskLocked()) ? h.seg('p2CalBld', st.bf.keys(tr('כל הבניינים')), b, tr('בניין')) : nothing;
-  const pr = paged(keepBuilding(st.rooms, b), h.phone ? 2 : 4, h.pg('bkR'));
+  const pr = paged(keepBuilding(st.rooms, b), (h.phone ? 2 : 4) - (st.roomsErr ? 1 : 0), h.pg('bkR')); // the row "did not load" takes the place of one: nothing scrolls here
   const mine = [
     ...st.mine.map((m) => ({ id: m.event_id, oid: m.occurrence_id, cal: m.calendar_id, start: m.start, end: m.end, state: m.state })),
     ...st.pending.map((p) => ({ id: p.event_id, oid: '', cal: p.calendar_id, start: p.start, end: p.end, state: 'pending' })),
   ].sort((a, b) => a.start.localeCompare(b.start));
-  const pm = paged(mine, h.phone ? 2 : 3, h.pg('bkM'));
+  const pm = paged(mine, (h.phone ? 2 : 3) - (st.mineErr ? 1 : 0), h.pg('bkM'));
   // on a phone the buildings take their own row under the tabs (two segmented rows side by side would not fit 390 px)
   return html`${h.headT(tr('חדרים משותפים'), tr('מזמינים חדר לשעות שנוח לכם'), html`${sg}${h.phone ? nothing : bSeg}`)}${h.phone && bSeg !== nothing ? html`<div class="bar tabsrow" data-bld-row>${bSeg}</div>` : nothing}
-    <div class="doors-body bk"><section class="door-list" aria-label="${tr('חדרים')}">${pr.items.length ? pr.items.map((r) => html`<div class="tile arow"><span class="ai">${hi('door')}</span><span class="at"><b class="clamp1">${r.name}</b><span class="muted clamp1">${roomFree(r, h.now)}</span></span><button class="hbtn" data-act="p2BookNew" data-id=${r.calendar_id}>${tr('הזמן')}</button></div>`)
-      : h.empty('door', st.loading ? tr('טוענים…') : tr('אין חדרים להזמנה'), tr('כשיוגדרו חדרים משותפים, אפשר יהיה להזמין אותם מכאן.'))}${h.pager('bkR', pr.pages)}</section>
-      <section class="tile pane" aria-label="${tr('ההזמנות שלי')}"><div class="bar"><h2>${tr('ההזמנות שלי')}</h2>${h.pager('bkM', pm.pages)}</div>${pm.items.length ? pm.items.map((m) => html`<div class="vrow bkm"><span class="at"><b class="clamp1">${calName(m.cal)}</b><span class="muted clamp1">${whenText(m.start, h.now)} ${tr('עד')} ${timeOf(m.end)}</span>${bookState(m.state)}</span><button class="rb" data-act="p2BookDel" data-id=${m.id} data-oid=${m.oid || nothing} aria-label="${tr('בטל את ההזמנה')}">${hi('del')}</button></div>`)
-        : html`<p class="muted pb-none">${tr('עוד לא הזמנתם חדר.')}</p>`}</section></div>`;
+    <div class="doors-body bk"><section class="door-list" aria-label="${tr('חדרים')}">${st.roomsErr ? unread(st.roomsErr, tr('החדרים לא נטענו')) : nothing}${pr.items.length ? pr.items.map((r) => html`<div class="tile arow"><span class="ai">${hi('door')}</span><span class="at"><b class="clamp1">${r.name}</b><span class="muted clamp1">${roomFree(r, h.now)}</span></span><button class="hbtn" data-act="p2BookNew" data-id=${r.calendar_id}>${tr('הזמן')}</button></div>`)
+      : st.roomsErr ? nothing : h.empty('door', st.loading ? tr('טוענים…') : tr('אין חדרים להזמנה'), tr('כשיוגדרו חדרים משותפים, אפשר יהיה להזמין אותם מכאן.'))}${h.pager('bkR', pr.pages)}</section>
+      <section class="tile pane" aria-label="${tr('ההזמנות שלי')}"><div class="bar"><h2>${tr('ההזמנות שלי')}</h2>${h.pager('bkM', pm.pages)}</div>${st.mineErr ? unread(st.mineErr, tr('ההזמנות לא נטענו')) : nothing}${pm.items.length ? pm.items.map((m) => html`<div class="vrow bkm"><span class="at"><b class="clamp1">${calName(m.cal)}</b><span class="muted clamp1">${whenText(m.start, h.now)} ${tr('עד')} ${timeOf(m.end)}</span>${bookState(m.state)}</span><button class="rb" data-act="p2BookDel" data-id=${m.id} data-oid=${m.oid || nothing} aria-label="${tr('בטל את ההזמנה')}">${hi('del')}</button></div>`)
+        : st.mineErr ? nothing : html`<p class="muted pb-none">${tr('עוד לא הזמנתם חדר.')}</p>`}</section></div>`;
 }
 

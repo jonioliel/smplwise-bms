@@ -91,6 +91,9 @@ function p95Abs(values: number[]): number {
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil(0.95 * s.length) - 1))];
 }
 
+/** Why a read of the bookmarks gave none: a refusal (without events.read the track simply carries no flags), or a failure. */
+const unreadBookmarks = (e: unknown): 'failed' | 'refused' => (e instanceof ApiError && e.status === 403 ? 'refused' : 'failed');
+
 @customElement('investigate-playback')
 export class InvestigatePlayback extends LitElement {
   /** 0.1.157: the bubble skin's chrome keys on the host's data-skin (styles/bubble-chrome.ts). */
@@ -128,6 +131,9 @@ export class InvestigatePlayback extends LitElement {
   /** LOAD-FAILED-2820: the day's events were not read: a bar without marks is not a day without events. */
   @state() private dayEventsUnread = false;
   @state() private dayEventsBusy = false;
+  /** LOAD-FAILED-REST-A-2830: 'failed' - the bookmarks did not load; 'refused' - they are closed to this person, so the bar says nothing of them. */
+  @state() private bookmarksUnread: '' | 'failed' | 'refused' = '';
+  @state() private bookmarksBusy = false;
   /** The day's case items of this camera, shown as flags on the timeline (T049); the one last clicked. */
   @state() private bookmarks: Bookmark[] = [];
   @state() private activeBookmark: Bookmark | null = null;
@@ -881,12 +887,13 @@ export class InvestigatePlayback extends LitElement {
       const [rec, ev, bm] = await Promise.all([
         recordingsForDay(this.cameraId, this.date).then((r) => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e })),
         cameraEvents(this.cameraId, this.date).catch(() => null),
-        listBookmarks(this.cameraId, this.date).catch(() => ({ bookmarks: [] as Bookmark[] })),
+        listBookmarks(this.cameraId, this.date).catch((e: unknown) => unreadBookmarks(e)),
       ]);
       if (!current()) return;
       this.dayEvents = ev?.events ?? [];
       this.dayEventsUnread = !ev;
-      this.bookmarks = bm.bookmarks;
+      this.bookmarks = typeof bm === 'string' ? [] : bm.bookmarks;
+      this.bookmarksUnread = typeof bm === 'string' ? bm : '';
       this.activeBookmark = null;
       if (!rec.ok) throw rec.e;
       this.rec = rec.r;
@@ -922,12 +929,15 @@ export class InvestigatePlayback extends LitElement {
   }
 
   private async loadBookmarks() {
-    if (!this.cameraId || !this.date) return;
-    try {
-      this.bookmarks = (await listBookmarks(this.cameraId, this.date)).bookmarks;
-    } catch {
-      /* without events.read the track simply carries no flags */
-    }
+    const id = this.cameraId;
+    const date = this.date;
+    if (!id || !date) return;
+    this.bookmarksBusy = true;
+    const bm = await listBookmarks(id, date).catch((e: unknown) => unreadBookmarks(e));
+    this.bookmarksBusy = false;
+    if (id !== this.cameraId || date !== this.date) return;
+    this.bookmarksUnread = typeof bm === 'string' ? bm : '';
+    if (typeof bm !== 'string') this.bookmarks = bm.bookmarks; // a failed read keeps the flags that did come
   }
 
   /** Alt + click on the track bookmarks that instant: the case picker opens with a short clip around it. */
@@ -1625,7 +1635,8 @@ export class InvestigatePlayback extends LitElement {
         ${this.dayEventsUnread ? html`<span class="warn" role="status" data-load-failed>${tr('האירועים לא נטענו')}</span><sw-button size="sm" data-events-again ?disabled=${this.dayEventsBusy} @click=${() => void this.retryDayEvents()}>${tr('לנסות שוב')}</sw-button>` : nothing}
         ${this.bookmarks.length
           ? html`<sw-chip icon="case" data-bookmarks-count title=${tr('סימניות מתיקי חקירה על ציר הזמן · Alt+לחיצה על הציר מוסיפה סימנייה')}>${tr('{n} סימניות', { n: this.bookmarks.length })}</sw-chip>`
-          : html`<span class="session" data-bookmarks-hint>${tr('אין עדיין סימניות · "הוסף לתיק" מסמן את הרגע הנוכחי, או Alt+לחיצה על הציר מסמנת נקודה אחרת')}</span>`}
+          : this.bookmarksUnread ? nothing : html`<span class="session" data-bookmarks-hint>${tr('אין עדיין סימניות · "הוסף לתיק" מסמן את הרגע הנוכחי, או Alt+לחיצה על הציר מסמנת נקודה אחרת')}</span>`}
+        ${this.bookmarksUnread === 'failed' ? html`<span class="warn" role="status" data-load-failed data-bookmarks-unread>${tr('הסימניות לא נטענו')}</span><sw-button size="sm" data-bookmarks-again ?disabled=${this.bookmarksBusy} @click=${() => void this.loadBookmarks()}>${tr('לנסות שוב')}</sw-button>` : nothing}
         ${this.activeBookmark ? html`<sw-chip selected icon="case" data-bookmark-active @click=${() => canOpen('#/investigate/cases') && navigate(`/investigate/cases/${this.activeBookmark!.case_id}`)}>${tr('תיק „{title}”', { title: this.activeBookmark.case_title })}${this.activeBookmark.note ? ` · ${this.activeBookmark.note}` : ''} · ${BOOKMARK_LABEL[this.activeBookmark.preservation]} · ${tr('פתח')}</sw-chip>` : nothing}
         ${this.rec?.coverage === 'partial' ? html`<span class="warn">${tr('כיסוי חלקי:')} ${this.rec.note}</span>` : nothing}
         ${this.loadingRec ? html`<span class="session">${tr('מחפש הקלטות…')}</span>` : nothing}

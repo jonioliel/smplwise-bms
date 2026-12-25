@@ -925,4 +925,5 @@ export const en = {
   'הטווח מתחיל או מסתיים בשעה שחוזרת במעבר לשעון חורף: המקליט אינו מבחין בין שני המופעים שלה, ולכן אי אפשר לקבוע אם יש בה הקלטה.': 'The range starts or ends in the hour repeated by the change to winter time: the recorder cannot tell its two occurrences apart, so whether it holds a recording cannot be stated.',
   'האירועים לא נטענו': 'The events did not load',
   'לנסות שוב': 'Try again',
+  'הסימניות לא נטענו': 'The bookmarks did not load',
 };
