@@ -936,16 +936,20 @@ documents are these live cards in the audience of, now. A list, one document, a 
 * **Paths** come from the server's own ids. The file's name is cleaned, is shown and never used as a path; a stored path is confined to
   the folder of its own row (`safe_paths.COLUMN_ROOTS`), in serving and in a restore.
 * **A restore** proves nothing about a file: each original is checked again and its pages are made again before anything of it is served.
-* **"I have read it"** is written once, with the time of the server, and is apart from the opening. During the watch week of a new number on a
-  card, what the previous holder opened and confirmed is not shown to the new phone.
+* **"I have read it"** is written once, with the time of the server, and is apart from the opening. It belongs to a person: after a
+  new number was written on a card, what was opened and confirmed before never counts for the new holder, on the phone or in the management's counts, unless the
+  management said it is the same person. The earlier rows stay, and are not in the copy of the new holder's data.
 * **Who read** is shown to the management by the rule of read receipts (`messages.receipts`): no names, and no numbers for an audience under three.
   The audience can be edited, so a reader of numbers gets none after an edit until everybody is asked again: the difference between two audiences would
   tell what one apartment did.
 * **The committee** (without the management of the building) sees the published documents for the whole building or for the committee, their current
-  version, and what the committee published. Any other id is the not-found.
+  version, and what the committee published. Any other id is the not-found. The message about any other document, whose title is the document's, is left out of
+  the messages this member reads (`document_rules.MESSAGE_SEEN`). On the management's screens the member is known by the role of the user: whoever leaves
+  the committee has to lose that role too, changing the resident's card is not enough.
 * **A version published by mistake**, with somebody's details in it, is replaced by a new one (residents never see an earlier version) and then deleted by the
   management: nobody opens it any more, and after `documents.deleted_days` the file is gone. The system administrator may allow deleting the whole document only
-  (`documents.delete_scope`); the change is in the audit log with its new value.
+  (`documents.delete_scope`); the change is in the audit log with its new value. A backup made before the deletion still holds the file until that backup itself
+  is deleted.
 * **The disk**: the originals and the page pictures are counted together against one ceiling, the pictures of one file have their own, and nothing is
   taken or drawn when less than 1 GiB is free.
 * **The log** (`document.opened`, `document.read`) carries the document's id and version, never a title. Purging a former resident and erasing

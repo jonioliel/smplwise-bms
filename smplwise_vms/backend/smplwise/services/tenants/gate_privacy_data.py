@@ -52,6 +52,7 @@ from typing import Any, Callable
 
 from ...db import new_id, now_iso
 from . import activity, gate_number_watch
+from .gate_document_store import COUNTED
 from .gate_unit_names import UnitNames, names
 
 NOTICE_VERSION = "wa-consent-2026-12"
@@ -377,7 +378,7 @@ def _payments(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dic
 def _documents(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ids = _ids(cards)
     rows = conn.execute(f"SELECT {_cols('r', 'tenant_document_reads')}, d.title AS d_title, d.kind AS d_kind FROM tenant_document_reads r "
-                        f"JOIN tenant_documents d ON d.id = r.document_id WHERE r.card_id IN ({_marks(ids)}) ORDER BY r.opened_at, d.id, r.version", ids).fetchall()
+                        f"JOIN tenant_documents d ON d.id = r.document_id JOIN tenant_cards c ON c.id = r.card_id WHERE {COUNTED} AND r.card_id IN ({_marks(ids)}) ORDER BY r.opened_at, d.id, r.version", ids).fetchall()
     return [{**{k: r[k] for k in EXPORT_COLUMNS["tenant_document_reads"]}, "document": {"title": r["d_title"], "kind": r["d_kind"]}} for r in rows]
 
 

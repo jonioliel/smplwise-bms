@@ -20,7 +20,8 @@
 --   state           ready | waiting (after a restore: checked and turned into pictures again) | failed (nothing of it is served)
 --   A file no version names is pending: its uploader's only, for 24 hours.
 -- tenant_document_reads: one row for a version and a resident card. opened_at: the document was opened; read_at: "I have read it" was
---   pressed. NO name, number or text here.
+--   pressed. NO name, number or text here. After a new number was written on the card the new holder gets rows of his own beside the earlier ones
+--   (opened_at is in the key), and only those after the change count (gate_document_store.COUNTED).
 -- Backup: the four tables and the source files travel, the page pictures are made again. Rollback: older code never reads them.
 
 CREATE TABLE IF NOT EXISTS tenant_documents (
@@ -89,6 +90,6 @@ CREATE TABLE IF NOT EXISTS tenant_document_reads (
   building_id    TEXT NOT NULL,
   opened_at      TEXT NOT NULL,
   read_at        TEXT,
-  PRIMARY KEY (document_id, version, card_id)
+  PRIMARY KEY (document_id, version, card_id, opened_at)
 );
 CREATE INDEX IF NOT EXISTS idx_tenant_document_reads_card ON tenant_document_reads(card_id);
