@@ -645,8 +645,9 @@ export class TenantsStructure extends LitElement {
   /** Draw a stored structure (every write answers one): keep the chosen floor and unit when they still exist.
    * STRUCTURE-SAVE-LOST-2820: also what is typed in a field of the unit and was not saved. The answer to the area used to write the stored name over a
    * new name that waited for its own save, and the other way round. A field that somebody else changed says what is stored, and the screen says so: the
-   * next Enter would write over a value that nobody here saw. `own`: the save that this structure answers; its field is drawn as it is stored. */
-  private show(v: TenantsStructureEditor, own?: FieldSave) {
+   * next Enter would write over a value that nobody here saw. `own`: the save that this structure answers; its field is drawn as it is stored. `mine`:
+   * the person here changed the unit in another way (a merge adds the areas), so a new value in it is nobody else's. */
+  private show(v: TenantsStructureEditor, own?: FieldSave, mine = false) {
     const was = this.unit();
     const name = was && this.nameDraft.trim() !== was.label ? this.nameDraft : null;
     const area = was && this.typedArea() !== (was.area ?? null) ? this.areaDraft : null;
@@ -659,13 +660,13 @@ export class TenantsStructure extends LitElement {
     this.nameDraft = u?.label ?? '';
     this.areaDraft = this.areaOfUnit(u);
     if (u && u.key === was?.key) {
-      const mine = own?.key === u.key ? own.change : {};
+      const saved = own?.key === u.key ? own.change : {};
       let theirs = false;
-      if (name !== null && !('label' in mine) && name.trim() !== u.label) {
+      if (name !== null && !('label' in saved) && name.trim() !== u.label) {
         if (u.label === was.label) this.nameDraft = name;
         else theirs = true;
       }
-      if (area !== null && !('area_centi' in mine)) {
+      if (area !== null && !('area_centi' in saved)) {
         const stored = this.areaDraft;
         this.areaDraft = area;
         if (this.typedArea() === (u.area ?? null)) this.areaDraft = stored;
@@ -674,10 +675,7 @@ export class TenantsStructure extends LitElement {
           theirs = true;
         }
       }
-      if (theirs) {
-        this.overtaken = true;
-        this.note = this.t('moved');
-      }
+      if (theirs && !mine) this.note = this.overtaken = this.t('moved');
     }
     if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / this.perPage) - 1));
     if (this.formFor !== v.building_id) {
@@ -704,12 +702,12 @@ export class TenantsStructure extends LitElement {
   private async write(fn: () => Promise<void>, job?: FieldSave, chained = false) {
     if (this.busy) return;
     this.busy = true;
-    if (!chained) this.overtaken = false;
+    if (!chained) this.overtaken = '';
     let done = false;
     try {
       await fn();
       done = true;
-      if (this.overtaken) this.note = this.t('moved');
+      if (this.overtaken) this.note = this.overtaken;
     } catch (err) {
       const code = err instanceof ApiError ? err.code : '';
       if (code === 'tenants_structure_moved' || code === 'tenants_plan_changed' || code === 'tenants_unit_moved') {
@@ -726,9 +724,7 @@ export class TenantsStructure extends LitElement {
       } else if (!job && this.ask && this.ask.what !== 'floor') {
         this.ask = { ...this.ask, why: describeError(err) };
       } else {
-        // another unit may be on the screen by now: the words say whose save it was
-        const of = job && job.key !== this.unitKey ? this.anyUnit(job.key) : undefined;
-        this.note = of ? `${unitName(of)}: ${describeError(err)}` : describeError(err);
+        this.note = this.whose(job, describeError(err));
       }
     } finally {
       this.busy = false;
@@ -740,8 +736,15 @@ export class TenantsStructure extends LitElement {
   private waiting: FieldSave[] = [];
   /** What was typed in a unit that is not on the screen, and was not saved: it is in its field again when the unit is chosen. */
   private kept: FieldSave[] = [];
-  /** Somebody else changed a field that was typed in here; it holds until the saves that wait have ended, so that none of them takes the words away. */
-  private overtaken = false;
+  /** The words when somebody else changed a field that was typed in here; they hold until the saves that wait have ended, so that none of them takes
+   * the words away. */
+  private overtaken = '';
+
+  /** Another unit may be on the screen by the time a save ends: the words say whose save it was. */
+  private whose(job: FieldSave | undefined, words: string): string {
+    const of = job && job.key !== this.unitKey ? this.anyUnit(job.key) : undefined;
+    return of ? `${unitName(of)}: ${words}` : words;
+  }
 
   private anyUnit(key: string): PicUnit | undefined {
     return this.stored.flatMap((f) => f.units).find((x) => x.key === key);
@@ -768,7 +771,7 @@ export class TenantsStructure extends LitElement {
       const now = u && storedIn(u, job.change);
       if (!u?.id || now === ('label' in job.change ? job.change.label : job.change.area_centi)) return;
       if (now !== job.seen) {
-        this.overtaken = true;
+        this.overtaken = this.whose(job, this.t('moved'));
         return;
       }
       this.show((await changeUnit(u.id, u.revision, job.change)).structure, job);
@@ -980,7 +983,7 @@ export class TenantsStructure extends LitElement {
       const r = await mergeUnit(gone.id as string, gone.revision, keep.id as string, keep.revision);
       this.ask = null;
       this.unitKey = keep.key;
-      this.show(r.structure);
+      this.show(r.structure, undefined, true);
       this.note = this.t('mergeDone', { a: unitName(gone), b: unitName(keep), n: r.moved ?? 0 });
       // the question is gone: the list-or-card view puts the focus back on the card (its back key)
       this.focusAfter = 'back';

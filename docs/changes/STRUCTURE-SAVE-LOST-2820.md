@@ -22,10 +22,10 @@ A press on a key that is off is not a loss: the key shows that it is off.
   screen stays on it, the words name the unit whose save was refused, and its text is in its fields when it is chosen again.
 * A waiting save remembers what was stored in its field when it was asked. When somebody else changed that field meanwhile, it is not sent: the field says what is stored and the
   screen says that the structure changed. The same holds for text that was typed and not saved. Before this correction the answer brought the new revision with it, and the waiting
-  save would have written over the other person's value without a word (found in the second review, by reading).
+  save would have written over the other person's value without a word (found in the second review, by reading). When another unit is on the screen by then, the words name the unit.
 * Another building cannot be opened while a save runs: the answer of the save would have been drawn over it.
 * When a save is refused because somebody else changed the structure, a field that they changed says what is stored, and the screen says so. Text in a field that they did not change
-  stays.
+  stays. A merge changes the area of the unit that stays, and that is the person's own doing: nothing is said about somebody else.
 
 ## 3. Runs
 
@@ -34,7 +34,7 @@ of the tests on the interface before the change, where they are to fail.
 
 | What | Result |
 |---|---|
-| The six tests `STRUCTURE-SAVE-LOST-2820` before the change, three sizes | NOT_RUN |
+| The eight tests `STRUCTURE-SAVE-LOST-2820` before the change, three sizes | NOT_RUN |
 | The same, and the rest of `evidence-tenants-structure-2690.spec.ts`, after it | NOT_RUN |
 | Types and eslint | NOT_RUN |
 | The fall that opened this row (line 361, a tablet under load: the area is cleared and nothing is sent), 60 times | NOT_RUN. In that test the first save had ended, so section 1 does not explain it |
