@@ -282,10 +282,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        open_ = conn.execute(f"SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
-        differences = bl.after_payment(KIND, conn, open_)
-        out["open_balance"] = str(px.r2(sum((max(differences.get(r["id"], Decimal(r["total"] or "0")), Decimal("0.00")) for r in open_), Decimal("0.00"))))
-        out.update(bl.both_sides(differences.values()))
+        billed = conn.execute("SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND (state IN ('issued', 'sent') OR state = 'paid' AND "
+                              f"replaces_bill_id IS NOT NULL){mine}", (row["id"], *args)).fetchall()
+        fixed = bl.corrections(KIND, conn, billed)
+        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] != "paid"), Decimal("0.00"))))
+        out.update(bl.both_sides(c.difference for c in fixed.values()))
+        out.update(bl.refund_marked(bl.refunds_marked(KIND, conn, billed).values()))
     return out
 
 

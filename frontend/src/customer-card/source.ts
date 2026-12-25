@@ -23,7 +23,7 @@ const holding = (h: CustomerHolding): Holding => {
 const bill = (b: CustomerBill): Bill => ({
   id: b.id, utility: b.utility === 'water' ? 'water' : 'power', number: b.number, from: b.starts_on, to: b.ends_on, due: b.due_date ?? '', amount: Number(b.total),
   state: b.state === 'paid' || b.state === 'late' || b.state === 'corrected' ? b.state : 'open', href: billHref(b),
-  ...(b.to_pay !== undefined ? { left: Number(b.to_pay), difference: Number(b.difference ?? 0) } : {}),
+  ...(b.to_pay !== undefined ? { left: Number(b.to_pay) } : {}), ...(b.difference !== undefined ? { difference: Number(b.difference) } : {}),
   ...(b.refund_marked ? { refundMarked: Number(b.refund_marked) } : {}),
 });
 

@@ -2438,6 +2438,7 @@ export interface WaterCustomer {
   open_balance?: string;
   to_refund?: string;
   to_add?: string;
+  refund_marked?: string;
   accounts?: EnergyAccountRef[];
   bills?: WaterBillSummary[];
   customer?: CustomerDone;

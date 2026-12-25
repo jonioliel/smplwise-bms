@@ -368,6 +368,11 @@ def corrections(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mappin
             for bid, paid in ((bid, Decimal(m["total"] or "0")) for bid, m in marked.items())}
 
 
+def left_to_pay(bill: Mapping[str, Any], correction: Correction | None) -> Decimal:
+    """What a bill that waits still asks for: its whole sum, or the difference to add when it corrects a paid one and is no ordinary bill to pay."""
+    return Decimal(bill["total"] or "0") if correction is None or correction.as_usual else max(correction.difference, Decimal("0.00"))
+
+
 def after_payment(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
     """{bill id: the difference} of the corrections that are no ordinary bill to pay: what is left of them is the difference when it is to add, else
     nothing, and they have no day to pay by, so they are never late (BILL-PAID-DIFFERENCE-2820). Every sum of debts reads this."""
@@ -379,6 +384,12 @@ def both_sides(differences: Iterable[Decimal]) -> dict[str, str]:
     all_ = list(differences)
     sides = {"to_refund": -sum((d for d in all_ if d < 0), Decimal("0.00")), "to_add": sum((d for d in all_ if d > 0), Decimal("0.00"))}
     return {k: str(v) for k, v in sides.items() if v}
+
+
+def refund_marked(refunds: Iterable[Decimal]) -> dict[str, str]:
+    """The refunds of `refunds_marked` as one number of the lists; nothing when there is none."""
+    total = sum(refunds, Decimal("0.00"))
+    return {"refund_marked": str(total)} if total else {}
 
 
 def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:

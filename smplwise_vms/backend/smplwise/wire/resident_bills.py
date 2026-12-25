@@ -30,6 +30,7 @@ class BillReport(ExactModel):
     means: Literal["cash", "cheque", "transfer", "app", "other"] | None
     reported_at: str
     row_version: int
+    difference: str | None  # to the paid bill this one corrects, below 0 to refund (BILL-CORRECTED-LIST-2820)
 
 
 class BillReports(ExactModel):

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { owedOf, sidesOf } from '../src/customer-card/model';
 import { customerFrom } from '../src/customer-card/source';
-import { sidesText } from '../src/customer-card/words';
+import { billNote, sidesText } from '../src/customer-card/words';
+import { markPaidText } from '../src/electricity/mark-paid-text';
 import { balanceParts, correctedParts } from '../src/water/billing-format';
 
 // BILL-CORRECTED-LIST-2820: the lists say what was paid, the sum after the correction, and what is to refund or to add - each side by itself.
@@ -33,4 +34,25 @@ test('the card takes both sums and the difference of the bill from the server', 
   const c = customerFrom(card, parts);
   expect(owedOf(c)).toEqual({ toPay: 0, open: 0, late: false, refund: 283.2 });
   expect([c.bills[0]?.left, c.bills[0]?.difference]).toEqual([0, -283.2]);
+});
+
+test('the refund that was marked stays at the head of the card and in the lists', () => {
+  expect(plain(sidesText(sidesOf({ refund_marked: '283.20' })))).toEqual(['סומן כשולם עם 283.20 ₪ להחזר']);
+  expect(plain(balanceParts({ refund_marked: '283.20' }))).toEqual(['סומנו כשולמו עם 283.20 ₪ להחזר']);
+});
+
+test('the line of a bill says a new addition and a refund that was marked before it, and neither hides the other', () => {
+  // 743.40 paid, 460.20 marked, 500.00 now: 743.40 - 460.20 = 283.20 were to refund, 500.00 - 460.20 = 39.80 are to add
+  const bill = { id: 'b', utility: 'power', number: 'n', from: '2026-10-01', to: '2026-10-31', due: '', amount: 500, left: 39.8, difference: 39.8, refundMarked: 283.2, state: 'corrected' } as const;
+  const said = (x: Partial<Parameters<typeof billNote>[0]>) => plain([billNote({ ...bill, ...x })])[0];
+  expect(said({})).toBe('להשלמה 39.80 ₪ · סומן כשולם עם 283.20 ₪ להחזר');
+  expect(said({ difference: -39.8, refundMarked: undefined })).toBe('להחזר 39.80 ₪');
+  expect(said({ difference: -283.2, refundMarked: undefined, state: 'late', due: '2026-11-15' }), 'by the setting it is to pay by a day, and the difference is said beside it').toMatch(/^לתשלום עד .+ · להחזר 283\.20 ₪$/);
+  expect(said({ difference: undefined, refundMarked: undefined, state: 'paid' }), 'an ordinary bill').toBe('חשבון n');
+});
+
+test('whoever marks a corrected bill as paid is told the sum first', () => {
+  expect(plain([markPaidText('-283.20')])).toEqual(['לפי החשבון יש להחזיר 283.20 ₪. כדאי לסמן אחרי שהכסף הוחזר.']);
+  expect(plain([markPaidText('283.20')])).toEqual(['לפי החשבון יש להשלים 283.20 ₪. כדאי לסמן אחרי שההשלמה שולמה.']);
+  expect(['0.00', undefined, null].map(markPaidText)).toEqual(['', '', '']);
 });
