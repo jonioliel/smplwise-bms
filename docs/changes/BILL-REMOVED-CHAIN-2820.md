@@ -20,6 +20,7 @@ What was decided before the meter was back gives way to the issued bills of the 
   account when nothing is recorded, the others count too.
 - In each of the two groups, accounts that have bills of the same time do not count together. Of all the ways to choose, the one that took off the most counts.
 - `settled`: what an issued bill took off its part of a jump stays whole, and only the part of this bill gives way.
+- `change`: what a person takes off is settled at once, as the next computation does. Before, the draft showed 240 and its next computation 241.
 
 ## 3. By hand
 
@@ -49,7 +50,8 @@ The old numbers made both halves smaller, although the half in the issued bill s
 - Without a recorded turnover a neighbour whose bills all end before this account begins looks like somebody who had the meter before. Nothing in the data tells them apart.
 - Without a recorded turnover, what whoever came later took off is not known to a correction of an earlier bill.
 - Two accounts that paid only some of the same hours count as if they had paid the same: the one that took off more counts, and not the rest of the other.
-- The line that offers to take a jump off still names all that was too much (38) when a part of it (20) is off an issued bill already. What is taken off is right (18).
+- The line that offers to take a jump off still names all that was too much (38) when a part of it (20) is off an issued bill already. What is taken off is right (18), at once and in the preview, and the
+  log of the bill says how much of the jump it was.
 - A bill of this account that has the same hours as an account that passed on to it is told apart only once it is not the bill that is being computed.
 
 ## 5. What ran
@@ -61,7 +63,10 @@ The old numbers made both halves smaller, although the half in the issued bill s
   `test_bill_[k-z]*`, `test_bills_*`, `test_late_bill_words*`, `test_meter_false_reading*`: 947 passed, 8 failed, all of `BILL-REMOVED-CHAIN-2820` (its document says why). `test_water_*`, `test_turnover_*`,
   `test_customer_turnover*`, `test_meter_level_memory*`, `test_silent_meter_quarter*`, `test_unbilled_quarter*`: 648 passed, 1 failed, the tile of `BILL-PAID-DIFFERENCE-2820`.
 - Of those 8, four are the four above and four are the expectations of `test_bills_together_2810.py` that section 3 works out again (`d861dd7106`).
-- NOT_RUN yet: this file, `test_bill_removed_twice_2820.py` and `test_bills_together_2810.py` as they are written now. They wait in the queue of the test server.
+- `a6495a5a6d` (test server), this file and `test_bill_removed_twice_2820.py`: all passed.
+- `d861dd7106` (test server), `test_bills_together_2810.py`, `test_bill_removed*`, `test_bill_jump*`: 2 failed, electricity and water. The correction foretold 241 and gave 240 when a person took the 38 off,
+  because `change` did not settle it. That is what `change` does now.
+- NOT_RUN yet: the same files with that fix. They wait in the queue of the test server.
 
 ## 6. Release notes
 

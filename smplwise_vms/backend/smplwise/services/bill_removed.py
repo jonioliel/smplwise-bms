@@ -466,7 +466,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
         if jump is None:
             raise conflict("jump_gone", t("bill_removed.gone"))
         action, one = REMOVED, Removal(meter_id, _amount(kind, amount, jump), jump)
-        have = [*have, one]
+        have = settled(kind, [*have, one], provider, beside(kind, conn, bill))  # BILL-REMOVED-CHAIN-2820: as the next computation reads it, so that the sum that is shown is the one that is issued
     try:
         comp = compute(have)
     except ApiError as e:
