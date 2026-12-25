@@ -842,6 +842,21 @@ def test_the_management_deletes_one_earlier_version_and_may_bring_it_back(g):
     assert new_version(g, one(g, doc), again=False)["document"]["version"] == 3, "a number is never given twice"
 
 
+def test_a_choice_of_pages_never_frees_the_committee_of_its_rule(g):
+    """PAGE-ACCESS-2770 withdraws a permission when every page that owns it is closed. `tenants.committee` binds its holder: without it, whoever has
+    this page alone would read what is meant for certain residents. So the page owns it (page_catalogue.json)."""
+    from test_page_access_2770 import _choose
+
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    publish(g, title="לכולם")
+    flat = publish(g, title="לדירה אחת", audience={"rule": "all", "units": [g.ids["a9"]]})
+    _choose(g.settings, "user", "dev-rina", mode="only", open=["#/tenants/documents"])
+    assert g.c.get("/api/v1/tenants/messages", headers=h).status_code == 403, "the choice is in force"
+    r = g.c.get(DOCS, headers=h)
+    assert r.status_code == 200 and [d["title"] for d in r.json()["documents"]] == ["לכולם"]
+    assert g.c.get(f"{DOCS}/{flat['document']['id']}", headers=h).status_code == 404
+
+
 def test_the_committee_deletes_no_version_not_even_its_own(g):
     h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
     own = new_version(g, publish(g, headers=h), again=False, headers=h)
