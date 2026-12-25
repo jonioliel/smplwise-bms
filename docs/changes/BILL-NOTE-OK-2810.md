@@ -43,11 +43,18 @@ Server: `services/how_to_pay.py` (`NOTE`, `words`), `services/energy_billing.py`
 
 ## Tests
 
+"Merged" is the three rows together on 2.80.0 (`647109dc5`), on the test server; PC is the development computer.
+
 | what | result |
 |---|---|
-| `test_bill_note_ok_2810.py`, `bill-note-ok-2810.spec.ts` in three sizes, on the commit of the tests alone (`91e565a887`) | NOT_RUN yet: in the queue of the test server, expected red |
-| the same, `pay-details-confirm-2800.spec.ts`, `how-to-pay-2800.spec.ts` and the neighbours of the server on the head of the branch | NOT_RUN yet: in the queue of the test server |
-| types, eslint, wire types, design ratchet, the unit tests of the words | NOT_RUN yet: the same |
+| `test_bill_note_ok_2810.py` on the commit of the tests alone (`91e565a887`), PC | red, 11 failed: the note was saved without a question |
+| the same on the head, PC | green |
+| `bill-note-ok-2810.spec.ts` on the code of before, three sizes, PC | red, 15 failed |
+| the same on the head, three sizes, PC | green, 18 passed |
+| wire types and the types of the application, PC | clean |
+| merged at `4cf45e6ff`: the tests of the three rows (server 133, screens 60), ruff, types, eslint | green, none skipped |
+| merged at `4cf45e6ff`: every test of bills, payment details, formulas and the tenants' gate; words, routes, inventory, wire types, audit and backup | green, one skipped (it asks for the image of the add-on) |
+| merged at `6184e63e1`: types, eslint, every unit test, the neighbouring screens, the residents' page | types and eslint clean; units 7667 passed, 36 skipped, 1 failed (the count of Hebrew that is kept on purpose; its new limit is in `469927cbe` of BILL-CORRECTION-PAID-2810, where that file is green, PC); screens 148 passed, 8 skipped; residents 62 passed, 10 skipped |
 
 ## Open
 
