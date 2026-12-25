@@ -217,8 +217,8 @@ export class TenantsResidents extends LitElement {
       this.summary = s;
       const asked = customersOn() ? this.route?.params.get('building') : null;
       const first = (s.buildings.find((b) => b.id === asked) ?? s.buildings[0])?.id ?? '';
-      if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first);
-      await this.openAsked();
+      if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first, true);
+      else await this.openAsked();
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) this.off = true;
       else this.loadError = describeError(e);
@@ -228,18 +228,28 @@ export class TenantsResidents extends LitElement {
   /** CUSTOMER-CARD-2780: the unit, and one of its residents, that the address names (`?building=…&unit=…&card=…`). */
   private async openAsked() {
     const q = customersOn() ? this.route?.params : undefined;
-    const unit = q?.get('unit');
-    if (!q || !unit || !this.summary) return;
+    if (!q?.get('unit') || !this.summary) return;
     const b = q.get('building') ?? '';
-    if (b !== this.buildingId && this.summary.buildings.some((x) => x.id === b)) await this.pickBuilding(b);
-    if (unitById(this.structure, unit)) await this.pickUnit(unit, { cardId: q.get('card') ?? '' });
+    if (b !== this.buildingId && this.summary.buildings.some((x) => x.id === b)) await this.pickBuilding(b, true);
+    else await this.pickAsked();
+  }
+
+  /** The unit of the address, when the building on screen has it; false: it names none, or one that is not here. */
+  private async pickAsked(): Promise<boolean> {
+    const q = customersOn() ? this.route?.params : undefined;
+    const unit = q?.get('unit');
+    if (!q || !unit || !unitById(this.structure, unit)) return false;
+    await this.pickUnit(unit, { cardId: q.get('card') ?? '' });
+    return true;
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has('route') && this.summary) void this.openAsked();
   }
 
-  private async pickBuilding(id: string) {
+  /** `asked`: the unit of the address opens at once (LINK-OPENS-ITS-UNIT-2820). The first unit is not opened on the way to it: its residents, their
+   * phones and their bills would be read, and stand on the screen, though nobody asked for them. */
+  private async pickBuilding(id: string, asked = false) {
     const n = ++this.seq.building;
     this.buildingId = id;
     this.structure = null;
@@ -261,6 +271,7 @@ export class TenantsResidents extends LitElement {
       this.structure = structure;
       this.overview = overview;
       void this.nameUnits();
+      if (asked && (await this.pickAsked())) return;
       // the first unit (from the roof down) that has a current resident opens; else the top floor
       const reach = reachMap(overview.units);
       const floors = floorsTopDown(structure);
@@ -801,7 +812,7 @@ export class TenantsResidents extends LitElement {
       <sw-segmented class="steps" block label=${tr('תצוגה')} .options=${[{ value: 'building', label: tr('הבניין') }, { value: 'unit', label: tr('היחידה') }]} .value=${this.step}
         @change=${(e: CustomEvent<{ value: string }>) => (this.step = e.detail.value as Step)}></sw-segmented>
       ${this.buildingError
-        ? html`<sw-state-panel state="error" heading=${tr('הבניין לא נטען')} hint=${this.buildingError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickBuilding(this.buildingId)}></sw-state-panel>`
+        ? html`<sw-state-panel state="error" heading=${tr('הבניין לא נטען')} hint=${this.buildingError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickBuilding(this.buildingId, true)}></sw-state-panel>`
         : !this.structure
           ? html`<sw-state-panel state="loading"></sw-state-panel>`
           : html`<div class="cols">${this.tree()}${this.middle()}${this.unitPanel()}</div>`}

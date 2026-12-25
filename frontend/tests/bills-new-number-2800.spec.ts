@@ -4,7 +4,7 @@ import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { cardWire } from './customer-card-wire';
-import { gotoApp } from './helpers/app-ready';
+import { appReady, gotoApp } from './helpers/app-ready';
 import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
 
@@ -124,16 +124,19 @@ test('resident: a card that changed in the meantime is read again, and the refus
 
 test('resident: no number was replaced, he may not see it, or residents get no bills here: the card is as it was', async ({ page }) => {
   const s = await openResident(page, { state: 'none' });
-  await expect.poll(() => s.calls.length).toBeGreaterThan(0);
+  const reads = () => s.calls.filter((c) => c === 'read u412-0').length; // of this resident: a read of another one is no answer
+  await expect.poll(reads).toBeGreaterThan(0);
   await expect(page.locator(row)).toHaveCount(0);
   s.refuse = { status: 404, code: 'not_found', user_message: 'לא נמצא' };
-  const before = s.calls.length;
+  const before = reads();
   await page.reload();
-  await expect.poll(() => s.calls.length).toBeGreaterThan(before);
+  await appReady(page); // the start of the whole application is not in the time of the screen
+  await expect.poll(reads).toBeGreaterThan(before);
   await expect(page.locator('tenants-resident-card')).toHaveCount(1);
   await expect(page.locator(row)).toHaveCount(0);
   s.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
   await page.reload();
+  await appReady(page);
   await expect(page.locator(row), 'a reading that failed says so').toContainText('המצב לא נטען');
   delete s.refuse;
   s.now = { ...s.now, state: 'waiting' };
