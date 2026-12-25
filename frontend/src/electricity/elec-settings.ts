@@ -377,6 +377,7 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private s: BillingSettings | null = null;
   /** LOST-EDITS-2820: what is typed, over the settings it began from (business-form.ts); there from the first load on */
   private edit!: BusinessEdit;
+  private refused = false;
   @state() private errs: Record<string, string> = {};
   @state() private busy = false;
   @state() private error = '';
@@ -448,13 +449,14 @@ export class ElecSettingsBusiness extends ElecBase {
       const saved = await this.put(this.s);
       if (saved) {
         this.edit.saved(sent, businessForm(saved)); // what was typed meanwhile stays
+        this.refused = false;
         this.s = saved;
       }
       this.ok = !!saved;
       this.unconfirmed = !saved;
     } catch (e) {
       const fe = elecFieldErrors(e);
-      if (e instanceof ApiError && e.code === 'revision_conflict' && (await this.takeIn())) return;
+      if (e instanceof ApiError && e.code === 'revision_conflict' && (this.refused = await this.takeIn())) return;
       if (Object.keys(fe).length) this.errs = fe;
       else this.error = elecErrorText(e);
     } finally {
@@ -594,7 +596,7 @@ export class ElecSettingsBusiness extends ElecBase {
         ${this.correctionBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
-      ${conflictBox(this.edit, { label: businessLabel, value: businessValue, disabled: this.busy, chosen: () => this.requestUpdate() })}
+      ${conflictBox(this.edit, { label: businessLabel, value: businessValue, disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.')) : nothing}
       ${edit ? html`<div class="row" style="margin-block-start:14px"><sw-button variant="primary" data-save ?disabled=${this.busy || this.edit.both.length > 0} @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>` : nothing}</div>
       <div class="card"><div class="hd"><b class="h3">${tr('תצוגה מקדימה')}</b></div><div style="overflow:hidden;max-block-size:320px;border-radius:var(--sw-r-sm)" data-preview><elec-bill-paper .snapshot=${sample(this.biz, t, !!s.logo, this.biz.onPaper ? this.how : null)} .logo=${logoSrc} hash=""></elec-bill-paper></div></div></div>

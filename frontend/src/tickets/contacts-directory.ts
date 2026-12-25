@@ -90,6 +90,7 @@ export class TicketsContacts extends LitElement {
   /** LOST-EDITS-2820: what is typed, over the row it began from (`editOf`; null: a new one) */
   @state() private edit: ContactEdit | null = null;
   private editOf: Contact | null = null;
+  private refused = false;
   @state() private departments: { id: string; name: string }[] = [];
   @state() private busy = false;
   @state() private erasing = false;
@@ -286,6 +287,7 @@ export class TicketsContacts extends LitElement {
     const mgrEdit = this.mgr && (!c || c.manager_editable === true);
     this.edit = this.canEdit || mgrEdit ? edit ?? new SharedEdit<Draft, ContactField>(CONTACT_FIELDS, draftOf(c, this.kind || 'person')) : null;
     this.editOf = c;
+    this.refused = false;
     if (this.mgr && !c) {
       this.mgrDept = this.dept && this.mine.includes(this.dept) ? this.dept : this.mine[0];
       this.mgrShared = SHARED_BY_DEFAULT && mayShare(this.kind || 'person');
@@ -398,7 +400,7 @@ export class TicketsContacts extends LitElement {
       if (err instanceof ApiError && err.status === 409) {
         await this.load();
         if (!(await this.keepOpen(e))) return;
-        if (this.takeIn()) return; // what changed is said, and what both changed is asked
+        if ((this.refused = this.takeIn())) return; // what changed is said, and what both changed is asked
       }
       const fields = problemsOf(err); // ADR-019 (ADR019-FAMILY45-2520): the shared reader (`details.problems`, the legacy `fields` objects)
       this.problem = fields.length ? `${describeError(err)} (${fields.map((f) => f.field).join(', ')})` : describeError(err);
@@ -746,7 +748,7 @@ export class TicketsContacts extends LitElement {
         ${c ? html`<div class="row wide"><span class="lbl">${tt('ctActive')}</span>
           <sw-toggle label=${tt('ctActive')} labelHidden .checked=${d.active} data-field="active" @change=${(e: CustomEvent<{ checked: boolean }>) => this.set({ active: e.detail.checked })}></sw-toggle></div>` : nothing}
       </div>
-      ${conflictBox(this.edit!, { label: contactLabel, value: (f, of) => contactValue(f, of, { vendor: (id) => vendors.find((v) => v.id === id)?.display_name ?? '', department: (id) => this.deptName(id) }), disabled: this.busy, chosen: () => this.requestUpdate() })}
+      ${conflictBox(this.edit!, { label: contactLabel, value: (f, of) => contactValue(f, of, { vendor: (id) => vendors.find((v) => v.id === id)?.display_name ?? '', department: (id) => this.deptName(id) }), disabled: this.busy, refused: this.refused, chosen: () => this.requestUpdate() })}
       ${this.problem ? html`<div class="err" role="alert" data-contact-problem>${this.problem}</div>` : nothing}
       <div class="foot">
         <sw-button variant="primary" size="sm" data-contact-save ?disabled=${this.busy || this.edit!.both.length > 0} @click=${() => void this.save(c)}>${tt('ctSave')}</sw-button>

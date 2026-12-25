@@ -233,6 +233,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
   let gaps = opts.gaps;
   let givenUp = opts.givenUp ?? [];
   const places: Record<string, MeterPlace | null> = { ...opts.places };
+  const named: Record<string, { display_name?: string; kind?: string }> = {}; // what a PATCH changed of a meter
   const revisions: Record<string, number> = {};
   let stale = opts.stale;
   const perms = PERMS.filter((p) => (p !== 'water.view' || rights.can_view) && (p !== 'water.manage' || rights.can_manage) && (p !== 'water.bills' || rights.can_bills) && (p !== 'water.ack' || rights.can_ack) && (p !== 'system.configure' || rights.can_configure));
@@ -276,7 +277,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         });
       }
       if (req.method() === 'PATCH') {
-        const b = req.postDataJSON() as { revision: number; floor_id?: string | null; unit_id?: string | null };
+        const b = req.postDataJSON() as { revision: number; floor_id?: string | null; unit_id?: string | null; display_name?: string; kind?: string };
         if (stale) {
           stale = false;
           revisions[m.id] = b.revision + 1;
@@ -285,9 +286,10 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         const f = opts.placeList?.floors.find((x) => x.id === b.floor_id);
         const u = opts.placeList?.units.find((x) => x.id === b.unit_id);
         if ('floor_id' in b) places[m.id] = f ? { floor_id: f.id, floor_name: f.name, building_id: f.building_id, building_name: f.building_name, unit_id: u?.id ?? null, unit_label: u?.label ?? null, unit_kind: u?.kind ?? null } : null;
+        named[m.id] = { ...named[m.id], ...(b.display_name ? { display_name: b.display_name } : {}), ...(b.kind ? { kind: b.kind } : {}) };
         revisions[m.id] = b.revision + 1;
       }
-      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, ...(opts.waiting?.id === m.id ? { held: { value_l: 1, at: iso(H), until: opts.waiting.until } } : {}), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), ...named[m.id], revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, ...(opts.waiting?.id === m.id ? { held: { value_l: 1, at: iso(H), until: opts.waiting.until } } : {}), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));

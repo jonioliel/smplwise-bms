@@ -3,6 +3,7 @@ import { installElectricityMock, PERMS, url as elecUrl } from './electricity-moc
 import { open, screen } from './electricity-ui';
 import { installTicketsMock, url as ticketsUrl } from './tickets-mocks';
 import { installS4Mock } from './tickets-s4-mocks';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
 import { settle } from './helpers/settle';
 
 // LOST-EDITS-2820, three forms: the business of the bills, the place of a meter, a contact of the handlers. Two people have the same form open. The second
@@ -183,6 +184,64 @@ test.describe('somebody else saved the same form meanwhile', () => {
       if (whose === 'mine') await dlg.locator('[data-place-save]').click();
       await expect(dlg.locator('[data-conflict]')).toHaveCount(0);
       expect(meter().place?.floor_id).toBe(keys[whose === 'mine' ? 0 : 1].slice(2));
+    });
+  }
+
+  // ---------------------------------------------------------------- a water meter
+  const WCARD = 'sw-app water-meter-card';
+  const WMETER = '/api/v1/infra/water/meters/w2';
+  const wfloor = (id: string, name: string) => ({ id, name, building_id: 'b1', building_name: 'מבנה 1' });
+  const water = async (page: Page, opener: string, dialog: string) => {
+    await installWaterMock(page, { placeList: { floors: [wfloor('fl0', 'קומת קרקע'), wfloor('fl1', 'קומה 1')], units: [] } });
+    await page.goto(waterUrl('/infra/water/meters?meter=w2'));
+    await page.locator(`${WCARD} [data-meter-spot]`).waitFor({ timeout: 25_000 });
+    await page.locator(`${WCARD} ${opener}`).evaluate((el) => (el as HTMLElement).click());
+    const dlg = page.locator(`${WCARD} ${dialog}`);
+    await expect(dlg.locator('select')).toBeEnabled();
+    return dlg;
+  };
+  const waterMeter = (page: Page) => page.evaluate(async (p) => (await (await fetch(p)).json()) as { display_name: string; kind: string; place: { floor_id: string } | null }, WMETER);
+
+  test('water meter: a new kind does not bring back the name it had', async ({ page }) => {
+    const dlg = await water(page, '[data-meter-rename]', '[data-meter-rename-dialog]');
+    await patchByOther(page, WMETER, { display_name: 'מטבח חדש' });
+    await dlg.locator('#wkd').selectOption('irrigation');
+    await dlg.locator('[data-dialog-save]').click();
+    await expect(dlg.locator('[data-changed-by-other]')).toContainText('מטבח חדש');
+    await expect(dlg.locator('#wrn')).toHaveValue('מטבח חדש');
+    await dlg.locator('[data-dialog-save]').click();
+    await expect.poll(async () => (await waterMeter(page)).kind).toBe('irrigation');
+    expect((await waterMeter(page)).display_name).toBe('מטבח חדש');
+  });
+
+  for (const whose of ['now', 'mine'] as const) {
+    test(`water meter: both renamed it, and ${whose === 'mine' ? 'the new name' : 'the saved name'} is chosen`, async ({ page }) => {
+      const dlg = await water(page, '[data-meter-rename]', '[data-meter-rename-dialog]');
+      await patchByOther(page, WMETER, { display_name: 'מטבח שלהם' });
+      await dlg.locator('#wrn').fill('מטבח שלי');
+      await dlg.locator('[data-dialog-save]').click();
+      await expect(taken(dlg, 'name', 'now')).toContainText('מטבח שלהם');
+      await expect(taken(dlg, 'name', 'mine')).toContainText('מטבח שלי');
+      await expect(dlg.locator('[data-dialog-save]')).toBeDisabled();
+      if (whose === 'now') await fits(page, dlg.locator('sw-edit-conflict'), 'water-meter');
+      await taken(dlg, 'name', whose).click();
+      await dlg.locator('[data-dialog-save]').click();
+      await expect(dlg.locator('#wrn')).toBeHidden();
+      expect((await waterMeter(page)).display_name).toBe(whose === 'mine' ? 'מטבח שלי' : 'מטבח שלהם');
+    });
+
+    test(`water meter: both moved it, and ${whose === 'mine' ? 'the new place' : 'the saved place'} is chosen`, async ({ page }) => {
+      const dlg = await water(page, '[data-meter-place]', '[data-meter-place-dialog]');
+      await patchByOther(page, WMETER, { floor_id: 'fl1', unit_id: null });
+      await dlg.locator('[data-place-select]').selectOption('f:fl0');
+      await dlg.locator('[data-place-save]').click();
+      await expect(taken(dlg, 'place', 'now')).toContainText('קומה 1');
+      await expect(taken(dlg, 'place', 'mine')).toContainText('קומת קרקע');
+      await expect(dlg.locator('[data-place-save]')).toBeDisabled();
+      await taken(dlg, 'place', whose).click();
+      await dlg.locator('[data-place-save]').click();
+      await expect(dlg.locator('[data-place-select]')).toBeHidden();
+      expect((await waterMeter(page)).place?.floor_id).toBe(whose === 'mine' ? 'fl0' : 'fl1');
     });
   }
 
