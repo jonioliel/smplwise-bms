@@ -94,14 +94,26 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     }
     await row.locator('a').first().click();
     const card = page.locator('customer-card-view');
-    await expect(card).toBeVisible();
+    await expect(card).toBeVisible({ timeout: 20_000 });
     if (info.project.name === 'mobile') await card.locator('[data-open="bills"]').click();
-    await expect(card.locator('[role="listitem"]', { hasText: '150.00' })).toBeVisible({ timeout: 20_000 });
+    // the list has pages where the room is small: each bill is looked for from the first one
+    const line = async (sum: string) => {
+      const one = card.locator('[data-fit="bills"] [role="listitem"]', { hasText: sum }), pager = card.locator('[data-fit="bills"] + sw-pager');
+      const turn = async (way: 'prev' | 'next') => {
+        const key = pager.locator(`[data-pager-${way}]`);
+        while (!(await one.count()) && (await key.count()) && (await key.isEnabled())) await key.click();
+      };
+      await turn('prev');
+      await turn('next');
+      return one;
+    };
+    await expect(card.locator('[role="listitem"]').first()).toBeVisible({ timeout: 20_000 });
     await shot(page, info, `card-${lang}-${theme}`);
     if (BEFORE) return;
-    await expect(card.locator('[role="listitem"]', { hasText: '460.20' })).toContainText(refund);
-    await expect(card.locator('[role="listitem"]', { hasText: '150.00' })).toContainText(add);
-    await expect(card.locator('[role="listitem"]', { hasText: '150.00' }), 'both, and neither hides the other').toContainText('90.00');
+    await expect(await line('460.20')).toContainText(refund);
+    const both = await line('150.00');
+    await expect(both).toContainText(add);
+    await expect(both, 'both, and neither hides the other').toContainText('90.00');
     if (info.project.name !== 'mobile') await expect(card.locator('.kpi [data-difference]')).toHaveCount(3);
     expect(await cut(page, 'customer-card-view', '.kpi [data-difference], [role="listitem"] small, [role="listitem"] .tag')).toEqual([]);
   });

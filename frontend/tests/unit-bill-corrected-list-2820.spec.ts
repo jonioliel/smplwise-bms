@@ -22,7 +22,7 @@ test('the tile of the water bills', () => {
 test('the customers: what is to add is a part of what is to pay', () => {
   const both = { to_refund: '283.20', to_add: '50.00' };
   expect(balanceParts({})).toEqual([]);
-  expect(plain(balanceParts(both))).toEqual(['להחזר 283.20 ₪', 'מתוכם להשלמה 50.00 ₪']);
+  expect(plain(balanceParts(both))).toEqual(['מתוכם להשלמה 50.00 ₪', 'להחזר 283.20 ₪']);
   expect(plain(sidesText(sidesOf(both)))).toEqual(plain(balanceParts(both)));
   expect([sidesOf({}), sidesText({})]).toEqual([{}, []]);
 });

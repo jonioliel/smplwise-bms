@@ -212,3 +212,14 @@ export const climbedText = (steps: Step[], medium: Medium): { rows: string[]; mo
 /** The event `climb_told`: a bill that was issued automatically with such a climb, in its history and as a warning on its page. */
 export const climbToldText = (d: { meter?: string; kwh?: string; m3?: string; day?: string }, medium: Medium): string =>
   tr('החשבון יצא אוטומטית עם אזהרה: המונה {meter} עלה בבת אחת ב־{n} {unit} ב־{day}, וסמוך לתקופת החשבון גם ירד. כדאי לבדוק את המונה.', { meter: d.meter ?? '', n: (medium === 'energy' ? d.kwh : d.m3) ?? '', unit: unitOf(medium), day: d.day ? dayText(d.day) : '' });
+
+/** What is said of a bill that was issued; `failed`: it corrects another one, and nobody could check. */
+export type About = Pick<BeforeIssue, 'also' | 'payments' | 'also_unchecked'> & { failed?: boolean };
+export async function aboutOf(b: { state: string; replaces_bill_id: string | null }, read: () => Promise<BeforeIssue>): Promise<About> {
+  if (b.state !== 'issued' && b.state !== 'sent' && b.state !== 'paid') return { also: [] };
+  try {
+    return await read();
+  } catch {
+    return { also: [], failed: !!b.replaces_bill_id };
+  }
+}

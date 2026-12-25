@@ -118,7 +118,7 @@ export const waterBilling = {
   listBills: (o: { state?: BillState; q?: string; account_id?: string; customer_id?: string } = {}) =>
     isApi()
       ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
-      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } }),
+      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } as Wire.WaterBillSums }),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */
