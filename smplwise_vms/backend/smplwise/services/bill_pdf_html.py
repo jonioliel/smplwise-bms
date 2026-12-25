@@ -74,9 +74,15 @@ PAY_CSS = """
 # the bill that was marked as paid, and the difference (BILL-CORRECTION-PAID-2810); by the same rule
 BEFORE_CSS = """
 .paidb { display: flex; justify-content: space-between; align-items: baseline; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 10pt; break-inside: avoid; }
-.settles { margin-top: 2.5mm; font-size: 11pt; font-weight: 700; break-inside: avoid; }
 .paidb small { font-size: 8.5pt; color: #5b6a85; }
 .paidb .res { white-space: nowrap; font-size: 11.5pt; }
+"""
+# the sentence beside the sum of a corrected bill that is to pay (BILL-CORRECTION-PAID-2820). Its line is 6.5 mm and the gaps between the parts of the page
+# give it back: 1.25 mm of each of the five that every electricity bill with a graph has, and 1 mm above the marked bill. No text is smaller.
+SETTLES_CSS = """
+.settles { margin-top: 1.5mm; font-size: 11pt; font-weight: 700; break-inside: avoid; }
+.two, .big, table, .chartbox { margin-top: 2.75mm; }
+.paidb { margin-top: 1.5mm; }
 """
 # the English page (BILL-PDF-ENGLISH-2810): the sides of the Hebrew one turned around, what was typed in Hebrew from right to left, and the box
 # that says that it is a translation
@@ -563,5 +569,5 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
     body = "".join([runhash, wm, header, two, big, before, pay, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="{lang}" dir="{"ltr" if english else "rtl"}"><head><meta charset="utf-8"><title>{E(title)}</title>'
-            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent), lang)}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}{BEFORE_CSS if s.before else ""}{ENGLISH_CSS if english else ""}</style></head>'
+            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent), lang)}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}{BEFORE_CSS if s.before else ""}{SETTLES_CSS if s.before and s.before.settles else ""}{ENGLISH_CSS if english else ""}</style></head>'
             f"<body>{body}</body></html>")
