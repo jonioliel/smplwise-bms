@@ -684,6 +684,7 @@ test.describe('team', () => {
     await next();
     await expect(dlg.locator('[data-impact="stop"]')).toContainText('דנה פרץ');
     await expect(dlg.locator('[data-impact="start"]')).toContainText('שי כרמל');
+    await expect(dlg.locator('[data-partial]')).toContainText('מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
     await noScroll(page);
     await shot(page, 'setup-alerts');
     await next();
@@ -836,6 +837,14 @@ test.describe('team', () => {
     await expect.poll(() => st.calls.at(-1)?.body).toEqual({ take_minutes: null, revision: 5 });
     await noScroll(page);
     await shot(page, 'team-alerts');
+  });
+  test('the names are of whoever may see such alerts at all: whoever sees some of the cameras receives theirs only, and it is written', async ({ page }) => {
+    for (const en of [false, true]) {
+      await open(page, '/shift/team?team=t-security&part=alerts', { marked: true, en });
+      await expect(team(page).locator('[data-partial]')).toContainText(en ? 'Whoever sees only some of the cameras or devices will receive only their alerts.' : 'מי שרואה רק חלק מהמצלמות או מההתקנים יקבל רק את ההתראות עליהם.');
+      await noScroll(page);
+      await shot(page, `team-alerts-partial-${en ? 'en' : 'he'}`);
+    }
   });
   test('a server without the alerts of a shift says so and does not block', async ({ page }) => {
     await open(page, '/shift/team?team=t-security&part=alerts', { noAlerts: true });
