@@ -16,7 +16,7 @@ import { recommendedColors } from '../design/palette';
 import { problemsOf } from '../api/client';
 import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
 import { energyAccess } from './access';
-import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
+import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState, refused } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
 import { climbCard } from './climb-choice';
@@ -327,7 +327,7 @@ export class ElecSettingsPrices extends ElecBase {
             @tou-change=${(e: CustomEvent<TouDefinition>) => { this.tDef = e.detail; this.tPlan = null; this.tErrPath = ''; }}></elec-tou-editor>` : nothing}
         ${this.tEdit && this.tEdit.versions.length ? html`<b class="h3">${tr('גרסאות')}</b><div class="list" data-tariff-versions>${this.tEdit.versions.map((v) => html`<div class="ver" data-version=${v.id} aria-current=${this.tVer?.id === v.id ? 'true' : 'false'}><span class="num">${v.definition ? tr('לפי שעות') : `${f4(v.price ?? 0)}\u00a0₪`}</span><span>${v.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(v.effective_from))}</span>${energyAccess().manage ? html`<button type="button" class="btn ghost sm" data-version-edit=${v.id} aria-label=${tr('תיקון המחיר')} @click=${() => this.editVersion(v)}>${tr('תיקון')}</button>` : nothing}</div>`)}</div>` : nothing}
         ${this.tPlan ? alertBox('warn', this.planText(this.tPlan)) : nothing}
-        ${this.error ? alertBox('err', this.error) : nothing}
+        ${this.error ? refused(this.error) : nothing}
         <sw-button variant="primary" slot="actions" data-save ?disabled=${this.busy} @click=${() => void this.saveTariff()}>${this.tPlan ? tr('אישור והחלפה') : this.tVer ? tr('שמירת תיקון') : tr('שמירה')}</sw-button>
         <sw-button slot="actions" @click=${() => (this.tOpen = false)}>${tr('ביטול')}</sw-button>
       </elec-dialog>
@@ -336,7 +336,7 @@ export class ElecSettingsPrices extends ElecBase {
           <sw-field class="fld" label=${tr('שיעור')} unit="%"><input id="vr" class="ltr ${this.vErr.rate_percent ? 'err' : ''}" aria-invalid=${this.vErr.rate_percent ? 'true' : 'false'} data-vat-input inputmode="decimal" .value=${this.vf.rate} @input=${(e: Event) => (this.vf = { ...this.vf, rate: (e.target as HTMLInputElement).value })} />${this.vErr.rate_percent ? html`<div class="msg" role="alert" slot="message">${this.vErr.rate_percent}</div>` : nothing}</sw-field>
           <sw-field class="fld" label=${tr('בתוקף מתאריך')}><input id="vf" type="date" lang=${dateInputLang()} class="ltr ${this.vErr.effective_from ? 'err' : ''}" aria-invalid=${this.vErr.effective_from ? 'true' : 'false'} data-vat-from .value=${this.vf.from} @change=${(e: Event) => (this.vf = { ...this.vf, from: (e.target as HTMLInputElement).value })} />${this.vErr.effective_from ? html`<div class="msg" role="alert" slot="message">${this.vErr.effective_from}</div>` : nothing}</sw-field>
         </div>
-        ${this.error ? alertBox('err', this.error) : nothing}
+        ${this.error ? refused(this.error) : nothing}
         <sw-button variant="primary" slot="actions" data-save ?disabled=${this.busy} @click=${() => void this.saveVat()}>${tr('שמירה')}</sw-button>
         <sw-button slot="actions" @click=${() => (this.vOpen = false)}>${tr('ביטול')}</sw-button>
       </elec-dialog>

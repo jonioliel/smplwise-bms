@@ -18,7 +18,7 @@ import {
   type BillingSettings,
 } from '../api/electricity-billing';
 import { energyAccess } from './access';
-import { ElecBase, alertBox, n, setFlash, skeleton, stateBox } from './elec-ui';
+import { ElecBase, alertBox, n, setFlash, skeleton, stateBox, refused } from './elec-ui';
 import './elec-formula-editor';
 import './meter-picker';
 import type { ElecFormulaEditor, FormulaChange } from './elec-formula-editor';
@@ -500,7 +500,7 @@ export class ElecAccountWizard extends ElecBase {
       ${this.edit ? nothing : html`<div class="fld"><span class="lbl">${tr('אחרי השמירה')}</span><div class="list" role="radiogroup" aria-label=${tr('אחרי השמירה')}>
         ${opt('after', 'draft', last ? tr('שמירה והפקת טיוטה ל{period}', { period: this.months === 1 ? monthName(last.to) : fmtRange(last.from, last.to) }) : tr('שמירה והפקת טיוטה (אין עדיין תקופה שהסתיימה)'), this.afterSave === 'draft' && !!last, () => (this.afterSave = 'draft'), !last)}
         ${opt('after', 'none', tr('שמירה בלבד'), this.afterSave === 'none' || !last, () => (this.afterSave = 'none'))}</div></div>`}
-      ${this.saveErr ? alertBox('err', this.saveErr) : nothing}`;
+      ${this.saveErr ? refused(this.saveErr) : nothing}`;
   }
 
   // ---------------------------------------------------------------- tariff dialog
@@ -536,7 +536,7 @@ export class ElecAccountWizard extends ElecBase {
         .options=${[{ value: 'ex_vat', label: tr('לפני מע״מ'), attrs: { 'data-tariff-mode': 'ex_vat' } }, { value: 'inc_vat', label: tr('כולל מע״מ'), attrs: { 'data-tariff-mode': 'inc_vat' } }]}></sw-segmented></div>
         <sw-field class="fld" label=${tr('בתוקף מתאריך')}><input id="tf" type="date" lang=${dateInputLang()} class="ltr ${f.err.from ? 'err' : ''}" aria-invalid=${f.err.from ? 'true' : 'false'} data-tariff-from .value=${f.from} @change=${(e: Event) => set('from', (e.target as HTMLInputElement).value)} />${f.err.from ? html`<div class="msg" role="alert" slot="message">${f.err.from}</div>` : nothing}</sw-field>
       </div>
-      ${f.error ? alertBox('err', f.error) : nothing}
+      ${f.error ? refused(f.error) : nothing}
       <sw-button variant="primary" slot="actions" data-tariff-save ?disabled=${f.busy} @click=${() => void this.saveTariff()}>${tr('שמירה')}</sw-button>
       <sw-button slot="actions" @click=${() => (this.tariffOpen = false)}>${tr('ביטול')}</sw-button>
     </elec-dialog>`;
