@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
@@ -206,6 +206,13 @@ class NumberingIn(_Body):
 class AutoIn(_Body):
     delay_hours: int | None = Field(default=None, ge=0, le=72)
     hold_climb: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> AutoIn:
+        """METERS-DIRTY-DATA-2820: without a value there is nothing to save, and no new revision and no line in the audit log for it."""
+        if self.delay_hours is None and self.hold_climb is None:
+            raise ValueError("nothing to save")
+        return self
 
 
 class HowToPayIn(_Body):
