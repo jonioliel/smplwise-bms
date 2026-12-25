@@ -1085,7 +1085,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | infra | PUT | `/api/v1/infra/temperature/alerts` |  |
 | infra | GET | `/api/v1/infra/temperature/candidates` | The sensors the setter may link (devices.read scope): numeric degree sensors for `temp`, binary sensors for `door` (door / opening / |
 | infra | GET | `/api/v1/infra/temperature/events` | The alert log: every opening and closing of an alert, long door openings, defrost cycles, sensor outages, acknowledges and mutes. |
-| infra | GET | `/api/v1/infra/temperature/events.csv` | The same log as CSV (UTF-8 with BOM for spreadsheet programs; local times of the installation zone plus the UTC instant). |
+| infra | GET | `/api/v1/infra/temperature/events.csv` | The same log as CSV (UTF-8 with BOM for spreadsheet programs; local times of the installation zone plus the UTC instant): every row of the |
 | infra | GET | `/api/v1/infra/temperature/manage` |  |
 | infra | PUT | `/api/v1/infra/temperature/order` |  |
 | infra | GET | `/api/v1/infra/temperature/report.pdf` | The audit PDF of one or more units (a page per unit): presets or a custom range, Hebrew or English, chart / events / signature LINE |
@@ -1155,7 +1155,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | infra | GET | `/api/v1/infra/water/customers/{cid}` |  |
 | infra | PATCH | `/api/v1/infra/water/customers/{cid}` |  |
 | infra | GET | `/api/v1/infra/water/events` | The water alert log of the meters the caller may see (water.view, floor-scoped): open rows by default, newest first, with the KPI row. |
-| infra | GET | `/api/v1/infra/water/events.csv` | EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited, 10 a |
+| infra | GET | `/api/v1/infra/water/events.csv` | EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited). |
 | infra | GET | `/api/v1/infra/water/events/summary` | The KPI row of the alert log and the home tile (owner Q7: one tile "מים · דליפה חשודה" only while a leak is open and |
 | infra | POST | `/api/v1/infra/water/events/{event_id}/ack` | Acknowledge one open alert row (water.ack on its meter): who and when go into the log, its notification is acknowledged too. The |
 | infra | DELETE | `/api/v1/infra/water/events/{event_id}/snooze` | End a snooze early (water.ack). |
