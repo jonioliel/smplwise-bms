@@ -7,8 +7,10 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 // shorter. The staff banner and the home sheet are one element; both are checked, and the end of a call too.
 //   1. a ring in the middle of a read is on the screen within 3 s; 2. an ended call leaves within 2 s (its poll is every 3 s);
 //   3. a storm of notices makes one read at a time, few reads, and none after it;
-//   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes;
-//   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s.
+//   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes, and one that comes
+//      back in the middle of it shows the ring and reads at one pace;
+//   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s;
+//   6. who answers and leaves before the station's details came opens no microphone (staff: on the home sheet the button waits for them).
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -155,6 +157,28 @@ for (const { who, tag, open } of APPS) {
     expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
   });
 
+  test(`${who}: an element that leaves and comes back during a read shows the ring, and reads at one pace`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1);
+    await page.locator(tag).evaluate((el) => {
+      const at = el.nextSibling;
+      const home = el.parentNode!;
+      el.remove();
+      home.insertBefore(el, at);
+    });
+    l.calls = [{ ...GATE_CALL }];
+    l.hold = false;
+    l.waiting.forEach((go) => go());
+    await expect(call).toBeVisible({ timeout: 3_000 });
+    await page.waitForTimeout(1_000);
+    const before = l.reads;
+    await page.waitForTimeout(9_000);
+    expect(l.reads - before).toBeLessThanOrEqual(4); // one every 3 s
+  });
+
   test(`${who}: a ring does not wait a minute for a read that hangs`, async ({ page }) => {
     const { l, call } = await open(page);
     await quiet(page, l);
@@ -178,5 +202,39 @@ for (const { who, tag, open } of APPS) {
     await page.waitForTimeout(500);
     l.fail = false;
     await expect(call).toBeVisible({ timeout: 7_000 }); // the usual poll is 20 s
+  });
+}
+
+for (const leaves of [false, true]) {
+  test(`staff: answers and ${leaves ? 'leaves before the details of the station came: no microphone' : 'stays: the microphone is asked for once'}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { mics: number };
+      w.mics = 0;
+      navigator.mediaDevices.getUserMedia = () => {
+        w.mics += 1;
+        return Promise.reject(new DOMException('no', 'NotAllowedError'));
+      };
+    });
+    const { l, call } = await APPS[0].open(page);
+    let details = () => {};
+    const wait = new Promise<void>((r) => (details = r));
+    await page.route('**/api/v1/access-control/stations/*/media', async (route) => {
+      await wait;
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ station_id: 'gate', mode: 'video_talk', state: 'ready', reason: null, video: null, listen: false, expires_at: null, talk: { available: true, reason: null, transport: 'arx', codec: 'pcmu', duplex: 'full', max_seconds: 300, sample_rate: 8000, frame_ms: 20, busy: false } }),
+      });
+    });
+    await quiet(page, l);
+    l.calls = [{ ...GATE_CALL }];
+    l.notice();
+    await expect(call).toBeVisible();
+    await call.locator('[data-call-answer]').click();
+    const hash = await page.evaluate(() => window.location.hash);
+    if (leaves) await page.locator('sw-incoming-call').evaluate((el) => el.remove());
+    details();
+    await page.waitForTimeout(1_500);
+    expect(await page.evaluate(() => (window as unknown as { mics: number }).mics)).toBe(leaves ? 0 : 1);
+    expect(await page.evaluate(() => window.location.hash)).toBe(hash);
   });
 }
