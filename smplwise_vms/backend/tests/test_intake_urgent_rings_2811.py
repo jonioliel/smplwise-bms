@@ -84,6 +84,10 @@ class Night:
     def policy(self, recipients: dict, source: str = "ticket.intake_new") -> None:
         self.ok(self.c.put(f"{API}/notify/policies/{source}", json={"recipients": recipients, "channels": {"inbox": True, **dict.fromkeys(CHANNELS, True)}}))
 
+    def joni_manages(self) -> None:
+        """joni is told of a new ticket of the department too, beside mona."""
+        self.ok(self.c.put(f"{API}/tickets/admin/departments/{MAINT}/members/user/dev-joni", json={"role": "manager", "notify_new": True}))
+
     # -- what happens
     def message(self, text: str) -> str:
         with self.db.connection() as conn:
@@ -220,7 +224,7 @@ def test_a_department_that_kept_urgent_critical_rings_while_the_installation_did
 # ---------------------------------------------------------------- approval
 
 def test_whoever_was_just_rung_is_not_rung_again_by_the_approval(night):
-    night.w.member(MAINT, "joni", "manager")
+    night.joni_manages()
     night.policy({"rule": "ticket_managers"}, "ticket.new_unassigned")
     did = night.message(FIRE)
     before = night.ringing()
@@ -233,7 +237,7 @@ def test_whoever_was_just_rung_is_not_rung_again_by_the_approval(night):
 
 
 def test_an_approval_long_after_the_ring_rings_again(night):
-    night.w.member(MAINT, "joni", "manager")
+    night.joni_manages()
     did = night.message(FIRE)
     with night.db.connection() as conn:
         conn.execute("UPDATE notification_deliveries SET sent_at = ?", (iso_utc(notify.now_utc() - dt.timedelta(hours=2)),))
@@ -241,22 +245,32 @@ def test_an_approval_long_after_the_ring_rings_again(night):
 
 
 def test_a_ring_that_did_not_arrive_does_not_silence_the_approval(night):
-    night.w.member(MAINT, "joni", "manager")
+    night.joni_manages()
     did = night.message(FIRE)
     with night.db.connection() as conn:
         conn.execute("UPDATE notification_deliveries SET status = 'failed', sent_at = NULL")
     assert night.log(night.new_ticket(night.approve(did))["id"])[("webpush", "joni")] == ("sent", None)
 
 
+def test_what_was_sent_before_the_request_became_urgent_is_no_ring(night):
+    night.joni_manages()
+    did = night.message("שלום")
+    night.message(FIRE)
+    with night.db.connection() as conn:
+        conn.execute("UPDATE notification_deliveries SET status = 'sent', sent_at = created_at WHERE mode = 'new'")  # it was daytime
+        conn.execute("UPDATE notification_deliveries SET status = 'failed', sent_at = NULL WHERE mode = 'renotify'")
+    assert night.log(night.new_ticket(night.approve(did))["id"])[("webpush", "joni")] == ("sent", None)
+
+
 def test_an_ordinary_request_approved_as_urgent_rings_as_before(night):
-    night.w.member(MAINT, "joni", "manager")
+    night.joni_manages()
     row = night.new_ticket(night.approve(night.message(PLAIN), priority_key="urgent"))
     assert row["severity"] == "critical"
     assert night.log(row["id"])[("webpush", "joni")] == ("sent", None)
 
 
 def test_a_request_that_returns_to_unassigned_later_rings_as_before(night):
-    night.w.member(MAINT, "joni", "manager")
+    night.joni_manages()
     tid = night.approve(night.message(FIRE))
     with night.db.connection() as conn:
         conn.execute("UPDATE ticket_intake_drafts SET decided_at = ?", (iso_utc(notify.now_utc() - dt.timedelta(minutes=10)),))
