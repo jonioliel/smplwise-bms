@@ -457,6 +457,27 @@ for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   });
 }
 
+// BILL-PAID-AMOUNT-2830: a part was received, so the rest is asked for by the same day; then the management took the payment back, and why is not said
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: a bill that was paid in part asks for the rest, and one whose payment was cancelled says so`, async ({ page }, info) => {
+    const part = toPay('electricity', '2026-12', '2027-01-20', { total: '100.00', received: '40.00', received_on: '2027-01-08', left: '60.00' });
+    const back = toPay('water', '2026-12', '2027-01-20', { total: '80.00', received: '0.00', left: '80.00', payment_cancelled: true });
+    await open(page, newGate({ lang, bills: bills([part, back]), lines: { [part.id]: billOf(part, { how_to_pay: HOW }), [back.id]: billOf(back, { how_to_pay: HOW }) } }));
+    await expect(page.locator(`[data-bill="${part.id}"] .bl-sum`)).toContainText('60.00');
+    await tap(page, `[data-bill="${part.id}"]`);
+    await expect(page.locator('.bl-big')).toContainText('60.00');
+    await expect(page.locator('[data-note="part"]')).toContainText('40.00');
+    await expect(page.locator('[data-note="part"]')).toContainText('100.00');
+    await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
+    await shot(page, info, `${lang}-7c-part`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, `[data-bill="${back.id}"]`);
+    await expect(page.locator('[data-note="taken-back"]')).toBeVisible();
+    await expect(page.locator('[data-note="part"]')).toHaveCount(0);
+    await shot(page, info, `${lang}-7d-taken-back`);
+  });
+}
+
 // RESIDENT-BILLS-TURNOVER-HOUR-2810: a home that passed on inside a day. The hour stands beside its own day, on the smallest phone and with the text
 // at twice its size too, and a month that the hour cuts is not compared with a whole one.
 for (const lang of ['he', 'en', 'ar', 'ru'] as Lang[]) {

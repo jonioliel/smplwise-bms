@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+import { after, agorot, money, paymentEventText, type Payments } from '../src/electricity/bill-payments-text';
+import { askedOf, isNil } from '../src/resident/bills-logic';
+import type { BillRow } from '../src/resident/api';
+
+// BILL-PAID-AMOUNT-2830: sums of money are whole agorot, and what a typed sum will do is said before it is written.
+const p = (more: Partial<Payments> = {}): Payments => ({ items: [], recorded: true, received: '0.00', left: '0.30', over: '0.00', next: 'in', to_refund: null, ...more });
+
+test('a typed sum is whole agorot, or none', () => {
+  expect(['100', '0.1', '0.29', '1,234.50', ' 40.00 ₪', '99999999.99'].map(agorot)).toEqual([10000, 10, 29, 123450, 4000, 9999999999]);
+  expect(['', '0', '0.00', '-5', '1.234', '1e3', 'NaN', '.5', '5.', '123456789'].map(agorot)).toEqual(Array(10).fill(null));
+  expect([5, 29, 10000].map(money)).toEqual(['0.05', '0.29', '100.00']);
+});
+
+test('what is left after it: 0.30 less 0.10 is 0.20 exactly', () => {
+  expect(after(p(), '0.10')).toMatchObject({ more: false });
+  expect(after(p(), '0.10')?.text).toContain('0.20 ₪');
+  expect(after(p(), '0.30')).toEqual({ text: 'החשבון יסומן כשולם.', more: false });
+  expect(after(p(), '0.31')).toMatchObject({ more: true });
+  expect(after(p(), '0.31')?.text).toContain('0.01 ₪');
+  expect(after(p(), 'x')).toBeNull();
+  const back = p({ next: 'out', left: '0.00', to_refund: '30.00' });
+  expect(after(back, '10')?.text).toContain('להחזיר 20.00 ₪');
+  expect([after(back, '30')?.more, after(back, '31')?.more]).toEqual([false, true]);
+});
+
+test('the journal says the money, and a mark without a sum stays as it was', () => {
+  expect(paymentEventText({ action: 'paid', details: null })).toBeNull();
+  expect(paymentEventText({ action: 'sent', details: {} })).toBeNull();
+  expect(paymentEventText({ action: 'payment', details: { amount: '40.00', direction: 'in', on: '2026-12-09' } })).toBe('התקבלו 40.00 ₪');
+  expect(paymentEventText({ action: 'payment_cancelled', details: { amount: '40.00', direction: 'in', on: '2026-12-09', reason: 'טעות' } })).toContain('הסיבה: טעות');
+});
+
+test('the resident is asked for the rest', () => {
+  const b = { state: 'to_pay', total: '100.00', left: '60.00' } as BillRow;
+  expect([askedOf(b), isNil(b), askedOf({ ...b, state: 'paid' }), isNil({ ...b, left: '0.00' }), askedOf({ ...b, left: null })]).toEqual(['60.00', false, '100.00', true, '100.00']);
+});

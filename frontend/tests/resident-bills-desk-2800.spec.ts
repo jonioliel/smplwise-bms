@@ -8,9 +8,9 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 // RESIDENT-BILLS-UI-2800, the office's side: on the page of the bills, what residents reported as paid and waits for an answer, and the bills no resident
 // is shown because nobody can say which of his units they are of. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
 const REPORTS: BillReport[] = [
-  { kind: 'electricity', bill_id: 'e1', number: '2026-12-1007', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '221.18', due_on: '2027-01-20', means: 'transfer', reported_at: '2027-01-11T08:30:00Z', row_version: 4, paid_total: null, difference: null },
-  { kind: 'electricity', bill_id: 'e2', number: '2026-12-1015', customer_number: '1015', customer_name: 'Bartholomew Fitzgerald-Montgomery', period: { start: '2026-12-01', end: '2026-12-31' }, total: '1284319.55', due_on: null, means: null, reported_at: '2027-01-11T09:00:00Z', row_version: 2, paid_total: null, difference: null },
-  { kind: 'water', bill_id: 'w1', number: '2026-12-1007/2', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '143.36', due_on: null, means: 'cash', reported_at: '2027-01-11T10:00:00Z', row_version: 1, paid_total: null, difference: null },
+  { kind: 'electricity', bill_id: 'e1', number: '2026-12-1007', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '221.18', left: '221.18', due_on: '2027-01-20', means: 'transfer', reported_at: '2027-01-11T08:30:00Z', row_version: 4, paid_total: null, difference: null },
+  { kind: 'electricity', bill_id: 'e2', number: '2026-12-1015', customer_number: '1015', customer_name: 'Bartholomew Fitzgerald-Montgomery', period: { start: '2026-12-01', end: '2026-12-31' }, total: '1284319.55', left: '1284319.55', due_on: null, means: null, reported_at: '2027-01-11T09:00:00Z', row_version: 2, paid_total: null, difference: null },
+  { kind: 'water', bill_id: 'w1', number: '2026-12-1007/2', customer_number: '1007', customer_name: 'דנה לוי', period: { start: '2026-12-01', end: '2026-12-31' }, total: '143.36', left: '143.36', due_on: null, means: 'cash', reported_at: '2027-01-11T10:00:00Z', row_version: 1, paid_total: null, difference: null },
 ];
 const HIDDEN: BillsHidden[] = [
   { kind: 'electricity', customer_id: 'c1', customer_number: '1021', customer_name: 'יוסי כהן', bills: 3, reason: 'no_place', meters: [{ id: 'm2', name: 'לוח סטודיו' }, { id: 'm5', name: 'לוח מחסן' }] },
@@ -45,7 +45,7 @@ const bills = async (page: Page, d: Desk, ctl = {}) => {
 
 // BILL-CORRECTED-LIST-2820: 743.40 were marked as paid and the correction is 460.20. Whoever paid both is due 743.40 and not the 283.20 of the bill, so no sum is promised.
 test('a reported payment of a bill that corrects a paid one: what was paid already is said, and no sum to refund', async ({ page }, info) => {
-  await bills(page, { reports: [{ ...REPORTS[0], total: '460.20', paid_total: '743.40', difference: '-283.20' }], hidden: [], calls: [] });
+  await bills(page, { reports: [{ ...REPORTS[0], total: '460.20', left: '460.20', paid_total: '743.40', difference: '-283.20' }], hidden: [], calls: [] });
   await page.locator(`${desk} [data-report] [data-received]`).click();
   const ask = page.locator('sw-confirm-dialog');
   await expect(ask).toContainText('743.40');
@@ -75,7 +75,7 @@ test('what residents reported: this page\'s kind only, the bill one press away, 
   await page.locator('sw-confirm-dialog').getByRole('button', { name: 'סימון כשולם' }).click();
   await expect(rows).toHaveCount(1);
   await expect(page.locator(`${desk} h3`), 'the pressed button went with its row: the keyboard stays at the reports').toBeFocused();
-  expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /energy/bills/e1/paid {"at":"2027-01-11","reference":"","row_version":4}');
+  expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /energy/bills/e1/paid {"at":"2027-01-11","reference":"","row_version":4,"amount":"221.18","client_request_id":"rb-e1-4"}');
 
   await rows.first().locator('[data-not-received]').click();
   await page.locator('sw-confirm-dialog').getByRole('button', { name: 'לא התקבל' }).click();
