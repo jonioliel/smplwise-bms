@@ -121,6 +121,8 @@ export class TenantsResidents extends LitElement {
   @state() private missed: '' | 'unit' | 'card' = '';
   /** The resident the address names in the unit that is being opened: "try again" asks for the same one. */
   private askedCard = '';
+  /** The building that is being read follows the address when it is here. */
+  private follow = false;
 
   static styles = [residentsCss, css`
     /* the room the category page leaves under its heading, whatever the content: size containment keeps the content from growing the
@@ -235,7 +237,8 @@ export class TenantsResidents extends LitElement {
     if (!q || !this.summary) return;
     const b = q.get('building') ?? '';
     if (q.get('unit') && b !== this.buildingId && this.summary.buildings.some((x) => x.id === b)) await this.pickBuilding(b, true);
-    else if (this.structure) await this.pickAsked(); // else the building is still read, and follows the address when it is here
+    else if (this.structure) await this.pickAsked();
+    else this.follow = true; // the building is still read
   }
 
   /** The unit of the address, in the building on screen. False: the address names none. One that is not here closes the unit that is open: whoever
@@ -267,8 +270,12 @@ export class TenantsResidents extends LitElement {
    * phones and their bills would be read, and stand on the screen, though nobody asked for them. */
   private async pickBuilding(id: string, asked = false) {
     const n = ++this.seq.building;
+    this.seq.unit++; // a unit, or a card, of the building before that is still on its way is not read on, and not drawn
+    this.seq.card++;
+    this.follow = asked;
     this.buildingId = id;
     this.missed = '';
+    this.cardError = '';
     this.structure = null;
     this.overview = null;
     this.customerNames = new Map();
@@ -289,8 +296,8 @@ export class TenantsResidents extends LitElement {
       this.overview = overview;
       void this.nameUnits();
       const floors = floorsTopDown(structure);
-      if (asked && (await this.pickAsked())) {
-        this.openFloor ||= floors[0]?.id ?? '';
+      if (this.follow && (await this.pickAsked())) {
+        if (n === this.seq.building) this.openFloor ||= floors[0]?.id ?? '';
         return;
       }
       // the first unit (from the roof down) that has a current resident opens; else the top floor
@@ -348,12 +355,14 @@ export class TenantsResidents extends LitElement {
   /** `asked`: the address named `cardId`. When he is not in the unit, nobody opens in his place: after a turnover the first one is whoever came next. */
   private async pickUnit(unitId: string, opts: { step?: boolean; cardId?: string; asked?: boolean } = {}) {
     const n = ++this.seq.unit;
+    this.seq.card++; // the card of the unit that was open, still on its way, is not drawn under this one
     if (customersOn()) void import('../customer-card/unit-strip');
     this.unitId = unitId;
     this.openFloor = floorOfUnit(this.structure, unitId) || this.openFloor;
     this.treePage = this.treePageNow(); // the tree's page that shows the unit (a pick in the picture or the results moves the tree with it)
     this.unitCards = null;
     this.unitError = '';
+    this.cardError = '';
     this.missed = '';
     this.askedCard = (opts.asked && opts.cardId) || '';
     this.peoplePage = 1;
@@ -365,7 +374,6 @@ export class TenantsResidents extends LitElement {
       if (n !== this.seq.unit) return;
       this.unitCards = list;
       if (this.askedCard && !list.cards.some((c) => c.id === this.askedCard)) {
-        this.seq.card++; // a card of the unit that was open before is not drawn here
         this.missed = 'card';
         return;
       }

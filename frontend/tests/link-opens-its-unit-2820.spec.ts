@@ -143,3 +143,43 @@ test('the list of the unit did not load: "try again" asks for the resident of th
   await page.waitForTimeout(500);
   expect(read.people()).toEqual([`${PAIR}-1`]);
 });
+
+/** Holds the answers of an address until `go` is called; `asked` says how many have come. */
+async function hold(page: Page, url: string) {
+  let go = () => {};
+  const held = new Promise<void>((ok) => { go = ok; });
+  const h = { asked: 0, go: () => go() };
+  await page.route(url, async (route) => {
+    h.asked += 1;
+    await held;
+    return route.fallback();
+  });
+  return h;
+}
+const move = (page: Page, hash: string) => page.evaluate((to) => { window.location.hash = to; }, hash);
+
+test('a card that is still on its way when a link to another unit arrives is not drawn there, not for a moment', async ({ page }) => {
+  await open(page);
+  const old = await hold(page, `**/api/v1/tenants/cards/${LINKED}-0`), next = await hold(page, `**/api/v1/tenants/cards/${PAIR}-0`);
+  await gotoApp(page, at(link(LINKED)));
+  await expect.poll(() => old.asked).toBeGreaterThan(0);
+  await move(page, link(PAIR));
+  await expect.poll(() => next.asked).toBeGreaterThan(0);
+  const answered = page.waitForResponse((r) => r.url().endsWith(`/tenants/cards/${LINKED}-0`));
+  old.go();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page.locator('tenants-resident-card')).toHaveCount(0);
+  next.go();
+  await expect(cardOf(page, `${PAIR}-0`)).toBeVisible();
+});
+
+test('the card before did not load, and the link names a resident who left: that is what is said', async ({ page }) => {
+  await open(page);
+  await page.route(`**/api/v1/tenants/cards/${LINKED}-0`, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', user_message: 'תקלה', retryable: true, correlation_id: '', details: {} }) }));
+  await gotoApp(page, at(link(LINKED)));
+  await expect(page.locator('tenants-residents [data-tenants-unit] sw-state-panel[state="error"]')).toBeVisible();
+  await move(page, link(PAIR, 'who-left'));
+  await expect(page.locator('[data-link-missed="card"]')).toBeVisible();
+  await expect(page.locator('tenants-residents [data-tenants-unit] sw-state-panel[state="error"]')).toHaveCount(0);
+});

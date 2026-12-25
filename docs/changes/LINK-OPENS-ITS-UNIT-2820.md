@@ -21,6 +21,7 @@ What the link names and is not here is said, and nobody opens in its place (revi
 
 - The unit or the building is not there: no unit opens and no resident is read. "היחידה שבקישור לא נמצאה" / "The unit in the link was not found". The same when another unit was already open: it is closed.
 - The resident is no longer in the unit: the list of the unit without a choice, and no card is read. "הדייר שבקישור כבר לא רשום ביחידה הזאת" / "The resident in the link is no longer registered in this unit".
+- A card, or a list, of the unit or the building that was open before and is still on its way is not drawn under the new one.
 - "Try again" after a unit that did not load asks for the resident of the link again, not for the first one.
 
 The two texts are on the owner's page of the morning of 26.12.
