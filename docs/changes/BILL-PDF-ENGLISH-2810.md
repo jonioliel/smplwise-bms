@@ -13,7 +13,7 @@
 * The bill is the Hebrew file. The English one is a translation of the same sealed bill: the same amounts, readings, days and notes, left to right.
   Nothing is computed for it.
 * Electricity and water, in both layouts (the main one, and the plain one that stands in for it).
-* It says what it is, in a box above everything and at the foot of every page. The wording, for the owner:
+* It says what it is, in a box above everything and at the foot of every page. The wording is final: the owner approved it as it is on 24.12.
 
   > English translation, for convenience only. The bill itself is the Hebrew one, number 2026-12-0001. If the two differ, the Hebrew bill counts.
 

@@ -169,7 +169,7 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
   "payment_terms": {"mode": "net_days", "days": 14, "day_of_month": 15},
   "business": {"name": "", "registration_no": "", "address": "", "phone": "", "email": "", "accent_color": "#2767ed", "footer_note": ""},
   "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
-  "auto": {"delay_hours": 6},
+  "auto": {"delay_hours": 6, "hold_climb": true},
   "logo": {"sha256": "...", "mime": "image/png", "width": 400, "height": 120} 
 }
 ```
@@ -178,8 +178,12 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
 - `how_to_pay`: how a customer pays (`services/how_to_pay.py`), and `pay_confirm`: `ask` | `ask_and_tell` | `log`. A PUT that changes the payee, bank,
   branch, account, link or free words, or the fixed note `business.footer_note`, without `pay_confirmed` is answered 409 `pay_details_need_confirm` with
   `details.changes` and `details.confirm` (docs/changes/PAY-DETAILS-CONFIRM-2800.md, docs/changes/BILL-NOTE-OK-2810.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
-  (ELECTRICITY_BILL_SNAPSHOT.md, part 8).
+  (ELECTRICITY_BILL_SNAPSHOT.md, part 8). `paid_correction_to_pay` (false): a correction of a bill that was marked as paid is issued as an ordinary bill
+  to pay, with its day; the difference is said either way (part 9).
 - `auto.delay_hours` (0-72): how long after a period ends the automatic draft is made (late readings arrive first).
+- `auto.hold_climb` (true): an automatic electricity bill whose doubtful climbs of a meter are more than a tenth of it stays a draft (`waits_for` =
+  `meter_climb`); false: it is issued, and its events say so (`climb_told`). Either key of `auto` can be sent alone; a change is in the audit log with the
+  new value (docs/changes/ELEC-CLIMB-WARN-2810.md). Water has its own setting, `water.auto_bill_hold_climb`.
 
 Logo: `PUT /billing-settings/logo` (manage) raw body `image/png` or `image/jpeg` (≤ 1 MB; checked by magic bytes, re-encoded
 to PNG, max 800 px, metadata stripped) → `{logo}`; `DELETE /billing-settings/logo` → 204; `GET /billing-settings/logo` (manage

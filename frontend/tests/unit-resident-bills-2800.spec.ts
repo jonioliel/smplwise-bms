@@ -6,7 +6,7 @@ import type { Bills, HowToPay, Usage } from '../src/resident/api';
 import * as L from '../src/resident/bills-logic';
 import type { HomePart, Section, SectionCtx } from '../src/resident/registry';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
-import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, correctedToPay, HOW, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
 import { leavesNoGlobals } from './helpers/page-globals';
 
 // RESIDENT-BILLS-UI-2800: the electricity and water bills in the residents' page (docs/changes/RESIDENT-BILLS-UI-2800.md). Node only: the
@@ -343,6 +343,27 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
       expect(words).not.toMatch(/שילמת|ששולם/);
       expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
       expect(w.all('.tag')).toHaveLength(0);
+    });
+  }
+
+  // the setting of the office: the same bill as an ordinary bill to pay, and the difference stays beside it
+  for (const [total, way] of [['214.10', 'refund'], ['300.02', 'add']] as const) {
+    test(`corrected and to pay: the day, "I paid" and the difference (${way})`, async () => {
+      const b = correctedToPay('electricity', '2026-11', { total });
+      await open(b, { [`bills/electricity/${b.id}`]: ok(billOf(b, { how_to_pay: HOW })) });
+      expect(w.all('.bl-due')).toHaveLength(1);
+      expect(w.all('[data-difference]')[0].getAttribute('data-difference')).toBe(way);
+      expect(w.words()).toContain('החשבון הקודם סומן כשולם');
+      expect(w.all('[data-difference]')[0].textContent, 'the sentence of the server, as it came').toBe(b.corrected!.settles!.he);
+      expect(w.words()).not.toMatch(/אין מה לשלם|מסדרים מול ההנהלה/);
+      expect(w.all('[data-action="bill-paid"]')).toHaveLength(1);
+      expect(w.all('[data-card="how"]')).toHaveLength(1);
+      w.end();
+      // once it is marked as paid the sentence stays: only the difference is left between them
+      const paid = { ...b, state: 'paid', can_report: false, receipt: row('electricity', '2026-11').receipt } as const;
+      await open(paid);
+      expect(w.all('[data-difference]')[0].textContent).toBe(b.corrected!.settles!.he);
+      expect(w.all('.tag.ok')).toHaveLength(1);
     });
   }
 

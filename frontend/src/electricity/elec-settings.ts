@@ -19,6 +19,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
+import { climbCard } from './climb-choice';
 import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
 import { residentBillsOn } from '../customer-card/switch';
 import { HOW_FIELDS, howBody, howFormOf, payAsk, payLinkOk, type HowField, type HowForm } from './how-to-pay';
@@ -263,6 +264,20 @@ export class ElecSettingsPrices extends ElecBase {
     }
   }
 
+  /** ELEC-CLIMB-WARN-2810: saved at once, like the choice above it. */
+  private async saveClimb(hold: boolean) {
+    if (!this.settings || !energyAccess().manage || this.busy || this.settings.auto.hold_climb === hold) return;
+    this.busy = true;
+    try {
+      this.settings = await elec().saveSettings(this.settings.revision, { auto: { hold_climb: hold } });
+      this.error = '';
+    } catch (e) {
+      this.error = elecErrorText(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   render() {
     const perms = energyAccess();
     if (!perms.bills && !perms.manage) return html`<div class="page" data-elec="settings-prices" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה למחירים'))}</div>`;
@@ -293,6 +308,7 @@ export class ElecSettingsPrices extends ElecBase {
             ${past.map((v) => html`<div class="ver" style="margin-block-start:var(--sw-s-2)" data-vat-past=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(v.until))}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}</div>
           <div class="card" data-card="mode"><div class="hd"><b class="h3">${tr('ברירת מחדל להזנת מחיר')}</b></div><div class="list" role="radiogroup" aria-label=${tr('ברירת מחדל להזנת מחיר')}>
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
+          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => void this.saveClimb(hold) }) : nothing}
         </div>
       </div>
       <elec-dialog heading=${this.tEdit ? tr('עריכת תעריף') : tr('תעריף חדש')} ?open=${this.tOpen} ?wide=${this.tKind === 'tou'} data-dialog="tariff" @close=${() => (this.tOpen = false)}>
@@ -351,6 +367,8 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
   };
 }
 
+/** BILL-CORRECTION-PAID-2810: how a bill that corrects one that was marked as paid is issued. */
+const correctionChoices = () => ([['total', tr('סה״כ החשבון, בלי מועד תשלום')], ['to_pay', tr('סה״כ לתשלום, עם מועד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-paid-correction-as': value } }));
 const payChoices = () => ([['ask', tr('חלון אישור')], ['ask_and_tell', tr('חלון אישור והודעה למנהלי המערכת')], ['log', tr('רישום ביומן בלבד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-pay-confirm': value } }));
 
 @customElement('elec-settings-business')
@@ -371,6 +389,7 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private unconfirmed = false;
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
   @state() private onPaper: boolean | undefined;
+  @state() private correctionToPay: boolean | undefined;
 
   connectedCallback() {
     super.connectedCallback();
@@ -393,6 +412,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.how = howFormOf(s.how_to_pay);
     this.ask = s.pay_confirm;
     this.onPaper = s.pay_on_paper;
+    this.correctionToPay = s.paid_correction_to_pay;
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -433,7 +453,7 @@ export class ElecSettingsBusiness extends ElecBase {
   }
   /** The save, asked about when the server asks (another bank account, payment link, free words or fixed note); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
-    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
+    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }), ...(this.correctionToPay === s.paid_correction_to_pay ? {} : { paid_correction_to_pay: this.correctionToPay }) };
     let confirmed: { pay_confirmed?: string } = {};
     for (;;) {
       try {
@@ -491,6 +511,15 @@ export class ElecSettingsBusiness extends ElecBase {
         : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
   }
+  /** A correction of a bill that was marked as paid: the difference alone, or the whole sum by a day; the risk of the second is said beside it. */
+  private correctionBlock(edit: boolean) {
+    if (this.correctionToPay === undefined) return nothing; // an older server
+    const name = tr('חשבון מתוקן, כשהקודם כבר סומן כשולם');
+    return html`<div class="fld wide" data-paid-correction><span class="lbl">${name}</span>
+      <sw-chip-choice label=${name} value=${this.correctionToPay ? 'to_pay' : 'total'} ?disabled=${!edit} .options=${correctionChoices()} @change=${(e: CustomEvent<ChipChoiceChange<'total' | 'to_pay'>>) => (this.correctionToPay = e.detail.value === 'to_pay')}></sw-chip-choice>
+      <div class="mut">${tr('ההפרש מהחשבון הקודם מופיע תמיד. כשמבקשים את כל הסכום עם מועד, הלקוח עלול לשלם פעמיים.')}</div>
+      <div class="mut">${tr('חל על חשבונות חשמל ומים שיופקו מעכשיו. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`;
+  }
   /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
    *  number does not pass unseen. */
   private howBlock(saved: BillingSettings['how_to_pay'], edit: boolean) {
@@ -542,6 +571,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => (this.terms = { ...t, day_of_month: Number((e.target as HTMLInputElement).value) })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.delay} @input=${(e: Event) => { this.delay = (e.target as HTMLInputElement).value; this.errs = { ...this.errs, delay_hours: '' }; }} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
+        ${this.correctionBlock(edit)}
         ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.')) : nothing}

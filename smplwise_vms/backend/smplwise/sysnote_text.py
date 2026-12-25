@@ -498,6 +498,12 @@ NOTES: dict[str, tuple[str, str]] = {
                             "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
                             "tariff bands."),
     "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
+    # services/bill_ledger.settles (BILL-CORRECTION-PAID-2810): beside the sum of a corrected bill that is to pay; approved by the owner, 24.12.
+    # The bill on the screen, its file and the residents' page all take it from here; the Arabic and the Russian stand beside `settles`.
+    "bill.paid_before_refund": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר {sum} ש״ח.",
+                                "The previous bill was already paid, so only the difference is settled: refund ₪{sum}."),
+    "bill.paid_before_add": ("החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להשלמה {sum} ש״ח.",
+                             "The previous bill was already paid, so only the difference is settled: to add ₪{sum}."),
     # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",

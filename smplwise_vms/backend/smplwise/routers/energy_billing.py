@@ -204,7 +204,8 @@ class NumberingIn(_Body):
 
 
 class AutoIn(_Body):
-    delay_hours: int = Field(ge=0, le=72)
+    delay_hours: int | None = Field(default=None, ge=0, le=72)
+    hold_climb: StrictBool | None = None
 
 
 class HowToPayIn(_Body):
@@ -228,6 +229,7 @@ class SettingsPut(_Body):
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None
+    paid_correction_to_pay: StrictBool | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
@@ -888,7 +890,8 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     before = eb.read_settings(conn)
     by = principal.display_name or principal.username
     out, changed = eb.update_settings(conn, patch, base, by, confirmed)
-    audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
+    audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request),
+          details={"sections": changed, **({"hold_climb": climb} if (climb := out["auto"]["hold_climb"]) != before["auto"]["hold_climb"] else {})})
     enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
