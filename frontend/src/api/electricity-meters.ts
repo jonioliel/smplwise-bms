@@ -103,13 +103,13 @@ export interface MeterCandidate {
 export interface SeriesPoint {
   t: string;
   kwh: number;
-  /** the local day (`1d` only) */
-  day?: string;
+  /** METER-GAP-CAUGHT-UP-2820: a day that is a share of a gap, or has the whole of one */
+  gap?: Wire.EnergySeriesPoint['gap'];
 }
-/** METER-GAP-CAUGHT-UP-2820: the points, and the days that are split by time because the meter was silent and then caught up. */
-export interface MeterUse {
+/** METER-GAP-CAUGHT-UP-2820: the points, and the days in which the meter was not read before it caught up. */
+interface MeterUse {
   points: SeriesPoint[];
-  byTime: Wire.MeterCaughtUp[];
+  gaps: Wire.MeterCaughtUp[];
 }
 export type SeriesStep = '15m' | '1h' | '1d';
 
@@ -221,7 +221,7 @@ interface MeterAdapter {
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
   ratioLog(id: string): Promise<RatioLog>;
   correctRatio(id: string, body: RatioBody, revision: number, dry: boolean): Promise<Wire.EnergyRatioSaved>;
-  use(id: string, step: SeriesStep, from: string, to: string): Promise<MeterUse>;
+  use(id: string, step: SeriesStep, from: string, to: string, gaps: boolean): Promise<MeterUse>;
   getSettings(): Promise<EnergySettings>;
   patchSettings(p: RetentionPatch): Promise<EnergySettings>;
 }
@@ -418,10 +418,10 @@ const http: MeterAdapter = {
   },
   ratioLog: (id) => get<RatioLog>(`energy/meters/${encodeURIComponent(id)}/ratio`),
   correctRatio: (id, body, revision, dry) => post<Wire.EnergyRatioSaved>(`energy/meters/${encodeURIComponent(id)}/ratio`, { ...body, revision, dry_run: dry }),
-  async use(id, step, from, to) {
-    const p = new URLSearchParams({ from, to, step });
+  async use(id, step, from, to, gaps) {
+    const p = new URLSearchParams({ from, to, step, ...(gaps ? { gaps: 'true' } : {}) });
     const got = await get<Wire.EnergySeries>(`energy/meters/${encodeURIComponent(id)}/series?${p}`);
-    return { points: items<Wire.EnergySeriesPoint>(got).map((i) => ({ t: i.start, kwh: i.kwh ?? 0, day: i.date })), byTime: got.by_time ?? [] };
+    return { points: items<Wire.EnergySeriesPoint>(got).map((i) => ({ t: i.start, kwh: i.kwh ?? 0, gap: i.gap })), gaps: got.gaps ?? [] };
   },
   async getSettings() {
     return wireSettings(await get<WireSettings>('energy/settings'), 0);
@@ -542,7 +542,7 @@ const demoNow: MeterAdapter = {
   },
   ratioLog: async (id) => (await import('../electricity/ratio-mock')).demoRatioLog(find(id), fx().FIXTURE_NOW),
   correctRatio: async (id, body, _revision, dry) => (await import('../electricity/ratio-mock')).demoCorrectRatio(find(id), body, dry, fx().FIXTURE_NOW),
-  use: (id, step, from, to) => delay({ points: fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000), byTime: [] }),
+  use: (id, step, from, to) => delay({ points: fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000), gaps: [] }),
   getSettings: () => {
     demoSettings ??= fx().fixtureSettings();
     demoSettings.meter_count = dm().length;
@@ -580,8 +580,9 @@ export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<Repla
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
 export const ratioLog = (id: string) => meters().ratioLog(id);
 export const correctRatio = (m: Pick<Meter, 'id' | 'revision'>, body: RatioBody, dry: boolean) => meters().correctRatio(m.id, body, m.revision, dry);
-export const meterUse = (id: string, step: SeriesStep, from: string, to: string) => meters().use(id, step, from, to);
-export const meterSeries = async (id: string, step: SeriesStep, from: string, to: string) => (await meterUse(id, step, from, to)).points;
+/** With the gaps after which the meter caught up: only where they are shown, the server looks for them. */
+export const meterUse = (id: string, step: SeriesStep, from: string, to: string) => meters().use(id, step, from, to, true);
+export const meterSeries = async (id: string, step: SeriesStep, from: string, to: string) => (await meters().use(id, step, from, to, false)).points;
 export const getRetention = () => meters().getSettings();
 export const putRetention = (p: RetentionPatch) => meters().patchSettings(p);
 

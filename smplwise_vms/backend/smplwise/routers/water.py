@@ -524,12 +524,14 @@ def _typed(v: float | None) -> str:
 
 @router.get(f"{API}/meters/{{meter_id}}/series", **wire(W.WaterSeries))
 def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40),
-                 bucket: Literal["15m", "1h", "1d"] = Query("1h"), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points)."""
+                 bucket: Literal["15m", "1h", "1d"] = Query("1h"), gaps: bool = Query(False), principal: Principal = Depends(_viewer),
+                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Consumption of one meter in litres per 15 minutes, hour or local day (water.view; at most 3000 points). `gaps`: with the days that are not what each used."""
     wm.Reach(conn, principal).require(conn, meter_id)
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     start, end = _range(frm, to, 86400 if bucket != "1d" else 31 * 86400)
+    found = meter_gaps.caught_up(store, meter_id, start, end) if gaps else []
     items: list[dict[str, Any]] = []
     if bucket == "1d":
         d0, d1 = st.local_date(start, tz), st.local_date(end, tz)
@@ -543,7 +545,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             a, b = st.day_bounds(d, tz)
             r = rows.get(d)
             ml = r[0] if r and r[1] > 0 else None
-            items.append({"start": _iso(a), "end": _iso(b), "date": d.isoformat(), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(r[1] if r else 0, b - a, ml)})
+            items.append({"start": _iso(a), "end": _iso(b), "date": d.isoformat(), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(r[1] if r else 0, b - a, ml), **meter_gaps.mark(found, a, b)})
             d += dt.timedelta(days=1)
     else:
         size = STEP_S[bucket]
@@ -563,7 +565,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             ml = ml_sum if any_row and cov_sum > 0 else None
             items.append({"start": _iso(t), "end": _iso(t + size), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(cov_sum, size, ml)})
             t += size
-    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items, "by_time": meter_gaps.told(store, meter_id, start, end, tz)}
+    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items, **({"gaps": meter_gaps.told(found, tz)} if gaps else {})}
 
 
 @router.get(f"{API}/meters/{{meter_id}}/readings", **wire(W.WaterReadings))

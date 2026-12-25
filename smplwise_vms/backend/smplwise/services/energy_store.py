@@ -1228,17 +1228,18 @@ class EnergyStore:
         return ([tuple(before)] if before else []) + [tuple(r) for r in inside] + ([tuple(after)] if after else [])
 
     def silences(self, ext_id: str, start: int, end: int, least_s: int) -> list[tuple[int, int]]:
-        """METER-GAP-CAUGHT-UP-2820: (the last reading before, the first one after) of every time of `least_s` or more without any reading, a refused one
-        included, that touches [start, end). A silence that has not ended is not one of them."""
+        """METER-GAP-CAUGHT-UP-2820: (the last reading before, the first one after) of every time of `least_s` or more without a reading that counted,
+        touching [start, end). A reading that waits, or was ignored, does not end it: what is counted later is divided over its time as well. A silence that
+        has not ended is not one of them."""
         with self.db.connection(mode="read", label="energy.silences") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
                 return []
-            lo = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts <= ?", (mid, start)).fetchone()[0]
-            hi = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, end)).fetchone()[0]
-            rows = conn.execute("""SELECT t0, ts FROM (SELECT ts, LAG(ts) OVER (ORDER BY ts) AS t0 FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ?)
+            lo = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts <= ? AND (flags & ?) = 0", (mid, start, NOT_ACCEPTED)).fetchone()[0]
+            hi = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            rows = conn.execute("""SELECT t0, ts FROM (SELECT ts, LAG(ts) OVER (ORDER BY ts) AS t0 FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? AND (flags & ?) = 0)
                                    WHERE ts - t0 >= ? AND ts > ? AND t0 < ? ORDER BY ts""",
-                                (mid, start if lo is None else lo, end if hi is None else hi, least_s, start, end)).fetchall()
+                                (mid, start if lo is None else lo, end if hi is None else hi, NOT_ACCEPTED, least_s, start, end)).fetchall()
         return [(r[0], r[1]) for r in rows]
 
     def resolution(self, ext_id: str, since: int, until: int) -> tuple[int | None, int | None]:
