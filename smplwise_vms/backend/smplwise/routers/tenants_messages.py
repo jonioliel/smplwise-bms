@@ -43,7 +43,7 @@ from ..services.tenants import delivery
 from ..services.tenants import messages as ms
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import store, unit_types
-from ..services.tenants.access import Viewer, live_buildings
+from ..services.tenants.access import MESSAGES_ROUTE, Viewer, live_buildings
 from ..services.tenants.model import COMMITTEE, MANAGE, MESSAGES_SEND, VIEW, FieldInvalid
 from ..wire import tenants_messages as W
 from ..wire import wire
@@ -144,7 +144,9 @@ def _sendable(v: Viewer, building_id: str) -> dict[str, Any]:
 def _may_urgent(v: Viewer, building_id: str) -> bool:
     if v.holds(URGENT, building_id):
         return True
-    return v.holds(COMMITTEE, building_id) and v.setting("messages.urgent_by", building_id) == "management_and_committee"
+    if not v.holds(COMMITTEE, building_id) or v.setting("messages.urgent_by", building_id) != "management_and_committee":
+        return False
+    return v.committee_page(building_id, MESSAGES_ROUTE)
 
 
 def _readable_buildings(v: Viewer) -> list[str]:
@@ -170,7 +172,8 @@ def _shows_reads(receipts: str) -> bool:
 
 
 def _author_kind(v: Viewer, building_id: str) -> str:
-    return "committee" if v.holds(COMMITTEE, building_id) and not v.holds(MANAGE, building_id) else "management"
+    """The sender the residents read, kept with the message when it is sent (COMMITTEE-WORDS-2820: by the caller's roles)."""
+    return "committee" if v.committee_bound(building_id) else "management"
 
 
 def _content(body: MessageIn) -> dict[str, Any]:

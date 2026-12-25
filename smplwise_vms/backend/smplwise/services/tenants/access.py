@@ -30,6 +30,7 @@ from .model import COMMITTEE, FILE, MANAGE, MESSAGES_SEND, PAYMENTS_VIEW, PERMIS
 
 NOT_FOUND = "הפריט לא נמצא."
 PAYMENTS_ROUTE = page_routes.API_PREFIX + "/tenants/charges"  # its pages are the pages of the payments
+MESSAGES_ROUTE = page_routes.API_PREFIX + "/tenants/messages"  # and of the messages
 
 
 def module_on(conn: sqlite3.Connection) -> bool:
@@ -66,7 +67,7 @@ class Viewer:
         self._doc: dict[str, Any] | None = None
         self._anywhere: set[str] | None = None
         self._bound: dict[str, bool] = {}
-        self._charges: dict[str, bool] = {}
+        self._pages: dict[tuple[str, str], bool] = {}
 
     @property
     def doc(self) -> dict[str, Any]:
@@ -108,18 +109,20 @@ class Viewer:
                 page_access.any_choice(self.conn) and COMMITTEE in effective_permissions(self.conn, self.principal, ("building", building_id), limited=False)))
         return self._bound[building_id]
 
-    def committee_charges(self, building_id: str) -> bool:
-        """RESIDENTS-PAGE-2811: the page of the payments is open in a role that makes the caller a committee holder of this building."""
-        if building_id not in self._charges:
-            self._charges[building_id] = self.holds(COMMITTEE, building_id) and self._charges_page(building_id)
-        return self._charges[building_id]
+    def committee_page(self, building_id: str, route: str) -> bool:
+        """RESIDENTS-PAGE-2811, COMMITTEE-WORDS-2820: a page of this route (PAYMENTS_ROUTE, MESSAGES_ROUTE) is open in a role that makes the
+        caller a committee holder of this building."""
+        key = (building_id, route)
+        if key not in self._pages:
+            self._pages[key] = self.holds(COMMITTEE, building_id) and self._page_open(building_id, route)
+        return self._pages[key]
 
-    def _charges_page(self, building_id: str) -> bool:
+    def _page_open(self, building_id: str, route: str) -> bool:
         bindings = _active_bindings(self.conn, self.principal)
         lim = page_access.limits(self.conn, self.principal, bindings)
         if lim is None:
             return True
-        rule, chain = page_routes.rule_for(PAYMENTS_ROUTE), set(scope_chain(self.conn, "building", building_id))
+        rule, chain = page_routes.rule_for(route), set(scope_chain(self.conn, "building", building_id))
         roles = {b["role_id"] for b in bindings if b["effect"] != "deny" and (b["scope_type"], b["scope_id"]) in chain and COMMITTEE in role_permissions(self.conn, b["role_id"])}
         return rule is not None and any(c is None or not c.pages.isdisjoint(rule.pages) for c in map(lim.choice, roles))
 
@@ -133,7 +136,7 @@ class Viewer:
             mode = self.setting("committee.payments", building_id)
             if mode == "nobody":
                 return False
-            return self.holds(PAYMENTS_VIEW, building_id) or (mode == "committee" and self.committee_charges(building_id))
+            return self.holds(PAYMENTS_VIEW, building_id) or (mode == "committee" and self.committee_page(building_id, PAYMENTS_ROUTE))
         return self.holds(PAYMENTS_VIEW, building_id)
 
     def committee_file(self, building_id: str) -> str | None:
