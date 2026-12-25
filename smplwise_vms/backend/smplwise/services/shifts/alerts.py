@@ -33,6 +33,7 @@ FAILURES = 3  # so many ticks in a row (30 seconds) a step may fail before the a
 WAKING = ("webpush", "app", "whatsapp")  # the channels that wake a person; an e-mail or an announcement goes on as without a team
 SINGLES = 3  # so many critical alerts ring one by one when a shift comes on; the others are one message that says how many
 WAITING, SAFETY_WAITING = "shift.alerts_waiting", "shift.safety_waiting"  # that message, and the one about many safety alerts of one kind in one building
+EVENT_WAITING = "shift.event_waiting"  # an alert and the live event it opened by itself: one case, one message
 SAFETY = ("elevator.fire_service", "water.leak", "door.emergency.", "incident.opened")  # beside the sources of the category `safety`
 GATHER = "gather"  # `shift_alert_people.via` inside one tick: told, and how is decided when all the alerts of the tick were seen
 SEVERITIES = {"critical": ("critical",), "alert": ("alert", "critical")}
@@ -195,6 +196,20 @@ def _is_safety(n: dict[str, Any]) -> bool:
     return n["severity"] == "critical" and n["source"] != "rule.alert" and (n["category"] == "safety" or n["source"].startswith(SAFETY))
 
 
+def _case_of(conn: sqlite3.Connection, n: dict[str, Any]) -> tuple[str, str] | None:
+    """The alert (source, subject) that opened this live event by itself; None for one a person opened. Today only an alarm panel does (services/incidents)."""
+    if n["source"] != "incident.opened":
+        return None
+    r = conn.execute("SELECT source_ref FROM incidents WHERE id = ? AND source = 'alarm' AND opened_by_user_id IS NULL", (n["subject_id"],)).fetchone()
+    return ("alarm.triggered", r[0]) if r and r[0] else None
+
+
+def _pairs(conn: sqlite3.Connection, rows: list[Any]) -> list[tuple[Any, Any]]:
+    """(the alert, the live event it opened), of the alerts nobody took. When the alert ended, or somebody has it, the event stands alone."""
+    free = {(n["source"], n["subject_id"]): x for x in rows if (n := x[1]) and not x[2]}
+    return [(free[case], x) for x in rows if not x[2] and (case := _case_of(conn, x[1])) in free]
+
+
 def _place_name(conn: sqlite3.Connection, building: str | None, notes: list[dict[str, Any]]) -> str:
     row = conn.execute("SELECT name FROM buildings WHERE id = ?", (building,)).fetchone() if building else None
     from . import tell as tl
@@ -204,7 +219,7 @@ def _place_name(conn: sqlite3.Connection, building: str | None, notes: list[dict
 
 def _gather(conn: sqlite3.Connection, later: list[Any]) -> None:
     """Who came on duty, and all that waits for them. A safety alert nobody took rings by itself, however many there are; only when more than `SINGLES` of one kind wait in
-    one building they are one message, with the kind, the count and the place. Of the other critical alerts nobody took, those that wait longest ring one by one, up to
+    one building they are one message, with the kind, the count and the place. An alert and the live event it opened are one message with both. Of the other critical alerts nobody took, those that wait longest ring one by one, up to
     `SINGLES`. The rest is one message with the counts."""
     from . import tell as tl
 
@@ -215,9 +230,18 @@ def _gather(conn: sqlite3.Connection, later: list[Any]) -> None:
     alone: dict[str, tuple[dict[str, Any], bool, list[str]]] = {}
     together: list[tuple[str, list[Any], str, dict[str, Any]]] = []
     for u, rows in mine.items():
+        reach = Reach(conn, principal_of(conn, u))  # type: ignore[arg-type]
+        paired = []
+        for x, event in _pairs(conn, rows):
+            paired += [x, event]
+            a_, e_ = reach.shown(x[1]), reach.shown(event[1])
+            together.append((u, [x, event], EVENT_WAITING, {**tl.kind_words(x[1]["source"], a_.get("place") or e_.get("place") or ""),
+                                                            "what": a_["params"].get("name") or "", "event": e_["params"].get("name") or ""}))
         safety: dict[tuple[str, str | None], list[Any]] = {}
         others, one, rest = 0, [], []
         for x in rows:
+            if x in paired:
+                continue
             _a, n, held = x
             if not held and _is_safety(n):
                 safety.setdefault((n["source"], building_of(conn, n)), []).append(x)
@@ -229,13 +253,13 @@ def _gather(conn: sqlite3.Connection, later: list[Any]) -> None:
         first = []
         for (source, building), group in safety.items():
             if len(group) > SINGLES:
-                together.append((u, group, SAFETY_WAITING, {"count": len(group), **tl.kind_words(source, _place_name(conn, building, [x[1] for x in group]))}))
+                together.append((u, group, SAFETY_WAITING, {"count": len(group), **tl.kind_words(source, _place_name(conn, building, [reach.shown(x[1]) for x in group]))}))
             else:
                 first += group
         if len(rest) == 1 and others < SINGLES:
             one, rest = one + rest, []
         if rest:
-            rules = [x[1]["title"] for x in rest if x[1]["source"] == "rule.alert" and x[1]["severity"] == "critical"]
+            rules = [reach.shown(x[1])["title"] for x in rest if x[1]["source"] == "rule.alert" and x[1]["severity"] == "critical"]
             together.append((u, rest, WAITING, {"count": len(rows), "critical": sum(1 for x in rows if x[1]["severity"] == "critical"), **tl.rule_words(rules)}))
         for a, _n, held in first + one:
             alone.setdefault(a["notification_id"], (a, held, []))[2].append(u)
@@ -700,7 +724,7 @@ def _route(conn: sqlite3.Connection, nid: str, mode: str, item: dict[str, Any]) 
         return Route("step", frozenset(), True) if item.get("shift") == "waiting" else None
     a = _get(conn, nid)
     if a is None:  # the message that speaks of several alerts rings once, by its own dispatch (`tell.waiting`)
-        waiting = conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source IN (?,?)", (nid, WAITING, SAFETY_WAITING)).fetchone()
+        waiting = conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source IN (?,?,?)", (nid, WAITING, SAFETY_WAITING, EVENT_WAITING)).fetchone()
         return Route("inbox", frozenset(), True) if waiting else None
     n = _note(conn, nid)
     told = frozenset(u for u, r in _told(conn, a).items() if r["told"]) | (_awake(conn, a) if item.get("shift") == "rest" else frozenset())

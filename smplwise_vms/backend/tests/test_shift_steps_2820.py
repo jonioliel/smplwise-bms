@@ -200,7 +200,7 @@ def test_with_nobody_on_the_shift_the_backup_of_such_a_team_is_called_with_the_m
     nid = w.emit()
     if how == "failed":
         w.flush()
-        w.run("UPDATE notification_deliveries SET status = 'failed' WHERE notification_id = ?", nid)
+        w.run("UPDATE notification_deliveries SET status = 'failed' WHERE notification_id = ? AND status != 'skipped'", nid)
         w.tick(0.2)
     w.flush()
     assert {"tamar", "joni"} <= w.told(nid) and "dana" not in w.told(nid) and w.alert(nid)["next_step"] is None
@@ -329,8 +329,8 @@ def many(w: Alerts, count: int, severity: str | None = None) -> list[str]:  # no
 
 def summaries(w: Alerts, user: str, source: str = "shift.alerts_waiting") -> list[tuple[str, int]]:  # noqa: F811
     """(the text, how many times it rang) of the messages that speak of several alerts."""
-    return [(n["body"], rings(w, n["id"], user)) for n in
-            w.rows("SELECT n.id, n.body FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = ? AND r.user_id = ?", source, w.ids[user])]
+    return [(n["title"] + ": " + n["body"], rings(w, n["id"], user)) for n in
+            w.rows("SELECT n.id, n.title, n.body FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = ? AND r.user_id = ?", source, w.ids[user])]
 
 
 def before_the_change(w: Alerts, **kw) -> tuple[str, str]:  # noqa: F811
@@ -349,7 +349,7 @@ def test_a_shift_that_comes_on_to_thirty_alerts_hears_three_and_one_message(w): 
     w.tick(11)  # 15:01
     assert sum(rings(w, i, second) for i in ids) == 3
     assert [rings(w, i, second) for i in ids[:3]] == [1, 1, 1]  # those that wait longest
-    assert [r for _b, r in summaries(w, second)] == [1] and summaries(w, second)[0][0].startswith("30 התראות פתוחות מהמשמרת הקודמת, 30 מהן קריטיות")
+    assert [r for _b, r in summaries(w, second)] == [1] and summaries(w, second)[0][0].startswith("30 התראות פתוחות מהמשמרת הקודמת: 30 מהן קריטיות")
     assert {next(p["status"] for p in w.alert(i, second)["people"] if p["user_id"] == w.ids[second]) for i in ids} == {"sent"}  # the one message counts for each
     w.tick(1)
     w.tick(30)
@@ -386,9 +386,7 @@ def test_many_safety_alerts_of_one_kind_in_one_building_are_one_message_with_the
     w.tick(21)
     assert [rings(w, i, second) for i in here] == [0] * 4 and [rings(w, i, second) for i in there + door_] == [1] * 3
     (body, rang), = summaries(w, second, "shift.safety_waiting")
-    assert rang == 1 and body.startswith("4 התראות פתוחות") and "מבנה א" in body and summaries(w, second) == []
-    title = w.rows("SELECT title FROM notifications WHERE source = 'shift.safety_waiting'")[0]["title"]
-    assert title == "בטיחות: עשן, 4 התראות"
+    assert rang == 1 and body.startswith("בטיחות: עשן, 4 התראות: 4 התראות פתוחות") and "מבנה א" in body and summaries(w, second) == []
 
 
 def test_many_places_without_a_building_are_a_few_names(w):  # noqa: F811
@@ -408,6 +406,29 @@ def test_a_live_event_rings_by_itself(w):  # noqa: F811
     w.flush()
     w.tick(21)
     assert rings(w, event, second) == 1 and [rings(w, i, second) for i in doors] == [1, 1, 1, 0, 0]
+
+
+@pytest.mark.parametrize("how", ["automatic", "by_hand", "alert_ended"])
+def test_an_alert_and_the_live_event_it_opened_ring_once(w, how):  # noqa: F811
+    t = w.tree()
+    _first, second = before_the_change(w, kinds=("break_in",))
+    with w.db.connection() as conn:
+        by = {} if how != "by_hand" else {"opened_by_user_id": w.ids["dana"]}
+        conn.execute("INSERT INTO incidents(id, status, source, source_ref, title, floor_id, opened_at, opened_by, opened_by_user_id, last_trigger_at) VALUES ('i1', 'open', ?, ?, 'פריצה בלובי', ?, ?, ?, ?, ?)",
+                     ("manual" if by else "alarm", None if by else "alarm_control_panel.a", t["floor2"], "2026-12-29T12:40:00Z", "dana" if by else "system", by.get("opened_by_user_id"), "2026-12-29T12:40:00Z"))
+        alarm = notify.emit_full(conn, notify.Signal("alarm.triggered", "door", "alarm_control_panel.a", params={"name": "לוח ראשי"}, place="לובי")).id
+        event = notify.emit_full(conn, notify.Signal("incident.opened", "incident", "i1", params={"name": "פריצה בלובי"}, origin={"incident_id": "i1", "floor_id": t["floor2"]})).id
+    w.flush()
+    if how == "alert_ended":
+        w.run("UPDATE notifications SET state = 'resolved' WHERE id = ?", alarm)
+    w.tick(21)
+    one = summaries(w, second, "shift.event_waiting")
+    if how == "automatic":
+        assert (rings(w, alarm, second), rings(w, event, second)) == (0, 0)
+        assert one == [("אזעקה הופעלה, ונפתח אירוע חי: לוח ראשי. בעקבות ההתראה נפתח אירוע חי: פריצה בלובי. איש לא לקח אותם. הרשימה במסך המשמרת.", 1)]
+        assert next(p["status"] for p in w.alert(event, second)["people"] if p["user_id"] == w.ids[second]) == "sent"
+    else:
+        assert (rings(w, alarm, second), rings(w, event, second)) == (int(how == "by_hand"), 1) and one == []
 
 
 def test_the_rules_of_the_installation_stay_within_the_three_and_are_named(w):  # noqa: F811
