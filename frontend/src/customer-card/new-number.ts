@@ -140,7 +140,12 @@ export class NewNumberBills extends LitElement {
     try {
       const now = await (yes ? confirmNewNumber(n) : withdrawNewNumber(n));
       if (this.cardId !== n.card_id) return;
-      await this.read(false, now.revision); // the row says the new state when it was read, and not before
+      if (this.value === undefined) await this.read(false, now.revision); // the row says the new state when it was read, and not before
+      else { // the whole card is read again by whoever drew the row: here stands the server's answer of the write itself, which has the new revision
+        this.turn++;
+        this.n = now;
+        this.say(true);
+      }
     } catch (e) {
       if (this.cardId !== n.card_id) return;
       this.error = describeError(e);

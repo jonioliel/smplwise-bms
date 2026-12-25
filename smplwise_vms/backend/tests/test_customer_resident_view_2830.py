@@ -227,7 +227,10 @@ def test_bills_that_he_sees_through_another_customer_are_named_to_whoever_reads_
 
 def everything(w) -> dict[str, list]:
     tables = [r["name"] for r in w.g.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
-    return {t: w.g.rows(f'SELECT * FROM "{t}"') for t in tables}
+    out = {t: [dict(r) for r in w.g.rows(f'SELECT * FROM "{t}"')] for t in tables}
+    for user in out["users"]:
+        user.pop("last_seen_at")  # of the worker who asks, once a minute whatever he opens (auth.py): on a loaded computer a minute passes here
+    return out
 
 
 def test_looking_changes_nothing_anywhere(w):
