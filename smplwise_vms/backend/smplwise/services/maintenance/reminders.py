@@ -118,6 +118,10 @@ def _open_ticket(conn: sqlite3.Connection, row: Any, due: date) -> str | None:
     return None
 
 
+def _walked(conn: sqlite3.Connection, task_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM maint_records WHERE task_id = ? AND kind = 'run' AND status = 'open'", (task_id,)).fetchone() is not None
+
+
 def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]:
     """One pass at instant `at` (default: the module clock). Returns counters for the tests and the log."""
     from .. import notify
@@ -133,6 +137,8 @@ def tick(conn: sqlite3.Connection, at: datetime | None = None) -> dict[str, int]
         due = date.fromisoformat(row["due_date"])
         st = duty.state_of(conn, row, today, at)
         level = 2 if st.state == "overdue" else 1 if st.state == "due_soon" else 0
+        if level == 2 and row["due_time"] and due == today and _walked(conn, row["id"]):
+            level = 1  # somebody is doing it right now; what is still open tomorrow is late
         reached = row["reminded_level"] if row["reminded_due"] == row["due_date"] else 0
         if send and level > reached:
             if level == 2:

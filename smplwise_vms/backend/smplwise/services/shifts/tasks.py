@@ -92,13 +92,13 @@ def finish(ctx: Any, run_id: str, body: dict[str, Any], rid: str | None) -> dict
     return _out(ctx.conn, run_id)
 
 
-def done(ctx: Any, task_id: str, due_day: str | None, rid: str | None) -> dict[str, Any]:
+def done(ctx: Any, task_id: str, due_day: str, rid: str | None) -> dict[str, Any]:
     """A preventive task is done, now; another day, a note or a next date are for the maintenance. `due_day`: the day the reader saw, so that a second mark
     does not close the next occurrence too."""
     viewer, row = grant(ctx, task_id, "maintenance.task.complete", rid)
     if row["kind"] != "preventive":
         raise ApiError(409, "use_round_run", "סבב מבוצע דרך התחלת סבב.")
-    if due_day is not None and due_day != row["due_date"]:
+    if due_day != row["due_date"]:
         raise ApiError(409, "task_moved", "המשימה כבר סומנה כבוצעה, והמועד הבא שלה נקבע.")
     service.complete(viewer, row["id"], {}, rid)
     return {"ok": True}
