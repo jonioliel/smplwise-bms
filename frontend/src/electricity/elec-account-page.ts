@@ -28,6 +28,8 @@ import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';
 import { LiveTouches, meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
+import { vt } from '../i18n/virtual-meters';
+import { VirtualData, virtualStore } from '../virtual-meters/store';
 
 type Tab = 'status' | 'history' | 'bills';
 
@@ -49,6 +51,10 @@ export class ElecAccountPage extends ElecBase {
   private readonly tabRow = new TabRowController(this, 'area');
   @state() private flash = '';
   private loaded = '';
+  /** VIRTUAL-METER-UI-2810: whoever may make virtual meters can show the sum of this account as one. */
+  protected readonly virtualData = new VirtualData(this);
+  @state() private showAs = false;
+  @state() private made: { id: string; name: string } | null = null;
 
   willUpdate(ch: Map<string, unknown>) {
     if (ch.has('accountId') && this.accountId && this.loaded !== this.accountId) {
@@ -92,31 +98,42 @@ export class ElecAccountPage extends ElecBase {
     }
   }
 
+  /** The dialog is a chunk of its own, fetched when it is opened. */
+  private openShow() {
+    void import('../virtual-meters/dialog');
+    this.made = null;
+    this.showAs = true;
+  }
+
   private head(perms: EnergyAccess) {
     const s = this.status;
     const a = s?.account;
-    return html`<div class="row"><a class="btn ghost sm" href=${href.accounts()} data-back>${tr('→ חשבונות')}</a></div>
+    return html`<div class="row"><a class="btn ghost sm" href=${href.accounts()} data-back>${tr('→ קבוצות מונים')}</a></div>
       <div class="row">
         <div><b class="h2" data-account-name>${a?.name ?? ''}</b>
           <div class="mut">${a ? html`${perms.bills && a.customer ? html`<a data-content class="lnk" href=${href.customer(a.customer.id)}>${a.customer.name}</a>` : customerName(a)} · ${periodLabel(a.period_months, a.period_anchor_day, a.period_anchor_month)}` : ''}</div></div>
         <span class="sp"></span>
-        ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
+        ${a && virtualStore.canManage && !('m' in ((a.formula.ast ?? { m: '' }) as object)) ? html`<sw-button data-show-virtual @click=${() => this.openShow()}>${vt('showAs')}</sw-button>` : nothing}
+        ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חשבון')}</sw-button>` : nothing}
         ${perms.keeps && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
-      ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי החשבון'), at: this.tab,
+      ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי קבוצת המונים'), at: this.tab,
         items: INFRA_ELECTRICITY_ACCOUNT_PARTS.filter((t) => t.id !== 'bills' || perms.bills).map((t) => ({ ...t, href: href.account(this.accountId, t.id === 'status' ? '' : (t.id as 'history' | 'bills')), attrs: { 'data-tab': t.id } })) })}`;
   }
 
   render() {
     const perms = energyAccess();
-    if (!perms.accounts) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבון'))}</div>`;
-    if (this.tab === 'bills' && !perms.bills) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחיובים'))}</div>`;
+    if (!perms.accounts) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בקבוצת המונים'))}</div>`;
+    if (this.tab === 'bills' && !perms.bills) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחשבונות'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="account" data-state="loading">${skeleton(5)}</div>`;
     if (this.st === 'error' || !this.status)
-      return html`<div class="page" data-elec="account" data-state="error"><div class="row"><a class="btn ghost sm" href=${href.accounts()}>${tr('→ חשבונות')}</a></div>${stateBox('error', 'warning', this.err || tr('לא ניתן לטעון את החשבון'), { label: tr('נסה שוב'), run: () => void this.load() })}</div>`;
+      return html`<div class="page" data-elec="account" data-state="error"><div class="row"><a class="btn ghost sm" href=${href.accounts()}>${tr('→ קבוצות מונים')}</a></div>${stateBox('error', 'warning', this.err || tr('לא ניתן לטעון את קבוצת המונים'), { label: tr('נסה שוב'), run: () => void this.load() })}</div>`;
     return html`<div class="page" data-elec="account" data-state="ready" data-tab-now=${this.tab}>
       ${this.head(perms)}
       ${this.flash ? alertBox('warn', this.flash) : nothing}
+      ${this.made ? html`<div role="status" data-virtual-made>${alertBox('ok', html`${vt('shown', { name: this.made.name })} <a data-content class="lnk" href=${href.meter(this.made.id, `account:${this.accountId}`)}>${vt('open')}</a>`)}</div>` : nothing}
+      ${this.showAs ? html`<vm-dialog .from=${{ name: this.status.account.name, ast: this.status.account.formula.ast, sentence: this.status.account.formula.sentence_he }}
+        @saved=${(e: CustomEvent<{ id: string; name: string }>) => { this.made = e.detail; this.showAs = false; }} @close=${() => (this.showAs = false)}></vm-dialog>` : nothing}
       ${this.tab === 'status' ? this.renderStatus(this.status, perms) : this.tab === 'history' ? this.renderHistory(perms) : this.renderBills()}
       <elec-bill-create .account=${this.status.account} ?open=${this.createOpen} @close=${() => (this.createOpen = false)}></elec-bill-create>
     </div>`;
@@ -152,7 +169,7 @@ export class ElecAccountPage extends ElecBase {
     if (money)
       cols.push(
         { key: 'amount', label: tr('סכום'), kind: 'num', render: (r) => (r.amount !== undefined ? f2(r.amount) + ' ₪' : '') },
-        { key: 'bill', label: tr('חיוב'), kind: 'status', render: (r) => (r.bill ? html`<a data-content class="lnk num" href=${href.bill(r.bill.id)}>${r.bill.number}</a> ${billCellChip(r.bill.state)}` : html`<span class="mut">-</span>`) },
+        { key: 'bill', label: tr('חשבון'), kind: 'status', render: (r) => (r.bill ? html`<a data-content class="lnk num" href=${href.bill(r.bill.id)}>${r.bill.number}</a> ${billCellChip(r.bill.state)}` : html`<span class="mut">-</span>`) },
       );
     return cols;
   }
@@ -202,7 +219,7 @@ export class ElecAccountPage extends ElecBase {
         : s.account.tariff.kind === 'tou' && perms.bills
           ? html`<div class="card" data-card="price" data-kind="tou"><div class="hd"><b class="h3">${tr('מחיר')}</b></div><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${s.account.tariff.name}</dd><dt>${tr('חישוב')}</dt><dd>${tr('לפי שעות (תעו״ז)')}</dd></dl></div>`
           : nothing}
-      <div class="card" data-card="next"><div class="hd"><b class="h3">${tr('חיוב הבא')}</b></div>${s.next ? this.nextBill(s.next, s.account.auto_mode) : html`<div class="mut" data-no-next>${tr('אין עדיין תקופה הבאה')}</div>`}</div>`;
+      <div class="card" data-card="next"><div class="hd"><b class="h3">${tr('החשבון הבא')}</b></div>${s.next ? this.nextBill(s.next, s.account.auto_mode) : html`<div class="mut" data-no-next>${tr('אין עדיין תקופה הבאה')}</div>`}</div>`;
     return html`<div class="cols side-l"><div class="col">${main}${this.gaps(s, perms, true)}</div><div class="col">${side}</div></div>`;
   }
   private nextBill(x: NonNullable<AccountStatus['next']>, auto: AccountStatus['account']['auto_mode']) {
@@ -214,7 +231,7 @@ export class ElecAccountPage extends ElecBase {
     if (this.histSt === 'loading') return skeleton(5);
     if (this.histSt === 'error') return stateBox('error', 'warning', tr('לא ניתן לטעון את ההיסטוריה'), { label: tr('נסה שוב'), run: () => void this.loadHistory() });
     const h = this.hist as AccountHistory;
-    if (this.histSt === 'empty') return stateBox('empty', 'bolt', tr('אין עדיין נתוני עבר לחשבון'));
+    if (this.histSt === 'empty') return stateBox('empty', 'bolt', tr('אין עדיין נתוני עבר לקבוצת המונים'));
     const money = perms.bills;
     const rows = [...h.rows].reverse();
     // a period with no data says so (never a zero); a partial one carries a chip
@@ -237,8 +254,8 @@ export class ElecAccountPage extends ElecBase {
   // ---------------------------------------------------------------- bills
   private renderBills() {
     if (this.billsSt === 'loading') return skeleton(4);
-    if (this.billsSt === 'error') return stateBox('error', 'warning', tr('לא ניתן לטעון את החיובים'), { label: tr('נסה שוב'), run: () => void this.loadBills() });
-    if (this.billsSt === 'empty') return stateBox('empty', 'bolt', tr('אין חיובים לחשבון הזה'), { label: tr('הפקת חיוב'), primary: true, run: () => (this.createOpen = true) });
+    if (this.billsSt === 'error') return stateBox('error', 'warning', tr('לא ניתן לטעון את החשבונות'), { label: tr('נסה שוב'), run: () => void this.loadBills() });
+    if (this.billsSt === 'empty') return stateBox('empty', 'bolt', tr('אין חשבונות לקבוצת המונים הזו'), { label: tr('הפקת חשבון'), primary: true, run: () => (this.createOpen = true) });
     return billsTable(this.bills, { phone: this.phone, compact: true });
   }
 }

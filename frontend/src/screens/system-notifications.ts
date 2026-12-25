@@ -33,7 +33,7 @@ import { mediaPageStyles } from '../styles/media-page';
 import { nIcon } from '../components/notify-icons';
 import { notifyControls, notifyKnobs } from '../components/notify-css';
 import {
-  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
+  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, mailWaitingDone, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
   type MatrixGroup,
 } from '../components/notify-logic';
 import { applyNotifyGlass, notifyStore } from '../components/notify-store';
@@ -43,6 +43,7 @@ import { subscribeClock } from '../api/clock-ticker';
 import { dateInputLang } from '../api/day-format';
 import './system-quiet-windows'; // APP-SERVER-LEFTOVERS-2380: the quiet-window card (quiet.windows.*, incl. channels)
 import { qwt } from '../i18n/quiet-windows';
+import { ltrIsolate } from '../i18n/bidi';
 import { tr } from '../i18n/msg/system-b';
 import '../components/sw-field';
 
@@ -98,7 +99,7 @@ export class SystemNotifications extends LitElement {
   @state() private phone = window.matchMedia('(max-width: 1099px)').matches;
   @state() private toast: { text: string; bad: boolean } | null = null;
   @state() private invalid: string | null = null;
-  @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '', byPerson: true };
+  @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '', waiting: '', byPerson: true };
   @state() private mailBusy: 'save' | 'test' | null = null;
   @state() private mailResult: MailTestResult | null = null;
   @state() private mailError = '';
@@ -1054,7 +1055,7 @@ export class SystemNotifications extends LitElement {
 
   private mailBody(): MailBody | null {
     const m = this.mail;
-    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), link_base: m.linkBase.trim(), by_person: m.byPerson };
+    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), waiting: parseRecipients(m.waiting), link_base: m.linkBase.trim(), by_person: m.byPerson };
     if (m.pwEdit && m.password) body.password = m.password;
     return mailFormError(body) ? null : body;
   }
@@ -1262,9 +1263,21 @@ export class SystemNotifications extends LitElement {
         <div class="w2"><label>${tr('נמענים')}<input class="inp ltr" data-mail-recipients aria-describedby="mail-recipients-note" .value=${m.recipients} @input=${(ev: Event) => set({ recipients: (ev.target as HTMLInputElement).value })} /></label><small id="mail-recipients-note" data-mail-recipients-note>${mailGetsLines(m, e).map((line) => html`<div>${line}</div>`)}</small></div>
         <label class="w2">${tr('כתובת Arx לקישור')}<input class="inp ltr" data-mail-linkbase placeholder="https://" .value=${m.linkBase} @input=${(ev: Event) => set({ linkBase: (ev.target as HTMLInputElement).value })} /></label>
       </div>
+      ${parseRecipients(m.waiting).map((a) => this.renderMailWaiting(a))}
       <div class="frow"><div class="l"><b>${tr('לפי ההרשאות של המשתמש')}</b><small>${tr('כתובת של משתמש ב־Arx מקבלת רק התראות שפתוחות לו')}</small></div><div class="r">${this.tog(m.byPerson, 'mail-by-person', tr('לפי ההרשאות של המשתמש'), () => set({ byPerson: !m.byPerson }))}</div></div>
       ${this.mailError ? html`<div class="errline" data-mail-error role="alert">${this.mailError}</div>` : nothing}
       <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
+  }
+
+  /** RESTORE-KEEPS-REMOVED-2810: an address of a backup, that may have been taken off since. */
+  private renderMailWaiting(address: string) {
+    const shown = ltrIsolate(address);
+    const done = (approved: boolean) => {
+      this.mail = mailWaitingDone(this.mail, address, approved);
+      this.renderRoot.querySelector<HTMLElement>('[data-mail-recipients]')?.focus();
+    };
+    return html`<div class="frow" data-mail-waiting=${address}><div class="l"><b style="overflow-wrap:anywhere">${shown}</b><small>${tr('חזרה מהגיבוי ומחכה לאישור. עד אז לא נשלחות אליה התראות.')}</small></div>
+      <div class="r"><button type="button" class="btn quiet sm" data-mail-waiting-off aria-label=${tr('הסרת הכתובת {address}', { address: shown })} @click=${() => done(false)}>${tr('הסרה')}</button><button type="button" class="btn sm" data-mail-waiting-ok aria-label=${tr('אישור הכתובת {address}', { address: shown })} @click=${() => done(true)}>${tr('אישור הכתובת')}</button></div></div>`;
   }
 
   /** NOTIFWA: the WhatsApp section is its own element (the module's look is being redesigned); this screen only places it and refreshes the chips after a save. */

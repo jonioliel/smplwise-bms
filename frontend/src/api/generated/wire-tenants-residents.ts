@@ -94,11 +94,12 @@ export interface TenantsResidentsOverview {
 
 /**
  * POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all: `total` rows
- * (a person has one for each of his units), `people` cards.
+ * (a person has one for each of his units), `people` cards, `businesses` of them in a shop, an office and the like.
  */
 export interface TenantsResidentsPage {
   total: number;
   people: number;
+  businesses: number;
   offset: number;
   limit: number;
   rows: TenantResidentRow[];

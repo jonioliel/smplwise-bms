@@ -2,10 +2,12 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { guestDoorLabel } from '../src/access-control/door-question';
+import { guestDoorLabels } from '../src/access-control/door-question';
 import { capsView, LEGACY_VIEW } from '../src/access-control/station-caps-logic';
 import { doorsText } from '../src/access-control/station-permissions-logic';
 import { offeredDoors } from '../src/components/incoming-call-logic';
+
+const guestDoorLabel = (doors: Parameters<typeof guestDoorLabels>[0], at: number, words: (n: number) => string) => guestDoorLabels(doors, words)[at];
 
 // DOOR-NAMES-AND-STALE-2800 - a numbered door has one word on every screen ("מנעול N", the word of the button that opens it), a guest
 // invitation tells the doors apart, and a call offers only the doors its station can open. Pure logic, no browser.

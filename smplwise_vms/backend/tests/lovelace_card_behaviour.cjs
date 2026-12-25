@@ -5,6 +5,7 @@
  *
  * The card is loaded as is into a minimal fake DOM (HTMLElement, shadow root, customElements, document.cookie,
  * interval timers) with a fake hass whose callWS answers like Home Assistant's supervisor/api websocket command.
+ * DASH-CARD-WAKE-2810 adds a clock, page / window events and a Supervisor whose sessions expire (`sleeper`).
  * Usage: node lovelace_card_behaviour.cjs [path/to/smplwise-card.js]
  */
 const fs = require('fs');
@@ -46,6 +47,7 @@ class FakeShadowRoot {
     return this._html;
   }
   querySelectorAll(selector) {
+    if (selector === 'iframe') return this._els.filter((e) => e.tagName === 'IFRAME');
     const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
     if (!m) throw new Error(`fake DOM: unsupported selector ${selector}`);
     return this._els.filter((e) => (m[2] === undefined ? m[1] in e.attrs : e.attrs[m[1]] === m[2]));
@@ -70,38 +72,46 @@ const intervals = new Map();
 let nextInterval = 1;
 const cookies = [];
 
+// the clock is the test's own: a sleeping device moves it without running a timer
+const clock = { now: 1_800_000_000_000 };
+Date.now = () => clock.now;
+
 globalThis.window = globalThis;
+const windowEvents = new EventTarget();
+globalThis.addEventListener = (...a) => windowEvents.addEventListener(...a);
+globalThis.removeEventListener = (...a) => windowEvents.removeEventListener(...a);
 globalThis.HTMLElement = HTMLElement;
 globalThis.customElements = {
   define: (name, ctor) => registry.set(name, ctor),
   get: (name) => registry.get(name),
 };
-globalThis.document = {
-  createElement: (tag) => {
-    const Ctor = registry.get(tag);
-    if (!Ctor) throw new Error(`fake DOM: unknown element ${tag}`);
-    return new Ctor();
+globalThis.document = Object.defineProperties(new EventTarget(), {
+  visibilityState: { value: 'visible', writable: true },
+  createElement: {
+    value: (tag) => {
+      const Ctor = registry.get(tag);
+      if (!Ctor) throw new Error(`fake DOM: unknown element ${tag}`);
+      return new Ctor();
+    },
   },
-  set cookie(value) {
-    cookies.push(value);
-  },
-  get cookie() {
-    return cookies.join('; ');
-  },
-};
+  cookie: { set: (value) => cookies.push(value), get: () => cookies.join('; ') },
+});
 Object.defineProperty(globalThis, 'location', { value: { protocol: 'https:' }, configurable: true });
 globalThis.setInterval = (fn, ms) => {
   const id = nextInterval++;
-  intervals.set(id, { fn, ms });
+  intervals.set(id, { fn, ms, due: clock.now + ms });
   return id;
 };
 globalThis.clearInterval = (id) => intervals.delete(id);
 
+const mounted = new Set(); // what a test leaves on the page is taken off after it: cards listen to the page
 function attach(el) {
+  mounted.add(el);
   el._connected = true;
   if (el.connectedCallback) el.connectedCallback();
 }
 function detach(el) {
+  mounted.delete(el);
   el._connected = false;
   if (el.disconnectedCallback) el.disconnectedCallback();
 }
@@ -413,6 +423,243 @@ test('older Home Assistant: one unknown_command, then supervisor/api for the res
   detach(el);
 });
 
+// ---- DASH-CARD-WAKE-2810: a device that slept longer than the ingress session --------------------------------------------
+const MINUTE = 60 * 1000;
+const REFUSED = '401: Unauthorized'; // the body of the Supervisor's refusal
+
+// A Supervisor whose session lives 15 minutes from its last use (supervisor/ingress.py), Home Assistant's connection (up or lost), and
+// the page inside the card's frame, whose every request carries the cookie of the moment.
+function sleeper() {
+  const live = new Map();
+  let n = 0;
+  const w = { up: true, broken: false, refuseAll: false, calls: [], lost: { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } } };
+  const good = (id) => {
+    if (w.refuseAll || !live.has(id) || live.get(id) < clock.now) return false;
+    live.set(id, clock.now + 15 * MINUTE);
+    return true;
+  };
+  const listeners = new Set();
+  const connection = {
+    addEventListener: (type, fn) => type === 'ready' && listeners.add(fn),
+    removeEventListener: (type, fn) => type === 'ready' && listeners.delete(fn),
+  };
+  const answers = {
+    'supervisor/ingress/info': () => ({ ingress_url: '/api/hassio_ingress/w/' }),
+    'supervisor/ingress/session': () => {
+      if (w.broken) throw { code: 'unknown_error', message: 'Supervisor is starting' };
+      live.set(`w${++n}`, clock.now + 15 * MINUTE);
+      return { session: `w${n}` };
+    },
+    'supervisor/ingress/validate_session': (msg) => {
+      if (!good(msg.session)) throw { code: 'unknown_error', message: 'Session is not valid' };
+      return null;
+    },
+  };
+  w.listeners = listeners;
+  w.hass = {
+    panels: PANEL_NEW,
+    connection,
+    callWS: async (msg) => {
+      if (!w.up) throw w.lost;
+      w.calls.push(msg.type.split('/').pop());
+      return answers[msg.type](msg);
+    },
+  };
+  // one request of the page inside the frame: does the Supervisor accept its cookie now?
+  w.request = () => good(/ingress_session=([^;]*)/.exec(cookies[cookies.length - 1] || '')?.[1]);
+  const loaded = new WeakSet();
+  // the browser loads the card's frame when it is a new one; returns what the frame shows
+  w.frame = async (el) => {
+    const frame = el.shadowRoot.querySelector('iframe');
+    if (!frame) return null;
+    if (!loaded.has(frame)) {
+      loaded.add(frame);
+      frame.contentDocument = { body: { textContent: w.request() ? 'Arx' : REFUSED } };
+      frame.dispatchEvent(new Event('load'));
+      await settle();
+    }
+    return frame.contentDocument.body.textContent;
+  };
+  w.sleep = (ms) => {
+    document.visibilityState = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    clock.now += ms;
+    for (const t of intervals.values()) t.due += ms; // a suspended device: the timers did not run and still have the same time to go
+  };
+  w.back = async () => {
+    document.visibilityState = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  };
+  w.fire = async (name) => {
+    if (name === 'ready') for (const fn of [...listeners]) fn(connection);
+    else windowEvents.dispatchEvent(new Event(name));
+    await settle();
+  };
+  w.pass = async (ms) => {
+    const end = clock.now + ms;
+    for (;;) {
+      const next = [...intervals.values()].filter((t) => t.due <= end).sort((a, b) => a.due - b.due)[0];
+      if (!next) break;
+      clock.now = next.due;
+      next.due += next.ms;
+      next.fn();
+      await settle();
+    }
+    clock.now = end;
+  };
+  return w;
+}
+// nothing a person cannot use: no status, code, address or English reason on the card
+function plain(el) {
+  const text = shown(el).text || '';
+  return !/[0-9]|ingress|unauthorized|connection|session|addon|supervisor|error/i.test(text);
+}
+
+test('asleep longer than the session, then back: the view works at once, without waiting for the timer', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  expect((await w.frame(el)) === 'Arx', 'opens');
+  w.sleep(20 * MINUTE);
+  expect(!w.request(), 'the session is over: whatever the page inside asks is refused');
+  w.calls.length = 0;
+  await w.back();
+  expect(w.request(), 'the page inside is accepted again as soon as the person is back');
+  expect(w.calls.join(',') === 'validate_session,session', w.calls.join(','));
+  expect((await w.frame(el)) === 'Arx' && shown(el).phase === 'ready' && plain(el), JSON.stringify(shown(el)));
+  detach(el);
+});
+
+test('a refused page inside the frame does not stay after the return', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'wall' }, w.hass);
+  await w.frame(el);
+  w.sleep(20 * MINUTE);
+  el.shadowRoot.querySelector('iframe').contentDocument.body.textContent = REFUSED; // the page inside loaded itself again before the renewal
+  await w.back();
+  expect((await w.frame(el)) === 'Arx', await w.frame(el));
+  detach(el);
+});
+
+test('back before the session ended: one check, the same frame, no new session', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  await w.frame(el);
+  const frame = el.shadowRoot.querySelector('iframe');
+  w.sleep(10 * MINUTE);
+  w.calls.length = 0;
+  await w.back();
+  expect(w.calls.join(',') === 'validate_session' && el.shadowRoot.querySelector('iframe') === frame, w.calls.join(','));
+  detach(el);
+});
+
+test('the connection is still down on the return: nothing technical is shown, and the view works when it is back', async () => {
+  for (const [name, both, lost] of [['ready', false], ['ready', false, 3], ['online', true]]) { // home-assistant-js-websocket rejects with a result message or with the bare 3
+    const w = sleeper();
+    if (lost) w.lost = lost;
+    const el = await mount({ view: 'events' }, w.hass);
+    await w.frame(el);
+    w.sleep(20 * MINUTE);
+    w.up = false;
+    await w.back();
+    expect(shown(el).phase === 'ready' && plain(el), JSON.stringify(shown(el)));
+    w.up = true;
+    w.calls.length = 0;
+    await Promise.all([w.fire(name), both ? w.fire('ready') : null]);
+    expect(w.request() && (await w.frame(el)) === 'Arx', name);
+    expect(w.calls.join(',') === 'validate_session,session', `${name}: ${w.calls.join(',')}`);
+    detach(el);
+  }
+});
+
+test('one refusal of the frame is answered once, never in a loop, and the card says so in plain words', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  await w.frame(el);
+  w.refuseAll = true;
+  w.calls.length = 0;
+  el.setConfig({ type: 'custom:smplwise-card', view: 'map' }); // a new frame, refused by the Supervisor
+  for (let i = 0; i < 6; i++) await w.frame(el);
+  expect(w.calls.filter((c) => c === 'session').length === 1, w.calls.join(','));
+  expect(!el.shadowRoot.querySelector('iframe') && shown(el).text && plain(el), JSON.stringify(shown(el)));
+  w.refuseAll = false;
+  await w.pass(4 * MINUTE);
+  expect((await w.frame(el)) === 'Arx' && shown(el).phase === 'ready', 'the next regular check brings the view back');
+  // the frame opened well since: a later refusal gets its one answer again
+  el.shadowRoot.querySelector('iframe').contentDocument.body.textContent = REFUSED;
+  el.shadowRoot.querySelector('iframe').dispatchEvent(new Event('load'));
+  await settle();
+  expect((await w.frame(el)) === 'Arx', 'answered again');
+  detach(el);
+});
+
+test('a dashboard view opened again while the connection is down keeps quiet and recovers', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  await w.frame(el);
+  detach(el);
+  clock.now += 20 * MINUTE;
+  w.up = false;
+  attach(el);
+  await settle();
+  expect(plain(el), JSON.stringify(shown(el)));
+  w.up = true;
+  await w.fire('ready');
+  expect(w.request() && (await w.frame(el)) === 'Arx' && el._timer, JSON.stringify(shown(el)));
+  detach(el);
+});
+
+test('a card that could not open tries again when the person is back; once it was open, a failure is told in plain words', async () => {
+  const w = sleeper();
+  w.up = false;
+  const el = await mount({ view: 'events' }, w.hass);
+  expect(shown(el).phase === 'error', 'the first opening names the reason, for whoever installs it');
+  w.up = true;
+  await w.back();
+  expect((await w.frame(el)) === 'Arx', JSON.stringify(shown(el)));
+  detach(el);
+  clock.now += 20 * MINUTE;
+  w.broken = true;
+  attach(el);
+  await settle();
+  expect(shown(el).text && plain(el), JSON.stringify(shown(el)));
+  w.broken = false;
+  await w.back();
+  expect((await w.frame(el)) === 'Arx', JSON.stringify(shown(el)));
+  detach(el);
+});
+
+test('the timer that runs before the page is told it is visible opens the view again too', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  await w.frame(el);
+  const before = el.shadowRoot.querySelector('iframe');
+  w.sleep(20 * MINUTE);
+  await w.pass(4 * MINUTE);
+  await w.back();
+  expect(w.request() && el.shadowRoot.querySelector('iframe') !== before && (await w.frame(el)) === 'Arx', 'a new frame');
+  detach(el);
+});
+
+test('a card that left the dashboard listens to nothing', async () => {
+  const w = sleeper();
+  const el = await mount({ view: 'events' }, w.hass);
+  await w.frame(el);
+  detach(el);
+  w.calls.length = 0;
+  w.sleep(20 * MINUTE);
+  await w.back();
+  await w.fire('online');
+  await w.fire('ready');
+  expect(w.calls.length === 0 && w.listeners.size === 0, `${w.calls.join(',')} ${w.listeners.size}`);
+  attach(el);
+  detach(el);
+  attach(el);
+  await settle();
+  expect(w.listeners.size === 1, `one listener after moving twice: ${w.listeners.size}`);
+  detach(el);
+});
+
 (async () => {
   let failed = 0;
   for (const { name, fn } of tests) {
@@ -423,6 +670,7 @@ test('older Home Assistant: one unknown_command, then supervisor/api for the res
       failed += 1;
       console.log(`FAIL ${name}\n     ${err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n     ') : err}`);
     }
+    for (const el of [...mounted]) detach(el);
   }
   console.log(`${tests.length - failed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

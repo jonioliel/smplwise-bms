@@ -41,14 +41,15 @@ export interface Draft {
 export const emptyDraft = (roleId = 'viewer'): Draft => ({ display_name: '', username: '', password: '', password2: '', role_id: roleId, scope: 'installation:*', create_person: true });
 
 /** Field -> text key of the first problem, empty when the draft may be sent. */
-export function draftProblems(d: Draft, min = 10, max = 128): Partial<Record<'display_name' | 'username' | 'password' | 'password2' | 'role_id', HaUsersTextKey>> {
-  const out: Partial<Record<'display_name' | 'username' | 'password' | 'password2' | 'role_id', HaUsersTextKey>> = {};
+export function draftProblems(d: Draft, min = 10, max = 128): Partial<Record<'display_name' | 'username' | 'password' | 'password2' | 'role_id' | 'scope', HaUsersTextKey>> {
+  const out: Partial<Record<'display_name' | 'username' | 'password' | 'password2' | 'role_id' | 'scope', HaUsersTextKey>> = {};
   if (!d.display_name.trim()) out.display_name = 'e_name';
   if (!USERNAME_RE.test(d.username)) out.username = 'e_username';
   const rule = passwordRule(d.password, d.username, d.display_name, min, max);
   if (rule) out.password = `pw_${rule}` as HaUsersTextKey;
   else if (d.password !== d.password2) out.password2 = 'e_mismatch';
   if (!d.role_id) out.role_id = 'e_role';
+  if (!d.scope) out.scope = 'e_scope';
   return out;
 }
 

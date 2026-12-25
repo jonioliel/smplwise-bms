@@ -11,6 +11,7 @@ there. aarch64 is checked for installability only (every wheel exists); running 
 ```python
 from smplwise.services.bill_pdf import render_bill_pdf, bill_pdf_filename, BillPdfError, BillSnapshotError
 pdf: bytes = render_bill_pdf(snapshot, logo=None, watermark=None)   # blocking, ~1-2 s
+pdf: bytes = render_bill_pdf(snapshot, lang="en")                   # its English translation (section 2.1)
 name: str = bill_pdf_filename(snapshot["bill"]["number"])           # "bill-2026-12-0001.pdf", "bill-draft.pdf"
 ```
 
@@ -48,6 +49,15 @@ up to the end (`reported_to_end: false`) is starred in the table and gets a fram
 does not contain the last report date the renderer appends it ("תאריך הדיווח האחרון: dd.mm.yyyy HH:MM", account time zone).
 Footer on every page: "עמוד X מתוך Y", "הופק ב-SmplWise Arx", first 12 hex of the snapshot hash (sha256 of the canonical JSON, computed here
 with the documented rule, because the stored hash is not part of the snapshot itself).
+
+### 2.1 The English translation (BILL-PDF-ENGLISH-2810, 2.81)
+
+The bill is the Hebrew file. `lang="en"` draws the same sealed snapshot by the same layouts, left to right, with a box above everything that says
+that it is a translation and that the Hebrew bill counts, and "English translation" at the foot of every page. Nothing is computed for it.
+`services/bill_pdf_words.py` holds the words: a layout names every text in Hebrew and passes it through `words(lang)`, which returns the Hebrew as it
+is and the English from one table, so a text without an English one fails a test and never prints half a page. What a person typed (a name, an
+address, how to pay, the footer note) is printed as it was written, in its own direction. A note of the system is in English by the sentence sealed
+beside it (`text_i18n`) or by the catalogue; a note that neither knows stays in Hebrew.
 
 ## 3. History chart (owner round 3)
 
