@@ -259,7 +259,7 @@ def test_a_building_without_such_residents_yet_may_have_a_document(g):
 def test_without_app_and_a_foreign_floor_are_refused(g):
     base = {"building_id": g.ids["building"], "title": "תקנון", "notify": False}
     assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "without_app"}}).status_code == 422
-    assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "all", "floors": [g.ids["floor_b1"]]}}).status_code == 404
+    assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "all", "floors": [g.ids["floor_b1"]]}}).json()["code"] == "tenants_audience_gone"
 
 
 # ---------------------------------------------------------------- who sees it
@@ -842,6 +842,21 @@ def test_the_management_deletes_one_earlier_version_and_may_bring_it_back(g):
     assert new_version(g, one(g, doc), again=False)["document"]["version"] == 3, "a number is never given twice"
 
 
+def test_a_choice_of_pages_never_frees_the_committee_of_its_rule(g):
+    """PAGE-ACCESS-2770 withdraws a permission when every page that owns it is closed. `tenants.committee` binds its holder: without it, whoever has
+    this page alone would read what is meant for certain residents. So the page owns it (page_catalogue.json)."""
+    from test_page_access_2770 import _choose
+
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    publish(g, title="לכולם")
+    flat = publish(g, title="לדירה אחת", audience={"rule": "all", "units": [g.ids["a9"]]})
+    _choose(g.settings, "user", "dev-rina", mode="only", open=["#/tenants/documents"])
+    assert g.c.get("/api/v1/tenants/messages", headers=h).status_code == 403, "the choice is in force"
+    r = g.c.get(DOCS, headers=h)
+    assert r.status_code == 200 and [d["title"] for d in r.json()["documents"]] == ["לכולם"]
+    assert g.c.get(f"{DOCS}/{flat['document']['id']}", headers=h).status_code == 404
+
+
 def test_the_committee_deletes_no_version_not_even_its_own(g):
     h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
     own = new_version(g, publish(g, headers=h), again=False, headers=h)
@@ -889,3 +904,385 @@ def test_the_system_administrator_decides_whether_one_version_may_be_deleted(g):
     g.put_settings({"documents.delete_scope": "version"})
     act(g, r.json(), "restore")
     assert drop(1).status_code == 200
+
+
+# ---------------------------------------------------------------- a confirmation belongs to a person, a message to whoever may see (review of 25.12)
+
+def _day(g, days: int) -> str:
+    """By the clock of the gate, which in this world is not the computer's."""
+    from smplwise.services.tenants import gate_devices
+
+    with g.db.connection(mode="read") as conn:
+        return (dt.date.fromisoformat(gate_devices.today(conn)) + dt.timedelta(days=days)).isoformat()
+
+
+def _ago(days: int) -> str:
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _run(g, hour: int = 11) -> int:
+    from smplwise.services.tenants import document_arrivals
+
+    return document_arrivals.tell(g.db, hour=hour)
+
+
+def _titles(g, p) -> list[str]:
+    return [m["title"] for m in g.get(p, "/api/messages").json()["messages"]]
+
+
+def test_the_previous_holders_confirmation_never_becomes_the_new_ones_and_stays_in_the_history(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    confirm(g, dana, doc, 1)
+    card = g.card_now(DANA)
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": "050-000-0177"})
+    assert r.status_code == 200, r.text
+    with g.db.connection() as conn:  # long after the watch week
+        conn.execute("UPDATE tenant_document_reads SET opened_at = ?, read_at = ?", (_ago(40), _ago(40)))
+        conn.execute("UPDATE tenant_cards SET phone_changed_at = ? WHERE id = ?", (_ago(30), card["id"]))
+    assert one(g, doc)["document"]["read"] == 0 and one(g, doc)["document"]["opened"] == 0
+    assert DANA in {p["name"] for p in g.c.get(f"{DOCS}/{doc['document']['id']}/missing").json()["people"]}
+    other = phone(g, "050-000-0177")
+    assert (mine(g, other)[0]["state"], mine(g, other)[0]["waiting"], mine(g, other)[0]["read_at"]) == ("new", True, None)
+    said = confirm(g, other, doc, 1)
+    assert said["read_at"] > _ago(1) and one(g, doc)["document"]["read"] == 1
+    kept = g.rows("SELECT read_at FROM tenant_document_reads ORDER BY read_at")
+    assert len(kept) == 2 and kept[0]["read_at"] < _ago(39) and kept[1]["read_at"] == said["read_at"], "the earlier record stays"
+    with g.db.connection() as conn:
+        conn.execute("DELETE FROM tenant_document_reads WHERE read_at > ?", (_ago(1),))
+        conn.execute("UPDATE tenant_cards SET same_person_at = ? WHERE id = ?", (_ago(29), card["id"]))
+    assert one(g, doc)["document"]["read"] == 1 and mine(g, other)[0]["state"] == "read", "the management said it is the same person"
+
+
+def test_a_second_card_of_whoever_confirmed_is_not_missing(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    confirm(g, dana, doc, 1)
+    before = one(g, doc)["document"]
+    g.card("a9", "דנה לוי, משרד", PHONE_A)
+    after = one(g, doc)["document"]
+    assert (after["people"], after["opened"], after["read"]) == (before["people"] + 1, before["opened"] + 1, before["read"] + 1)
+    left = g.c.get(f"{DOCS}/{doc['document']['id']}/missing").json()["people"]
+    assert not [p for p in left if p["name"].startswith(DANA)]
+    assert mine(g, dana)[0]["state"] == "read"
+
+
+def test_only_whoever_may_see_it_now_is_counted_and_told_and_the_others_when_their_day_comes(g):
+    dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
+    bina = phone(g, PHONE_C, building="building_b")
+    with g.db.connection() as conn:  # Eli's own first day, and an extra unit of Bina here, are ahead
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 20), g.cards[ELI]["id"]))
+        conn.execute("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('l-bina-0000000001', ?, ?, ?, '2026-01-01T00:00:00Z')",
+                     (g.cards[BINA]["id"], g.ids["a9"], _day(g, 20)))
+    doc = publish(g, notify=True)
+    did = doc["document"]["id"]
+    assert doc["document"]["people"] == 2  # Dana and Noam
+    assert {p["name"] for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]} == {DANA, "נועם לוי"}
+    assert g.c.post(f"{DOCS}/{did}/remind/preview").json()["missing"] == 2
+    assert _titles(g, dana) == ["מסמך חדש: תקנון הבית"] and _titles(g, bina) == []
+    assert _run(g) == 0
+    g.card("a9", "דייר שנוסף אחר כך", None)
+    with g.db.connection() as conn:  # the day came
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ? OR name = 'דייר שנוסף אחר כך'", (_day(g, 0), g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_cards SET created_at = '2099-01-01T00:00:00Z' WHERE name = 'דייר שנוסף אחר כך'")
+        conn.execute("UPDATE tenant_card_units SET lives_from = ?", (_day(g, 0),))
+    assert one(g, doc)["document"]["people"] == 5
+    assert _run(g, hour=3) == 0, "nobody is woken at night"
+    act(g, one(g, doc), "hide")
+    assert _run(g) == 0, "nobody is told of a hidden document"
+    act(g, one(g, doc), "show")
+    assert _run(g) == 2 and _run(g) == 0, "each of them once"
+    assert _titles(g, eli) == _titles(g, bina) == ["מסמך חדש: תקנון הבית"] and len(_titles(g, dana)) == 1
+    names = {r["name"] for r in g.rows("SELECT c.name FROM tenant_message_recipients r JOIN tenant_cards c ON c.id = r.card_id")}
+    assert names == {DANA, ELI, BINA, "נועם לוי"}, "whoever was added after the publication finds the document in the app"
+
+
+def test_whoever_opened_the_document_alone_on_the_first_day_is_not_told_again(g):
+    phone(g, PHONE_A)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 20), g.cards[ELI]["id"]))
+    silent = publish(g, title="בלי הודעה")
+    doc = publish(g, notify=True)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", (_day(g, 0), g.cards[ELI]["id"]))
+    eli = phone(g, PHONE_B)
+    confirm(g, eli, doc, 1)
+    assert _run(g) == 0 and _titles(g, eli) == [] and silent["document"]["title"] in {d["title"] for d in mine(g, eli)}
+
+
+def test_the_committee_does_not_learn_a_title_from_the_messages(g):
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    house = publish(g, title="לכולם", notify=True)
+    secret = publish(g, title="פרוטוקול לבעלים", audience={"rule": "owners"}, notify=True)
+    with g.db.connection() as conn:  # an audience of three, so a reminder is possible
+        conn.execute("UPDATE tenant_cards SET role = 'owner'")
+    p = g.c.post(f"{DOCS}/{secret['document']['id']}/remind/preview").json()
+    act(g, one(g, secret), "remind", token=p["token"])
+    everything = g.c.get(f"{API}/tenants/messages").json()
+    assert everything["total"] == 3
+    seen = g.c.get(f"{API}/tenants/messages", headers=h).json()
+    assert [m["title"] for m in seen["messages"]] == ["מסמך חדש: לכולם"] and seen["total"] == 1
+    for m in everything["messages"]:
+        r = g.c.get(f"{API}/tenants/messages/{m['id']}", headers=h)
+        assert r.status_code == (200 if "לכולם" in m["title"] else 404), m["title"]
+    raw = "".join(g.c.get(f"{API}/tenants/{path}", headers=h).text for path in (f"cards/{g.cards[DANA]['id']}", f"cards/{g.cards[DANA]['id']}/file",
+                                                                                "messages", f"messages?building_id={g.ids['building']}"))
+    assert "פרוטוקול" not in raw
+    act(g, one(g, house), "hide")
+    assert g.c.get(f"{API}/tenants/messages", headers=h).json()["total"] == 0
+    own = publish(g, title="של הוועד", audience={"rule": "owners"}, notify=True, headers=h)
+    assert own["document"]["author"] == "committee"
+    assert [m["title"] for m in g.c.get(f"{API}/tenants/messages", headers=h).json()["messages"]] == ["מסמך חדש: של הוועד"]
+
+
+def test_a_document_that_cannot_be_shown_waits_for_nobody(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_document_files SET state = 'failed'")
+    assert mine(g, dana)[0]["waiting"] is False and g.get(dana, "/api/documents").json()["waiting"] == 0
+    assert one(g, doc)["may_remind"] is False
+    r = g.c.post(f"{DOCS}/{doc['document']['id']}/remind/preview")
+    assert (r.status_code, r.json()["code"]) == (409, "document_unreadable")
+
+
+# ---------------------------------------------------------------- one count for each version, places that went, heavy pages, a cancelled upload (25.12, second round)
+
+def _remind(g, doc):
+    return g.c.post(f"{DOCS}/{doc['document']['id']}/remind/preview")
+
+
+def test_openings_are_counted_for_each_version_and_a_confirmation_stays(g):
+    dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
+    doc = publish(g)
+    did = doc["document"]["id"]
+    confirm(g, dana, doc, 1)
+    g.get(eli, f"/api/documents/{did}")
+    d = one(g, doc)["document"]
+    assert (d["opened"], d["read"], d["counted"], d["counted_from"]) == (2, 1, "read", 1)
+    assert mine(g, dana)[0]["unseen"] is False
+    doc = new_version(g, doc, again=False)
+    d = doc["document"]
+    assert (d["opened"], d["read"], d["done"], d["counted_from"], d["version"]) == (0, 1, 1, 1, 2), "each number is of its own version"
+    row = mine(g, dana)[0]
+    assert (row["unseen"], row["state"], row["waiting"]) == (True, "read", False) and row["read_at"], "new to her, and nothing to confirm again"
+    assert (mine(g, eli)[0]["unseen"], mine(g, eli)[0]["state"], mine(g, eli)[0]["waiting"]) == (True, "new", True)
+    assert {(p["name"], p["state"]) for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]} == {(ELI, "not_opened"), ("נועם לוי", "no_app")}
+    assert _titles(g, dana) == [] and _titles(g, eli) == [], "no message that was not asked for"
+    assert g.get(dana, f"/api/documents/{did}").json()["document"]["unseen"] is False
+    assert (mine(g, dana)[0]["unseen"], mine(g, dana)[0]["state"]) == (False, "read")
+    d = one(g, doc)["document"]
+    assert (d["opened"], d["read"]) == (1, 1)
+    d = new_version(g, one(g, doc), again=True)["document"]
+    assert (d["opened"], d["read"], d["counted_from"]) == (0, 0, 3)
+    assert (mine(g, dana)[0]["unseen"], mine(g, dana)[0]["state"], mine(g, dana)[0]["waiting"]) == (True, "new", True)
+
+
+def test_a_document_that_asks_nothing_starts_its_count_again_with_every_version(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g, ask=False, kind="guide")
+    did = doc["document"]["id"]
+    g.get(dana, f"/api/documents/{did}")
+    doc = act(g, doc, "remind", token=_remind(g, doc).json()["token"])
+    assert (doc["document"]["done"], doc["document"]["reminders"], doc["document"]["counted_from"]) == (1, 1, 1)
+    doc = new_version(g, doc, again=False)
+    d = doc["document"]
+    assert (d["counted"], d["done"], d["opened"], d["counted_from"], d["reminders"], d["reminded_at"], doc["may_remind"]) == ("opened", 0, 0, 2, 0, None, True)
+    assert (mine(g, dana)[0]["state"], mine(g, dana)[0]["unseen"], mine(g, dana)[0]["waiting"]) == ("new", True, False)
+    assert DANA in {p["name"] for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]}
+    assert _titles(g, dana) == []
+
+
+def test_no_reminder_while_the_pages_are_being_prepared(g):
+    phone(g, PHONE_A)
+    doc = publish(g)
+    _wait_all(g)
+    assert one(g, doc)["may_remind"] is False
+    assert (_remind(g, doc).status_code, _remind(g, doc).json()["code"]) == (409, "document_preparing")
+    assert one(g, doc)["document"]["reminders"] == 0
+
+
+def test_a_place_that_was_deleted_blocks_no_edit_and_never_widens_the_audience(g):
+    dana = phone(g, PHONE_A)
+    g.card("a9", "גיל כץ", None)
+    doc = publish(g, audience={"rule": "all", "units": [g.ids["a5"], g.ids["a9"]]})
+    url, stored = f"{DOCS}/{doc['document']['id']}", doc["document"]["audience"]
+    assert doc["document"]["audience_gone"] == 0
+
+    def patch(expect: int = 200, **body):
+        r = g.c.patch(url, json={"revision": one(g, doc)["document"]["revision"], **body})
+        assert r.status_code == expect, r.text
+        return r.json()["document"] if expect == 200 else r.json()
+
+    def gone(unit: str) -> None:
+        with g.db.connection() as conn:
+            conn.execute("UPDATE tenant_units SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?", (g.ids[unit],))
+
+    gone("a9")
+    d = patch(title="שם מתוקן", audience=stored)
+    assert (d["title"], d["audience"], d["audience_gone"]) == ("שם מתוקן", stored, 1)
+    seen = {p["name"] for p in g.c.get(f"{url}/missing").json()["people"]}
+    assert seen == {DANA, "נועם לוי"}
+    assert patch(422, audience={"rule": "all", "units": [g.ids["a5"], "no-such-unit-000001"]})["code"] == "tenants_audience_gone"
+    assert patch(422, audience={"rule": "all", "units": [g.ids["a5"]], "floors": [g.ids["floor_b1"]]})["code"] == "tenants_audience_gone"
+    d = patch(audience={**stored, "rule": "owners"})
+    assert d["audience"]["units"] == stored["units"] and d["people"] == 1, "an edit beside the place that went"
+    patch(audience=stored)
+    gone("a5")
+    assert patch(title="עוד תיקון", audience=stored)["people"] == 0 and mine(g, dana) == [], "nobody, never everybody"
+    assert patch(409, audience={"rule": "all"})["code"] == "tenants_audience_widens"
+    assert patch(409, audience={"rule": "all", "floors": [], "units": []})["code"] == "tenants_audience_widens"
+    assert one(g, doc)["document"]["people"] == 0
+    d = patch(audience={"rule": "all"}, whole_building=True)
+    assert d["people"] >= 1 and d["audience_gone"] == 0
+
+
+def _noise(size: tuple[int, int]) -> bytes:
+    b = io.BytesIO()
+    Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_a_heavy_page_is_light_enough_for_a_slow_phone_and_is_made_once(g, monkeypatch):
+    from smplwise.services.tenants import document_files as df
+
+    dana = phone(g, PHONE_A)
+    doc = publish(g, data=_noise((1600, 1100)))  # nothing is heavier than noise
+    url = f"/api/documents/{doc['document']['id']}/versions/1/pages/1"
+
+    def never(*_a, **_k):
+        raise AssertionError("a request for a page makes nothing")
+
+    monkeypatch.setattr(df, "_make", never)
+    monkeypatch.setattr(df, "_run", never)
+    first, again = g.get(dana, url), g.get(dana, url)
+    assert first.status_code == again.status_code == 200 and first.content == again.content
+    assert len(first.content) <= df.PAGE_LIGHT <= 450_000
+    with Image.open(io.BytesIO(first.content)) as im:
+        assert max(im.size) >= 1200, "still large enough to read"
+
+
+def test_a_light_page_keeps_its_full_size(g):
+    from smplwise.services.tenants import document_files as df
+
+    f = upload(g, pdf(1))
+    with Image.open(g.settings.data_dir / "tenants" / "documents" / f["id"] / "p-001.jpg") as im:
+        assert max(im.size) == df.PAGE_PX
+
+
+def test_a_preparation_that_was_cut_goes_on_from_where_it_stopped(g, monkeypatch):
+    from smplwise.services.docread import pdftext
+    from smplwise.services.tenants import document_files as df
+
+    publish(g, data=pdf(5))
+    _wait_all(g)
+    asked, real = [], pdftext.run_limited
+
+    def two_pages_a_round(argv, *, cwd=None, **k):
+        if "pdfinfo" in os.path.basename(argv[0]):
+            return real(argv, cwd=cwd, **k)
+        start = int(argv[argv.index("-f") + 1])
+        asked.append(start)
+        for n in range(start, min(start + 3, 6)):  # the last of them is cut in the middle
+            (cwd / f"raw-{n}.jpg").write_bytes(picture("JPEG") if n < start + 2 or n == 5 else b"\xff\xd8half")
+        return pdftext.ChildResult("ok", 0) if start + 2 >= 5 else pdftext.ChildResult("timeout")
+
+    monkeypatch.setattr(pdftext, "run_limited", two_pages_a_round)
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 0 and df.prepare_waiting(g.db, g.settings.data_dir) == 1
+    assert asked == [1, 3]
+    folder = next((g.settings.data_dir / "tenants" / "documents").iterdir())
+    pages = sorted(folder.glob("p-*.jpg"))
+    assert [p.name for p in pages] == [f"p-00{n}.jpg" for n in range(1, 6)] and not list(folder.glob("raw-*"))
+    for p in pages:
+        with Image.open(p) as im:
+            im.load()
+
+
+def test_pages_that_came_with_an_archive_are_never_kept(g):
+    from smplwise.services.tenants import document_files as df
+
+    f = publish(g, data=pdf(2))
+    folder = next((g.settings.data_dir / "tenants" / "documents").iterdir())
+    (folder / "p-001.jpg").write_bytes(b"planted")
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_document_files SET tries = 3")
+        df.after_restore(conn)
+    assert f and df.prepare_waiting(g.db, g.settings.data_dir) == 1 and (folder / "p-001.jpg").read_bytes() != b"planted"
+
+
+def test_an_upload_waits_a_moment_for_its_turn(g, monkeypatch):
+    import threading
+
+    from smplwise.services.tenants import document_files as df
+
+    assert df._SLOT.acquire(blocking=False)
+    threading.Timer(0.6, df._SLOT.release).start()
+    upload(g)
+    monkeypatch.setattr(df, "SLOT_WAIT_S", 0.1)
+    with df._SLOT:
+        assert upload(g, expect=429)["code"] == "busy"
+
+
+def test_a_cancelled_upload_stops_its_check_and_frees_the_place_at_once(g, monkeypatch):
+    """The caller goes away in the middle of the check, as the server tells it: `http.disconnect` after the body."""
+    import asyncio
+    import time
+
+    import httpx
+
+    from smplwise.services.docread import pdftext
+
+    stopped = []
+
+    def slow(argv, *, cancel=None, **_k):
+        end = time.monotonic() + 8
+        while time.monotonic() < end and not (cancel and cancel.is_set()):
+            time.sleep(0.05)
+        stopped.append(bool(cancel and cancel.is_set()))
+        return pdftext.ChildResult("cancelled")
+
+    async def leave() -> None:
+        r = httpx.Request("POST", f"http://testserver{DOCS}/files?building_id={g.ids['building']}", files={"file": ("a.pdf", pdf(), PDF)}, headers=g.c.headers)
+        body, sent = r.read(), []
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": f"{DOCS}/files",
+                 "raw_path": f"{DOCS}/files".encode(), "query_string": r.url.query, "root_path": "", "headers": [(k.lower(), v) for k, v in r.headers.raw],
+                 "client": ("testclient", 50000), "server": ("testserver", 80), "state": {}}
+
+        async def receive():
+            if not sent:
+                sent.append(1)
+                return {"type": "http.request", "body": body, "more_body": False}
+            await asyncio.sleep(0.3)
+            return {"type": "http.disconnect"}
+
+        async def send(_message) -> None:
+            return None
+
+        await g.c.app(scope, receive, send)
+
+    with monkeypatch.context() as m:
+        m.setattr(pdftext, "run_limited", slow)
+        began = time.monotonic()
+        try:
+            asyncio.run(leave())
+        except Exception:  # noqa: BLE001 - nobody is left to answer
+            pass
+        assert time.monotonic() - began < 5
+    assert stopped == [True]
+    root = g.settings.data_dir / "tenants" / "documents"
+    assert g.rows("SELECT id FROM tenant_document_files") == [] and (not root.exists() or list(root.iterdir()) == [])
+    upload(g)
+
+
+def test_a_child_that_is_no_longer_wanted_is_killed(tmp_path):
+    import sys
+    import threading
+    import time
+
+    from smplwise.services.docread import pdftext
+
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    began = time.monotonic()
+    r = pdftext.run_limited([sys.executable, "-c", "import time; time.sleep(30)"], cwd=tmp_path, limits=pdftext.Limits(timeout_s=25, cpu_s=25), cancel=cancel)
+    assert r.status == "cancelled" and time.monotonic() - began < 8

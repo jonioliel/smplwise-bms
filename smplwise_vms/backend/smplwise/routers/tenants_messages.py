@@ -157,6 +157,8 @@ def _readable(v: Viewer, message_id: str) -> dict[str, Any]:
     m = ms.get(v.conn, message_id)
     if m is None or m["state"] == "draft" or m["building_id"] not in _readable_buildings(v):
         raise _nf()
+    if v.committee_bound(m["building_id"]) and not ms.committee_sees(v.conn, message_id):  # TENANT-DOCUMENTS-2820
+        raise _nf()
     return m
 
 
@@ -382,7 +384,7 @@ def list_messages(request: Request, building_id: str | None = Query(default=None
         if building_id not in ids:
             raise _nf()
         ids = [building_id]
-    rows, total = ms.list_for(conn, ids, limit=limit, offset=offset)
+    rows, total = ms.list_for(conn, ids, limit=limit, offset=offset, bound=[b for b in ids if v.committee_bound(b)])
     return {"messages": [_message_view(v, m, _receipts(v, m["building_id"], int(m["people"]))) for m in rows], "total": total, "offset": offset,
             "limit": limit}
 

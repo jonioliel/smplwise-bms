@@ -77,7 +77,7 @@ class Limits:
 
 @dataclass
 class ChildResult:
-    status: str                    # ok | too_big | timeout | unavailable
+    status: str                    # ok | too_big | timeout | cancelled | unavailable
     rc: int = -1
     out: bytes = b""
     enforced: tuple[str, ...] = field(default_factory=tuple)
@@ -232,10 +232,11 @@ def _taskkill_tree(pid: int) -> None:
 # ---------------------------------------------------------------- running one bounded child
 
 def run_limited(cmd: Sequence[str], *, limits: Limits, cwd: str | os.PathLike[str] | None = None,
-                env_extra: dict[str, str] | None = None) -> ChildResult:
+                env_extra: dict[str, str] | None = None, cancel: threading.Event | None = None) -> ChildResult:
     """Run `cmd` (an argument list, never a shell) under `limits`; read at most `limits.output_bytes + 1` bytes of stdout. The child
     and everything it started are killed at the cap, at the deadline and at the end. Never raises for a child failure. The environment is
-    always `minimal_env(env_extra)` (`env_extra`: fixed, non-secret values such as HOME of the private directory)."""
+    always `minimal_env(env_extra)` (`env_extra`: fixed, non-secret values such as HOME of the private directory).
+    `cancel` (TENANT-DOCUMENTS-2820): once it is set the child is killed like at the deadline, and the status is `cancelled`."""
     if not cmd or not os.path.isfile(cmd[0]) or (IS_POSIX and not os.access(cmd[0], os.X_OK)):
         return ChildResult("unavailable")  # the trampoline would only find out after it started
     kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL,
@@ -304,9 +305,12 @@ def run_limited(cmd: Sequence[str], *, limits: Limits, cwd: str | os.PathLike[st
     t.start()
     status, rc, out = "ok", -1, b""
     try:
-        t.join(max(deadline - time.monotonic(), 0.0))
+        while cancel is not None and t.is_alive() and not cancel.is_set() and time.monotonic() < deadline:
+            t.join(0.1)
+        if cancel is None:
+            t.join(max(deadline - time.monotonic(), 0.0))
         if t.is_alive():
-            status = "timeout"
+            status = "cancelled" if cancel is not None and cancel.is_set() else "timeout"
         else:
             out = box.get("out", b"")
             if len(out) > cap:
