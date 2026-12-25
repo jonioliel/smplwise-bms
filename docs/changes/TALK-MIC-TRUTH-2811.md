@@ -46,7 +46,7 @@ On a Windows workstation with fakes: a made-up microphone, a mocked API and a mo
 | `evidence-talk-mic-truth-2811.spec.ts`, three sizes, Hebrew and English | the code before | 24 of 24 failed: 22 on the sentence, as they should, 2 because the first page was not up in time |
 | its two tests of a talk that is not open here | before the sentence of "this device" | failed on the old sentence, as they should |
 | the same file, 24 tests | `f48a9876da` | 24 passed |
-| the same file, 30 tests | `8979c29c49` | 25 passed, 5 failed because the page was not up in time on a loaded workstation; a repeat on a quiet one is NOT_RUN |
+| the same file, 30 tests | the code of `8979c29c49`, just before its commit | 25 passed, 5 failed: 2 on the limit of loading the page, 3 because the first element looked for was not found. The machine was busy, but the cause is not proven; the repeat of these five is open |
 | `unit-talk-mic-truth-2811`, `unit-wkf01f02-295`, `unit-wiskey-station-media`, `unit-i18n-home`, `unit-incoming-calls`, `unit-physical-confirm-2540`, `unit-modal-stack-guard-2442` | `f48a9876da` | 69 passed |
 | `unit-talk-mic-truth-2811`, `unit-i18n-home` | this branch | 16 passed |
 | types (app and tests), eslint, the language and design ratchets, the count forms | `f48a9876da` | clean, no rise |
