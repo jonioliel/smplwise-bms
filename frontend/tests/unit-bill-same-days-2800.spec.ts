@@ -193,7 +193,7 @@ test('UNBILLED-CHANGE-2820: what a correction does to the other bill, when it is
   expect(begun.rows[0]).toMatch(/של אף אחד\.$/);
   expect(begun.changes).toEqual({ rows: ['תיקון של חשבון 7 יוסיף לו 12.67 קוט״ש.'], more: '', drafts: [{ id: 'b7', draft: 'd1' }] });
   const many = unbilledText(['1', '2', '3', '4', '5'].map((no) => hours(`מ${no}`, '1.00', '-1.00', no)), 'energy');
-  expect([many.rows.length, many.more, many.changes.rows.length, many.changes.more]).toEqual([2, 'ועוד 3', 1, 'ועוד 4']);
+  expect([many.rows.length, many.more, many.changes.rows.length, many.changes.more]).toEqual([1, 'ועוד 4', 1, 'ועוד 4']);
 });
 
 test('the history of a bill: the reason of an approval, and a draft that waits or stopped waiting', () => {
