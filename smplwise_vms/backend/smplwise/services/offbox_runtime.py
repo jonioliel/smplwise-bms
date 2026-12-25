@@ -195,15 +195,18 @@ def run_check(db: Database, settings: Settings, target_id: str, *, trigger: str 
         _LOCK.release()
 
 
-def after_backup(db: Database, settings: Settings, archive_name: str | None = None) -> list[dict[str, Any]]:
-    """Called by the daily backup loop: push the new archive to every enabled target. Never raises."""
+def after_backup(db: Database, settings: Settings, archive_name: str | None = None, *, only: list[str | None] | None = None) -> list[dict[str, Any]]:
+    """Called by the daily backup loop: push the new archive to every enabled target. `only` (BACKUP-CHECKED-2830, another attempt): the targets it
+    failed at, without one that has this archive by now; None among them: the targets themselves could not be read. Never raises."""
     out: list[dict[str, Any]] = []
     try:
         with db.connection(mode="read", label="offbox.targets") as conn:
             targets = offbox_store.list_targets(conn, enabled_only=True)
-    except Exception:  # noqa: BLE001 - a database before migration 0136, or a locked moment: the next day tries again
+            if only is not None:
+                targets = [t for t in targets if (None in only or t["id"] in only) and not _has(conn, t["id"], archive_name)]
+    except Exception:  # noqa: BLE001 - a database before migration 0136, or a locked moment: the loop tries again
         log.warning("off-box targets could not be read", exc_info=True)
-        return out
+        return [{"target": None, "ok": False, "error": "targets_unread"}]
     archive = backup_svc.backups_dir(settings) / archive_name if archive_name else None
     for t in targets:
         try:
@@ -212,6 +215,12 @@ def after_backup(db: Database, settings: Settings, archive_name: str | None = No
             log.warning("off-box push to target %s failed: %s", t["id"], type(exc).__name__)
             out.append({"target": t["id"], "ok": False, "error": getattr(exc, "code", "push_failed")})
     return out
+
+
+def _has(conn: Any, target_id: str, archive_name: str | None) -> bool:
+    """The target's last push was of this archive and arrived (somebody sent it by hand meanwhile)."""
+    last = next(iter(offbox_store.runs(conn, target_id, 1, "push")), None)
+    return bool(archive_name and last and last["ok"] and (last["object"] or "").startswith(Path(archive_name).stem))
 
 
 def fetch_latest_copy(db: Database, settings: Settings, target_id: str, dest_dir: Path) -> dict[str, Any]:

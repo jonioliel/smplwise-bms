@@ -634,11 +634,18 @@ def restorable(rel: str | None) -> bool:
 
 
 @contextlib.contextmanager
-def _whole(out: Path) -> Iterator[Path]:
-    """PRE-UPGRADE-COPY-2800: an archive is written beside its name and takes it only when it is whole. A write that failed leaves nothing."""
+def _whole(out: Path, *, read_back: bool = False) -> Iterator[Path]:
+    """PRE-UPGRADE-COPY-2800: an archive is written beside its name and takes it only when it is whole. A write that failed leaves nothing.
+    BACKUP-CHECKED-2830: `read_back` (an archive that is made here): every file in it is read and compared with its checksum first - a list of
+    contents that reads says nothing about what is behind it."""
     tmp = out.with_name(out.name + PART)
     try:
         yield tmp
+        if read_back:
+            with zipfile.ZipFile(tmp) as z:
+                bad = z.testzip()
+            if bad:
+                raise zipfile.BadZipFile(f"the archive does not read back: {bad}")
         tmp.replace(out)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -691,7 +698,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
-    with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    with _whole(out, read_back=True) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
         backup_space.require(out.parent, heavy, reserve)
@@ -1743,6 +1750,7 @@ def last_failure(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> dic
 
 DAILY_START_DELAY_S = 600  # CORE-02: the first look after start-up - a restart loop never writes a copy per start
 DAILY_CHECK_S = 3600  # CORE-02: how often the loop looks whether the daily copy (or its off-box copy) is due
+OFFBOX_RETRY_S = (3600, 2 * 3600, 5 * 3600)  # BACKUP-CHECKED-2830: the waits before an off-box copy that failed is sent again: 1, 3 and 8 hours after it
 
 
 def _iso_epoch(value: Any) -> float | None:
@@ -1754,7 +1762,7 @@ def _iso_epoch(value: Any) -> float | None:
 
 def daily_state(db: Database, settings: Settings) -> dict[str, Any]:
     """CORE-02: {"last_at": epoch seconds of the last automatic daily backup or None, "archive": its name, "offbox_for": the archive
-    last handed to the off-box copies}. Read from the stored record; an installation that has none yet (written before 2.52) takes the
+    last handed to the off-box copies}, and while a copy of it failed "offbox_retry": {"targets", "tries", "at"} (`_retry_later`). Read from the stored record; an installation that has none yet (written before 2.52) takes the
     newest `auto-daily` archive's own time, so an upgrade neither skips a day nor writes an extra copy."""
     with db.connection(mode="read", label="backup.daily_state") as conn:
         raw = get_setting(conn, DAILY_STATE_KEY)
@@ -1767,6 +1775,9 @@ def daily_state(db: Database, settings: Settings) -> dict[str, Any]:
     last = state.get("last_at")
     out = {"last_at": float(last) if isinstance(last, (int, float)) else None, "archive": state.get("archive") if isinstance(state.get("archive"), str) else None,
            "offbox_for": state.get("offbox_for") if isinstance(state.get("offbox_for"), str) else None}
+    retry = state.get("offbox_retry")
+    if isinstance(retry, dict) and isinstance(retry.get("targets"), list) and isinstance(retry.get("tries"), int) and isinstance(retry.get("at"), (int, float)):
+        out["offbox_retry"] = retry
     if out["last_at"] is None:
         newest = max((e for e in list_backups(settings) if e.get("kind") == "auto-daily" and e.get("valid")),
                      key=lambda e: _iso_epoch(e.get("created_at")) or 0.0, default=None)
@@ -1779,16 +1790,26 @@ def daily_state(db: Database, settings: Settings) -> dict[str, Any]:
 
 def _store_daily_state(db: Database, state: dict[str, Any], made: bool = False) -> None:
     with db.connection(label="backup.daily_state_write") as conn:
-        set_setting(conn, DAILY_STATE_KEY, json.dumps({k: state.get(k) for k in ("last_at", "archive", "offbox_for")}, sort_keys=True))
+        set_setting(conn, DAILY_STATE_KEY, json.dumps({**{k: state.get(k) for k in ("last_at", "archive", "offbox_for")},
+                                                      **({"offbox_retry": state["offbox_retry"]} if state.get("offbox_retry") else {})}, sort_keys=True))
         if made:
             forget_failure(conn)
+
+
+def _retry_later(state: dict[str, Any], sent: list[dict[str, Any]], now: float, tries: int) -> None:
+    """BACKUP-CHECKED-2830: which targets did not get the copy (`sent`: offbox_runtime.after_backup), after `tries` further attempts, and when the
+    next attempt is due; nothing when all of them have it or the attempts are over - the next daily copy then has attempts of its own."""
+    left = [r["target"] for r in sent if not r.get("ok")]
+    state.pop("offbox_retry", None)
+    if left and tries < len(OFFBOX_RETRY_S):
+        state["offbox_retry"] = {"targets": left, "tries": tries, "at": now + OFFBOX_RETRY_S[tries]}
 
 
 def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = DAILY_SECONDS) -> dict[str, Any]:
     """CORE-02 (DEEP-REVIEW-2520-BACKEND-CORE): one look of the daily loop, decided by the CLOCK and the stored record - never by the
     process's uptime (the loop used to wait 24 h from every start, so an installation restarted daily never wrote a copy). Writes the
     daily backup when the last one is `interval_s` old (or there is none), then hands it to the off-box copies; hands the newest daily
-    archive to the off-box copies when that did not happen (a restart between the two). A failed backup notifies the administrators
+    archive to the off-box copies when that did not happen (a restart between the two), and again to the targets it failed at (OFFBOX_RETRY_S). A failed backup notifies the administrators
     and is tried again at the next look; the record moves only on success. Returns what it did."""
     from . import notify_sources, offbox_runtime
 
@@ -1814,6 +1835,12 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
     if state["archive"] and state["archive"] != state["offbox_for"] and (backups_dir(settings) / state["archive"]).is_file():
         did["offbox"] = offbox_runtime.after_backup(db, settings, state["archive"])  # DATASTORE-295 phase 2 (enabled targets only; never raises)
         state["offbox_for"] = state["archive"]
+        _retry_later(state, did["offbox"], now, 0)
+        _store_daily_state(db, state)
+    elif (retry := state.get("offbox_retry")) and (now >= retry["at"] or now < retry["at"] - max(OFFBOX_RETRY_S)):  # a clock set back counts as due
+        there = state["archive"] and (backups_dir(settings) / state["archive"]).is_file()
+        did["offbox"] = offbox_runtime.after_backup(db, settings, state["archive"], only=retry["targets"]) if there else []
+        _retry_later(state, did["offbox"], now, retry["tries"] + 1)
         _store_daily_state(db, state)
     return did
 
