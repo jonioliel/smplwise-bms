@@ -26,7 +26,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, has_any_binding, permissions_anywhere, require
-from ..services import building_filter, shared_edit
+from ..services import building_filter, shared_edit, shared_rows
 from ..services import connection_store as cstore
 from ..services.notices import audience as aud
 from ..services.notices import display as disp
@@ -286,6 +286,20 @@ def put_news_sources(body: NewsSourcesIn, request: Request, principal: Principal
     audit(conn, actor=principal, action="notices.news_sources.update", decision="allowed", resource_type="installation", resource_id="notices",
           request_id=_rid(request), details={"count": len(items), "enabled": sum(1 for s in items if s["enabled"])})
     return _news_out(conn)
+
+
+@open_router.patch("/notices/news-sources", **wire(W.NoticeNewsSources))
+def change_news_sources(body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The list as it is on the screen and as it was when it was opened (LOST-EDITS-REST-B-2830): what another person saved in other sources meanwhile stays, and
+    so does his order when this person did not change it. `was` has no source that is only on a board: such a one is new to the list."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    now = {"sources": [{k: s[k] for k in ("id", "name", "url", "enabled")} for s in news_sources.load(conn)]}
+    merged = shared_rows.merge(now, body.was, body.changes, rows=("sources",), ordered=("sources",))
+    try:
+        sent = NewsSourcesIn(sources=merged["sources"])
+    except ValidationError as exc:
+        raise field_error("הרשימה אינה תקינה.", ["sources"]) from exc
+    return put_news_sources(sent, request, principal, conn)
 
 
 @open_router.put("/notices/news-sources/{source_id}/logo", **wire(W.NoticeNewsSources))

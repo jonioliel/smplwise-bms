@@ -30,9 +30,11 @@ from ..remote_channel import is_remote
 from ..services import mobile_push
 from ..services import presence as svc
 from ..services import presence_people as people_svc
+from ..services import shared_rows
 from ..services import ha_user_auth as hua
 from ..services.ha_user_auth import bearer_of
 from ._common import db_of as _db, rid as _rid
+from ._form_change import FormChange
 
 router = APIRouter()
 log = logging.getLogger("smplwise.presence")
@@ -456,16 +458,38 @@ def get_settings(request: Request, caller: Caller = Depends(session_caller)) -> 
 def put_settings(request: Request, body: dict[str, Any] = Body(...), caller: Caller = Depends(session_caller)) -> dict[str, Any]:
     """A partial update of the presence settings (system.configure): the master switch, the allowed sensors, the employee notice
     (its version rises by itself), cadence, geofences, retention, the required-sensors policy. Audited `presence.settings.update`."""
+    return _save_settings(request, caller, lambda _conn: body, body)
+
+
+_SETTINGS_GROUPS = ("required_sensors", "people")
+_SETTINGS_FORM = ("enabled", "mode", "interval_s", "distance_filter_m", "notice_text", "sensors_allowed", "intervals_s", "sites", "beacons", "wifi_sites", "wifi_match_mode", "value_check",
+                  "retention_days", *_SETTINGS_GROUPS)
+_SETTINGS_LISTS = ("sensors_allowed", *(f"required_sensors.{k}" for k in ("sensors", "hardware_required", "roles", "users", "exempt_users")))
+
+
+@router.patch("/presence/settings")
+def change_settings(request: Request, body: FormChange, caller: Caller = Depends(session_caller)) -> dict[str, Any]:
+    """What one page of the form changed (LOST-EDITS-REST-B-2830): another administrator who has it open keeps what he saved. A field of the policy or of the
+    thresholds is named with its group ("people.stale_minutes"); of the places, each one counts by its id."""
+    def merged(conn: sqlite3.Connection) -> dict[str, Any]:
+        now = {k: v for k, v in svc.load_settings(conn).items() if k in _SETTINGS_FORM}
+        got = shared_rows.merge(shared_rows.dotted(now, _SETTINGS_GROUPS), body.was, body.changes, rows=("sites", "beacons", "wifi_sites"), lists=_SETTINGS_LISTS)
+        return shared_rows.undotted(got, now, _SETTINGS_GROUPS)
+
+    return _save_settings(request, caller, merged, body.changes)
+
+
+def _save_settings(request: Request, caller: Caller, wanted: Callable[[sqlite3.Connection], dict[str, Any]], asked: dict[str, Any]) -> dict[str, Any]:
     with _db(request).connection(label="presence.settings.update") as conn:
         touch_user(conn, caller.principal)
         require(conn, caller.principal, CONFIGURE, INSTALLATION)
         if not svc.take("settings", "*", svc.RATE_SETTINGS):
             raise ApiError(429, "rate_limited", "יותר מדי שינויים. נסו שוב בעוד דקה.", retryable=True)
         try:
-            st, changes = svc.update_settings(conn, body, caller.principal.user_id)
+            st, changes = svc.update_settings(conn, wanted(conn), caller.principal.user_id)
         except ApiError as exc:  # CU2-10: all or nothing - the writes are already rolled back; the refusal itself is audited (an ApiError commits)
             audit(conn, actor=caller.principal, action="presence.settings.update", decision="denied", resource_type="installation", resource_id="*", request_id=_rid(request),
-                  reason=getattr(exc, "code", None), details={"fields": sorted(str(k) for k in body)[:20]})
+                  reason=getattr(exc, "code", None), details={"fields": sorted(str(k) for k in asked)[:20]})
             raise
         audit(conn, actor=caller.principal, action="presence.settings.update", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request), details=changes)
         return {"settings": st, "sensors": [{"key": k, **v} for k, v in svc.SENSORS.items()], "devices": len(svc.list_all(conn))}

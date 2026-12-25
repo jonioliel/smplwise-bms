@@ -20,7 +20,7 @@ import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -28,7 +28,9 @@ from ..db import unlocked
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import brand_assets as ba
+from ..services import shared_edit
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..wire import brand as W
 from ..wire import wire
 from ..error_text import tpl
@@ -106,6 +108,20 @@ def brand_put(body: BrandBody, request: Request, principal: Principal = Depends(
         audit(conn, actor=principal, action="brand.company.update", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
               details={"keys": sorted(changes)})
     return {**ba.full_view(conn), "files": ba.meta(conn)}
+
+
+@router.patch("/brand", **wire(W.BrandBrandPut))
+def brand_change(body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What one page of the form changed (LOST-EDITS-REST-B-2830): another administrator who has it open keeps what he saved."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    v = ba.full_view(conn)
+    now = {"company_name": v["company"]["name"], "company_kind": v["company"]["kind"], "logo_size": v["size"], "logo_side": v["logo_side"], "company_logo_size": v["company_logo_size"],
+           "dark_mode": v["dark_mode"], "title_prefix": v["title"]["prefix"], "title_mode": v["title"]["mode"], "project_name": v["project"]["name"]}
+    merged = shared_edit.merge(now, body.was, body.changes)
+    try:
+        return brand_put(BrandBody(**merged), request, principal, conn)
+    except ValidationError as exc:
+        raise field_error("הערך אינו תקין.", sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})) from exc
 
 
 @router.post("/brand/company-logo/{variant}", status_code=201, **wire(W.BrandLogoUpload))

@@ -32,7 +32,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import insights_common as ic
-from ..services import shared_edit
+from ..services import shared_edit, shared_rows
 from ..wire import insights as W
 from ._common import rid
 from ._form_change import FormChange
@@ -124,6 +124,24 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(current_princi
         changed["switches"] = {k: v for k, v in body.switches.items() if before.get(k) != v}
     audit(conn, actor=principal, action="insights.settings.update", decision="allowed", resource_type="insights_settings", resource_id="settings", details=changed)
     return _settings_out(conn, principal)
+
+
+_SETTINGS_GROUPS = ("doors", "waste", "generator", "report")
+
+
+@router.patch("/insights/settings")
+def change_settings(body: FormChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """What one form changed of the thresholds, each field named with its group ("doors.min_open_s"), and a door pair by its sensor (LOST-EDITS-REST-B-2830).
+    The switches are saved one at a time, as before."""
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    now = ic.load(conn)
+    merged = shared_rows.merge(shared_rows.dotted(now, _SETTINGS_GROUPS), body.was, body.changes, rows=("doors.pairs",), key="sensor_entity_id", lists=("waste.domains", "report.sections"))
+    doc = {**now, **shared_rows.undotted(merged, now, _SETTINGS_GROUPS)}
+    known = set(ic.known_sections(conn))  # and what this form listed, when the sections are what was changed (`ic.save`)
+    if "report.sections" in merged:
+        known |= {s for d in (body.was, body.changes) for s in d["report.sections"] if isinstance(s, str)}
+    doc["report"] = {**doc["report"], "known": [s for s in ic.SECTIONS if s in known]}
+    return put_settings(SettingsIn(settings=doc), principal, conn)
 
 
 @router.get("/insights/status")

@@ -1,0 +1,229 @@
+"""LOST-EDITS-REST-B-2830: two administrators with the same settings page open: the phone app (its general page, the places, the thresholds of who is in the
+building), the message templates, the news sources, the thresholds of the insights and the names on the logo page. Whoever saves second changes only what he
+changed himself; what both changed is refused and named, also when it is pressed again. Every name is invented; nothing is sent anywhere."""
+from __future__ import annotations
+
+from copy import deepcopy
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from conftest import as_user, bind
+
+from smplwise.db import Database
+from smplwise.errors import ApiError
+from smplwise.services import shared_rows
+
+API = "/api/v1"
+GROUPS = {"/presence/settings": ("required_sensors", "people"), "/insights/settings": ("doors", "waste", "generator", "report")}
+
+
+@pytest.fixture()
+def w(client, settings):
+    """joni and dana are system administrators, vic may only look."""
+    client.get(f"{API}/me")
+    for user, role in (("dana", "system_admin"), ("vic", "viewer")):
+        bind(client, settings, user, role, "installation", "*")
+    return SimpleNamespace(c=client, db=Database(settings.db_path))
+
+
+def read(w, path: str) -> dict[str, Any]:
+    """The fields of the form as the page has them."""
+    r = w.c.get(API + path)
+    assert r.status_code == 200, r.text
+    got = r.json()
+    if path == "/brand":
+        return {"company_name": got["company"]["name"], "project_name": got["project"]["name"], "dark_mode": got["dark_mode"]}
+    if path in GROUPS:
+        return shared_rows.dotted(got["settings"], GROUPS[path])
+    if path.endswith("news-sources"):
+        return {"sources": [{k: s[k] for k in ("id", "name", "url", "enabled")} for s in got["sources"] if not s["custom"]]}
+    return got
+
+
+def save(w, path: str, changes: dict[str, Any], was: dict[str, Any], user: str = "joni") -> tuple[int, Any]:
+    r = w.c.patch(API + path, json={"changes": changes, "was": {k: was[k] for k in changes}}, headers=as_user(user))
+    return r.status_code, r.json()
+
+
+# (the form, one field and its value, another field, the first field again)
+FIELDS = {
+    "phone": ("/presence/settings", {"retention_days": 60}, {"notice_text": "The phone tells when you come in."}, {"retention_days": 14}),
+    "policy": ("/presence/settings", {"required_sensors.max_stale_hours": 24}, {"required_sensors.apply_to_web": True}, {"required_sensors.max_stale_hours": 12}),
+    "people": ("/presence/settings", {"people.stale_minutes": 45}, {"people.show_names": False}, {"people.stale_minutes": 90}),
+    "insights": ("/insights/settings", {"doors.min_open_s": 9}, {"waste.night_from": "23:15"}, {"doors.min_open_s": 12}),
+    "logo page": ("/brand", {"company_name": "Granite Towers"}, {"project_name": "North Quarter"}, {"company_name": "Granite"}),
+}
+
+
+@pytest.mark.parametrize("form", FIELDS)
+def test_two_administrators_who_changed_different_fields_both_keep_them(w, form):
+    path, one, other, _again = FIELDS[form]
+    opened = read(w, path)
+    assert save(w, path, one, opened)[0] == 200
+    status, said = save(w, path, other, opened, "dana")
+    assert status == 200, said
+    now = read(w, path)
+    assert {k: now[k] for k in {**one, **other}} == {**one, **other}
+    assert {k: v for k, v in now.items() if k not in {**one, **other, "notice_version": 1}} == {k: v for k, v in opened.items() if k not in {**one, **other, "notice_version": 1}}, "and nothing else"
+
+
+@pytest.mark.parametrize("form", FIELDS)
+def test_a_field_that_both_changed_is_refused_named_and_refused_again(w, form):
+    path, one, other, again = FIELDS[form]
+    opened = read(w, path)
+    assert save(w, path, one, opened)[0] == 200
+    saved = read(w, path)
+    for _press in range(2):
+        status, said = save(w, path, {**again, **other}, opened, "dana")
+        assert (status, said["code"], said["details"]["fields"]) == (409, "changed_meanwhile", list(again)), said
+        assert read(w, path) == saved, "nothing of a refused save is kept"
+    assert save(w, path, {**again, **other}, saved, "dana")[0] == 200, "he saw the other's value and chose"
+    now = read(w, path)
+    assert {k: now[k] for k in {**again, **other}} == {**again, **other}
+
+
+@pytest.mark.parametrize("form", FIELDS)
+def test_who_may_not_save_may_not_save_this_way_either_and_no_field_is_made_up(w, form):
+    path, one, _other, _again = FIELDS[form]
+    opened = read(w, path)
+    assert save(w, path, one, opened, "vic")[0] == 403 and read(w, path) == opened
+    assert save(w, path, {"nothing.like_it": 1}, {"nothing.like_it": 0})[0] == 422 and read(w, path) == opened
+
+
+def test_a_value_that_is_not_allowed_is_refused_as_before(w):
+    for form, bad in (("phone", {"retention_days": 0}), ("people", {"people.stale_minutes": -1}), ("insights", {"doors.min_open_s": -4}), ("logo page", {"company_name": 7})):
+        path = FIELDS[form][0]
+        opened = read(w, path)
+        assert save(w, path, bad, opened)[0] == 422, form
+        assert read(w, path) == opened
+
+
+# ---------------------------------------------------------------- lists of ids
+
+def test_the_sensors_that_two_administrators_allowed_are_all_allowed(w):
+    path = "/presence/settings"
+    assert save(w, path, {"sensors_allowed": ["location"]}, read(w, path))[0] == 200
+    opened = read(w, path)
+    known = [s["key"] for s in w.c.get(f"{API}{path}").json()["sensors"] if s["key"] != "location"][:2]
+    assert save(w, path, {"sensors_allowed": ["location", known[0]]}, opened)[0] == 200
+    status, said = save(w, path, {"sensors_allowed": ["location", known[1]]}, opened, "dana")
+    assert status == 200, said
+    assert sorted(read(w, path)["sensors_allowed"]) == sorted(["location", *known])
+
+
+def test_the_sections_of_the_report_that_two_managers_left_out_are_both_out(w):
+    path, key = "/insights/settings", "report.sections"
+    opened = read(w, path)
+    a, b, *rest = opened[key]
+    assert save(w, path, {key: [b, *rest]}, opened)[0] == 200
+    status, said = save(w, path, {key: [a, *rest]}, opened, "dana")
+    assert status == 200, said
+    assert read(w, path)[key] == rest
+
+
+# ---------------------------------------------------------------- lists of rows
+
+def site(sid: str, name: str, radius: int = 150) -> dict[str, Any]:
+    return {"id": sid, "name": name, "lat": 32.1, "lon": 34.8, "radius_m": radius}
+
+
+def template(tid: str, name: str) -> dict[str, Any]:
+    return {"id": tid, "kind": "routine", "name": {"he": name}, "text": {"he": f"{name}."}}
+
+
+def source(sid: str | None, name: str) -> dict[str, Any]:
+    return {**({"id": sid} if sid else {}), "name": name, "url": f"https://{name.lower()}.example.com/rss", "enabled": True}
+
+
+ROWS = {"places": ("/presence/settings", "sites", site), "templates": ("/announcements/templates", "templates", template), "news": ("/notices/news-sources", "sources", source)}
+
+
+def begin(w, form: str) -> tuple[str, str, Any, dict[str, Any]]:
+    path, key, row = ROWS[form]
+    status, said = save(w, path, {key: [row("one", "One"), row("two", "Two"), row("three", "Three")]}, read(w, path))
+    assert status == 200, said
+    opened = read(w, path)
+    return path, key, row, opened
+
+
+def names(form: dict[str, Any], key: str) -> list[str]:
+    return [r["name"]["he"] if isinstance(r["name"], dict) else r["name"] for r in form[key]]
+
+
+def renamed(rows: list[dict[str, Any]], rid: str, row: Any, name: str) -> list[dict[str, Any]]:
+    return [row(rid, name) if r["id"] == rid else r for r in rows]
+
+
+@pytest.mark.parametrize("form", ROWS)
+def test_one_changed_a_row_one_added_and_one_took_another_off(w, form):
+    path, key, row, opened = begin(w, form)
+    assert save(w, path, {key: renamed(opened[key], "one", row, "First")}, opened)[0] == 200
+    assert save(w, path, {key: [*opened[key], row(None if form == "news" else "four", "Four")]}, opened, "dana")[0] == 200
+    status, said = save(w, path, {key: [r for r in opened[key] if r["id"] != "two"]}, opened)
+    assert status == 200, said
+    assert names(read(w, path), key) == ["First", "Three", "Four"]
+
+
+@pytest.mark.parametrize("form", ROWS)
+@pytest.mark.parametrize("gone", [False, True], ids=["both changed it", "it was taken off meanwhile"])
+def test_a_row_that_both_changed_is_refused_named_and_refused_again(w, form, gone):
+    path, key, row, opened = begin(w, form)
+    first = [r for r in opened[key] if r["id"] != "one"] if gone else renamed(opened[key], "one", row, "First")
+    assert save(w, path, {key: first}, opened)[0] == 200
+    mine = {key: [*renamed(opened[key], "one", row, "Mine")]}
+    saved = read(w, path)
+    for _press in range(2):
+        status, said = save(w, path, mine, opened, "dana")
+        assert (status, said["code"], said["details"]["fields"]) == (409, "changed_meanwhile", [f"{key}:one"]), said
+        assert read(w, path) == saved
+    assert save(w, path, mine, saved, "dana")[0] == 200
+    assert sorted(names(read(w, path), key)) == ["Mine", "Three", "Two"]
+
+
+def test_the_order_of_the_news(w):
+    """Whoever moved nothing keeps the other's order; two who each moved something are asked."""
+    path, key, row, opened = begin(w, "news")
+    one, two, three = opened[key]
+    assert save(w, path, {key: [three, one, two]}, opened)[0] == 200
+    assert save(w, path, {key: renamed(opened[key], "two", row, "Second")}, opened, "dana")[0] == 200
+    assert names(read(w, path), key) == ["Three", "One", "Second"]
+    status, said = save(w, path, {key: [two, one, three]}, opened, "dana")
+    assert (status, said["details"]["fields"]) == (409, ["sources/order"]), said
+
+
+def test_two_new_news_sources_with_one_address_are_refused_as_before(w):
+    path, key, row, opened = begin(w, "news")
+    assert save(w, path, {key: [*opened[key], row(None, "Four")]}, opened)[0] == 200
+    assert save(w, path, {key: [*opened[key], row(None, "Four")]}, opened, "dana")[0] == 422
+
+
+def test_a_place_that_was_taken_off_while_a_beacon_was_put_in_it(w):
+    """The two fit no more: the server says so, and nothing is saved."""
+    path, _key, _row, opened = begin(w, "places")
+    assert save(w, path, {"sites": opened["sites"][1:]}, opened)[0] == 200
+    beacon = {"id": "bcn_a", "name": "Lobby", "uuid": "00000000-0000-4000-8000-000000000001", "major": 1, "minor": 1, "site_id": "one", "floor_id": None, "zone_id": None}
+    status, said = save(w, path, {"beacons": [beacon]}, opened, "dana")
+    assert status == 422, said
+    assert read(w, path)["beacons"] == []
+
+
+def test_the_door_pairs_of_two_managers():
+    """By the sensor of the door. The rules alone: a pair needs devices that exist."""
+    pair = lambda s, lock=None: {"sensor_entity_id": s, "lock_entity_id": lock, "rex_entity_ids": [], "invert": False}  # noqa: E731
+    merge = lambda stored, was, new: shared_rows.merge({"doors.pairs": stored}, {"doors.pairs": was}, {"doors.pairs": new}, rows=("doors.pairs",), key="sensor_entity_id")["doors.pairs"]  # noqa: E731
+    was = [pair("a"), pair("b")]
+    assert merge([pair("a", "x"), pair("b"), pair("c")], was, [pair("a"), pair("b", "y")]) == [pair("a", "x"), pair("b", "y"), pair("c")]
+    with pytest.raises(ApiError) as e:
+        merge([pair("a", "x"), pair("b")], was, [pair("a", "z"), pair("b")])
+    assert e.value.status == 409 and e.value.details == {"fields": ["doors.pairs:a"]}
+
+
+@pytest.mark.parametrize("bad", ["rows", [1], [{"id": 3}], [{"id": "a"}, {"id": "a"}], [{"name": "no id"}]])
+def test_a_list_that_is_no_list_of_rows_is_refused(bad):
+    for was, new in ((bad, []), ([], bad)):
+        if bad == [{"name": "no id"}] and new:
+            continue  # a new row: its id is given when it is stored
+        with pytest.raises(ApiError) as e:
+            shared_rows.merge({"sites": []}, {"sites": deepcopy(was)}, {"sites": deepcopy(new)}, rows=("sites",))
+        assert e.value.status == 422

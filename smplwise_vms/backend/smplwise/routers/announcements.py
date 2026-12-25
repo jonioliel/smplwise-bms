@@ -38,8 +38,9 @@ from ..services import announcements_store as store
 from ..services import announce_templates as tpl
 from ..services import announce_translate as tr
 from ..services import announcements as svc
-from ..services import recent_requests
+from ..services import recent_requests, shared_rows
 from ._common import rid as _rid
+from ._form_change import FormChange
 from ..wire import announcements as W
 from ..wire import wire
 
@@ -203,8 +204,20 @@ def get_templates(principal: Principal = Depends(current_principal_ro), conn: sq
 @router.put("/announcements/templates", **wire(W.AnnouncementsPutTemplates))
 def put_templates(body: TemplatesBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, svc.CONFIGURE, INSTALLATION)
+    return _save_templates(body.templates, request, principal, conn)
+
+
+@router.patch("/announcements/templates", **wire(W.AnnouncementsPutTemplates))
+def change_templates(body: FormChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The list as it is on the screen and as it was when it was opened (LOST-EDITS-REST-B-2830): what another person saved in other templates meanwhile stays."""
+    require(conn, principal, svc.CONFIGURE, INSTALLATION)
+    merged = shared_rows.merge({"templates": tpl.load(conn)}, body.was, body.changes, rows=("templates",))
+    return _save_templates(merged["templates"], request, principal, conn)
+
+
+def _save_templates(templates: Any, request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
     try:
-        clean = tpl.validate(body.templates)
+        clean = tpl.validate(templates)
     except tpl.TemplateInvalid as exc:
         raise svc.err(422, "validation", fields=[exc.field]) from None
     before = tpl.load(conn)
