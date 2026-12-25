@@ -168,10 +168,15 @@ def load(conn: sqlite3.Connection, settings: "Settings | Path | None" = None) ->
 
 
 def view(conn: sqlite3.Connection, settings: "Settings | Path | None") -> dict[str, Any]:
-    """`load` for the settings screen, which also says which of the mail addresses are of people (MAIL-BY-PERSON-2800)."""
-    from . import notify_mail_people
+    """`load` for the settings screen, which also says which of the mail addresses are of people (MAIL-BY-PERSON-2800), and the revision
+    of the mail form (LOST-EDITS-2820)."""
+    from . import notify_mail_people, shared_edit
 
     out = load(conn, settings)
+    link = _json(row[0] if (row := conn.execute("SELECT email_json FROM notify_settings WHERE id = 1").fetchone()) else "", {}).get("link_base")
+    mail = out["email"]
+    mail["link_base"] = link if isinstance(link, str) else ""
+    mail["revision"] = shared_edit.revision({k: mail[k] for k in ("host", "port", "security", "user", "from", "recipients", "waiting", "by_person", "link_base")})
     out["email"]["people"] = notify_mail_people.listed(conn, [*out["email"]["recipients"], *out["email"]["waiting"]])
     return out
 

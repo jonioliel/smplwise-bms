@@ -33,10 +33,12 @@ import { mediaPageStyles } from '../styles/media-page';
 import { nIcon } from '../components/notify-icons';
 import { notifyControls, notifyKnobs } from '../components/notify-css';
 import {
-  enabledCount, escalationLines, mailDraftAfterReload, mailFormError, mailGetsLines, mailResultText, mailWaitingDone, notifySection, type MailBody, type MailDraft, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
+  enabledCount, escalationLines, MAIL_PARTS, mailDraftAfterReload, mailDraftOf, mailFormError, mailGetsLines, mailResultText, mailShown, mailTyped, mailValues, mailWaitingDone, notifySection, type MailBody, type MailDraft, type MailPart, type MailValues, type MailTestResult, type NotifySectionId, failedCount, failurePanel, logRows, lockPreview, matrixGroups, policyWithChannel, policyWithRule, policyWithSeverity, stepAfterMin, toggleDay, togglePass,
   type MatrixGroup,
 } from '../components/notify-logic';
 import { applyNotifyGlass, notifyStore } from '../components/notify-store';
+import { conflictBox } from '../components/edit-conflict-box';
+import { SharedEdit } from '../components/shared-edit';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { subscribeClock } from '../api/clock-ticker';
@@ -99,6 +101,8 @@ export class SystemNotifications extends LitElement {
   @state() private phone = window.matchMedia('(max-width: 1099px)').matches;
   @state() private toast: { text: string; bad: boolean } | null = null;
   @state() private invalid: string | null = null;
+  private mailForm: SharedEdit<MailValues, MailPart> | null = null;
+  private mailRev: string | undefined;
   @state() private mail: MailDraft = { linkBase: '', host: '', port: '587', security: 'starttls', user: '', password: '', pwEdit: true, from: '', recipients: '', waiting: '', byPerson: true };
   @state() private mailBusy: 'save' | 'test' | null = null;
   @state() private mailResult: MailTestResult | null = null;
@@ -954,7 +958,11 @@ export class SystemNotifications extends LitElement {
       this.now = clock.now;
       this.clockOffset = clock.now - Date.now();
       this.tz = clock.tz;
-      this.mail = mailDraftAfterReload(this.mail, before, s); // CR-WISKEY-NOTIF-2443: a conflict reload keeps an unsaved mail form as typed
+      if (this.mailForm && before) this.followMail(s);
+      else {
+        this.mail = mailDraftAfterReload(this.mail, before, s);
+        this.standOn(s.email);
+      }
       this.mailResult = null;
       this.phase = 'ready';
     } catch (err) {
@@ -1053,13 +1061,44 @@ export class SystemNotifications extends LitElement {
 
   // ---------------------------------------------------------------------------------------------- the mail form
 
+  /** LOST-EDITS-2820: the form starts again on what is saved. */
+  private standOn(e: NotifySettings['email']) {
+    this.mailForm = new SharedEdit(MAIL_PARTS, mailValues(mailDraftOf({ email: e })));
+    this.mailRev = e.revision;
+  }
+  /** What is saved now comes in under the open form (CR-WISKEY-NOTIF-2443: what was typed stays). */
+  private followMail(s: Pick<NotifySettings, 'email'>) {
+    const form = this.mailForm;
+    if (!form) return;
+    mailTyped(form, this.mail);
+    const now = mailDraftOf(s);
+    form.moved(mailValues(now));
+    this.mailRev = s.email.revision;
+    this.mail = { ...mailShown(form, this.mail), ...(this.mail.password ? {} : { pwEdit: now.pwEdit }) };
+  }
+  private setMail(m: MailDraft) {
+    this.mail = m;
+    if (this.mailForm) mailTyped(this.mailForm, m);
+  }
+  private mailMeanwhile(form: SharedEdit<MailValues, MailPart>) {
+    const label: Record<MailPart, string> = { host: tr('שרת'), port: tr('פורט'), security: tr('אבטחה'), user: tr('משתמש'), from: tr('מאת'), recipients: tr('נמענים'), waiting: tr('כתובות שמחכות לאישור'), link_base: tr('כתובת Arx לקישור'), by_person: tr('לפי ההרשאות של המשתמש') };
+    const value = (f: MailPart, v: MailValues): string => (f === 'by_person' ? (v.by_person ? tr('כן') : tr('לא')) : f === 'security' ? (v.security === 'none' ? tr('ללא') : v.security.toUpperCase()) : f === 'recipients' || f === 'waiting' ? v[f].join(', ') : String(v[f]));
+    return conflictBox(form, { label: (f) => label[f], value, disabled: this.mailBusy !== null, refused: !!this.mailError, chosen: () => {
+      this.mail = mailShown(form, this.mail);
+      if (!form.both.length) this.mailError = '';
+    } });
+  }
+
   private mailBody(): MailBody | null {
     const m = this.mail;
-    const body: MailBody = { host: m.host.trim(), port: Number(m.port), security: m.security, user: m.user.trim(), from: m.from.trim(), recipients: parseRecipients(m.recipients), waiting: parseRecipients(m.waiting), link_base: m.linkBase.trim(), by_person: m.byPerson };
+    const body: MailBody = { ...mailValues(m), ...(this.mailRev ? { revision: this.mailRev } : {}) };
     if (m.pwEdit && m.password) body.password = m.password;
     return mailFormError(body) ? null : body;
   }
   private async saveMail() {
+    const form = this.mailForm;
+    if (form?.both.length) return;
+    const typed = this.mail;
     const body = this.mailBody();
     if (!body) {
       this.mailError = NOTIFY_ERROR_LABEL.email_invalid;
@@ -1071,10 +1110,23 @@ export class SystemNotifications extends LitElement {
       const saved = await notify().saveEmail(body);
       if (this.settings) this.settings = { ...this.settings, email: saved };
       this.mailResult = null; // a result belongs to the settings it tested
+      if (form) {
+        mailTyped(form, this.mail);
+        form.saved(mailValues(typed), mailValues(mailDraftOf({ email: saved })));
+        this.mail = mailShown(form, this.mail);
+      }
+      this.mailRev = saved.revision;
       this.mail = { ...this.mail, password: '', pwEdit: !saved.password_set };
       this.say(tr('הגדרות הדואר נשמרו'));
     } catch (err) {
       this.mailError = notifyErrorText(err);
+      if (errorCode(err) === 'changed_meanwhile') {
+        const s = await notify().settings().catch(() => null);
+        if (s && this.settings) {
+          this.settings = { ...this.settings, email: s.email };
+          this.followMail(s);
+        }
+      }
     } finally {
       this.mailBusy = null;
     }
@@ -1247,12 +1299,13 @@ export class SystemNotifications extends LitElement {
     const s = this.settings as NotifySettings;
     const m = this.mail;
     const e = s.email;
-    const set = (patch: Partial<MailDraft>) => (this.mail = { ...this.mail, ...patch });
+    const set = (patch: Partial<MailDraft>) => this.setMail({ ...this.mail, ...patch });
     const head = this.mailResult
       ? this.mailResult.ok ? html`<span class="tag ok" data-mail-result="ok">${nIcon('check')}${mailResultText(this.mailResult)}</span>` : html`<span class="tag bad" data-mail-result="bad">${nIcon('warning')}${mailResultText(this.mailResult)}</span>`
       : e.last_test ? html`<span class="tag ${e.last_test.ok ? 'ok' : 'bad'}" data-mail-last>${nIcon(e.last_test.ok ? 'check' : 'warning')}${e.last_test.ok ? `${tr('נבדק {time}', { time: clockText(e.last_test.at, this.tz) })} · ${tr('תקין')}` : `${tr('הבדיקה נכשלה')} · ${e.last_test.detail}`}</span>`
       : html`<span class="tag" data-mail-last>${e.configured ? tr('לא נבדק') : tr('לא מוגדר')}</span>`;
     return html`<section class="glass sec" data-set-section="mail" id="sec-mail"><header><h2>${nIcon('mail')}${SECTIONS[5].label}</h2><div class="sp">${head}</div></header>
+      ${this.mailForm ? this.mailMeanwhile(this.mailForm) : nothing}
       <div class="fgrid">
         <label>${tr('שרת')}<input class="inp ltr" data-mail-host .value=${m.host} @input=${(ev: Event) => set({ host: (ev.target as HTMLInputElement).value })} /></label>
         <label>${tr('פורט')}<input class="inp ltr" inputmode="numeric" data-mail-port .value=${m.port} @input=${(ev: Event) => set({ port: (ev.target as HTMLInputElement).value })} /></label>
@@ -1266,14 +1319,14 @@ export class SystemNotifications extends LitElement {
       ${parseRecipients(m.waiting).map((a) => this.renderMailWaiting(a))}
       <div class="frow"><div class="l"><b>${tr('לפי ההרשאות של המשתמש')}</b><small>${tr('כתובת של משתמש ב־Arx מקבלת רק התראות שפתוחות לו')}</small></div><div class="r">${this.tog(m.byPerson, 'mail-by-person', tr('לפי ההרשאות של המשתמש'), () => set({ byPerson: !m.byPerson }))}</div></div>
       ${this.mailError ? html`<div class="errline" data-mail-error role="alert">${this.mailError}</div>` : nothing}
-      <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
+      <div class="frow mailfoot"><button type="button" class="btn quiet" data-mail-test ?disabled=${this.mailBusy !== null || !e.configured} @click=${() => void this.testMail()}>${nIcon(this.mailBusy === 'test' ? 'refresh' : 'send')}${this.mailBusy === 'test' ? tr('שולח…') : tr('שליחת בדיקה')}</button><button type="button" class="btn primary" data-mail-save ?disabled=${this.mailBusy !== null || !!this.mailForm?.both.length} @click=${() => void this.saveMail()}>${tr('שמירה')}</button></div></section>`;
   }
 
   /** RESTORE-KEEPS-REMOVED-2810: an address of a backup, that may have been taken off since. */
   private renderMailWaiting(address: string) {
     const shown = ltrIsolate(address);
     const done = (approved: boolean) => {
-      this.mail = mailWaitingDone(this.mail, address, approved);
+      this.setMail(mailWaitingDone(this.mail, address, approved));
       this.renderRoot.querySelector<HTMLElement>('[data-mail-recipients]')?.focus();
     };
     return html`<div class="frow" data-mail-waiting=${address}><div class="l"><b style="overflow-wrap:anywhere">${shown}</b><small>${tr('חזרה מהגיבוי ומחכה לאישור. עד אז לא נשלחות אליה התראות.')}</small></div>

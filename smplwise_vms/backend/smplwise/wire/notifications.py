@@ -225,6 +225,9 @@ class EmailSettings(WireModel):
     """RESTORE-KEEPS-REMOVED-2810: addresses a restore brought that get nothing until they are saved among the recipients. A save may leave some out."""
     by_person: bool
     people: list[MailPerson]
+    link_base: str = ""
+    revision: str = ""
+    """Of what the mail form edits; sent back with the change (LOST-EDITS-2820)."""
     last_test: EmailLastTest | None
 
 
