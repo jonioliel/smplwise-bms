@@ -150,6 +150,19 @@ def test_another_hour_judges_again_and_the_reminder_says_it(w):
         assert reminders.tick(conn, utc(2026, 12, 29, 16, 1))["overdue"] == 1
 
 
+def test_a_round_that_is_being_walked_gets_no_late_reminder(w):
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+    t = new(w, due_time="14:30")
+    w.at = utc(2026, 12, 29, 12, 25)
+    w.ok("POST", f"/maintenance/tasks/{t['id']}/runs", None, 201)
+
+    def late(at):
+        with w.db.connection() as conn:
+            return reminders.tick(conn, at)["overdue"]
+    assert late(utc(2026, 12, 29, 12, 45)) == 0
+    assert late(utc(2026, 12, 30, 6, 0)) == 1  # a round that was left open does not hide it on the next day
+
+
 # ---------------------------------------------------------------- the team
 
 def test_whoever_is_on_shift_is_responsible_and_nobody_stays(w):

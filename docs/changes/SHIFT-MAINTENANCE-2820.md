@@ -22,6 +22,7 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 - Without an hour a task belongs to a shift that began on its day or later. At 00:30 the task of the new day is not offered to the shift that began the
   evening before, and a task that shift finishes after midnight counts for the day it began on: the daily task of the new day stays for the morning
   (`Viewer.work_day`). Through the maintenance itself the completion counts for the calendar day, as before.
+- While somebody walks a round of today, no "late" reminder goes out for it; what is still open the next day is late.
 - The emergency readiness goes on judging by the day.
 
 ## The team
@@ -80,7 +81,10 @@ reader does it through the routes below), `link` may be null, `no_reminder` (for
 | `POST /shift/tasks/{id}/run` | none | the round, a new one or the open one |
 | `PUT /shift/runs/{id}/answers` | `answers`, `revision` | the round; 409 `revision_conflict` when somebody else marked |
 | `POST /shift/runs/{id}/finish` | `note` (optional) | the round; 409 `run_incomplete` |
-| `POST /shift/tasks/{id}/done` | `due_day` (optional), the day the reader saw | `{"ok": true}`, a preventive task; 409 `task_moved` when it was done meanwhile and `due_day` is not its day any more |
+| `POST /shift/tasks/{id}/done` | `due_day`, the day the reader saw | `{"ok": true}`, a preventive task; 409 `task_moved` when it was done meanwhile and `due_day` is not its day any more |
+
+`due_day` is required: a call without it is 422. The screen that sends it is in SHIFT-SCREENS-2820 (from f4aa39b3e2), so this row boards a train only in one head
+together with that branch: alone, the button "done" of the shift area answers 422 to everybody.
 
 A round: `id`, `task_id`, `title`, `status`, `started_by_name`, `started_at`, `revision`, `checklist`, `answers`. Every refusal is 404 `not_found`.
 `GET /maintenance/...` records also carry `finished_by_name`.
