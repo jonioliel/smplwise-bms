@@ -91,7 +91,7 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await look(page);
     const his = page.locator('[data-continues=a-his]');
     await expect(his).toContainText('חשמל של עומר');
-    await expect(his).toContainText('ממשיך עם החשבון הקיים');
+    await expect(his).toContainText('ממשיך עם קבוצת המונים הקיימת');
     await expect(his).toContainText('18.12.2026');
     await expect(page.locator('[data-opens]')).toHaveCount(0);
     await expect(page.locator('section', { has: his })).not.toContainText('קבוצות מונים חדשות');
@@ -230,7 +230,7 @@ test.describe('the action', () => {
     await open(page, 'preview', { set: with_(() => ({ accounts: [] })) });
     await fill(page);
     await look(page);
-    await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
+    await expect(stage(page, 'preview')).toContainText('אין ללקוח קבוצות מונים במקום הזה.');
     await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
     await approve(page).click();
     await expect(stage(page, 'saved')).toContainText('לא נפתחת קבוצת מונים חדשה.');
