@@ -31,37 +31,41 @@ const LISTS = {
   },
 };
 
+type List = (typeof LISTS)[keyof typeof LISTS];
+const tell = (ws: WebSocketRoute, row: unknown) => ws.send(JSON.stringify({ version: 1, type: 'event_added', sequence: 1, payload: row }));
+
+async function openList(page: Page, L: List) {
+  const s = { rows: [L.row('old', 9)], reads: 0, hold: null as Promise<void> | null, sockets: [] as WebSocketRoute[] };
+  await page.routeWebSocket('**/events/ws', (ws) => void s.sockets.push(ws));
+  await page.route('**/api/v1/**', async (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
+    if (p === 'me') {
+      return json(route, {
+        user: { id: 'u1', username: 'dana', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: PERMS, permissions_any: PERMS,
+        has_access: true, permission_revision: 1, bootstrap_state: 'done', mode: L.nvr ? 'full' : 'ha_only',
+        capabilities: { nvr: L.nvr, go2rtc: L.nvr, ha: true, live_video: L.nvr, playback: L.nvr, events_recorder: L.nvr, events_ha: true, ha_cameras_still: true, ha_cameras_live: false, supported: true, unsupported_reason: null },
+      });
+    }
+    if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
+    if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'time.zone': 'Asia/Jerusalem' }, can_edit: false });
+    if (p === 'events/facets') return json(route, { days: 90, since: ago(90 * 1440), types: [], sources: [], severities: [], unavailable_types: [], notes: [], places: [] });
+    if (p === 'cameras') return json(route, { cameras: [CAM], recorders: [{ id: 'nvr-1', name: 'NVR' }] });
+    if (p === 'events') {
+      const events = [...s.rows]; // the answer is made now, and may be held on its way
+      s.reads += 1;
+      if (s.hold) await s.hold;
+      return json(route, { events, from: ago(1440), to: ago(-5), timezone: 'Asia/Jerusalem', types: ['motion', 'door'], filters: { applied: {}, unsupported: [] },
+        ingest: { connected: true, last_heartbeat_at: ago(0), last_event_at: ago(6), last_error: null, reconnects: 0, events_stored: 1, started_at: ago(600) }, derive: { last_run: null, last_error: null } });
+    }
+    return json(route, { code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: 'mock', details: {} }, 404);
+  });
+  await page.goto(`/?design=a${L.hash}`);
+  const row = (id: string) => page.locator(`${L.tag} sw-table tr[data-row-id="${id}"]`);
+  return { s, row };
+}
+
 for (const [name, L] of Object.entries(LISTS)) {
-  const open = async (page: Page) => {
-    const s = { rows: [L.row('old', 9)], reads: 0, hold: null as Promise<void> | null, sockets: [] as WebSocketRoute[] };
-    await page.routeWebSocket('**/events/ws', (ws) => void s.sockets.push(ws));
-    await page.route('**/api/v1/**', async (route) => {
-      const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
-      if (p === 'me') {
-        return json(route, {
-          user: { id: 'u1', username: 'dana', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: PERMS, permissions_any: PERMS,
-          has_access: true, permission_revision: 1, bootstrap_state: 'done', mode: L.nvr ? 'full' : 'ha_only',
-          capabilities: { nvr: L.nvr, go2rtc: L.nvr, ha: true, live_video: L.nvr, playback: L.nvr, events_recorder: L.nvr, events_ha: true, ha_cameras_still: true, ha_cameras_live: false, supported: true, unsupported_reason: null },
-        });
-      }
-      if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
-      if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'time.zone': 'Asia/Jerusalem' }, can_edit: false });
-      if (p === 'events/facets') return json(route, { days: 90, since: ago(90 * 1440), types: [], sources: [], severities: [], unavailable_types: [], notes: [], places: [] });
-      if (p === 'cameras') return json(route, { cameras: [CAM], recorders: [{ id: 'nvr-1', name: 'NVR' }] });
-      if (p === 'events') {
-        const events = [...s.rows]; // the answer is made now, and may be held on its way
-        s.reads += 1;
-        if (s.hold) await s.hold;
-        return json(route, { events, from: ago(1440), to: ago(-5), timezone: 'Asia/Jerusalem', types: ['motion', 'door'], filters: { applied: {}, unsupported: [] },
-          ingest: { connected: true, last_heartbeat_at: ago(0), last_event_at: ago(6), last_error: null, reconnects: 0, events_stored: 1, started_at: ago(600) }, derive: { last_run: null, last_error: null } });
-      }
-      return json(route, { code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: 'mock', details: {} }, 404);
-    });
-    await page.goto(`/?design=a${L.hash}`);
-    const row = (id: string) => page.locator(`${L.tag} sw-table tr[data-row-id="${id}"]`);
-    return { s, row };
-  };
-  const tell = (ws: WebSocketRoute, row: unknown) => ws.send(JSON.stringify({ version: 1, type: 'event_added', sequence: 1, payload: row }));
+  const open = (page: Page) => openList(page, L);
 
   test(`${name}: what was stored while the socket was away is on the list when it is back`, async ({ page }) => {
     const { s, row } = await open(page);
@@ -101,3 +105,24 @@ for (const [name, L] of Object.entries(LISTS)) {
     await expect(row('told')).toHaveCount(1);
   });
 }
+
+test('security: an event that was handled during a read stays handled, though it was told before that', async ({ page }) => {
+  const { s, row } = await openList(page, LISTS.security);
+  await expect(row('old')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => s.sockets.length).toBe(1);
+  await page.waitForTimeout(1500);
+  let go = () => {};
+  const told = LISTS.security.row('told', 0);
+  s.rows = [{ ...told, acked_at: ago(0), acked_by_username: 'yael' } as unknown as typeof told, ...s.rows]; // handled before the answer was made
+  s.hold = new Promise<void>((r) => (go = r));
+  const before = s.reads;
+  await s.sockets[0].close();
+  await expect.poll(() => s.reads, { timeout: 15_000 }).toBe(before + 1);
+  tell(s.sockets[1], told); // the message from before it was handled
+  await page.waitForTimeout(200);
+  s.hold = null;
+  go();
+  await expect(row('told')).toContainText('yael');
+  await page.waitForTimeout(500);
+  await expect(row('told')).toContainText('yael');
+});
