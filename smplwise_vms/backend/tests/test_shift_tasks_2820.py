@@ -233,7 +233,9 @@ def test_who_leaves_the_team_in_the_middle(w, off):
     run = begin(w, t["id"], on)
     path = f"/shift/teams/{team['id']}"
     body = {"revision": w.ok("GET", path)["revision"], "from_day": "2026-12-29", "mode": "empty", **({"from_running": True} if off else {})}
-    left = w.ok("POST", f"{path}/members/{w.ids[on]}/leave", json=body)
+    seen = w.ok("POST", f"{path}/members/{w.ids[on]}/leave", json={**body, "dry_run": True})
+    nobody = [{**{k: s[k] for k in ("team_id", "day", "part", "version")}, "user_id": None} for s in seen["slots"]]
+    left = w.ok("POST", f"{path}/members/{w.ids[on]}/leave", json={**body, "replacements": nobody})
     assert len(left["running"]) == (0 if off else 1)
     if not off:
         run = answer(w, run, on)
