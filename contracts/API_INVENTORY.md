@@ -1818,7 +1818,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | shift | PUT | `/api/v1/shift/teams/{team_id}/pattern` | SHIFT-ROSTER-2820: the hours, the numbers and the rotation from a day on (team manager). What was worked before does not change. |
 | shift | GET | `/api/v1/shift/teams/{team_id}/slots/{day}/{part}` | SHIFT-ROSTER-2820: one slot and, for a manager, who can join it with the rest each person would have. |
 | shift | PUT | `/api/v1/shift/teams/{team_id}/slots/{day}/{part}` | SHIFT-ROSTER-2820: the people and the number of one slot, for this once or from here on (team manager). Too little rest or too few people is a warning in the answer. |
-| shift | GET | `/api/v1/shift/users` | SHIFT-ROSTER-2820: the active users a manager can place. |
+| shift | GET | `/api/v1/shift/users` | SHIFT-ROSTER-2820: the active users a manager can place, and an alert manager can choose as a step (`PUT /shift/alerts/steps`). |
 | storage | GET | `/api/v1/storage` | Disks, per-camera recording schedule, retention measured vs. estimated (with reasons) and the pilot's |
 | storage | GET | `/api/v1/storage/database` | RECDB-CARD-2600: the database file, its unused pages (live) and the breakdown by table and data folder (kept; computed on the |
 | storage | POST | `/api/v1/storage/database/recompute` | RECDB-CARD-2600: read every database page (or count the rows) and walk the data folders again. Audited; writes nothing else. |
