@@ -19,6 +19,8 @@ export class SwEditConflict extends LitElement {
   @property({ attribute: false }) theirs: readonly TheirChange[] = [];
   @property({ attribute: false }) both: readonly EditConflict[] = [];
   @property({ type: Boolean }) disabled = false;
+  /** A save was just refused because of this: when nothing is left to choose, say that it has to be pressed again. */
+  @property({ type: Boolean }) refused = false;
   @state() private whole = false;
 
   static styles = css`
@@ -45,9 +47,11 @@ export class SwEditConflict extends LitElement {
   }
 
   render() {
-    if (!this.theirs.length && !this.both.length) return html`<div role="status"></div>`;
+    const again = this.refused && !this.both.length;
+    if (!this.theirs.length && !this.both.length && !again) return html`<div role="status"></div>`;
     return html`<div role="status"><div class="box ${this.whole ? 'whole' : ''}">
       ${this.theirs.length ? html`<p data-changed-by-other>${tr('מישהו אחר שינה בינתיים:')} ${this.theirs.map((t) => `${t.label}: ${t.now || tr('ריק')}`).join('. ')}</p>` : nothing}
+      ${again ? html`<p data-save-again>${tr('השינויים שלכם עוד לא נשמרו. לחצו שוב על שמירה.')}</p>` : nothing}
       ${this.both.map((c) => html`<div class="pick" role="group" aria-label=${c.label} data-conflict=${c.key}>
         <p>${tr('גם אתם וגם מישהו אחר שיניתם את "{what}". מה לשמור?', { what: c.label })}</p>${this.choice(c, 'now')}${this.choice(c, 'mine')}</div>`)}
       ${this.both.some((c) => Math.max(c.mine.length, c.now.length) > LONG) ? html`<button type="button" class="more" data-whole aria-expanded=${this.whole} @click=${() => (this.whole = !this.whole)}>${this.whole ? tr('לקצר') : tr('להציג הכול')}</button>` : nothing}</div></div>`;
