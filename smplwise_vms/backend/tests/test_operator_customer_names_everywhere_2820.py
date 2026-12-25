@@ -11,7 +11,7 @@ from test_customer_role_2800 import holder_of
 from test_customer_role_building_2800 import BINA, BOTH, OREN, two  # noqa: F401
 from test_customer_turnover_2780 import OLD, URL, WATER, w, water  # noqa: F401
 
-from smplwise.services import customer_names
+from smplwise.services import customer_names, customers
 
 NAMES = (OLD, BINA, BOTH, OREN)
 # the reads that say the name of a customer to whoever holds `energy.view` and `water.view`
@@ -106,6 +106,27 @@ def test_the_card_of_a_unit_is_of_the_residents_side_alone(two):  # noqa: F811
         limit(w, how)
         assert w.c.get(url, headers=as_user("operator")).status_code == 404
         assert OLD in w.c.get(url, headers=as_user("tenants_of_one_building")).text
+
+
+def test_who_held_the_unit_before_is_said_as_the_limit_says(two, monkeypatch):  # noqa: F811
+    """One rule names a customer, also in the line of a unit about who left it."""
+    w = two  # noqa: F811
+    w.save(next=None, starts_on=None, ends_on="2026-09-14", accept=True)
+    url = f"{URL}/units/{w.ids['a5']}"
+    assert w.ask("GET", url)["before"]["name"] == OLD
+    monkeypatch.setattr(customers.Reach, "named", lambda self, c: {**c, "name": "לקוח 7"})
+    assert w.ask("GET", url)["before"]["name"] == "לקוח 7"
+
+
+@pytest.mark.parametrize("how, name", [("name", "רות אלמוג"), ("number", "יחידה 5")])
+def test_an_account_that_was_opened_without_a_name(two, how, name):  # noqa: F811
+    w = two  # noqa: F811
+    w.save(next=None, starts_on=None, ends_on="2026-09-14", accept=True)
+    limit(w, how)
+    made = w.c.post(f"{API}/energy/customers", headers={"Accept-Language": "he"}, json={"name": "רות אלמוג", "customer": {
+        "place": {"unit_ids": [w.ids["a5"]], "starts_on": "2026-09-15"}, "accounts": [{"medium": "electricity", "meter_ids": ["m5"], "tariff_id": w.tariff}]}})
+    assert made.status_code == 201, made.text
+    assert [a["name"] for a in w.ask("GET", f"{API}/energy/accounts")["items"] if a["customer"]["name"] == "רות אלמוג"] == [name]
 
 
 def test_a_customer_without_a_number(two):  # noqa: F811

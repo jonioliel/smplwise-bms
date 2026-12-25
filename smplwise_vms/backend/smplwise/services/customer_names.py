@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 KEY = "energy.viewer_names"
 WORKS_WITH_THEM = ("energy.bills", "energy.manage", "water.bills", "water.manage")
 
-register("customer_names", {"number": ("לקוח {number}", "Customer {number}"), "no_number": ("לקוח", "Customer")})
+register("customer_names", {"number": ("לקוח {number}", "Customer {number}"), "no_number": ("לקוח", "Customer"), "unit": ("יחידה {label}", "Unit {label}")})
 
 
 def limited(conn: sqlite3.Connection) -> bool:
@@ -35,6 +35,16 @@ def may_search(conn: sqlite3.Connection, span: Span) -> bool:
 def instead(number: Any) -> str:
     """A customer of the residents alone, or of an old bill, may have no number."""
     return t("customer_names.number", number=number) if number else t("customer_names.no_number")
+
+
+def of_account(conn: sqlite3.Connection, his: str, place: Mapping[str, Any]) -> str:
+    """The name of an account that was opened without one: the customer's, and while the names are limited that of the place, because whoever only watches
+    reads the names of the accounts."""
+    if not limited(conn):
+        return his
+    if place["unit_id"]:
+        return t("customer_names.unit", label=conn.execute("SELECT label FROM tenant_units WHERE id = ?", (place["unit_id"],)).fetchone()[0])
+    return str(conn.execute("SELECT name FROM floors WHERE id = ?", (place["floor_id"],)).fetchone()[0])
 
 
 def _of(span: Span, his: Mapping[str, Any]) -> dict[str, Any]:

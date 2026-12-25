@@ -22,7 +22,7 @@ from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Principal, require
-from . import account_span
+from . import account_span, customer_names
 from . import customers as cs
 from . import energy_billing as eb
 from . import energy_billing_store as energy_store
@@ -673,7 +673,7 @@ def _carry_out(reach: Door, settings: Any, plan: Plan, said: Mapping[str, Any], 
     if plan.did == "known":
         _fill_in(reach, cid, plan.typed, door, log)
     for a in plan.accounts:
-        _open_account(reach, settings, a, str(eid), plan.places[0]["starts_on"], log)
+        _open_account(reach, settings, a, str(eid), plan.places[0], log)
     log.add({"created": "customers.create", "known": "customers.known", "joined": "customers.join"}[plan.did], "customer", cid,
             holdings=len(places), contacts=len(cards), billing=billing)
     return cid
@@ -709,14 +709,14 @@ def _fill_in(reach: Door, cid: str, typed: Mapping[str, Any], door: str, log: _L
             log.add("customers.update", "customer", cid, fields=sorted(fresh))
 
 
-def _open_account(reach: Door, settings: Any, a: Mapping[str, Any], eid: str, first_day: str | None, log: _Log) -> None:
+def _open_account(reach: Door, settings: Any, a: Mapping[str, Any], eid: str, place: Mapping[str, Any], log: _Log) -> None:
     """As the account wizard opens it: monthly, drafts made by themselves, from the customer's first day."""
     from .energy_billing_provider import get_provider
     from .settings_store import setting_value
 
     conn, zone = reach.conn, setting_value(reach.conn, "time.zone")
-    body = {"name": a["name"] or eb.get_customer(conn, eid)["name"], "customer_id": eid, "formula": {"ast": _sum(a["meter_ids"])}, "tariff_id": a["tariff_id"],
-            **MONTHLY, "first_period_start": first_day or cs._today(conn), "auto_mode": "draft"}
+    body = {"name": a["name"] or customer_names.of_account(conn, eb.get_customer(conn, eid)["name"], place), "customer_id": eid, "formula": {"ast": _sum(a["meter_ids"])}, "tariff_id": a["tariff_id"],
+            **MONTHLY, "first_period_start": place["starts_on"] or cs._today(conn), "auto_mode": "draft"}
     if a["medium"] == ELECTRICITY:
         aid = eb.create_account(conn, get_provider(conn, settings), reach.principal.user_id, body, zone)
         log.add("energy.account.create", "energy_account", aid, meters=a["meter_ids"])
