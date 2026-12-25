@@ -26,7 +26,7 @@ import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';
 import { isLongLists, setLongListsMode } from '../api/long-lists';
-import { getMeterBackup, listBackups, type BackupEntry, type MeterBackupSetting } from '../api/backup';
+import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting } from '../api/backup';
 import { STATUS_LABEL, healthReport, healthSummary, type HealthReport, type HealthSummary } from '../api/health';
 import { applyWiskeyUi, applyWiskeyHidden, applySnapshotHidden } from '../shell/nav';
 import { setInstallWiskeyView } from '../wiskey/wiskey-prefs';
@@ -221,6 +221,14 @@ export class SystemDiagnostics extends LitElement {
   @state() reportBusy = false;
   @state() backups: BackupEntry[] | null = null;
   @state() backupPolicy: Record<string, number> = {};
+  /** BACKUP-SIZE-2820: the largest file the server takes (null: not said), the copy that was not made, and the file that was too large to upload */
+  @state() backupMax: number | null = null;
+  @state() backupTotal: { all: number; free: number | null } | null = null;
+  @state() backupFailed: FailedCopy | null = null;
+  /** RESTORE-SAFE-2820: the restore that stopped in the middle, as long as the server tells of it */
+  @state() restoreStopped: StoppedRestore | null = null;
+  @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
+  @state() sizeHelp: string | null = null;
   @state() backupBusy = false;
   @state() backupNote = '';
   /** BACKUP-HASH-ENC: typed at create / restore time, sent once, cleared right after; never stored or logged. */
@@ -398,6 +406,67 @@ export class SystemDiagnostics extends LitElement {
     }
     .brow a {
       text-decoration: none;
+    }
+    /* BACKUP-SIZE-2820: the size stands out in its line; a note with more than one sentence is a box and not a pill */
+    .brow .sub .size {
+      color: var(--sw-text-2);
+      font-weight: var(--sw-fw-semibold);
+    }
+    .sub.big {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-warning-text);
+    }
+    .brow .sub.big {
+      color: var(--sw-warning-text);
+    }
+    .sub.big sw-icon {
+      flex: none;
+    }
+    .msg.note {
+      display: flex;
+      align-items: flex-start;
+      padding: 8px 12px;
+      margin-block-start: 6px;
+      border-radius: var(--sw-r-md);
+      font-weight: var(--sw-fw-regular);
+    }
+    .msg.note sw-icon {
+      margin-block-start: 3px;
+    }
+    .msg.note .muted {
+      display: block;
+      color: inherit;
+    }
+    .msg.note summary {
+      cursor: pointer;
+    }
+    .msg.note .path {
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
+    .lnk {
+      border: 0;
+      padding: 2px;
+      background: none;
+      font: inherit;
+      font-weight: var(--sw-fw-semibold);
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .lnk:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: 2px;
+    }
+    .steps {
+      margin: 8px 0;
+      padding-inline-start: 20px;
+      display: grid;
+      gap: 6px;
     }
     .note-in {
       inline-size: 200px;
@@ -1217,6 +1286,10 @@ export class SystemDiagnostics extends LitElement {
       const r = await listBackups();
       this.backups = r.backups;
       this.backupPolicy = r.policy;
+      this.backupMax = r.max_upload_bytes ?? null;
+      this.backupTotal = { all: r.bytes, free: r.free_bytes ?? null };
+      this.backupFailed = r.failed ?? null;
+      this.restoreStopped = r.restore_interrupted ?? null;
     } catch (err) {
       this.setLoadFailed('backup', describeError(err));
       this.backups = [];

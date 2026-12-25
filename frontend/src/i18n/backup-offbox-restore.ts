@@ -57,6 +57,7 @@ const he = {
   accessLabel: 'כולל משתמשים והרשאות',
   accessHint: 'ההרשאות שלך נשמרות בכל מקרה. ברירת המחדל נקבעת בהגדרות הגיבוי.',
   safetyDone: 'גיבוי הביטחון: {safety}',
+  safetyKept: 'גיבוי הביטחון נשמר: {safety}',
   err_safety_password_weak: 'הסיסמה לגיבוי הביטחון צריכה לפחות {n} תווים.',
   err_safety_password_too_long: 'הסיסמה לגיבוי הביטחון ארוכה מדי.',
 };
