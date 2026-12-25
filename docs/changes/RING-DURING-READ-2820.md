@@ -25,16 +25,16 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
   "you already talk to another station". The first station gets no hang up: its call stays in the list as answered, with "talk ended" and its own end button.
 - A talk of a call that is not in front has a line of its own over the picture, "the microphone is open at {station}", with "disconnect".
 - The answer button is busy from the press: a second press while the details of the station were on their way sent a second answer.
-- The banner's read of a station's details ends after 8 seconds (`DETAILS_DEADLINE_MS`): a pressed answer keeps "decline" busy while it waits. Without the details the station's screen opens, as after any failed read.
+- The banner's read of a station's details ends after 8 seconds (`DETAILS_DEADLINE_MS`): a pressed answer keeps "decline" busy while it waits. Details that did not come in time are read again: the first press says so and stays, the next one has a read of
+  its own, and only when that one is late too the station's screen opens, with the line that there is no talk from here. Any other failure opens it at once, as before.
 
 ## Known limits
 
 - For 2.82: a talk opened from the station's own drawer or in another tab is not known here; the server refuses the second one, and the call says so.
 - A talk request that reached the server and whose answer was lost counts as "no talk": the server may hold the place for 15 seconds more, and a second call answered then has no sound.
 - While the browser still asks for the microphone, the line of the call behind already says "open".
-- For 2.82 (done in STREAM-HEARTBEAT-2820): details that did not come in 8 seconds count as "no talk" to the end of that call, also when the server is only slow.
 
 ## Tests
 
-- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, an answer whose screen was left or whose call ended or was left with the answer on its way, details that never come, and two calls: answered in turn, not let go of, the second one ends meanwhile, and "disconnect".
+- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, a storm of notices, an element that leaves (and comes back), a read that hangs, a read that failed, an answer whose screen was left or whose call ended or was left with the answer on its way, details that come at the second press or never, and two calls: answered in turn, not let go of, the second one ends meanwhile, and "disconnect".
 - `tests/unit-incoming-calls.spec.ts`: the wait of a notice.
