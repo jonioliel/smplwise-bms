@@ -1,0 +1,79 @@
+# RELEASE-2811-TRAIN - the train of 2.81.1
+
+A fix version for the calls of the intercom. Branch `pilot/TRAIN-2811`, on 2.81.0 (`v2.81.0`, `a6c5aca472`). No migration, no new package, no setting, a small change of the server (the alerts of the water meters, urgent reports in the quiet hours) and no change of the bridge.
+The commits were picked one by one from the branches of the rows (`assemble_2811.sh`), because those branches also stand on parts of other versions.
+
+## 0. In the train
+
+| # | Row | Commits |
+|---|---|---|
+<!-- in the train -->
+| 1 | RING-DURING-READ-2820 | `761be1f277`, `936bc427a2`, `c158e11bb3`, `9aebac439a`, `c60897e206`, `4e6fc917d3`, `c949da9a90`, `ad4781c833`, `bbf1d205a3`, `e23d79d314`, `0241686c82`, `77cccd1c80`, `81d31eab7c` |
+| 2 | TALK-MIC-TRUTH-2811 | `f2483777f3`, `ac47e7e715`, `65c9a953a5`, `b13f5b640b`, `cbe0d790bd`, `a3111b3f93`, `3db773242d`, `d9dca60ea2`, `dfd99348b8` |
+| 3 | WATER-ONE-METER-2811 | `189f65efac`, `837e94038f` |
+| 4 | INTAKE-URGENT-RINGS-2811 | `7c98962754` |
+<!-- end of the rows in the train -->
+
+What each one is:
+
+- RING-DURING-READ-2820: a ring is not lost while the list of calls is being read
+- TALK-MIC-TRUTH-2811: what the screen says of the microphone, and a microphone that is let go
+- WATER-ONE-METER-2811: an error at one water meter stops the alerts of no other meter
+- INTAKE-URGENT-RINGS-2811: an urgent request that waits for approval rings in the quiet hours
+
+## 1. The commits
+
+- `761be1f277` RING-DURING-READ-2820: a ring that comes during a read of the calls is not dropped
+- `936bc427a2` RING-DURING-READ-2820: an element that left the page during a read does not ring
+- `c158e11bb3` RING-DURING-READ-2820: the storm of notices is held to a pace, not to a number
+- `9aebac439a` RING-DURING-READ-2820: an element off the page does not draw, so it does not ring
+- `c60897e206` RING-DURING-READ-2820: a read of the calls that hangs ends after 8 seconds
+- `4e6fc917d3` RING-DURING-READ-2820: a read that failed after a ring is tried again after 4 seconds
+- `c949da9a90` RING-DURING-READ-2820: no microphone for somebody who answered and left the screen
+- `ad4781c833` RING-DURING-READ-2820: no microphone for a call that ended before the station's details came
+- `bbf1d205a3` RING-DURING-READ-2820: one talk at a time, and an open microphone is never without its line
+- `e23d79d314` RING-DURING-READ-2820: the details of a station end after 8 seconds, and "decline" with them
+- `0241686c82` RING-DURING-READ-2820: a slow server and the details of a station, a known limit
+- `77cccd1c80` RING-DURING-READ-2820: details of a station that are late are read again at the next "answer"
+- `81d31eab7c` RING-DURING-READ-2820: the pinned words of the read of the calls follow the new code, as strict as before
+- `f2483777f3` TALK-MIC-TRUTH-2811: what the call sheet says of the microphone, its release and the end of its time (red)
+- `ac47e7e715` TALK-MIC-TRUTH-2811: "they can hear you" only while the microphone is open
+- `65c9a953a5` TALK-MIC-TRUTH-2811: a microphone whose setup fails is let go
+- `b13f5b640b` TALK-MIC-TRUTH-2811: a talk ends on this side too when its time is over
+- `cbe0d790bd` TALK-MIC-TRUTH-2811: without a talk on this device the sheet says only that
+- `a3111b3f93` TALK-MIC-TRUTH-2811: the change, what ran on the workstation, and what is left for 2.82
+- `3db773242d` TALK-MIC-TRUTH-2811: the five failures of the screen run as they were seen, their cause is not proven
+- `d9dca60ea2` TALK-MIC-TRUTH-2811: the second screen run on the workstation, and what is still open
+- `dfd99348b8` TALK-MIC-TRUTH-2811: the microphone spec leaves no globals behind
+- `189f65efac` WATER-ONE-METER-2811: an error at one water meter stops the alerts of no other meter
+- `837e94038f` WATER-ONE-METER-2811: what was wrong, what it does now, what ran
+- `7c98962754` INTAKE-URGENT-RINGS-2811: why two groups were started twice
+
+Of the train itself: `803da06467` INTAKE-URGENT-RINGS-2811 - an urgent request that waits for approval is sent as critical, `b71f8895e0` INTAKE-URGENT-RINGS-2811 - only what was sent after the request became urgent counts as a notification of it, `3e4a1aa066` INTAKE-URGENT-RINGS-2811 - the change document with the results of the tests.
+
+## 2. Where the two rows meet
+
+`frontend/src/home/sw-home-call.ts`: RING-DURING-READ-2820 adds the line of an open microphone of another call, TALK-MIC-TRUTH-2811 the words about the microphone of the call in front. No line is common. The talk itself
+(`frontend/src/wiskey/talk-session.ts`, `talk-mic.ts`) is changed by TALK-MIC-TRUTH-2811 alone and is used by both, so the specs of both rows run on the tree of the train, and not only on their own branches.
+
+## 3. The scope of the gate
+
+- [x] the lead chose, 2026-12-25: full
+- [x] a green full gate is what the standing approval of the owner is for
+
+A targeted gate runs what the engine selects for these files and the core. `pre_gate.sh run all` adds the screens of the calls, the home interface and the intercom in three sizes, their server tests, every recorded
+picture and the matrix; `prepare_2811.sh` adds all unit specs, the types and the scans. The server tests of bills, meters, water, tenants, tickets, cameras and backups, and the other screen specs, stand on the gate of 2.81.0.
+
+## 4. 2.82
+
+The same commits are on `pilot/RING-DURING-READ-2820`, which is not merged into 2.82: they come with `release/2811-all`. Tried with `git merge-tree` on 25.12: the only conflicts are the generated files and the registry.
+
+## 5. Before the cut
+
+An open line stops the publish (`rel2811.py rows`).
+
+- [x] 2.81.0 is published, and this branch stands on `v2.81.0`
+- [x] both writers called their last head green, and the tree has it (`assemble_2811.sh` says READY)
+- [x] `docs/changes/TALK-MIC-TRUTH-2811.md` is pushed, with its verification filled in
+- [x] the specs of both rows are green together on the built interface (`23e3d7c7e3` on the test server, 2026-12-25 20:21; its `frontend` is the one of this tree)
+- [ ] the count of the languages was run on this tree (new texts in Hebrew and in English)

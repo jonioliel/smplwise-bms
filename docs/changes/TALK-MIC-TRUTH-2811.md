@@ -58,8 +58,12 @@ Two older unit files count the timers of a talk; their rigs now count the idle t
 Open: "opens" and "a blocked microphone" on desktop in Hebrew have not passed on the code of `8979c29c49` yet (both passed on `f48a9876da`). The local server took 11 to 60
 seconds for a page in those minutes, which fits, but the cause is not proven. The 30 tests on a built site decide.
 
-NOT_RUN: the test server (kept for 2.81), the other screens of the home interface and the pictures under test (`pixel-*`), a real station
-and a real microphone.
+On the test server, 2026-12-25 evening, at `23e3d7c7e3` (this row and RING-DURING-READ-2820 together; the sources and the tests of the interface are
+those of the train of 2.81.1): the first units 208 passed; the new specs on the built interface 30 passed, so what was open above is closed; the
+specs of the ring 75 passed; the talk 72 passed, 18 skipped; the home interface 66 passed, 2 skipped; the pictures 14 passed, 7 skipped; all unit
+specs 7756 passed, 34 skipped; types and lint clean.
+
+NOT_RUN: a real station and a real microphone.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
