@@ -9,9 +9,10 @@ import uuid
 import pytest
 from customer_role_world import API
 from test_customer_role_building_2800 import person, two  # noqa: F401
-from test_customer_turnover_2780 import AUGUST, OLD, URL, WATER, w, water  # noqa: F401
+from test_customer_turnover_2780 import OLD, URL, WATER, w, water  # noqa: F401
 
 ENERGY = f"{API}/energy"
+DAYS = {"from": "2026-09-01", "to": "2026-09-14"}  # the water of the building begins in September
 SIDES = ("to_pay", "to_refund", "to_add", "refund_marked")
 
 
