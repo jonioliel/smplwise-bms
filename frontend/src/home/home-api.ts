@@ -1,6 +1,7 @@
 // HOME-SIMPLE-2420: what the home interface reads, and the view model it draws. Every read is an existing route (or the home
 // interface's own /home/* routes); every control goes through the existing control paths (home-actions.ts). Nothing here knows
 // a device protocol; the names the person sees are the names the installation gave the devices.
+import { readLoad } from '../components/load-state-logic';
 import { uiLocale } from '../i18n/locale';
 import type { HomeModuleP3 } from './home-p3-logic'; // HOME-V3-P3-2432
 import { get, put } from '../api/client';
@@ -123,6 +124,8 @@ export interface HomeData {
   cameras: HCamera[];
   scenes: HScene[];
   alerts: HAlert[];
+  /** LOAD-FAILED-2820: the last read of the alerts failed; `alerts` holds what came before it (none at the first read). */
+  alertsFailed?: boolean;
   energy: HEnergy | null;
   canBulk: boolean;
   modules: Set<HomeModule>;
@@ -226,16 +229,26 @@ export function relTime(iso: string, now = Date.now()): string {
   return today ? tr('היום, {hm}', { hm }) : `${d.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: z })}, ${hm}`;
 }
 
+/** Throws when the read fails: "no alerts" is said only of a list that came (LOAD-FAILED-2820). */
 export async function loadAlerts(): Promise<HAlert[]> {
-  try {
-    const r = await notify().list({ state: 'all', limit: 40 } as never);
-    return r.notifications.map((n) => ({
-      id: n.id, tone: n.state === 'open' ? SEVERITY_TONE[n.severity] ?? 'info' : 'ok', icon: CATEGORY_ICON[n.category] ?? (n.door ? 'door' : 'bell'),
-      text: [n.title, n.place_name].filter(Boolean).join(' · '), when: relTime(n.last_at), open: n.state === 'open', canAck: n.can_ack, link: n.link, door: n.door,
-    }));
-  } catch {
-    return [];
-  }
+  const r = await notify().list({ state: 'all', limit: 40 } as never);
+  return r.notifications.map((n) => ({
+    id: n.id, tone: n.state === 'open' ? SEVERITY_TONE[n.severity] ?? 'info' : 'ok', icon: CATEGORY_ICON[n.category] ?? (n.door ? 'door' : 'bell'),
+    text: [n.title, n.place_name].filter(Boolean).join(' · '), when: relTime(n.last_at), open: n.state === 'open', canAck: n.can_ack, link: n.link, door: n.door,
+  }));
+}
+
+/** The alerts part of the home's data after a read: a failed one keeps the list that came before and says that it failed. */
+export async function readAlerts(before: HAlert[] = [], read: () => Promise<HAlert[]> = loadAlerts): Promise<Pick<HomeData, 'alerts' | 'alertsFailed'>> {
+  const l = await readLoad(read);
+  return l.at === 'ready' ? { alerts: l.value, alertsFailed: false } : { alerts: before, alertsFailed: true };
+}
+
+/** The line under "alerts": nothing is said to be fine while the list is not known. */
+export function alertsLine(d: Pick<HomeData, 'alerts' | 'alertsFailed'>): string {
+  if (d.alertsFailed) return tr('ההתראות לא נטענו');
+  const n = d.alerts.filter((a) => a.open).length;
+  return n === 0 ? tr('אין שום דבר שדורש טיפול') : n === 1 ? tr('דבר אחד מחכה לך') : tr('{n} דברים מחכים לך', { n });
 }
 
 const DAY = 86_400_000;

@@ -1365,4 +1365,7 @@ export const en = {
   'פתיחה': 'open',
   'סגירה': 'close',
   'הטיה {v}%': 'tilt {v}%',
+  'ההתראות לא נטענו': 'The alerts did not load',
+  'אפשר לנסות שוב בעוד רגע.': 'You can try again in a moment.',
+  'האירועים לא נטענו': 'The events did not load',
 };
