@@ -43,6 +43,8 @@ UTC = dt.timezone.utc
 
 TEXT_MAX = 2000  # per draft, after cleaning
 MESSAGES_MAX = 10  # per draft (the column CHECK)
+URGENT_OVER_CAP = 6  # INTAKE-CAP-URGENT-2812: once an allowance is used up, an urgent draft is still opened while its number opened fewer than these in the hour
+URGENT_OVER_CAP_ALL = 30  # and all the numbers together fewer than these
 NAME_MAX = 80
 ORG_MAX = 80
 REJECT_REASONS = ("not_a_request", "duplicate", "spam", "abusive", "out_of_scope", "test")
@@ -328,9 +330,14 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
         if "safety" in sug["flags"] and "safety" not in json.loads(open_draft["flags"] or "[]"):
             _notify_new(conn, open_draft["id"], sug)  # the message that joined made it urgent
         return "intake_coalesced", open_draft["id"]
-    if _over_cap(conn, c, sender, now):
-        return "intake_cap", None
     sug = suggestion_for(conn, body)
+    if _over_cap(conn, c, sender, now):
+        if "safety" not in sug["flags"]:
+            return "intake_cap", None
+        if not _urgent_room(conn, sender, now):
+            joined = _join_urgent(conn, sender, body, stamp)
+            _notify_beyond(conn, now)  # joined or not: it may be another fire, and a full draft does not hold its words
+            return ("intake_coalesced", joined) if joined else ("intake_cap", None)
     did = new_id()
     conn.execute("INSERT INTO ticket_intake_drafts(id, channel, state, revision, received_at, last_message_at, message_count, text, sender_key, known_id, "
                  "account_key, suggestion_json, edited_json, urgency_key, flags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -355,6 +362,39 @@ def _over_cap(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, now: 
     return (open_now >= c["open_max"] or count(dt.timedelta(days=1), sender) >= c["sender_per_day"]
             or count(dt.timedelta(days=7), sender) >= c["sender_per_week"] or count(dt.timedelta(hours=1)) >= c["installation_per_hour"]
             or count(dt.timedelta(days=1)) >= c["installation_per_day"])
+
+
+def _urgent_room(conn: sqlite3.Connection, sender: str, now: dt.datetime) -> bool:
+    """INTAKE-CAP-URGENT-2812: a message of danger has room above every allowance, within bounds of its own: whoever is told has been rung by then."""
+    opened = dict(tuple(r) for r in conn.execute("SELECT sender_key, COUNT(*) FROM ticket_intake_drafts WHERE received_at >= ? AND flags LIKE '%\"safety\"%' GROUP BY sender_key",
+                                                 (_iso(now - dt.timedelta(hours=1)),)))
+    # nobody fills the common bound alone: a number counts there up to its own bound
+    return opened.get(sender, 0) < URGENT_OVER_CAP and sum(min(n, URGENT_OVER_CAP) for n in opened.values()) < URGENT_OVER_CAP_ALL
+
+
+def _join_urgent(conn: sqlite3.Connection, sender: str, body: str, stamp: str) -> str | None:
+    """Past those bounds a message of danger joins the newest urgent draft of its sender that still waits (its id; None when there is none)."""
+    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE state = 'open' AND sender_key = ? AND flags LIKE '%\"safety\"%' "
+                     "ORDER BY last_message_at DESC, rowid DESC LIMIT 1", (sender,)).fetchone()
+    if r is None:
+        return None
+    merged = (r["text"] or "") + "\n" + body
+    if r["message_count"] < MESSAGES_MAX and len(merged) <= TEXT_MAX:
+        sug = suggestion_for(conn, merged)
+        conn.execute("UPDATE ticket_intake_drafts SET text = ?, message_count = message_count + 1, last_message_at = ?, suggestion_json = ?, urgency_key = ?, flags = ?, "
+                     "revision = revision + 1 WHERE id = ?", (merged, stamp, _dumps(sug), sug["urgency"]["value"], _dumps(sug["flags"]), r["id"]))
+    else:  # full: the time alone, so that a handler's decision is not refused for it
+        conn.execute("UPDATE ticket_intake_drafts SET last_message_at = ? WHERE id = ?", (stamp, r["id"]))
+    return r["id"]
+
+
+def _notify_beyond(conn: sqlite3.Connection, now: dt.datetime) -> None:
+    """One notification an hour with the number of messages of danger past those bounds: it rings once, and then only its number grows."""
+    from . import notify_bridge
+
+    key = f"ticket-intake-beyond:{now.strftime('%Y-%m-%dT%H')}"
+    row = conn.execute("SELECT count FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone()
+    _signal(conn, NOTIFY_NEW, key, key, f"דיווחי סכנה מעבר למכסה: {row['count'] + 1 if row else 1}", "לבדיקה מיד בתור הפניות", severity=notify_bridge.urgent_severity(conn, None))
 
 
 def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
