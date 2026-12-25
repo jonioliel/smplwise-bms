@@ -66,6 +66,18 @@ def test_no_silence_and_a_band_below_zero(w):  # noqa: F811
     assert (r.status_code, r.json()["code"], r.json()["details"]["band"]) == (422, "formula_negative", "peak")
 
 
+def test_a_short_silence_does_not_explain_a_large_minus(w):  # noqa: F811
+    """The meters are wrong as above, 0.25 less 0.5 in each hour of the peak, and the other meter was silent for three hours of it: 1.5 kWh. That is not what makes the peak -38.75."""
+    hourly(w, "m1", loc(2026, 12, 1), loc(2027, 1, 2), load=lambda t: 250 if 17 <= t.hour < 22 else 1600)
+    first, wh = loc(2026, 12, 1), 50_000
+    for h in range(32 * 24 + 1):
+        if h not in (10 * 24 + 18, 10 * 24 + 19):  # the 11th, from 17:00 to 20:00
+            w.r.read("m2", first + dt.timedelta(hours=h), wh + 500 * h)
+    w.clock.at = utc(2027, 1, 2, 9)
+    r = draft(w, setup_tou(w, formula=LESS)["account"]["id"], {"from": DECEMBER[0], "to": DECEMBER[1]})
+    assert (r.status_code, r.json()["code"], r.json()["details"]["kwh"]) == (422, "formula_negative", "-38.75")
+
+
 def test_a_silence_that_leaves_every_band_above_zero_is_billed_as_it_was(w):  # noqa: F811
     hourly(w, "m1", loc(2026, 12, 1), loc(2027, 1, 2), load=lambda t: 1000)
     w.r.read("m2", loc(2026, 12, 1), 50_000)

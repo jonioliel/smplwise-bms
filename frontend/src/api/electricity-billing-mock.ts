@@ -403,6 +403,7 @@ let settings: BillingSettings = {
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6, hold_climb: true },
   catch_up: { hold: false, tell: true },
+  silent: { tell: false },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
   pay_on_paper: true,
@@ -715,7 +716,7 @@ function toldOf(id: string): BeforeIssue {
   if (ctl === 'climb') return { ...NOTHING_TOLD, small: [step({ kind: 'climbed' })] };
   const completed = { stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '405.00', fits: true, can_take_off: true, before: null } }; // METER-CATCH-UP-HOLD-2820: the number did not move for three days, and then came with their use
   if (ctl === 'caughtUpTold' || ctl === 'caughtUpHidden') return { ...NOTHING_TOLD, small: [step(completed)] };
-  const others = ctl === 'readings' || ctl === 'caughtUp' || ctl === 'stoodStill' || ctl === 'lowLimit' || ctl === 'silent' ? 0 : ctl === 'many' || ctl === 'both' || ctl === 'caughtUpBoth' ? 6 : 1;
+  const others = ctl === 'readings' || ctl === 'caughtUp' || ctl === 'stoodStill' || ctl === 'lowLimit' || ctl === 'silent' || ctl === 'silentTold' ? 0 : ctl === 'many' || ctl === 'both' || ctl === 'caughtUpBoth' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
     meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
@@ -726,7 +727,7 @@ function toldOf(id: string): BeforeIssue {
       : ctl === 'stoodStill' ? { take_off: '411.60', stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '24.78', fits: false, can_take_off: true, before: null } }
         : { take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
     : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })]
-      : ctl === 'silent' ? [step({ kind: 'subtracted_silent', at: '2026-09-12T04:15:00Z', day: '2026-09-12', last_day: '2026-09-12', amount: null, subtracted: true })] : [];
+      : ctl === 'silent' || ctl === 'silentTold' ? [step({ kind: 'subtracted_silent', at: '2026-09-12T04:15:00Z', day: '2026-09-12', last_day: '2026-09-12', amount: null, subtracted: true })] : [];
   const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null, decided: null }] : [];
   return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }
@@ -751,9 +752,15 @@ const getAccWire = (id: string): MA => {
   if (!a) throw err(404, 'not_found', 'קבוצת המונים לא נמצאה.');
   return a;
 };
-/** METER-CATCH-UP-HOLD-2820: the note about a completion, for the customer or for the office only. */
+/** METER-CATCH-UP-HOLD-2820: the note about a completion, for the customer or for the office only. BILL-SUBTRACTED-SILENT-2820: and that of a silent meter that is taken off. */
 function noted(b: Bill): Bill {
   const ctl = demoControl().sameDays;
+  if (ctl === 'silent' || ctl === 'silentTold') {
+    const m = b.snapshot.meters[0];
+    const said = `המונה ${m.name} מוחסר בחשבון הזה, והוא לא מדווח מאז 12.09.2026 07:15. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי.`;
+    const own = { code: 'meter_not_reporting', meter_id: m.meter_id, text_he: said, ...(ctl === 'silent' ? { staff_only: true } : {}) };
+    return { ...b, snapshot: { ...b.snapshot, notes: [...b.snapshot.notes, own] }, notes: [...(b.notes ?? b.snapshot.notes.map((x) => ({ ...x, text: x.text_he }))), { ...own, text: said }] };
+  }
   if (ctl !== 'caughtUpTold' && ctl !== 'caughtUpHidden') return b;
   const he = `הצריכה של המונה ${b.snapshot.meters[0].name} מ-07.09.2026 עד 10.09.2026, 412.50 קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת.`;
   const note = { code: 'catch_up', text_he: he, ...(ctl === 'caughtUpHidden' ? { staff_only: true } : {}) };

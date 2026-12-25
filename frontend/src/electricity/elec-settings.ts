@@ -19,7 +19,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
-import { catchUpCard, climbCard } from './climb-choice';
+import { catchUpCard, climbCard, silentCard } from './climb-choice';
 import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
 import { residentBillsOn } from '../customer-card/switch';
 import { HOW_FIELDS, howBody, howFormOf, payAsk, payLinkOk, type HowField, type HowForm } from './how-to-pay';
@@ -265,7 +265,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
 
   /** ELEC-CLIMB-WARN-2810, METER-CATCH-UP-HOLD-2820: saved at once, like the choice above them. */
-  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } }) {
+  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } } | { silent: { tell: boolean } }) {
     if (!this.settings || !energyAccess().manage || this.busy) return;
     this.busy = true;
     try {
@@ -310,6 +310,7 @@ export class ElecSettingsPrices extends ElecBase {
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
           ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => (hold === this.settings?.auto.hold_climb ? undefined : void this.saveChoice({ auto: { hold_climb: hold } })) }) : nothing}
           ${this.settings?.catch_up ? catchUpCard('energy', { ...this.settings.catch_up, edit, busy: this.busy, save: (c) => void this.saveChoice({ catch_up: c }) }) : nothing}
+          ${this.settings?.silent ? silentCard('energy', { tell: this.settings.silent.tell, edit, busy: this.busy, save: (tell) => void this.saveChoice({ silent: { tell } }) }) : nothing}
         </div>
       </div>
       <elec-dialog heading=${this.tEdit ? tr('עריכת תעריף') : tr('תעריף חדש')} ?open=${this.tOpen} ?wide=${this.tKind === 'tou'} data-dialog="tariff" @close=${() => (this.tOpen = false)}>

@@ -2,7 +2,8 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './helpers/settle';
-import { EL, noOverflow, open, screen, watchErrors } from './electricity-ui';
+import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
 
 // BILL-SUBTRACTED-SILENT-2820: the formula takes a meter off, and that meter did not report until the end of the bill. The draft says that it waits and why, the
@@ -13,8 +14,8 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
   await settle(page);
   await page.screenshot({ path: path.join(DIR, `${name}-${info.project.name}.png`) });
 };
-const bill = async (page: Page) => {
-  await open(page, `${EL}/bills/b101`, { ctl: { sameDays: 'silent' } });
+const bill = async (page: Page, sameDays: Ctl['sameDays'] = 'silent') => {
+  await open(page, `${EL}/bills/b101`, { ctl: { sameDays } });
   await screen(page, 'bill');
 };
 const scrolls = (page: Page) =>
@@ -54,4 +55,57 @@ test('in English, in the dark', async ({ page }, info) => {
   await settle(page);
   expect(await scrolls(page)).toBe(0);
   await shot(page, info, 'dialog-en');
+});
+
+for (const told of [false, true]) {
+  test(`the page of a bill whose customer is ${told ? 'told' : 'not told'}`, async ({ page }, info) => {
+    await bill(page, told ? 'silentTold' : 'silent');
+    const paper = page.locator('elec-bill-paper');
+    await expect(paper).toBeVisible();
+    await expect(paper.locator('[data-note="meter_not_reporting"]').filter({ hasText: 'גבוה מדי' })).toHaveCount(told ? 1 : 0);
+    await expect(page.locator('[data-staff-note]')).toHaveCount(told ? 0 : 1);
+    if (!told) await expect(page.locator('[data-staff-note]')).toContainText('ייתכן שהחשבון גבוה מדי');
+    await noOverflow(page);
+    await shot(page, info, told ? 'page-told' : 'page-staff');
+  });
+}
+
+test('the choice in the settings of electricity: the staff only as it comes', async ({ page }, info) => {
+  await open(page, '/system/infra/prices', {});
+  await screen(page, 'settings-prices');
+  const card = page.locator('[data-card="silent"]');
+  await expect(card.locator('[data-silent-note="office"]')).toHaveAttribute('aria-pressed', 'true');
+  await card.scrollIntoViewIfNeeded();
+  await noOverflow(page);
+  await shot(page, info, 'settings');
+  await card.locator('[data-silent-note="bill"]').click();
+  await expect(card.locator('[data-silent-note="bill"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-card="catch-up"] [data-catch-up-note="bill"]'), 'the note of a completion is a choice of its own').toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the choice in the settings of water, in English', async ({ page }, info) => {
+  const TELL = 'water.bill_tell_silent_meter';
+  const saved: unknown[] = [];
+  let tell = false;
+  await installWaterMock(page, { rights: { can_manage: true } });
+  await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+  await page.route(/infra\/water\/settings$/, (r) => {
+    if (r.request().method() === 'PUT') {
+      const body = r.request().postDataJSON() as Record<string, boolean>;
+      saved.push(body);
+      tell = body[TELL];
+    }
+    return r.fulfill({ json: { values: { 'water.enabled': true, [TELL]: tell }, editable: { [TELL]: true }, ranges: {}, sampler_running: true } });
+  });
+  await page.goto('about:blank');
+  await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  const card = page.locator('[data-card="silent"]');
+  await expect(card).toContainText('A bill that subtracts a meter which did not report');
+  await expect(card).not.toContainText(/[א-ת]/);
+  await card.scrollIntoViewIfNeeded();
+  await noOverflow(page);
+  await shot(page, info, 'settings-water-en');
+  await card.locator('[data-silent-note="bill"]').click();
+  await expect(card.locator('[data-silent-note="bill"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(saved).toEqual([{ [TELL]: true }]);
 });

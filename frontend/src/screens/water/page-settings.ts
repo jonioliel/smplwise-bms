@@ -9,9 +9,9 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
-import { catchUpCard, climbCard } from '../../electricity/climb-choice';
+import { catchUpCard, climbCard, silentCard } from '../../electricity/climb-choice';
 import { ApiError, describeError } from '../../api/client';
-import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CATCH_UP, HOLD_CLIMB, TELL_CATCH_UP, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
+import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, HOLD_CATCH_UP, HOLD_CLIMB, TELL_CATCH_UP, TELL_SILENT, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
@@ -190,6 +190,11 @@ export class WaterSettingsPage extends LitElement {
       save: (c) => void ('hold' in c ? this.saveChoice(HOLD_CATCH_UP, c.hold) : this.saveChoice(TELL_CATCH_UP, c.tell)) });
   }
 
+  private renderSilentCard() {
+    const tell = this.mod?.values[TELL_SILENT];
+    return typeof tell === 'boolean' ? silentCard('water', { tell, edit: !!this.mod?.editable[TELL_SILENT], busy: this.busy, save: (v) => void this.saveChoice(TELL_SILENT, v) }) : nothing;
+  }
+
   /** UTIL-FOLLOWUPS-2580: how long a closed alert stays in the log (an open one always stays). */
   private renderLogCard() {
     const m = this.mod;
@@ -311,7 +316,7 @@ export class WaterSettingsPage extends LitElement {
     const right = html`<div class="card" data-card="shared"><div class="hd"><b>${wt('sharedTitle')}</b></div>
       <div class="mut" style="margin-block-end:10px">${wt('sharedNote')}</div>
       <dl class="kv"><dt>${wt('vatInForce')}</dt><dd class="num" data-vat>${vat === null ? '-' : `${vat}%`}</dd></dl>
-      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>${this.renderClimbCard()}${this.renderCatchUpCard()}`;
+      <a class="btn sm" style="margin-block-start:10px;align-self:flex-start" href=${this.sharedLink()} data-shared-link>${wt('toShared')}</a></div>${this.renderClimbCard()}${this.renderCatchUpCard()}${this.renderSilentCard()}`;
     return html`<div class="cols side"><div class="col">${left}${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}</div><div class="col">${right}</div></div>`;
   }
 

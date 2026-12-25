@@ -712,6 +712,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM water_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    tell_silent = bill_catch_up.tells_silent(KIND, conn)
     catch_up, first = bill_catch_up.choice(KIND, conn), bill_removed.first(KIND, conn, account["id"], period.start)
     customer = bl.details_of(account, customer)
     names_all = eb.meter_names(provider)
@@ -745,7 +746,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
         if px.r3(exact) < 0:
             last = piece.end - dt.timedelta(days=1)
-            found = eb.negative_by_gap(provider, comp, names_all, windows, eb.part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
+            found = eb.negative_by_gap(provider, comp, names_all, windows, comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}), eb.part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
                                        {"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
             if found is not None:
                 raise found
@@ -788,7 +789,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
-            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, catch_up.tell))
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))

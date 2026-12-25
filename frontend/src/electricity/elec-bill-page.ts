@@ -223,7 +223,7 @@ export class ElecBillPage extends ElecBase {
     const actions = html`${b.actions.map((a) => this.btn(a, b))}`;
     // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language; the paper below keeps the sealed Hebrew (like the PDF)
     const notes: { code: string; text_he: string; text?: string; staff_only?: boolean }[] = b.notes ?? s.notes;
-    const warnings = b.state === 'draft' ? notes.filter((x) => x.code === 'meter_not_reporting' || x.code === 'carried_in') : [];
+    const warnings = b.state === 'draft' ? notes.filter((x) => (x.code === 'meter_not_reporting' || x.code === 'carried_in') && !x.staff_only) : [];
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('קבוצת מונים')}</dt><dd><a data-content class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
         <dt>${tr('תקופה')}</dt><dd>${n(fmtDate(b.period.from))} - ${n(fmtDate(b.period.to))}</dd>

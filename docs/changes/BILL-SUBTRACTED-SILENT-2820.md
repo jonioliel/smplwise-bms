@@ -19,9 +19,11 @@ its last report is not known and is not taken off, so the bill is too high. Main
 2. **By hand it is approved with a reason**, as an unusual reading is: a line of its own (`subtracted_silent`) in the issue window, electricity and water.
 3. **The note says what is true**: the meter is subtracted, it has not reported since then, and so the bill may be too high. Also for a meter that never
    reported, and in the last bill of a customer, where there is no next bill. A meter that is added keeps its note.
-   **Who reads it** is the choice that is there for a completion (`catch_up.tell`, `water.bill_tell_catch_up`), not a second setting. As it comes that choice shows
-   the note to the customer too; with "for the staff only" the page of the bill has it and the file that the customer receives does not. There is one file of a bill, so
-   there is no file of the office that has it.
+   **Who reads it** is a choice of its own beside that of a completion, one for electricity (`silent.tell`) and one for water (`water.bill_tell_silent_meter`). As it comes: the
+   staff only, by the decision of the lead of 2026-12-25 after the words of the owner that the communication fault is perhaps not for the customer. A completion keeps its choice and
+   its default. The page of the bill always has the note, marked "for the staff only". What the customer receives (the file in both languages, and that of the residents' application) then has
+   neither the note, nor the general sentence that the file prints when a note is missing, nor when the meter last reported (`bill_catch_up.silent_hidden`).
+   The answers of the residents' application never had notes. There is one file of a bill, so there is no file of the office. The choice of the moment of the issue is sealed.
 4. **No amount changes, and nothing is guessed.** How much is missing is not known, and it is not said.
 5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always.
 
@@ -47,6 +49,8 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 - The bill is refused, as before, and no energy is moved between the bands.
 - The answer has a code of its own, `formula_negative_gap`, with the meter and its days, and does not send anybody to correct the formula. Only when the
   whole bill is not negative, or when it is negative just because of a late report; otherwise it is `formula_negative` as it was.
+- A short gap does not explain a large minus: what the gaps that touch the part have, each by the coefficient of its meter, has to be at least the minus. The meter with the most of it
+  is named. That is needed and not a proof, so the words are "may".
 - The automatic run keeps this code on its row. The list "bills that were not made" and its notification are of `BILL-FAIL-SHOWN-2820`.
 
 ## Limits

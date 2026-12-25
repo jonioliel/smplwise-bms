@@ -41,6 +41,7 @@ from . import bill_readings
 from . import bill_removed
 from . import how_to_pay
 from . import energy_calendar as ecal
+from . import energy_calibration as ecb
 from . import energy_formula as fx
 from . import energy_meters
 from . import energy_periods as per
@@ -129,6 +130,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
     "catch_up": {"hold": False, "tell": True},  # METER-CATCH-UP-HOLD-2820, the electricity bills alone (water: water_settings; services/bill_catch_up.py)
+    "silent": {"tell": False},  # BILL-SUBTRACTED-SILENT-2820, the electricity bills alone as well
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
@@ -174,6 +176,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["catch_up"] = {"hold": out["catch_up"]["hold"] is True, "tell": out["catch_up"]["tell"] is not False}
+    out["silent"] = {"tell": out["silent"]["tell"] is True}
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
 
@@ -222,6 +225,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "catch_up" in patch:
         cur["catch_up"].update(patch["catch_up"])
         changed.append("catch_up")
+    if "silent" in patch:
+        cur["silent"].update(patch["silent"])
+        changed.append("silent")
     if "how_to_pay" in patch:
         cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
         changed.append("how_to_pay")
@@ -1036,7 +1042,7 @@ def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: st
     """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills). A final
     bill has no next one: it says by which reading the account was closed. `subtracted`: the formula takes the meter off, so what is not known makes
     the bill too high, and it does not say that anything will be billed (BILL-SUBTRACTED-SILENT-2820). `tell`: that is on the bill of the customer as well
-    (bill_catch_up.choice); otherwise only the office has it."""
+    (bill_catch_up.tells_silent); otherwise only the office has it."""
     if subtracted:
         said = note("bill.subtracted_silent", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.subtracted_never", name=name)
         return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to), **({} if tell else {"staff_only": True}))
@@ -1057,10 +1063,10 @@ def period_split_note(pieces: list[Any]) -> dict[str, Any]:
     return bill_note("period_split", note("bill.period_split", dates=", ".join(_fmt_date(p.start) for p in pieces[1:])))
 
 
-def negative_by_gap(provider: BillingReadings, comp: fx.Compiled, names: Mapping[str, str], windows: Mapping[str, MeterWindow], own: Decimal,
+def negative_by_gap(provider: BillingReadings, comp: fx.Compiled, names: Mapping[str, str], windows: Mapping[str, MeterWindow], low: Decimal, own: Decimal,
                     spans: Sequence[tuple[dt.datetime, dt.datetime]], tz: str, period: dict[str, str], hours: Mapping[str, str] | None = None, **details: Any) -> ApiError | None:
     """BILL-SUBTRACTED-SILENT-2820: a part of a bill came out negative because a meter did not report for a while, and not because of the formula (both bills): what to say then,
-    None when nothing shows it. Nothing is moved and nothing is guessed: the bill is refused as before. `own`: the part without what the meters that are taken off
+    None when nothing shows it. Nothing is moved and nothing is guessed: the bill is refused as before. `low`: what the part came to, below zero; `own`: the part without what the meters that are taken off
     counted before the period and reported in it; `spans`: the time of the part; `hours`: the name of a band and its season."""
     minus = [mid for mid in comp.meter_ids if comp.coefficients[mid] < 0]
     days = {"start": _fmt_date(_date(period["from"])), "end": _fmt_date(_date(period["to"]))}
@@ -1076,13 +1082,16 @@ def negative_by_gap(provider: BillingReadings, comp: fx.Compiled, names: Mapping
         return None  # the whole of it is negative: that is the formula
     first, last = min(a for a, _b in spans), max(b for _a, b in spans)
     try:
-        gaps = [(g1 - g0, mid, g0, g1) for mid in comp.meter_ids for g0, g1, _wh in gaps_fn(mid, first, last, TOU_GAP) if any(a < g1 and g0 < b for a, b in spans)]
+        scale = getattr(provider, "segments", None)  # the readings are what the counter showed
+        used = lambda mid, at, wh: ecb.segment_at(scale(mid), int(at.timestamp())).energy(wh) if scale is not None else wh  # noqa: E731
+        gaps = [(abs(comp.coefficients[mid]) * used(mid, g1, wh), mid, g0, g1) for mid in comp.meter_ids for g0, g1, wh in gaps_fn(mid, first, last, TOU_GAP)
+                if any(a < g1 and g0 < b for a, b in spans)]
     except Exception:  # noqa: BLE001 - the bill is refused either way
         log.warning("reporting gaps not available for a negative result", exc_info=True)
         return None
-    if not gaps:
-        return None
-    _long, mid, g0, g1 = max(gaps)
+    if not gaps or sum(g[0] for g in gaps) < -low:
+        return None  # what was divided by time is too little to explain it
+    _much, mid, g0, g1 = max(gaps)
     said = {**days, "name": names.get(mid, mid), "since": _fmt_local(g0, tz), "until": _fmt_local(g1, tz)}
     text = (tpl("התוצאה של נוסחת החישוב שלילית ב{band} ({season}) בתקופה {start} - {end}. המונה {name} לא דיווח מ-{since} עד {until}, ומה שהוא מדד אז חולק לפי זמן. "
                 "לכן התוצאה לשעות האלה היא הערכה, וייתכן שאין טעות בנוסחה.", **said, **hours) if hours else
@@ -1296,6 +1305,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
+    tell_silent = bill_catch_up.tells_silent(KIND, conn)
     catch_up, first = bill_catch_up.choice(KIND, conn), bill_removed.first(KIND, conn, account["id"], period.start)
     if removals is None:
         removals = bill_removed.of(KIND, conn, account["id"], period, bill_id, replaces, provider)
@@ -1320,7 +1330,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             values = {mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}
             kwh_exact = _kwh(comp.evaluate(values))
             if px.r2(kwh_exact) < 0:
-                found = negative_by_gap(provider, comp, names_all, windows, part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
+                found = negative_by_gap(provider, comp, names_all, windows, comp.evaluate(values), part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
                                         {"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)))
                 if found is not None:
                     raise found
@@ -1375,7 +1385,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
-            notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0, catch_up.tell))
+            notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
@@ -1539,7 +1549,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         piece, d, g = pieces[pi], definition_of(pi), groups[key]
         kwh_exact = _kwh(comp.evaluate(g["wh"]))
         if px.r2(kwh_exact) < 0:
-            found = negative_by_gap(provider, comp, names_all, windows, comp.evaluate({mid: wh - g["late"][mid] for mid, wh in g["wh"].items()}),
+            found = negative_by_gap(provider, comp, names_all, windows, comp.evaluate(g["wh"]), comp.evaluate({mid: wh - g["late"][mid] for mid, wh in g["wh"].items()}),
                                     [(s.start, s.end) for s in segs if (s.piece, s.season, s.band) == key] or [window], tz,
                                     {"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()},
                                     {"band": d.band_name(band), "season": d.season_name(season)}, kwh=str(px.r2(kwh_exact)), season=season, band=band)

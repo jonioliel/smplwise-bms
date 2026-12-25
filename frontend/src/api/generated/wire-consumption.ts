@@ -549,6 +549,7 @@ export interface EnergyBillingSettings {
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
   catch_up: EnergyCatchUpSettings;
+  silent: EnergySilentSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
   pay_confirm: "ask" | "ask_and_tell" | "log";
@@ -690,6 +691,10 @@ export interface EnergyCandidateList {
  * METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
  * their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it.
  */
+export interface EnergySilentSettings {
+  tell: boolean;
+}
+
 export interface EnergyCatchUpSettings {
   hold: boolean;
   tell: boolean;

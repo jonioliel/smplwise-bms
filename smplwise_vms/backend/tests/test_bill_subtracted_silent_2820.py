@@ -7,6 +7,7 @@ Counted in hours of use, by hand: the main meter uses 1 an hour (10 kWh, or 80 L
 from __future__ import annotations
 
 import datetime as dt
+import json
 import uuid
 
 import pytest
@@ -31,6 +32,7 @@ SHARE = 0.4
 KIND, WAITS = "subtracted_silent", "meter_silent"
 HIGH = "לכן ייתכן שהחשבון גבוה מדי."
 NEXT = "בחשבון הבא"
+WATER_SETTINGS = "/api/v1/infra/water/settings"
 
 
 def less(w: World, main: str, other: str, name: str, **kw) -> str:  # noqa: F811
@@ -66,6 +68,10 @@ def feed(w, first: int, last: int, off: tuple[int, int] | None = None, share: fl
 
 def silent(w, since: int = 100, last: int = 264) -> None:
     feed(w, w.at + 1, last, (w.at + 1, since))
+
+
+def tell_customer(w, tell: bool) -> None:
+    w.ok(w.c.put(SETTINGS if w.q == "kwh" else WATER_SETTINGS, json={"silent": {"tell": tell}} if w.q == "kwh" else {ws.TELL_SILENT: tell}))
 
 
 def told(bill: dict, code: str = "meter_not_reporting") -> list[str]:
@@ -144,18 +150,53 @@ def test_a_final_bill_does_not_speak_of_a_next_one(pair, monkeypatch):
     assert "מוחסר בחשבון הזה" in text and HIGH in text and NEXT not in text
 
 
-@pytest.mark.parametrize("tell", [True, False], ids=["on the bill", "for the office"])
-def test_who_reads_the_note_is_the_choice_that_is_there_for_a_completion(pair, tell):
-    """No second setting. The office has it on the page of the bill in any case, and the file that the customer receives has it by the choice."""
-    choose(pair, tell=tell)
+@pytest.mark.parametrize("tell", [True, False, None], ids=["on the bill", "for the office", "as it comes"])
+def test_whether_the_customer_reads_it_is_a_choice(pair, tell):
+    """The office has it on the page of the bill in any case. For the office only, the file that the customer receives does not say in other words that the
+    meter did not report, nor when it last did. No amount changes."""
+    if tell is not None:
+        tell_customer(pair, tell)
     silent(pair)
     bill = pair.draft()
+    name = next(m["name"] for m in bill["snapshot"]["meters"] if m["meter_id"] == pair.off_id)
     done = pair.ok(post(pair, bill, seen=pair.said(bill)["revision"], reason="the tenant is away"))
     for b in (bill, done):
         [note] = [n for n in b["notes"] if n["code"] == "meter_not_reporting"]
         assert HIGH in note["text_he"] and note.get("staff_only") == (None if tell else True)
-        assert ("ייתכן שהחשבון גבוה מדי" in printed(b["snapshot"]), "may be too high" in printed(b["snapshot"], "en")) == (tell, tell)
+        he, en = printed(b["snapshot"]), printed(b["snapshot"], "en")
+        assert ("ייתכן שהחשבון גבוה מדי" in he, "may be too high" in en) == (bool(tell), bool(tell))
+        assert name in he and name in en, "the meter itself is on the bill"
+        if not tell:
+            for word in ("לא דיווח", "לא מדווח", "הדיווח האחרון", "05.10.2026"):
+                assert word not in he, word
+            for word in ("report", "05.10.2026"):
+                assert word not in en, word
     assert done[pair.q] == pair.text(200)
+
+
+def test_a_silent_meter_that_is_added_is_told_to_the_customer_as_it_was(pair):
+    feed(pair, pair.at + 1, 200, (pair.at + 1, 264))
+    assert NEXT in printed(pair.draft()["snapshot"])
+
+
+def test_the_choice_is_of_its_own_and_is_logged(pair):
+    energy = pair.q == "kwh"
+
+    def chosen() -> tuple:
+        got = pair.ok(pair.c.get(SETTINGS if energy else WATER_SETTINGS))
+        return (got["silent"]["tell"], got["catch_up"]) if energy else (got["values"][ws.TELL_SILENT], [got["values"][k] for k in (ws.HOLD_CATCH_UP, ws.TELL_CATCH_UP)])
+
+    was = chosen()
+    assert was == (False, {"hold": False, "tell": True} if energy else [False, True]), "as it comes: the staff only, and a completion as before"
+    tell_customer(pair, True)
+    assert chosen() == (True, was[1])
+    with pair.db.connection(mode="read") as conn:
+        said = conn.execute("SELECT details_json FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1", ("energy.billing_settings.update" if energy else "infra.water.settings.update",)).fetchone()[0]
+    assert json.loads(said) == ({"sections": ["silent"], "values": {"silent": {"tell": True}}} if energy else {"keys": [ws.TELL_SILENT], "tell_silent": True})
+    choose(pair, tell=False)
+    assert chosen()[0] is True, "and the other way round"
+    for wrong in ({"silent": {"tell": "no"}}, {"silent": {}}) if energy else ({ws.TELL_SILENT: "no"},):
+        assert pair.c.put(SETTINGS if energy else WATER_SETTINGS, json=wrong).status_code == 422
 
 
 # ---------------------------------------------------------------- by hand
@@ -212,10 +253,11 @@ def test_an_automatic_bill_waits_for_a_person(pair, monkeypatch):
 def test_no_setting_sends_it_by_itself(pair, monkeypatch, tell):
     """The account issues by itself, and everything that can be chosen is chosen to go out."""
     choose(pair, hold=False, tell=tell)
+    tell_customer(pair, tell)
     if pair.q == "kwh":
         pair.ok(pair.c.put(SETTINGS, json={"auto": {"hold_climb": False}}))
     else:
-        pair.ok(pair.c.put("/api/v1/infra/water/settings", json={ws.HOLD_CLIMB: False}))
+        pair.ok(pair.c.put(WATER_SETTINGS, json={ws.HOLD_CLIMB: False}))
     silent(pair, last=755)
     created, issued, failed, [bill] = auto(pair, monkeypatch)
     assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", WAITS)

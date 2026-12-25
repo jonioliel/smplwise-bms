@@ -19,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Mapping
 
 from . import bill_pdf_words as bw
+from .bill_catch_up import silent_hidden
 
 SCHEMA_PREFIX = "arx.energy.bill_snapshot/1"
 WATER_SCHEMA_PREFIX = "arx.water.bill_snapshot/1"  # RESIDENT-BILLS-2790: the same sealed bill with cubic metres (services/water_billing.py)
@@ -386,6 +387,7 @@ class BillSnapshot:
         # per-meter "did not report" notes written by the server travel with the meter; the rest are general notes
         report_notes: dict[str, str] = {}
         general: list[str] = []
+        hidden = silent_hidden(raw.get("notes"))  # BILL-SUBTRACTED-SILENT-2820: nor the sentence that stands for a missing note, nor the last report
         before = _paid_before(raw.get("paid_before"))
         for n in _list(raw, "notes", MAX_NOTES):
             if not isinstance(n, Mapping):
@@ -408,7 +410,7 @@ class BillSnapshot:
             removed = removed or bool(m.get("removed"))
             coefficient = to_decimal(m.get("coefficient", "1"), "meters.coefficient")
             start, end = _obj(m, "start"), _obj(m, "end")
-            flagged = m.get("reported_to_end") is False
+            flagged = m.get("reported_to_end") is False and str(m.get("meter_id")) not in hidden
             meters.append(MeterLine(
                 name=clean_text(m.get("name"), MAX_NAME_CHARS),
                 start_reading=_opt_reading(start.get(f"reading_{q}"), f"meters.start.reading_{q}"),

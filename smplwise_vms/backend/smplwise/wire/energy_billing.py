@@ -496,6 +496,12 @@ class EnergyCatchUpSettings(WireModel):
     tell: bool
 
 
+class EnergySilentSettings(WireModel):
+    """BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
+    when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case."""
+    tell: bool
+
+
 class EnergyLogo(WireModel):
     sha256: str
     mime: str
@@ -544,6 +550,7 @@ class EnergyBillingSettings(WireModel):
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
     catch_up: EnergyCatchUpSettings
+    silent: EnergySilentSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]

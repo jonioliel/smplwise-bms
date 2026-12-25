@@ -4,8 +4,9 @@ The owner, 2026-12-25: such an automatic bill is issued by itself, with a note i
 `hold`, a person looks at the bill first, and `tell`, the note is on the bill of the customer. Without `tell` the note is sealed as `staff_only`: the office has
 it on the page of the bill, and nothing that a customer receives is made of it (bill_pdf_model, resident_bills). What was chosen when a bill was issued stays in it.
 
-`tell` is also of the note that a meter which the formula takes off did not report, so that the bill may be too high (BILL-SUBTRACTED-SILENT-2820). Such a bill
-waits for a person whatever `hold` is."""
+BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report, so the bill may be too high. Such a bill waits for a person whatever `hold` is, and
+whether the customer reads why is a choice of its own (`tells_silent`), which comes as "the staff only". Hidden, nothing that he receives says that the meter did not report,
+or when it last did (`silent_hidden`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -37,6 +38,19 @@ def choice(kind: BillKind, conn: sqlite3.Connection) -> Choice:
 
     said = read_settings(conn)["catch_up"]
     return Choice(said["hold"], said["tell"])
+
+
+def tells_silent(kind: BillKind, conn: sqlite3.Connection) -> bool:
+    if kind.name == "water":
+        return ws.value(conn, ws.TELL_SILENT)
+    from .energy_billing import read_settings
+
+    return read_settings(conn)["silent"]["tell"]
+
+
+def silent_hidden(notes: Any) -> set[str]:
+    """The meters of a sealed bill whose customer is not told that they did not report."""
+    return {str(n.get("meter_id")) for n in notes if isinstance(n, dict) and n.get("staff_only") and n.get("code") == "meter_not_reporting"} if isinstance(notes, list) else set()
 
 
 def found(provider: Any, meter_id: str, jumps: Sequence[tuple[dt.datetime, int]], since: dt.datetime, until: dt.datetime, first: Callable[[], bool | None], tell: bool) -> CaughtUp:

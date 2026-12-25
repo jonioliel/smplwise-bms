@@ -295,7 +295,10 @@ export class ElecBillPaper extends LitElement {
     const pieces = new Set(s.lines.map((l) => `${l.from}|${l.to}`)).size;
     // the start of a meter that began reporting inside the period, a typed opening or none at all is explained by the server's notes
     const startNoted = (k: string) => k === 'interpolated' || k === 'carried';
-    const readingNote = s.meters.filter((m) => startNoted(m.start.kind) || (m.end.kind !== 'reading' && m.end.reading_kwh !== null));
+    // BILL-SUBTRACTED-SILENT-2820: the customer is not told that this meter did not report, so not when it last did either
+    const untold = new Set(s.notes.filter((x) => x.staff_only && x.code === 'meter_not_reporting').map((x) => x.meter_id));
+    const endNoted = (m: (typeof s.meters)[number]) => m.end.kind !== 'reading' && m.end.reading_kwh !== null && !untold.has(m.meter_id);
+    const readingNote = s.meters.filter((m) => startNoted(m.start.kind) || endNoted(m));
     const prev = s.history.previous.filter((p) => p.kwh !== null);
     const prevKwh = prev.length ? prev[prev.length - 1].kwh : null;
     const wm = this.watermark;
@@ -351,7 +354,7 @@ export class ElecBillPaper extends LitElement {
             </tbody>
           </table>
           <div class="note">נוסחת החישוב: ${s.account.formula.sentence_he}</div>
-          ${readingNote.map((m) => { const endN = m.end.kind !== 'reading' && m.end.reading_kwh !== null; const startN = startNoted(m.start.kind); return html`<div class="note">${m.name}: ${endN ? html`קריאת סוף התקופה ב-${n(fmtDateTime(m.end.at, s.period.timezone))}` : ''}${startN && endN ? '; ' : ''}${startN ? html`קריאת תחילת התקופה לפי ${openingSource(m.start.kind)}` : ''}.</div>`; })}
+          ${readingNote.map((m) => { const endN = endNoted(m); const startN = startNoted(m.start.kind); return html`<div class="note">${m.name}: ${endN ? html`קריאת סוף התקופה ב-${n(fmtDateTime(m.end.at, s.period.timezone))}` : ''}${startN && endN ? '; ' : ''}${startN ? html`קריאת תחילת התקופה לפי ${openingSource(m.start.kind)}` : ''}.</div>`; })}
           <table>
             <thead><tr><th>פירוט</th><th class="r">כמות</th><th class="r">מחיר ליחידה</th><th class="r">סכום (₪)</th></tr></thead>
             <tbody>

@@ -41,6 +41,8 @@ export const HOLD_CLIMB = 'water.auto_bill_hold_climb';
 /** METER-CATCH-UP-HOLD-2820: a bill with a completion waits for a person; its note is on the customer's bill. */
 export const HOLD_CATCH_UP = 'water.auto_bill_hold_catch_up';
 export const TELL_CATCH_UP = 'water.bill_tell_catch_up';
+/** BILL-SUBTRACTED-SILENT-2820: the customer reads that a meter which his bill subtracts did not report. */
+export const TELL_SILENT = 'water.bill_tell_silent_meter';
 
 /** The leak rules the screens read (the night window and the night-flow thresholds are always there; the other rules when the server sent them). */
 export type LeakRules = Pick<Wire.WaterRules, 'night_from' | 'night_to' | 'night_min_lph' | 'night_min_intervals'> & Partial<Wire.WaterRules>;

@@ -44,7 +44,7 @@ export const ERROR_TEXT: Record<string, string> = {
   revision_conflict: tr('הפריט השתנה בינתיים. רעננו ונסו שוב.'),
   formula_invalid: tr('הנוסחה אינה תקינה.'),
   formula_negative: tr('התוצאה שלילית בתקופה הזו. בדקו את הנוסחה או את המונים.'),
-  formula_negative_gap: tr('התוצאה שלילית בגלל מונה שלא דיווח חלק מהזמן. הכנת החשבון ביד תגיד איזה מונה ובאילו ימים.'),
+  formula_negative_gap: tr('התוצאה שלילית, וייתכן שהסיבה היא מונה שלא דיווח חלק מהזמן או דיווח באיחור. הכנת החשבון ביד תגיד איזה מונה ומתי.'),
   tariff_missing: tr('אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.'),
   vat_missing: tr('אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.'),
   period_invalid: tr('התקופה אינה תקינה.'),
@@ -250,7 +250,7 @@ export interface BillSnapshot {
   tou?: SnapshotTou;
   totals: { currency: string; kwh: string; amount_ex_vat: string; vat_amount: string; total: string; vat_breakdown: { rate_percent: string; base: string; vat: string }[]; price_mode_note_he: string | null };
   /** `staff_only`: the customer does not get it (METER-CATCH-UP-HOLD-2820) */
-  notes: { code: string; text_he: string; staff_only?: boolean }[];
+  notes: { code: string; text_he: string; staff_only?: boolean; meter_id?: string | null }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
@@ -341,6 +341,7 @@ type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   catch_up?: Partial<BillingSettings['catch_up']>;
+  silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
@@ -463,7 +464,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export function demoControl(): DemoControl {
   try {
