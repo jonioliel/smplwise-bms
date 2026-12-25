@@ -7,6 +7,7 @@ import { at } from './page-access-mock';
 // UNIT-STRIP-RESTLESS-2810: the line of the customer over the residents of a unit and the card of a resident under it share one height. The line opens
 // when the card keeps all its rows. Each of the two measured the rows by a rule of its own, so in a few heights the line opened, the card said it was
 // short, the line closed, the card said it had room, and so on in every frame: no key of the panel could be pressed. Invented data; the built app.
+// @unit-page-spec: it opens the app, so it is not of the run without a server (playwright.unit.config.ts).
 const BILLS = ['energy.view', 'energy.bills', 'water.view', 'water.bills'];
 
 /** The panel by a fifth of a pixel round every height where the line opens or closes, and by four pixels between them; every frame is read, because a
