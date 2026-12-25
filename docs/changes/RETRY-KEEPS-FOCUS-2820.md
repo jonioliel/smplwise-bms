@@ -2,8 +2,7 @@
 
 Row `RETRY-KEEPS-FOCUS-2820`, version 2.82. Branch `pilot/RETRY-KEEPS-FOCUS-2820`, on `f2a8a6a7ca` (the candidate of 2.81). Interface only: `frontend/src/tenants/residents-card.ts`. No migration, no new text.
 
-**Condition of the merge: the explanation of section 1 is read from the code and is not proven.** It stands only if the first test of section 3 fails on the red commit `b75c1b0a06`. If it passes there, this fix is
-for a thing that does not happen, and it does not enter.
+The explanation of section 1 was read from the code first, and then proven: on the red commit `b75c1b0a06` the card went into pages on the way and the keyboard did not come back (section 4).
 
 ## 1. What was seen, and the explanation
 
@@ -38,8 +37,15 @@ Both in `frontend/tests/bills-new-number-2800.spec.ts`, in the tablet size:
 | Check | Result |
 | --- | --- |
 | esbuild on the two changed files (PC, 25.12) | the syntax is right |
-| Both tests on the red commit `b75c1b0a06` | NOT_RUN: the test server is held by the gate of 2.81 |
-| Both tests with the fix, the other tests of the card, types, ESLint | NOT_RUN |
+| Both tests on the code of `b75c1b0a06`, tablet, twice (PC, dev server, 25.12 20:32) | failed 2 of 2 each. The first: the card was in pages, and the keyboard was off the button in 61 drawings, to the end. The second: the page of the keyboard was not open |
+| The test of the gate, on the same code, twice | failed once, in the same way: the button had no keyboard while it read |
+| The three tests with the fix, tablet, three times (PC, 25.12 21:10) | 9 passed |
+| All of `bills-new-number-2800`, three sizes, over the built app (PC, 25.12 22:45) | 103 passed, 10 skipped, 1 failed: line 125 "no number was replaced", phone |
+| Line 125, phone, in turns over the released 2.81.0 and over this branch, six times each (PC, 26.12 00:32) | failed 2 of 6 on each: an old weakness, not of this row. Its fix is in LINK-OPENS-ITS-UNIT-2820 |
+| The other tests of the card and of the customer's strip (`evidence-tenants-residents-2690`, `-pair-resume-2730`, `-multi-unit-2700`, `evidence-gate-join-code-edges`, `unit-strip-restless-2810`), three sizes, built app | 130 passed, 10 skipped, 13 failed, each on a first wait of 5 seconds on a PC short of memory |
+| Those 13 again, the same build, 30 seconds for a wait (a scratch config; the tests as they are) (PC, 26.12 01:42) | 13 passed |
+| Types of the app and of the tests, ESLint | no findings |
+| The whole unit suite | NOT_RUN: stopped for the memory of the PC |
 
 ## 5. Release notes
 
