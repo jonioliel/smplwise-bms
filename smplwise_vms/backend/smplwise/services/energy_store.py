@@ -56,6 +56,7 @@ BACKUP_COLUMNS = {
 }
 EVENT_FLAGS = ec.F_RESET | ec.F_REBASE | ec.F_SPIKE_DROPPED | ec.F_JUMP_ACCEPTED | ec.F_NOISE | ec.F_MANUAL | ec.F_LAST_RESET
 NOT_ACCEPTED = ec.F_GLITCH | ec.F_NOISE  # rows that are not a reference reading
+GAP_ROWS = 3000  # METER-REPLAY-2820: so many accepted readings back a time without readings is looked for, two days of one a minute
 # EL6: a reading whose own step is still one linear span of the counter (so a manual reading may re-split it)
 LINEAR_OK = ec.F_AFTER_UNAVAILABLE | ec.F_MANUAL_READING
 MANUAL_MIN_GAP_S = 1800  # a manual reading changes the series only inside a reporting gap at least this long
@@ -342,7 +343,7 @@ class EnergyStore:
             return result
         state = ec.CounterState(last_ts, cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], cur["held_kind"], cur["last_reset"])
         if not ec.plain(state, s.ts, s.value_wh, s.max_kw, self.profile):
-            state = self._remembered(conn, mid, state, clock_back)
+            state = self._remembered(conn, mid, state, clock_back, s.max_kw)
         outcome = ec.process(state, s.ts, s.value_wh, s.max_kw, s.last_reset, self.profile)
         for span in outcome.spans:
             self._add_span(conn, mid, span, tz)
@@ -359,7 +360,7 @@ class EnergyStore:
             result["proven"] = st.proven
         return result
 
-    def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool) -> ec.CounterState:
+    def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool, max_kw: float) -> ec.CounterState:
         """METER-LEVEL-MEMORY-2800: what the rules need to judge a reading that is no plain step, from the readings that are kept: when the number last
         moved, and the levels before the last restarts and rebases with what was counted since each. The same as `ec.process` would have carried along."""
         if state.last_ts is None or state.last_value_wh is None:
@@ -382,7 +383,22 @@ class EnergyStore:
         if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
             pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"], self.profile)
             proven = None if pace is None else (p["ts"], pace)
-        return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
+        gaps, old = self._gaps(conn, mid, state.last_ts, max_kw) if state.held_kind == "down" else (), None
+        if gaps:
+            old = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1", (mid, state.held_ts, ec.F_OLD)).fetchone()
+        return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), gaps=gaps,
+                       old=None if old is None else (old["ts"], old["value_wh"]), proven=proven)
+
+    def _gaps(self, conn: sqlite3.Connection, mid: int, last_ts: int, max_kw: float) -> tuple[tuple[int, int, int, int], ...]:
+        """METER-REPLAY-2820: the times without an accepted reading, of this counter, that ended so lately that a gateway can still send their readings again."""
+        found, after = [], None
+        for r in conn.execute(f"SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts <= ? AND (flags & {NOT_ACCEPTED}) = 0 ORDER BY ts DESC LIMIT ?", (mid, last_ts, GAP_ROWS)):
+            if after is not None and last_ts <= ec.replay_ends(r["ts"], after["ts"]) and ec.silent(r["ts"], r["value_wh"], after["ts"], after["value_wh"], max_kw, self.profile):
+                found.append((r["ts"], r["value_wh"], after["ts"], after["value_wh"]))
+            if r["flags"] & ec.NEW_LEVEL:
+                break
+            after = r
+        return tuple(found)
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
@@ -1111,6 +1127,8 @@ class EnergyStore:
         """(when it came first, what it showed) of the reading that was held when the one at `ts` decided; None when nothing was."""
         found: tuple[int, int] | None = None
         for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts < ? ORDER BY ts DESC", (mid, ts)):
+            if r["flags"] & ec.F_OLD:
+                continue  # it waited with the held one before it
             if not r["flags"] & ec.F_GLITCH or (found is not None and r["value_wh"] != found[1]):
                 break
             found = (r["ts"], r["value_wh"])

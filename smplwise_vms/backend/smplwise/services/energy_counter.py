@@ -29,6 +29,10 @@ Without that, a restart counts up to ten times what the meter can have measured 
 counter, or a false number that goes on by itself (a phase that is missing from the sum, or counted twice): rebased, and told (METER-LEVEL-MEMORY-2800).
 The level before a restart or a rebase is remembered for a week, and a reading that is no step from P but continues from that level brings the counter
 back to it: it adds what is missing up to there, and nothing else.
+After a time without readings a gateway may send the ones it kept once more, after a newer one: numbers between the two readings around that time, which
+rise much faster than the meter did. The use of that time was counted already, so such a number waits, and the counter goes on from its own level
+(METER-REPLAY-2820). Numbers that rise like the meter are a counter that fell, which is counted and told as above, and so is one that still waits after
+as long as the time without readings was. When the counter may have climbed back to its level by itself, that is told.
 The state on the disk is the one it was: a held restart is a held drop ('down'), told apart by its value, and the store finds the levels, the readings
 that wait and the proven pace in its readings (`EnergyStore._remembered`).
 """
@@ -53,11 +57,13 @@ F_CLOCK_BACK = 2048    # a held reading that is the first after the clock of the
 F_PROVEN = 4096        # a jump that counts because of the pace of the readings after it: the limit of the meter is too low
 F_POSSIBLE = 8192      # a held jump that the meter can have measured: when the counter began again after it, the bill says how much it was
 F_MAYBE_RESET = 16384  # a held reading was dropped, and the counter can have begun again there: the bill says how much is missing then
+F_OLD = 32768          # METER-REPLAY-2820, with F_NOISE: waits, as an old report of a time that was counted already; with F_MAYBE_RESET: after such ones
+NEW_LEVEL = F_RESET | F_REBASE | F_MANUAL | F_LAST_RESET | F_RETURNED  # the readings before it are of another counter, or of another level
 
 FLAG_NAMES = {F_RESET: "reset", F_GLITCH: "glitch", F_AFTER_UNAVAILABLE: "after_unavailable", F_NOISE: "noise", F_SPIKE_DROPPED: "spike_dropped",
               F_JUMP_ACCEPTED: "jump_accepted", F_REBASE: "rebase", F_MANUAL: "manual", F_LAST_RESET: "last_reset", F_MANUAL_READING: "manual_reading",
               F_RETURNED: "returned", F_CLOCK_BACK: "clock_back", F_PROVEN: "proven",
-              F_POSSIBLE: "possible", F_MAYBE_RESET: "maybe_reset"}
+              F_POSSIBLE: "possible", F_MAYBE_RESET: "maybe_reset", F_OLD: "old_report"}
 
 # interval quality
 Q_MEASURED = 0     # both readings within MEASURED_SPAN_S
@@ -123,6 +129,8 @@ class CounterState:
     moved: int | None = None  # when the number last changed
     levels: tuple[tuple[int, int, int], ...] = ()  # (when, value, counted since) before each restart and rebase, the oldest first
     run: tuple[tuple[int, int], ...] = ()  # (when, value) of the readings above P that were held one after the other, each above the one before
+    gaps: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value): the accepted readings around each time without readings that can still be sent again
+    old: tuple[int, int] | None = None  # (when, value) of the last reading that waits as an old report
     proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
 
 
@@ -160,6 +168,42 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
     t0, p, hts, hv = _since(state), state.last_value_wh, state.held_ts, state.held_value_wh
     assert p is not None and hts is not None and hv is not None
     return hv < p and hv < value_wh <= JUMP_TIMES * hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
+
+
+def replay_ends(t0: int, t1: int) -> int:
+    """Until when the readings of a time without readings, [t0, t1], can be sent again: a gateway that sends them slower than they were read never gets to the end."""
+    return t1 + (t1 - t0) + MEASURED_SPAN_S
+
+
+def _old_report(state: CounterState, ts: int, value_wh: int, profile: CounterProfile) -> bool:
+    """Do the held number and this one, both below P, belong to a time without readings whose use was counted when it ended? They do when they rise more
+    than twice as fast as the meter did in that time. Numbers that a counter which began again would show can be both, and are judged as a restart."""
+    p, hts, hv = state.last_value_wh, state.held_ts, state.held_value_wh
+    assert p is not None and hts is not None and hv is not None
+    return hv < value_wh < p and not _restarted(p, hv, profile) and any(
+        lo <= hv < hi and t1 < ts <= replay_ends(t0, t1) and (value_wh - hv) * (t1 - t0) > 2 * (hi - lo) * (ts - hts) for t0, lo, t1, hi in state.gaps)
+
+
+def _climbed_back(state: CounterState, ts: int, value_wh: int) -> bool:
+    """The numbers that waited as old reports go on into this one, at no more than twice their pace: it can be the counter itself that fell and rose. The
+    last old report is followed by all that was used since the first one instead."""
+    if state.old is None or state.held_ts is None or state.held_value_wh is None:
+        return False
+    (then, last), hts, hv = state.old, state.held_ts, state.held_value_wh
+    return (value_wh - last) * (then - hts) <= 2 * (last - hv) * (ts - then)
+
+
+def silent(t0: int, lo: int, t1: int, hi: int, max_kw: float, profile: CounterProfile) -> bool:
+    """Two accepted readings, one after the other: was there a time without readings between them, in which the meter measured what they differ by?"""
+    return t1 - t0 > MEASURED_SPAN_S and 0 < hi - lo <= cap_wh(max_kw, t0, t1, profile)
+
+
+def _gaps_after(state: CounterState, ts: int, value_wh: int, flags: int, max_kw: float, profile: CounterProfile) -> tuple[tuple[int, int, int, int], ...]:
+    """The times without readings that can still be sent again once this reading was accepted."""
+    if flags & NEW_LEVEL or state.last_ts is None or state.last_value_wh is None:
+        return ()  # another counter, or another level
+    kept = tuple(g for g in state.gaps if ts <= replay_ends(g[0], g[2]))
+    return (*kept, (state.last_ts, state.last_value_wh, ts, value_wh)) if silent(state.last_ts, state.last_value_wh, ts, value_wh, max_kw, profile) else kept
 
 
 def _since(state: CounterState) -> int:
@@ -208,7 +252,7 @@ def _returned(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
         return None
     for then, level, counted in reversed(state.levels):
         if ts - then <= REMEMBER_S and 0 <= value_wh - level <= cap_wh(max_kw, then, ts, profile):
-            out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, moved=ts, levels=(), run=()), accepted=True)
+            out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, moved=ts, levels=(), run=(), gaps=(), old=None), accepted=True)
             out.spans.append(_span(state.last_ts, ts, max(0, value_wh - level - counted)))
             out.events.append((ts, "spike_dropped", state.last_value_wh - level))
             if counted > value_wh - level:
@@ -245,11 +289,11 @@ DOUBTS = ("maybe_reset", "overcounted")  # of the kinds of `step_event`: a perso
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
     """What a step that was decided is, from the stored readings: ("jump_accepted", the energy it added), ("rebase", what it showed above P and was not
     counted; None when no held reading is kept), ("level_down", by how much it went down and stayed), ("maybe_reset", what is missing if the counter began
-    again) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
+    again, or fell and climbed back) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
     if flags & F_RETURNED:
         return "overcounted", p
     if flags & F_MAYBE_RESET and held is not None and held < p:
-        return "maybe_reset", p
+        return "maybe_reset", p - held if flags & F_OLD else p
     if flags & F_REBASE and held is not None and held < p:
         return "level_down", p - held
     up = held - p if held is not None and held > p else None
@@ -269,6 +313,7 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     """Apply one reading. Out-of-order or duplicate readings (ts <= last accepted) count nothing. `profile` carries the
     absolute thresholds of the medium (default: electricity, Wh)."""
     if (state.last_ts is not None and state.last_value_wh is not None and ts > state.last_ts and not state.levels and state.proven is None
+            and not state.gaps and ts - state.last_ts <= MEASURED_SPAN_S
             and (last_reset is None or last_reset == state.last_reset) and plain(state, ts, value_wh, max_kw, profile)):
         # METER-LEVEL-SPEED-2810: nearly every reading. With nothing held and nothing remembered `_decided` comes to the same, by three copies of the state
         moved = ts if value_wh != state.last_value_wh else _since(state)
@@ -291,6 +336,7 @@ def _decided(state: CounterState, ts: int, value_wh: int, max_kw: float, last_re
         out.state = new = replace(new, run=())
     if not out.accepted or state.last_ts is None or state.last_value_wh is None:
         return out
+    out.state = new = replace(new, gaps=_gaps_after(state, ts, value_wh, out.flags, max_kw, profile), old=None)
     if out.flags & F_PROVEN:
         pace = proven_pace(state.last_ts, state.last_value_wh, ts, value_wh, profile)
         if pace is not None:
@@ -328,6 +374,8 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
         hts, hv = state.held_ts, state.held_value_wh
         cleared = replace(state, held_ts=None, held_value_wh=None, held_kind=None)
         back = 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile)
+        if _old_report(state, ts, value_wh, profile):
+            return Outcome(replace(state, old=(ts, value_wh)), flags=F_NOISE | F_OLD)
         # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
         if _goes_on(state, ts, value_wh, max_kw, profile) and not (back and hv < p):
             out = Outcome(replace(cleared, last_ts=ts, last_value_wh=value_wh), accepted=True)
@@ -357,8 +405,11 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
                     _restarted(hv, value_wh, profile) and hv - p <= JUMP_CEILING * cap_wh(max_kw, _since(state), hts, profile)):
                 out.flags |= F_MAYBE_RESET
                 out.events.append((hts, *step_event(F_MAYBE_RESET, p, hv)))
+            elif _climbed_back(state, ts, value_wh):
+                out.flags |= F_MAYBE_RESET | F_OLD
+                out.events.append((hts, *step_event(F_MAYBE_RESET | F_OLD, p, hv)))
             return out
-        state = cleared  # neither: judge this reading against P afresh (it may be held in turn)
+        state = replace(cleared, old=None)  # neither: judge this reading against P afresh (it may be held in turn)
 
     d = value_wh - p
     if d >= 0:
