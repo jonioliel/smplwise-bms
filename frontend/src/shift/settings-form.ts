@@ -17,7 +17,7 @@ import { startShift, refreshShift } from './store';
 type Values = ShiftHandoverSettings['values'];
 
 /**
- * SHIFT-HANDOVER-2640: הגדרות › אבטחה › סיכום ומסירת משמרת - the part's switch (CR-SHIFT114 `reports.shift.enabled`), the default shift
+ * SHIFT-HANDOVER-2640: הגדרות › אבטחה › משמרת - the part's switch (CR-SHIFT114 `reports.shift.enabled`), the default shift
  * length (the end-of-shift form's start when there is no previous handover) and how many days the handover history is kept. Editable by
  * system.configure at the installation (the server checks it again); the page is only offered to those holders. Fires
  * `shift-settings-saved` (shift/settings-page.ts).

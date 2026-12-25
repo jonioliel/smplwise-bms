@@ -365,7 +365,7 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   { id: 'incidents', label: tr('מצב אירוע חי'), href: '#/system/security/incidents' },
   /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
    * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
-  { id: 'shift', label: tr('סיכום ומסירת משמרת'), href: SHIFT_SETTINGS_HREF },
+  { id: 'shift', label: tr('משמרת'), href: SHIFT_SETTINGS_HREF },
   /** EVIDENCE-LINK-2680: off by default; always offered to an administrator (it is where it is switched on); `#/system/security/evidence-links`. */
   { id: 'evidence-links', label: tr('מסירת תיק בקישור'), href: EVIDENCE_LINKS_SETTINGS_HREF },
 ];
