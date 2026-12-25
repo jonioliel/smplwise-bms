@@ -7,7 +7,8 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 // shorter. The staff banner and the home sheet are one element; both are checked, and the end of a call too.
 //   1. a ring in the middle of a read is on the screen within 3 s; 2. an ended call leaves within 2 s (its poll is every 3 s);
 //   3. a storm of notices makes one read at a time, few reads, and none after it;
-//   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes.
+//   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes;
+//   5. a read that hangs ends after 8 s.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -35,7 +36,7 @@ async function line(page: Page): Promise<Line> {
     l.most = Math.max(l.most, l.open);
     if (l.hold) await new Promise<void>((go) => l.waiting.push(go));
     l.open -= 1;
-    await route.fulfill({ contentType: 'application/json', body });
+    await route.fulfill({ contentType: 'application/json', body }).catch(() => undefined); // the page may have given it up
   });
   return l;
 }
@@ -150,5 +151,17 @@ for (const { who, tag, open } of APPS) {
     await page.waitForTimeout(7_000); // two polls of a shown call
     expect(l.reads).toBe(before);
     expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
+  });
+
+  test(`${who}: a ring does not wait a minute for a read that hangs`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // it never comes back
+    l.hold = false;
+    l.calls = [{ ...GATE_CALL }];
+    l.notice(); // the ring
+    await expect(call).toBeVisible({ timeout: 12_000 }); // the deadline of 8 s, and the read
   });
 }
