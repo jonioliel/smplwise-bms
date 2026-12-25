@@ -1,0 +1,23 @@
+# SCOPE-LISTS-2820 - lists, counts and open pages follow one scope
+
+Status: code and tests written; server only, no migration, no change of the wire types.
+
+## 1. Investigation cases
+
+One rule (`services/case_scope.py`) decides which items of a case a person sees, and the list, its counts, the case page, the evidence ZIP and
+every route under a case use it.
+
+| Case | Shown to |
+|---|---|
+| all its cameras are the reader's | the reader, with every item |
+| one item in reach, one not | the reader; the page shows the item in reach, the counts are of what is shown, `hidden_items` says how many are not |
+| no item in reach (a note does not count) | the owner of the case, and readers whose cameras include one of its items |
+| without items, or notes only | every reader of cases, as before |
+| imported items, or a camera that was removed | readers of the whole installation, also when single cameras are taken away from them |
+
+- A case that is not in the reader's list answers like a case that does not exist (404) on every route; the action log keeps the refusal
+  (`case.read`, `case_out_of_scope`).
+- `limit` counts the cases that are shown, so a page is full while there are more of them.
+- Rights to change a case are as they were: editing, closing and deleting need every item of it.
+- A link to evidence is withdrawn by somebody who sees its case: its maker while the case is in reach, or a reader of the whole installation
+  with `cases.share`.

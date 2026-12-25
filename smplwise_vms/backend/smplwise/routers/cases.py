@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -40,12 +40,13 @@ from ..services import bundle_import
 from ..services import default_names as dn
 from ..services import evidence_links
 from ..services import cases_store as store
+from ..services.case_scope import CaseReader
 from ..services.safe_paths import case_file  # BACKEND-SAFETY-2435: stored file paths stay inside their root
 from ..services import signing
 from ..services import exports as ex
 from ..services import nvr, recordings
 from ..services.access import camera_allowed, camera_scope, require_camera, visible_camera_ids
-from ..services.page_sources import Sources, require_recorder
+from ..services.page_sources import require_recorder
 from ..services.events_ingest import row_to_event
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from ._common import rid as _rid
@@ -123,12 +124,6 @@ def _require_whole_case(conn: sqlite3.Connection, principal: Principal, request:
     raise ApiError(403, "forbidden", CASE_HIDDEN_TEXT, details={"permission": "cases.manage", "reason": "case_items_out_of_scope", "hidden_items": hidden})
 
 
-def _open_recorder(conn: sqlite3.Connection, principal: Principal) -> Callable[[Any], bool]:
-    """PAGE-ACCESS-2770-SWEEP: the test for a camera-less event of the case: the recorder that sent it is open to the caller."""
-    sources = Sources(conn, principal)
-    return lambda rid: rid is None or sources.recorder(rid, "events.read")
-
-
 def _closed_footage(settings: Settings, conn: sqlite3.Connection, principal: Principal, case_id: str) -> set[str]:
     """PAGE-ACCESS-2770-SWEEP: the items of the case whose RECORDING the caller may not play. Reading a case is `events.read`; a copy of the
     footage in it is `video.playback` on its own camera, and an imported file that is not a picture (it belongs to no camera here) the same
@@ -178,6 +173,16 @@ def _get(conn: sqlite3.Connection, case_id: str) -> sqlite3.Row:
     return row
 
 
+def _get_seen(conn: sqlite3.Connection, principal: Principal, case_id: str) -> tuple[sqlite3.Row, CaseReader]:
+    """SCOPE-LISTS-2820: the case, when the list of cases shows it to the caller (services/case_scope.py), and the caller's reader. Otherwise
+    the answer of a case that does not exist; the action log keeps the refusal."""
+    row, reader = _get(conn, case_id), CaseReader(conn, principal)
+    if reader.hidden_cases(case_id):
+        audit(conn, actor=principal, action="case.read", decision="denied", resource_type="case", resource_id=case_id, reason="case_out_of_scope")
+        raise not_found("התיק לא נמצא.")
+    return row, reader
+
+
 def _clean_tags(tags: list[str]) -> list[str]:
     out: list[str] = []
     for t in tags:
@@ -187,11 +192,14 @@ def _clean_tags(tags: list[str]) -> list[str]:
     return out[:20]
 
 
-def _counts(conn: sqlite3.Connection, case_ids: list[str]) -> dict[str, dict[str, int]]:
+def _counts(conn: sqlite3.Connection, case_ids: list[str], reader: CaseReader | None = None) -> dict[str, dict[str, int]]:
+    """How many items of each kind; with a `reader`, of the items that person sees."""
     out = {cid: {"items": 0, "events": 0, "clips": 0, "notes": 0, "snapshots": 0, "preserved": 0} for cid in case_ids}
     if not case_ids:
         return out
     for r in store.item_count_rows(conn, case_ids):
+        if reader is not None and not reader.sees(r["camera_id"], bool(r["imported"]), r["recorder_id"]):
+            continue
         c = out[r["case_id"]]
         c["items"] += 1
         c[{"event": "events", "clip": "clips", "note": "notes", "snapshot": "snapshots"}[r["kind"]]] += 1
@@ -278,8 +286,8 @@ def _relation_word(s: dict[str, Any]) -> Any:
     return word if str(word) == label else label
 
 
-def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool,
-           recorder_ok: Callable[[Any], bool] = lambda _rid: True) -> tuple[list[dict[str, Any]], int]:
+def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, reader: CaseReader | None, check: bool) -> tuple[list[dict[str, Any]], int]:
+    """The items the `reader` sees (None = every item) and how many are left out."""
     rows = store.case_items(conn, case_id)
     cams = {r["id"]: r for r in store.cameras(conn)}
     tz_name = setting_value(conn, "time.zone")
@@ -293,17 +301,10 @@ def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: se
     out: list[dict[str, Any]] = []
     hidden = 0
     for r in rows:
-        if r["camera_id"] and scope is not None and r["camera_id"] not in scope:
-            hidden += 1
-            continue
         origin = _json(r["origin_json"])
-        if origin is not None and scope is not None:
-            # an imported item belongs to no camera here: only readers of every camera (installation scope) see it
-            hidden += 1
-            continue
         ev = events.get(r["event_id"]) if r["event_id"] else None
-        if ev is not None and not ev["camera_id"] and not recorder_ok(ev.get("recorder_id")):
-            hidden += 1  # a device-level event of a recorder closed to the reader
+        if reader is not None and not reader.sees(r["camera_id"], r["origin_json"] is not None, ev.get("recorder_id") if ev is not None and not ev["camera_id"] else None):
+            hidden += 1
             continue
         cam = cams.get(r["camera_id"]) if r["camera_id"] else None
         preservation, export = _preservation(settings, conn, r, cam, tz_name, check)
@@ -349,8 +350,9 @@ def list_cases(
     limit: int = Query(100, ge=1, le=500),
 ) -> dict[str, Any]:
     _read_scope(conn, principal)
-    rows = store.list_cases(conn, status, q, limit)
-    counts = _counts(conn, [r["id"] for r in rows])
+    reader = CaseReader(conn, principal)
+    rows = store.list_cases(conn, status, q, limit, reader.hidden_cases())
+    counts = _counts(conn, [r["id"] for r in rows], reader)
     return {"cases": [case_row(r, counts[r["id"]]) for r in rows], "can_manage": _can_manage(conn, principal),
             "can_import": authorize(conn, principal, "cases.manage", INSTALLATION).allowed}
 
@@ -405,21 +407,21 @@ def list_bookmarks(
 def get_case(case_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn), check: bool = True) -> dict[str, Any]:
     """The case with its items; `check=false` skips the NVR coverage probe (preservation then reads unknown)."""
     settings = settings_of(request)
-    scope = _read_scope(conn, principal)
-    r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, check, _open_recorder(conn, principal))
+    _read_scope(conn, principal)
+    r, reader = _get_seen(conn, principal, case_id)
+    items, hidden = _items(settings, conn, case_id, reader, check)
     closed = _closed_footage(settings, conn, principal, case_id)
     for i in items:
         if i["id"] in closed:
             i["file_url"] = None  # the item stays in the list; the recording behind it is refused (item_file)
-    return localize_for(conn, principal, {**case_row(r, _counts(conn, [case_id])[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal),
+    return localize_for(conn, principal, {**case_row(r, _counts(conn, [case_id], reader)[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal),
                                           "checked": bool(check and _nvr_ready(settings))})
 
 
 @router.patch("/cases/{case_id}", **wire(W.CaseRow))
 def patch_case(case_id: str, body: CasePatch, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _require_manage(conn, principal)
-    r = _get(conn, case_id)
+    r, reader = _get_seen(conn, principal, case_id)
     _require_whole_case(conn, principal, request, case_id, "case.update")  # FIX-SA4-2572 (SA4-02)
     if body.revision != r["revision"]:
         raise conflict("stale_revision", "התיק השתנה בינתיים; טען מחדש.", current_revision=r["revision"], sent_revision=body.revision)
@@ -436,13 +438,13 @@ def patch_case(case_id: str, body: CasePatch, request: Request, principal: Princ
         fields["closed_at"] = now if body.status == "closed" else None
     store.patch_case(conn, case_id, fields, now)
     audit(conn, actor=principal, action="case.update", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request), details={"fields": sorted(fields), "status": fields.get("status")})
-    return case_row(_get(conn, case_id), _counts(conn, [case_id])[case_id])
+    return case_row(_get(conn, case_id), _counts(conn, [case_id], reader)[case_id])
 
 
 @router.delete("/cases/{case_id}", status_code=204)
 def delete_case(case_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> None:
     _require_manage(conn, principal)
-    r = _get(conn, case_id)
+    r, _reader = _get_seen(conn, principal, case_id)
     _require_whole_case(conn, principal, request, case_id, "case.delete")  # FIX-SA4-2572 (SA4-02): never items the caller cannot see
     n = store.delete_case(conn, case_id)
     audit(conn, actor=principal, action="case.delete", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request),
@@ -485,7 +487,7 @@ def _item(settings: Settings, conn: sqlite3.Connection, case_id: str, item_id: s
 @router.post("/cases/{case_id}/items", status_code=201, **wire(W.CaseItem))
 def add_item(case_id: str, body: ItemIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _require_manage(conn, principal)
-    r = _get(conn, case_id)
+    r, _reader = _get_seen(conn, principal, case_id)
     if r["status"] == "closed":
         raise conflict("case_closed", "התיק סגור; פתח אותו מחדש כדי להוסיף פריטים.")
     camera_id = event_id = from_at = to_at = None
@@ -588,7 +590,7 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
     _with_names(conn, [ev])
     now = now_iso()
     if body.case_id:
-        case = _get(conn, body.case_id)
+        case, _reader = _get_seen(conn, principal, body.case_id)
         if case["status"] == "closed":
             raise conflict("case_closed", "התיק סגור; פתח אותו מחדש כדי להוסיף פריטים.")
         cid, created = case["id"], False
@@ -632,7 +634,7 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
 @router.delete("/cases/{case_id}/items/{item_id}", status_code=204)
 def remove_item(case_id: str, item_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> None:
     _require_manage(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     it = store.case_item(conn, case_id, item_id)
     if not it:
         raise not_found("הפריט לא נמצא.")
@@ -657,7 +659,7 @@ def preserve_item(case_id: str, item_id: str, request: Request, principal: Princ
     """Copy the footage out of the NVR through an export job (T048) and link it; only then the item counts as preserved."""
     _require_manage(conn, principal)
     settings = settings_of(request)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     it = store.case_item(conn, case_id, item_id)
     if not it:
         raise not_found("הפריט לא נמצא.")
@@ -697,7 +699,7 @@ def item_file(case_id: str, item_id: str, request: Request, principal: Principal
     """The stored copy of a snapshot or of an imported clip / snapshot. An imported file is served as what its bytes
     are (JPEG / MP4 by signature, anything else as an attachment), never sniffed, in a sandbox."""
     scope = _read_scope(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     it = store.case_item(conn, case_id, item_id)
     if not it or not it["file_path"]:
         raise not_found("אין קובץ לפריט.")
@@ -729,10 +731,10 @@ def item_file(case_id: str, item_id: str, request: Request, principal: Principal
 def case_integrity(case_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Re-hash every stored copy of the case (snapshots, imported clips and snapshots) against the hash recorded when it
     was captured or imported: per item ok / mismatch / missing. A match means "unchanged since then" - not authenticity."""
-    scope = _read_scope(conn, principal)
-    r = _get(conn, case_id)
+    _read_scope(conn, principal)
+    r, reader = _get_seen(conn, principal, case_id)
     settings = settings_of(request)
-    items, hidden = _items(settings, conn, case_id, scope, False, _open_recorder(conn, principal))
+    items, hidden = _items(settings, conn, case_id, reader, False)
     todo = [(i["id"], i["kind"], i["file_path"], i["file_sha256"]) for i in items if i["file_path"] and i["file_sha256"]]
     wait = INTEGRITY_COOLDOWN_S - (time.monotonic() - _integrity_last.get(case_id, -1e9))
     if wait > 0:
@@ -773,14 +775,14 @@ def create_bundle(case_id: str, request: Request, principal: Principal = Depends
     report. Items that are only bookmarks (not preserved) are listed as skipped, never silently included."""
     _require_manage(conn, principal)
     settings = settings_of(request)
-    scope = _read_scope(conn, principal)
-    r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, False, _open_recorder(conn, principal))
+    _read_scope(conn, principal)
+    r, reader = _get_seen(conn, principal, case_id)
+    items, hidden = _items(settings, conn, case_id, reader, False)
     closed = _closed_footage(settings, conn, principal, case_id)  # recordings he may not play do not go into his ZIP; they are counted, never named
     if closed:
         kept = [i for i in items if i["id"] not in closed]
         items, hidden = kept, hidden + len(items) - len(kept)
-    case = case_row(r, _counts(conn, [case_id])[case_id])
+    case = case_row(r, _counts(conn, [case_id], reader)[case_id])
     tz_name = setting_value(conn, "time.zone")
     iid = bundle_svc.installation_id(conn, create=True)  # names the producer in the manifest (T050 import)
     with unlocked(conn):
@@ -794,7 +796,7 @@ def create_bundle(case_id: str, request: Request, principal: Principal = Depends
 @router.get("/cases/{case_id}/bundles", **wire(W.CaseBundles))
 def list_bundles(case_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _read_scope(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     d = bundle_svc.bundles_dir(settings_of(request), case_id)
     out = []
     for p in sorted(d.glob("*.zip"), reverse=True) if d.is_dir() else []:
@@ -805,7 +807,7 @@ def list_bundles(case_id: str, request: Request, principal: Principal = Depends(
 @router.get("/cases/{case_id}/bundles/{name}")
 def download_bundle(case_id: str, name: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> FileResponse:
     scope = _read_scope(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     if scope is not None:
         # T055: a built bundle holds every item of the case - a reader who does not see all of its cameras (or its
         # imported, camera-less items) gets the case's items one by one, not the whole ZIP
