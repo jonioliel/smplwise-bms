@@ -159,6 +159,31 @@ def test_beside_the_daily_backup_the_space_that_one_still_takes_is_counted(bk, m
     assert back_up(bk).status_code == 201, "alone there is room for it"
 
 
+def test_of_two_that_start_together_the_one_there_is_room_for_is_made(bk, monkeypatch):
+    gb, both = 10 ** 9, threading.Barrier(2, timeout=30)
+    real = backup_space.require
+
+    def weigh(*a):
+        both.wait()  # neither has asked for room before the other one is here
+        return gb
+
+    def slow(*a):
+        real(*a)
+        threading.Event().wait(0.2)
+
+    monkeypatch.setattr(svc, "_file_bytes", weigh)
+    monkeypatch.setattr(backup_space, "require", slow)
+    monkeypatch.setattr(backup_space, "free_bytes", lambda _p: backup_space.RESERVE + gb + gb // 2)
+    inside, go = hold(monkeypatch, energy_backup, "add_to_zip")
+    t1, one = in_background(lambda: back_up(bk))
+    t2, two = in_background(lambda: back_up(bk, OTHER))
+    assert inside.wait(30), "one of them gets as far as the measurements"
+    t1.join(3), t2.join(3)
+    go.set()
+    t1.join(30), t2.join(30)
+    assert sorted([one["r"].status_code, two["r"].status_code]) == [201, 507] and len(names(bk)) == 1
+
+
 # ---------------------------------------------------------------- the temperature report
 
 def ask(world, uid, rid=ID, **extra):

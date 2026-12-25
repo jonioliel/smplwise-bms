@@ -20,12 +20,20 @@ async function ids(ends: unknown[], bodies: { note: string }[] = []): Promise<st
 }
 
 test('no answer: the next press is the same request', async () => {
-  for (const lost of [new TypeError('Failed to fetch'), answer(502), answer(504), answer(409, 'backup_running')]) {
+  for (const lost of [new TypeError('Failed to fetch'), answer(502), answer(504)]) {
     const [a, b, c] = await ids([lost, null, null]);
     expect(b, String(lost)).toBe(a);
     expect(c, 'answered: a new press is a new request').not.toBe(b);
     expect(a).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   }
+});
+
+test('still running: the same request is asked about until its answer comes', async () => {
+  const out: string[] = [];
+  const press = askOnce((body: { request_id: string }) => (out.push(body.request_id) < 4 ? Promise.reject(answer(409, 'backup_running')) : Promise.resolve('done')), 0);
+  expect(await press({})).toBe('done');
+  expect(out).toHaveLength(4);
+  expect(new Set(out).size).toBe(1);
 });
 
 test('a refusal is an answer, and a changed request is another one', async () => {

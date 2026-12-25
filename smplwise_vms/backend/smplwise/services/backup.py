@@ -646,17 +646,30 @@ def _whole(out: Path) -> Iterator[Path]:
         raise
 
 
-# ONCE-REST-2830: the archives being written now, each with what its files weigh. Two that run together (the daily one and a manual one) never
-# share a name, and each asks for the space the other one has still to take.
+# ONCE-REST-2830: the archives being written now, in the order they came, each with what its files weigh. Two that run together (the daily one and a
+# manual one) never share a name, and each leaves room for what those before it have still to write.
 _WRITING: dict[Path, int] = {}
 _WRITING_LOCK = threading.Lock()
 
 
+def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> None:
+    """Refuse (NoSpace) what does not fit beside the archives that came before `out` (None: before a new one). Called with the lock held."""
+    ahead = 0
+    for path, weight in _WRITING.items():
+        if path == out:
+            break
+        if path.parent == folder:
+            ahead += max(0, weight - backup_space.size_of(path.with_name(path.name + PART)))
+    backup_space.require(folder, heavy + ahead, reserve)
+
+
 @contextlib.contextmanager
-def _named(settings: Settings, kind: str, stamp: str, heavy: int) -> Iterator[Path]:
-    """A name that no archive has, in the folder or in the making; held until the block ends."""
+def _named(settings: Settings, kind: str, stamp: str, heavy: int, reserve: int) -> Iterator[Path]:
+    """A name that no archive has, in the folder or in the making, held until the block ends. The room is asked for in the same step, so of two
+    that start together the first one gets it."""
     folder = backups_dir(settings)
     with _WRITING_LOCK:
+        _room(folder, heavy, reserve)
         out = folder / f"{kind}-{stamp}.zip"
         n = 1
         while out.exists() or out in _WRITING:
@@ -668,19 +681,6 @@ def _named(settings: Settings, kind: str, stamp: str, heavy: int) -> Iterator[Pa
     finally:
         with _WRITING_LOCK:
             _WRITING.pop(out, None)
-
-
-@contextlib.contextmanager
-def _asked(out: Path, heavy: int, reserve: int) -> Iterator[None]:
-    backup_space.require(out.parent, heavy + _others_bytes(out), reserve)
-    yield
-
-
-def _others_bytes(out: Path) -> int:
-    """What the other archives in the making (same folder) have still to write."""
-    with _WRITING_LOCK:
-        others = [(p, heavy) for p, heavy in _WRITING.items() if p != out and p.parent == out.parent]
-    return sum(max(0, heavy - backup_space.size_of(p.with_name(p.name + PART))) for p, heavy in others)
 
 
 def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energy_history: bool, water_history: bool) -> int:
@@ -725,10 +725,11 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     # BACKUP-SIZE-2820: the space is asked for before a byte is written, and again when the tables are in
-    with _named(settings, kind, stamp, heavy) as out, _asked(out, heavy, reserve), _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    with _named(settings, kind, stamp, heavy, reserve) as out, _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
-        backup_space.require(out.parent, heavy + _others_bytes(out), reserve)
+        with _WRITING_LOCK:
+            _room(out.parent, heavy, reserve, out)
         for ref in _file_refs(data) if with_files else ():
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None

@@ -16,10 +16,11 @@ Target 2.83. Branch `pilot/ONCE-REST-2830`, on `pilot/BACKUP-HONEST-REST-2830` (
 - **One id for one press** (`frontend/src/api/ask-once.ts`). The same id goes out again only while no answer came (no connection, 5xx, "still
   running") and nothing in the request changed. After an answer, a press is a new request: a second backup on purpose is still made.
 - **The manual backup** (`services/backup_once.py`): the second request waits for the first one, up to 20 seconds, and returns its backup;
-  so it does for a minute after it ended. When it takes longer the answer is 409 `backup_running`. A backup that failed or was deleted is made again.
+  so it does for a minute after it ended. When it takes longer the answer is 409 `backup_running`, and the page
+  keeps asking with the same id until the backup is there. A backup that failed or was deleted is made again.
   In memory only: a restart cuts the backup itself.
 - **The daily backup at the same moment**: both are made. A name is held while its archive is written, and the space that the other one still
-  has to take is counted, so the second one is refused (507) instead of filling the disk.
+  has to take is counted, so the second one is refused (507) instead of filling the disk. Of two that start together the first one is made.
 - **The report** (`services/temperature_whatsapp.py`): the id of the press is the batch of its rows, so the record outlives a restart. An id that
   comes with another request, or from another person, is refused.
 - **A send that a restart cut**: the row is committed as `sending` before the message is handed over, like the tickets outbox. A row that is found in
@@ -31,6 +32,8 @@ Target 2.83. Branch `pilot/ONCE-REST-2830`, on `pilot/BACKUP-HONEST-REST-2830` (
 - Reports to vendors go through the tickets outbox, which has its own key per row (`contact_reports.queue`).
 - A schedule moves to its next time in the transaction that queues its rows, so it never queued twice.
 - A restart within the minute after a backup ended: the next press makes another backup.
+- A press more than a minute after the backup ended makes a new one, also when the first answer was lost: the project may have changed since.
+- The page keeps the text of a request that got no answer, the backup password included, in memory until it is answered or changed.
 - Clients that send no id behave as before.
 
 ## 4. What ran
