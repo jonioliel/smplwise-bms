@@ -29,7 +29,7 @@ import {
   peopleOf, treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
-import { FitRows, rowsIn } from './fit-rows';
+import { FitRows, isHere, pageWith, rowsIn } from './fit-rows';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 import { peopleCount, unitPeople } from './people-count';
@@ -85,7 +85,7 @@ export class TenantsResidents extends LitElement {
   @state() private floorPage = 1;
   @state() private filters: Filters = NO_FILTERS;
   @state() private searchText = '';
-  @state() private listPage = 1;
+  @state() private listFirst = 0; // RESULTS-FIT-2830: the first row of the page the person went to
   @state() private list: TenantsResidentsPage | null = null;
   @state() private listError = '';
   @state() private unitCards: TenantCardList | null = null;
@@ -109,7 +109,7 @@ export class TenantsResidents extends LitElement {
     this.treePage = 1;
     this.floorPage = 1;
     this.peoplePage = 1;
-    this.listPage = 1;
+    this.listFirst = 0;
     void this.loadList();
   });
   private searchTimer = 0;
@@ -120,14 +120,16 @@ export class TenantsResidents extends LitElement {
     min: 1,
     key: () => this.buildingId,
     ...rowsIn(this, '[data-tenants-results]', '.rows', () => this.lists.paged),
-    changed: (rows, before) => {
-      // the first row that was seen stays in sight; a shorter first page is already here
-      const page = Math.floor(((this.listPage - 1) * before) / rows) + 1;
-      if (page === 1 && this.list && this.list.rows.length >= Math.min(rows, this.list.total)) return;
-      this.listPage = page;
-      void this.loadList();
+    changed: () => {
+      if (this.listDone !== this.seq.list || !isHere(this.list, this.list?.rows.length ?? 0, this.listFirst, this.listFit.rows)) void this.loadList();
     },
   });
+  private listDone = 0; // the last read of the results that came back
+
+  private get listPage(): number {
+    return pageWith(this.listFirst, this.listFit.rows);
+  }
+
   private treeRo: ResizeObserver | null = null;
   private treeSeen: Element | null = null;
   private treeFrame = 0;
@@ -269,7 +271,8 @@ export class TenantsResidents extends LitElement {
     this.filters = NO_FILTERS;
     this.searchText = '';
     this.list = null;
-    this.treePage = this.floorPage = this.listPage = 1;
+    this.treePage = this.floorPage = 1;
+    this.listFirst = 0;
     try {
       const [structure, overview] = await Promise.all([tenantsStructure(id), api.residentsOf(id)]);
       if (n !== this.seq.building) return;
@@ -323,9 +326,12 @@ export class TenantsResidents extends LitElement {
       const page = await api.cardsPage(this.buildingId, filterBody(this.filters, this.lists.paged ? this.listPage : 1, per));
       if (n !== this.seq.list) return;
       this.list = page;
+      this.listDone = n;
       this.listError = '';
     } catch (e) {
-      if (n === this.seq.list) this.listError = describeError(e);
+      if (n !== this.seq.list) return;
+      this.listDone = n;
+      this.listError = describeError(e);
     }
   }
 
@@ -410,7 +416,7 @@ export class TenantsResidents extends LitElement {
 
   private setFilters(patch: Partial<Filters>) {
     this.filters = { ...this.filters, ...patch };
-    this.listPage = 1;
+    this.listFirst = 0;
     void this.loadList();
   }
 
@@ -425,7 +431,7 @@ export class TenantsResidents extends LitElement {
     this.searchText = '';
     this.filters = NO_FILTERS;
     this.list = null;
-    this.listPage = 1;
+    this.listFirst = 0;
   }
 
   // ---------------------------------------------------------------------------------------------- writes
@@ -644,7 +650,7 @@ export class TenantsResidents extends LitElement {
         ${l.rows.slice(0, per).map((r) => this.resultRow(r, sees))}
       </div>
       ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
-        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listPage = e.detail.page; void this.loadList(); }}></sw-pager></div>` : nothing}`;
+        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listFirst = (e.detail.page - 1) * per; void this.loadList(); }}></sw-pager></div>` : nothing}`;
   }
 
   private resultRow(r: TenantResidentRow, sees: boolean) {

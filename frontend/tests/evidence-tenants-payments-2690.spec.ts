@@ -96,7 +96,8 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/charges' && m === 'GET') {
       const offset = Number(u.searchParams.get('offset') ?? 0);
       const limit = Number(u.searchParams.get('limit') ?? 50);
-      return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: all.length, offset, limit, charges: all.slice(offset, offset + limit) });
+      const listed = u.searchParams.get('state') === 'open' ? all.filter((c) => c.state === 'open') : all;
+      return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: listed.length, offset, limit, charges: listed.slice(offset, offset + limit) });
     }
     // TENANTS-PAY-BY-SIZE-2730: every new demand is previewed first - each unit with its amount (here: the same amount for all)
     if (p === 'tenants/charges/preview' && m === 'POST') {
@@ -246,6 +247,87 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
     await s.locator('[data-charges] [data-pager-next]').click();
     await expect.poll(under).toEqual([{ shown: true, under: 0 }, { shown: true, under: 0 }]);
+  });
+
+  for (const at of [2, 3]) {
+    test(`RESULTS-FIT-2830: page ${at} of the demands keeps its first demand and the open one through a change of height`, async ({ page }) => {
+      test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+      await page.setViewportSize({ width: 1366, height: 650 });
+      await open(page, { many: true });
+      const s = scr(page);
+      const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+      const open_ = s.locator('[data-payments-picture]');
+      await settle(page);
+      const per = (await ids()).length;
+      expect(per).toBeLessThan(6);
+      let seen = await ids();
+      for (let i = 1; i < at; i++) {
+        const last = seen[0];
+        await s.locator('[data-charges] [data-pager-next]').click();
+        await expect.poll(async () => (await ids())[0]).not.toBe(last);
+        seen = await ids();
+      }
+      const chosen = seen.at(-1)!; // the last of the page: a lower page does not hold it
+      await s.locator(`[data-charges] [data-charge="${chosen}"]`).click();
+      await expect(open_).toHaveAttribute('data-payments-picture', chosen);
+      for (const height of [590, 650, 900, 650]) {
+        await page.setViewportSize({ width: 1366, height });
+        await page.waitForTimeout(700);
+        expect(await ids(), `the first demand is seen at ${height}`).toContain(seen[0]);
+        await expect(open_).toHaveAttribute('data-payments-picture', chosen);
+      }
+      expect((await ids())[0], 'back at the same page').toBe(seen[0]);
+    });
+  }
+
+  test('RESULTS-FIT-2830: a notice that comes and goes over the lists leaves the open demand and what was typed for it', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await page.setViewportSize({ width: 1366, height: 650 });
+    const calls = await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    const first = (await ids())[0];
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect.poll(async () => (await ids())[0]).not.toBe(first);
+    const seen = await ids();
+    const chosen = seen.at(-1)!;
+    await s.locator(`[data-charges] [data-charge="${chosen}"]`).click();
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
+    const unit = (id: string) => s.locator(`tenants-payments-picture button.u[data-unit="${id}"]`);
+    await unit('u6-1').click();
+    await s.locator('[data-payments-unit="u6-1"] [data-mark="unpaid"]').click();
+    await expect(s.locator('[data-notice]')).toBeVisible();
+    await unit('u6-2').click();
+    const card = s.locator('[data-payments-unit="u6-2"]');
+    await card.locator('[data-means]').getByText('מזומן').click();
+    await card.locator('input[data-reference]').fill('קבלה 77');
+    await expect(s.locator('[data-notice]')).toHaveCount(0, { timeout: 10_000 });
+    await page.waitForTimeout(700);
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
+    await expect(card.locator('input[data-reference]')).toHaveValue('קבלה 77');
+    expect((await ids())[0], 'the same page as before the notice').toBe(seen[0]);
+    await card.locator('[data-mark="paid"]').click();
+    await expect.poll(() => calls.marks.length).toBe(2);
+    expect(calls.marks[1].path).toBe(`tenants/charges/${chosen}/units/u6-2/mark`);
+    expect(calls.marks[1].body).toMatchObject({ action: 'paid', means: 'cash', reference: 'קבלה 77' });
+  });
+
+  test('RESULTS-FIT-2830: another page opens its first demand, and closing the open one opens the first that is left', async ({ page }) => {
+    test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
+    await open(page, { many: true });
+    const s = scr(page);
+    await settle(page);
+    const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
+    await s.locator('[data-charges] [data-pager-next]').click();
+    await expect(s.locator('[data-payments-picture]')).not.toHaveAttribute('data-payments-picture', 'ch-month');
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', (await ids())[0]);
+    const closed = (await ids())[0];
+    await s.locator('[data-close-charge]').click();
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect(s.locator('[data-notice]')).toBeVisible();
+    await expect(s.locator(`[data-charge="${closed}"]`)).toHaveCount(0);
+    await expect.poll(async () => (await s.locator('[data-payments-picture]').getAttribute('data-payments-picture')) === (await ids())[0], { message: 'the first that is left is open' }).toBe(true);
   });
 
   test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {

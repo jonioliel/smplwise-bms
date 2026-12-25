@@ -23,7 +23,7 @@ import {
   refusalOf, SPLITS, splitLabelOf, STATES, validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
 import { behavesText, kindWord, meansText, problemText, recurrenceText, SPLIT_WORDS, splitText, STATE_SWATCH, stateTag, stateText } from './payments-words';
-import { FitRows, rowsIn } from './fit-rows';
+import { FitRows, isHere, pageWith, rowsIn } from './fit-rows';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-payments';
 import { docLang } from '../i18n/core';
@@ -62,7 +62,7 @@ export class TenantsPayments extends LitElement {
   @state() private loadError = '';
   @state() private buildingId = '';
   @state() private filter: 'open' | 'closed' | 'all' = 'open';
-  @state() private listPage = 1;
+  @state() private listFirst = 0; // RESULTS-FIT-2830: the first demand of the page the person went to
   @state() private chargeId = '';
   @state() private detail: TenantChargeDetail | null = null;
   @state() private detailError = '';
@@ -86,7 +86,7 @@ export class TenantsPayments extends LitElement {
   @state() private preview: TenantChargePreview | null = null;
   @state() private previewPage = 1;
   private lists = new LongListsController(this, () => {
-    this.listPage = 1;
+    this.listFirst = 0;
     this.attentionPage = 1;
     void this.loadList();
   });
@@ -96,11 +96,8 @@ export class TenantsPayments extends LitElement {
     min: 1,
     key: () => `${this.buildingId}|${this.filter}`,
     ...rowsIn(this, '[data-charges]', '.list', () => this.lists.paged),
-    changed: (rows, before) => {
-      const page = Math.floor(((this.listPage - 1) * before) / rows) + 1; // the first demand that was seen stays in sight
-      if (page === 1 && this.list && this.list.charges.length >= Math.min(rows, this.list.total)) return;
-      this.listPage = page;
-      void this.loadList();
+    changed: () => {
+      if (this.listDone !== this.seq.list || !isHere(this.list, this.list?.charges.length ?? 0, this.listFirst, this.chargesFit.rows)) void this.loadList();
     },
   });
   private attentionFit = new FitRows(this, {
@@ -111,6 +108,14 @@ export class TenantsPayments extends LitElement {
   });
   private noticeTimer = 0;
   private seq = { list: 0, detail: 0 };
+  private listDone = 0; // the last read of the demands that came back
+  /** The person left the demand that is open (another page, or it was closed): the next list opens its first one. Any other read keeps it, with the
+   * unit and what was typed, even when it is not on the page: a mark must never land on a demand that nobody chose. */
+  private repick = false;
+
+  private get listPage(): number {
+    return pageWith(this.listFirst, this.chargesFit.rows);
+  }
 
   static styles = [residentsCss, css`
     :host { flex: 1 1 0; contain: size; }
@@ -224,13 +229,17 @@ export class TenantsPayments extends LitElement {
       }
       this.off = false;
       this.list = l;
-      const keep = l.charges.some((c) => c.id === this.chargeId);
+      this.listDone = n;
+      const keep = !!this.chargeId && (!this.repick || l.charges.some((c) => c.id === this.chargeId));
+      this.repick = false;
       if (!keep) await this.pickCharge(l.charges[0]?.id ?? '');
     } catch (e) {
       if (n !== this.seq.list) return;
+      this.listDone = n;
       if (e instanceof ApiError && e.status === 404) {
         if (this.buildingId) {
           this.buildingId = '';
+          this.chargeId = '';
           void this.loadList();
           return;
         }
@@ -242,6 +251,7 @@ export class TenantsPayments extends LitElement {
   private async pickCharge(id: string, period?: string) {
     const n = ++this.seq.detail;
     if (id !== this.chargeId) {
+      this.repick = false;
       this.unitId = '';
       this.attentionPage = 1;
       this.resetMark();
@@ -269,7 +279,7 @@ export class TenantsPayments extends LitElement {
 
   private pickBuilding(id: string) {
     this.buildingId = id;
-    this.listPage = 1;
+    this.listFirst = 0;
     this.chargeId = '';
     this.detail = null;
     void this.loadList();
@@ -337,6 +347,7 @@ export class TenantsPayments extends LitElement {
     try {
       await api.closeCharge(c.id, c.revision);
       this.say(tr('הדרישה "{title}" נסגרה.', { title: c.title }));
+      this.repick = this.filter === 'open'; // it left this list
       await this.refresh();
     } catch (e) {
       const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
@@ -457,8 +468,7 @@ export class TenantsPayments extends LitElement {
       this.newOpen = false;
       this.say(tr('הדרישה "{title}" נפתחה ל-{n} יחידות.', { title: r.charge.title, n: r.charge.counts.total }));
       this.filter = this.filter === 'closed' ? 'open' : this.filter;
-      this.listPage = 1;
-      this.chargeId = r.charge.id;
+      this.listFirst = 0;
       await this.loadList();
       await this.pickCharge(r.charge.id);
     } catch (e) {
@@ -523,7 +533,7 @@ export class TenantsPayments extends LitElement {
           hint=${manage ? tr('פתחו דרישה חדשה - חד-פעמית או חודשית.') : tr('כשהוועד יפתח דרישה, היא תופיע כאן.')} data-no-charges></sw-state-panel>` : nothing}
       </div>
       ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
-        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listPage = e.detail.page; void this.loadList(); }}></sw-pager></div>` : nothing}
+        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listFirst = (e.detail.page - 1) * per; this.repick = true; void this.loadList(); }}></sw-pager></div>` : nothing}
     </section>`;
   }
 
@@ -742,7 +752,7 @@ export class TenantsPayments extends LitElement {
     return html`
       <div class="bar">
         <sw-segmented label=${tr('הצגה')} .options=${[{ value: 'open', label: tr('פתוחות') }, { value: 'closed', label: tr('סגורות') }, { value: 'all', label: tr('הכול') }]} .value=${this.filter} data-filter
-          @change=${(e: CustomEvent<{ value: string }>) => { this.filter = e.detail.value as 'open' | 'closed' | 'all'; this.listPage = 1; this.chargeId = ''; void this.loadList(); }}></sw-segmented>
+          @change=${(e: CustomEvent<{ value: string }>) => { this.filter = e.detail.value as 'open' | 'closed' | 'all'; this.listFirst = 0; this.chargeId = ''; void this.loadList(); }}></sw-segmented>
         ${this.buildingPicker()}
         ${this.chargePicker()}
         <span class="sp"></span>

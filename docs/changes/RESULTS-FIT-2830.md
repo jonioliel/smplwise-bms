@@ -10,7 +10,17 @@ were cut. Measured on the residents' results at 1024 x 768: 541 px of content in
 ## The change
 
 `tenants/fit-rows.ts` already shortens a list that makes its page too tall. It now also takes a list inside a panel of its own (`rowsIn`): the most rows are drawn, measured before they are painted, and shortened by those that do not fit. A
-taller window brings them back. In a list that the server pages, the first row that was seen stays in sight. The installation's "long lists scroll" is unchanged.
+taller window brings them back. The installation's "long lists scroll" is unchanged.
+
+In the two lists that the server pages:
+
+- The screen keeps the first row its reader went to, not a page number, and only the reader's own paging, filter or building changes it. A height that changes and changes back, as when a notice comes over the columns for six seconds, ends at the same page.
+- A new height starts from the rows it has room for, by the height of a row, so no other page is read on the way.
+- The payments screen used to open the first demand of every list that did not hold the open one, and that empties the means and the reference that were typed. Now it does so only after another page, another filter or building, or a demand that was
+  closed or deleted. Every other read keeps the open demand, even when it is not on the page. The same holds for the read after a mark.
+- A new demand opens as a demand that was picked: the unit and what was typed for the one before are cleared.
+
+Known limit: a list whose rows would all fit only without the pager keeps its pager, with one row less, after the window was lower and is taller again.
 
 | List | At most | Needed by calculation, with the heading and the pager | Too low when the window is lower than about |
 |---|---|---|---|

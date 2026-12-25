@@ -8,7 +8,8 @@ import { scrollParentOf } from '../screens/devices-shared';
  *
  * RESULTS-FIT-2830: a list that is held inside a panel of its own (`flex: 1; min-block-size: 0`, its pager under it) does not make the page
  * taller; its last rows lie under the pager. `box` names that panel, whose size does not follow the rows, and the list; null = not drawn, or
- * the long lists scroll. `changed` tells a list that is read from the server page by page.
+ * the long lists scroll. `changed` tells a list that is read from the server page by page. `room` is how many rows such a panel has the height
+ * for: a new height starts from it and not from the most, whose rows are not here and would have to be read only to be dropped.
  */
 export class FitRows implements ReactiveController {
   rows: number;
@@ -20,7 +21,7 @@ export class FitRows implements ReactiveController {
 
   constructor(
     private host: ReactiveControllerHost & HTMLElement,
-    private read: { cap: () => number; min: number; row: () => number; key: () => string; box?: () => { panel: Element; list: Element } | null; changed?: (rows: number, before: number) => void },
+    private read: { cap: () => number; min: number; row: () => number; key: () => string; box?: () => { panel: Element; list: Element } | null; room?: () => number; changed?: () => void },
   ) {
     this.rows = read.cap();
     host.addController(this);
@@ -62,7 +63,8 @@ export class FitRows implements ReactiveController {
       const of = `${Math.round(box.width)}x${Math.round(box.height)}|${this.read.key()}`;
       if (of !== this.of) {
         this.of = of;
-        await this.set(this.read.cap());
+        const room = this.read.changed ? (this.read.room?.() ?? 0) : 0;
+        await this.set(room > 0 ? Math.max(this.read.min, Math.min(this.read.cap(), room)) : this.read.cap());
       }
       for (let i = 0; i < 4; i++) {
         const over = list.scrollHeight - list.clientHeight;
@@ -73,7 +75,7 @@ export class FitRows implements ReactiveController {
     } finally {
       this.busy = false;
     }
-    if (this.rows !== before) this.read.changed?.(this.rows, before);
+    if (this.rows !== before) this.read.changed?.();
   }
 
   private async set(rows: number) {
@@ -91,11 +93,30 @@ export function rowsIn(host: HTMLElement, panel: string, list: string, paged: ()
     const l = p?.querySelector(list);
     return p && l && paged() ? { panel: p, list: l } : null;
   };
+  const row = () => {
+    const l = at()?.list;
+    const a = l?.firstElementChild;
+    return l && a ? a.getBoundingClientRect().height + gapOf(l) : 0;
+  };
   return {
     box: at,
-    row: () => {
-      const [a, b] = at()?.list.children ?? [];
-      return a ? (b ? b.getBoundingClientRect().top - a.getBoundingClientRect().top : a.getBoundingClientRect().height) : 0;
+    row,
+    room: () => {
+      const l = at()?.list;
+      const step = row();
+      return l && step > 0 ? Math.floor((l.clientHeight + gapOf(l)) / step) : 0;
     },
   };
+}
+
+const gapOf = (list: Element) => parseFloat(getComputedStyle(list).rowGap) || 0;
+
+/** RESULTS-FIT-2830: the page that shows row `first` (from 0). A list keeps the first row its reader went to, not a page number: whatever a
+ * page holds meanwhile, the reader comes back to it. */
+export const pageWith = (first: number, rows: number) => Math.floor(first / rows) + 1;
+
+/** Whether what was read last already holds that page. */
+export function isHere(read: { offset: number; total: number } | null, count: number, first: number, rows: number): boolean {
+  const from = (pageWith(first, rows) - 1) * rows;
+  return !!read && read.offset === from && count >= Math.min(rows, read.total - from);
 }

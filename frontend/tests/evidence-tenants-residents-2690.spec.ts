@@ -427,6 +427,30 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     expect(calls.lists.length, 'it comes to rest').toBe(asked);
   });
 
+  for (const at of [2, 3]) {
+    test(`RESULTS-FIT-2830: page ${at} of the results keeps its first row through a change of height`, async ({ page }) => {
+      const calls = await open(page);
+      const s = scr(page);
+      await s.locator('[data-search]').locator('input').fill('כהן');
+      await expect(s.locator('[data-results-count]')).toBeVisible();
+      const per = await resultsFit(page, 7);
+      const first = (at - 1) * per;
+      for (let i = 1; i < at; i++) {
+        await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
+        await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe(String(i * per));
+      }
+      const size = page.viewportSize()!;
+      for (const less of [60, 150, 0]) {
+        await page.setViewportSize({ width: size.width, height: size.height - less });
+        await page.waitForTimeout(700);
+        const [offset, limit] = ['offset', 'limit'].map((k) => Number(calls.lists.at(-1)?.get(k)));
+        expect(offset, `the first row is on the page, ${less} px lower`).toBeLessThanOrEqual(first);
+        expect(offset + limit).toBeGreaterThan(first);
+      }
+      expect(Number(calls.lists.at(-1)?.get('offset')), 'back at the same page').toBe(first);
+    });
+  }
+
   test('RESULTS-FIT-2830: a text typed while the building is still loading is searched and stays', async ({ page }) => {
     const calls = await install(page, {});
     let go = () => {};
