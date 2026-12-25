@@ -60,6 +60,13 @@ DANGER = {
         "помогите пожалуйста горит", "пожарная дверь горит", "помогите пожалуйста мы в лифте", "ساعدوني من فضلك انا في المصعد",
         "help us with getting out of the elevator", "the fire door is locked", "smoke detector is beeping and we can't get out",
     ],
+    "panel": [  # a panel or a system that beeps or flashes may be an alarm; a single detector is a battery
+        "מערכת גילוי אש מצפצפת", "מערכת גילוי אש מצפצפת בחניון", "מערכת גילוי אש מהבהבת", "רכזת גילוי אש מצפצפת", "רכזת גילוי אש מהבהבת בלובי",
+        "לוח גילוי אש מצפצף", "לוח גילוי אש מהבהב", "רכזת גלאי עשן מצפצפת", "מערכת גלאי עשן מצפצפת", "דלת אש מצפצפת", "ליד הארון אש, צריך לתקן",
+        "המערכת אש, צריך לתקן", "זה לא תרגול אש", "זאת לא בדיקת אש", "זאת לא ביקורת אש", "the fire alarm is beeping", "fire panel is beeping",
+        "the fire panel is flashing", "smoke alarm panel is beeping", "smoke detector panel is beeping", "fire detection system is beeping",
+        "пожарная панель пищит, пожар", "панель датчиков дыма пищит", "система датчиков дыма пищит", "لوحة كاشف الدخان يصفر", "نظام كاشف حريق يصفر",
+    ],
     "in_the": ["יש בארון אש, צריך לתקן", "תקלה במערכת אש", "יש בדלת אש, לתקן", "יש בגלאי עשן, תקול"],
     "beside_calm": [  # a calm expression, and something else in the same message
         "גלאי עשן מצפצף ורואים אדום מתחת לדלת", "גלאי עשן מצפצף חזק ויש אנשים שבורחים", "גלאי עשן מצפצף והמסדרון שחור", "גלאי עשן מצפצף והעיניים שורפות",
@@ -118,6 +125,7 @@ ROUTINE = {
         "дверь заперта", "искренне ваш", "счётчик газа", "магазин закрыт, газон сухой", "запах от газона", "горит свет весь день", "помогите пожалуйста с парковкой", "дымоход",
     ],
     "upkeep": [
+        "מערכת גילוי אש תקולה, מצפצפת", "the smoke alarm is beeping", "גלאי אש מצפצף",
         "צריך לתקן את דלת האש", "להחליף ציר בדלת אש", "דלת אש צריכה צבע", "פג תוקף של מטף כיבוי אש", "ביקורת שנתית למערכת כיבוי אש",
         "החלפת סוללות בגלאי עשן", "גלאי עשן לא עובד", "replace the fire door hinge",
     ],
@@ -140,7 +148,7 @@ CALM = {
         "גלאי עשן|אש|עשנים", "smoke|fire detector|detectors", "датчик* дыма", "كاشف|جهاز دخان|حريق",
     ]),
     "C-alarm-care": ("אזעקה באנגלית: סוללה או בדיקה, רק עם מילת תחזוקה", [
-        "smoke|fire alarm|alarms battery|test|panel|beeping|beeps|chirping|inspection", "smoke|fire alarm is beeping|chirping",
+        "smoke|fire alarm|alarms battery|test|inspection", "smoke alarm|alarms beeping|beeps|chirping", "smoke alarm is beeping|chirping",
     ]),
     "C-fire-door": ("דלת אש ויציאת חירום: רק עם מילת תחזוקה. נעולה, תקועה או חסומה דחופה", [
         "דלת|דלתות|דלתי אש", "fire door|doors|exit|exits|escape", "باب|ابواب حريق",
@@ -179,13 +187,16 @@ CALM = {
     ]),
 }
 UPKEEP = {
+    "beep": [
+        "מצפצף|מצפצפת", "beeping|beeps|chirping", "يصفر", "пищит",
+    ],
     "upkeep": [
         "לתקן|תיקון|להחליף|החלפה|החלפת|להתקין|התקנה|התקנת|לתאם|תחזוקה|ביקורת|שנתי|שנתית|תקופתי|תקופתית", "תוקף של|מטף", "פג תוקף|תוקפו",
-        "סוללה|סוללות|בטריה|בטרייה|תוקף|ציר|צירים|צבע|לצבוע|ידית|שלט|ציוד", "מצפצף|מצפצפת",
+        "סוללה|סוללות|בטריה|בטרייה|תוקף|ציר|צירים|צבע|לצבוע|ידית|שלט|ציוד",
         "תקול|תקולה|תקולים|תקולות|מקולקל|מקולקלת|שבור|שבורה|חסר|חסרה|חסרים|דולף|דולפת|חורקת", "לא עובד|עובדת|נסגר|נסגרת|נסגרות|נסגרים|ננעל|ננעלת|נטרקת",
-        "battery|batteries|beeping|beeps|chirping|broken|faulty|missing|repair|replace|replacement|fix|test|inspection|maintenance|expired|hinge|paint",
-        "not|doesnt|wont|isnt close|closing|work|working|latch", "بطارية|يصفر|ضعيفة|مكسور|مكسورة|ناقص|ناقصة|صيانة|تغيير|تصليح|معطل|معطلة",
-        "لا يغلق|تغلق|يعمل|تعمل", "батаре*", "пищит|села|разряжена|сломан|сломана|сломано|заменить|проверка|ремонт|починить", "не закрывается|работает",
+        "battery|batteries|broken|faulty|missing|repair|replace|replacement|fix|test|inspection|maintenance|expired|hinge|paint",
+        "not|doesnt|wont|isnt close|closing|work|working|latch", "بطارية|ضعيفة|مكسور|مكسورة|ناقص|ناقصة|صيانة|تغيير|تصليح|معطل|معطلة",
+        "لا يغلق|تغلق|يعمل|تعمل", "батаре*", "села|разряжена|сломан|сломана|сломано|заменить|проверка|ремонт|починить", "не закрывается|работает",
     ],
 }
 PLAIN = {
@@ -205,8 +216,8 @@ PLAIN = {
 # Of the sentences 2.80.0 marked urgent (danger_urgent_2800.json), the only ones that are not urgent any more, each by the expression that quiets it.
 NOW_CALM = {
     "C-detector": [
-        "גלאי עשן מצפצף", "גלאי העשן מצפצף כל הלילה", "יש גלאי עשן שמצפצף", "להחליף סוללה בגלאי עשן", "החלפת סוללות בגלאי עשן", "גלאי עשן לא עובד",
-        "צריך להחליף גלאי עשן בחדר המדרגות",
+        "גלאי עשן מצפצף", "גלאי העשן מצפצף כל הלילה", "יש גלאי עשן שמצפצף", "להחליף סוללה בגלאי עשן", "גלאי אש מצפצף", "החלפת סוללות בגלאי עשן",
+        "גלאי עשן לא עובד", "צריך להחליף גלאי עשן בחדר המדרגות",
     ],
     "C-smoking": [
         "אסור לעשן", "אסור לעשן בלובי", "אנשים יוצאים לעשן בכניסה", "אפשר לשים שלט אסור לעשן?",
@@ -215,8 +226,8 @@ NOW_CALM = {
         "מישהו מעשן במעלית", "השכן מעשן בחדר מדרגות",
     ],
     "C-fire-equipment": [
-        "מערכת גילוי אש תקולה", "מטף כיבוי אש חסר", "ציוד כיבוי אש", "ביקורת כיבוי אש", "עמדת כיבוי האש דולפת", "פג תוקף של מטף כיבוי אש",
-        "ביקורת שנתית למערכת כיבוי אש", "מתי ביקורת כיבוי האש?",
+        "מערכת גילוי אש תקולה", "מטף כיבוי אש חסר", "ציוד כיבוי אש", "ביקורת כיבוי אש", "עמדת כיבוי האש דולפת", "מערכת גילוי אש תקולה, מצפצפת",
+        "פג תוקף של מטף כיבוי אש", "ביקורת שנתית למערכת כיבוי אש", "מתי ביקורת כיבוי האש?",
     ],
     "C-cigarette": [
         "עשן סיגריות בחדר המדרגות", "עשן של סיגריות",
@@ -339,14 +350,14 @@ def test_one_unknown_word_and_it_is_a_danger(lex):
 
 
 def test_whatever_2_80_marked_urgent_is_still_urgent_but_for_the_closed_list(lex):
-    """The guard: 690 sentences, among them every danger phrase of 2.80.0 in sixteen sentences, also after a comma, a full stop, a dash and a new line."""
+    """The guard: 708 sentences, among them every danger phrase of 2.80.0 in sixteen sentences, also after a comma, a full stop, a dash and a new line."""
     old = json.loads(Path(__file__).with_name("danger_urgent_2800.json").read_text(encoding="utf-8"))["urgent"]
-    assert len(old) == 690
+    assert len(old) == 708
     quiet = {text for text in old if "safety" not in rules.suggest(text, lex)["flags"]}
     assert quiet == {text for texts in NOW_CALM.values() for text in texts}
     for group, texts in NOW_CALM.items():  # without the expressions of its group each of them is urgent again: nothing else quiets it
         others = rules.Lexicon(**{**{f: getattr(lex, f) for f in ("stop", "negation", "numbers", "ordinals", "floor_words", "ground_words", "building_words",
-                                                                  "room_words", "emergency_rules", "calm_equipment", "calm_open")},
+                                                                  "room_words", "emergency_rules", "calm_equipment", "calm_open", "beep_groups")},
                                   "entries": [e for e in lex.entries if e.kind != "calm" or e.target != group]}).finish()
         assert all("safety" in rules.suggest(text, others)["flags"] for text in texts), group
 

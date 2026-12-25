@@ -88,6 +88,7 @@ class Lexicon:
     place_words: frozenset[str] = frozenset()
     index: dict[str, list[Entry]] = field(default_factory=dict)
     calm_equipment: frozenset[str] = frozenset()  # calm groups that hold only beside a word of upkeep
+    beep_groups: frozenset[str] = frozenset()  # of these, the ones for which a beep is upkeep: a flat battery. A panel that beeps may be an alarm
     calm_open: frozenset[str] = frozenset()  # calm groups that do not ask what the rest of the message says
     stems: frozenset[str] = frozenset()  # "пожар*" of the seed, without the star: any ending
 
@@ -416,8 +417,10 @@ def _calms(calm: Match, m: Match) -> bool:
 def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list[Match]:
     """The calm expressions that hold. A list of what may go wrong is never complete, so it is the other way round: one holds only when EVERY other word
     of the message is on the closed list of plain words (a place, a number, a day, a courtesy, upkeep). One word we do not know, and it is a danger.
-    Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt."""
-    upkeep = {toks[m.first].sentence for m in found if m.entry.kind == "upkeep"}
+    Fire equipment is calm only in a sentence with a word of upkeep as well: "גלאי עשן" by itself is in doubt. A beep is upkeep for a single detector only,
+    not for a panel or a system ("רכזת")."""
+    upkeep = {toks[m.first].sentence for m in found if m.entry.kind == "upkeep" and m.entry.target != "beep"}
+    beeps = {toks[m.first].sentence for m in found if m.entry.target == "beep"}
     known = {i for m in found if m.entry.kind in ("calm", "upkeep", "plain") and m.entry.target != "equipment" for i in m.at}
     parts = {i for m in found if m.entry.target == "equipment" for i in m.at}  # "מערכת", "דלת": plain beside fire equipment, not beside a smoker
     words = lex.place_words | frozenset(lex.numbers) | frozenset(lex.ordinals)
@@ -431,7 +434,8 @@ def _calm_expressions(found: list[Match], toks: list[Tok], lex: Lexicon) -> list
         if group in lex.calm_open:
             return not uneasy
         if group in lex.calm_equipment:
-            return other <= parts and toks[m.first].sentence in upkeep
+            at = toks[m.first].sentence
+            return (other <= parts and at in upkeep) or (not other and at in beeps and group in lex.beep_groups)
         return not other
 
     return [m for m in found if m.entry.kind == "calm" and holds(m)]
@@ -658,6 +662,7 @@ def seed_lexicon(extra: Iterable[Entry] = (), *, domain_category: dict[str, str]
         building_words=keys(seed["building_words"]), room_words=keys(seed["room_words"]),
         emergency_rules=frozenset(seed["emergency_rules"]),
         calm_equipment=frozenset(seed["calm_equipment"]), calm_open=frozenset(seed["calm_open"]),
+        beep_groups=frozenset(seed["beep_groups"]),
         domain_category=dict(domain_category or {}), category_names=dict(category_names or {}),
     )
     return lex.finish()

@@ -37,8 +37,9 @@ everyday ones 28 were left alone. The six are in the lexicon now.
    * its words stand together in one sentence, with no punctuation between them ("לא נסגרת הדלת, אש בחדר" is no fire door);
    * **every other word of the whole message is on a closed list of plain words**: a place, a number, a day, a courtesy, or upkeep. One word that is not there, and it
      is a danger: "גלאי עשן מצפצף והעיניים שורפות". A list of what may go wrong is never complete, so there is none;
-   * fire equipment also needs a word of upkeep in its sentence: מצפצף, סוללה, לתקן, להחליף, ביקורת, תוקף, ציר, צבע, תקול, לא נסגרת and the like. "גלאי עשן" alone is urgent, and so
-     are a fire door that is locked, stuck or blocked, a system that is active, and waiting for the fire brigade.
+   * fire equipment also needs a word of upkeep in its sentence: סוללה, לתקן, להחליף, ביקורת, תוקף, ציר, צבע, תקול, לא נסגרת and the like. "גלאי עשן" alone is urgent, and so
+     are a fire door that is locked, stuck or blocked, a system that is active, and waiting for the fire brigade. A beep counts as upkeep
+     for a single detector only: a panel or a system that beeps or flashes ("רכזת גילוי אש מצפצפת") may be an alarm, in every language here.
 
    It quiets the word inside it only. The exception is a polite request ("помогите пожалуйста"), which is no danger by itself.
 5. **Spelling:** Hebrew vowel points, final letters, quotation marks and repeated letters as before; Arabic vowel signs, hamzas and attached letters; Russian ё.
@@ -57,6 +58,7 @@ everyday ones 28 were left alone. The six are in the lexicon now.
 | "גלאי עשן מצפצף", "smoke detector is beeping" | not urgent | a flat battery |
 | "גלאי העשן הופעל", "אזעקת אש", "the fire alarm is ringing" | urgent | it may be a fire |
 | "אסור לעשן", "השכן מעשן", "עשן סיגריות" | not urgent | smoking. A thing that is "מעשן" is urgent, also a neighbour's: "המזגן של השכן מעשן" |
+| "מערכת גילוי אש מצפצפת", "the fire alarm is beeping" | urgent | a panel, not a battery |
 | "דלת אש לא נסגרת", "ביקורת כיבוי אש", "מטף כיבוי אש חסר", "fire door is broken" | not urgent | upkeep |
 | "דלת אש נעולה", "דלת האש תקועה", "צריך מטף כיבוי אש", "גלאי העשן פועל", "כיבוי אש לא עונים" | urgent | a way out, or a word that is not about upkeep |
 | "ראש הוועד", "אשפה", "אשמח", "אשר" | not urgent | whole words only |
@@ -87,8 +89,8 @@ the seed fails the test until it is written there too.
 | Not in a hurry | לא בוער, לא כל כך בוער, לא ממש בוער | "לא בוער" always, as in 2.80.0; the others in a plain message |
 | A polite request (not Hebrew) | help us with, помогите пожалуйста, ساعدوني من فضلك | not beside an elevator |
 
-`tests/danger_urgent_2800.json` holds 690 sentences that the rules of 2.80.0 marked urgent: the sentences of the tests, those of the two reviews, about 160 new ones, and
-every danger phrase of 2.80.0 in sixteen sentences. 656 are still urgent. The other 34 are written in the test one by one.
+`tests/danger_urgent_2800.json` holds 708 sentences that the rules of 2.80.0 marked urgent: the Hebrew sentences of the tests, those of the reviews among them, and every
+danger phrase of 2.80.0 in sixteen sentences. 672 are still urgent. The other 36 are written in the test one by one.
 
 Two earlier versions of this row were stopped by the review: `3e1a63df41` (a calm expression was read over a comma) and `9e01fa8510` (calm beside a word nobody had thought
 of: "גלאי עשן התריע"). A list of such words was tried and dropped: it still quieted 18 of 70 new sentences that 2.80.0 marked urgent. The closed list of plain words quiets none.
