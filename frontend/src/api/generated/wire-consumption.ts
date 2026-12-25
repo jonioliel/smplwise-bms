@@ -1591,6 +1591,7 @@ export interface EnergyUnbilledHours {
   amount: string | null;
   bill: EnergyBillRef | null;
   change: string | null;
+  correction_id: string | null;
   subtracted: boolean;
 }
 

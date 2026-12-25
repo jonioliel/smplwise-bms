@@ -747,6 +747,8 @@ class EnergyUnbilledHours(WireModel):
     """The last bill of who left, that a correction would put right; null when it is the bill that is asked about."""
     change: str | None
     """What that correction adds to the bill, below zero when it takes off (kWh, m3). The same for all the meters of one bill; null when only the correction can say."""
+    correction_id: str | None
+    """The draft that corrects it, when there is one: another one is refused."""
     subtracted: bool
     """The formula of the bill that is asked about takes this meter off."""
 

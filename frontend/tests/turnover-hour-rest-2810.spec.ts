@@ -42,7 +42,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
     await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({
       json: {
         billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false,
-        unbilled_hours: [{ meter: { id: 'w2', name: 'משרדים צפון' }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change: '0.120', subtracted: false }],
+        unbilled_hours: [{ meter: { id: 'w2', name: 'משרדים צפון' }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change: '0.120', correction_id: null, subtracted: false }],
       },
     }));
     await page.goto(waterUrl('/infra/water/bills/b4'));
@@ -57,7 +57,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
     test(`UNBILLED-CHANGE-2820: a formula that takes the meter off, ${change}, ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await installWaterMock(page);
-      const hours = (id: string, name: string) => ({ meter: { id, name }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change, subtracted: id === 'w2' });
+      const hours = (id: string, name: string) => ({ meter: { id, name }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: 'b1', number: 'W-2026-0031' }, change, correction_id: null, subtracted: id === 'w2' });
       await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({
         json: {
           billed: [], readings: [], small: [], removed: [], also: [], unchecked_until: null, revision: null, reason_required: false,
@@ -82,15 +82,18 @@ for (const [width, height] of [[390, 667], [1024, 600]] as const) {
       json: {
         billed: [], readings: [], small: [], removed: [], also: [], unchecked_until: null, revision: null, reason_required: false,
         unbilled_hours: [1, 2, 3, 4, 5].map((n) => ({
-          meter: { id: `w${n}`, name: `משרדים צפון ${n}` }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: `x${n}`, number: `W-2026-003${n}` }, change: '-0.120', subtracted: true,
+          meter: { id: `w${n}`, name: `משרדים צפון ${n}` }, from: '2026-10-01T05:00:00Z', to: '2026-10-01T07:00:00Z', amount: '0.120', bill: { id: `x${n}`, number: `W-2026-003${n}` }, change: '-0.120', correction_id: `d${n}`, subtracted: true,
         })),
       },
     }));
     await page.goto(waterUrl('/infra/water/bills/b4'));
     await page.locator('[data-act="issue"]').click();
-    await expect(dialog(page).locator('[data-unbilled-change]')).toHaveCount(2);
-    await expect(dialog(page).locator('[data-unbilled-hours] .mut')).toHaveText(['ועוד 3', 'ועוד 3']);
+    await expect(dialog(page).locator('[data-unbilled-change]')).toHaveCount(1);
+    await expect(dialog(page).locator('[data-unbilled-hours] .mut')).toHaveText(['ועוד 3', 'ועוד 4']);
+    await expect(dialog(page).locator('[data-open-correction]')).toHaveText(['לטיוטת התיקון']);
     await whole(page);
     if (process.env.UC_PICTURES) await page.screenshot({ path: `${process.env.UC_PICTURES}/${width}-many.png` });
+    await dialog(page).locator('[data-open-correction]').first().click();
+    await expect(page).toHaveURL(/water\/bills\/d1/);
   });
 }
