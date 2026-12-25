@@ -148,7 +148,7 @@ test('a phone with a board open: whatever its height, its meters are not crushed
             const tiles = Math.min(o.per, r.leaves.length) + links + (o.rest ? 1 : 0);
             const tall = Math.ceil(tiles / o.cols) * (o.grow + GAP) - GAP + 6 + (pages > 1 ? FOOT : 0);
             const bad = !(o.per >= 1) || o.grow < CELL_LEAST || o.here.length * ROW + tall > h || !o.here.includes(r) || o.here.reduce((a, x) => a + metersIn(x), 0) + o.rest !== meters.length
-              || (o.rest === 0 && list.some((x) => x.kind === 'loose') && !o.here.some((x) => x.kind === 'loose'));
+              || ((o.rest === 0 || h >= 300) && list.some((x) => x.kind === 'loose') && !o.here.some((x) => x.kind === 'loose'));
             if (bad) expect({ per: o.per, grow: o.grow, rows: o.here.length, tall, h, rest: o.rest }, where).toBeNull();
             if (h >= 300 && o.rest) crowded += 1;
           }

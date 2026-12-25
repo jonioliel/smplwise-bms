@@ -25,6 +25,7 @@ async function turnTo(page: Page, data: string, board: string, size: typeof PC, 
   await open(page, data, '&page=2', size, en);
   if (!(await page.locator(`[data-board="${board}"]`).count())) await open(page, data, '', size, en);
 }
+const tall = (page: Page): Promise<number> => page.locator('main').first().evaluate((m) => m.scrollHeight);
 const ids = (page: Page): Promise<string[]> => page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-board], [data-leaf]')].map((e) => e.dataset.board ?? e.dataset.leaf ?? ''));
 const form = (page: Page, words: string) => page.locator('mc-whole [data-form] button', { hasText: words });
 const at = (page: Page): Promise<string> => page.evaluate(() => {
@@ -325,10 +326,11 @@ test('a phone, three levels, a floor open in the middle: every meter of it has i
   expect(seen + 7 + more.map((t) => Number(/\d+/.exec(t)?.[0])).reduce((a, n) => a + n, 0)).toBe(1 + 3 + 18 * 5 + 7);
 });
 
-test('a phone on its side with a board open says how many meters are not on the screen', async ({ page }) => {
-  await open(page, 'tower', '&open=fl3', { width: 740, height: 360 });
+test('a low phone with a board open and no room for the way up says how many meters are not on the screen', async ({ page }) => {
+  await open(page, 'three4', '&open=s2f3', { width: 390, height: 620 });
   const rest = page.locator('mc-whole-phone [data-rest]');
-  await expect(rest).toHaveText(`ועוד ${118 - 23}`);
+  await expect(rest).toHaveText(`ועוד ${1 + 3 + 17 * 5}`); // all but the open floor, its four meters, and the seven nobody placed
+  await expect(page.locator('mc-whole-phone [data-loose]')).toBeVisible();
   expect(await cut(page)).toEqual([]);
   await rest.click();
   await expect(page.locator('mc-whole-phone [data-open-list]')).toHaveCount(0);
@@ -338,10 +340,18 @@ test('a building whose meters are all fed from another one: on a phone the pages
   for (const height of [560, 667, 844]) {
     await open(page, 'tops', '', { width: 390, height });
     await expect.soft(page.locator('mc-whole-phone [data-no-tree]'), String(height)).toHaveCount(0);
-    expect.soft(await cut(page), String(height)).toEqual([]);
+    // the page of meter control is at least 480 px high, so under that it scrolls with any diagram: it must be no taller with this one
+    const low = height < 600;
+    expect.soft((await cut(page)).filter((x) => !low || x !== 'sw-app main. scrolls'), String(height)).toEqual([]);
     const pager = page.locator('mc-whole-phone .foot sw-pager');
     await expect.soft(pager, String(height)).toHaveCount(1);
     expect.soft(await pager.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight), String(height)).toBe(true);
+    if (!low) continue;
+    const whole = await tall(page);
+    await page.goto('about:blank');
+    await page.goto('/?mockup=meters&data=tops#/infra/electricity/control?view=diagram&tree=one');
+    await page.locator('mc-diagram').first().waitFor({ timeout: 120_000 });
+    expect.soft(whole, `${height}: no taller than with one board`).toBeLessThanOrEqual((await tall(page)) + 2);
   }
 });
 
@@ -377,12 +387,11 @@ test('a low window, a phone on its side, a small tablet: never an empty place an
       // the frame of the application is as it was: its bar and its closed list of notices do scroll in a low window
       expect.soft((await cut(page)).filter((x) => /^(mc-whole|elec-control)/.test(x)), `${width}x${height} ${data}${words}`).toEqual([]);
     }
-    const tall = (): Promise<number> => page.locator('main').first().evaluate((m) => m.scrollHeight);
-    const whole = await tall();
+    const whole = await tall(page);
     await page.goto('about:blank');
     await page.goto('/?mockup=meters&data=tower#/infra/electricity/control?view=diagram&tree=one');
     await page.locator('mc-diagram').first().waitFor({ timeout: 120_000 });
-    expect.soft(whole, `${width}x${height}: the page is no taller than with one board`).toBeLessThanOrEqual((await tall()) + 2);
+    expect.soft(whole, `${width}x${height}: the page is no taller than with one board`).toBeLessThanOrEqual((await tall(page)) + 2);
   }
 });
 

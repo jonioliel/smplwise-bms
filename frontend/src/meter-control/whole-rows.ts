@@ -85,7 +85,7 @@ function nearest(list: readonly Row[], at: number, stay: ReadonlySet<number>, ro
 export interface OpenList {
   /** The rows on the screen, the open one among them. */
   here: Row[];
-  /** The meters that no row here stands for: the open board is alone (a phone on its side), and the last tile of its list says how many. 0 = none. */
+  /** The meters that no row here stands for: the way up has no room (a low screen), and the last tile of the open list says how many. 0 = none. */
   rest: number;
   cols: number;
   /** The meters on a page of the open list, and the height of each. */
@@ -104,10 +104,16 @@ export function openAt(list: readonly Row[], at: number, w: number, h: number, l
     const whole = lines * (CELL_LEAST + GAP) <= left;
     return { here, rest, cols, per: whole ? many : cols * Math.max(1, Math.floor((left - FOOT) / (CELL + GAP))) - more, grow: whole ? Math.min(46, Math.floor(left / lines) - GAP) : CELL };
   };
-  const alone = (): OpenList => show([opened], count(list) - metersIn(opened));
+  const leastOf = (tiles: number): number => Math.min(Math.ceil(tiles / cols) * (CELL_LEAST + GAP), CELL + GAP + FOOT) + PAD - GAP;
+  // the open board without its way up; the meters nobody placed stay beside it as long as there is room for their row
+  const alone = (): OpenList => {
+    const loose = h < LOW ? [] : list.filter((r) => r.kind === 'loose' && r !== opened);
+    const here = h - (1 + loose.length) * ROW >= leastOf(many + links + 1) ? [opened, ...loose] : [opened];
+    return show(here, count(list) - count(here));
+  };
   if (h < LOW) return alone();
   const lines = Math.ceil((many + links) / cols);
-  const least = Math.min(lines * (CELL_LEAST + GAP), CELL + GAP + FOOT) + PAD - GAP;
+  const least = leastOf(many + links);
   const stay = path(list, at);
   const fewest = stay.size + 2;
   for (let room = Math.max(fewest, Math.floor((h - lines * (CELL + GAP) - PAD + GAP) / ROW)); room >= fewest; room -= 1) {
