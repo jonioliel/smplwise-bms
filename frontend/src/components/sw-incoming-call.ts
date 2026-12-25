@@ -395,7 +395,9 @@ export class SwIncomingCall extends LitElement {
     this.askedAt = performance.now();
     try {
       const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
-      this.active = await getActiveCalls();
+      const answer = await getActiveCalls();
+      if (!this.started) return; // it left the page meanwhile: a list set now would still draw - and ring - in the element nobody sees
+      this.active = answer;
       this.fetchedAt = Date.now();
       this.unread = false;
       const now = new Set(this.active.calls.map((c) => c.call_id));
@@ -491,6 +493,7 @@ export class SwIncomingCall extends LitElement {
   }
 
   protected updated(): void {
+    if (!this.started) return; // an element off the page still updates when something it waited for arrives
     this.ringer.set(shouldRing(this.active, this.shown(), this.muted));
     setCallScreenUp(!!this.renderRoot.querySelector('[data-incoming-call]')); // ALARM-PROCEDURE-2660 RM3: the incident jump waits for it
   }
