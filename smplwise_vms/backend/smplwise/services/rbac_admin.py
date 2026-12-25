@@ -995,6 +995,11 @@ class BindingBody(BaseModel):
     expires_at: str | None = None
 
 
+def building_least(conn: sqlite3.Connection, role_id: str) -> bool:
+    """Whether the role is given for the installation, a site or a building, and for nothing smaller (customer_rights.refuse_smaller)."""
+    return customer_rights.building_least(role_permissions(conn, role_id))
+
+
 def validate_binding(conn: sqlite3.Connection, principal: Principal, body: BindingBody, request: Request | None = None) -> None:
     """Every check of one new binding, without writing anything but the audit row of a refusal: known role and scope,
     a future expiry, the delegation limits (check_delegation), an existing subject, no active duplicate. Shared by the

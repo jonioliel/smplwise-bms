@@ -549,7 +549,8 @@ def test_two_cards_look_the_same_to_the_residents_side(g, pair):  # noqa: F811
     one, two = (card(g, c, "alona") for c in pair.both)
     assert without(one) == without(two)
     assert (one["phone"], one["email"], one["billing"], one["partial"]) == ("050-555-0183", "t@niv.example", None, True)
-    assert not {"tax_id", "address"} & set(one) and one["may"] == {"details": ["email", "phone"], "gives_bills": False, "entry_day": False, "separate": False, "turns": []}
+    assert not {"tax_id", "address"} & set(one) and one["may"] == {
+        "details": ["email", "phone"], "water_details": False, "gives_bills": False, "entry_day": False, "separate": False, "turns": []}
     rows = {c["id"]: c for c in call(g, "GET", "", user="alona")["items"]}
     assert without(rows[pair.billed]) == without(rows[pair.plain])
     units = [call(g, "GET", f"/units/{g.ids[u]}", user="alona")["customer"] for u in ("a6", "a7")]

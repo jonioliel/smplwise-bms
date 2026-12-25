@@ -1524,6 +1524,7 @@ def test_the_last_day_and_its_undo_hold_through_two_restores(w, undone):
     card = w.g.card("a5", "רות אלמוג", "050-000-0105")
     marked(w, card, False)
     older = archive(w.g)
+    restore(w.g, older)  # after a restore only the log says what the office did, and not the rows
     marked(w, card)
     newer = archive(w.g)
     done = w.save(leaving=[], accept=True)
