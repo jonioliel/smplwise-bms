@@ -15,7 +15,7 @@ import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -95,6 +95,8 @@ export class SwIncomingCall extends LitElement {
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
   protected askedAt = Number.NEGATIVE_INFINITY; // performance.now()
+  /** The reads a notice is still worth while they fail (a long outage goes back to the usual pace). */
+  protected tries = 0;
 
   static styles: CSSResultGroup = css`
     :host {
@@ -374,13 +376,14 @@ export class SwIncomingCall extends LitElement {
    * together. While a read is on its way the notice is kept: one more read follows it, however many notices came. */
   protected notice(): void {
     this.missed = true;
+    this.tries = RETRY_READS;
     if (!this.loading) this.schedule();
   }
 
   protected schedule(): void {
     window.clearTimeout(this.pollTimer);
     const a = this.active;
-    const wait = this.missed ? noticeWait(performance.now() - this.askedAt) : pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length);
+    const wait = this.missed ? noticeWait(performance.now() - this.askedAt) : retryWait(this.unread ? this.tries : 0, pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
     if (wait) this.pollTimer = window.setTimeout(() => void this.refresh(), wait);
     else void this.refresh();
   }
@@ -400,6 +403,7 @@ export class SwIncomingCall extends LitElement {
       this.active = answer;
       this.fetchedAt = Date.now();
       this.unread = false;
+      if (!this.missed) this.tries = 0;
       const now = new Set(this.active.calls.map((c) => c.call_id));
       for (const id of prev) if (!now.has(id)) this.ended(id);
       const live = new Set(this.active.calls.map((c) => c.station_id));
@@ -408,6 +412,7 @@ export class SwIncomingCall extends LitElement {
       if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
       const failure = pollFailure(err);
+      this.tries = Math.max(0, this.tries - 1);
       this.unread = failure === 'unread'; // the last list stays, its buttons live (owner: LOWS-FRONTEND-2550 Q2 a); the banner says so
       if (failure === 'forbidden') {
         // the call right was removed: quiet until the next check. LOWS-FRONTEND-2550 (review SCR-51): every call it showed ends here too -
