@@ -1,0 +1,22 @@
+# RING-DURING-READ-2820 - a ring is not lost while the list of calls is being read
+
+Approved by the coordinator on 2026-12-25. First commit of `STREAM-HEARTBEAT-2820`, independent of the rest: it touches the call element alone, whose file is the same in 2.81.
+
+## The fault (in every version since the call banner)
+
+A ring reaches the screen in two steps: the notice `intercom_refresh` says "something changed", and the screen reads `GET /intercom/calls/active`. A notice that came while another read was on its way was
+dropped (`if (this.loading) return`). When the answer on its way was older than the ring, the banner and the ring tone waited for the next poll: 20 seconds. A shorter ring never appeared on that screen.
+The end of a call waited for the 3-second poll. The staff banner (`sw-incoming-call`) and the home sheet (`sw-home-call`) are one element, so both had it.
+
+Not affected: the call log, the notification to the phone (`door.ring`), and a reconnect of the socket (the screen reads the list again when it opens, and every 4 seconds while it is down).
+
+## The change
+
+- A notice during a read is kept, and one more read follows. However many notices came, one read waits, never more, and only a new notice starts another.
+- Reads because of a notice start at most twice a second (`NOTICE_GAP_MS`). A ring after a quiet moment is read at once, as before.
+- The same for the read after answer, decline and hang up.
+
+## Tests
+
+- `tests/evidence-ring-during-read-2820.spec.ts`: both screens, an answer held back with a ring and with an end of a call in the middle, and a storm of notices.
+- `tests/unit-incoming-calls.spec.ts`: the wait of a notice.
