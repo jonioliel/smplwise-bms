@@ -45,7 +45,7 @@ from typing import Any
 from .. import __version__
 from ..config import Settings
 from ..db import MIGRATIONS_DIR, Database, SchemaIncomplete, get_setting
-from . import backup as svc
+from . import backup as svc, restore_files
 
 log = logging.getLogger("smplwise.backup.drill")
 
@@ -63,8 +63,8 @@ KEY_TABLES = ("settings", "sites", "buildings", "floors", "plan_versions", "came
 # rows a restore adds on its own: notify_settings always ends with its one row (backup.restore -> notify_settings.ensure_row)
 AUTO_ROW_TABLES = {"notify_settings": 1}
 # kept settings the restore itself moves: the permission revision is bumped by every project+access restore; the Akuvox writes switch is
-# written off by every restore (AKUVOX-READONLY-2610 review round 2, H3: backup._akuvox_writes_off)
-KEEP_COMPARE_EXCLUDED = frozenset({"permission_revision", "access.akuvox_writes_allowed"})
+# written off by every restore (AKUVOX-READONLY-2610 review round 2, H3: backup._akuvox_writes_off); every restore writes its own id
+KEEP_COMPARE_EXCLUDED = frozenset({"permission_revision", "access.akuvox_writes_allowed", restore_files.MARK_KEY})
 
 _LOCK = threading.Lock()
 

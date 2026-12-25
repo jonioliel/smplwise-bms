@@ -255,11 +255,11 @@ def test_what_cannot_be_put_back_is_named_and_tried_again(w, monkeypatch):
         r = w.restore()
         body = r.json()
         assert body["code"] == "restore_failed" and body["details"]["undone"] is False and body["details"]["left"] == [stuck], r.text
-        assert "1 קבצים לא הוחזרו" in body["user_message"]
+        assert "קובץ אחד לא הוחזר" in body["user_message"]
         said = w.c.get(API).json()["restore_interrupted"]
         assert said["undone"] is False and said["left"] == [stuck] and said["left_count"] == 1
         health = next(x for x in w.c.get("/api/v1/health/report").json()["checks"] if x["id"] == "backups")
-        assert health["status"] == "warn" and "1 קבצים לא הוחזרו" in health["detail"]
+        assert health["status"] == "warn" and "קובץ אחד לא הוחזר" in health["detail"]
     assert {k: v for k, v in plans(w.settings).items() if k != stuck} == {k: v for k, v in w.now.items() if k != stuck}
     assert leftovers(w.settings), "the old file is still kept"
     start_again(w)
