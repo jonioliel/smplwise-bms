@@ -3,15 +3,18 @@
 Row `METERS-DIAGRAM-ALL-2830`, version 2.83. Branch `pilot/METERS-DIAGRAM-ALL-2830` on `pilot/TRIAL-2810`. No migration. The owner approved the mockup on 2026-12-24
 (`pilot/MOCKUP-DIAGRAM-ALL-2810`, never merged).
 
-Meter control > Line diagram has a switch: **whole tree** or **one board** (the view that was there, unchanged). For facility managers only: residents never see it.
+Meter control > Line diagram has a switch: **whole tree** or **one board** (the view that was there). The whole tree is for facility managers only
+(the owner, 2026-12-24); an operator has one board, as before, and residents never see any of it.
 
 ## What there is
 
 | Part | What |
 | --- | --- |
 | The tree | A meter that feeds others spans all it feeds. It says its load, the percent of the one above it, the meters under it, how many of them to check, and its difference. The line above a board is as thick as its load |
-| A board that does not report | Marked, with since when. Its number is the sum of the meters under it, marked "computed", and it says how many of them are measured |
-| Not placed yet | The meters nobody placed, outside the tree. The button that places them only for `energy.manage` |
+| A board that does not report | Marked, with since when. Its number is the sum of the meters under it, and it says how many of them are measured |
+| A sum | Every number that was added up from the meters under a board says "computed", on every board, folded tile and phone row, whatever the reason: the board does not report, does not measure its load, or is paused and not read |
+| A difference | In red only past the limits of its alert (percent and kW). When meters are missing from it, it says how many beside it |
+| Not placed yet | The meters nobody placed, outside the tree. With the button that places them |
 | One board | From the switch, or from the button on every board; Back returns the focus to it. An old address with `board=` opens that board |
 | A phone | The boards one under the other; a press opens the meters of a board in its place. What does not fit steps aside, and one press brings it back |
 
@@ -31,7 +34,8 @@ The sizes come from the box, so 1440x900 and 1366x768 are the same code (`whole-
 
 There is one source: `GET /energy/control`, the answer the page already has. The view asks the server nothing and adds nothing up.
 
-The server has one new field, `below`: `sum_kw`, `measured`, `count` of the meters under a meter. By the mockup's question 3 (answer a), a board that has no value now stands for the meters
+The server has two new fields. `whole_tree` says whether this person may see the whole tree. `below` is a board as the board above it counts it: `load_kw`, its own load or - `worked` - the
+sum of the meters under it, and `measured` of the `count` meters under it. The screen shows that number, so a board never has two. By the mockup's question 3 (answer a), a board that has no value now stands for the meters
 under it: in `below`, in the `gap` of the board above it and in the alert `gap`. So a silent floor board no longer makes the board above it look as if a floor were missing. `missing` counts a
 board only when not all the meters under it are known. A meter fed from a board in another building counts there, on every level (before: only right under it).
 
@@ -40,12 +44,23 @@ calibration, as on every page of the electricity area.
 
 A meter without the values of the moment (`late`) has no value for the server, so its board counts it as not measured. Its own tile still shows its last value, in grey.
 
+A paused meter that is still read keeps its load in the sums, so pausing it opens no difference and no alert, but it is not counted as measured. A board whose counter is not counted (its unit
+changed) and whose load is read shows that load, with its state beside it.
+
+"To check" counts every meter under the board, on all levels, in both views (`toCheck(underOf(...))`). Until 2.83 one board counted the meters right under it only.
+
 A virtual meter is a sum and feeds nothing: it is not in the tree, and the modules of the tree do not know the word. A meter that two accounts share is one meter in the tree; its tip names both.
 
 ## Permission
 
-The server checks it: `GET /energy/control` needs `energy.view` for the whole installation. The operator and the two administrators hold it. The tests ask as the tenants' committee, the
-tenants' manager, the customers' manager, the security manager, a viewer, and an operator of one building: 403 for each. The application of the residents is another build, and nothing of this is in it.
+| Who | What |
+| --- | --- |
+| The two administrators (`energy.manage` for the installation) | The whole tree and one board |
+| Operator (`energy.view`) | The page as it was: one board, the difference, the alerts. `below` is null in every answer to this person, and `tree=whole` in the address or on the device does nothing |
+| Every other role, and an operator of one building | 403, as before |
+
+The server decides (`whole_tree`), and the screen follows its answer. A test asks as every role of the catalogue. What the operator still gets is what the other views of the page need: who feeds whom, and the load
+of every meter. The application of the residents is another build, and nothing of this is in it.
 
 ## Keyboard and readers
 
@@ -54,13 +69,15 @@ name, load, state, when it was read.
 
 ## Decisions made here
 
-- The questions of the mockup that were not answered took the recommendation: the whole tree first and the device remembers; by name; a silent board stands for the meters under it; pages; everybody who sees the diagram sees "not placed yet".
+- The questions of the mockup that were not answered took the recommendation: the whole tree first and the device remembers; by name; a silent board stands for the meters under it; pages.
+- The owner: facility managers only. So whoever sees "not placed yet" may also place.
 - `mc-whole` holds `mc-diagram`, so nothing of the old view moved.
 - The invented towers (`meter-control/demo-tower.ts`) are in the development server only.
 
 ## Tests
 
-Run on the development PC on 2026-12-25, while it was very busy (the processor at 100 percent).
+**After the review** (the tree for facility managers alone, one count for both views, every worked-out sum marked, a paused meter not counted as measured): NOT_RUN yet, every
+suite of the table below. The table is of the version before it, `c3e3e646c`, run on the development PC on 2026-12-25 while it was very busy (the processor at 100 percent).
 
 | What | Result |
 | --- | --- |

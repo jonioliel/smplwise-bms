@@ -7,7 +7,7 @@ Routes: `GET / PUT /energy/meter-tree` (which meter feeds which), `GET /energy/c
 messages of each kind of alert are notification policies (`/notify/policies/meters.<kind>`).
 
 Permissions: every read needs `energy.view`, the save of the tree `energy.manage`. The name of a customer is in the answer only for
-`energy.bills` or `energy.manage`. Nothing here calls the infrastructure: everything is read from the state mirror and from what was stored."""
+`energy.bills` or `energy.manage`, and what the diagram of all the meters needs (`below`) only for `energy.manage`. Nothing here calls the infrastructure: everything is read from the state mirror and from what was stored."""
 from __future__ import annotations
 
 import sqlite3

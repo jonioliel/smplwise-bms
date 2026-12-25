@@ -33,6 +33,8 @@ here.
   `building_filter`. On a site with one building the parameter does nothing and the key is absent.
 - The name of a customer is sent only to a person with `energy.bills` or `energy.manage`. Everyone else gets `customer: null` and
   `customers_visible: false`.
+- From 2.83 the numbers of the diagram with all the meters (`below`) are sent only to a person with `energy.manage` for the whole installation. Everyone
+  else gets `below: null` and `whole_tree: false`; the rest of the answer is the same.
 - A meter that was removed is in no answer.
 - An installation without meters, without measurements or without a tree gets a valid, empty answer with a `reason`.
 
@@ -71,8 +73,8 @@ as a whole after the change. Answers: 200 with the tree; 409 `revision_conflict`
 `role`: `main` = the top of the building; `board` = feeds other meters; `unit` = stands in a unit; `shared` = the rest. `address` = the address of the
 meter on its gateway, when it says one. `yesterday_kwh` = yesterday until this hour. `gap` = the load of a meter against the meters it feeds, null when
 it feeds none or has no value now. From 2.83 (`METERS-DIAGRAM-ALL-2830`) a meter under it that has no value stands for the meters under that one, and is
-`missing` only when not all of them are known; `below` = the meters under a meter: `sum_kw` of those right under it by the same rule, and how many of them, on
-every level, are `measured`. Null when it feeds none. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
+`missing` only when not all of them are known; `below` = the meter as the one above it counts it: `load_kw`, its own load or - `worked` - the sum of the
+meters under it; and how many of the meters under it, on every level, are `measured` (a paused one is not). Null when it feeds none. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
 
 `summary.source`: `main` = the total is read from the main meter (or from several main meters that nothing feeds); `meters` = there is no one main meter,
 so it is the sum of the meters that nothing feeds; it may hold the main meter of one building and the meters of another that has none. `power_kw` is null when
@@ -85,7 +87,7 @@ meter of a building is marked as main and the tree does not say how they stand t
  "tree": {"configured": true, "revision": 3, "not_placed": 1},
  "limits": {"voltage_nominal": 230, "voltage_pct": 10, "voltage_low": 207.0, "voltage_high": 253.0, "spread_pct": 40, "spread_min_a": 5, "pf_min": 0.92,
             "pf_min_kva": 2, "gap_pct": 5, "gap_min_kw": 1, "start_after_minutes": 10, "end_after_minutes": 10, "silent_after_minutes": 60},
- "customers_visible": true,
+ "customers_visible": true, "whole_tree": true,
  "summary": {"source": "main", "meter_ids": ["m-main"], "power_kw": 186.4, "power_reason": null, "power_read_at": "2026-12-22T12:36:12Z", "missing": 0,
              "yesterday_kw": 178.2, "peak_kw": 212.9, "peak_at": "2026-12-22T09:15:00Z", "today_kwh": 1911.4, "yesterday_kwh": 1874.0,
              "totals": {"reason": null, "main_ids": ["m-main"], "unit_ids": ["m-shop3"],
@@ -99,7 +101,7 @@ meter of a building is marked as main and the tree does not say how they stand t
    {"meter_id": "m-main", "name": "Main meter", "role": "main", "parent_id": null, "placed": true, "feeds": 1, "model": "PM335", "address": 1,
     "customer": null, "accounts": [], "yesterday_kwh": 1874.0,
     "gap": {"own_kw": 186.4, "sum_kw": 171.0, "gap_kw": 15.4, "gap_pct": 8.3, "missing": 1, "count": 7}, "alerts": ["gap"],
-    "below": {"sum_kw": 171.0, "measured": 38, "count": 41}},
+    "below": {"load_kw": 186.4, "worked": false, "measured": 38, "count": 41}},
    {"meter_id": "m-shop3", "name": "Shop 3", "role": "unit", "parent_id": "m-shops", "placed": true, "feeds": 0, "model": "BFM136", "address": 14,
     "customer": {"id": "c-3", "name": "Example bakery"}, "accounts": [{"id": "a-3", "name": "Shop 3"}], "yesterday_kwh": 21.7, "gap": null,
     "alerts": ["voltage"]}],
@@ -115,7 +117,7 @@ No meters:
  "tree": {"configured": false, "revision": 0, "not_placed": 0},
  "limits": {"voltage_nominal": 230, "voltage_pct": 10, "voltage_low": 207.0, "voltage_high": 253.0, "spread_pct": 40, "spread_min_a": 5, "pf_min": 0.92,
             "pf_min_kva": 2, "gap_pct": 5, "gap_min_kw": 1, "start_after_minutes": 10, "end_after_minutes": 10, "silent_after_minutes": 60},
- "customers_visible": true,
+ "customers_visible": true, "whole_tree": true,
  "summary": {"source": null, "meter_ids": [], "power_kw": null, "power_reason": "no_power", "power_read_at": null, "missing": 0, "yesterday_kw": null,
              "peak_kw": null, "peak_at": null, "today_kwh": null, "yesterday_kwh": null,
              "totals": {"reason": "no_meters", "main_ids": [], "unit_ids": [], "now": null,

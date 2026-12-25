@@ -12,18 +12,19 @@ import '../components/sw-pager';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { href } from '../electricity/elec-routes';
+import { STATUS_LABEL } from '../electricity/meter-card';
 import { dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
 import './diagram';
 import type { Lines } from './lines';
-import { fixed, isLate, isLive, isOld, num, read, showLoad, type ControlMeter } from './model';
+import { farGap, fixed, isLate, isLive, isOld, num, read, showLoad, type ControlMeter } from './model';
 import { BoxController, ago, calc, go, meterHref, partSilent, readText, sayState, share, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
 import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
-import { badUnder, boardTile, leaf, leafCss, lookIn, sayFolded, sayMeter, saySilent, weight } from './whole-leaf';
+import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, sayFolded, sayLoad, sayMeter, saySilent, weight } from './whole-leaf';
 import './whole-phone';
 import { wholeCss } from './whole-styles';
 
@@ -52,7 +53,6 @@ export class McWhole extends LitElement {
   @property({ attribute: false }) data: Control | null = null;
   @property({ attribute: false }) lines: Lines | null = null;
   /** Whether this person may say which meter feeds which. */
-  @property({ type: Boolean }) canManage = false;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property({ reflect: true }) layout: 'wide' | 'mid' | 'phone' = 'wide';
   /** The list of the meters nobody placed, opened over the tree (where its box has no room for all of them), and its page. */
@@ -107,12 +107,12 @@ export class McWhole extends LitElement {
     const f = forestOf(data.meters);
     const phone = this.layout === 'phone';
     const form = formOf(this.params);
-    const one = html`<mc-diagram layout=${this.layout} .data=${data} .lines=${this.lines} .params=${this.params} ?canManage=${this.canManage}></mc-diagram>`;
+    const one = html`<mc-diagram layout=${this.layout} .data=${data} .lines=${this.lines} .params=${this.params} canManage></mc-diagram>`;
     const pick = html`<sw-segmented data-form size="sm" ?block=${phone} label=${dt('form')} .value=${form} .options=${[{ value: 'whole', label: dt('whole') }, { value: 'one', label: dt('one') }]}
       @change=${(e: CustomEvent<SegmentedChange<Form>>) => this.choose(e.detail.value)}></sw-segmented>`;
     if (form === 'one') return html`<div class="top">${pick}</div>${one}`;
-    const change = this.canManage ? html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>` : nothing;
-    const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params} ?canManage=${this.canManage}></mc-whole-phone>`;
+    const change = html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>`;
+    const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params}></mc-whole-phone>`;
     if (phone) return html`<div class="top">${pick}${change}</div>${list}`;
     const fit = this.fitOf(data, f);
     const pages = fit ? (fit.lay?.pages.length ?? Math.ceil(f.loose.length / (fit.cols * fit.rows))) : 1;
@@ -224,34 +224,39 @@ export class McWhole extends LitElement {
     const data = this.data as Control;
     const { m } = b;
     const t = through(m);
-    const silent = m.status === 'stale';
+    const silent = m.status === 'stale' && (t.worked || t.value === null);
+    const state = !silent && m.status !== 'reporting' ? STATUS_LABEL[m.status] : ''; // paused, or a counter that is not counted, with a load all the same
     const bad = badUnder(data, b);
     const look = lookIn(data, m);
     const g = m.gap;
-    const far = !!g && g.pct !== null && Math.abs(g.pct) > (data.limits.gap_pct ?? Infinity);
+    const far = !!g && farGap(g, data.limits);
     const quiet = saySilent(b);
     const of = up && num(up, 'power') !== null && t.value !== null ? share(t.value, num(up, 'power')) : null;
     const checks = !bad ? nothing : px >= 150 ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : html`<span class="bad" title=${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}><sw-icon name="warning" size="12"></sw-icon> <span class="num">${bad}</span></span>`;
-    const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>` : nothing;
-    const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', t.value === null ? '' : `${showLoad(t.value)} kW (${mt('calc')})`]
-      : [`${m.name}: ${t.value === null ? '–' : `${showLoad(t.value)} kW`}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
+    const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>${g.missing ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacking(g.missing)}</span>` : nothing}` : nothing;
+    const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]
+      : [`${m.name}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
     const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
     const off = silent && !tight ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
     const name = html`<a class="nm cut" dir="auto" href=${meterHref(m.id)} aria-label=${say}>${m.name || '–'}${again ? html` <small class="mut">${dt('again')}</small>` : nothing}</a>`;
     const value = t.value === null ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
-      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}<span class="u">kW</span></b>`;
+      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${t.worked && px < 130 ? nothing : html`<span class="u">kW</span>`}</b>${t.worked ? calc(px < 130) : nothing}`;
     const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => this.onlyThis(m.id)}><sw-icon name="expand" size="15"></sw-icon></button>`;
     if (rich) {
-      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`${t.value === null ? nothing : calc()}<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
-        : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span><span>${dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
+      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
+        : html`${state ? html`<span class="off">${state}</span>` : nothing}${t.worked ? nothing : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span>`}<span>${dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
     }
     const three = h > 52;
     const wide = px >= 300;
-    const under = wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
-    const sum = silent && t.value !== null && px >= 160 ? html`<span><span class="num">${showLoad(t.value)}</span> kW</span>${wide ? calc() : nothing}` : nothing;
+    const all = !!m.below && m.below.measured === m.below.count;
+    const sum = silent && t.value !== null && px >= 160 ? html`<span><span class="num">${showLoad(t.value)}</span> kW</span>${calc(px < 200)}` : nothing;
+    // beside its sum a narrow board says how many are measured only when it is not all of them
+    const under = sum !== nothing && px < 230 && all ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
+    // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
+    const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : html`<span>${metersText(b.under.length)}</span>`;
     const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
-      : html`${value}${of && px >= 120 ? html`<span class="num">${of}</span>` : nothing}${three ? nothing : wide ? html`<span>${metersText(b.under.length)}</span>${checks}${px >= 460 ? gap : nothing}` : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
-    const third = silent ? html`<span class="cut">${under}</span>${sum}` : html`<span>${metersText(b.under.length)}</span>${checks}${wide ? gap : nothing}`;
+      : html`${value}${of && px >= (t.worked ? 200 : 120) ? html`<span class="num">${of}</span>` : nothing}${wide && state ? html`<span class="off">${state}</span>` : nothing}${three ? nothing : wide ? html`${count}${checks}${px >= 460 ? gap : nothing}` : state ? count : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
+    const third = silent ? html`<span class="cut">${under}</span>${sum}` : html`${count}${checks}${wide ? gap : nothing}`;
     return html`<div class="hd" ?data-root=${!depth} data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${px >= 126 ? solo : nothing}</div><div class="ln sub">${second}</div>${three ? html`<div class="ln sub">${third}</div>` : nothing}</div>`;
   }
 
@@ -259,8 +264,7 @@ export class McWhole extends LitElement {
   private none({ loose }: Forest, cols: number, rows: number, page: number): TemplateResult {
     const per = cols * rows;
     return html`<section class="box" data-loose data-no-tree style="block-size:100%" aria-label=${dt('loose')}>
-      <div class="act" style="min-block-size:2.75rem"><h2><span class="num n">${loose.length}</span>${dt('loose')}</h2><span class="cut" style="flex:1;font-size:var(--sw-fs-sm);color:var(--sw-text-2)">${mt('noTree')}. ${mt(this.canManage ? 'noTreeHint' : 'noTreeAsk')}</span>${
-        this.canManage ? html`<a class="btn main" href=${href.settings('meter-tree')} data-place>${mt('setTree')}</a>` : nothing}</div>
+      <div class="act" style="min-block-size:2.75rem"><h2><span class="num n">${loose.length}</span>${dt('loose')}</h2><span class="cut" style="flex:1;font-size:var(--sw-fs-sm);color:var(--sw-text-2)">${mt('noTree')}. ${mt('noTreeHint')}</span><a class="btn main" href=${href.settings('meter-tree')} data-place>${mt('setTree')}</a></div>
       <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${Math.min(48, Math.floor((this.box.h - 72 + GAP) / rows) - GAP)}px">${loose.slice((page - 1) * per, page * per).map((m, i) => this.looseLeaf(m, this.box.w / cols >= 90, !i))}</div></section>`;
   }
 
@@ -272,7 +276,7 @@ export class McWhole extends LitElement {
     const here = cut ? loose.slice(0, room - 1) : loose;
     return html`<section class="box side" data-loose style="inline-size:${w}px" aria-label=${dt('loose')}>
         <h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span><span class="cut">${dt('loose')}</span></h2>
-        <div class="act">${this.canManage ? html`<a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : html`<span class="cut" style="font-size:var(--sw-fs-xs);color:var(--sw-text-2)" title=${mt('noTreeAsk')}>${mt('noTreeAsk')}</span>`}</div>
+        <div class="act"><a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a></div>
         <div class="cells" data-grid style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${h}px">${here.map((m, i) => this.looseLeaf(m, w / cols >= 90, !i))}${cut ? html`<button class="btn" type="button" data-more aria-expanded=${this.listed} @click=${() => this.list(!this.listed)}>${dt('more', { n: loose.length - here.length })}</button>` : nothing}</div></section>
       ${this.listed && cut ? this.over(f, 0) : nothing}`;
   }
@@ -287,7 +291,7 @@ export class McWhole extends LitElement {
     return html`<section class="box strip" data-loose style="block-size:${STRIP - 8}px" aria-label=${dt('loose')}><h2 title=${dt('looseWhy')}><span class="num n">${loose.length}</span>${dt('loose')}</h2>
         <span class="names cut">${loose.map((m) => m.name).join(', ')}</span>
         <button class="btn" type="button" data-list aria-expanded=${this.listed} @click=${() => this.list(!this.listed)}><sw-icon name=${this.listed ? 'chevronDown' : 'chevronUp'} size="14"></sw-icon>${dt(this.listed ? 'hide' : 'list')}</button>
-        ${this.canManage ? html`<a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</section>${this.listed ? this.over(f, STRIP) : nothing}`;
+        <a class="btn main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a></section>${this.listed ? this.over(f, STRIP) : nothing}`;
   }
   /** All of them, over the tree; more than it has room for go in pages. */
   private over({ loose }: Forest, bottom: number): TemplateResult {

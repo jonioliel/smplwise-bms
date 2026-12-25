@@ -7,6 +7,7 @@ import { cut } from './helpers/diagram-all';
 
 const PC = { width: 1440, height: 900 };
 const LOW = { width: 1366, height: 768 };
+const TABLET = { width: 1024, height: 768 };
 const PHONE = { width: 390, height: 844 };
 test.setTimeout(300_000); // a development server on a busy PC
 
@@ -39,7 +40,7 @@ for (const size of [PC, LOW]) {
     });
   }
   test(`every size of building fits ${size.width}x${size.height}: pages, never a scroll`, async ({ page }) => {
-    for (const [data, meters] of [['tower300', 273], ['crowd', 129], ['deep', 55], ['deeper', 53], ['mains', 102], ['names', 89]] as const) {
+    for (const [data, meters] of [['tower300', 273], ['crowd', 129], ['states', 89], ['deep', 55], ['deeper', 53], ['mains', 102], ['names', 89]] as const) {
       await open(page, data, '', size);
       const seen = new Set(await ids(page));
       const pages = await page.locator('mc-whole .top sw-pager').count() ? await page.locator('mc-whole .top sw-pager').evaluate((p) => (p as unknown as { pages: number }).pages) : 1;
@@ -122,12 +123,58 @@ test('the keys: Tab stops on the boards, the arrows go between the meters, Enter
   await expect(page).toHaveURL(/meter=office101/);
 });
 
-test('who may only look sees the meters nobody placed, and no way to place them', async ({ page }) => {
+test('the whole tree is for facility managers: an operator has one board, whatever the address and the device say', async ({ page }) => {
   await open(page, 'tower');
   await expect(page.locator('mc-whole [data-place]')).toHaveAttribute('href', /meter-tree/);
-  await open(page, 'tower', '&perm=view');
-  await expect(page.locator('mc-whole [data-loose] h2 .n')).toHaveText('29');
-  await expect(page.locator('mc-whole [data-place]')).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('sw.elec.diagram', 'whole'));
+  for (const size of [PC, TABLET, PHONE]) {
+    for (const words of ['', '&tree=whole', '&tree=whole&open=fl3', '&tree=whole&page=2']) {
+      await open(page, 'tower', `&perm=view${words}`, size);
+      await expect(page.locator('mc-diagram'), `${size.width}${words}`).toBeVisible();
+      await expect(page.locator('mc-whole, mc-whole-phone, [data-form]')).toHaveCount(0);
+      await expect(page.locator('mc-diagram [href*="meter-tree"]')).toHaveCount(0);
+    }
+  }
+});
+
+for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a tablet', TABLET], ['a phone', PHONE]] as const) {
+  for (const en of [false, true]) {
+    test(`every sum of the meters under a board says so, on ${name}, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
+      const word = en ? /^(computed|calc\.)$/ : /^מחושב$/;
+      const marked = async (board: string): Promise<void> => {
+        const box = page.locator(size === PHONE ? `mc-whole-phone [data-board="${board}"]` : `mc-whole [data-board="${board}"] > .hd`);
+        await expect.soft(box.locator('.calc').first(), board).toHaveText(word);
+        expect.soft(await box.evaluate((el) => {
+          const [a, b] = [(el.querySelector('.calc') as HTMLElement).getBoundingClientRect(), el.getBoundingClientRect()];
+          return a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+        }), `${board}: the word is inside the board`).toBe(true);
+        expect.soft(await box.evaluate((el) => [el, ...el.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).filter(Boolean).join(' ')), `${board}, for a reader`).toMatch(en ? /kW \(computed\)/ : /kW \(מחושב\)/);
+      };
+      await open(page, 'states', '', size, en);
+      for (const b of ['fl1', 'fl2', 'fl3']) await marked(b);
+      expect.soft(await page.locator('[data-board="fl0"]').first().locator('.calc').count(), 'a load that is read is no sum').toBe(0);
+      expect.soft(await cut(page)).toEqual([]);
+      if (size === PHONE) return;
+      await expect.soft(page.locator('mc-whole [data-board="rent"] > .hd [data-lacks]'), 'a meter missing from the difference is said beside it').toBeVisible();
+      await open(page, 'deepstates', '', size, en);
+      const tiles = page.locator('mc-whole [data-folded]');
+      expect.soft(await tiles.count()).toBeGreaterThan(0);
+      expect.soft(await tiles.evaluateAll((all) => all.filter((t) => {
+        const [c, b] = [t.querySelector('.calc')?.getBoundingClientRect(), t.getBoundingClientRect()];
+        return !c || !c.width || c.left < b.left - 1 || c.right > b.right + 1;
+      }).length), 'a folded board').toBe(0);
+      expect.soft(await cut(page), 'deepstates').toEqual([]);
+    });
+  }
+}
+
+test('how many to check under a board is the same number in both views', async ({ page }) => {
+  await open(page, 'tower');
+  const whole = await page.locator('mc-whole [data-board="rent"] > .hd').textContent();
+  const n = /(\d+) לבדיקה/.exec(whole ?? '')?.[1];
+  expect(Number(n)).toBeGreaterThan(2);
+  await open(page, 'tower', '&tree=one');
+  await expect(page.locator('mc-diagram .feed button', { hasText: 'לוח שוכרים' })).toContainText(`${n} לבדיקה`);
 });
 
 test('more meters nobody placed than the box has room for: the list opens over the tree, in pages, and Escape closes it', async ({ page }) => {

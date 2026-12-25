@@ -5,6 +5,8 @@
  *              29 meters nobody placed. The board of floor 2 does not report; the meters under it do
  *   tower300   the same with twelve floors: 300 meters
  *   crowd      the tower with 40 meters at the top that feed nothing, and 200 nobody placed
+ *   states     the tower with boards that say no load of their own: one without a power measurement for days, one that a manager paused, one that does not
+ *              report with a meter missing under it; and a board whose difference lacks two meters. `deepstates`: `deeper` with such boards at the bottom
  *   deep       six levels, one under the other; `deeper`: fourteen
  *   mains      three transformers
  *   names      `tower` with names as installers type them
@@ -32,7 +34,7 @@ const WORDS = {
 // i18n-keep-end
 const dt = (key: keyof typeof WORDS, vars?: { n: number }): string => fill(WORDS[key][docLang(['en']) === 'en' ? 1 : 0], vars);
 
-const TOWERS = ['tower', 'tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'none', 'unplaced'] as const;
+const TOWERS = ['tower', 'tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'none', 'unplaced', 'states', 'deepstates'] as const;
 type TowerKind = (typeof TOWERS)[number];
 type Item = Omit<Spec, 'seed'>;
 
@@ -89,11 +91,12 @@ function build(kind: TowerKind): void {
     change(out, 'w12', { down: { at: at(9, 12), reason: 'communication_error' } });
     return rebuild(out, floors);
   }
-  if (kind === 'deeper') {
+  if (kind === 'deeper' || kind === 'deepstates') {
     const out = [feeder('top', dt('n_top'), null)];
     for (let d = 1; d <= 13; d += 1) {
       out.push(feeder(`d${d}`, dt('n_wing', { n: d }), d > 1 ? `d${d - 1}` : 'top', floorOf(d)));
       for (let i = 1; i <= 3; i += 1) out.push(unit('office', 'office', d * 100 + i, `d${d}`, floorOf(d)));
+      if (kind === 'deepstates' && d > 1) change(out, `d${d}`, { old: NOW - 3 * 86_400_000 });
     }
     return rebuild(out, floors);
   }
@@ -115,6 +118,11 @@ function build(kind: TowerKind): void {
   change(out, 'office109', { down: { at: NOW - 3 * 3_600_000, reason: 'communication_error' } });
   change(out, 'shop7', { odd: { slot: '2', v: 205.4, at: at(11, 20) } });
   change(out, 'office316', { peak: 0 });
+  if (kind === 'states') {
+    change(out, 'fl1', { old: NOW - 3 * 86_400_000 });
+    change(out, 'fl3', { paused: true });
+    for (const id of ['office214', 'shop3', 'shop4']) change(out, id, { down: { at: at(9, 12), reason: 'communication_error' } });
+  }
   if (kind === 'names') {
     change(out, 'top', { name: dt('long1') });
     change(out, 'fl2', { name: dt('long2') });

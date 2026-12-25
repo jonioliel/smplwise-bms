@@ -27,6 +27,8 @@ export interface Control {
   building: string;
   tree: Wire.ControlTree;
   reason: MeterControl['reason'];
+  /** METERS-DIAGRAM-ALL-2830: whether the server lets this person see all the meters in one diagram (facility managers). */
+  wholeTree: boolean;
   /** When this was answered (ms). */
   at: number;
   /** The buildings of the installation, when it has several. */
@@ -72,11 +74,11 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
       powerReadAt: ms(now?.link.power_read_at ?? null), detailReadAt: ms(now?.link.detail_read_at ?? null), values: now && m.status !== 'paused' ? readingsOf(now) : {},
       reading: m.reading_kwh, today: m.today_kwh, month: m.month_kwh, yesterday: w.yesterday_kwh,
       gap: w.gap && { own: w.gap.own_kw, sum: w.gap.sum_kw, gap: w.gap.gap_kw, pct: w.gap.gap_pct, missing: w.gap.missing, count: w.gap.count },
-      below: w.below ? { sum: w.below.sum_kw, measured: w.below.measured, count: w.below.count } : null,
+      below: w.below ? { load: w.below.load_kw, worked: w.below.worked, measured: w.below.measured, count: w.below.count } : null,
     };
   });
   const alerts = new Map(meters.map((m) => [m.id, said.alerts.filter((a) => a.meter_id === m.id).map((a) => alertOn(m, a)).sort((a, b) => ALERT_KINDS.indexOf(a.kind) - ALERT_KINDS.indexOf(b.kind))]));
-  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: said.summary.totals ?? null, building, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
+  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: said.summary.totals ?? null, building, tree: said.tree, reason: said.reason, wholeTree: said.whole_tree === true, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
 }
 
 export async function loadControl(building = '', known: readonly Meter[] | null = null): Promise<Control> {
