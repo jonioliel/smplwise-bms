@@ -119,6 +119,11 @@ def _document_dir(data_dir: Path, file_id: Any) -> Path | None:
     return folder_of(Path(data_dir), file_id)
 
 
+def _inquiry_dir(data_dir: Path, photo_id: Any) -> Path | None:
+    """`tenants/inquiries/<photo id>/` (services/tenants/gate_inquiry_store.write_photo)."""
+    return Path(data_dir) / "tenants" / "inquiries" / photo_id if isinstance(photo_id, str) and re.fullmatch(_ID, photo_id) else None
+
+
 COLUMN_ROOTS: dict[tuple[str, str], Any] = {
     ("plan_assets", "storage_path"): lambda d, row: plan_asset_dir(d, _row_value(row, "id")),
     ("plan_versions", "image_path"): lambda d, row: plan_asset_dir(d, _row_value(row, "asset_id")),
@@ -128,6 +133,7 @@ COLUMN_ROOTS: dict[tuple[str, str], Any] = {
     ("energy_bills", "pdf_path"): lambda d, row: Path(d) / "energy" / "bills",
     ("energy_assets", "storage_path"): lambda d, row: Path(d) / "energy" / "assets",
     ("tenant_document_files", "path"): lambda d, row: _document_dir(d, _row_value(row, "id")),  # TENANT-DOCUMENTS-2820
+    ("tenant_inquiry_files", "path"): lambda d, row: _inquiry_dir(d, _row_value(row, "id")),  # BACKUP-NOT-INCLUDED-2820
 }
 
 

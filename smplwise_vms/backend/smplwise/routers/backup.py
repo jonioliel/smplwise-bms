@@ -97,7 +97,7 @@ def list_backups_api(request: Request, principal: Principal = Depends(current_pr
     items = svc.list_backups(settings_of(request))
     return {"backups": items, "policy": svc.KEEP, "bytes": sum(i["bytes"] for i in items), "schema_version": svc.schema_version(conn),
             "max_upload_bytes": svc.MAX_UPLOAD, "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items),
-            "restore_interrupted": restore_files.last_outcome(settings_of(request))}
+            "restore_interrupted": restore_files.last_outcome(settings_of(request)), "not_included": svc.not_included_now(conn)}
 
 
 def no_space(exc: BaseException) -> ApiError:
