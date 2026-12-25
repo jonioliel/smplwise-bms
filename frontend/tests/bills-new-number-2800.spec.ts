@@ -21,8 +21,28 @@ const picture = async (page: Page, name: string) => {
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `${name}-${test.info().project.name}.png`) });
 };
+/** What is cut on the card, read in every frame until six frames in a row say the same: the row grows first, and the card fits its lines a frame later.
+ *  A card that does not come to rest in two seconds says so. `first` is what the first frame said. */
+const atRest = (page: Page) => page.locator('tenants-resident-card').evaluate(async (el) => {
+  const look = () => {
+    const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
+    return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
+  };
+  const place = () => `${look()} ${el.getBoundingClientRect().height}`;
+  const first = look();
+  let last = place(), same = 0;
+  for (const t0 = performance.now(); same < 6 && performance.now() - t0 < 2000;) {
+    await new Promise((ok) => requestAnimationFrame(ok));
+    const now = place();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  return { first, left: same < 6 ? `not at rest, ${last}` : look() };
+});
+
 /** The row is whole inside its card, and the page does not scroll sideways. */
 const whole = async (page: Page, r: Locator) => {
+  if (await page.locator('tenants-resident-card').count()) expect((await atRest(page)).left).not.toContain('not at rest');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(await r.evaluate((el) => {
     const mine = el.getBoundingClientRect();
@@ -43,7 +63,7 @@ async function openResident(page: Page, number: Parameters<typeof serveNumber>[1
   await gotoApp(page, at(RESIDENT, scheme));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
-  if (!(await card.count())) await page.locator('[data-person]').first().click();
+  // the screen opens the first resident of the unit by itself: a press on his name here would read the card once more, under the test
   await expect(card).toBeVisible({ timeout: 20_000 });
   return s;
 }
@@ -216,10 +236,7 @@ for (const lang of ['he', 'en'] as const) {
         s.now = newNumber({ ...over, revision: 100 + ++count, bills: { count, first: '2026-10-01', last: '2026-11-30' } });
         await readAgain(page);
         await expect(page.locator(row), name).toContainText(String(count));
-        const left = await page.locator('tenants-resident-card').evaluate((el) => {
-          const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
-          return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
-        });
+        const { left } = await atRest(page);
         if (left !== '0 px of the card, 0 px of the date') cut.push(`${week ? 'in the week' : 'after it'}, ${name}: ${left}`);
         if (week && ['waiting', 'unmarked, withdrawn'].includes(name)) await picture(page, `resident-week-${name.replace(/\W+/g, '-')}-${lang}`);
       }
@@ -268,6 +285,7 @@ test('rest: the word was written and its answer was lost: the row says so, and n
 
 test('rest: the row says that it was confirmed only when the card was read after it', async ({ page }) => {
   const s = await openResident(page);
+  await expect(page.locator('[data-number-confirm]'), 'the first reading is answered: only the one after the word is held').toBeVisible();
   let go = () => {};
   s.hold = new Promise<void>((ok) => { go = ok; });
   const reads = s.calls.filter((c) => c.startsWith('read')).length;
@@ -334,6 +352,8 @@ test('rest, in the watch week: a refusal on the row of the week reads the card a
   s.now = { ...s.now, revision: 9 };
   await page.locator(OLD_WORD).click();
   await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveText('הכרטיס השתנה בינתיים.');
+  // the refusal is said first, and the card is read after it
+  await expect.poll(() => page.locator('tenants-resident-card').evaluate((el) => (el as HTMLElement & { card: { revision: number } }).card.revision)).toBe(9);
   const sent = page.waitForRequest('**/same-person');
   await page.locator(OLD_WORD).click();
   expect((await sent).postDataJSON(), 'with the revision that was read again').toMatchObject({ revision: 9 });
