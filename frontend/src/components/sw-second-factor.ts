@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import qrcode from 'qrcode-generator';
 import './sw-button';
+import { loadFailed } from './load-state';
 import { ApiError, describeError } from '../api/client';
 import { confirmEnrolment, disableSecondFactor, factorOverrides, factorResetCheck, factorUsers, isRecoveryCode, recoveryStatus, regenerateRecoveryCodes, resetFactor, secondFactorStatus, setFactorOverride, startEnrolment, type Enrolment, type FactorOverride, type FactorOverrides, type FactorResetCheck, type RecoveryStatus, type SecondFactorStatus } from '../api/second-factor';
 import { refused, renderResetConfirm, resetConfirmStyles, resetErrorText, typedMatches } from './factor-reset-confirm';
@@ -392,6 +393,8 @@ export class SwSecondFactor extends LitElement {
 export class SwSecondFactorUser extends LitElement {
   @property() userId = '';
   @state() private since: string | null | undefined = undefined;
+  /** LOAD-FAILED-2820: the state was not read. It is neither on nor off: the row says so and reads again. */
+  @state() private unread: { error: unknown } | null = null;
   @state() private busy = false;
   @state() private armed = false;
   @state() private error = '';
@@ -408,6 +411,7 @@ export class SwSecondFactorUser extends LitElement {
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('userId')) {
       this.since = undefined;
+      this.unread = null;
       this.armed = false;
       this.ownCode = '';
       this.typed = '';
@@ -426,8 +430,9 @@ export class SwSecondFactorUser extends LitElement {
       if (mine !== this.seq) return;
       const row = r.users.find((u) => u.user_id === this.userId);
       this.since = row ? row.enabled_at ?? '' : null;
-    } catch {
-      if (mine === this.seq) this.since = null;
+      this.unread = null;
+    } catch (error) {
+      if (mine === this.seq) this.unread = { error };
     }
   }
 
@@ -475,6 +480,7 @@ export class SwSecondFactorUser extends LitElement {
   }
 
   render() {
+    if (this.unread) return loadFailed({ error: this.unread.error, retry: () => this.load() });
     if (this.since === undefined) return nothing;
     if (this.since === null) return this.message ? html`<div class="ok" role="status" data-sf-message>${this.message}</div>` : html`<span class="state" data-sf-admin-state>${t('secondFactor.off')}</span>`;
     return html`<div class="row" data-sf-admin>
