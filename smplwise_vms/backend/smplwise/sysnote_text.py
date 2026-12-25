@@ -133,6 +133,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.video_state.started": ("פועל", "running"),
     "health.video_state.stopped": ("כבוי", "stopped"),
     "health.video_state.unknown": ("מצב לא ידוע", "state unknown"),
+    "health.storage": ("המקום הפנוי באחסון של המערכת נגמר או הולך להיגמר", "The system storage is out of free space, or about to be"),
     "health.backup_old": ("הגיבוי האחרון ישן מיומיים", "The last backup is more than two days old"),
     "health.backup_none": ("אין גיבוי של הפרויקט", "There is no backup of the project"),
     "health.the_recorder": ("המקליט", "The recorder"),

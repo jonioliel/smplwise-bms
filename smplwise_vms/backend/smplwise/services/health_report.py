@@ -29,6 +29,7 @@ from ..test_reset import register_reset
 
 PROBE_TTL_S = 20
 HA_GRACE_S = 60  # NVR-less mode: a Home Assistant disconnection longer than this is an error
+STORAGE_WARN_FREE = 2 * 1024**3  # less than this is a warning, while there is still time
 STORAGE_ERROR_FREE = 512 * 1024**2  # less free space than this on /data is an error (the report's storage check and the top-bar summary)
 STARTED = time.time()
 # CR-HEALTH-POLLERS (03:F21, F14): the shared TTL cache; one probe per key at a time, so two report builds probe once
@@ -200,7 +201,7 @@ def _storage_check(settings: Settings) -> dict[str, Any]:
         du = shutil.disk_usage(settings.data_dir)
         sizes = {"plans": _dir_size(settings.plans_dir), "thumbs": _dir_size(settings.data_dir / "thumbs"), "backups": _dir_size(settings.data_dir / "backups"), "exports": _dir_size(settings.data_dir / "exports"), "imported": _dir_size(settings.data_dir / "imported")}
         free_ratio = du.free / du.total if du.total else 1
-        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < 2 * 1024**3 or free_ratio < 0.10) else "ok"
+        st = "error" if du.free < STORAGE_ERROR_FREE else "warn" if (du.free < STORAGE_WARN_FREE or free_ratio < 0.10) else "ok"
         refused = recent_storage_refusal_age()  # T068-EDGE-2450: a write was refused for lack of space although `free` looks fine (quota)
         if refused is not None:
             st = "error"
@@ -1043,10 +1044,13 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     if thumbnails.STATE.get("last_error") == "ffmpeg_missing":
         items.append({"id": "thumbnails", "status": "warn", "label": t("health.sum.ffmpeg")})
     try:  # T035 (outage run): a full data disk reaches every operator, not only the administrator's health report (same threshold)
-        if shutil.disk_usage(settings.data_dir).free < STORAGE_ERROR_FREE:
+        free = shutil.disk_usage(settings.data_dir).free
+        if free < STORAGE_ERROR_FREE:
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage")})
         elif recent_storage_refusal_age() is not None:  # T068-EDGE-2450: writes are being refused although the volume reports free space
             items.append({"id": "storage", "status": "error", "label": t("health.sum.storage_refused")})
+        elif free < STORAGE_WARN_FREE:  # ALERTS-REACH-2820: said before it is full
+            items.append({"id": "storage", "status": "warn", "label": t("health.sum.storage_low")})
     except OSError:
         pass
     backups = backup_svc.list_backups(settings)

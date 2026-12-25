@@ -331,6 +331,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "sum.ha_none": ("אין חיבור לתשתית המערכת", "No connection to the platform"),
     "sum.ffmpeg": ("ffmpeg חסר — אין תמונות אירועים", "ffmpeg is missing — no event pictures"),
     "sum.storage": ("אחסון התוסף כמעט מלא — שמירות, תיעוד פעולות ופקודות עלולים להיכשל", "The add-on storage is almost full — saves, the action log and commands may fail"),
+    "sum.storage_low": ("המקום הפנוי באחסון של המערכת הולך ונגמר", "The system storage is running out of free space"),
     "sum.storage_refused": ("האחסון של התוסף מסרב לשמירות (אין מקום לכתיבה) — שמירות, תיעוד פעולות ופקודות נכשלות",
                             "The add-on storage is refusing saves (no room to write) — saves, the action log and commands fail"),
     "sum.no_backup": ("אין עדיין גיבוי של הפרויקט", "There is no backup of the project yet"),

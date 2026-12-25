@@ -151,3 +151,40 @@ def test_an_escalation_to_people_who_were_disabled_goes_to_the_managers(w, clock
     assert _escalate(w) == 1
     w.flush()
     assert _sent(fake_push, w, "joni") == before + 1
+
+
+# ---------------------------------------------------------------- the disk of the server
+
+def _health(w: World, clock, **items) -> None:  # noqa: F811
+    with w.db.connection() as conn:
+        notify_sources.health_tick(conn, healthy(**items), NO_BACKUP_ISSUE, clock.now)
+
+
+def test_a_disk_that_fills_up_is_told_and_told_again_when_it_is_full(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    _health(w, clock, storage="warn")
+    clock.advance(minutes=6)
+    _health(w, clock, storage="warn")
+    n = w.one("system.health")
+    assert (n["subject_id"], n["severity"]) == ("storage", "info") and w.recipients(n["id"]) == {"joni"}
+    w.flush()
+    before = _sent(fake_push, w, "joni")
+    _health(w, clock, storage="error")
+    n = w.one("system.health")
+    assert (n["severity"], n["count"]) == ("alert", 2)
+    w.flush()
+    assert _sent(fake_push, w, "joni") == before + 1
+    _health(w, clock, storage="error")
+    _health(w, clock, storage="warn")
+    assert (w.one("system.health")["severity"], w.one("system.health")["count"]) == ("alert", 2), "once, and never back down while it is open"
+    _health(w, clock)
+    assert w.one("system.health")["state"] == "resolved"
+
+
+@pytest.mark.parametrize("free,status", [(3 * 1024**3, None), (1024**3, "warn"), (100 * 1024**2, "error")])
+def test_the_summary_warns_before_the_disk_is_full(w, monkeypatch, free, status):
+    real = health_report.shutil.disk_usage("/")
+    monkeypatch.setattr(health_report.shutil, "disk_usage", lambda p: real._replace(free=free))
+    with w.db.connection(mode="read") as conn:
+        items = [i for i in health_report.summary(w.settings, conn)["items"] if i["id"] == "storage"]
+    assert [i["status"] for i in items] == ([status] if status else [])

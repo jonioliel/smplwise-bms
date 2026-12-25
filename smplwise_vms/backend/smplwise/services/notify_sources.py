@@ -227,22 +227,24 @@ def reset() -> None:
     _HANDLED.clear()
 
 
-def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS) -> dict[str, int]:
+def reconcile(conn: sqlite3.Connection, source: str, due: dict[str, "notify.Signal"], active: set[str], now: dt.datetime, limit: int = MAX_PER_PASS, rises: bool = False) -> dict[str, int]:
     """Make the open notifications of `source` say what is true now.
 
     `due`    dedupe key -> the signal of a condition that has held long enough to be announced;
     `active` the keys whose condition holds right now (a superset of `due`) or must not be resolved (a sensor that went unavailable while
              wet, a battery between its low and recovered thresholds, a family that cannot be judged this pass).
     A due condition with no open row is announced once (emit); one whose open row is older than the policy's fold window is announced again
-    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call."""
+    (a daily reminder: the old row is superseded). An open row whose key is not active is resolved. Emits at most `limit` per call.
+    `rises`: a condition that got worse while its row was open is told again, at the higher severity (ALERTS-REACH-2820)."""
     out = {"emitted": 0, "resolved": 0}
     pol = get_policy(conn, source) or {}
     window = int(pol.get("dedupe_window_s") or 0)
-    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
+    open_rows = {r["dedupe_key"]: r for r in conn.execute("SELECT dedupe_key, subject_kind, subject_id, last_at, severity FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall()}
     if pol.get("enabled", True):
         for key, sig in due.items():
             row = open_rows.get(key)
-            if row is not None and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
+            worse = rises and row is not None and notify.SEVERITY_RANK[sig.severity or pol.get("severity") or "info"] > notify.SEVERITY_RANK[row["severity"]]
+            if row is not None and not worse and not (window and (now - parse_utc(row["last_at"])).total_seconds() > window):
                 continue
             if out["emitted"] >= limit:
                 break
@@ -351,7 +353,9 @@ HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), 
                 # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
                 "nvr_push": sysnote("health.nvr_push"),
                 # HEALTH-WARN-2620: the first recorder's API does not answer while its video plays (a warning: a normal notice)
-                "nvr_api": sysnote("health.nvr_api")}
+                "nvr_api": sysnote("health.nvr_api"),
+                # ALERTS-REACH-2820: the disk of this server. It was on the screens only, and a full disk also stops new notifications from being saved
+                "storage": sysnote("health.storage")}
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
@@ -389,7 +393,7 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
                 active.add(key)
             if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
-        res[source] = reconcile(conn, source, due, active, now)
+        res[source] = reconcile(conn, source, due, active, now, rises=True)
 
     nvr = items.get("nvr")
     # RECORDER-DOWN-2641: one announcement per root cause, in both directions. The first recorder that does not answer is announced by
