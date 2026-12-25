@@ -32,6 +32,7 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
 - For 2.82: a talk opened from the station's own drawer or in another tab is not known here; the server refuses the second one, and the call says so.
 - A talk request that reached the server and whose answer was lost counts as "no talk": the server may hold the place for 15 seconds more, and a second call answered then has no sound.
 - While the browser still asks for the microphone, the line of the call behind already says "open".
+- For 2.82 (done in STREAM-HEARTBEAT-2820): details that did not come in 8 seconds count as "no talk" to the end of that call, also when the server is only slow.
 
 ## Tests
 
