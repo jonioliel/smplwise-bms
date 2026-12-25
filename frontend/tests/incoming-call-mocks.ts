@@ -102,8 +102,8 @@ export async function installCallsMock(page: Page, over: Partial<CallsMock> = {}
       return json(route, { calls: m.log.filter((r) => !sid || r.station_id === sid), next: null, retention_days: 90 });
     }
     if (p === 'intercom/calls/settings') {
-      if (req.method() === 'PUT') {
-        const body = req.postDataJSON() as CallsMock['settings'];
+      if (req.method() === 'PATCH') { // LOST-EDITS-2820: only what changed, over what is stored
+        const body = { ...m.settings, ...(req.postDataJSON() as { changes: Partial<CallsMock['settings']> }).changes };
         m.saved.push(body);
         m.settings = body;
       }

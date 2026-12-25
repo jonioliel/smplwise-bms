@@ -79,6 +79,8 @@ export const en = {
     stationsNone: 'No stations available right now',
     sound: 'Ring',
     soundText: 'No sound in quiet hours, as the notification settings say',
+    soundOn: 'With a ring',
+    soundOff: 'Without a ring',
     save: 'Save',
     saved: 'Saved',
     loading: 'Loading…',
