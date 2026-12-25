@@ -16,6 +16,13 @@ NEGATED = (
     "ללא עשן", "בלא עשן", "באין עשן", "נגמר עשן", "הפסיק עשן", "סודר עשן", "כבר לא עשן",
 )
 
+ANOTHER_SENTENCE = (
+    "אין חשמל, עשן בלוח", "אין אור. אש במרתף", "המעלית לא עובדת, עשן בפיר", "אין מענה, שריפה בקומה 3", "אין חשמל - עשן בלוח", "אין חשמל – עשן בלוח", "אין חשמל\nעשן בלוח",
+    "אין חשמל; עשן בלוח", "אין חשמל! עשן בלוח", "אין חשמל: עשן בלוח", "אין חשמל (עשן בלוח)", "לא, אש", "לא. יש אש", "אין אש, עשן במרתף",
+)
+# Known and accepted: in a list only the first is turned down, the rest are in doubt, so it is urgent.
+LISTS = ("אין אש, עשן או ריח", "אין אש, עשן, הצפה")
+
 
 @pytest.fixture(scope="module")
 def lex():
@@ -32,6 +39,17 @@ def test_full_of_smoke_is_urgent(lex, text):
 def test_a_real_negation_is_still_a_negation(lex, text):
     said = rules.suggest(text, lex)
     assert "safety" not in said["flags"] and "safety_negated" in said["flags"]
+
+
+@pytest.mark.parametrize("text", ANOTHER_SENTENCE + LISTS)
+def test_a_negation_does_not_pass_a_comma_a_full_stop_a_dash_or_a_new_line(lex, text):
+    said = rules.suggest(text, lex)
+    assert "safety" in said["flags"] and said["urgency"]["value"] == "urgent"
+
+
+def test_a_space_and_a_maqaf_are_no_punctuation(lex):
+    for text in ("אין  אש", "אין\tאש", "אין־אש", "לא רואים  אש"):
+        assert "safety" not in rules.suggest(text, lex)["flags"], text
 
 
 def test_only_and_that_and_without_come_off_a_negation(lex):
