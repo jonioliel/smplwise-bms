@@ -1802,7 +1802,7 @@ export class SwHome extends LitElement implements P3Host {
       const s = this.talkTo;
       if (!s) return nothing;
       return html`<div class="hscrim solid"></div><section class="call" role="dialog" aria-modal="true" aria-label=${tr('דבר עם ') + s.name}><div class="call-video">${s.video ? html`<sw-camera-tile class="scene-pic" dark noDemo fit="cover" state="live" live .livePath=${s.video} profile="sub"></sw-camera-tile>` : html`<div class="cam-off big">${hi('camoff')}<span>${tr('אין תמונה מהכניסה הזו')}</span></div>`}</div>
-        <div class="call-side"><p class="ring-line">${hi('phone')}${tr('שיחה יוצאת')}</p><h1>${tr('מדברים עם')} ${s.name}</h1><p class="sub">${tr('נגיעה פותחת את המיקרופון. השיחה נסגרת בנגיעה נוספת.')}</p><div class="call-acts"><wk-talk-button dial idleLabel="${tr('דבר עם הכניסה')}" .stationId=${s.id} .talk=${s.talk}></wk-talk-button><button class="hbtn xl" data-act="close">${tr('סגור')}</button></div></div></section>`;
+        <div class="call-side"><p class="ring-line">${hi('phone')}${tr('שיחה יוצאת')}</p><h1>${tr('מדברים עם')} ${s.name}</h1><p class="sub">${tr('נגיעה פותחת את המיקרופון. השיחה נסגרת בנגיעה נוספת.')}</p><div class="call-acts"><wk-talk-button dial idleLabel="${tr('דבר עם הכניסה')}" .stationId=${s.id} .stationName=${s.name} .talk=${s.talk}></wk-talk-button><button class="hbtn xl" data-act="close">${tr('סגור')}</button></div></div></section>`;
     }
     if (o.type === 'code') {
       const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'go'];
