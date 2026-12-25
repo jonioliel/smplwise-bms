@@ -1370,4 +1370,5 @@ export const en = {
   'האירועים לא נטענו': 'The events did not load',
   'החדרים לא נטענו': 'The rooms did not load',
   'ההזמנות לא נטענו': 'The bookings did not load',
+  'לא נטען': 'Not loaded',
 };

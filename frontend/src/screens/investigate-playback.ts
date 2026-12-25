@@ -937,7 +937,8 @@ export class InvestigatePlayback extends LitElement {
     this.bookmarksBusy = false;
     if (id !== this.cameraId || date !== this.date) return;
     this.bookmarksUnread = typeof bm === 'string' ? bm : '';
-    if (typeof bm !== 'string') this.bookmarks = bm.bookmarks; // a failed read keeps the flags that did come
+    if (typeof bm !== 'string') this.bookmarks = bm.bookmarks;
+    else if (bm === 'refused') this.bookmarks = []; // a failure keeps the flags that did come, a refusal does not
   }
 
   /** Alt + click on the track bookmarks that instant: the case picker opens with a short clip around it. */

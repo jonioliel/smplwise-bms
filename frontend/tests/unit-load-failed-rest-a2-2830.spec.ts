@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { pinnedNow } from './helpers/today-clock';
 import { mockP2 } from './home-v3-p2-mocks';
 
 // LOAD-FAILED-REST-A-2830, second part: the bookmarks of the playback bar, and the shared rooms and "my bookings" of the home calendar.
@@ -52,10 +53,17 @@ async function playback(page: Page, bookmarks: unknown[]) {
   });
 }
 
+/** The screen is there: on a slow machine a blank page must not count as "the message is missing". */
+async function openPlayback(page: Page) {
+  await page.goto(PLAYBACK);
+  await expect(page.locator('investigate-playback .compare')).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('investigate-playback').getByText('מחפש הקלטות')).toHaveCount(0, { timeout: 15_000 });
+}
+
 test('playback: bookmarks that did not load are not "no bookmarks yet", and are read again alone', async ({ page }) => {
   await playback(page, [MARK]);
   const read = await failing(page, BOOKMARKS);
-  await page.goto(PLAYBACK);
+  await openPlayback(page);
   const pb = page.locator('investigate-playback');
   await expect(pb.locator('[data-bookmarks-unread]')).toHaveText('הסימניות לא נטענו');
   await expect(pb.locator('[data-bookmarks-hint]')).toHaveCount(0);
@@ -68,13 +76,13 @@ test('playback: bookmarks that did not load are not "no bookmarks yet", and are 
   read.up();
   await pb.locator('[data-bookmarks-again]').click();
   await expect(pb.locator('[data-bookmarks-unread]')).toHaveCount(0);
-  await expect(pb.locator('[data-bookmarks-count]')).toContainText('1');
+  await expect(pb.locator('[data-bookmarks-count]')).toContainText('סימנייה אחת');
   expect(recordings).toBe(0);
 });
 
 test('playback: a day that was read and has no bookmarks still says so', async ({ page }) => {
   await playback(page, []);
-  await page.goto(PLAYBACK);
+  await openPlayback(page);
   const pb = page.locator('investigate-playback');
   await expect(pb.locator('[data-bookmarks-hint]')).toContainText('אין עדיין סימניות');
   await expect(pb.locator('[data-bookmarks-unread]')).toHaveCount(0);
@@ -84,13 +92,45 @@ test('playback: who may not read bookmarks is told neither "none" nor "did not l
   await playback(page, []);
   await failing(page, BOOKMARKS, 403);
   const asked = page.waitForResponse((r) => BOOKMARKS.test(new URL(r.url()).pathname));
-  await page.goto(PLAYBACK);
+  await openPlayback(page);
   await asked;
   const pb = page.locator('investigate-playback');
-  await expect(pb.locator('[data-add-to-case]').or(pb.locator('.compare')).first()).toBeVisible();
-  await expect(pb.getByText('מחפש הקלטות')).toHaveCount(0);
   await expect(pb.locator('[data-bookmarks-hint]')).toHaveCount(0);
   await expect(pb.locator('[data-bookmarks-unread]')).toHaveCount(0);
+});
+
+test('playback: a later read that fails keeps the flags and says so; a refusal takes them away', async ({ page }) => {
+  await playback(page, [MARK]);
+  const failed = await failing(page, BOOKMARKS, 503, 'up');
+  const refused = await failing(page, BOOKMARKS, 403, 'up');
+  await openPlayback(page);
+  const pb = page.locator('investigate-playback');
+  await expect(pb.locator('[data-bookmarks-count]')).toBeVisible();
+  const added = () => pb.locator('sw-case-picker').evaluate((el) => { el.dispatchEvent(new CustomEvent('added')); }); // what the picker says after "add to case"
+  failed.down();
+  await added();
+  await expect(pb.locator('[data-bookmarks-unread]')).toBeVisible();
+  await expect(pb.locator('[data-bookmarks-count]')).toBeVisible();
+  refused.down();
+  await added();
+  await expect(pb.locator('[data-bookmarks-unread]')).toHaveCount(0);
+  await expect(pb.locator('[data-bookmarks-count]')).toHaveCount(0);
+  await expect(pb.locator('[data-bookmarks-hint]')).toHaveCount(0);
+});
+
+test('playback: on a phone the row and its button fit the width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await playback(page, []);
+  await failing(page, BOOKMARKS);
+  await openPlayback(page);
+  const pb = page.locator('investigate-playback');
+  for (const part of [pb.locator('[data-bookmarks-unread]'), pb.locator('[data-bookmarks-again]')]) {
+    await expect(part).toBeVisible();
+    const box = (await part.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 // ---------------------------------------------------------------- the home calendar
@@ -98,10 +138,16 @@ test('playback: who may not read bookmarks is told neither "none" nor "did not l
 const ROOMS = /\/api\/v1\/calendar\/rooms\/day$/;
 const MINE = /\/api\/v1\/me\/calendar$/;
 
+async function openRooms(page: Page) {
+  await page.goto('/#/home/calendar/book');
+  await expect(page.locator('sw-home .doors-body.bk')).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('sw-home .doors-body.bk').getByText('טוענים')).toHaveCount(0, { timeout: 15_000 });
+}
+
 test('home calendar: rooms that did not load are not "no rooms to book"', async ({ page }) => {
   await mockP2(page);
   const read = await failing(page, ROOMS);
-  await page.goto('/#/home/calendar/book');
+  await openRooms(page);
   const rooms = page.locator('sw-home .door-list');
   await expect(rooms.locator('[data-load-failed]')).toContainText('החדרים לא נטענו');
   await expect(rooms.getByText('אין חדרים להזמנה')).toHaveCount(0);
@@ -117,7 +163,7 @@ test('home calendar: rooms that did not load are not "no rooms to book"', async 
 test('home calendar: bookings that did not load are not "you have not booked a room"', async ({ page }) => {
   await mockP2(page);
   const read = await failing(page, MINE);
-  await page.goto('/#/home/calendar/book');
+  await openRooms(page);
   const pane = page.locator('sw-home .pane');
   await expect(pane.locator('[data-load-failed]')).toContainText('ההזמנות לא נטענו');
   await expect(pane.getByText('עוד לא הזמנתם חדר.')).toHaveCount(0);
@@ -132,7 +178,7 @@ test('home calendar: what was read before stays on the screen when the next read
   await mockP2(page);
   const rooms = await failing(page, ROOMS, 503, 'up');
   const mine = await failing(page, MINE, 503, 'up');
-  await page.goto('/#/home/calendar/book');
+  await openRooms(page);
   const home = page.locator('sw-home');
   await expect(home.locator('.door-list .arow')).toHaveCount(2);
   const before = await home.locator('.pane .bkm').count();
@@ -149,7 +195,7 @@ test('home calendar: what was read before stays on the screen when the next read
 
 test('home calendar: a person without rooms and without bookings is still told so', async ({ page }) => {
   await mockP2(page, { empty: true });
-  await page.goto('/#/home/calendar/book');
+  await openRooms(page);
   await expect(page.locator('sw-home .door-list')).toContainText('אין חדרים להזמנה');
   await expect(page.locator('sw-home .pane')).toContainText('עוד לא הזמנתם חדר.');
   await expect(page.locator('sw-home [data-load-failed]')).toHaveCount(0);
@@ -158,9 +204,61 @@ test('home calendar: a person without rooms and without bookings is still told s
 test('home calendar: a refusal is told in its own words, without a button that cannot help', async ({ page }) => {
   await mockP2(page);
   await failing(page, ROOMS, 403);
-  await page.goto('/#/home/calendar/book');
+  await openRooms(page);
   const rooms = page.locator('sw-home .door-list');
   await expect(rooms.locator('[data-load-failed]')).toContainText('אין הרשאה');
   await expect(rooms.locator('[data-act="p2CalAgain"]')).toHaveCount(0);
   await expect(rooms.getByText('אין חדרים להזמנה')).toHaveCount(0);
+});
+
+for (const [name, width, height] of [['a phone', 390, 844], ['a wall panel', 1280, 800]] as const) {
+  test(`home calendar: the row "did not load" over a full list makes nothing scroll on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockP2(page);
+    // more rooms than one page of the list holds
+    const room = (i: number) => ({ calendar_id: i ? `room-${i}` : 'room-club', name: `חדר משותף ${i + 1}`, capacity: 8, open: [{ from: '00:00', to: '24:00' }], entries: [] });
+    await page.route((url) => ROOMS.test(url.pathname), (route) => json(route, { rooms: Array.from({ length: 6 }, (_, i) => room(i)) }));
+    const rooms = await failing(page, ROOMS, 503, 'up');
+    const mine = await failing(page, MINE, 503, 'up');
+    await openRooms(page);
+    const home = page.locator('sw-home');
+    await expect(home.locator('.door-list .arow').first()).toBeVisible();
+    const over = () => home.evaluate((el) => ['.hs', '#main', '.door-list', '.pane'].filter((q) => {
+      const box = el.shadowRoot!.querySelector(q);
+      return !!box && box.scrollHeight - box.clientHeight > 1;
+    }));
+    const before = await over();
+    rooms.down();
+    mine.down();
+    await home.locator('[data-act="p2BookNew"]').first().click();
+    await home.locator('[data-sheet="bookNew"] [data-act="p2CalSave"]').click();
+    await expect(home.locator('[data-load-failed]')).toHaveCount(2);
+    await expect(home.locator('.door-list .arow').first()).toBeVisible();
+    expect(await over()).toEqual(before);
+    expect(before).toEqual([]);
+  });
+}
+
+test('home calendar: when nothing of it is read, no part looks fresh, and yesterday\'s hours are not shown as today\'s', async ({ page }) => {
+  await mockP2(page);
+  const all = await failing(page, /\/api\/v1\/calendar\/calendars$/, 503, 'up');
+  await openRooms(page);
+  const home = page.locator('sw-home');
+  await expect(home.locator('.door-list .arow')).toHaveCount(2);
+  all.down();
+  await home.locator('[data-act="p2CalTab"][data-v="day"]').click(); // entering a tab reads again
+  await expect(home.locator('.hs-head [data-load-failed]')).toHaveText('לא הצלחנו לטעון את היומן');
+  await home.locator('[data-act="p2CalTab"][data-v="book"]').click();
+  await expect(home.locator('.door-list [data-load-failed]')).toContainText('החדרים לא נטענו');
+  await expect(home.locator('.pane [data-load-failed]')).toContainText('ההזמנות לא נטענו');
+  await expect(home.locator('.door-list .arow')).toHaveCount(2); // the same day: what came before stays
+  await page.clock.setFixedTime(pinnedNow(page) + 24 * 60 * 60_000);
+  await home.locator('.door-list [data-act="p2CalAgain"]').click();
+  await expect(home.locator('.door-list .arow')).toHaveCount(0);
+  await expect(home.locator('.door-list [data-load-failed]')).toBeVisible();
+  await expect(home.getByText('אין חדרים להזמנה')).toHaveCount(0);
+  all.up();
+  await home.locator('.door-list [data-act="p2CalAgain"]').click();
+  await expect(home.locator('.door-list .arow')).toHaveCount(2);
+  await expect(home.locator('[data-load-failed]')).toHaveCount(0);
 });
