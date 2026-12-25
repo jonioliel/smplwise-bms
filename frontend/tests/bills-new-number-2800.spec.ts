@@ -125,18 +125,22 @@ test('resident: a card that changed in the meantime is read again, and the refus
 test('resident: no number was replaced, he may not see it, or residents get no bills here: the card is as it was', async ({ page }) => {
   const s = await openResident(page, { state: 'none' });
   const reads = () => s.calls.filter((c) => c === 'read u412-0').length; // of this resident: a read of another one is no answer
+  /** As `openResident` waits: the start of the application, and the card of the address, are not in the time of the row. */
+  const again = async () => {
+    await page.reload();
+    await appReady(page);
+    await expect(page.locator('tenants-resident-card [data-tenants-card="u412-0"]')).toBeVisible({ timeout: 20_000 });
+  };
   await expect.poll(reads).toBeGreaterThan(0);
   await expect(page.locator(row)).toHaveCount(0);
   s.refuse = { status: 404, code: 'not_found', user_message: 'לא נמצא' };
   const before = reads();
-  await page.reload();
-  await appReady(page); // the start of the whole application is not in the time of the screen
+  await again();
   await expect.poll(reads).toBeGreaterThan(before);
   await expect(page.locator('tenants-resident-card')).toHaveCount(1);
   await expect(page.locator(row)).toHaveCount(0);
   s.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
-  await page.reload();
-  await appReady(page);
+  await again();
   await expect(page.locator(row), 'a reading that failed says so').toContainText('המצב לא נטען');
   delete s.refuse;
   s.now = { ...s.now, state: 'waiting' };
