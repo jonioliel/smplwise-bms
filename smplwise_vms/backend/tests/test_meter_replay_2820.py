@@ -144,6 +144,28 @@ def test_the_time_without_readings_is_counted_once(tmp_path, medium, gap, pace):
 
 
 @pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("second", [1200, 1800], ids=["20 hours", "30 hours"])
+def test_the_rest_of_a_day_comes_after_a_second_cut(tmp_path, medium, second):
+    """Cut off for a day. In the three hours after it 180 of the 288 old readings came, one a minute, and then the gateway was cut off again, for longer. It goes
+    on with the 108 that are left, and then with those of the second time. By hand: each five minutes one step, whatever was sent."""
+    first_back, cut_again = CUT + 1440, CUT + 1440 + 180
+    live = cut_again + second
+    old = [steps(medium, m // 5) for m in (*range(CUT, first_back, 5), *range(cut_again, live, 5))]
+
+    def shows(m: int) -> int | None:
+        if CUT < m < first_back or cut_again < m < live:
+            return None
+        i = m - first_back - 1 if first_back < m <= cut_again else 180 + m - live - 1 if m > live else -1
+        return old[i] if 0 <= i < len(old) else steps(medium, m // 5)
+
+    minutes = live + 1440
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, shows, range(minutes))
+    assert counted(store) == (minutes - 1) // 5 * MEDIA[medium][3] == pure(medium, shows, minutes)
+    assert told(store, minutes) == [], "what is counted right asks nothing"
+
+
+@pytest.mark.parametrize("medium", MEDIA)
 def test_the_old_readings_begin_ten_minutes_late_and_go_on_to_the_live_number(tmp_path, medium):
     """Three live readings came before them, and the last old number is the live one: it is in no time without readings any more."""
     old = [steps(medium, n) for n in range(100, 127)]

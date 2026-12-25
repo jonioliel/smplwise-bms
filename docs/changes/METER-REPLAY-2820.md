@@ -66,9 +66,11 @@ A meter that was replaced, a counter that began again, a rebase and a return to 
   that waits for the next one). The meter counts as reporting meanwhile.
 
 **How long a time without readings stays open.** For as long as it was, a day at most. When the gateway is cut off again before that, it can go on with the first time after the second one, so the
-first stays open with it, but never longer than a day after its own end. On a meter that is read once an hour every hour is a time without readings, and without that last limit each kept the one before it
-open: a number from weeks ago waited as an old report, and 1.38 hours of real use were not counted (found by the review of the trial merge). A meter that is read once an hour and really falls to a number of
-the last day still waits for some hours, and all that it used after the fall is counted in the end.
+first stays open with it. On a meter that is read once an hour every hour is a time without readings, and each kept the one before it open: a number from weeks ago waited as an old report, and 1.38 hours
+of real use were not counted (found by the review of the trial merge). So a time of four hours or less stays open for a day after its own end at the latest. A longer one is a gateway that was really cut
+off, and has no such limit: with it, a gateway that was cut off for a day, was back for three hours, and was cut off again for 20 or 30 hours sent the rest of the first day afterwards, and 26 and 34
+hours of use were counted that never were (found by the second review; nothing is now). A meter that is read once an hour and really falls to a number of the last day still waits for
+some hours, and all that it used after the fall is counted in the end.
 
 No migration and no new setting. The new bit `F_OLD` (32768) is written on the readings that waited. An older release that reads them takes them for noise, which they are to it.
 
