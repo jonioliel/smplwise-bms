@@ -70,7 +70,7 @@ export class ShiftNowScreen extends ControlScreen {
    * the drawing itself settles them. `known`: those that were drawn, or stood there when the page opened. */
   private alertId = '';
   private readonly known = new Set<string>();
-  private readonly reads = { now: 0, alerts: 0, hand: 0 };
+  private readonly reads = { now: 0, alerts: 0, hand: 0, sum: 0 };
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
@@ -191,12 +191,15 @@ export class ShiftNowScreen extends ControlScreen {
   }
   private async loadHandover(summary: boolean) {
     const n = ++this.reads.hand;
+    const s = summary ? ++this.reads.sum : 0;
     try {
       const cur = await shiftCurrent();
-      if (n !== this.reads.hand && !summary) return;
-      this.cur = cur;
-      if (summary) this.summary = await shiftSummary({ from: cur.draft.from });
-      this.handFailed = false;
+      if (n === this.reads.hand) this.cur = cur; // else a later read answered already
+      if (summary) {
+        const figures = await shiftSummary({ from: cur.draft.from });
+        if (s === this.reads.sum) this.summary = figures;
+      }
+      if (n === this.reads.hand) this.handFailed = false;
     } catch {
       if (n !== this.reads.hand) return;
       this.handFailed = true; // the shift itself is drawn without the figures
