@@ -26,7 +26,7 @@ function columns(compact: boolean): TableColumn<BillSummary>[] {
       ? []
       : ([
           { key: 'customer', label: tr('לקוח'), render: (b) => b.customer.name },
-          { key: 'account', label: tr('חשבון'), render: (b) => b.account_name },
+          { key: 'account', label: tr('קבוצת מונים'), render: (b) => b.account_name },
         ] satisfies TableColumn<BillSummary>[])),
     { key: 'period', label: tr('תקופה'), render: (b) => html`<span class="num">${fmtRange(b.period.from, b.period.to)}</span>` },
     { key: 'kwh', label: tr('קוט״ש'), kind: 'num', render: (b) => f2(b.kwh) },

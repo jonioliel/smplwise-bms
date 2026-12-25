@@ -227,7 +227,7 @@ test.describe('customers', () => {
     await screen(page, 'customers');
     await page.locator('[data-delete]').click();
     await page.locator('[data-dialog="delete-customer"] [data-confirm]').click();
-    await expect(page.locator('[data-customer-card] .alert.err')).toContainText('חשבונות פעילים');
+    await expect(page.locator('[data-customer-card] .alert.err')).toContainText('קבוצות מונים פעילות');
     await open(page, `${EL}/customers/new`);
     await screen(page, 'customers');
     await page.locator('#f-name').fill('למחיקה');

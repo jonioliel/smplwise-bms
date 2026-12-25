@@ -295,7 +295,7 @@ export class CustomerCreateDialog extends LitElement {
       ${this.input('name', company ? tr('שם העסק') : tr('שם'), { error: tr('חובה למלא שם.') })}
       <div class="pairf">${this.input('phone', tr('טלפון'), { ltr: true })}${this.input('tax_id', company ? tr('ח.פ. או מספר עוסק') : tr('מספר זהות (רשות)'), { ltr: true })}</div>
       ${this.input('email', tr('דוא״ל לחשבונות (רשות)'), { ltr: true, error: tr('כתובת דוא״ל לא תקינה.') })}
-      ${this.more ? html`<div class="pairf">${this.input('customer_number', tr('מספר לקוח'), { ltr: true, error: tr('מספר לקוח הוא ספרות בלבד.') })}${this.input('address', tr('כתובת למשלוח החיוב'))}</div>${this.input('notes', tr('הערות'))}`
+      ${this.more ? html`<div class="pairf">${this.input('customer_number', tr('מספר לקוח'), { ltr: true, error: tr('מספר לקוח הוא ספרות בלבד.') })}${this.input('address', tr('כתובת למשלוח החשבון'))}</div>${this.input('notes', tr('הערות'))}`
         : html`<button type="button" class="pill mini" data-more @click=${() => (this.more = true)}><sw-icon name="plus" size="14"></sw-icon>${tr('מספר לקוח, כתובת והערות')}</button>`}
     </fieldset>`;
   }

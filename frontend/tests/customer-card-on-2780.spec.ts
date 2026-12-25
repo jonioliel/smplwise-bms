@@ -178,7 +178,7 @@ for (const look of LOOKS) {
     if (phone()) await page.setViewportSize({ width: 360, height: 740 });
     await gotoApp(page, at('/infra/electricity/customers', look[1]));
     const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
-    for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'חשבונות' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
+    for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'קבוצות מונים' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
     // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his number and details
     const cut = await page.locator('customer-list-view').evaluate((list, parts) => {
       const box = list.shadowRoot?.querySelector('[data-fit]')?.getBoundingClientRect();
