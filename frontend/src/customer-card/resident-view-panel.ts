@@ -15,7 +15,7 @@ import type { Contact } from './model';
 import type { NewNumberSaid } from './new-number';
 import { changedWords, numberWords } from './new-number-words';
 import { residentViewOne, type CustomerResidentView, type ResidentViewOne, type ResidentViewPerson } from './resident-view';
-import { billState, differenceText, hiddenText, noneText, onlyKind, periodText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
+import { billState, differenceText, hiddenText, noneText, onlyKind, periodText, settlesText, sinceText, waitingText, whyText, withoutText, withoutUseText, type Why } from './resident-view-words';
 import { billHref, meterHref } from './routes';
 import { customerCss } from './styles';
 import { day, money, placeText } from './words';
@@ -72,6 +72,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     .well .tx { flex: 1 1 7em; }
     .well .tx b { white-space: normal; }
     .well .sum { margin-inline-start: auto; }
+    .well .settles { flex: 1 0 100%; margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .gap { margin: 0; flex: none; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
   `];
 
@@ -137,10 +138,11 @@ export class CustomerResidentViewPanel extends CustomerScreen {
   private bill(b: ResidentBillRow) {
     const said = billState(b, this.today);
     const title = `${b.kind === 'water' ? tr('מים') : tr('חשמל')} · ${periodText(b.period)}`;
+    const settles = settlesText(b);
     // the row is the item of the list, and the link in it stays a link for whoever hears it
     return html`<div class="item" role="listitem"><a class="well" data-bill=${b.id} href=${billHref({ id: b.id, utility: b.kind === 'water' ? 'water' : 'power' })}><sw-icon name=${KIND_ICON[b.kind]} size="18"></sw-icon>
       <div class="tx"><b title=${title}>${title}</b><small>${[namesOf(b.places), differenceText(b), b.due_on && said.tone && said.tone !== 'ok' ? tr('לתשלום עד {date}', { date: day(b.due_on) }) : ''].filter(Boolean).join(' · ')}</small></div>
-      <bdi class="sum num">${money(b.total)}</bdi><span class="tag ${said.tone}">${said.text}</span></a></div>`;
+      <bdi class="sum num">${money(b.total)}</bdi><span class="tag ${said.tone}">${said.text}</span>${settles ? html`<p class="settles" data-settles>${settles}</p>` : nothing}</a></div>`;
   }
 
   private bills(p: ResidentViewPerson, one: ResidentViewOne) {

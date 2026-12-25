@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber } from './helpers/new-number-data';
-import { FAMILY, HOME, MOVED_IN, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
+import { FAMILY, HOME, MOVED_IN, SETTLED, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
 import { settle } from './helpers/settle';
 import { nameOf } from './helpers/unit-types';
 import { at } from './page-access-mock';
@@ -261,6 +261,20 @@ for (const lang of ['he', 'en'] as const) {
     await expect(panel.locator('[data-bill="m3"]')).toContainText('12.09.2026');
     expect(await whole(page)).toEqual([]);
     await picture(page, `worded-${lang}`);
+  });
+
+  test(`a corrected bill that is to pay says that only the difference is settled, before the payment and after it, ${lang}`, async ({ page }) => {
+    await open(page, { lang, people: [SETTLED] });
+    const panel = await watch(page, 'c2-p7');
+    const sentence = lang === 'he' ? 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 9.00 ש״ח.' : 'The previous bill was already paid, so only the difference is settled: refund ₪9.00.';
+    for (const [id, tag] of [['s1', lang === 'he' ? 'לתשלום' : 'To pay'], ['s2', lang === 'he' ? 'שולם' : 'Paid']] as const) {
+      while (!(await panel.locator(`[data-bill="${id}"]`).count())) await panel.locator('.bills sw-pager button').last().click();
+      await expect(panel.locator(`[data-bill="${id}"] [data-settles]`)).toHaveText(sentence);
+      await expect(panel.locator(`[data-bill="${id}"] .tag`)).toHaveText(tag);
+      await expect(panel.locator(`[data-bill="${id}"] small`), 'the difference is said once').not.toContainText('9.00');
+    }
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `settles-${lang}`);
   });
 
   // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, and the card still says that it was changed and when

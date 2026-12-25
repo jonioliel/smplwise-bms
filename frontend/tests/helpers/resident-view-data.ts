@@ -67,8 +67,17 @@ export const FAMILY: readonly OneOfThem[] = [
 export const MOVED_IN: OneOfThem = { id: 'c2-p6', name: 'ליאור ברקת', channel: 'app', marked: true, view: { app: true, since: '2026-09-12', bills: between(3, '2026-09-12', '2026-11-30'), why: [] },
   one: { bills: seen([
     appBill({ id: 'm1', month: '2026-11', total: '0.00' }),
-    appBill({ id: 'm2', month: '2026-10', total: '289.35', state: 'corrected_after_payment', due_on: null, can_report: false, corrected: { number: '2026-10-1067A', paid_total: '301.75', paid_on: '2026-12-02', difference: '-12.40' } }),
+    appBill({ id: 'm2', month: '2026-10', total: '289.35', state: 'corrected_after_payment', due_on: null, can_report: false, corrected: { number: '2026-10-1067A', paid_total: '301.75', paid_on: '2026-12-02', difference: '-12.40', settles: null } }),
     appBill({ id: 'm3', month: '2026-09', total: '142.10', period: { start: '2026-09-12', end: '2026-09-30', start_time: '14:30' } }),
+  ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 0])] } };
+
+/** BILL-CORRECTION-PAID-2810, the other choice of the setting: the corrected bill is one to pay, and the server's sentence stays on it once it was paid. */
+const ONLY_THE_DIFFERENCE = { number: '2026-11-1067A', paid_total: '310.00', paid_on: '2026-12-09', difference: '-9.00',
+  settles: { he: 'החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: להחזר 9.00 ש״ח.', en: 'The previous bill was already paid, so only the difference is settled: refund ₪9.00.', ar: 'الفاتورة السابقة مدفوعة', ru: 'Предыдущий счёт уже оплачен' } };
+export const SETTLED: OneOfThem = { ...MOVED_IN, id: 'c2-p7', name: 'נועם ברקת', view: { ...MOVED_IN.view, bills: between(2, '2026-10-01', '2026-11-30') },
+  one: { bills: seen([
+    appBill({ id: 's1', month: '2026-11', total: '301.00', corrected: ONLY_THE_DIFFERENCE }),
+    appBill({ id: 's2', month: '2026-10', total: '301.00', state: 'paid', can_report: false, corrected: ONLY_THE_DIFFERENCE, receipt: { paid_on: '2026-12-12', total: '301.00', name: 'ברקת', means: null } }),
   ], '2026-09-12'), usage: [usageOf('electricity', [212, 402, 0])] } };
 
 export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, starts_on: null, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });

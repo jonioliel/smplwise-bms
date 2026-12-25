@@ -7,6 +7,7 @@ neither in the database nor in what the app says is new. Every name and number i
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 
 import pytest
 import test_customer_resident_view_2810 as first
@@ -111,6 +112,31 @@ def test_one_person_through_every_state(w, noa, monkeypatch):
     w.sign_in(PARTNER, PHONE_PARTNER)
     state("the one who lives with him", 3, card=PARTNER)
     assert len(set(seen)) == 17
+
+
+@pytest.mark.parametrize("to_pay", [False, True])
+def test_a_corrected_bill_by_each_choice_of_the_setting(w, to_pay):
+    """BILL-CORRECTION-PAID-2810: it says only the difference, or is a bill to pay with the sentence beside it; before it is paid and after it."""
+    w.sign_in(DANA, PHONE_A)
+    first_bill = w.bill(DANA, NOV)
+    w.sql("UPDATE energy_bills SET total = ? WHERE id = ?", str(Decimal(first_bill["total"]) + 9), first_bill["id"])  # it was of another sum
+    w.paid(first_bill)
+    w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": to_pay})
+    new = w.correct(first_bill)
+
+    def told() -> dict:
+        assert w.g.get(w.phones[DANA], "/api/bills").status_code == 200, "compared with the office's (`Compared`)"
+        [bill] = one(w)["bills"]["items"]
+        assert bill == w.get(DANA)["items"][0]
+        return bill
+
+    before = told()
+    assert before["corrected"]["difference"] == "-9.00"
+    assert (before["state"], before["corrected"]["settles"] is not None) == (("to_pay", True) if to_pay else ("corrected_after_payment", False))
+    if to_pay:
+        w.paid(new)
+        after = told()
+        assert (after["state"], after["corrected"]) == ("paid", before["corrected"])
 
 
 def test_the_answers_are_the_same_to_the_byte(w):

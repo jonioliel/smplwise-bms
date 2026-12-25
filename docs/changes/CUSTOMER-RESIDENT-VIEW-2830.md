@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `pilot/TRIAL-2810` (`54af9da876`) |
+| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `pilot/TRIAL-2810` (`7a85fcfc3a`) |
 | Holds | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810` (server) and `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` (screen); those two do not board by themselves |
 | Status | the design was approved by the owner on 2026-12-24 for 2.83 |
 | Data | no migration, nothing is written |
@@ -36,12 +36,9 @@ says what changed when they met 2.81, and what was added.
    he will see, not that he sees it. Consumption that is not the reader's to see is named. When the card is not read again after a word about a number
    was given, the panel stays and says that it was not refreshed.
 
-## When it meets 2.82 (BILL-CORRECTION-PAID-2820)
-
-There `corrected` comes also on a bill that is to pay and on one that was paid, with a new field `settles`: the sentence that only the difference is
-settled. The residents' app shows it. This branch stands on 2.81, where the field does not exist. At the merge: generate
-`wire-customer-resident-view.ts` again, show `settles` in the bill's row of the panel, and test both choices of the setting, before a payment and
-after it. Until then such a bill would say the difference and a day to pay, without the sentence that explains them.
+8. **The setting of a corrected bill** (BILL-CORRECTION-PAID-2810). By the usual choice such a bill says only the difference. By the other one it is a
+   bill to pay, and `settles` is the server's sentence that only the difference is settled; it stays once the bill is paid. The panel shows that
+   sentence as it is, under the bill, and then does not say the difference a second time.
 
 ## The contract, beside what was there
 

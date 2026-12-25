@@ -5,6 +5,7 @@
 import type { BillsHidden } from '../api/generated/wire-resident-bills';
 import type { ResidentBillRow, ResidentPeriod } from '../api/generated/wire-tenants-resident';
 import { tr } from '../i18n/msg/customer-card';
+import { inLang } from '../i18n/unit-name';
 import type { CustomerResidentView, ResidentViewOne, ResidentViewPerson } from './resident-view';
 import { day, money, monthText, spanText } from './words';
 
@@ -118,10 +119,14 @@ export function periodText(p: ResidentPeriod): string {
 
 /** BILL-CORRECTION-PAID-2810: what a bill that was corrected after its payment leaves between him and the management, as the app tells him. */
 export function differenceText(b: Pick<ResidentBillRow, 'corrected'>): string {
+  if (b.corrected?.settles) return ''; // the sentence below says it, with the sum
   const n = b.corrected ? Number(b.corrected.difference) : NaN;
   if (Number.isNaN(n)) return '';
   return n < 0 ? tr('להחזר {sum}', { sum: money(-n) }) : n > 0 ? tr('להשלמה {sum}', { sum: money(n) }) : tr('אין הפרש');
 }
+
+/** Such a bill that was issued as one to pay: the server's own sentence that only the difference is settled, also once it is marked as paid. */
+export const settlesText = (b: Pick<ResidentBillRow, 'corrected'>): string => inLang(b.corrected?.settles);
 
 /** What the app says of the bill itself. */
 export function billState(b: ResidentBillRow, today: string): { text: string; tone: '' | 'ok' | 'warn' | 'bad' } {
