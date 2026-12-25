@@ -14,6 +14,7 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
 
 - A notice during a read is kept, and one more read follows. However many notices came, one read waits, never more, and only a new notice starts another.
 - Reads because of a notice start at most twice a second (`NOTICE_GAP_MS`). A ring after a quiet moment is read at once, as before.
+- An element that left the page during a read (staff screen to home screen) starts nothing when the answer comes. It went on reading every 20 seconds and rang beside the new one, and mute did not reach it.
 - The same for the read after answer, decline and hang up.
 
 ## Tests
