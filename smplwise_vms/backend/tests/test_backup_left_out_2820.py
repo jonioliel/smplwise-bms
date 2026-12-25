@@ -13,7 +13,7 @@ from pathlib import Path
 from conftest import seed_tree
 from fastapi.testclient import TestClient
 
-from smplwise.db import now_iso
+from smplwise.db import Database, now_iso
 from smplwise.main import create_app
 from smplwise.services import backup as svc
 from smplwise.services import backup_left_out as left_out
@@ -39,6 +39,13 @@ def test_every_table_is_carried_or_named_once(settings):
         "a new table: add it to the backup (services/backup.py) or say in services/backup_left_out.py what is missing without it")
     assert sorted(set(named) - there) == [], "a table that no longer exists"
     assert sorted(set(named) & carried) == [], "carried, and named as left out"
+
+
+def test_an_empty_installation_misses_nothing(tmp_path):
+    db = Database(tmp_path / "empty.db")
+    db.migrate()
+    with db.connection() as conn:
+        assert left_out.topics(conn) == list(left_out.ALWAYS), "a table with rows from the start says nothing of use: SEEDED"
 
 
 def test_every_stored_file_of_a_carried_table_travels(settings):

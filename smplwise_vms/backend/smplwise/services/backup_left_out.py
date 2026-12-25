@@ -94,6 +94,8 @@ AGAIN: dict[str, tuple[str, ...]] = {
         "bridge_keys", "bridge_rotations", "wiskey_station_credentials", "wiskey_station_people", "wiskey_relay_map", "wiskey_relay_map_stations", "wiskey_relay_map_exports",
         "wiskey_feature_registry", "wiskey_access_review_decisions", "wiskey_conflict_reviews"),
 }
+# full on an empty installation too (the usual departments, priorities and times): no sign that the thing is in use
+SEEDED = ("ticket_departments", "ticket_priorities", "ticket_sequence", "ticket_sla_rules", "ticket_acceptance_settings", "wiskey_feature_registry")
 ALWAYS = ("connections",)  # the mail password and the message accounts are files, so no table tells whether they are there
 
 # ---------------------------------------------------------------- the product's own work: read again, counted again, or finished
@@ -131,7 +133,7 @@ def topics(conn: sqlite3.Connection, carried: Collection[str] = (), *, energy_hi
     here = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
 
     def any_row(tables: Iterable[str]) -> bool:
-        return any(t in here and t not in carried and conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() is not None for t in tables)
+        return any(t in here and t not in SEEDED and t not in carried and conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() is not None for t in tables)
 
     readings = (() if energy_history else ("energy_meters",)) + (() if water_history else ("water_meters",))
     return [c for c in CODES if c in ALWAYS or any_row(readings if c == METER_READINGS else _TOPICS[c])]

@@ -16,6 +16,7 @@ export interface BackupBackup {
   valid: boolean;
   without_files: boolean;
   missing_parts: string[];
+  not_included: string[] | null;
   sensitive: BackupCreateBackupSensitive;
   manifest: BackupBackupManifest;
 }
@@ -30,6 +31,7 @@ export interface BackupBackupManifest {
   tables: Record<string, number>;
   files: number;
   missing_files: unknown[];
+  not_included?: string[];
   energy: BackupBackupManifestEnergy;
   water: BackupBackupManifestEnergy;
   sensitive: BackupBackupManifestSensitive;
@@ -68,6 +70,8 @@ export interface BackupBackupsApi {
   max_upload_bytes: number;
   free_bytes: number | null;
   failed: BackupBackupsApiFailed | null;
+  restore_interrupted: BackupBackupsApiRestoreInterrupted | null;
+  not_included: string[];
 }
 
 export interface BackupBackupsApiBackup {
@@ -83,6 +87,7 @@ export interface BackupBackupsApiBackup {
   valid: boolean;
   without_files: boolean;
   missing_parts: string[];
+  not_included: string[] | null;
   sensitive: BackupBackupsApiBackupSensitive;
 }
 
@@ -100,6 +105,17 @@ export interface BackupBackupsApiFailed {
   without_files: boolean;
 }
 
+export interface BackupBackupsApiRestoreInterrupted {
+  at: string;
+  archive: string;
+  safety: string | null;
+  reason: string;
+  undone: boolean;
+  left: string[];
+  left_count: number;
+  retry: boolean;
+}
+
 export interface BackupCreateBackup {
   name: string;
   bytes: number;
@@ -113,6 +129,7 @@ export interface BackupCreateBackup {
   valid: boolean;
   without_files: boolean;
   missing_parts: string[];
+  not_included: string[] | null;
   sensitive: BackupCreateBackupSensitive;
 }
 
@@ -241,6 +258,7 @@ export interface BackupRestoreBackup {
   bakes_swept: number;
   skipped_unsafe: Record<string, unknown>;
   kept_current: string[];
+  not_included: string[] | null;
   roles_pruned: unknown[];
   door_automations: BackupRestoreBackupDoorAutomations;
   energy: BackupRestoreBackupEnergy;
