@@ -1,0 +1,124 @@
+import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { mockHome } from './home-simple-mocks';
+import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mocks';
+
+// RING-DURING-READ-2820: the notice of a ring says only "something changed", and the screen then reads the list of calls. A notice that came
+// while another read was on its way was dropped: the ring appeared (and sounded) at the next poll, up to 20 s later, or never when it was
+// shorter. The staff banner and the home sheet are one element; both are checked, and the end of a call too.
+//   1. a ring in the middle of a read is on the screen within 3 s; 2. an ended call leaves within 2 s (its poll is every 3 s);
+//   3. a storm of notices makes one read at a time, few reads, and none after it.
+
+test.use({ serviceWorkers: 'block' });
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'one size: the timing of the reads'));
+
+interface Line {
+  calls: Record<string, unknown>[];
+  hold: boolean;
+  reads: number;
+  open: number;
+  most: number;
+  /** the answers that were made and are on their way */
+  waiting: (() => void)[];
+  notice(): void;
+}
+
+/** The list of calls and its notices, over the mocks of the screen (the last route answers first). */
+async function line(page: Page): Promise<Line> {
+  const sockets: WebSocketRoute[] = [];
+  const l: Line = { calls: [], hold: false, reads: 0, open: 0, most: 0, waiting: [], notice: () => sockets.forEach((s) => s.send(JSON.stringify({ type: 'intercom_refresh', payload: {} }))) };
+  await page.routeWebSocket(/\/api\/v1\/intercom\/ws/, (ws) => void sockets.push(ws));
+  await page.route('**/api/v1/intercom/calls/active', async (route) => {
+    const body = JSON.stringify({ enabled: true, mode: 'everyone', sound: 'ring', sound_reason: null, feed: 'ready', server_time_ms: Date.now(), calls: l.calls });
+    l.reads += 1;
+    l.open += 1;
+    l.most = Math.max(l.most, l.open);
+    if (l.hold) await new Promise<void>((go) => l.waiting.push(go));
+    l.open -= 1;
+    await route.fulfill({ contentType: 'application/json', body });
+  });
+  return l;
+}
+
+const APPS: { who: string; open: (page: Page) => Promise<{ l: Line; call: Locator }> }[] = [
+  {
+    who: 'staff',
+    open: async (page) => {
+      await installCallsMock(page);
+      const l = await line(page);
+      await openApp(page);
+      return { l, call: page.locator(BANNER) };
+    },
+  },
+  {
+    who: 'home',
+    open: async (page) => {
+      await mockHome(page);
+      const l = await line(page);
+      await page.goto('/#/home/r/home');
+      await page.locator('sw-home').waitFor();
+      return { l, call: page.locator('sw-home-call section.call') };
+    },
+  },
+];
+
+/** The reads of the start are over. */
+async function quiet(page: Page, l: Line): Promise<void> {
+  await expect.poll(() => l.reads, { timeout: 60_000 }).toBeGreaterThan(0);
+  let seen = -1;
+  while (seen !== l.reads) {
+    seen = l.reads;
+    await page.waitForTimeout(1500);
+  }
+}
+
+for (const { who, open } of APPS) {
+  test(`${who}: a ring that comes while the list is on its way is shown at once`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    await expect(call).toHaveCount(0);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // an answer without the call is on its way
+    l.calls = [{ ...GATE_CALL }];
+    l.notice(); // the ring
+    await page.waitForTimeout(200);
+    l.hold = false;
+    l.waiting.forEach((go) => go());
+    await expect(call).toBeVisible({ timeout: 3_000 });
+  });
+
+  test(`${who}: a call that ends while the list is on its way leaves at once`, async ({ page }) => {
+    const { l, call } = await open(page);
+    l.calls = [{ ...GATE_CALL }];
+    l.notice();
+    await expect(call).toBeVisible({ timeout: 60_000 });
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1);
+    l.calls = [];
+    l.notice(); // it ended
+    await page.waitForTimeout(200);
+    l.hold = false;
+    l.waiting.forEach((go) => go());
+    await expect(call).toHaveCount(0, { timeout: 2_000 });
+  });
+
+  test(`${who}: a storm of notices is few reads, one at a time, and it ends`, async ({ page }) => {
+    const { l } = await open(page);
+    await quiet(page, l);
+    const before = l.reads;
+    l.most = 0;
+    for (let i = 0; i < 60; i++) {
+      l.notice();
+      await page.waitForTimeout(50);
+    }
+    const took = 60 * 50;
+    await page.waitForTimeout(1000);
+    const made = l.reads - before;
+    expect(l.most).toBeLessThanOrEqual(1);
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThanOrEqual(Math.ceil(took / 500) * 2 + 2); // two a second; the page's timers may run slower than ours
+    await page.waitForTimeout(3000);
+    expect(l.reads - before).toBe(made);
+  });
+}
