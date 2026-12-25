@@ -15,7 +15,7 @@ import type { SnoozeSettings } from '../api/water-billing';
 import { placeIds, placeKey } from '../electricity/connect-logic';
 import { placeGroups } from '../electricity/connect-words';
 import { fmtDate } from '../electricity/format';
-import { byTimeMark, gapNote, isByTime } from '../electricity/meter-gap-note';
+import { gapMark, gapNote } from '../electricity/meter-gap-note';
 import '../electricity/place-gap';
 import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
@@ -61,7 +61,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @property({ attribute: false }) night: number | null | 'off' | undefined = undefined;
 
   @state() private bars: Bar[] = [];
-  @state() private byTime: Wire.MeterCaughtUp[] = [];
+  @state() private gaps: Wire.MeterCaughtUp[] = [];
   @state() private alerts: WaterEvent[] = [];
   @state() private readings: ManualReading[] = [];
   /** CR-CMP2-TOAST-2440 (07:F12): the flash message and its one timer (stopped when the element leaves the page). */
@@ -150,12 +150,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   protected async fetchSeries(range: Range, step: MeterSeriesStep, from: string, to: string) {
-    const { items, by_time: byTime = [] } = await water.use(this.meterId, step, from, to);
+    const { items, gaps = [] } = await water.use(this.meterId, step, from, to);
     const zone = waterZone(); // FIX-FE4-2572 (FE4-03): the hours, days and months of the installation, as the server's rule counts them
     return () => {
       const leak = alertOf(this.meterId, this.alerts) === 'leak';
       const rules = this.rules;
-      this.byTime = byTime;
+      this.gaps = gaps;
       if (range === 'hours') {
         this.bars = items.map((i) => {
           const p = zonedParts(new Date(i.start), zone);
@@ -163,7 +163,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
           return { label: p2(p.h), value: i.litres ?? 0, win, leak: win && leak };
         });
       } else if (range === 'days') {
-        this.bars = items.map((i) => ({ label: String(zonedParts(new Date(i.start), zone).d), value: (i.litres ?? 0) / 1000, ...(isByTime(i.date, byTime) ? { mark: byTimeMark() } : {}) }));
+        this.bars = items.map((i) => ({ label: String(zonedParts(new Date(i.start), zone).d), value: (i.litres ?? 0) / 1000, mark: gapMark(i.gap) }));
       } else {
         const by = new Map<string, number>();
         for (const i of items) {
@@ -348,7 +348,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <div class="row"><h3 class="sec">${wt('usage')}</h3><span class="sp"></span>
         ${this.rangeSeg(wt('range'), (r) => wt(RANGE_KEY[r]))}</div>
       ${this.chartError ? html`<div class="alert err" role="alert">${wt('chartError')}</div>` : waterBarChart(this.bars, wt('chartAria', { r: wt(RANGE_KEY[this.range]) }), this.range === 'hours' ? (v) => String(Math.round(v)) : (v) => v.toFixed(v < 10 ? 2 : 1))}
-      ${this.chartError ? nothing : gapNote(this.byTime, d.state === 'not_reporting' && d.last_report_at ? zonedDateTime(d.last_report_at, waterZone()) : null)}
+      ${this.chartError ? nothing : gapNote(this.gaps, d.state === 'not_reporting' && d.last_report_at ? zonedDateTime(d.last_report_at, waterZone()) : null)}
       ${this.range === 'hours' ? html`<div class="mut" data-night-note>${this.rules ? wt('nightNote', { w }) : wt('nightNoteNoWindow')}</div>` : nothing}
       ${this.renderAlerts()}
       <h3 class="sec">${wt('epochs')}</h3>

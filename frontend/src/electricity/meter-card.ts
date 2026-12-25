@@ -16,7 +16,7 @@ import { placeIds, placeKey, ratioOf } from './connect-logic';
 import { placeGroups } from './connect-words';
 import './place-gap';
 import type { MeterCaughtUp } from '../api/generated/wire-consumption';
-import { byTimeMark, gapNote, isByTime } from './meter-gap-note';
+import { gapMark, gapNote } from './meter-gap-note';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import './silent-dialog';
@@ -80,7 +80,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
-  @state() private byTime: MeterCaughtUp[] = [];
+  @state() private gaps: MeterCaughtUp[] = [];
   /** EL6: manual readings and calibrations of the meter, and the dialog's target */
   @state() private log: ReadingLog | null = null;
   @state() private logError = '';
@@ -174,7 +174,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     const pts = range === 'months' ? monthly(use.points) : use.points;
     return () => {
       this.points = pts;
-      this.byTime = use.byTime;
+      this.gaps = use.gaps;
     };
   }
 
@@ -500,11 +500,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderUse(): TemplateResult {
-    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh, mark: this.range === 'days' && isByTime(p.day, this.byTime) ? byTimeMark() : '' }));
+    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh, mark: gapMark(p.gap) }));
     const silent = this.detail?.status === 'stale' && this.detail.last_report_at ? fmtDateTime(this.detail.last_report_at) : null;
     return html`<div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
         ${this.rangeSeg(tr('טווח'), (r) => RANGE_LABEL[r])}</div>
-      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : html`${barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}${gapNote(this.byTime, silent)}`}`;
+      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : html`${barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}${gapNote(this.gaps, silent)}`}`;
   }
 
   protected renderEpochs(d: MeterDetail): TemplateResult {

@@ -187,6 +187,7 @@ class WaterSeriesPoint(WireModel):
     litres: float | None
     value: WaterDisplay | None
     coverage: Coverage
+    gap: Literal["split", "added"] = Field(default=None, description="With `gaps=true`, a day: a share of a gap, or the whole of one.")
 
 
 class WaterSeries(WireModel):
@@ -194,7 +195,7 @@ class WaterSeries(WireModel):
     bucket: Literal["15m", "1h", "1d"]
     unit: Literal["L"]
     items: list[WaterSeriesPoint]
-    by_time: list[MeterCaughtUp] = Field(description="METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time.")
+    gaps: list[MeterCaughtUp] = Field(default=None, description="Only when asked for (`gaps=true`).")
 
 
 class WaterReading(WireModel):

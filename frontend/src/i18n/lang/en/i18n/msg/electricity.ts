@@ -411,6 +411,8 @@ export const en = {
   'שינוי מקור': 'Source changed',
   'אין נתונים לתקופה': 'No data for the period',
   'מחושב לפי הזמן': 'split by time',
+  'כולל את הימים שלפניו': 'includes the days before it',
+  'המספר במונה לא השתנה מ־{from} עד {to}. כשהוא התעדכן, כל הצריכה של הימים האלה נכנסה ל־{day}.': 'The number of the meter did not change from {from} to {to}. When it was updated, the whole consumption of these days was added on {day}.',
   'המונה לא מדווח מאז {at}. מה שהוא מודד מאז ייכנס כשהוא יחזור, ולכן הסכום עוד לא סופי.': 'The meter has not reported since {at}. What it measures from then on is added when it is back, so the sum is not final yet.',
   'המונה לא דיווח מ־{from} עד {to}. כשהוא חזר נוספה כל הצריכה של הימים האלה, והיא מחולקת ביניהם לפי הזמן.': 'The meter did not report from {from} to {to}. When it was back, the whole consumption of these days was added, split between them by time.',
   'הייתה עוד הפסקה אחת כזאת.': 'There was one more gap like this.',

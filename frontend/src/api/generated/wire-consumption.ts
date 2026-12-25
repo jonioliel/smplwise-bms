@@ -1299,8 +1299,8 @@ export interface EnergySeries {
   step: "15m" | "1d" | "1h";
   unit: "kWh";
   items: EnergySeriesPoint[];
-  /** METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time. */
-  by_time: MeterCaughtUp[];
+  /** Only when asked for (`gaps=true`). */
+  gaps?: MeterCaughtUp[];
 }
 
 export interface EnergySeriesPoint {
@@ -1311,6 +1311,8 @@ export interface EnergySeriesPoint {
   wh: number | null;
   kwh: number | null;
   coverage: "full" | "none" | "partial";
+  /** With `gaps=true`, a day: a share of a gap, or the whole of one. */
+  gap?: "added" | "split";
 }
 
 export interface EnergySettingRange {
@@ -1736,10 +1738,12 @@ export interface MeterAlertList {
   building_filter?: BuildingFilter | null;
 }
 
-/** METER-GAP-CAUGHT-UP-2820: the local days from the last reading before the gap to the reading that ended it. */
+/** METER-GAP-CAUGHT-UP-2820: a day or more in which the meter was not read, by the local days, and it brought everything afterwards. `added_day` null: divided evenly over these days. */
 export interface MeterCaughtUp {
   first_day: string;
   last_day: string;
+  /** The day that has all of it, because the sensor went on showing its last number. */
+  added_day: string | null;
 }
 
 /**
@@ -2750,8 +2754,8 @@ export interface WaterSeries {
   bucket: "15m" | "1d" | "1h";
   unit: "L";
   items: WaterSeriesPoint[];
-  /** METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time. */
-  by_time: MeterCaughtUp[];
+  /** Only when asked for (`gaps=true`). */
+  gaps?: MeterCaughtUp[];
 }
 
 export interface WaterSeriesPoint {
@@ -2762,6 +2766,8 @@ export interface WaterSeriesPoint {
   litres: number | null;
   value: WaterDisplay | null;
   coverage: "full" | "none" | "partial";
+  /** With `gaps=true`, a day: a share of a gap, or the whole of one. */
+  gap?: "added" | "split";
 }
 
 export interface WaterSettingRange {

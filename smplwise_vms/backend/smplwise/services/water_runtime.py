@@ -339,12 +339,11 @@ def judge_abnormal(store: st.EnergyStore, m: Any, rules: dict[str, Any], due: in
     limit = Decimal(str(rules["abnormal_factor"])) * Decimal(str(median))
     least = int(rules["abnormal_min_l"]) * 1000
     fires = Decimal(today_ml) > limit and today_ml > least
-    # METER-GAP-CAUGHT-UP-2820: a meter that came back today brought the use of days, and today has an even share of it: a working day in a Saturday. So
+    # METER-GAP-CAUGHT-UP-2820: a meter that came back today brought the use of days, and today has an even share of it, or all of it. So
     # today is unusual by what was measured since, or when all the days of the gap together are
     if fires and (gaps := meter_gaps.caught_up(store, m["id"], start, due)):
-        since, back = gaps[-1]
-        own = sum(ml for b, ml in buckets.items() if b >= back)
-        before = store.daily(m["id"], st.local_date(since, tz), today)
+        own = sum(ml for b, ml in buckets.items() if b >= gaps[-1].end)
+        before = store.daily(m["id"], st.local_date(gaps[-1].start, tz), today)
         usual = [_baseline(rows, d, tz) for d in before]
         if not (own > limit and own > least) and all(usual):
             fires = today_ml + sum(r[0] for r in before.values()) > float(rules["abnormal_factor"]) * (median + sum(statistics.median(u) for u in usual))

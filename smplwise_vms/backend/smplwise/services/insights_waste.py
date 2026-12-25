@@ -174,9 +174,9 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
         segs = ecal.segments(conn, m["id"])  # METERS-RATIO-2790: a calibration and a corrected ratio count here too
         buckets = {bk: (wh if len(segs) == 1 and segs[0].identity else ecal.round_int(ecal.quarter_energy(segs, bk, wh)), cs)
                    for bk, wh, cs, _q in store.intervals(m["id"], span_lo - span_lo % bucket_s, nights[-1][2])}
-        # METER-GAP-CAUGHT-UP-2820: what a meter caught up is divided evenly over days and nights. A share is not what the night used, so it is not known
-        for t0, t1 in meter_gaps.caught_up(store, m["id"], span_lo, nights[-1][2]):
-            for bk in range(t0 - t0 % bucket_s, t1, bucket_s):
+        # METER-GAP-CAUGHT-UP-2820: what a meter caught up is divided evenly over days and nights, or stands in one quarter hour. That is not what the night used
+        for gap in meter_gaps.caught_up(store, m["id"], int(span_lo), int(nights[-1][2])):
+            for bk in range(gap.start - gap.start % bucket_s, gap.end, bucket_s):
                 buckets.pop(bk, None)
         for day, a, b in nights:
             wh, cov = _window_wh(buckets, a, b, bucket_s)
