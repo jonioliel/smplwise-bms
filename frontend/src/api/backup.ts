@@ -24,6 +24,8 @@ export interface BackupEntry {
   valid: boolean;
   /** BACKUP-SIZE-2820: the tables only (an upgrade with no room for more): goes back on this machine, where the files are. */
   without_files?: boolean;
+  /** BACKUP-HONEST-2820: the measurements that could not be read when it was made (`energy`, `water`); absent from an older server. */
+  missing_parts?: string[];
   /** BACKUP-HASH-ENC: `encrypted` (a password brings the local passwords back), `omitted`, `legacy` (older archive, may hold them unencrypted). */
   sensitive?: { state: 'encrypted' | 'omitted' | 'legacy' | 'invalid'; counts?: { password_hashes?: number; settings?: number } } | null;
 }
@@ -93,6 +95,12 @@ export function leftOutText(l: LeftOut = {}): string {
 export function mailLeftText(m: { left: number; waiting: number } = { left: 0, waiting: 0 }): string {
   return [...(m.left ? [oneOr(m.left, tr('כתובת אחת לא חזרה לדואר היוצא, כי הוסרה מאז הגיבוי'), tr('כתובות לא חזרו לדואר היוצא, כי הוסרו מאז הגיבוי'))] : []),
     ...(m.waiting ? [oneOr(m.waiting, tr('כתובת אחת בדואר היוצא מחכה לאישור'), tr('כתובות בדואר היוצא מחכות לאישור'))] : [])].map((s) => ` · ${s}`).join('');
+}
+
+/** BACKUP-HONEST-2820: which measurements a backup was made without; '' when it has them all. */
+export function missingPartsText(b: Pick<BackupEntry, 'missing_parts'>): string {
+  const no = (part: string) => b.missing_parts?.includes(part) === true;
+  return no('energy') ? (no('water') ? tr('בלי מדידות החשמל והמים') : tr('בלי מדידות החשמל')) : no('water') ? tr('בלי מדידות המים') : '';
 }
 
 export const KIND_LABEL: Record<string, string> = {

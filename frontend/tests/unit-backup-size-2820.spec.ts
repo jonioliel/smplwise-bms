@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { missingBytes, sizeText } from '../src/api/backup';
+import { missingBytes, missingPartsText, sizeText } from '../src/api/backup';
 
 // BACKUP-SIZE-2820: the sizes and the missing space in the words of the backup page.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-backup-size-2820.spec.ts
@@ -10,4 +10,9 @@ test('sizes are told in the unit a person reads, and what is missing is rounded 
   expect(missingBytes({ needed_bytes: 10 * 1024 ** 2 + 1, free_bytes: 0 })).toBe(11 * 1024 ** 2);
   expect(missingBytes({ needed_bytes: null, free_bytes: 3 })).toBeNull();
   expect(missingBytes({ needed_bytes: 1, free_bytes: 3 })).toBeNull();
+});
+
+test('the measurements a backup was made without; nothing for a whole one and for a server that does not say', () => {
+  expect([['energy'], ['water'], ['energy', 'water'], [], undefined].map((missing_parts) => missingPartsText({ missing_parts })))
+    .toEqual(['בלי מדידות החשמל', 'בלי מדידות המים', 'בלי מדידות החשמל והמים', '', '']);
 });

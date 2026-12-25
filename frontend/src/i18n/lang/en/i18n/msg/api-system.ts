@@ -334,4 +334,7 @@ export const en = {
   'המקליט עמוס; נסו שוב בעוד כמה דקות': 'The recorder is busy; try again in a few minutes',
   'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
   'הקובץ נבדק ונדחה: הוא לא גיבוי תקין.': 'The file was checked and refused: it is not a valid backup.',
+  'בלי מדידות החשמל והמים': 'Without the electricity and water measurements',
+  'בלי מדידות החשמל': 'Without the electricity measurements',
+  'בלי מדידות המים': 'Without the water measurements',
 };
