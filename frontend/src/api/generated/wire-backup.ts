@@ -15,6 +15,7 @@ export interface BackupBackup {
   files: number;
   valid: boolean;
   without_files: boolean;
+  missing_parts: string[];
   sensitive: BackupCreateBackupSensitive;
   manifest: BackupBackupManifest;
 }
@@ -81,6 +82,7 @@ export interface BackupBackupsApiBackup {
   files: number;
   valid: boolean;
   without_files: boolean;
+  missing_parts: string[];
   sensitive: BackupBackupsApiBackupSensitive;
 }
 
@@ -110,6 +112,7 @@ export interface BackupCreateBackup {
   files: number;
   valid: boolean;
   without_files: boolean;
+  missing_parts: string[];
   sensitive: BackupCreateBackupSensitive;
 }
 

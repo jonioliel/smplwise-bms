@@ -99,10 +99,7 @@ def minimal_settings(data_dir: Path) -> Settings:
 
 def latest_archive(settings: Settings) -> Path | None:
     """The newest whole archive (one that does not read, or has no files, is never the drill's subject by default)."""
-    d = Path(settings.data_dir) / "backups"
-    if not d.is_dir():
-        return None
-    return next((d / e["name"] for e in svc.complete(svc.list_backups(settings))), None)
+    return svc.latest(settings) if (Path(settings.data_dir) / "backups").is_dir() else None
 
 
 # ---------------------------------------------------------------- result store
