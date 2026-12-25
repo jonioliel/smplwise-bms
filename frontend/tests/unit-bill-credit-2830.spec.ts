@@ -12,7 +12,7 @@ test('the sum of the bill is not what is to pay, and what is left has the day of
 });
 
 test('an overpayment: whether it comes off the next bill is said by the setting', () => {
-  const p = { items: [], recorded: true, received: '0.00', credit_in: null, credit_out: null, over_goes_on: true, left: '100.00', over: '0.00', next: 'in', to_refund: null } as Payments;
+  const p = { items: [], recorded: true, received: '0.00', credit_in: null, credit_out: null, over_goes_on: true, tell_to: 0, left: '100.00', over: '0.00', next: 'in', to_refund: null } as Payments;
   expect(plain(after(p, '110')!.text)).toBe('זה יותר ב-10.00 ₪ ממה שנשאר לתשלום. היתרה תירשם לזכות הלקוח ותרד מהחשבון הבא שלו.');
   expect(plain(after({ ...p, over_goes_on: false }, '110')!.text)).toContain('ולא תקוזז מחשבון אחר');
 });

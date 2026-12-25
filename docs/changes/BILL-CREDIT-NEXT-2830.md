@@ -1,0 +1,54 @@
+# BILL-CREDIT-NEXT-2830 - what was paid above a bill comes off the next one
+
+Base: `pilot/BILL-PAID-AMOUNT-2830`. Electricity and water. Migration `0282_bill_credit_uses.sql` (three columns on `bill_payments`; the number may change at the merge).
+The owner decided on 25.12.2026 that a credit is shown and comes off the next bill by itself, by default, with a setting to only show it.
+
+## 1. The finding
+
+A bill of 100.00 for which 110.00 was received was paid, and the 10.00 above it was written as a credit that went nowhere: the next bill asked for its whole sum.
+
+## 2. The rules
+
+1. Only money that was written with a sum, above what the bill asks for, makes a credit. A mark without a sum makes none.
+2. It comes off the next bill of the same customer and of the same kind (electricity or water), also of another account of his. An issued bill never changes. Another customer, such as whoever came into
+   the place after him, gets nothing.
+3. It is taken at the moment of the issue, in the same write. A draft shows what is expected. When that changed since the draft, the worker is asked again; an automatic bill goes by what is there at the issue.
+4. An agora is taken once, the oldest credit first. Two bills that are issued at the same time cannot take the same one: every issue is one write transaction that reads the credit after it holds the lock.
+5. A bill never goes below zero. What is left of the credit waits for the bill after it. A bill that a credit covers whole is marked as paid, and its history says "covered by the credit".
+6. VAT is on the whole bill. The paper, the PDF, its English translation and the residents' page show the total of the bill, the credit with the number of the bill it came from, and what is to pay.
+7. A bill that is voided gives the credit back. A bill that is corrected hands it to its correction. A correction takes no new credit; what it does not need goes back to where it came from.
+8. When the overpayment is taken back after it was used, the bill that used it asks for that part again, by its own day, and is opened when it was marked as paid. The worker is told before he confirms, bill by
+   bill. The residents do not see why. The paper that was sent does not change, and the page of the bill says that the right sum is on the card of the payments (`credit_moved`).
+9. A refund makes the credit smaller.
+10. The tiles count money once: a credit that came off a bill is not money that was received for it.
+11. One setting for both utilities, `overpaid`: `next_bill` (default) or `show`. It rules what is issued from then on.
+
+A credit that a correction made (the bill became smaller after it was paid) is money that was received above the bill, and is only shown (decision A).
+
+## 3. The sums, by hand
+
+| Case | Sum |
+|---|---|
+| A 100.00, received 110.00; B 424.80 | 110.00 - 100.00 = 10.00; 424.80 - 10.00 = 414.80 |
+| The same in water, B 649.95 | 649.95 - 10.00 = 639.95 |
+| A 100.00, received 250.00; B 118.00; C 118.00 | credit 150.00; B 0.00, marked as paid; 150.00 - 118.00 = 32.00; C 118.00 - 32.00 = 86.00 |
+| November by the readings | 720 kWh x 0.50 = 360.00 + 64.80 VAT = 424.80; 36 m3 = 367.20 + 183.60 + 66.10 + 33.05 = 649.95 |
+
+## 4. Where
+
+- `services/bill_credit.py` decides, takes and gives back. A use is two rows of `bill_payments` with one `credit_use`: `out` on the bill it came from and `in` on the bill it came off. So
+  `bill_ledger.balances` stays the only place that counts.
+- `Bill.credit`, `Bill.credit_moved`, `Bill.payments.credit_in | credit_out | over_goes_on`, `payments.items[].credit | returns`. Sealed: `credit` (ELECTRICITY_BILL_SNAPSHOT.md, part 10).
+- A credit row is not cancelled as a payment: 409 `payment_is_credit`.
+- Events: `credit_used`, `credit_taken`, `credit_covered`, `credit_back`, `credit_returned`, `credit_released`.
+- `frontend/src/electricity/bill-credit.ts`, `bill-payments*.ts`, `elec-bill-paper.ts`, `elec-settings.ts`, `screens/water/page-bills.ts`, `resident/bills.ts`.
+
+## 5. Limits
+
+1. A credit does not move between electricity and water, and does not leave the installation.
+2. A bill issued before this version takes nothing and gives nothing by itself; what was overpaid on it, when it was written with a sum, comes off the next bill.
+3. The demo without a server shows the setting and counts nothing.
+
+## 6. What ran
+
+See the end of the row; NOT_RUN until it is written here.

@@ -295,3 +295,14 @@ words it was issued with.
 - `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued. The bill is then an ordinary one to pay: the
   sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
   the form above.
+
+## 10. A credit that comes off the bill (BILL-CREDIT-NEXT-2830, since 2.83, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"credit": {"items": [{"bill_id": "...", "number": "2026-10-1007", "amount": "10.00"}], "total": "10.00", "to_pay": "414.80"}
+```
+
+- What was received above other bills of the same customer and kind, and comes off this one, the oldest first. In a draft it is what is expected; it is sealed with what was taken at the issue.
+- `totals` are the ones of the whole bill, VAT included. `to_pay` is their total less `total`, and never below `"0.00"`.
+- A renderer calls the sum "the total of the bill", prints a line for each item and then what is to pay. The day to pay by is left out when `to_pay` is `"0.00"`.
+- The key is absent on every other bill. It does not change after the issue: what is right today is in `Bill.payments`, and `Bill.credit_moved` says that the two differ.

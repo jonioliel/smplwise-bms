@@ -11,6 +11,7 @@
  */
 import { paymentEventText } from '../electricity/bill-payments-text';
 import type { BillCredit, PaidBefore } from '../electricity/paid-before';
+import type { TakeBackBody } from '../electricity/bill-payments';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
@@ -543,7 +544,7 @@ export interface ElecBackend {
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   /** BILL-PAID-AMOUNT-2830: `payment` null is the mark that has no sum */
-  takePaymentBack(id: string, payment: string | null, body: { reason: string; row_version: number }): Promise<Bill>;
+  takePaymentBack(id: string, payment: string | null, body: TakeBackBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
   voidBill(id: string, reason: string): Promise<Bill>;
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */

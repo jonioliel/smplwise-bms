@@ -106,7 +106,7 @@ def of(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, snapshot: Ma
              for p in _line(kind, conn, bill["id"])]
     sealed = (snapshot or {}).get("paid_before")
     moved = b.waits and sealed is not None and (b.before is None or Decimal(b.before["total"]) != Decimal(sealed["total"]))
-    return {"payments": {"items": items, "recorded": b.written, "received": _str(b.money if b.written else None), "credit_in": _str(b.credit_in or None), "credit_out": _str(b.credit_out or None), "over_goes_on": bill_credit.goes_on(conn, bill), "left": _str(b.left), "over": _str(b.over),
+    return {"payments": {"items": items, "recorded": b.written, "received": _str(b.money if b.written else None), "credit_in": _str(b.credit_in or None), "credit_out": _str(b.credit_out or None), "over_goes_on": bill_credit.goes_on(conn, bill), "tell_to": 0, "left": _str(b.left), "over": _str(b.over),
                          "next": b.direction, "to_refund": _str(-b.still) if b.direction == "out" else None}, **bill_credit.of(kind, bill, snapshot or {}, b), **({"paid_before_moved": True} if moved else {})}
 
 

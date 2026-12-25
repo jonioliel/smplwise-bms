@@ -14,7 +14,7 @@ taken back without voiding the bill.
   issued or sent, for the rest, by its own day.
 - **A payment can be taken back**, with a reason (1-300 characters). It stays in the list as cancelled, with who, when and why. A bill that was marked goes back to issued, or to sent when it was sent.
 - **A mark without a sum can be taken back too.** No sum is ever made up for it: the card says "marked as paid, no amount recorded".
-- **More than the bill** is a customer credit. It is shown, and goes to no other bill. Money that went back is written as a refund.
+- **More than the bill** is a customer credit. It is shown, and in this row goes to no other bill. Money that went back is written as a refund.
 - **A correction** counts what was received and not the sum of the bill before it.
 - **The resident** sees what arrived, what is left and, after a payment was taken back, "the payment confirmation was cancelled", without the reason, the reference or a name.
 
@@ -56,14 +56,14 @@ taken back without voiding the bill.
 2. A bill sealed "to pay as usual" asks for its whole sum also when an earlier payment is taken back only in part.
 3. A bill that was marked without a sum counts as paid in full, as it did until now.
 4. The demo has no server that counts: there a bill is still marked without a sum.
-5. A credit is only shown. It is not taken off the next bill.
+5. In this row a credit is only shown. BILL-CREDIT-NEXT-2830 takes it off the next bill.
 6. The report of a resident ("I paid") holds no sum. Confirming it at the desk writes what is left of the bill; another sum is written on the page of the bill.
 
-## 7. Open for the owner (built by the first option of each)
+## 7. Decided by the owner (25.12.2026)
 
-1. A credit after an overpayment: (a) only shown; (b) taken off the next bill.
-2. After a payment is taken back the resident sees: (a) that the confirmation was cancelled; (b) nothing; (c) the reason too.
-3. The rest after a part is due: (a) by the original day; (b) by a new day.
+1. A credit after an overpayment is shown and comes off the next bill by itself, with a setting to only show it: BILL-CREDIT-NEXT-2830, on top of this row.
+2. After a payment is taken back the resident sees that the confirmation was cancelled, and not why. The worker may also send him a message, off by default: BILL-PAYMENT-TELL-2830.
+3. The rest after a part is due by the original day.
 
 ## 8. What ran
 

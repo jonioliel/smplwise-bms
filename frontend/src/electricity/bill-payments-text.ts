@@ -49,6 +49,8 @@ export function paymentEventText(e: { action: string; details?: Record<string, u
     case 'payment_cancelled':
       return (!sum ? tr('סימון התשלום מ-{day} בוטל', { day }) : back ? tr('ההחזר של {sum} מ-{day} בוטל', { sum, day }) : tr('התשלום של {sum} מ-{day} בוטל', { sum, day }))
         + tr('. הסיבה: {reason}', { reason: String(d.reason ?? '') });
+    case 'payment_told':
+      return Number(d.people) === 1 ? tr('נשלחה לדייר הודעה שאישור התשלום בוטל') : tr('נשלחה ל-{n} דיירים הודעה שאישור התשלום בוטל', { n: String(d.people ?? '') });
     case 'credit_used':
       return tr('זכות של {sum} ירדה מחשבון {no}', { sum, no: String(d.number ?? '') });
     case 'credit_taken':

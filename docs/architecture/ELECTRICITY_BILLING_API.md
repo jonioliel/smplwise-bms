@@ -179,7 +179,7 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
   branch, account, link or free words, or the fixed note `business.footer_note`, without `pay_confirmed` is answered 409 `pay_details_need_confirm` with
   `details.changes` and `details.confirm` (docs/changes/PAY-DETAILS-CONFIRM-2800.md, docs/changes/BILL-NOTE-OK-2810.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
   (ELECTRICITY_BILL_SNAPSHOT.md, part 8). `paid_correction_to_pay` (false): a correction of a bill that was marked as paid is issued as an ordinary bill
-  to pay, with its day; the difference is said either way (part 9).
+  to pay, with its day; the difference is said either way (part 9). `overpaid` (`next_bill` | `show`, since 2.83, water too): whether what was paid above a bill comes off the next one (part 10).
 - `auto.delay_hours` (0-72): how long after a period ends the automatic draft is made (late readings arrive first).
 - `auto.hold_climb` (true): an automatic electricity bill whose doubtful climbs of a meter are more than a tenth of it stays a draft (`waits_for` =
   `meter_climb`); false: it is issued, and its events say so (`climb_told`). Either key of `auto` can be sent alone; a change is in the audit log with the
@@ -217,8 +217,8 @@ correction is issued: reason "הוחלף ב-<number>"). A paid bill can only be 
 | POST | `/bills/{id}/issue` | `{row_version, client_request_id, issue_date?}` (issue_date default today, not in the future, not before the period end) | `Bill` (number, snapshot sealed). Repeating with the same `client_request_id` → 200 with the same issued bill |
 | POST | `/bills/{id}/sent` | `{at?, how: "email"|"hand"|"other", note?}` | `Bill` |
 | POST | `/bills/{id}/paid` | `{at?, reference?, amount?, client_request_id?, row_version?}` | `Bill`. With `amount` a payment is written (since 2.83, water too) and the bill is `paid` when nothing is left; without it only the mark. 422 `validation`, `amount_required`; 409 `payment_already_written`, `bill_state` |
-| POST | `/bills/{id}/payments/{pid}/cancel` | `{reason, row_version?}` (1-300 chars) | `Bill`. The payment stays in `Bill.payments` as cancelled; 409 `payment_cancelled` |
-| POST | `/bills/{id}/paid/cancel` | `{reason, row_version?}` | `Bill`. Takes back a mark that has no sum |
+| POST | `/bills/{id}/payments/{pid}/cancel` | `{reason, row_version?, tell?}` (1-300 chars) | `Bill`. The payment stays in `Bill.payments` as cancelled; 409 `payment_cancelled`, `payment_is_credit`. `tell` (false): a message to the residents of the bill (docs/changes/BILL-PAYMENT-TELL-2830.md) |
+| POST | `/bills/{id}/paid/cancel` | `{reason, row_version?, tell?}` | `Bill`. Takes back a mark that has no sum |
 | POST | `/bills/{id}/correct` | `{client_request_id}` | 201 `Bill` (a new draft, revision + 1, same period, `replaces_bill_id`); 409 `bill_state` when a correction draft already exists (`details.bill_id`) |
 | POST | `/bills/{id}/void` | `{reason}` (1-300 chars) | `Bill` |
 | GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק"); `lang=en` (the English translation, never stored, `<number>-en.pdf`) | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |

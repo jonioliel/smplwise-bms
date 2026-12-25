@@ -14,7 +14,7 @@ import json
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_credit, bill_payments, bill_removed, bill_unbilled
+from ..services import bill_credit, bill_message, bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
@@ -43,7 +43,7 @@ from ..services.customer_span import Span
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import (CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, JumpIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse,
+from .energy_billing import (CancelPaymentIn, CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, JumpIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse,
                              _user_key, BillLang, pdf_answer, pdf_refusal)
 from .water import module_off
 
@@ -182,7 +182,7 @@ def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, row
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, bill, wb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return bill_message.with_people(wb.KIND, conn, rights.own_actions(conn, principal, BILLS, bill, wb.bill_dict(conn, bill, lang_of(conn, principal))))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -641,17 +641,21 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
 
 
 @router.post(f"{API}/bills/{{bid}}/paid/cancel", **wire(W.WaterBill))
-def cancel_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def cancel_paid(bid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Take back a mark that has no sum."""
-    body = _parse(request, raw, VoidIn)
+    body = _parse(request, raw, CancelPaymentIn)
     bill_payments.cancel_mark(wb.KIND, conn, bid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell:
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(wb.KIND, conn, bid, principal, _rid(request)))
     return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
 @router.post(f"{API}/bills/{{bid}}/payments/{{pid}}/cancel", **wire(W.WaterBill))
-def cancel_payment(bid: str, pid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    body = _parse(request, raw, VoidIn)
+def cancel_payment(bid: str, pid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    body = _parse(request, raw, CancelPaymentIn)
     bill_payments.cancel(wb.KIND, conn, bid, pid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell and bill_message.is_told(conn, pid):
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(wb.KIND, conn, bid, principal, _rid(request)))
     return _bill(conn, principal, wb.get_bill(conn, bid))
 
 

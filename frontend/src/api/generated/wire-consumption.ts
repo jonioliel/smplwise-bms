@@ -87,6 +87,7 @@ export interface BillPaymentCancelled {
  * `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
  * back to the customer. `received` is money alone: `credit_in` came off this bill from other bills, and `credit_out` of what was received here came off others.
  * `over_goes_on`: what is paid above this bill will come off the next one.
+ * `tell_to` (BILL-PAYMENT-TELL-2830): how many residents a message about a cancelled payment reaches; 0 also where no payment can be cancelled.
  */
 export interface BillPayments {
   items: BillPayment[];
@@ -95,6 +96,7 @@ export interface BillPayments {
   credit_in: string | null;
   credit_out: string | null;
   over_goes_on: boolean;
+  tell_to: number;
   left: string | null;
   over: string | null;
   next: "in" | "out";

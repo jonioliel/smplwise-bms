@@ -15,7 +15,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 interface Item { id: string; bill_id: string; number: string; direction: 'in' | 'out'; amount: string; on: string; reference: string; by: string; at: string; cancelled: { at: string; by: string; reason: string } | null }
 const item = (id: string, amount: string, more: Partial<Item> = {}): Item => ({
   id, bill_id: 'b3', number: 'W-2026-0031', direction: 'in', amount, on: '2026-10-05', reference: 'העברה 7', by: 'רונה כהן', at: '2026-10-05T09:00:00Z', cancelled: null, ...more });
-const NONE = { items: [] as Item[], recorded: true, received: '0.00', left: '100.00', over: '0.00', next: 'in', to_refund: null as string | null };
+const NONE = { items: [] as Item[], recorded: true, received: '0.00', left: '100.00', over: '0.00', next: 'in', to_refund: null as string | null, tell_to: 0 };
 type State = { state?: string; paid?: { at: string; reference: string } | null; payments: typeof NONE | (Omit<typeof NONE, 'received' | 'left' | 'over'> & { received: null; left: null; over: null }); paid_before_moved?: boolean };
 
 /** `after`: what the bill is once something was written. `lose`: the first answer never comes. */
@@ -146,4 +146,41 @@ test('many payments: the newest are seen, and the rest when asked', async ({ pag
 test('what was paid before it has changed since: the page says so', async ({ page }) => {
   await bill(page, { payments: NONE, paid_before_moved: true });
   await expect(page.locator('[data-paid-moved]')).toBeVisible();
+});
+
+// BILL-PAYMENT-TELL-2830: whoever cancels a payment may also tell the resident; it is off every time the window opens
+for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] as const)
+  test(`telling the resident is a choice, and off, ${lang} ${theme}`, async ({ page }, info) => {
+    const sent = await bill(page, { payments: { ...NONE, items: [item('p1', '40.00')], received: '40.00', left: '60.00', tell_to: 1 } }, undefined, { lang, theme });
+    const open = () => card(page).locator('[data-payment-cancel]').first().click();
+    const tell = back(page).locator('[data-tell]');
+    await open();
+    await expect(tell).toContainText(lang === 'he' ? 'לשלוח לדייר הודעה שאישור התשלום בוטל' : 'Send the resident a message that the payment confirmation was cancelled');
+    await expect(tell.getByRole('checkbox')).not.toBeChecked();
+    await tell.getByRole('checkbox').click();
+    await expect(tell.getByRole('checkbox')).toBeChecked();
+    await shot(page, info, `tell-${lang}-${theme}`);
+    await back(page).locator('[data-cancel]').click();
+    await open();
+    await expect(tell.getByRole('checkbox'), 'the choice is made each time').not.toBeChecked();
+    await back(page).locator('[data-reason]').fill('נרשם בטעות');
+    await back(page).locator('[data-confirm]').click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].body.tell, 'not chosen, so not sent').toBeUndefined();
+    await open();
+    await tell.getByRole('checkbox').click();
+    await back(page).locator('[data-reason]').fill('נרשם בטעות');
+    await back(page).locator('[data-confirm]').click();
+    await expect.poll(() => sent[1]?.body.tell).toBe(true);
+  });
+
+test('nobody to tell, or a refund: nothing is offered', async ({ page }) => {
+  await bill(page, { payments: { ...NONE, items: [item('p1', '40.00')], received: '40.00', left: '60.00', tell_to: 0 } });
+  await card(page).locator('[data-payment-cancel]').click();
+  await expect(back(page).locator('[data-reason]')).toBeVisible();
+  await expect(back(page).locator('[data-tell]')).toHaveCount(0);
+  await bill(page, { payments: { ...NONE, items: [item('r1', '40.00', { direction: 'out' })], tell_to: 1 } });
+  await card(page).locator('[data-payment-cancel]').click();
+  await expect(back(page).locator('[data-reason]')).toBeVisible();
+  await expect(back(page).locator('[data-tell]')).toHaveCount(0);
 });

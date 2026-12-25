@@ -17,7 +17,7 @@ const english = (page: Page) => page.route(/me\/prefs$/, (r) => r.fulfill({ json
 
 // 424.80 less 10.00 = 414.80, by hand
 const CREDIT = { items: [{ bill_id: 'b1', number: '2026-10-1007', amount: '10.00' }], total: '10.00', to_pay: '414.80' };
-const PAYMENTS = { recorded: true, received: '0.00', credit_in: '10.00', credit_out: null as string | null, over_goes_on: true, left: '414.80', over: '0.00', next: 'in', to_refund: null, items: [
+const PAYMENTS = { recorded: true, received: '0.00', credit_in: '10.00', credit_out: null as string | null, over_goes_on: true, tell_to: 0, left: '414.80', over: '0.00', next: 'in', to_refund: null, items: [
   { id: 'c1', bill_id: 'x', number: '2026-11-1007', direction: 'in', amount: '10.00', on: '2026-12-10', reference: '', by: 'רונה כהן', at: '2026-12-10T09:00:00Z', cancelled: null, credit: { bill_id: 'b1', number: '2026-10-1007' }, returns: [] as object[] }] };
 /** The bill on the page with other details, as the server would send them. */
 const give = (page: Page, change: { credit?: object | null; top?: object }) => page.evaluate(({ credit, top }) => {

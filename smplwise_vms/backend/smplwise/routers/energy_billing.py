@@ -14,7 +14,7 @@ import json
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_credit, bill_payments, bill_removed, bill_unbilled
+from ..services import bill_credit, bill_message, bill_payments, bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -292,6 +292,11 @@ class VoidIn(_Body):
     row_version: int | None = None
 
 
+class CancelPaymentIn(VoidIn):
+    """`tell`: also send the residents of the bill a message that it was cancelled (services/bill_message.py)."""
+    tell: StrictBool = False
+
+
 # ---------------------------------------------------------------- plumbing
 
 def _parse(request: Request, raw: bytes, model: type[BaseModel]) -> Any:
@@ -361,7 +366,7 @@ def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, row
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return bill_message.with_people(eb.KIND, conn, rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal))))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -1140,17 +1145,21 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
 
 
 @router.post("/energy/bills/{bid}/paid/cancel", **wire(W.EnergyBill))
-def cancel_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def cancel_paid(bid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Take back a mark that has no sum."""
-    body = _parse(request, raw, VoidIn)
+    body = _parse(request, raw, CancelPaymentIn)
     bill_payments.cancel_mark(eb.KIND, conn, bid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell:
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(eb.KIND, conn, bid, principal, _rid(request)))
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
 
 @router.post("/energy/bills/{bid}/payments/{pid}/cancel", **wire(W.EnergyBill))
-def cancel_payment(bid: str, pid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    body = _parse(request, raw, VoidIn)
+def cancel_payment(bid: str, pid: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    body = _parse(request, raw, CancelPaymentIn)
     bill_payments.cancel(eb.KIND, conn, bid, pid, body.reason, principal, _rid(request), body.row_version)
+    if body.tell and bill_message.is_told(conn, pid):
+        background.add_task(bill_message.dispatch, request.app.state.db, bill_message.payment_cancelled(eb.KIND, conn, bid, principal, _rid(request)))
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
 

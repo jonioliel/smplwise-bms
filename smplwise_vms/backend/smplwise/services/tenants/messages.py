@@ -53,9 +53,11 @@ WA_PER_RECIPIENT = 2  # WhatsApp requests per person per message: the message an
 RECEIPTS = "tenants.receipts"
 RECEIPTS_MIN_AUDIENCE = 3  # below this many people a counts-only reader sees no read counts (owner decision on the review)
 RECEIPT_ACTIONS: frozenset[str] = frozenset({"message.delivered", "message.read"})  # activity rows that are read receipts (row FILE)
+BILL = "bill:"  # BILL-PAYMENT-TELL-2830: how the send key of a message about one person's bill begins. Whoever sends or reads the messages of a building does not see it
 HANDOVER_FAILED = "interrupted"  # the closed reason of a request the interface refused to take
 BOARD_DAYS = (1, 30, 7)  # min, max, default lifetime of the board item
 WA_STATES: tuple[str, ...] = ("queued", "sent", "refused", "not_sent", "unknown", "undelivered", "cancelled")
+_OPEN = f"COALESCE(m.send_key, '') NOT LIKE '{BILL}%'"
 PREFIX = {"reminder": {"he": "תזכורת: ", "en": "Reminder: "}, "urgent": {"he": "דחוף: ", "en": "Urgent: "}}
 
 log = logging.getLogger(__name__)
@@ -181,12 +183,16 @@ def counts(conn: sqlite3.Connection, message_id: str) -> dict[str, Any]:
     return {"delivered": int(row[0]), "read": int(row[1]), "whatsapp": wa_counts, "refused_why": why}
 
 
+def about_a_bill(m: dict[str, Any]) -> bool:
+    return str(m["send_key"] or "").startswith(BILL)
+
+
 def list_for(conn: sqlite3.Connection, building_ids: list[str], *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
     if not building_ids:
         return [], 0
     marks = ",".join("?" * len(building_ids))
-    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_messages WHERE building_id IN ({marks}) AND state != 'draft'", building_ids).fetchone()[0])
-    rows = conn.execute(f"SELECT m.*, m.rowid AS seq FROM tenant_messages m WHERE m.building_id IN ({marks}) AND m.state != 'draft' "
+    total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_messages m WHERE m.building_id IN ({marks}) AND m.state != 'draft' AND {_OPEN}", building_ids).fetchone()[0])
+    rows = conn.execute(f"SELECT m.*, m.rowid AS seq FROM tenant_messages m WHERE m.building_id IN ({marks}) AND m.state != 'draft' AND {_OPEN} "
                         "ORDER BY m.rowid DESC LIMIT ? OFFSET ?", (*building_ids, limit, offset)).fetchall()
     return [dict(r) for r in rows], total
 
@@ -422,6 +428,7 @@ def template_view(t: dict[str, Any]) -> dict[str, Any]:
 def _file_rows(conn: sqlite3.Connection, viewer: Any, card_id: str) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT m.id, m.rowid AS seq, m.building_id, m.title, m.urgency, m.state, m.sent_at, r.reach, r.app_seen_at, r.read_at, r.wa_state "
                         "FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id WHERE r.card_id = ? AND m.state != 'draft' "
+                        f"AND {_OPEN} "
                         "ORDER BY m.rowid DESC", (card_id,)).fetchall()
     seen: dict[str, bool] = {}
     out = []

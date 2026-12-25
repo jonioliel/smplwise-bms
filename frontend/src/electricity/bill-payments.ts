@@ -1,6 +1,8 @@
 /** BILL-PAID-AMOUNT-2830: the payments of a bill on its page (electricity and water): the list, the question "how much was paid", and taking a payment back
  *  with a reason. Each page has one, says how to send, and is given the bill as it is afterwards. */
 import { html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
+import '../components/sw-checkbox';
+import { checkedOf } from '../components/sw-checkbox-logic';
 import '../components/sw-field';
 import type { Bill } from '../api/electricity-billing';
 import { dateInputLang } from '../api/day-format';
@@ -18,6 +20,12 @@ export interface PaidBody {
   amount?: string;
   client_request_id?: string;
 }
+/** `tell` (BILL-PAYMENT-TELL-2830): also send the residents of the bill a message; only when the worker chose it. */
+export interface TakeBackBody {
+  reason: string;
+  row_version: number;
+  tell?: boolean;
+}
 interface Paid {
   id: string;
   state: Bill['state'];
@@ -31,7 +39,7 @@ interface Calls {
   /** both write, and resolve when the page shows the bill as it is now */
   pay(body: PaidBody): Promise<void>;
   /** `payment` null: the mark that has no sum */
-  takeBack(payment: string | null, body: { reason: string; row_version: number }): Promise<void>;
+  takeBack(payment: string | null, body: TakeBackBody): Promise<void>;
   error(e: unknown): string;
   today(): string;
   /** a new id for one press */
@@ -47,6 +55,7 @@ export class PaymentWindow implements ReactiveController {
   private amount = '';
   private date = '';
   private text = ''; // the reference, or the reason
+  private tell = false; // off every time the question opens
   private press = '';
   private error = '';
   private busy = false;
@@ -64,14 +73,14 @@ export class PaymentWindow implements ReactiveController {
     this.start('pay', null, sum ? money(sum) : '');
   }
   private start(asks: 'pay' | 'back', payment: Payment | null, amount = '') {
-    Object.assign(this, { asks, payment, amount, date: this.calls.today(), text: '', press: this.calls.id(), error: '' });
+    Object.assign(this, { asks, payment, amount, date: this.calls.today(), text: '', tell: false, press: this.calls.id(), error: '' });
     this.host.requestUpdate();
   }
   close() {
     this.asks = '';
     this.host.requestUpdate();
   }
-  private set(change: Partial<{ amount: string; date: string; text: string; all: boolean }>) {
+  private set(change: Partial<{ amount: string; date: string; text: string; all: boolean; tell: boolean }>) {
     Object.assign(this, change);
     this.host.requestUpdate();
   }
@@ -131,6 +140,7 @@ export class PaymentWindow implements ReactiveController {
     const heading = payLabel(b);
     const body = (): PaidBody => ({ at: this.date, reference: this.text.trim(), row_version: b.row_version, ...(asksSum ? { amount: money(agorot(this.amount) ?? 0), client_request_id: this.press } : {}) });
     const x = this.payment;
+    const people = x?.direction === 'out' ? 0 : p?.tell_to ?? 0; // a refund was never confirmed to the resident as a payment of his
     return html`<elec-dialog heading=${heading} ?open=${this.asks === 'pay'} data-dialog="paid" @close=${() => this.close()}>
         ${b.paid_before_moved || p?.items.some((i) => !i.cancelled && i.bill_id === b.id) ? nothing : markPaidNotice(b.snapshot.paid_before)}<div class="form">
           ${asksSum
@@ -145,8 +155,9 @@ export class PaymentWindow implements ReactiveController {
       </elec-dialog>
       <elec-dialog heading=${tr('ביטול תשלום')} ?open=${this.asks === 'back'} data-dialog="payment-cancel" @close=${() => this.close()}>
         <div>${x ? tr('{sum}, {day}. התשלום יישאר ברשימה כמבוטל, והסכום שנשאר לתשלום יחושב מחדש.', { sum: ils(x.amount), day: fmtDate(x.on) }) : tr('החשבון לא יהיה מסומן כשולם.')} ${tr('הדייר יראה שאישור התשלום בוטל, בלי הסיבה.')}</div>${x?.returns?.length ? html`<div data-returns>${alertBox('warn', html`${returnsText(x.returns).map((t) => html`<div>${t}</div>`)}`)}</div>` : nothing}
-        <div class="fld"><label for="pcr">${tr('סיבת הביטול')}</label><textarea id="pcr" rows="2" maxlength="300" data-reason aria-required="true" placeholder=${tr('חובה')} .value=${this.text} @input=${(e: Event) => this.set({ text: (e.target as HTMLTextAreaElement).value })}></textarea></div>${err}
-        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy || !this.text.trim()} @click=${() => void this.send(() => this.calls.takeBack(x?.id ?? null, { reason: this.text.trim(), row_version: b.row_version }))}>${tr('ביטול התשלום')}</sw-button>
+        <div class="fld"><label for="pcr">${tr('סיבת הביטול')}</label><textarea id="pcr" rows="2" maxlength="300" data-reason aria-required="true" placeholder=${tr('חובה')} .value=${this.text} @input=${(e: Event) => this.set({ text: (e.target as HTMLTextAreaElement).value })}></textarea></div>
+        ${people ? html`<sw-checkbox data-tell label=${people === 1 ? tr('לשלוח לדייר הודעה שאישור התשלום בוטל') : tr('לשלוח ל-{n} דיירים הודעה שאישור התשלום בוטל', { n: people })} ?checked=${this.tell} @change=${(e: Event) => this.set({ tell: checkedOf(e) })}></sw-checkbox>` : nothing}${err}
+        <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy || !this.text.trim()} @click=${() => void this.send(() => this.calls.takeBack(x?.id ?? null, { reason: this.text.trim(), row_version: b.row_version, ...(this.tell && people ? { tell: true } : {}) }))}>${tr('ביטול התשלום')}</sw-button>
         <sw-button slot="actions" data-cancel @click=${() => this.close()}>${tr('חזרה')}</sw-button>
       </elec-dialog>`;
   }

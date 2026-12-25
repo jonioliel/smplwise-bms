@@ -9,6 +9,7 @@
  * edited only in the electricity settings.
  */
 import type { JumpChange } from '../electricity/bill-jump';
+import type { TakeBackBody } from '../electricity/bill-payments';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
@@ -136,7 +137,7 @@ export const waterBilling = {
   issue: (b: Bill, seen?: string, reason?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen, reason }),
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
   markPaid: (id: string, body: { at: string; reference: string; row_version: number; amount?: string; client_request_id?: string }) => post<Bill>(`${W}bills/${id}/paid`, body),
-  takePaymentBack: (id: string, payment: string | null, body: { reason: string; row_version: number }) =>
+  takePaymentBack: (id: string, payment: string | null, body: TakeBackBody) =>
     post<Bill>(payment === null ? `${W}bills/${id}/paid/cancel` : `${W}bills/${id}/payments/${payment}/cancel`, body),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),
   correct: (b: Pick<Bill, 'id'>) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),

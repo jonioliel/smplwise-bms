@@ -627,13 +627,15 @@ class BillPayments(WireModel):
     """`recorded`: every payment that counts has a sum. Without that (a bill that was marked as paid without one) `received` and `over` are null, and so is `left` of a paid bill.
     `left`: what the bill still asks for; `over`: received above its sum, to the customer's credit. `next`: which way the next payment goes; `to_refund`: how much, when it is
     back to the customer. `received` is money alone: `credit_in` came off this bill from other bills, and `credit_out` of what was received here came off others.
-    `over_goes_on`: what is paid above this bill will come off the next one."""
+    `over_goes_on`: what is paid above this bill will come off the next one.
+    `tell_to` (BILL-PAYMENT-TELL-2830): how many residents a message about a cancelled payment reaches; 0 also where no payment can be cancelled."""
     items: list[BillPayment]
     recorded: bool
     received: str | None
     credit_in: str | None
     credit_out: str | None
     over_goes_on: bool
+    tell_to: int
     left: str | None
     over: str | None
     next: Literal["in", "out"]

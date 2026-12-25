@@ -43,7 +43,7 @@ def paid(w, base: str, amount: str = "100.00") -> tuple[dict, str]:
 
 
 def told(w, base: str, b: dict) -> list[dict]:
-    return [e["details"] for e in w.api("GET", f"{base}/bills/{b['id']}/events")["events"] if e["action"] == "payment_told"]
+    return [e["details"] for e in w.api("GET", f"{base}/bills/{b['id']}/events")["items"] if e["action"] == "payment_told"]
 
 
 @BOTH

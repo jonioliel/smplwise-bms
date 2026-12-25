@@ -155,7 +155,7 @@ def _readable_buildings(v: Viewer) -> list[str]:
 
 def _readable(v: Viewer, message_id: str) -> dict[str, Any]:
     m = ms.get(v.conn, message_id)
-    if m is None or m["state"] == "draft" or m["building_id"] not in _readable_buildings(v):
+    if m is None or m["state"] == "draft" or ms.about_a_bill(m) or m["building_id"] not in _readable_buildings(v):
         raise _nf()
     return m
 
