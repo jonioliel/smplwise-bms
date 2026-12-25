@@ -18,9 +18,12 @@ The log carries ids, counts and closed words: never a title, a text or a file na
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Callable
 from typing import Any, Literal
 
+import anyio
+import anyio.to_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
@@ -52,6 +55,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tenants_document_moved": ("המסמך השתנה בינתיים. יש לרענן ולנסות שוב.", "The document changed in the meantime. Refresh and try again."),
     "tenants_document_not_yours": ("המסמך פורסם על ידי הנהלת הבניין, ורק היא יכולה לשנות אותו.",
                                    "The building's management published this document, and only the management can change it."),
+    "tenants_audience_gone": ("קומה או דירה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.",
+                              "A chosen floor or apartment is no longer in the building. Choose again who will see the document."),
+    "tenants_audience_widens": ("הקומה או הדירה שהמסמך היה מיועד להן נמחקו. כדי להציג אותו לכל הבניין יש לאשר זאת במפורש.",
+                                "The floor or apartment this document was for was deleted. Showing it to the whole building has to be confirmed."),
     "document_file_gone": ("הקובץ כבר לא זמין. יש להעלות אותו שוב.", "The file is no longer available. Upload it again."),
     "document_preparing": ("העמודים של המסמך בהכנה. אפשר לנסות שוב בעוד כמה דקות.", "The document's pages are being prepared. Try again in a few minutes."),
     "document_unreadable": ("אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.", "The file of this version cannot be shown. A new version can be published."),
@@ -162,6 +169,7 @@ class PatchIn(RevisionIn):
     title: StrictStr | None = None
     kind: Literal["rules", "minutes", "guide"] | None = None
     audience: dict[str, Any] | None = None
+    whole_building: StrictBool = False  # yes, everybody: asked for when a place of the stored audience was deleted
     ask_read: StrictBool | None = None
 
 
@@ -200,16 +208,39 @@ def compose(building_id: str | None = Query(default=None, max_length=64), princi
 
 
 @router.post("/tenants/documents/files", status_code=201, **wire(W.TenantDocumentFileAdded))
-def add_file(request: Request, building_id: str = Query(max_length=64), file: UploadFile = File(...),
-             principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
-    """TENANT-DOCUMENTS-2820: one file, judged by its bytes, stored with a picture of every page. Its uploader publishes it within a day."""
+async def add_file(request: Request, building_id: str = Query(max_length=64), file: UploadFile = File(...),
+                   principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """TENANT-DOCUMENTS-2820: one file, judged by its bytes, stored with a picture of every page. Its uploader publishes it within a day.
+    The check may take a minute: when the caller goes away it stops, and the next upload takes its place."""
+    cancel, answer, failed = threading.Event(), [], []
+
+    async def watch() -> None:
+        while not await request.is_disconnected():
+            await anyio.sleep(0.25)
+        cancel.set()
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(watch)
+        try:
+            answer.append(await anyio.to_thread.run_sync(_add_file, request, building_id, file, principal, cancel))
+        except Exception as e:  # noqa: BLE001 - raised below as it is, not as a group
+            failed.append(e)
+        tasks.cancel_scope.cancel()
+    if failed:
+        raise failed[0]
+    return answer[0]
+
+
+def _add_file(request: Request, building_id: str, file: UploadFile, principal: Principal, cancel: threading.Event) -> dict[str, Any]:
     db, data_dir, file_id = request.app.state.db, settings_of(request).data_dir, new_id()
     try:
         with db.connection(mode="read", label="tenants.documents.upload") as conn:
             docs.Desk(Viewer(conn, principal)).building(building_id)
             df.check_room(conn)
             limits = df.limits(conn)
-        taken = df.take(data_dir, file_id, file.file.read(limits["max_bytes"] + 1), **limits)
+        taken = df.take(data_dir, file_id, file.file.read(limits["max_bytes"] + 1), **limits, cancel=cancel)
+    except df.Cancelled:
+        raise _error(df.Refused(429, "busy")) from None  # nobody is there to read it
     except df.Refused as e:
         with db.connection(label="tenants.documents.refused") as conn:
             audit(conn, actor=principal, action="tenants.document.file_refused", decision="denied", resource_type="tenant_building", resource_id=building_id,
@@ -371,7 +402,7 @@ def change(request: Request, document_id: str, body: PatchIn, principal: Princip
         if body.kind is not None:
             fields["kind"] = body.kind
         if body.audience is not None:
-            fields["audience_json"] = docs.clean_audience(desk.conn, d["building_id"], body.audience)
+            fields["audience_json"] = docs.clean_audience(desk.conn, d["building_id"], body.audience, d, whole_building=body.whole_building)
         if body.ask_read is not None:
             fields["ask_read"] = int(body.ask_read)
         fields = {k: v for k, v in fields.items() if d[k] != v}

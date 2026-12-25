@@ -23,8 +23,9 @@ Every example below is invented. Paths of the management are under `/api/v1`, pa
 3. **Opening is not reading.** `opened_at` is written when the resident opens the document, `read_at` only when the resident presses "I have read it".
    A confirmation belongs to a version and to a resident card, and its date never changes.
 4. **A new version** says what changed. With `ask_again`, whoever read an earlier version is asked to read again; without it, the earlier
-   confirmations still count.
-5. **A reminder goes only to whoever did not read** (for a document that asks for no confirmation: did not open), through the messages module.
+   confirmations still count. An **opening** is counted for its own version alone: every new version starts at nobody, the resident sees it marked as new
+   (`unseen`), and no message goes unless the publisher asked for one.
+5. **A reminder goes only to whoever did not read** (for a document that asks for no confirmation: did not open the current version), through the messages module.
 6. **An id proves nothing.** A document outside the resident's audience, a hidden, deleted or unknown one, and an old version all give the same
    uniform 404. The same holds in the management for a document of a building the caller may not see.
 7. **A resident never receives the uploaded file.** The server turns the pages into JPEG pictures at the upload, in a separate limited process,
@@ -75,7 +76,7 @@ A document or a version that was deleted, purged too, is still inside the backup
 dialog should say so in one sentence.
 
 Backup: the tables and the original files travel; the page pictures do not. After a restore a file is `waiting` until the server has checked the
-original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. A pending file travels too and still expires
+original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. A preparation that runs out of time goes on from its last page in the next round. A pending file travels too and still expires
 a day after its upload.
 Pages that fail for a passing reason (out of time or memory) are tried in five rounds; a file that cannot be shown
 is `failed`, and asking for it gives 409 `document_unreadable`.
@@ -106,7 +107,9 @@ building the caller may publish in is chosen, else the first it may read. `floor
 The type is what the content says, never the name or the header. Refusals: 413 `too_large`, 415 `unsupported_format`, 422 `pdf_invalid`,
 `pdf_refused` (active content, attachments or encryption), `too_many_pages` (`details.max`), `image_invalid`, `render_failed`;
 `pages_too_large` (the pictures of all pages over 120 MiB);
-409 `document_storage_full` (originals and pages over 5 GiB together, or under 1 GiB free on the disk); 503 `renderer_unavailable`; 429 `busy` when another file is being read.
+409 `document_storage_full` (originals and pages over 5 GiB together, or under 1 GiB free on the disk); 503 `renderer_unavailable`; 429 `busy` when another file is being read
+(the upload waits four seconds for it first). When the caller closes the connection the check stops, nothing is kept and the place is free at once.
+Every page is drawn once, at the upload, at 1800 px, and written again smaller (down to 1200 px) until it is at most about 400 KB: a few seconds on a slow phone line.
 A person has at most 10 pending files: an eleventh takes the place of the oldest.
 
 ### `POST /tenants/documents/preview`
@@ -128,7 +131,8 @@ publishing asks for it with `notify: false` too. `in_app` = people with the app:
 
 `{"building_id", "file_id", "title", "kind", "audience", "ask_read": true, "notify": true, "token"}`. The token is one-time: the same request again gives
 the document it made. 409 `tenants_preview_changed` (`details.preview`) when the audience or the channels changed since the preview,
-409 `document_file_gone` (used, expired or another person's file).
+409 `document_file_gone` (used, expired or another person's file). A floor or an apartment that is not in the building, here and in the preview and the
+`PATCH`: 422 `tenants_audience_gone`, the same for a deleted, a foreign and an unknown one.
 An audience of nobody is not refused (a new building): the document waits for its residents and no message is sent. The answer is that of
 `GET /tenants/documents/{id}`.
 
@@ -137,9 +141,9 @@ An audience of nobody is not refused (a new building): the document waits for it
 Without `state`: published and hidden. The newest version first. `limit` 1-100, 50 by default.
 
 ```json
-{"documents": [{"id": "d1", "building_id": "b1", "title": "House rules", "kind": "rules", "audience": {"rule": "all", "floors": [], "units": [], "roles": []},
+{"documents": [{"id": "d1", "building_id": "b1", "title": "House rules", "kind": "rules", "audience": {"rule": "all", "floors": [], "units": [], "roles": []}, "audience_gone": 0,
   "floor_names": [], "unit_labels": [], "state": "published", "version": 3, "pages": 12, "published_at": "2026-12-14T09:00:00Z", "ask_read": true,
-  "author": "management", "receipts": "names", "people": 52, "opened": 45, "read": 41, "counted": "read", "done": 41, "reminders": 1,
+  "author": "management", "receipts": "names", "people": 52, "opened": 45, "read": 41, "counted": "read", "counted_from": 2, "done": 41, "reminders": 1,
   "reminded_at": "2026-12-18T08:00:00Z", "deleted_at": null, "purge_at": null, "may_change": true, "revision": 4}],
  "total": 8, "offset": 0, "limit": 50, "kinds": {"rules": 2, "minutes": 3, "guide": 3}}
 ```
@@ -147,6 +151,9 @@ Without `state`: published and hidden. The newest version first. `limit` 1-100, 
 `people` is today's audience: whoever may open the document now. A resident, or an extra unit, whose first day has not come is not in it, gets no message
 and no reminder, and joins on that day. `counted` says what `done` counts: `read` for a document that asks for a confirmation, else `opened`. Only people in
 today's audience are counted, so `done` never passes `people`.
+`counted_from` is the version `done` counts from: the current one when `counted` is `opened`, and the last one that asked to read again when it is `read`.
+`opened` is always of the current version, so `read` 30 beside `opened` 4 is right after an update that did not ask again. In a document that asks for no
+confirmation a new version also resets the reminders.
 
 ### `GET /tenants/documents/{id}`
 
@@ -161,7 +168,7 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 
 | Route | Body | What |
 |---|---|---|
-| `PATCH /tenants/documents/{id}` | `{revision, title?, kind?, audience?, ask_read?}` | corrects the document; no message is sent |
+| `PATCH /tenants/documents/{id}` | `{revision, title?, kind?, audience?, whole_building?, ask_read?}` | corrects the document; no message is sent |
 | `POST /tenants/documents/{id}/versions` | `{revision, file_id, what_changed, ask_again, notify, token}` | a new version; `what_changed` is required |
 | `POST /tenants/documents/{id}/remind/preview` | - | `{"missing": 11, "in_app": 8, "by_whatsapp": 0, "not_reached": [...], "whatsapp": {...}, "reminders_left": 2, "token": "..."}` |
 | `POST /tenants/documents/{id}/remind` | `{revision, token}` | the reminder |
@@ -171,11 +178,15 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 | `DELETE /tenants/documents/{id}/versions/{n}?revision=&confirm={n}` | - | deletes one **earlier** version (the management alone). The screen asks twice, and `confirm` repeats the number: missing or different is 422. The current version: 409 `tenants_document_current_version`. While `documents.delete_scope` is `document`: 409 `tenants_document_version_kept` |
 | `POST /tenants/documents/{id}/versions/{n}/restore` | `{revision}` | brings that version back, under both values of `documents.delete_scope` |
 
+**A floor or an apartment that was deleted** stays in the audience of the document, where it reaches nobody; `audience_gone` counts them. The `PATCH` takes them
+back as they are, so any edit goes through. When the new audience names no floor and no apartment while one was lost, it would open the document to
+everybody: 409 `tenants_audience_widens`, unless `whole_building: true` comes with it.
+
 A deleted version stays in `versions` with `deleted_at` and `purge_at`, its pages and file give 404, and after `documents.deleted_days` it is gone with
 its file. Its number is not used again, and confirmations given to it still count.
 
 All, the DELETE too, answer 200 with the body of `GET /tenants/documents/{id}`. The state of a file is in `versions[].state` only. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
-`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted), `document_unreadable` (the file cannot be shown, so nobody can read it). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
+`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted), `document_unreadable` (the file cannot be shown, so nobody can read it), `document_preparing` (its pages are not ready yet after a restore). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
 only the first reminder may use it, as in messages.
 
 ### Files
@@ -194,11 +205,13 @@ The feature word in `/api/me` is `documents`. Session as in messages. No query s
 ```json
 {"enabled": true, "waiting": 1, "documents": [
   {"id": "d1", "title": "House rules", "kind": "rules", "building": "Oak Tower", "version": 3, "published_at": "2026-12-14T09:00:00Z", "pages": 12,
-   "what_changed": "Guest parking added", "ask_read": true, "state": "new", "read_at": null, "waiting": true, "reminded_at": null}]}
+   "what_changed": "Guest parking added", "ask_read": true, "state": "new", "read_at": null, "waiting": true, "unseen": true, "reminded_at": null}]}
 ```
 
 * `state`: `new`, `opened`, `read`. `waiting`: asks for a confirmation that was not given - the card on the home screen. Waiting ones come first, then the newest.
 * `what_changed` is empty for a first version. After a new version without `ask_again`, `state` stays `read` with the earlier date.
+* `unseen`: the resident did not open the current version yet, also when `state` is `read`. Reading the document (`GET /r/api/documents/{id}`) ends it.
+  `opened` is of the current version: whoever opened an earlier one and did not confirm is `new` again.
 * `ask_read: false`: there is no button; `state` is `new` or `opened`, never waiting.
 
 ### `GET /api/documents/{id}`

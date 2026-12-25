@@ -259,7 +259,7 @@ def test_a_building_without_such_residents_yet_may_have_a_document(g):
 def test_without_app_and_a_foreign_floor_are_refused(g):
     base = {"building_id": g.ids["building"], "title": "תקנון", "notify": False}
     assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "without_app"}}).status_code == 422
-    assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "all", "floors": [g.ids["floor_b1"]]}}).status_code == 404
+    assert g.c.post(f"{DOCS}/preview", json={**base, "audience": {"rule": "all", "floors": [g.ids["floor_b1"]]}}).json()["code"] == "tenants_audience_gone"
 
 
 # ---------------------------------------------------------------- who sees it
@@ -1044,3 +1044,245 @@ def test_a_document_that_cannot_be_shown_waits_for_nobody(g):
     assert one(g, doc)["may_remind"] is False
     r = g.c.post(f"{DOCS}/{doc['document']['id']}/remind/preview")
     assert (r.status_code, r.json()["code"]) == (409, "document_unreadable")
+
+
+# ---------------------------------------------------------------- one count for each version, places that went, heavy pages, a cancelled upload (25.12, second round)
+
+def _remind(g, doc):
+    return g.c.post(f"{DOCS}/{doc['document']['id']}/remind/preview")
+
+
+def test_openings_are_counted_for_each_version_and_a_confirmation_stays(g):
+    dana, eli = phone(g, PHONE_A), phone(g, PHONE_B)
+    doc = publish(g)
+    did = doc["document"]["id"]
+    confirm(g, dana, doc, 1)
+    g.get(eli, f"/api/documents/{did}")
+    d = one(g, doc)["document"]
+    assert (d["opened"], d["read"], d["counted"], d["counted_from"]) == (2, 1, "read", 1)
+    assert mine(g, dana)[0]["unseen"] is False
+    doc = new_version(g, doc, again=False)
+    d = doc["document"]
+    assert (d["opened"], d["read"], d["done"], d["counted_from"], d["version"]) == (0, 1, 1, 1, 2), "each number is of its own version"
+    row = mine(g, dana)[0]
+    assert (row["unseen"], row["state"], row["waiting"]) == (True, "read", False) and row["read_at"], "new to her, and nothing to confirm again"
+    assert (mine(g, eli)[0]["unseen"], mine(g, eli)[0]["state"], mine(g, eli)[0]["waiting"]) == (True, "new", True)
+    assert {(p["name"], p["state"]) for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]} == {(ELI, "not_opened"), ("נועם לוי", "no_app")}
+    assert _titles(g, dana) == [] and _titles(g, eli) == [], "no message that was not asked for"
+    assert g.get(dana, f"/api/documents/{did}").json()["document"]["unseen"] is False
+    assert (mine(g, dana)[0]["unseen"], mine(g, dana)[0]["state"]) == (False, "read")
+    d = one(g, doc)["document"]
+    assert (d["opened"], d["read"]) == (1, 1)
+    d = new_version(g, one(g, doc), again=True)["document"]
+    assert (d["opened"], d["read"], d["counted_from"]) == (0, 0, 3)
+    assert (mine(g, dana)[0]["unseen"], mine(g, dana)[0]["state"], mine(g, dana)[0]["waiting"]) == (True, "new", True)
+
+
+def test_a_document_that_asks_nothing_starts_its_count_again_with_every_version(g):
+    dana = phone(g, PHONE_A)
+    doc = publish(g, ask=False, kind="guide")
+    did = doc["document"]["id"]
+    g.get(dana, f"/api/documents/{did}")
+    doc = act(g, doc, "remind", token=_remind(g, doc).json()["token"])
+    assert (doc["document"]["done"], doc["document"]["reminders"], doc["document"]["counted_from"]) == (1, 1, 1)
+    doc = new_version(g, doc, again=False)
+    d = doc["document"]
+    assert (d["counted"], d["done"], d["opened"], d["counted_from"], d["reminders"], d["reminded_at"], doc["may_remind"]) == ("opened", 0, 0, 2, 0, None, True)
+    assert (mine(g, dana)[0]["state"], mine(g, dana)[0]["unseen"], mine(g, dana)[0]["waiting"]) == ("new", True, False)
+    assert DANA in {p["name"] for p in g.c.get(f"{DOCS}/{did}/missing").json()["people"]}
+    assert _titles(g, dana) == []
+
+
+def test_no_reminder_while_the_pages_are_being_prepared(g):
+    phone(g, PHONE_A)
+    doc = publish(g)
+    _wait_all(g)
+    assert one(g, doc)["may_remind"] is False
+    assert (_remind(g, doc).status_code, _remind(g, doc).json()["code"]) == (409, "document_preparing")
+    assert one(g, doc)["document"]["reminders"] == 0
+
+
+def test_a_place_that_was_deleted_blocks_no_edit_and_never_widens_the_audience(g):
+    dana = phone(g, PHONE_A)
+    g.card("a9", "גיל כץ", None)
+    doc = publish(g, audience={"rule": "all", "units": [g.ids["a5"], g.ids["a9"]]})
+    url, stored = f"{DOCS}/{doc['document']['id']}", doc["document"]["audience"]
+    assert doc["document"]["audience_gone"] == 0
+
+    def patch(expect: int = 200, **body):
+        r = g.c.patch(url, json={"revision": one(g, doc)["document"]["revision"], **body})
+        assert r.status_code == expect, r.text
+        return r.json()["document"] if expect == 200 else r.json()
+
+    def gone(unit: str) -> None:
+        with g.db.connection() as conn:
+            conn.execute("UPDATE tenant_units SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?", (g.ids[unit],))
+
+    gone("a9")
+    d = patch(title="שם מתוקן", audience=stored)
+    assert (d["title"], d["audience"], d["audience_gone"]) == ("שם מתוקן", stored, 1)
+    seen = {p["name"] for p in g.c.get(f"{url}/missing").json()["people"]}
+    assert seen == {DANA, "נועם לוי"}
+    assert patch(422, audience={"rule": "all", "units": [g.ids["a5"], "no-such-unit-000001"]})["code"] == "tenants_audience_gone"
+    assert patch(422, audience={"rule": "all", "units": [g.ids["a5"]], "floors": [g.ids["floor_b1"]]})["code"] == "tenants_audience_gone"
+    d = patch(audience={**stored, "rule": "owners"})
+    assert d["audience"]["units"] == stored["units"] and d["people"] == 1, "an edit beside the place that went"
+    patch(audience=stored)
+    gone("a5")
+    assert patch(title="עוד תיקון", audience=stored)["people"] == 0 and mine(g, dana) == [], "nobody, never everybody"
+    assert patch(409, audience={"rule": "all"})["code"] == "tenants_audience_widens"
+    assert patch(409, audience={"rule": "all", "floors": [], "units": []})["code"] == "tenants_audience_widens"
+    assert one(g, doc)["document"]["people"] == 0
+    d = patch(audience={"rule": "all"}, whole_building=True)
+    assert d["people"] >= 1 and d["audience_gone"] == 0
+
+
+def _noise(size: tuple[int, int]) -> bytes:
+    b = io.BytesIO()
+    Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_a_heavy_page_is_light_enough_for_a_slow_phone_and_is_made_once(g, monkeypatch):
+    from smplwise.services.tenants import document_files as df
+
+    dana = phone(g, PHONE_A)
+    doc = publish(g, data=_noise((1600, 1100)))  # nothing is heavier than noise
+    url = f"/api/documents/{doc['document']['id']}/versions/1/pages/1"
+
+    def never(*_a, **_k):
+        raise AssertionError("a request for a page makes nothing")
+
+    monkeypatch.setattr(df, "_make", never)
+    monkeypatch.setattr(df, "_run", never)
+    first, again = g.get(dana, url), g.get(dana, url)
+    assert first.status_code == again.status_code == 200 and first.content == again.content
+    assert len(first.content) <= df.PAGE_LIGHT <= 450_000
+    with Image.open(io.BytesIO(first.content)) as im:
+        assert max(im.size) >= 1200, "still large enough to read"
+
+
+def test_a_light_page_keeps_its_full_size(g):
+    from smplwise.services.tenants import document_files as df
+
+    f = upload(g, pdf(1))
+    with Image.open(g.settings.data_dir / "tenants" / "documents" / f["id"] / "p-001.jpg") as im:
+        assert max(im.size) == df.PAGE_PX
+
+
+def test_a_preparation_that_was_cut_goes_on_from_where_it_stopped(g, monkeypatch):
+    from smplwise.services.docread import pdftext
+    from smplwise.services.tenants import document_files as df
+
+    publish(g, data=pdf(5))
+    _wait_all(g)
+    asked, real = [], pdftext.run_limited
+
+    def two_pages_a_round(argv, *, cwd=None, **k):
+        if "pdfinfo" in os.path.basename(argv[0]):
+            return real(argv, cwd=cwd, **k)
+        start = int(argv[argv.index("-f") + 1])
+        asked.append(start)
+        for n in range(start, min(start + 3, 6)):  # the last of them is cut in the middle
+            (cwd / f"raw-{n}.jpg").write_bytes(picture("JPEG") if n < start + 2 or n == 5 else b"\xff\xd8half")
+        return pdftext.ChildResult("ok", 0) if start + 2 >= 5 else pdftext.ChildResult("timeout")
+
+    monkeypatch.setattr(pdftext, "run_limited", two_pages_a_round)
+    assert df.prepare_waiting(g.db, g.settings.data_dir) == 0 and df.prepare_waiting(g.db, g.settings.data_dir) == 1
+    assert asked == [1, 3]
+    folder = next((g.settings.data_dir / "tenants" / "documents").iterdir())
+    pages = sorted(folder.glob("p-*.jpg"))
+    assert [p.name for p in pages] == [f"p-00{n}.jpg" for n in range(1, 6)] and not list(folder.glob("raw-*"))
+    for p in pages:
+        with Image.open(p) as im:
+            im.load()
+
+
+def test_pages_that_came_with_an_archive_are_never_kept(g):
+    from smplwise.services.tenants import document_files as df
+
+    f = publish(g, data=pdf(2))
+    folder = next((g.settings.data_dir / "tenants" / "documents").iterdir())
+    (folder / "p-001.jpg").write_bytes(b"planted")
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_document_files SET tries = 3")
+        df.after_restore(conn)
+    assert f and df.prepare_waiting(g.db, g.settings.data_dir) == 1 and (folder / "p-001.jpg").read_bytes() != b"planted"
+
+
+def test_an_upload_waits_a_moment_for_its_turn(g, monkeypatch):
+    import threading
+
+    from smplwise.services.tenants import document_files as df
+
+    assert df._SLOT.acquire(blocking=False)
+    threading.Timer(0.6, df._SLOT.release).start()
+    upload(g)
+    monkeypatch.setattr(df, "SLOT_WAIT_S", 0.1)
+    with df._SLOT:
+        assert upload(g, expect=429)["code"] == "busy"
+
+
+def test_a_cancelled_upload_stops_its_check_and_frees_the_place_at_once(g, monkeypatch):
+    """The caller goes away in the middle of the check, as the server tells it: `http.disconnect` after the body."""
+    import asyncio
+    import time
+
+    import httpx
+
+    from smplwise.services.docread import pdftext
+
+    stopped = []
+
+    def slow(argv, *, cancel=None, **_k):
+        end = time.monotonic() + 8
+        while time.monotonic() < end and not (cancel and cancel.is_set()):
+            time.sleep(0.05)
+        stopped.append(bool(cancel and cancel.is_set()))
+        return pdftext.ChildResult("cancelled")
+
+    async def leave() -> None:
+        r = httpx.Request("POST", f"http://testserver{DOCS}/files?building_id={g.ids['building']}", files={"file": ("a.pdf", pdf(), PDF)}, headers=g.c.headers)
+        body, sent = r.read(), []
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": f"{DOCS}/files",
+                 "raw_path": f"{DOCS}/files".encode(), "query_string": r.url.query, "root_path": "", "headers": [(k.lower(), v) for k, v in r.headers.raw],
+                 "client": ("testclient", 50000), "server": ("testserver", 80), "state": {}}
+
+        async def receive():
+            if not sent:
+                sent.append(1)
+                return {"type": "http.request", "body": body, "more_body": False}
+            await asyncio.sleep(0.3)
+            return {"type": "http.disconnect"}
+
+        async def send(_message) -> None:
+            return None
+
+        await g.c.app(scope, receive, send)
+
+    with monkeypatch.context() as m:
+        m.setattr(pdftext, "run_limited", slow)
+        began = time.monotonic()
+        try:
+            asyncio.run(leave())
+        except Exception:  # noqa: BLE001 - nobody is left to answer
+            pass
+        assert time.monotonic() - began < 5
+    assert stopped == [True]
+    root = g.settings.data_dir / "tenants" / "documents"
+    assert g.rows("SELECT id FROM tenant_document_files") == [] and (not root.exists() or list(root.iterdir()) == [])
+    upload(g)
+
+
+def test_a_child_that_is_no_longer_wanted_is_killed(tmp_path):
+    import sys
+    import threading
+    import time
+
+    from smplwise.services.docread import pdftext
+
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    began = time.monotonic()
+    r = pdftext.run_limited([sys.executable, "-c", "import time; time.sleep(30)"], cwd=tmp_path, limits=pdftext.Limits(timeout_s=25, cpu_s=25), cancel=cancel)
+    assert r.status == "cancelled" and time.monotonic() - began < 8

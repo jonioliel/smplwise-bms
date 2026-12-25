@@ -108,29 +108,31 @@ def visible(conn: sqlite3.Connection, cards: list[dict[str, Any]], document_id: 
     return out
 
 
-def reads(conn: sqlite3.Connection, d: dict[str, Any], cards: list[dict[str, Any]]) -> dict[str, bool]:
-    """{card id: confirmed} of whoever among these cards opened a version that still counts. The phone of two cards shows them one document and
+def reads(conn: sqlite3.Connection, d: dict[str, Any], cards: list[dict[str, Any]]) -> dict[str, tuple[bool, bool]]:
+    """{card id: (opened the current version, confirmed one that still counts)} of whoever among these cards opened a version that still
+    counts. An opening is of its own version alone; a confirmation holds until a version asks again. The phone of two cards shows them one document and
     confirms once, so what one of them did counts for the other, also for a card added later."""
-    did = {r[0]: bool(r[1]) for r in conn.execute(
-        "SELECT r.card_id, MAX(r.read_at IS NOT NULL) FROM tenant_document_reads r JOIN tenant_cards c ON c.id = r.card_id "
-        f"WHERE r.document_id = ? AND r.version >= ? AND {COUNTED} GROUP BY r.card_id", (d["id"], d["read_from"])).fetchall()}
-    person: dict[str, bool] = {}
+    did = {r[0]: (bool(r[1]), bool(r[2])) for r in conn.execute(
+        "SELECT r.card_id, MAX(r.version = ?), MAX(r.read_at IS NOT NULL) FROM tenant_document_reads r JOIN tenant_cards c ON c.id = r.card_id "
+        f"WHERE r.document_id = ? AND r.version >= ? AND {COUNTED} GROUP BY r.card_id", (d["version"], d["id"], d["read_from"])).fetchall()}
+    person: dict[str, tuple[bool, bool]] = {}
     for c in cards:
         key = c["phone_key"] or c["id"]
         if c["id"] in did:
-            person[key] = person.get(key, False) or did[c["id"]]
+            before, now = person.get(key, (False, False)), did[c["id"]]
+            person[key] = (before[0] or now[0], before[1] or now[1])
     return {c["id"]: person[c["phone_key"] or c["id"]] for c in cards if (c["phone_key"] or c["id"]) in person}
 
 
 def _done(conn: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
-    """What the resident did: {"read_at", "opened", "to_open": cards with no opening of this version, "to_read": cards with no confirmation
+    """What the resident did: {"read_at", "opened": this version, "to_open": cards with no opening of this version, "to_read": cards with no confirmation
     that counts}."""
     ids = list(d["places"])
     rows = conn.execute("SELECT r.card_id, r.version, r.read_at FROM tenant_document_reads r JOIN tenant_cards c ON c.id = r.card_id WHERE r.document_id = ? "
                         f"AND r.version >= ? AND {COUNTED} AND r.card_id IN ({','.join('?' * len(ids))})", (d["id"], d["read_from"], *ids)).fetchall()
     read = {r["card_id"]: r["read_at"] for r in rows if r["read_at"]}
     opened = {r["card_id"] for r in rows if r["version"] == d["version"]}
-    return {"read_at": min(read.values(), default=None), "opened": bool(rows), "to_open": [c for c in ids if c not in opened],
+    return {"read_at": min(read.values(), default=None), "opened": bool(opened), "to_open": [c for c in ids if c not in opened],
             "to_read": [c for c in ids if c not in read]}
 
 
@@ -144,7 +146,7 @@ def item(d: dict[str, Any]) -> dict[str, Any]:
     finished = state == "read" or (not d["ask_read"] and state == "opened")
     return {"id": d["id"], "title": d["title"], "kind": d["kind"], "building": d["building_name"], "version": int(d["version"]),
             "published_at": d["published_at"], "pages": int(d["pages"]), "what_changed": d["what_changed"], "ask_read": bool(d["ask_read"]),
-            "state": state, "read_at": done["read_at"] if d["ask_read"] else None, "waiting": waiting(d),
+            "state": state, "read_at": done["read_at"] if d["ask_read"] else None, "waiting": waiting(d), "unseen": not done["opened"],
             "reminded_at": None if finished else d["reminded_at"]}
 
 

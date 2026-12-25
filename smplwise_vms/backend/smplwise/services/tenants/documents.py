@@ -112,17 +112,18 @@ class Desk:
         mode = ms.receipts_mode(self.v, d["building_id"], len(self.people(d)))
         return "small" if mode == "counts" and d["audience_changed"] else mode
 
-    def reads(self, d: dict[str, Any]) -> dict[str, bool]:
-        """{card id: confirmed} of whoever opened a version that still counts."""
+    def reads(self, d: dict[str, Any]) -> dict[str, tuple[bool, bool]]:
+        """{card id: (opened the current version, confirmed)}: gate_document_store.reads."""
         return gate_document_store.reads(self.conn, d, self.people(d))
 
     def missing(self, d: dict[str, Any]) -> list[dict[str, Any]]:
         """Who did not do what the document counts yet, in the building's order; `state` on each."""
         reads, out = self.reads(d), []
         for c in self.people(d):
-            if c["id"] in reads and (reads[c["id"]] or not d["ask_read"]):
+            opened, read = reads.get(c["id"], (False, False))
+            if read if d["ask_read"] else opened:
                 continue
-            out.append({**c, "state": "opened" if c["id"] in reads else ("not_opened" if c["devices"] else "no_app")})
+            out.append({**c, "state": "opened" if opened else ("not_opened" if c["devices"] else "no_app")})
         return out
 
     # ------------------------------------------------ views
@@ -130,16 +131,17 @@ class Desk:
     def view(self, d: dict[str, Any]) -> dict[str, Any]:
         cards, receipts, reads = self.people(d), self.receipts(d), self.reads(d)
         shown = receipts in SHOWS
-        opened = sum(1 for c in cards if c["id"] in reads)
-        read = sum(1 for c in cards if reads.get(c["id"]))
+        opened, read = (sum(1 for c in cards if reads.get(c["id"], (False, False))[i]) for i in (0, 1))
         rule = gate_document_store.rule_of(d["audience_json"]) or {"rule": "all", "floors": [], "units": [], "roles": []}
         days = int(self.v.setting("documents.deleted_days", None))
         return {"id": d["id"], "building_id": d["building_id"], "title": d["title"], "kind": d["kind"], "audience": rule,
+                "audience_gone": len(gone(self.conn, d["building_id"], rule)),
                 "floor_names": _names(self.conn, "SELECT id, name FROM floors WHERE id IN ({q})", rule["floors"]),
                 "unit_labels": _names(self.conn, "SELECT id, label FROM tenant_units WHERE id IN ({q})", rule["units"]),
                 "state": d["state"], "version": int(d["version"]), "pages": int(d["pages"]), "published_at": d["published_at"],
                 "ask_read": bool(d["ask_read"]), "author": d["author_kind"], "receipts": receipts, "people": len(cards),
                 "opened": opened if shown else None, "read": read if shown else None, "counted": "read" if d["ask_read"] else "opened",
+                "counted_from": int(d["read_from"] if d["ask_read"] else d["version"]),
                 "done": (read if d["ask_read"] else opened) if shown else None, "reminders": int(d["reminders"]), "reminded_at": d["reminded_at"],
                 "deleted_at": d["deleted_at"], "purge_at": document_files.days_after(d["deleted_at"], days) if d["deleted_at"] else None,
                 "may_change": self.may_change(d), "revision": int(d["revision"])}
@@ -191,7 +193,7 @@ class Desk:
         d = self.read(document_id)
         view, left = self.view(d), self.left(d)
         return {"document": view, "versions": [self.version_view(r) for r in self.versions(d)], "reminders_left": left,
-                "may_remind": bool(d["state"] == "published" and d["file_state"] != "failed" and view["may_change"] and left and view["receipts"] in SHOWS and view["done"] < view["people"])}
+                "may_remind": bool(d["state"] == "published" and d["file_state"] == "ready" and view["may_change"] and left and view["receipts"] in SHOWS and view["done"] < view["people"])}
 
 
 def _names(conn: sqlite3.Connection, sql: str, ids: list[str]) -> list[str]:
@@ -240,11 +242,39 @@ def clean_title(raw: Any) -> str:
     return ms.clean_line(raw, "title", TITLE_MAX, required=True)
 
 
-def clean_audience(conn: sqlite3.Connection, building_id: str, raw: Any) -> str:
-    """The rule as stored. Raises FieldInvalid (422) and aud.Unknown (404) like a message's."""
-    rule = aud.clean(conn, building_id, raw)
+def gone(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) -> set[str]:
+    """The floors and units of a stored rule that are not in the building any more. They reach nobody."""
+    out: set[str] = set()
+    for key, sql in (("floors", "SELECT id FROM floors WHERE building_id = ? AND deleted_at IS NULL"),
+                     ("units", "SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
+                               "AND f.deleted_at IS NULL")):
+        if rule[key]:
+            out |= set(rule[key]) - {r[0] for r in conn.execute(sql, (building_id,)).fetchall()}
+    return out
+
+
+def clean_audience(conn: sqlite3.Connection, building_id: str, raw: Any, d: dict[str, Any] | None = None, *, whole_building: bool = False) -> str:
+    """The rule as stored. Raises FieldInvalid, or tenants_audience_gone (422) for a place that is not in the building, whichever it is.
+
+    For a document that exists, a place it already names may have been deleted since: it stays in the rule, where it reaches nobody, so any
+    edit goes through. Leaving such places out must not turn "one apartment" into "everybody": the whole building is then asked for by name."""
+    stored = gate_document_store.rule_of(d["audience_json"]) if d is not None else None
+    lost = gone(conn, building_id, stored) if stored else set()
+    kept: dict[str, list[str]] = {"floors": [], "units": []}
+    if lost and isinstance(raw, dict):
+        for key in kept:
+            if isinstance(raw.get(key), list):
+                kept[key] = [x for x in raw[key] if isinstance(x, str) and x in lost]
+                raw = {**raw, key: [x for x in raw[key] if x not in kept[key]]}
+    try:
+        rule = aud.clean(conn, building_id, raw)
+    except aud.Unknown:
+        raise Refused("tenants_audience_gone", 422) from None
     if rule["rule"] not in RULES:
         raise FieldInvalid("audience.rule", "invalid")
+    rule = {**rule, **{key: sorted({*rule[key], *kept[key]}) for key in kept}}
+    if d is not None and (lost or stored is None) and not (rule["floors"] or rule["units"]) and not whole_building:
+        raise Refused("tenants_audience_widens")
     return json.dumps(rule, ensure_ascii=False, sort_keys=True)
 
 
@@ -326,7 +356,10 @@ def add_version(desk: Desk, d: dict[str, Any], *, file_id: str, what_changed: st
     conn, n = desk.conn, int(d["version"]) + 1
     _file(conn, file_id, d["building_id"], user_id)
     _version(conn, d["id"], n, file_id, what_changed, ask_again, token, user_id, now_iso())
-    set_fields(conn, d, version=n, **({"read_from": n, "audience_changed": 0, "reminders": 0, "reminded_at": None} if ask_again else {}))
+    fields: dict[str, Any] = {"read_from": n, "audience_changed": 0} if ask_again else {}
+    if ask_again or not d["ask_read"]:  # the count starts again, and the reminders with it
+        fields |= {"reminders": 0, "reminded_at": None}
+    set_fields(conn, d, version=n, **fields)
     return n
 
 
@@ -351,6 +384,8 @@ class Reminder:
             raise moved(d)
         if d["file_state"] == "failed":  # nobody can read it
             raise Refused("document_unreadable")
+        if d["file_state"] != "ready":  # nor yet, after a restore
+            raise Refused("document_preparing")
         receipts = desk.receipts(d)
         if receipts not in SHOWS:  # the reminder's own counts would tell what this reader may not see
             raise Refused("tenants_receipts_small" if receipts == "small" else "tenants_receipts_off")
