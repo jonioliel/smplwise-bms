@@ -228,6 +228,8 @@ export const en = {
   'אין הפרש': 'No difference',
   'לפי החשבון יש להחזיר {sum}. כדאי לסמן אחרי שהכסף הוחזר.': 'By this bill {sum} is to be refunded. It is best to mark it after the money was returned.',
   'לפי החשבון יש להשלים {sum}. כדאי לסמן אחרי שההשלמה שולמה.': 'By this bill {sum} is still to be paid. It is best to mark it after that was paid.',
+  'החשבון הקודם, על סך {paid}, כבר סומן כשולם, ולפי החשבון יש להשלים {sum}. אם הדייר שילם את מלוא הסכום של החשבון הזה, כדאי לבדוק כמה להחזיר.': 'The bill before it, {paid}, was marked as paid already, and by this bill {sum} is still to be paid. If the resident paid the whole of this bill, check how much to refund.',
+  'החשבון הקודם, על סך {paid}, כבר סומן כשולם. אם הדייר שילם גם את החשבון הזה, כדאי לבדוק כמה להחזיר.': 'The bill before it, {paid}, was marked as paid already. If the resident paid this bill too, check how much to refund.',
   'ביטול חשבון {no}': 'Void bill {no}',
   'החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.': 'The bill stays in the list as void. The number is never reused.',
   'סיבת הביטול': 'Reason for voiding',
@@ -1001,6 +1003,7 @@ export const en = {
   'חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.':
     'Bill {no} of {sum} was marked as paid on {date}, and this bill corrects it. Once it is voided, no bill in force mentions the payment, and a new bill for the same days will ask for its whole sum. If only the sum is wrong, a correction is better.',
   'לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול.': 'We could not check whether the bill that this bill corrects was marked as paid. Check it before voiding.',
+  'לא הצלחנו לבדוק אם בחשבון סמוך הוחלט אחרת על קפיצה של אותו מונה. כדאי לרענן את העמוד.': 'We could not check whether a nearby bill holds another decision about a jump of the same meter. Refresh the page.',
   'מחכה לאישור: על הימים האלה כבר סומן תשלום': 'Waiting for approval: a payment was already marked for these days',
   'הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}': 'Issued after confirming a payment that was already marked ({numbers}), {name}',
   '. אושר גם תשלום שכבר סומן ({numbers})': '. A payment that was already marked was confirmed too ({numbers})',

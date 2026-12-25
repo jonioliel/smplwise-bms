@@ -189,6 +189,9 @@ export const voidPaymentText = (p: Payment): string =>
 /** The check of the payments failed, and a bill that corrects another one is about to be voided: silence would say that there is nothing to know. */
 export const uncheckedPaymentText = (): string => tr('לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול.');
 
+/** The bills beside an issued one could not be compared: said on its page, where the bills to correct are said. */
+export const uncheckedAlsoText = (): string => tr('לא הצלחנו לבדוק אם בחשבון סמוך הוחלט אחרת על קפיצה של אותו מונה. כדאי לרענן את העמוד.');
+
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */

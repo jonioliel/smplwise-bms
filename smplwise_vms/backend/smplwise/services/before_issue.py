@@ -61,6 +61,7 @@ class Found:
     hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
     also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
     payments: list[dict[str, str]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
+    also_unchecked: bool = False  # the bills beside an issued one could not be compared: unknown, which is not "none", and says nothing of `payments`
     draft: bool = True  # an issued bill has nothing left to decide on: what is said of it is said before its void
     named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
@@ -80,7 +81,8 @@ class Found:
     def api(self) -> dict[str, Any]:
         return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
                 "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also,
-                **({"payments": self.payments} if self.payments else {})}
+                **({"payments": self.payments} if self.payments else {}),
+                **({"also_unchecked": True} if self.also_unchecked else {})}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -151,13 +153,10 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     if bill["state"] != "draft":
         payments = bl.payments_left(kind, conn, bill)
         try:
-            also = bill_neighbours.also(kind, conn, bill, provider, compute, corrects)
-        except Exception:  # it reads the meters again; the payment is known without them, and has to be said before the void
-            if not payments:
-                raise
+            return Found(also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects), payments=payments, draft=False)
+        except Exception:  # it reads the meters again; whether there is a payment is known without them, and has to be said before the void
             log.exception("the bills beside an issued bill were not checked", extra={"bill_id": bill["id"]})
-            also = []
-        return Found(also=also, payments=payments, draft=False)
+            return Found(payments=payments, also_unchecked=True, draft=False)
     try:
         bl.refuse_days(kind, conn, bill)
     except ApiError:

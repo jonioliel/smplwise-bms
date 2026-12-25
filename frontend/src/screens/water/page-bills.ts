@@ -8,7 +8,7 @@ import '../../components/sw-state-panel';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
 import { JumpWindow } from '../../electricity/bill-jump';
 import { billPager, BillPages, billsOfOne } from '../../electricity/bill-pages';
-import { aboutOf, alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
+import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from '../../electricity/before-issue';
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import { residentBillsOn } from '../../customer-card/switch';
@@ -220,7 +220,7 @@ export class WaterBillsPage extends LitElement {
     });
   }
   private alsoOf(b: Bill) {
-    return alsoNotice(this.about.also, 'water', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
+    return alsoOfIssued(this.about, 'water', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
   /** A draft opens beside the page, an issued bill is saved with its number; `lang` 'en': its English translation. */

@@ -19,7 +19,9 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
   `paid_voided`: "סומנו כשולמו ובוטלו 743.40 ₪", in the tile, in the customers of the water, at the head of the card, in the list of customers and in the unit; of both utilities, and to whoever keeps one
   building only of that building. A refund that was marked in that line stays too (743.40, then 460.20, then 500.00 voided: 460.20 voided and 283.20 that were to refund).
 - **A check that failed is said**: when the payments could not be read, the dialog of the void says "לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול." and
-  asks the server once more. Only for a bill that corrects another one. When only the other bills beside it cannot be checked, the payment is still told.
+  asks the server once more. Only for a bill that corrects another one. The bills beside it are another check: when only they cannot be
+  read, the payment is still told, no payment is called unchecked, and the page of the bill says "לא הצלחנו לבדוק אם בחשבון סמוך הוחלט אחרת על קפיצה של אותו מונה. כדאי לרענן את העמוד."
+  (`also_unchecked`).
 - **The history** of the voided bill says that it corrected a paid one (`void.payments`), and so does the audit log.
 - **The history** of the new bill keeps who confirmed and which payments (`issue_confirmed.payments`), and so does the audit log.
 - **An automatic bill** with such a payment stays a draft (`waits_for: "payment_marked"`), because nobody would see the warning. The draft notice says why, without a sum.
@@ -50,12 +52,11 @@ By hand: 743.40 marked as paid, corrected to 460.20. While the correction stands
 4. A new bill whose payment was confirmed says nothing of it on its paper.
 5. "Marked as paid and voided 743.40" stays for good, also after a new bill for the days was issued and marked: nothing in the system says that the money was used or went back.
 6. The electricity bills page has no tile of sums, so there the line is on the customer alone.
-7. When the check of the other bills beside an issued one fails and there is a payment, the screen does not say that those bills were not checked. The failure is in the log of the server.
 
 ## 6. What ran
 
 - Before the fix (`2f8bcca7df`, test server), `test_bill_void_after_paid_2820.py` failed, as it has to.
 - After it (`f1e9eaba9c`, test server), with the files of days billed twice, held jumps, turnovers, the ledger, the wire and the notices: 2 failed, the recorded statements of the automatic run (electricity and
   water). Each new draft asks once whether a payment stands on its days, and the record has that statement now.
-- NOT_RUN yet: the money after the void, the log and the failed check (tests written first, `0e13c7424b`), the wide files, ruff, types, eslint, unit tests and pictures. They wait in the queue of the test
+- NOT_RUN yet: the money after the void, the log and the failed check (tests written first, `0e13c7424b`), the two checks told apart, the wide files, ruff, types, eslint, unit tests and pictures. They wait in the queue of the test
   server.
