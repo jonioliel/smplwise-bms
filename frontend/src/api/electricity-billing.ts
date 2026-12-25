@@ -250,7 +250,7 @@ export interface BillSnapshot {
   tou?: SnapshotTou;
   totals: { currency: string; kwh: string; amount_ex_vat: string; vat_amount: string; total: string; vat_breakdown: { rate_percent: string; base: string; vat: string }[]; price_mode_note_he: string | null };
   /** `staff_only`: the customer does not get it (METER-CATCH-UP-HOLD-2820) */
-  notes: { code: string; text_he: string; staff_only?: boolean; meter_id?: string | null }[];
+  notes: { code: string; text_he: string; staff_only?: boolean; meter_id?: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
@@ -313,7 +313,7 @@ export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to:
 
 export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
-export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
+export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'catch_up' | 'silent' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
   /** RESIDENT-BILLS-UI-2800: absent from an older server */
   how_to_pay?: HowToPay;

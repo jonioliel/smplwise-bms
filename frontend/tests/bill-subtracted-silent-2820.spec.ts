@@ -99,6 +99,7 @@ test('the choice in the settings of water, in English', async ({ page }, info) =
   });
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/settings?set=prices'));
+  await expect(page.locator('[data-card="shared"]')).toBeVisible({ timeout: 20_000 });
   const card = page.locator('[data-card="silent"]');
   await expect(card).toContainText('A bill that subtracts a meter which did not report');
   await expect(card).not.toContainText(/[א-ת]/);

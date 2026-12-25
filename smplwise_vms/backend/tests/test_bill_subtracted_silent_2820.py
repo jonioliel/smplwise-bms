@@ -113,8 +113,12 @@ def test_the_bill_says_that_it_may_be_too_high_and_no_amount_changes(pair):
 def test_a_meter_that_never_reported(pair):
     feed(pair, pair.at + 1, 264)
     if pair.q == "m3":  # the garden of the water world has readings of September
-        from test_water_billing_s3 import meter
+        from test_water_billing_s3 import SENSORS, meter
 
+        from smplwise.services import ha_sync
+
+        with pair.db.connection() as conn:
+            ha_sync.upsert_state(conn, {"entity_id": "sensor.water_boiler", "state": "1000", "attributes": {"friendly_name": "water boiler", **SENSORS["sensor.water_main"][2]}})
         never = meter(pair.c, "sensor.water_boiler", kind="sub")
         pair.aid = less(pair, pair.mid, never, "less a new meter")
     bill = pair.draft()
@@ -213,7 +217,7 @@ def test_whoever_issues_it_by_hand_sees_it_and_writes_why(pair):
     r = post(pair, bill)
     assert (r.status_code, r.json()["code"]) == (409, "issue_needs_confirmation")
     r = post(pair, bill, seen=said["revision"])
-    assert (r.status_code, r.json()["code"]) == (422, "issue_reason_required") and "לא דיווח" in r.json()["message"]
+    assert (r.status_code, r.json()["code"]) == (422, "issue_reason_required") and "לא דיווח" in r.json()["user_message"]
     done = pair.ok(post(pair, bill, seen=said["revision"], reason="the tenant is away"))
     assert (done["state"], done[pair.q]) == ("issued", pair.text(200))
 
@@ -227,8 +231,12 @@ def test_a_draft_does_not_wait_any_more_once_the_meter_reports_again(pair):
     else:
         before_issue.settle(wb.KIND, pair.db, lambda conn: wb.provider_for(conn, pair.c.app.state.settings), wb.log)
     assert (pair.now(bill)["waits_for"], pair.said(bill)["revision"]) == (None, None)
+    r = post(pair, bill)
+    assert (r.status_code, r.json()["code"]) == (409, "draft_stale"), "whoever looked at the higher sum is shown the new one first"
+    bill = pair.now(bill)
+    assert (bill[pair.q], told(bill)) == (pair.text(144), [])
     done = pair.ok(post(pair, bill))
-    assert (done[pair.q], told(done)) == (pair.text(144), []), "the issue counts again, and has what the meter says now"
+    assert (done["state"], done[pair.q], told(done)) == ("issued", pair.text(144), []), "and it has what the meter says now"
 
 
 def test_a_meter_that_came_back_and_stopped_again_before_the_end_goes_on_waiting(pair):

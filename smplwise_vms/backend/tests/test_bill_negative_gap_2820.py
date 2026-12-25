@@ -36,7 +36,8 @@ def test_a_band_below_zero_says_which_meter_was_silent_and_when(quiet):
     assert (d["kwh"], d["band"], d["period"]) == ("-38.75", "peak", {"from": DECEMBER[0], "to": DECEMBER[1]}), "the numbers are as they were"
     assert d["meter"] == {"id": "m2", "name": "מזגן לובי", "from": "2026-11-30T22:00:00Z", "to": "2026-12-31T22:00:00Z"}
     assert "המונה מזגן לובי לא דיווח מ-01.12.2026 00:00 עד 01.01.2027 00:00" in said and "חולק לפי זמן" in said and "יש לתקן את הנוסחה" not in said
-    english = quiet.c.post(f"{API}/accounts/{acc}/bills", json={"period": {"from": DECEMBER[0], "to": DECEMBER[1]}, "client_request_id": "gap-en-0001"}, headers={"Accept-Language": "en"}).json()["user_message"]
+    assert quiet.c.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    english = quiet.c.post(f"{API}/accounts/{acc}/bills", json={"period": {"from": DECEMBER[0], "to": DECEMBER[1]}, "client_request_id": "gap-en-0001"}).json()["user_message"]
     assert "Meter מזגן לובי did not report from 01.12.2026 00:00 to 01.01.2027 00:00" in english
 
 
@@ -47,7 +48,7 @@ def test_the_automatic_run_keeps_the_reason(quiet):
     out = eb.auto_generate(quiet.db, now=quiet.clock.at)
     assert (out.created, out.failed) == (0, 1)
     with quiet.db.connection(mode="read") as conn:
-        assert [tuple(r) for r in conn.execute("SELECT status, error_code FROM energy_bill_runs WHERE account_id = ?", (acc,))] == [("failed", "formula_negative_gap")]
+        assert [tuple(r) for r in conn.execute("SELECT status, error_code FROM energy_auto_runs WHERE account_id = ?", (acc,))] == [("failed", "formula_negative_gap")]
 
 
 def test_a_formula_that_is_wrong_is_told_as_one(quiet):
