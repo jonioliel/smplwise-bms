@@ -321,7 +321,7 @@ export class ShiftTeamScreen extends ControlScreen {
     const teams = [{ id: 'all', label: tr('כולם') }, ...d.teams.map((t) => ({ id: t.id, label: t.name }))];
     const leaveTeam = this.team || person?.teams[0] || '';
     return html`<sw-page heading=${tr('צוות')} data-shift-team>
-      ${access?.can_configure && !phone ? html`<sw-button slot="actions" icon="system" data-settings @click=${() => { window.location.hash = '#/system/security/shift?pane=area'; }}>${tr('הגדרות')}</sw-button>` : nothing}
+      ${access?.can_configure && !phone ? html`<sw-button slot="actions" icon="system" data-settings @click=${() => { window.location.hash = '#/system/shift'; }}>${tr('הגדרות')}</sw-button>` : nothing}
       ${mine ? manage ? html`<sw-button slot="actions" icon="edit" data-hours @click=${() => this.goTo(mine.id, 'hours')}>${tr('שעות וכמות')}</sw-button><sw-button slot="primary" variant="primary" icon="plus" data-add @click=${() => void startAdding()}>${tr('הוספת עובד')}</sw-button>` : nothing : fresh}
       <div class="rows">${this.tabRow('shift.team.teams', teams, mine?.id ?? 'all', tr('צוות'), (id) => this.goTo(id === 'all' ? '' : id))}</div>
       ${this.people(d)}

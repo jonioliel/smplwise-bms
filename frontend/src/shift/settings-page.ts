@@ -11,17 +11,14 @@ import { tr } from '../i18n/msg/shift-area';
 import type { ShiftDeliveryCard } from './delivery-card';
 
 /**
- * SHIFT-AUTO-2670: the two cards of הגדרות › אבטחה › משמרת - the part itself (shift/settings-form.ts) and the summary that sends
+ * SHIFT-AUTO-2670: the two cards of הגדרות › משמרת - the part itself (shift/settings-form.ts) and the summary that sends
  * itself (shift/delivery-card.ts). Side by side from 1200 px; below that one at a time with a two-key control, like the shift screen
  * itself, so the page does not scroll on a tablet or a phone.
  */
 @customElement('shift-settings-page')
 export class ShiftSettingsPage extends LitElement {
-  @state() private pane: 'general' | 'auto' | 'area' = 'general';
-  connectedCallback() {
-    super.connectedCallback();
-    if (new URLSearchParams(window.location.hash.split('?')[1]).get('pane') === 'area') this.pane = 'area';
-  }
+  /** What was chosen here, or by the address (`?pane=summary`); until then the area's own settings come first. */
+  @state() private picked: 'general' | 'auto' | 'area' | '' = new URLSearchParams(window.location.hash.split('?')[1]).get('pane') === 'summary' ? 'general' : '';
   @query('shift-delivery-card') private card!: ShiftDeliveryCard | null;
 
   static styles = css`
@@ -39,19 +36,20 @@ export class ShiftSettingsPage extends LitElement {
   `;
 
   render() {
-    const area = !!shiftAccess()?.can_configure; // SHIFT-SCREENS-2820: the teams' own settings are one more pane, beside the two cards on a wide screen too
+    const area = !!shiftAccess()?.can_configure; // SHIFT-SCREENS-2820: the teams' own settings are one more pane, the first one, beside the two cards on a wide screen too
+    const pane = this.picked || (area ? 'area' : 'general');
     return html`${area ? html`<div class="panes-wide">
-        <sw-segmented label=${sh('panesLabel')} value=${this.pane === 'area' ? 'area' : 'summary'} data-shift-settings-area
-          .options=${[{ value: 'summary', label: tr('סיכום ומסירה') }, { value: 'area', label: tr('צוותים, אירועים והתראות') }]}
-          @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value === 'area' ? 'area' : 'general'; }}></sw-segmented></div>` : ''}
+        <sw-segmented label=${sh('panesLabel')} value=${pane === 'area' ? 'area' : 'summary'} data-shift-settings-area
+          .options=${[{ value: 'area', label: tr('צוותים, אירועים והתראות') }, { value: 'summary', label: tr('סיכום ומסירה') }]}
+          @change=${(e: CustomEvent<SegmentedChange>) => { this.picked = e.detail.value === 'area' ? 'area' : 'general'; }}></sw-segmented></div>` : ''}
       <div class="panes">
-        <sw-segmented block label=${sh('panesLabel')} value=${this.pane} data-shift-settings-panes
-          .options=${[{ value: 'general', label: sh('paneGeneral'), attrs: { 'data-pane': 'general' } }, { value: 'auto', label: sh('paneAuto'), attrs: { 'data-pane': 'auto' } },
-            ...(area ? [{ value: 'area', label: tr('צוותים'), attrs: { 'data-pane': 'area' } }] : [])]}
-          @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'general' | 'auto' | 'area'; }}></sw-segmented>
+        <sw-segmented block label=${sh('panesLabel')} value=${pane} data-shift-settings-panes
+          .options=${[...(area ? [{ value: 'area', label: tr('צוותים'), attrs: { 'data-pane': 'area' } }] : []),
+            { value: 'general', label: sh('paneGeneral'), attrs: { 'data-pane': 'general' } }, { value: 'auto', label: sh('paneAuto'), attrs: { 'data-pane': 'auto' } }]}
+          @change=${(e: CustomEvent<SegmentedChange>) => { this.picked = e.detail.value as 'general' | 'auto' | 'area'; }}></sw-segmented>
       </div>
-      ${this.pane === 'area' && area ? html`<shift-area-settings></shift-area-settings>` : ''}
-      <div class="cards" ?hidden=${this.pane === 'area' && area} data-pane=${this.pane} @shift-settings-saved=${() => void this.card?.load()}>
+      ${pane === 'area' && area ? html`<shift-area-settings></shift-area-settings>` : ''}
+      <div class="cards" ?hidden=${pane === 'area' && area} data-pane=${pane} @shift-settings-saved=${() => void this.card?.load()}>
         <shift-settings-form data-shift-settings-page></shift-settings-form>
         <shift-delivery-card></shift-delivery-card>
       </div>`;

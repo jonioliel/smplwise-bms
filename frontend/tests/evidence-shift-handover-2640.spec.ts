@@ -467,8 +467,8 @@ test.describe('shift handover evidence', () => {
     });
     await page.route('**/api/v1/shift-handovers/pending', (route) => json(route, { enabled: true, pending: false, latest_id: null }));
     await page.goto('about:blank');
-    await page.goto(url('/system/security/shift'));
-    const form = page.locator('sw-app system-security shift-settings-form');
+    await page.goto(url('/system/shift'));
+    const form = page.locator('sw-app system-shift shift-settings-form');
     await expect(form.locator('[data-shift-settings]')).toBeVisible({ timeout: 30_000 });
     const enabled = form.locator('sw-toggle[data-setting="enabled"]');
     await expect(enabled).not.toHaveAttribute('checked', '');
@@ -499,8 +499,8 @@ test.describe('shift handover evidence', () => {
       return json(route, { enabled: true, pending: false, latest_id: null });
     });
     await page.goto('about:blank');
-    await page.goto(url('/system/security/shift'));
-    const form = page.locator('sw-app system-security shift-settings-form');
+    await page.goto(url('/system/shift'));
+    const form = page.locator('sw-app system-shift shift-settings-form');
     await expect(form.locator('[data-shift-settings]')).toBeVisible({ timeout: 30_000 });
     await form.locator('[data-hours="8"]').click();
     await form.locator('[data-settings-save]').click();

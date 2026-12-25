@@ -874,6 +874,42 @@ test.describe('the steps of an alert', () => {
     await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
     await expect(card(page).locator('[data-step="1"] output')).toHaveText('5');
   });
+  /** The saves of the steps, each held for a moment, so the next change is made while one is on its way. */
+  const slowly = (page: Page) => page.route('**/api/v1/shift/alerts/steps', async (route) => {
+    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 800));
+    await route.fallback();
+  });
+  test('two quick changes are saved one after the other, each on the revision of the one before it', async ({ page }) => {
+    const st = await open(page, at);
+    await slowly(page);
+    const saves = () => st.calls.filter((c) => c.path === 'alerts/steps').map((c) => c.body as { revision: number; escalate?: boolean; steps?: { after: number }[] });
+    const minutes = card(page).locator('[data-step="1"]');
+    const before = Number(await minutes.locator('output').innerText());
+    await minutes.locator('need-stepper').getByRole('button').last().click();
+    await card(page).locator('[data-escalate]').click();
+    await expect.poll(() => saves().length).toBe(2);
+    expect(saves().map((s) => [s.revision, s.steps?.[1]?.after, s.escalate])).toEqual([[1, before + 1, undefined], [2, undefined, false]]);
+    await expect(minutes.locator('output')).toHaveText(String(before + 1));
+    await expect(card(page).locator('[data-escalate]')).toHaveJSProperty('checked', false);
+  });
+  test('a change that waited behind a refused save is not sent, and nothing that was not saved stays drawn', async ({ page }) => {
+    const st = await open(page, at, { stepsLost: true });
+    await slowly(page);
+    const minutes = card(page).locator('[data-step="1"]');
+    const before = await minutes.locator('output').innerText();
+    await minutes.locator('need-stepper').getByRole('button').last().click();
+    await card(page).locator('[data-escalate]').click();
+    await expect(card(page).locator('header [role="status"]')).not.toBeEmpty();
+    await expect(minutes.locator('output')).toHaveText(before);
+    await expect(card(page).locator('[data-escalate]')).toHaveJSProperty('checked', true);
+    expect(st.calls.filter((c) => c.path === 'alerts/steps')).toHaveLength(1);
+  });
+  test('no way to the board for who does not have it', async ({ page }) => {
+    await open(page, at, { noBoard: true });
+    await seeNow(page);
+    await expect(card(page).locator('[data-now]')).toBeVisible();
+    await expect(card(page).locator('a[href="#/shift/board"]')).toHaveCount(0);
+  });
   test('who manages the alerts and sees no team still reads the steps of the teams', async ({ page }) => {
     await open(page, at, { blind: true });
     await expect(card(page).locator('[data-step]')).toHaveCount(3);

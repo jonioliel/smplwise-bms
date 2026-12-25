@@ -20,7 +20,7 @@ import { SHIFT_NOW_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftNeedsTeam } from '../shift/area-store';
 import '../shift/team-setup';
-import { clockIn, dm, failText, runningOf, shortNames, todayIn } from '../shift/area-text';
+import { clockIn, dm, failText, inOrder, runningOf, shortNames, todayIn } from '../shift/area-text';
 import { handoverCss, handoverView } from '../shift/handover-view';
 import { plannedRow } from '../shift/planned-row';
 import { doneText, staleLine, staleText } from '../shift/stale-line';
@@ -246,7 +246,7 @@ export class ShiftNowScreen extends ControlScreen {
   }
   private eventsCard(d: ShiftNow) {
     return html`<section class="card grow" data-events><h2>${tr('אירועים')}<small>${d.events.open ? tr('{n} פתוחים', { n: d.events.open }) : ''}</small></h2>
-      ${d.events.items.length ? this.fitList('events', d.events.items, (e) => this.eventRow(d, e)) : html`<p class="note">${tr('עוד לא נרשם אירוע במשמרת הזו.')}</p>`}</section>`;
+      ${d.events.items.length ? this.fitList('events', inOrder(d.events.items), (e) => this.eventRow(d, e)) : html`<p class="note">${tr('עוד לא נרשם אירוע במשמרת הזו.')}</p>`}</section>`;
   }
   /** What the maintenance planned for this shift; no card without the module or without the right to it. */
   private planned(d: ShiftNow) {
@@ -323,7 +323,7 @@ export class ShiftNowScreen extends ControlScreen {
     const box = this.alertBox(d.zone);
     const today = todayIn(d.zone, Date.parse(d.at));
     const todo = [...(this.planned(d)?.items ?? []).filter((t) => t.state !== 'done' && (t.can_do || (!t.link && t.unassigned))).map((t) => () => plannedRow(t, d.zone, today, this.showSteps)),
-      ...d.events.items.filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me)).map((e) => () => this.eventRow(d, e, true))];
+      ...inOrder(d.events.items).filter((e) => e.state === 'open' && (e.from_earlier_shift || e.handler?.me)).map((e) => () => this.eventRow(d, e, true))];
     return html`<div class="col">${box}
       <section class="card mine" data-mine><span class="tx"><strong class="cut">${!m ? tr('אין לך משמרת עכשיו') : m.role === 'backup' ? tr('גיבוי של {t}', { t: team }) : `${m.part_name}, ${m.start}–${m.end}`}</strong><small class="cut">${m ? [this.stale ? '' : this.left(m.remaining_min), m.next_people.length ? tr('הבאים: {n}', { n: m.next_people.join(', ') }) : ''].filter(Boolean).join('. ') : tr('המשמרות הבאות נמצאות בלוח')}</small></span></section>
       ${mates.length ? html`<section class="card" data-with><h2>${m ? tr('איתי במשמרת') : tr('במשמרת עכשיו')}<small>${mates.length}</small></h2><div class="mate"><span class="faces">${mates.slice(0, 4).map((x) => html`<sw-avatar name=${x.name} size="36" decorative></sw-avatar>`)}</span><span class="tx"><small class="cut">${mates.map((x) => shorten(x.name)).join(', ')}</small></span><sw-button iconOnly icon="phone" label=${tr('חיוג לאחד מהמשמרת')} aria-expanded=${String(this.calling)} data-call @click=${() => { this.calling = !this.calling; }}></sw-button></div>

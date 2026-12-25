@@ -61,6 +61,8 @@ export interface AreaOpts {
   stepsShut?: boolean;
   stepsLost?: boolean;
   blind?: boolean;
+  /** the board is not among the reader's pages */
+  noBoard?: boolean;
   noSummary?: boolean;
   /** a handover too long for one page */
   longNotes?: boolean;
@@ -226,7 +228,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const body = (method === 'GET' || method === 'DELETE' ? {} : (() => { try { return (req.postDataJSON() ?? {}) as Record<string, unknown>; } catch { return {}; } })()) as Record<string, unknown>;
     if (method !== 'GET') st.calls.push({ method, path: p, body });
     if (o.old) return err(route, 404, 'not_found');
-    if (p === 'access') return json(route, { enabled: true, show: true, tabs: ['now', 'board', 'team'], can_create_team: as === 'admin', can_configure: as === 'admin', teams: o.blind ? 0 : teams.length, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
+    if (p === 'access') return json(route, { enabled: true, show: true, tabs: o.noBoard ? ['now', 'team'] : ['now', 'board', 'team'], can_create_team: as === 'admin', can_configure: as === 'admin', teams: o.blind ? 0 : teams.length, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
     if (method === 'GET' && st.fail.has(p)) return err(route, 500, 'internal_error');
     if (p === 'now') return json(route, now());
     if (p === 'board') return json(route, board(u.searchParams.get('from') || '2026-12-27'));

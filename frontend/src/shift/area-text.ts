@@ -15,6 +15,9 @@ export const dm = (day: string): string => `${Number(day.slice(8))}.${Number(day
 /** The day it is now in the installation's zone. */
 export const todayIn = (zone: string, now = Date.now()): string => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 export const clockIn = (zone: string, iso: string | number): string => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+/** The events of a shift stand in one order everywhere: the open ones first, and among them (as among the handled) the newest above. */
+export const inOrder = <T extends { at: string; state?: string }>(events: readonly T[]): T[] =>
+  [...events].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || Date.parse(b.at) - Date.parse(a.at));
 /** The instant at which the clocks of the zone show this day and time. */
 export function instantOf(zone: string, day: string, time: string): Date {
   const want = Date.parse(`${day}T${time}:00Z`);

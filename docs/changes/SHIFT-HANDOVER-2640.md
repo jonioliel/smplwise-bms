@@ -38,7 +38,7 @@ Branch `pilot/SHIFT-HANDOVER-2640` from `origin/release/2632-all` (`2d186436f`).
   (המשך)" pages as needed), then the open items; the closed count and the readers on the last page - with "show summary" for that shift
   while its rows are still kept.
 
-**Settings › Security › סיכום ומסירת משמרת** (`#/system/security/shift`, `system.configure`): the switch (the existing CR-SHIFT114 switch
+**Settings › Security › סיכום ומסירת משמרת** (`#/system/security/shift`, `system.configure`; since 2.82 Settings › משמרת, `#/system/shift`): the switch (the existing CR-SHIFT114 switch
 `reports.shift.enabled`, **OFF by default** - the owner's decision of 13.12: the setting exists and an administrator turns it on. The
 default sits in the product settings registry (`settings_store.DEFAULTS["reports.shift.enabled"] = "false"`); no migration seeds the
 key, so a fresh or upgraded installation without the row reads it as off; `PATCH /settings` does not know the key, only this page and

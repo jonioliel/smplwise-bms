@@ -17,7 +17,7 @@ import { docLang } from '../i18n/core';
 import { sh, shortDuration } from '../i18n/shift-handover';
 import { endShift, shiftArea, type ShiftAlert, type ShiftEnd } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
-import { clockIn } from './area-text';
+import { clockIn, inOrder } from './area-text';
 
 /** The row of an event: its id cannot be the text of an item. */
 const EVENT = '\u0000event:';
@@ -238,8 +238,8 @@ export class ShiftEndSheet extends LitElement {
     const items = this.items();
     const over = this.notes.length > NOTES_MAX;
     const tooMany = items.length > ITEMS_MAX;
-    const events = (this.area?.events ?? []).map((e) => ({ id: EVENT + e.id, t: [e.title, e.place_name].filter(Boolean).join(', '), carried: e.can_close !== false, fixed: e.can_close === false, from: e.from_earlier_shift ? tr('מהמשמרת הקודמת') : tr('אירוע {t}', { t: clockIn(cur.zone, e.at) }) }));
-    const rows = [...events, ...this.carried.map((t) => ({ id: t, t, carried: true, fixed: false, from: '' })), ...this.added.map((t) => ({ id: t, t, carried: false, fixed: false, from: '' }))];
+    const events = inOrder(this.area?.events ?? []).map((e) => ({ id: EVENT + e.id, t: [e.title, e.place_name].filter(Boolean).join(', '), carried: e.can_close !== false, fixed: e.can_close === false, from: e.from_earlier_shift ? tr('אירוע מהמשמרת הקודמת') : tr('אירוע {t}', { t: clockIn(cur.zone, e.at) }) }));
+    const rows = [...events, ...this.carried.map((t) => ({ id: t, t, carried: true, fixed: false, from: tr('פריט מהמסירה הקודמת') })), ...this.added.map((t) => ({ id: t, t, carried: false, fixed: false, from: this.tasks.some((x) => cleanItem(x).slice(0, ITEM_MAX) === t) ? tr('משימה מתוכננת') : tr('נוסף עכשיו') }))];
     const pages = pageCount(rows.length, FORM_ROWS);
     const at = Math.min(this.rowPage, pages);
     const shown = rows.slice((at - 1) * FORM_ROWS, at * FORM_ROWS);
@@ -274,9 +274,9 @@ export class ShiftEndSheet extends LitElement {
               ? html`<li data-carried ?data-done=${this.done.has(r.id)} title=${r.t}>
                   <sw-checkbox .checked=${this.done.has(r.id)} label=${r.t} data-item=${r.id}
                     @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggleDone(r.id, e.detail.checked)}></sw-checkbox>
-                  ${this.done.has(r.id) ? html`<span class="tag">${sh('esDone')}</span>` : r.from ? html`<span class="tag">${r.from}</span>` : nothing}</li>`
+                  <span class="tag">${this.done.has(r.id) ? `${sh('esDone')} · ` : ''}${r.from}</span></li>`
               : r.fixed ? html`<li data-open title=${r.t}><span class="t" dir="auto">${r.t}</span><span class="tag">${r.from}</span></li>`
-              : html`<li data-added title=${r.t}><span class="t" dir="auto">${r.t}</span>
+              : html`<li data-added title=${r.t}><span class="t" dir="auto">${r.t}</span><span class="tag">${r.from}</span>
                   <sw-button size="sm" variant="ghost" icon="trash" iconOnly label=${sh('esRemove', { t: r.t })} data-remove=${r.t}
                     @click=${() => this.removeAdded(r.t)}></sw-button></li>`)}</ul>`
             : this.short ? html`<p class="when">${tr('אין אירועים פתוחים.')}</p>` : nothing}

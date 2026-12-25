@@ -14,7 +14,7 @@ fake answers of that contract (`tests/shift-area-mocks.ts`).
 - **Team** (`#/shift/team`): the people, how alerts reach them, days off, leaving, WhatsApp; the page of a team (hours, team, alerts); the
   setup of a new team in three steps (five on a phone). Its last step names who stops and who starts being woken.
 - **End of the shift**: the open events are listed, the marked ones are closed by the same request as the handover.
-- **Settings** (Settings > Security > Shift; the page was called "סיכום ומסירת משמרת", its address `#/system/security/shift` stays, and the
+- **Settings** (Settings > Shift, `#/system/shift`, a page of its own under "users and security" and in the upper row; until 2.82 it was a page of Settings > Security called "סיכום ומסירת משמרת". Its old address leads there, and a page choice that was saved by the old address, `#/system/security/shift`, still opens or closes it: the page keeps that key in `page_catalogue.json`. A site that hid the tab in the row of Security sees it again in the settings row. The area's own settings come first. The
   search of the settings now has it, also by "סיכום", "מסירה", summary and handover; the switch of the summary keeps its name): the area, who records and who closes events, rest hours and their switch, telling workers about
   changes, which alerts go to a shift, the times until the backup.
 - **Who has the area** (`shift/area-store.ts`): `GET /shift/access`, read once a minute while the page is visible. A 404 means a server without
@@ -89,3 +89,11 @@ to go on waking everybody. The mark (`shift/ring-mark.ts`) stands beside the ale
 list of rules, off by default, for holders of `system.configure`, and only when a team exists. It is `alerts.ring_everyone` of the shift's
 settings; a 412 is read again and the one mark is added to what stands there. The last step of a new team and the alerts page of a team name
 the marked alerts, each a link to its row (`?mark=<key>`); a new team that was left through such a link is kept until the setup is opened again.
+
+## One order, and where a row comes from (owner's pictures, 2026-12-25)
+
+- The events of a shift stand in one order in the page, in "waiting for me" and in the end of the shift: the open ones first, then the handled
+  ones, each part from the newest to the oldest. An event of the previous shift says so, and one of another day shows its date.
+- Every row of the end of a shift says where it comes from: an event with its hour, an event of the previous shift, an item of the last
+  handover, a planned task, or added now. The row keeps it after it is marked done. The same subject may stand twice, as an event and as an
+  item of the last handover: the two are closed apart, so they are not joined.

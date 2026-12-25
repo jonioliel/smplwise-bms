@@ -345,7 +345,10 @@ const SECURITY_PRIVACY_MASKS_HREF = '#/system/security/privacy-masks';
 export const ENTITIES_SETTINGS_HREF = '#/system/entities';
 /** SHIFT-HANDOVER-2640: the shift screen and its settings page. SHIFT-NAV-2820: the screen left the live pages for an area of its own. */
 export const SHIFT_HREF = '#/shift/now';
-export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
+export const SHIFT_SETTINGS_HREF = '#/system/shift';
+/** SHIFT-SCREENS-2820: the settings page stood under security until 2.82. The page choices of people and the server's list of pages keep it
+ * by that address, so a closure that was saved before still closes it; the menu and every link use the new one. */
+export const SHIFT_SETTINGS_PAGE = '#/system/security/shift';
 /** EVIDENCE-LINK-2680: the switch and the defaults of handing an investigation file over by a temporary link (system.configure, installation). */
 export const EVIDENCE_LINKS_SETTINGS_HREF = '#/system/security/evidence-links';
 export const SECURITY_SETTINGS_TABS: TabItem[] = [
@@ -363,9 +366,6 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   /** CR-LIVEEVENT100: the live event mode switch and every threshold of its page (system.configure). Always offered to an administrator
    * (it is where the module is switched on); `#/system/security/incidents`. */
   { id: 'incidents', label: tr('מצב אירוע חי'), href: '#/system/security/incidents' },
-  /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
-   * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
-  { id: 'shift', label: tr('משמרת'), href: SHIFT_SETTINGS_HREF },
   /** EVIDENCE-LINK-2680: off by default; always offered to an administrator (it is where it is switched on); `#/system/security/evidence-links`. */
   { id: 'evidence-links', label: tr('מסירת תיק בקישור'), href: EVIDENCE_LINKS_SETTINGS_HREF },
 ];
@@ -1403,6 +1403,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'notifications', label: tr('התראות'), href: '#/system/notifications' },
     { id: 'access', label: tr('משתמשים והרשאות'), href: '#/system/access' },
     { id: 'security', label: tr('אבטחה'), href: SECURITY_SETTINGS_HREF },
+    // SHIFT-HANDOVER-2640, SHIFT-SCREENS-2820: the shift (system.configure, installation). Always offered to an administrator: it is where the part is switched on
+    { id: 'shift', label: tr('משמרת'), href: SHIFT_SETTINGS_HREF },
     { id: 'audit', label: tr('אודיט'), href: '#/system/audit' },
     { id: 'storage', label: tr('אחסון'), href: '#/system/storage' },
     // CR-021 S2: the self-update page (system.update, installation scope: system administrators only)
@@ -1758,7 +1760,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   '#/investigate/events': ['events.read'],
   [INCIDENTS_HREF]: ['events.read'], // CR-LIVEEVENT100 (and the module switch: applyIncidents)
   [INCIDENTS_SETTINGS_HREF]: ['system.configure'], // CR-LIVEEVENT100: PUT /incidents/settings (installation scope)
-  [SHIFT_SETTINGS_HREF]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
+  [SHIFT_SETTINGS_HREF]: ['system.configure'], [SHIFT_SETTINGS_PAGE]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
   [EVIDENCE_LINKS_SETTINGS_HREF]: ['system.configure'], // EVIDENCE-LINK-2680: PUT /evidence-links/settings (installation scope)
   '#/investigate/playback': ['video.playback'],
   '#/investigate/playback/sync': ['video.playback'],
@@ -1797,7 +1799,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_CONTROL_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, EVIDENCE_LINKS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_CONTROL_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, SHIFT_SETTINGS_PAGE, EVIDENCE_LINKS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
@@ -2178,6 +2180,7 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (the intrusion alarm is #/security/alarm again since 0.1.147: a tab of the security area, and a page of הגדרות › אבטחה)
   // SHIFT-NAV-2820: the shift left the live pages for an area of its own
   if (r.mode === 'live' && s[1] === 'shift') return `${SHIFT_HREF.slice(1)}${q}`;
+  if (r.mode === 'system' && s[1] === 'security' && s[2] === 'shift') return `${SHIFT_SETTINGS_HREF.slice(1)}${q}`; // SHIFT-SCREENS-2820: and its settings left security
   // camera health left the live pages for the investigation
   if (r.mode === 'system' && s[1] === 'devices') return `/investigate/health${q}`;
   // SITE-HANDOVER-TABS-2640: הגדרות › מסירה became the second tab of the readiness row; the old address (notes, documents) lands on it
