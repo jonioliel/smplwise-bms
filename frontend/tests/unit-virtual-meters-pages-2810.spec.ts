@@ -35,6 +35,8 @@ async function go(page: Page, words: string): Promise<void> {
   await page.evaluate((w) => void (location.hash = `#/infra/electricity/${w}`), words);
   await settled(page);
 }
+/** The mark of an alert joins the rows of the meters page a moment after them and makes the table wider: the page is measured with it. */
+const marked = (page: Page): Promise<void> => expect(page.locator('[data-meter-alert]').first()).toBeAttached({ timeout: 60_000 });
 const flat = async (l: Locator): Promise<string> => ((await l.textContent()) ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 const visible = (page: Page, sel: string) => page.locator(sel).filter({ visible: true });
 const pick = async (page: Page, side: 'add' | 'subtract', name: string): Promise<void> => {
@@ -647,6 +649,7 @@ test.describe('every size, both languages, the names that break a screen', () =>
           const c = { size, lang, q: `&virtual=some${data}` };
           // what the building without virtual meters shows at this size is the measure: they do not make anything wider (long names scroll in the table of the meters page)
           await open(page, 'meters', { ...c, q: data });
+          await marked(page);
           const before = await cut(page, true);
           const bare: Record<string, string[]> = {};
           for (const words of ['control', 'control?values=energy', 'control?dense=1']) {
@@ -668,6 +671,7 @@ test.describe('every size, both languages, the names that break a screen', () =>
             if (lang === 'en' && !data) expect.soft(await hebrew(page, 'vm-page, mc-compare .pick'), words).toEqual([]);
           }
           await go(page, 'meters');
+          await marked(page);
           expect.soft(await cut(page, true), `meters${data}`).toEqual(before);
           await go(page, 'meters?dlg=virtual');
           await page.locator('vm-dialog [data-offer]').first().click();
