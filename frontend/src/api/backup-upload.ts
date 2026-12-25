@@ -19,8 +19,10 @@ const PART_DEADLINE_MS = 300_000;
 /** The waits before a part is tried again; after the last one the upload stops and offers "continue". */
 export const RETRY_WAITS_MS: readonly number[] = [1_000, 3_000, 10_000, 30_000];
 
-/** No answer, or a proxy's "not now": the same part may simply be sent again. */
-const passing = (err: unknown): boolean => (err instanceof ApiError ? [502, 503, 504].includes(err.status) : err instanceof TypeError);
+/** No answer, or a "not now": the same part may simply be sent again. */
+const passing = (err: unknown): boolean => (err instanceof ApiError ? [429, 502, 503, 504].includes(err.status) : err instanceof TypeError);
+/** A long upload outlives the confirmation: a code that was not typed stops it, it does not lose it. */
+const unconfirmed = (err: unknown): boolean => err instanceof ApiError && err.code === 'step_up_required';
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done, stop) => {
@@ -126,7 +128,7 @@ export async function runUpload(file: File): Promise<BackupEntry | null> {
   } catch (err) {
     if (r.ctl.signal.aborted) return null;
     r.going = false;
-    if (!passing(err) || r.id === null) running = null;
+    if (!(passing(err) || unconfirmed(err)) || r.id === null) running = null;
     throw err;
   } finally {
     changed();
