@@ -970,13 +970,20 @@ test.describe('settings', () => {
     test(`who writes and closes, rest and alerts: ${v.name}`, async ({ page }) => {
       const st = await open(page, '/system/shift', v);
       const at = page.locator('sw-app system-shift');
-      const box = at.locator('[data-shift-settings-area]');
       await expect(at.locator('sw-page')).toHaveAttribute('heading', v.en ? 'Shift' : 'משמרת');
       await expect(page.locator('sw-app system-security')).toHaveCount(0);
-      await box.getByRole('button').nth(1).click(); // the summary and the handover
+      const summary = at.locator('[data-card="summary"]'); // the third card of the approved picture leads to the summary and the handover
+      await expect(summary).toContainText(v.en ? 'Shift summary and handover' : 'סיכום ומסירת משמרת');
+      await expect(at.locator('shift-settings-form')).toBeHidden();
+      await summary.locator('[data-open-summary]').click();
+      await expect(page).toHaveURL(/#\/system\/shift\?pane=summary$/);
+      await expect(at.locator('sw-page')).toHaveAttribute('heading', v.en ? 'Shift summary and handover' : 'סיכום ומסירת משמרת');
       await expect(at.locator('shift-settings-form')).toBeVisible();
+      await expect(at.locator('shift-area-settings')).toBeHidden();
+      await noScroll(page);
       await shot(page, `settings-page-${v.name}`);
-      await box.getByRole('button').first().click(); // the area's own settings are the first thing the page shows
+      await at.locator('sw-page [data-page-back]').click();
+      await expect(page).toHaveURL(/#\/system\/shift$/);
       const cards = at.locator('shift-area-settings');
       const pane = async (n: number) => { if (!wide()) await cards.locator('[data-area-panes]').getByRole('button').nth(n).click(); };
       /** The page itself does not scroll either: the whole card and the save button stand above the bottom bar. */
@@ -1053,6 +1060,17 @@ test('two people changed the hours of rest: both are shown, and one is chosen', 
   expect(st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
 });
 
+test('what was changed and not saved waits while the summary is open', async ({ page }) => {
+  await open(page, '/system/shift');
+  const cards = page.locator('sw-app system-shift shift-area-settings');
+  const key = cards.locator('[data-setting="tell_nobody"]');
+  await key.click();
+  await cards.locator('[data-open-summary]').click();
+  await expect(cards).toBeHidden();
+  await page.goBack();
+  await expect(cards.locator('.bar [role="status"]')).toContainText('יש שינויים שלא נשמרו');
+  await expect(key).toHaveJSProperty('checked', false);
+});
 test('the settings of the shift stand in the settings as a page of their own; the old address leads there', async ({ page }) => {
   await open(page, '/system/security/shift?pane=summary');
   await expect(page).toHaveURL(/#\/system\/shift\?pane=summary$/);
