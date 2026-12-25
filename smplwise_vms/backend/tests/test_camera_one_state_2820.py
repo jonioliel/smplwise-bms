@@ -1,7 +1,7 @@
 """MAP-LIVE-STATE-2820, second part: a camera has one state everywhere.
 
 The minute check that raises `camera.offline` (services/notify_sources.cameras_tick) also writes `cameras.status`, by the same condition and
-the same hold, so a reloaded map, the camera list and the readiness checks say what the alert says. The discovery of every ten minutes no
+the same hold (at most two minutes of it), so a reloaded map, the camera list and the readiness checks say what the alert says. The discovery of every ten minutes no
 longer overrules it. Fakes only: the recorder's readings are recorded by hand, no device is asked."""
 from __future__ import annotations
 
@@ -163,6 +163,40 @@ def test_the_state_follows_also_when_the_alert_is_switched_off(w):
     assert w.alerts() == [] and w.everywhere() == {"offline"}
     w.go(30, True)
     assert w.everywhere() == {"online"}
+
+
+def _hold(w, seconds: int) -> None:
+    w.go(30, True)  # the first check stores the policies
+    w.sql("UPDATE notify_policies SET after_s = ? WHERE source = 'camera.offline'", seconds)
+
+
+def test_a_long_hold_of_the_alert_does_not_keep_the_camera_green(w):
+    _hold(w, 3600)
+    w.go(180, False)
+    assert w.everywhere() == {"offline"} and w.alerts() == []
+    assert w.discover(True) == "offline"
+    w.go(3600 - 180, False)
+    assert w.alerts() == []  # the state that was stored early does not shorten the alert's hold
+    w.go(60, False)
+    assert w.alerts() == ["open"]
+    w.go(600, False)
+    assert w.alerts() == ["open"]
+
+
+def test_a_return_before_a_long_hold_ends_starts_it_again(w):
+    _hold(w, 3600)
+    w.go(3000, False)
+    w.go(30, True)
+    assert w.everywhere() == {"online"} and w.alerts() == []
+    w.go(3000, False)
+    assert w.everywhere() == {"offline"} and w.alerts() == []
+
+
+def test_a_short_hold_shortens_the_state_too(w):
+    _hold(w, 30)
+    assert w.go(30, False) == ["online"]
+    assert w.go(30, False) == ["offline"]
+    assert w.alerts() == ["open"]
 
 
 def test_a_camera_that_is_being_rebooted_is_not_offline_yet(w, monkeypatch):
