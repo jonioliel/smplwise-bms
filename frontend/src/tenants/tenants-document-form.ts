@@ -85,7 +85,7 @@ export class TenantsDocumentForm extends LitElement {
     .tx { display: grid; gap: calc(var(--sw-s-1) / 2); min-inline-size: 0; flex: 1; }
     .tx b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
-    .cut[dir='auto'] { text-align: match-parent; }
+    .cut[dir='auto'], .fno b { text-align: -webkit-match-parent; text-align: match-parent; }
     small { color: var(--sw-text-2); font-size: var(--sw-fs-sm); line-height: 1.4; }
     .acts { display: flex; gap: var(--sw-s-1); flex: none; }
     .run { block-size: 0.25rem; border-radius: var(--sw-r-pill); background: var(--sw-surface-3); overflow: hidden; margin-block-start: var(--sw-s-1); }
