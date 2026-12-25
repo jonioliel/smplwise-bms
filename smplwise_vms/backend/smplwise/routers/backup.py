@@ -23,7 +23,7 @@ from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_once as once
 from ..services import backup_sensitive as sens
-from ..services import backup_space
+from ..services import backup_measured, backup_space
 from ..services import restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
@@ -154,6 +154,7 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
 
 
 def _create_backup(body: CreateIn, request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
+    last = next(iter(svc.own(svc.list_backups(settings_of(request)))), None) if body.start_here else None
     try:
         prepared = svc.prepare(conn, "manual", body.note, include_audit=body.include_audit, include_events=body.include_events,
                                backup_password=_secret(body.backup_password), start_here=body.start_here)
@@ -175,7 +176,9 @@ def _create_backup(body: CreateIn, request: Request, principal: Principal, conn:
           details={"bytes": e["bytes"], "tables": e["tables"], "files": e["files"], "sensitive": (e.get("sensitive") or {}).get("state")})
     if body.start_here:
         audit(conn, actor=principal, action="backup.measurements.start_here", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
-              details={"missing_parts": e["missing_parts"]})
+              details={"missing_before": last["missing_parts"] if last else [], "missing_parts": e["missing_parts"],
+                       "started": backup_measured.begun(svc.backups_dir(settings_of(request)) / e["name"]),
+                       "held": sorted(backup_measured.held(settings_of(request))), "hold_days": backup_measured.hold_days(settings_of(request))})
     return e
 
 

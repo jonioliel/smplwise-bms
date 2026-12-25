@@ -118,12 +118,12 @@ def _add_measurements(settings: Any, z: zipfile.ZipFile, was: tuple[int, int] | 
             copy = Path(tmp) / mh.FILE_NAME
             store.copy_to(copy)
             z.write(copy, mh.DB_MEMBER)
-        return backup_measured.history(was, store)
+        return backup_measured.history(was, store, backup_measured.kept_from(settings))
     except Exception as exc:  # noqa: BLE001 - never raises, like the rest
         if backup_space.is_full(exc):
             raise
         log.warning("the measurements were left out of the backup", exc_info=True)
-        return {"error": True}
+        return {"error": True, "unread": True}
 
 
 def _extract(z: zipfile.ZipFile, member: str, dest: Path) -> None:
@@ -174,7 +174,7 @@ def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names:
 def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = (), was: backup_measured.Days = frozenset(),
                was_hours: tuple[int, int] | None = None) -> dict[str, Any]:
     """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk. `was`, `was_hours`: the
-    days and the hours the last archive had (backup_measured)."""
+    days and the hours the last archive had (backup_measured). `unread` in the answer (for backup_measured.new_start): a file is there and could not be read."""
     info = _add_counters(settings, z, with_history=with_history, split=split, was=was)
     if with_history:
         info |= _add_measurements(settings, z, was_hours)
@@ -201,7 +201,7 @@ def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, spli
         if backup_space.is_full(exc):
             raise  # BACKUP-SIZE-2820: the disk is full, so there is no archive to save
         log.warning("energy part of the backup skipped", exc_info=True)
-        return {"daily": 0, "history": False, "error": True}
+        return {"daily": 0, "history": False, "error": True, "unread": True}
 
 
 def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allowed_meters: set[str], replace: bool) -> dict[str, Any]:
