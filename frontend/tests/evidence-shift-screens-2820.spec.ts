@@ -907,6 +907,7 @@ test.describe('team', () => {
     await expect(one.locator('.way')).toHaveCount(0);
     await expect(one).not.toContainText('איך ההתראה מגיעה');
     await noScroll(page);
+    if (phone()) expect((await one.boundingBox())?.width ?? 0).toBeGreaterThan(330); // the card fills the phone
     await shot(page, 'team-worker');
   });
 });

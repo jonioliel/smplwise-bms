@@ -70,6 +70,7 @@ export class ShiftTeamScreen extends ControlScreen {
     :host([data-layout='mid']) .body { grid-template-columns: minmax(0, 1fr) 17.5rem; gap: var(--sw-s-3); }
     :host([data-layout='phone']) .body, :host([data-layout]) .body[data-one] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
     .side { align-self: start; }
+    :host([data-layout='phone']) .side { align-self: stretch; }
     h3 { margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
     .row { position: relative; flex: none; display: grid; grid-template-columns: auto minmax(8rem, 1.2fr) minmax(11.5rem, 1.2fr) minmax(0, 1fr) 5.5rem; align-items: center; gap: var(--sw-s-3); padding: var(--sw-s-2) var(--sw-s-3); block-size: 3.5rem; box-sizing: border-box; border-radius: var(--sw-r-md); border: thin solid transparent; background: var(--sw-surface-2); color: var(--sw-text); font-size: var(--sw-fs-sm); }
     .row[data-on] { border-color: var(--sw-accent); background: var(--sw-accent-soft); }
