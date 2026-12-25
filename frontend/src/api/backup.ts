@@ -26,6 +26,15 @@ export interface BackupEntry {
   sensitive?: { state: 'encrypted' | 'omitted' | 'legacy' | 'invalid'; counts?: { password_hashes?: number; settings?: number } } | null;
 }
 
+/** BACKUP-SIZE-2820: the last copy that was not made, until a good one is made after it. */
+export interface FailedCopy {
+  at: string;
+  kind: BackupKind;
+  reason: 'no_space' | 'denied' | 'unread' | 'failed';
+  needed_bytes: number | null;
+  free_bytes: number | null;
+}
+
 interface RestoreResult {
   name: string;
   mode: 'replace' | 'merge';
@@ -94,13 +103,16 @@ export const TABLE_LABEL: Record<string, string> = {
   groups: tr('קבוצות'),
 };
 
-export const listBackups = () => get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number }>('backups');
+/** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820): absent from an older server - the screen then says nothing about them. */
+export const listBackups = () =>
+  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; upload_chunk_bytes?: number | null; failed?: FailedCopy | null }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
   safety_backup_password?: string }) =>
   post<RestoreResult>(`backups/${encodeURIComponent(name)}/restore`, body);
 export const backupDownloadUrl = (name: string) => apiUrl(`backups/${encodeURIComponent(name)}/download`);
+/** One request, up to 200 MB: only for a server that does not take a file in parts (api/backup-upload.ts). */
 export function uploadBackup(file: File) {
   const form = new FormData();
   form.append('file', file, file.name);
@@ -141,4 +153,15 @@ export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** BACKUP-SIZE-2820: "200 MB", "1.4 GB" - kept in its own direction, so the unit stays after the number in a Hebrew sentence. */
+export function sizeText(n: number): string {
+  const [v, unit] = n >= 1024 ** 3 ? [n / 1024 ** 3, 'GB'] : n >= 1024 ** 2 ? [n / 1024 ** 2, 'MB'] : [Math.max(1, n / 1024), 'KB'];
+  return `\u2066${unit === 'KB' ? Math.round(v) : Math.round(v * 10) / 10}\u00a0${unit}\u2069`;
+}
+
+/** What is missing for a copy, rounded up; null when the server did not say. */
+export function missingBytes(f: { needed_bytes?: unknown; free_bytes?: unknown } | null | undefined): number | null {
+  return typeof f?.needed_bytes === 'number' && typeof f.free_bytes === 'number' && f.needed_bytes > f.free_bytes ? Math.ceil((f.needed_bytes - f.free_bytes) / 1024 ** 2) * 1024 ** 2 : null;
 }
