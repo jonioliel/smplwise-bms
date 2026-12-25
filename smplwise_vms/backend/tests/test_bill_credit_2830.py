@@ -16,6 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from resident_bills_world import DANA, ELI, NOV, NOW, OCT, PARKING, WATER, build, close, crid  # noqa: E402
+from test_bill_payments_backup_2830 import archive, restore, written  # noqa: E402
 from test_bill_paid_amount_2830 import BOTH, TABLES, bill, now, of, pay, resident, take_back  # noqa: E402
 
 NEXT = {"/energy": "424.80", WATER: "649.95"}
@@ -383,3 +384,33 @@ def test_a_bill_that_was_covered_asks_for_nothing(w):
     snapshot = issue(w, "/energy")["snapshot"]
     assert "how_to_pay" not in snapshot
     assert "לתשלום עד" not in bill_pdf_html.build_html(bill_pdf_model.BillSnapshot.from_billing_snapshot(snapshot), False)
+
+
+# ---------------------------------------------------------------- a backup and a restore
+
+@BOTH
+def test_a_use_of_a_credit_comes_back_whole(w, base):
+    over(w, base)
+    b = issue(w, base)
+    before, made = written(w), archive(w)
+    assert len([r for r in before if r["credit_use"]]) == 2
+    pay(w, base, b, LEFT[base])
+    restore(w, made)
+    assert written(w) == before
+    back = now(w, base, b)
+    assert (credit(back), back["payments"]["credit_in"], back["payments"]["left"]) == (credit(b), "10.00", LEFT[base])
+
+
+@BOTH
+def test_a_bill_that_did_not_come_back_leaves_the_credit_for_the_next(w, base):
+    """The archive is from before the credit was used, and from a version that did not know the payments: November is a draft in it."""
+    a = over(w, base)
+    d = draft(w, base)
+    made = archive(w, older=True)
+    w.issue(d, base)
+    assert used(w) == 1000
+    restore(w, made)
+    assert used(w) == 0
+    assert (now(w, base, a)["payments"]["over"], now(w, base, d)["state"]) == ("10.00", "draft")
+    b = w.issue(now(w, base, d), base)
+    assert (used(w), b["payments"]["left"]) == (1000, LEFT[base])

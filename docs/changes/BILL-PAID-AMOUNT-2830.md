@@ -1,6 +1,6 @@
 # BILL-PAID-AMOUNT-2830 - how much was paid, and taking a payment back
 
-Base: `pilot/BILL-VOID-AFTER-PAID-2820`. Electricity and water. Migration `0281_bill_payments.sql` (a new table, guarded; the number may change at the merge).
+Base: `pilot/BILL-VOID-AFTER-PAID-2820`. Electricity and water. Migration `0283_bill_payments.sql` (a new table, guarded; the number may change at the merge).
 Approved by the owner on 25.12.2026 (question 10 of the page of answers).
 
 ## 1. The finding
@@ -58,6 +58,9 @@ taken back without voiding the bill.
 4. The demo has no server that counts: there a bill is still marked without a sum.
 5. In this row a credit is only shown. BILL-CREDIT-NEXT-2830 takes it off the next bill.
 6. The report of a resident ("I paid") holds no sum. Confirming it at the desk writes what is left of the bill; another sum is written on the page of the bill.
+
+7. **Backup.** The payments are in every backup and come back with their bills. A restore of an archive from before this version keeps the payments of today and counts their bills again; a payment of a bill
+   that is not in that archive, or is a draft in it, has no bill to belong to and does not stay (a warning in the log says how many). A merge writes no payment twice, and one that was cancelled stays cancelled.
 
 ## 7. Decided by the owner (25.12.2026)
 

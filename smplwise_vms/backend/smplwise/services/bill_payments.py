@@ -173,6 +173,29 @@ def recount(kind: BillKind, conn: sqlite3.Connection, bid: str) -> None:
         settle(kind, conn, row["id"])
 
 
+def after_restore(conn: sqlite3.Connection) -> int:
+    """After a restore whose bills and payments may be of two moments (a merge, or an archive from before this table): a payment of a bill that is not there,
+    or is a draft again, goes, and with a use of a credit its other half too. Every other bill with payments that count is counted again (one that has none may be
+    marked as paid without a sum). Returns how many went."""
+    from . import bill_credit
+    from . import energy_billing as eb
+    from . import water_billing as wb
+
+    gone = 0
+    for kind in (eb.KIND, wb.KIND):
+        lost = f"bill_id NOT IN (SELECT id FROM {kind.table} WHERE state != 'draft')"
+        used = f"credit_use IN (SELECT credit_use FROM bill_payments WHERE kind = ? AND credit_use IS NOT NULL AND {lost})"
+        halves = {r["bill_id"] for r in conn.execute(f"SELECT bill_id FROM bill_payments WHERE kind = ? AND {used} AND NOT ({lost})", (kind.name, kind.name)).fetchall()}
+        gone += conn.execute(f"DELETE FROM bill_payments WHERE kind = ? AND ({lost} OR {used})", (kind.name, kind.name)).rowcount
+        counted = {r["bill_id"] for r in conn.execute("SELECT DISTINCT bill_id FROM bill_payments WHERE kind = ? AND cancelled_at IS NULL", (kind.name,)).fetchall()}
+        for bid in sorted(halves | counted):
+            recount(kind, conn, bid)
+        for r in conn.execute("SELECT DISTINCT bill_id FROM bill_payments WHERE kind = ? AND cancelled_at IS NULL AND credit_use IS NOT NULL AND direction = 'out' ORDER BY bill_id",
+                              (kind.name,)).fetchall():
+            bill_credit.uncover(kind, conn, r["bill_id"], None, None)  # no more is used of a credit than there is
+    return gone
+
+
 def _taken_back(kind: BillKind, conn: sqlite3.Connection, bid: str, said: dict[str, Any], actor: Any, request_id: str | None) -> None:
     from . import bill_credit  # counts with this module
 

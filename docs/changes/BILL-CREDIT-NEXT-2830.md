@@ -1,6 +1,6 @@
 # BILL-CREDIT-NEXT-2830 - what was paid above a bill comes off the next one
 
-Base: `pilot/BILL-PAID-AMOUNT-2830`. Electricity and water. Migration `0282_bill_credit_uses.sql` (three columns on `bill_payments`; the number may change at the merge).
+Base: `pilot/BILL-PAID-AMOUNT-2830`. Electricity and water. Migration `0284_bill_credit_uses.sql` (three columns on `bill_payments`; the number may change at the merge).
 The owner decided on 25.12.2026 that a credit is shown and comes off the next bill by itself, by default, with a setting to only show it.
 
 ## 1. The finding
