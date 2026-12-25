@@ -24,7 +24,8 @@ A press on a key that is off is not a loss: the key shows that it is off.
 
 ## 3. Runs
 
-**Not ready to merge.** When this was written the branch had only the tests that are to fail on the interface before the change; the change of section 2 is written and is pushed after they failed.
+**Not ready to merge.** The tests and the change are on the branch, and none of them ran when this was written: the queue of the test server is closed until 2.81 is published. The first run is
+of the tests on the interface before the change, where they are to fail.
 
 | What | Result |
 |---|---|
