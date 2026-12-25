@@ -12,6 +12,7 @@ from test_backup_size_2820 import API, GOOD, crafted, said
 
 from smplwise.db import Database, set_setting
 from smplwise.services import backup as svc
+from smplwise.services import backup_offbox as ob
 from smplwise.services import backup_drill, notify_sources, offbox_runtime, readiness
 from smplwise.services import energy_store as est
 from smplwise.services import meter_history as mh
@@ -117,6 +118,46 @@ def test_the_last_copy_with_the_measurements_stays_until_there_is_a_newer_one(se
     make("new", 1)
     svc.prune(settings)
     assert {p.name for p in svc.backups_dir(settings).iterdir()} == {"auto-daily-new.zip"} | {f"auto-daily-part{n}.zip" for n in range(2, keep + 1)}
+
+
+@pytest.mark.parametrize("policy", [ob.RetentionPolicy(), ob.RetentionPolicy(3, 0, 0, 0), ob.RetentionPolicy(1, 7, 0, 0)])
+def test_the_last_off_box_copy_with_the_measurements_stays_until_there_is_a_newer_one(policy):
+    """The same rule outside the computer, whatever is kept there: a year of copies without the measurements removes the last good one never."""
+    day, there = dt.date(2026, 3, 1), set()
+
+    def push(without: tuple[str, ...] = ()) -> str:
+        nonlocal day
+        name = ob.object_name(f"auto-daily-{day:%Y%m%d}-030000.zip", without)
+        there.add(name)
+        there.difference_update(policy.plan(there)["delete"])
+        day += dt.timedelta(days=1)
+        return name
+
+    for _ in range(30):
+        good = push()
+    for n in range(365):
+        push(("energy", "water") if n % 2 else ("water",))
+        assert good in there
+    new = push()
+    assert new in there and good not in there
+
+
+def test_an_off_box_copy_without_the_measurements_says_so_in_its_name(settings, db, monkeypatch):
+    sent = {}
+
+    class Dest:
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(offbox_runtime, "_load", lambda *_a: ({"id": "t", "name": "t", "retention": None}, None))
+    monkeypatch.setattr(offbox_runtime, "_build", lambda *_a: Dest())
+    monkeypatch.setattr(offbox_runtime, "push", lambda archive, dest, key, *, left_out, **k: sent.update(name=ob.object_name(archive, left_out)) or {"ok": True})
+    put(settings, "auto-daily-20261101-030000.zip", kind="auto-daily", water={"error": True})
+    offbox_runtime.run_push(db, settings, "t", trigger="manual")
+    assert sent["name"] == "auto-daily-20261101-030000-without-water.zip.swxb"
+    put(settings, "auto-daily-20261101-030000.zip", kind="auto-daily")
+    offbox_runtime.run_push(db, settings, "t", trigger="manual")
+    assert sent["name"] == "auto-daily-20261101-030000.zip.swxb"
 
 
 # ---------------------------------------------------------------- the measurements that could not be read

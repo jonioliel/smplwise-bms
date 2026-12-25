@@ -9,7 +9,9 @@ On top of BACKUP-SIZE-2820. No migration.
    monthly drill and the off-box copy take the newest own backup, and an uploaded one only when there is no other (`backup.latest`).
 2. **Copies of the tables alone are counted by themselves** when old copies are removed: N of them and N with their files. They never push out one
    that has its files. Of every kind the newest copy with everything in it (`missing_parts` empty) stays even beyond N, until there is a newer one:
-   days of copies without the measurements never remove the last one that has them.
+   days of copies without the measurements never remove the last one that has them. The same holds for the off-box copies: one that was made
+   without the measurements has `-without-energy`, `-without-water` or `-without-energy-water` in its name, and the newest one without that mark
+   stays beyond every count of the target. Copies sent before this version have no mark, so among them the newest counts as whole.
 3. **A copy without the measurements is marked.** When the electricity or the water part cannot be read, the backup is still made. Every entry has
    `missing_parts: ("energy" | "water")[]` (empty for a whole one, and for archives of earlier versions that recorded no fault). A daily copy with
    missing parts opens the notification `backup.failed` with the sentence below, and only a newer backup with everything in it closes it. The health
