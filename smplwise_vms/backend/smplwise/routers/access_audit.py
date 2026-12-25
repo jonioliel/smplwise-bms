@@ -100,9 +100,11 @@ def export_audit(
             said = reader.row({**dict(r), "details": {}})
             yield [csv_cell(said["actor_username" if c == "actor" else c]) for c in COLUMNS]
 
-    f, count = csv_file.written(rows(), quoting=csv.QUOTE_ALL)
+    with csv_file.turn(principal):
+        f, count = csv_file.written(rows(), quoting=csv.QUOTE_ALL)
     audit(conn, actor=principal, action="audit.export", decision="allowed", resource_type="audit_log", resource_id=None, request_id=rid(request),
-          details={"rows": count, "prefix": prefix, "view": view, "channel": channel, "actor_kind": actor_kind, "one_actor": bool(actor)})
+          details={"rows": count, "prefix": prefix, "view": view, "channel": channel, "actor_kind": actor_kind, "one_actor": bool(actor),
+                   "one_resource": bool(resource_id)})
     return csv_file.answer(f, count, f"audit-{now_iso()[:10]}.csv")
 
 

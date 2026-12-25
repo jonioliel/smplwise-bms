@@ -13,11 +13,11 @@ Audit rows carry ids only."""
 from __future__ import annotations
 
 import datetime as dt
-import itertools
 import json
 import re
 import sqlite3
 import time
+from collections.abc import Iterator
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -35,9 +35,11 @@ from ..services import temperature_access as ta
 from ..services import temperature_defrost as learner
 from ..services import temperature_runtime as rt
 from ..services import temperature_store as store
+from ..services.tickets.text_hygiene import csv_cell
 from ..services.timeutil import iso_utc
 from ..wire import temperature as W
 from ..wire import wire
+from ._common import rid
 
 router = APIRouter()
 MANAGE, ACK, CONFIGURE = "infra.temperature.manage", "infra.temperature.ack", "system.configure"
@@ -373,7 +375,7 @@ def _one_visible(conn: sqlite3.Connection, principal: Principal, unit_id: str) -
 # ---------------------------------------------------------------- the alert log (registered before /{unit_id})
 
 def _log_rows(conn: sqlite3.Connection, principal: Principal, unit: str | None, kind: str | None, severity: str | None, rng: str, start: str | None,
-              end: str | None) -> tuple[list[sqlite3.Row], dict[str, sqlite3.Row]]:
+              end: str | None) -> tuple[Iterator[sqlite3.Row], dict[str, sqlite3.Row]]:
     """Every row of the log's filter that this person may see, and the units he sees."""
     vis = {u["id"]: u for u, _d in _visible(conn, principal)}
     door_vis = {u["id"] for u, d in _visible(conn, principal) if d}
@@ -384,9 +386,9 @@ def _log_rows(conn: sqlite3.Connection, principal: Principal, unit: str | None, 
     ids = [unit] if unit else list(vis)
     ids = [i for i in ids if i in vis]
     if not ids:
-        return [], vis
+        return iter(()), vis
     kinds = (("high", "low", "predict") if kind == "temp" else t.ACT_KINDS if kind == "act" else t.HEALTH_KINDS if kind == "health" else (kind,)) if kind else None
-    return [r for r in store.events_window(conn, ids, _iso(hi), _iso(lo), kinds, severity) if r["kind"] != "door" or r["unit_id"] in door_vis], vis
+    return (r for r in store.events_window(conn, ids, _iso(hi), _iso(lo), kinds, severity) if r["kind"] != "door" or r["unit_id"] in door_vis), vis
 
 
 # ---------------------------------------------------------------- phase 2: the report (PDF) and the WhatsApp text summary (registered before /{unit_id})
@@ -699,7 +701,8 @@ def events(unit: str | None = Query(None, max_length=64), kind: str | None = Que
            limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
            principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The alert log: every opening and closing of an alert, long door openings, defrost cycles, sensor outages, acknowledges and mutes."""
-    found, vis = _log_rows(conn, principal, unit, kind, severity, range, start, end)
+    rows_found, vis = _log_rows(conn, principal, unit, kind, severity, range, start, end)
+    found = list(rows_found)
     page = found[offset:offset + limit]
     names = _user_names(conn, {r["ack_by"] or "" for r in page})
     rows = [_event_out(r, names) for r in page]
@@ -719,7 +722,7 @@ SEV_HE = {"info": "מידע", "warning": "אזהרה", "alarm": "אזעקה"}
 
 
 @router.get(f"{API}/events.csv")
-def events_csv(unit: str | None = Query(None, max_length=64), kind: str | None = Query(None, pattern="^(temp|high|low|door|offline|defrost|ack|mute|act|predict|battery|frozen|recovery|duty|maint|escalate|ticket|health)$"),
+def events_csv(request: Request, unit: str | None = Query(None, max_length=64), kind: str | None = Query(None, pattern="^(temp|high|low|door|offline|defrost|ack|mute|act|predict|battery|frozen|recovery|duty|maint|escalate|ticket|health)$"),
                severity: str | None = Query(None, pattern="^(info|warning|alarm)$"), range: str = Query("24h", pattern="^(24h|7d|30d|custom)$"),  # noqa: A002
                start: str | None = Query(None, alias="from", max_length=40), end: str | None = Query(None, alias="to", max_length=40),
                lang: str = Query("he", pattern="^(he|en)$"),
@@ -727,7 +730,7 @@ def events_csv(unit: str | None = Query(None, max_length=64), kind: str | None =
     """The same log as CSV (UTF-8 with BOM for spreadsheet programs; local times of the installation zone plus the UTC instant): every row of the
     filter (EXPORTS-CUT-SILENT-2820)."""
     found, vis = _log_rows(conn, principal, unit, kind, severity, range, start, end)
-    names = _user_names(conn, {r["ack_by"] or "" for r in found})
+    names: dict[str, str] = {}
     tz = t.site_zone(conn)
     he = lang == "he"
     head = (["זמן מקומי", "UTC", "יחידה", "אירוע", "חומרה", "ערך", "סף", "קיצון", "משך (דק׳)", "סטטוס", "אושר על ידי"] if he else
@@ -744,13 +747,22 @@ def events_csv(unit: str | None = Query(None, max_length=64), kind: str | None =
         en = rt._ts(r["ended_at"]) if r["ended_at"] else now
         dur = "" if r["kind"] in ("ack", "mute", "escalate", "ticket") else str(round((en - st) / 60))
         u = vis.get(r["unit_id"])
-        safe = lambda s: ("'" + s) if isinstance(s, str) and s[:1] in ("=", "+", "-", "@") else s  # noqa: E731 - no formula injection
-        return [loc(r["started_at"]), r["started_at"], safe(u["name"] if u else ""), (KIND_HE if he else KIND_EN).get(r["kind"], r["kind"]),
+        return [loc(r["started_at"]), r["started_at"], csv_cell(u["name"] if u else ""), (KIND_HE if he else KIND_EN).get(r["kind"], r["kind"]),
                     SEV_HE.get(r["severity"], r["severity"]) if he else r["severity"], "" if r["value"] is None else f"{r['value']:.1f}",
                     "" if r["threshold"] is None else f"{r['threshold']:.1f}", "" if r["peak"] is None else f"{r['peak']:.1f}", dur,
-                    ("פתוח" if he else "open") if not r["ended_at"] else ("נסגר" if he else "closed"), safe(r["ack_by_name"] or "")]
+                    ("פתוח" if he else "open") if not r["ended_at"] else ("נסגר" if he else "closed"), csv_cell(r["ack_by_name"] or "")]
 
-    f, count = csv_file.written(itertools.chain([head], (line(_event_out(r, names)) for r in found)))
+    def rows() -> Iterator[list[Any]]:
+        yield head
+        for r in found:
+            if r["ack_by"] and r["ack_by"] not in names:
+                names.update({r["ack_by"]: "", **_user_names(conn, {r["ack_by"]})})
+            yield line(_event_out(r, names))
+
+    with csv_file.turn(principal):
+        f, count = csv_file.written(rows())
+    audit(conn, actor=principal, action="infra.temperature.events.export", decision="allowed", resource_type="infra_temp_unit", resource_id=unit, request_id=rid(request),
+          details={"rows": count, "kind": kind, "severity": severity, "range": range, "lang": lang})
     stamp = dt.datetime.fromtimestamp(now, tz).strftime("%Y%m%d-%H%M")
     return csv_file.answer(f, count, f"temperature-log-{stamp}.csv")
 

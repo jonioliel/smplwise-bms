@@ -196,3 +196,60 @@ def test_nothing_is_left_out_of_the_temperatures(cold):
     told = c.get(f"{temperature.API}/events").json()["total"]
     rows = lines(c.get(f"{temperature.API}/events.csv"))
     assert told == many and len(rows) == 1 + many
+    assert [r["details"]["rows"] for r in c.get(f"{API}/audit?prefix=infra.temperature.events.export").json()["rows"]] == [many], "the file is written in the log"
+
+
+@pytest.mark.parametrize("name", ["=1+1", "\t=1", "\uff1d1"])
+def test_a_name_in_the_temperatures_is_never_a_formula(cold, name):
+    c, db, _settings, _clock = cold
+    unit, at = temperature.create(c), temperature.iso(temperature.T0 - 600)
+    with db.connection() as conn:
+        me = conn.execute("SELECT id FROM users ORDER BY rowid LIMIT 1").fetchone()[0]
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, me))
+        conn.execute("INSERT INTO infra_temp_events(id, unit_id, kind, severity, started_at, ended_at, value, ack_by, ack_at) VALUES ('e1', ?, 'high', 'alarm', ?, ?, 9.5, ?, ?)", (unit, at, at, me, at))
+    assert [r[10] for r in lines(c.get(f"{temperature.API}/events.csv"))[1:]] == ["'" + name]
+
+
+# ================================================================ how many files one person is given
+
+def refused(r) -> None:
+    assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited", r.text
+
+
+def test_ten_files_of_the_log_a_minute(log):
+    c, settings = log
+    acted(settings, 2)
+    bind(c, settings, "adam", "administrator", "installation", "*")
+    of = f"{API}/audit/export.csv?prefix=t2820.&resource_id=r1"
+    for _ in range(10):
+        assert len(lines(c.get(of))) == 1 + 1
+    refused(c.get(of))
+    assert c.get(of, headers=as_user("adam")).status_code == 200, "the others are not held up"
+    told = c.get(f"{API}/audit?prefix=audit.export&limit=100").json()["rows"]
+    assert len(told) == 11 and {r["details"]["one_resource"] for r in told} == {True}
+
+
+def test_ten_files_of_the_water_alerts_a_minute(app):
+    c, _settings = app
+    assert [c.get(f"{water.API}/events.csv").status_code for _ in range(11)] == [200] * 10 + [429]
+
+
+def test_ten_files_of_the_temperatures_a_minute(cold):
+    c, _db, _settings, _clock = cold
+    assert [c.get(f"{temperature.API}/events.csv").status_code for _ in range(11)] == [200] * 10 + [429]
+
+
+def test_one_file_at_a_time_for_a_person():
+    from smplwise.errors import ApiError
+    from smplwise.rbac import Principal
+    from smplwise.services import csv_file
+
+    dana, eli = (Principal(user_id=u, username=u, display_name=u, source="ingress") for u in ("dana", "eli"))
+    with csv_file.turn(dana), csv_file.turn(eli):
+        with pytest.raises(ApiError) as e, csv_file.turn(dana):
+            pass
+        assert e.value.status == 429
+    with pytest.raises(ZeroDivisionError), csv_file.turn(dana):
+        csv_file.written([1 / 0] for _ in range(1))
+    with csv_file.turn(dana):
+        pass

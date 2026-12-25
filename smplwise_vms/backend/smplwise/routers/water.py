@@ -1012,16 +1012,15 @@ def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["ni
 def events_csv(request: Request, state: Literal["open", "all"] = Query("open"), kind: Literal["night_flow", "abnormal", "burst", "offline"] | None = Query(None),
                meter_id: str | None = Query(None, max_length=80), lang: Literal["he", "en"] = Query("he"),
                principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> StreamingResponse:
-    """EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited, 10 a
-    minute per user with the usage file)."""
+    """EXPORTS-CUT-SILENT-2820: every alert of the log's filter as CSV, of the meters the caller may see, in the words of the screen (audited)."""
     reach = wm.Reach(conn, principal)
     if meter_id:
         reach.require(conn, meter_id)
-    CSV_LIMIT.check(principal.user_id or principal.username or "-")
     lines = water_events_file.Lines(conn, lang, int(wr.clock()))
     acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
     found = _each_event(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id)
-    f, rows = csv_file.written(itertools.chain([lines.head], (lines.row(_event_out(r, acker.allows(r), places)) for r in found)))
+    with csv_file.turn(principal):
+        f, rows = csv_file.written(itertools.chain([lines.head], (lines.row(_event_out(r, acker.allows(r), places)) for r in found)))
     audit(conn, actor=principal, action="infra.water.events.export", decision="allowed", resource_type="water_meter", resource_id=meter_id,
           request_id=_rid(request), details={"rows": rows, "state": state, "kind": kind, "lang": lang})
     return csv_file.answer(f, rows, f"water-alerts-{lines.stamp}.csv")

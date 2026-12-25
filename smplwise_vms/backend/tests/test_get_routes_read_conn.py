@@ -130,6 +130,7 @@ AUDITS_ON_SUCCESS = {
     f"GET {API}/reports/viewing",  # reports.viewing.read
     f"GET {API}/audit/export.csv",  # audit.export (EXPORTS-CUT-SILENT-2820)
     f"GET {API}/infra/water/events.csv",  # infra.water.events.export
+    f"GET {API}/infra/temperature/events.csv",  # infra.temperature.events.export
     f"GET {API}/reports/viewing.csv",  # reports.viewing.csv
     f"GET {API}/reports/viewing.pdf",  # reports.viewing.pdf
 }
