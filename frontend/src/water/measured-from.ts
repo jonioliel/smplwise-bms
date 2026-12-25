@@ -15,9 +15,10 @@ export function measuredFrom(b: Bill, mayType: boolean) {
   if (b.state !== 'draft' || !from) return nothing;
   const zone = b.snapshot.period?.timezone ?? 'Asia/Jerusalem';
   const late = (b.snapshot.meters ?? []).map((m) => ({ ...m, day: m.start.kind === 'first_reading' ? zonedDayKey(new Date(m.start.at), zone) : '' })).filter((m) => m.day > from);
+  const offers = mayType && !b.replaces_bill_id; // the days of a corrected bill are billed: a reading typed now is kept, and not counted
   return late.map((m) => {
     const far = (Date.parse(m.day) - Date.parse(from)) / 86_400_000 > BACK_DAYS;
     return html`<div data-measured-from=${m.meter_id}>${alertBox('warn', html`${wt('measuredFrom', { name: m.name, at: fmtDate(m.day), from: fmtDate(from) })}
-      ${mayType && !far ? html`${wt('measuredFromHow', { from: fmtDate(from) })} <a class="lnk" href=${`#/infra/water/meters?meter=${encodeURIComponent(m.meter_id)}`}>${wt('measuredFromLink')}</a>` : nothing}`)}</div>`;
+      ${offers && !far ? html`${wt('measuredFromHow', { from: fmtDate(from) })} <a class="lnk" href=${`#/infra/water/meters?meter=${encodeURIComponent(m.meter_id)}`}>${wt('measuredFromLink')}</a>` : nothing}`)}</div>`;
   });
 }

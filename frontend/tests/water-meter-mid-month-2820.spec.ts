@@ -65,6 +65,13 @@ test('a reading that the system would refuse is not offered: more than 62 days b
   await expect(box(page)).not.toContainText('אפשר להזין');
 });
 
+test('the draft that corrects an issued bill does not offer a reading: its days are billed, and it would not be counted', async ({ page }) => {
+  await bill(page, { billMeters: [LATE], bill: { b4: { replaces_bill_id: 'b1' } } });
+  await expect(box(page)).toContainText('נמדד רק מ־15.10.2026');
+  await expect(box(page)).not.toContainText('אפשר להזין');
+  await expect(box(page).locator('a')).toHaveCount(0);
+});
+
 test('not on an issued bill, nor on an older draft without meters', async ({ page }) => {
   await bill(page, { billMeters: [LATE] }, 'b1');
   await expect(box(page)).toHaveCount(0);
