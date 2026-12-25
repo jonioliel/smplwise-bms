@@ -8,7 +8,7 @@ import { BANNER, GATE_CALL, installCallsMock, openApp } from './incoming-call-mo
 //   1. a ring in the middle of a read is on the screen within 3 s; 2. an ended call leaves within 2 s (its poll is every 3 s);
 //   3. a storm of notices makes one read at a time, few reads, and none after it;
 //   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes;
-//   5. a read that hangs ends after 8 s.
+//   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -16,6 +16,7 @@ test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && proce
 interface Line {
   calls: Record<string, unknown>[];
   hold: boolean;
+  fail: boolean;
   reads: number;
   open: number;
   most: number;
@@ -27,7 +28,7 @@ interface Line {
 /** The list of calls and its notices, over the mocks of the screen (the last route answers first). */
 async function line(page: Page): Promise<Line> {
   const sockets: WebSocketRoute[] = [];
-  const l: Line = { calls: [], hold: false, reads: 0, open: 0, most: 0, waiting: [], notice: () => sockets.forEach((s) => s.send(JSON.stringify({ type: 'intercom_refresh', payload: {} }))) };
+  const l: Line = { calls: [], hold: false, fail: false, reads: 0, open: 0, most: 0, waiting: [], notice: () => sockets.forEach((s) => s.send(JSON.stringify({ type: 'intercom_refresh', payload: {} }))) };
   await page.routeWebSocket(/\/api\/v1\/intercom\/ws/, (ws) => void sockets.push(ws));
   await page.route('**/api/v1/intercom/calls/active', async (route) => {
     const body = JSON.stringify({ enabled: true, mode: 'everyone', sound: 'ring', sound_reason: null, feed: 'ready', server_time_ms: Date.now(), calls: l.calls });
@@ -36,7 +37,8 @@ async function line(page: Page): Promise<Line> {
     l.most = Math.max(l.most, l.open);
     if (l.hold) await new Promise<void>((go) => l.waiting.push(go));
     l.open -= 1;
-    await route.fulfill({ contentType: 'application/json', body }).catch(() => undefined); // the page may have given it up
+    if (l.fail) await route.abort();
+    else await route.fulfill({ contentType: 'application/json', body }).catch(() => undefined); // the page may have given it up
   });
   return l;
 }
@@ -163,5 +165,18 @@ for (const { who, tag, open } of APPS) {
     l.calls = [{ ...GATE_CALL }];
     l.notice(); // the ring
     await expect(call).toBeVisible({ timeout: 12_000 }); // the deadline of 8 s, and the read
+  });
+
+  test(`${who}: a read that failed after a ring is tried again after a moment`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    l.fail = true;
+    const before = l.reads;
+    l.calls = [{ ...GATE_CALL }];
+    l.notice(); // the ring
+    await expect.poll(() => l.reads).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    l.fail = false;
+    await expect(call).toBeVisible({ timeout: 7_000 }); // the usual poll is 20 s
   });
 }

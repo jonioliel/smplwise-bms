@@ -17,6 +17,7 @@ Not affected: the call log, the notification to the phone (`door.ring`), and a r
 - An element that left the page during a read (staff screen to home screen) starts nothing when the answer comes. It went on reading every 20 seconds and rang beside the new one, and mute did not reach it.
 - The same for the read after answer, decline and hang up.
 - The read of the calls has a deadline of its own, 8 seconds (`CALLS_DEADLINE_MS`; every other read keeps 60): a ring no longer waits a minute for a read that hangs.
+- A read that failed after a notice is tried again after 4 seconds, not after 20 or 60: five reads for a notice (`RETRY_READS`), then the usual pace, so a long outage makes no load. A refusal (403) is not tried again.
 
 ## Tests
 
