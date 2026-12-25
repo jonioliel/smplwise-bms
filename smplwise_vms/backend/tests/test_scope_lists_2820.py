@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import re
 import time
+import zipfile
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -161,7 +163,7 @@ PANEL = "alarm_control_panel.risco_house"
 def alarm(settings, monkeypatch):
     """The alarm of tests/fake_alarm.py and one lamp. The panel, one bypass switch and the lamp are placed on floor 2. Readers of the whole
     installation: dev (device states, no alarm.view) and vera (a viewer, with it); guest is a dev of floor 2; placer places devices. watch sees the
-    alarm's state only, hand also operates devices."""
+    alarm's state only, hand also operates devices. drawer edits plans; log and both read events and manage rules, both sees the alarm as well."""
     s = replace(settings, ha_url="http://ha.local:8123", ha_token="t")
     reg, devs, states = fake_alarm.everything()
     lamp = {"entity_id": "light.lobby", "state": "off", "attributes": {"friendly_name": "Lobby light"}, "last_changed": "2026-09-15T10:00:00+00:00",
@@ -197,7 +199,10 @@ def alarm(settings, monkeypatch):
     bind(c, s, "vera", "viewer", "installation", "*")
     bind(c, s, "watch", role("צפייה באזעקה", "alarm.view"), "installation", "*")
     bind(c, s, "hand", role("הפעלת התקנים", "alarm.view", sensitive=("ha.entity.control",)), "installation", "*")
-    return {"c": c, "app": app, "floor": floor, "bypass": bypass, "own": {e for e in managed if e.split(".")[0] in ("alarm_control_panel", "switch", "select")}}
+    bind(c, s, "drawer", role("עריכת תוכניות", "map.edit", "placement.edit"), "installation", "*")
+    bind(c, s, "log", role("יומן אירועים", "events.read", "events.ack", "rules.manage"), "installation", "*")
+    bind(c, s, "both", role("יומן ואזעקה", "events.read", "events.ack", "rules.manage", "alarm.view"), "installation", "*")
+    return {"c": c, "app": app, "version": v["id"], "asset": asset["id"], "floor": floor, "bypass": bypass, "own": {e for e in managed if e.split(".")[0] in ("alarm_control_panel", "switch", "select")}}
 
 
 def _listed(w, user: str) -> dict:
@@ -296,6 +301,235 @@ def test_the_exported_marks_keep_the_same_rule(alarm):
         for user, shown in (("dev", False), ("placer", False), ("watch", True)):
             ids = {a["resource_id"] for a in plan_package.anchor_records(conn, w["floor"], principal_of(f"dev-{user}"))}
             assert ids == ({PANEL, w["bypass"], "light.lobby"} if shown else {"light.lobby"}), user
+
+
+def test_the_preview_of_a_plan_version_keeps_the_same_rule(alarm):
+    w, c = alarm, alarm["c"]
+    v = c.post(f"{API}/floors/{w['floor']}/plan-versions", json={"asset_id": w["asset"]}).json()
+    items, counts = {}, {}
+    for user in (None, "drawer"):
+        r = c.get(f"{API}/plan-versions/{v['id']}/diff", headers=as_user(user) if user else {})
+        assert r.status_code == 200, r.text
+        items[user] = {i["resource_id"] for i in r.json()["anchors"]["items"]}
+        counts[user] = {k: n for k, n in r.json()["anchors"].items() if k != "items"}
+    assert items[None] == {PANEL, w["bypass"], "light.lobby"} and items["drawer"] == {"light.lobby"}
+    assert counts[None] == counts["drawer"], "publishing moves every mark"
+
+
+def _bound(w) -> dict:
+    """The structure of the floor with a body bound to the panel and one bound to the lamp, published."""
+    from test_plan_geometry_binding import OBJ
+
+    c, vid = w["c"], w["version"]
+    g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true").json()
+    size = {"w_m": 0.4, "d_m": 0.4, "h_m": 0.1}
+    objects = [OBJ(oid, item="light.ceiling", z_m=2.5, size=size, anchor_ref={"resource_type": "ha_entity", "resource_id": eid})
+               for oid, eid in (("o-panel", PANEL), ("o-lamp", "light.lobby"))]
+    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], objects=objects), "base_revision": g["geometry"]["revision"]})
+    assert r.status_code == 200, r.text
+    assert c.post(f"{API}/plan-versions/{vid}/geometry/publish").status_code == 200
+    return OBJ
+
+
+def test_the_structure_of_the_floor_does_not_name_an_alarm_that_is_not_shown(alarm):
+    w, c, vid = alarm, alarm["c"], alarm["version"]
+    _bound(w)
+    hashes = {}
+    for user, shown in (("dev", False), ("drawer", False), ("watch", True)):
+        for query in ("", "?draft=true") if user == "drawer" else ("",):
+            r = c.get(f"{API}/plan-versions/{vid}/geometry{query}", headers=as_user(user))
+            assert r.status_code == 200, r.text
+            assert (PANEL in r.text) is shown and "light.lobby" in r.text, (user, query)
+            body = {o["id"]: o for o in r.json()["doc"]["objects"]}
+            assert body["o-panel"]["position"] == [0.2, 0.2], "the body is a part of the floor and is drawn where it stands"
+            hashes[user] = r.json()["geometry"]["doc_hash"]
+        bundle = c.get(f"{API}/floors/{w['floor']}/map", headers=as_user(user))
+        assert (PANEL in bundle.text) is shown and bundle.json()["geometry"]["doc_hash"] == hashes[user], user
+    assert hashes["dev"] == hashes["drawer"] != hashes["watch"]
+
+
+def test_an_exported_plan_does_not_name_an_alarm_that_is_not_shown(alarm):
+    w, c, vid = alarm, alarm["c"], alarm["version"]
+    _bound(w)
+    for user, shown in (("drawer", False), (None, True)):
+        r = c.post(f"{API}/plan-versions/{vid}/package", json={"draft": False, "dxf": True}, headers=as_user(user) if user else {})
+        assert r.status_code == 200, r.text
+        with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+            files = {n: z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith((".json", ".html", ".dxf"))}
+        assert len(files) > 4 and any("light.lobby" in t for t in files.values())
+        assert any(PANEL in t for t in files.values()) is shown, (user, [n for n, t in files.items() if PANEL in t])
+
+
+def test_a_link_that_is_not_shown_survives_a_save_and_is_not_made(alarm):
+    from smplwise.services import geometry_store
+
+    w, c, vid = alarm, alarm["c"], alarm["version"]
+    make = _bound(w)
+    h = as_user("drawer")
+
+    def save(change) -> object:
+        g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true", headers=h).json()
+        return c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": change(g["doc"]), "base_revision": g["geometry"]["revision"]}, headers=h)
+
+    assert save(lambda d: d).status_code == 200
+    with w["app"].state.db.connection(mode="read") as conn:
+        kept = {o["id"]: o["anchor_ref"] for o in geometry_store.load_doc(geometry_store.draft_row(conn, vid))["objects"]}
+    assert kept["o-panel"] == {"resource_type": "ha_entity", "resource_id": PANEL}
+    r = save(lambda d: dict(d, objects=[*d["objects"], make("o-new", anchor_ref={"resource_type": "ha_entity", "resource_id": PANEL})]))
+    assert r.status_code == 422 and r.json()["code"] == "anchor_hidden", r.text
+    ghost = {"resource_type": "camera", "resource_id": "no-such-camera"}
+    assert save(lambda d: dict(d, objects=[*d["objects"], make("o-ghost", anchor_ref=ghost)])).status_code == 200, "a warning, as for whoever sees every camera"
+
+
+def test_the_prepared_pictures_of_a_floor_do_not_depend_on_the_alarm(alarm):
+    from smplwise.services import plan_anchor_scope, plan_bakes
+    from smplwise.services.skins import store as skins
+
+    w = alarm
+    _bound(w)
+    with w["app"].state.db.connection(mode="read") as conn:
+        visible = plan_anchor_scope.visibility(conn, principal_of("dev-dev"), w["floor"])
+        assert visible is not None and not visible("ha_entity", PANEL) and visible("ha_entity", "light.lobby") and visible("camera", "any")
+        assert plan_bakes.pixel_gate(conn, w["floor"], visible) == plan_bakes.PixelGate(False, False)
+        assert plan_bakes.hidden_mask_cameras(conn, ["gone"], visible) == frozenset()
+        assert plan_bakes.mask_view(None, conn, {"sha256": "ab", "bytes": 3}, visible).filtered is False
+        assert skins.control_withheld({"recipe": None}, visible) is False
+        assert plan_anchor_scope.visibility(conn, principal_of("dev-watch"), w["floor"]) is None
+
+
+def test_a_mark_that_is_not_shown_is_not_placed_moved_or_removed(alarm):
+    w, c, h = alarm, alarm["c"], as_user("placer")
+    marks = {a["resource_id"]: a for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]}
+    for eid in (PANEL, w["bypass"]):
+        body = {"resource_type": "ha_entity", "x": 0.4, "y": 0.4}
+        there = c.post(f"{API}/floors/{w['floor']}/anchors", json={**body, "resource_id": eid}, headers=h)
+        nowhere = c.post(f"{API}/floors/{w['floor']}/anchors", json={**body, "resource_id": "switch.no_such_device"}, headers=h)
+        assert there.status_code == nowhere.status_code == 422 and there.json()["code"] == nowhere.json()["code"] and marks[eid]["id"] not in there.text
+        path = f"{API}/map-anchors/{marks[eid]['id']}"
+        assert c.patch(path, json={"revision": marks[eid]["revision"], "x": 0.9}, headers=h).status_code == 404
+        assert c.delete(path, headers=h).status_code == 404
+    assert c.delete(f"{API}/map-anchors/{marks['light.lobby']['id']}", headers=h).status_code == 204
+    assert {a["resource_id"]: a["x"] for a in c.get(f"{API}/floors/{w['floor']}/anchors").json()["anchors"]} == {PANEL: 0.2, w["bypass"]: 0.2}
+
+
+@pytest.fixture()
+def events(alarm):
+    """A camera beside the panel and one that is not placed; now: a movement at each camera, the panel armed, the panel once more under the
+    camera's own row, and a door of the building."""
+    w, c = alarm, alarm["c"]
+    near, far = (c.post(f"{API}/cameras", json={"channel": n, "alias": a}).json()["id"] for n, a in ((1, "כניסה"), (2, "חצר")))
+    assert c.post(f"{API}/floors/{w['floor']}/anchors", json={"resource_type": "camera", "resource_id": near, "x": 0.21, "y": 0.21}).status_code == 201
+    now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=60)
+    door = "binary_sensor.side_door"
+    rows = (("e-near", "alertstream", "motion", near, {}), ("e-far", "alertstream", "motion", far, {}), ("e-panel", "ha", "other", None, {"entity_id": PANEL}),
+            ("e-panel-cam", "ha", "other", near, {"entity_id": PANEL}), ("e-door", "ha", "door", None, {"entity_id": door}))
+    with w["app"].state.db.connection() as conn:
+        for n, (eid, source, kind, cam, d) in enumerate(rows):
+            at = (now + dt.timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            details = {**d, "name": "לוח ראשי" if d.get("entity_id") == PANEL else "דלת צד", "from": "disarmed", "to": "armed_away"} if d else {}
+            conn.execute("INSERT INTO events(id, source, raw_type, type, camera_id, channel, occurred_at, received_at, state, count, severity, confidence, details_json, "
+                         "dedup_key, created_at) VALUES (?,?,'x',?,?,1,?,?,'none',1,'info','measured',?,?,?)",
+                         (eid, source, kind, cam, at, at, json.dumps(details, ensure_ascii=False), f"t:{eid}", at))
+    return {**w, "near": near, "far": far, "ids": {r[0] for r in rows}, "day": now.strftime("%Y-%m-%d")}
+
+
+OWN_EVENTS = {"e-panel", "e-panel-cam"}
+
+
+def test_the_surroundings_of_an_event_keep_the_same_rule(events):
+    w, c = events, events["c"]
+    for event in ("e-near", "e-far"):  # beside the panel; a camera that is not placed, so by time alone
+        for user, shown in (("log", False), ("both", True)):
+            r = c.get(f"{API}/events/{event}/correlation", headers=as_user(user))
+            assert r.status_code == 200, r.text
+            named = {e["entity_id"] for e in r.json()["entities"]} | {x.get("entity_id") for x in r.json()["links"]}
+            assert (PANEL in named) is shown and (PANEL in r.text) is shown, (event, user)
+        assert event == "e-far" or w["bypass"] not in c.get(f"{API}/events/{event}/correlation", headers=as_user("log")).text
+
+
+def test_the_events_of_the_alarm_are_shown_to_holders_of_the_alarm(events):
+    w, c = events, events["c"]
+    for user, shown in (("log", w["ids"] - OWN_EVENTS), ("both", w["ids"])):
+        h = as_user(user)
+
+        def got(path: str, **params) -> dict:
+            r = c.get(f"{API}/{path}", params=params, headers=h)
+            assert r.status_code == 200, (user, path, r.text)
+            assert (PANEL in r.text) is (user == "both") or path in ("events/facets", "events/summary", "events/windows"), (user, path)
+            return r.json()
+
+        assert {e["id"] for e in got("events")["events"]} == shown
+        assert {e["id"] for e in got("events", floor_id=w["floor"])["events"]} == shown - {"e-far", "e-door"}
+        assert {i for x in got("events/windows")["windows"] for i in x["event_ids"]} == shown
+        assert got("events/summary")["today"]["total"] <= len(shown)
+        assert {e["id"] for e in got(f"cameras/{w['near']}/events", date=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"))["events"]} <= shown
+        facets = got("events/facets")
+        assert {t["type"]: t["count"] for t in facets["types"]} == {"motion": 2, "door": 1, **({"other": 2} if user == "both" else {})}
+        assert {s["source"]: s["count"] for s in facets["sources"]} == {"alertstream": 2, "ha": 3 if user == "both" else 1}
+        sensors = [f["sensors"] for s in facets["places"] for b in s["buildings"] for f in b["floors"] if f["id"] == w["floor"]]
+        assert sensors == [3 if user == "both" else 1]
+        for eid in OWN_EVENTS:
+            for tail in ("", "/correlation", "/route"):
+                assert c.get(f"{API}/events/{eid}{tail}", headers=h).status_code == (200 if user == "both" else 404), (user, eid, tail)
+        assert c.get(f"{API}/events/e-door", headers=h).status_code == 200
+
+
+def test_the_events_of_the_alarm_are_handled_by_holders_of_the_alarm(events):
+    w, c = events, events["c"]
+    ids = sorted(w["ids"])
+    for path, done in (("events/ack-many", "acked"), ("events/windows/groups", "event_ids")):
+        r = c.post(f"{API}/{path}", json={"event_ids": ids}, headers=as_user("log"))
+        assert r.status_code in (200, 201) and set(r.json()["skipped"]) == OWN_EVENTS and set(r.json()[done]) == w["ids"] - OWN_EVENTS, r.text
+    assert c.post(f"{API}/events/e-panel/ack", headers=as_user("log")).status_code == 404
+    assert c.post(f"{API}/events/e-panel/ack", headers=as_user("both")).status_code == 200
+
+
+def test_a_new_event_of_the_alarm_is_pushed_to_holders_of_the_alarm(events):
+    from smplwise.routers.events import _visible
+    from smplwise.services import events_ingest, events_store, ha_scope
+
+    with events["app"].state.db.connection(mode="read") as conn:
+        for user, shown in (("log", False), ("both", True)):
+            sc = ha_scope.event_scope(conn, principal_of(f"dev-{user}"), "events.read")
+            for eid in OWN_EVENTS:
+                assert _visible(events_ingest.row_to_event(events_store.event_row(conn, eid)), sc.everything, sc) is shown, (user, eid)
+            assert _visible(events_ingest.row_to_event(events_store.event_row(conn, "e-door")), sc.everything, sc) is True
+
+
+def test_the_alerts_of_a_rule_about_the_alarm_keep_the_same_rule(events):
+    from smplwise.services.notify_visibility import Reach
+
+    w, c = events, events["c"]
+    r = c.post(f"{API}/rules", json={"name": "כל האירועים", "trigger": {"types": ["other", "door"]}, "scope": {}, "window": {}, "cooldown_s": 0, "actions": []})
+    assert r.status_code == 201, r.text
+    rule = r.json()["id"]
+    with w["app"].state.db.connection() as conn:
+        for eid, entity in (("e-panel", PANEL), ("e-door", "binary_sensor.side_door")):
+            conn.execute("INSERT INTO rule_alerts(id, rule_id, event_id, camera_id, entity_id, fired_at, occurred_at, reasons_json, message) "
+                         "VALUES (?,?,?,NULL,?,?,?,'[]','x')", (f"a-{eid}", rule, eid, entity, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"))
+    for user, shown in (("log", {"a-e-door"}), ("both", {"a-e-panel", "a-e-door"})):
+        got = c.get(f"{API}/rules/alerts", headers=as_user(user)).json()
+        assert {a["id"] for a in got["alerts"]} == shown and got["unacked"] == len(shown), user
+        dry = c.post(f"{API}/rules/dry-run", json={"rule_id": rule, "hours": 1}, headers=as_user(user))
+        assert dry.status_code == 200 and ("e-panel" in dry.text) is (user == "both") and "e-door" in dry.text, dry.text
+        with w["app"].state.db.connection(mode="read") as conn:
+            note = {"subject_kind": "entity", "subject_id": PANEL, "category": "general",
+                    "origin": {"events_scope": True, "alert_id": "a-e-panel", "event_id": "e-panel", "entity_id": PANEL}}
+            assert Reach(conn, principal_of(f"dev-{user}")).can_see(note) is (user == "both")
+    assert c.post(f"{API}/rules/alerts/a-e-panel/ack", headers=as_user("log")).status_code == 404
+    assert c.post(f"{API}/rules/alerts/a-e-panel/ack", headers=as_user("both")).status_code == 200
+
+
+def test_a_map_element_of_the_alarm_is_not_attached_by_whoever_is_not_shown_it(alarm):
+    from smplwise.routers import tickets_map
+
+    w = alarm
+    with w["app"].state.db.connection(mode="read") as conn:
+        for user, shown in (("dev", False), ("watch", True)):
+            p = principal_of(f"dev-{user}")
+            assert tickets_map._sees_element(conn, p, w["floor"], "ha_entity", PANEL, None) is shown
+            assert tickets_map._alarm_row(conn, p, "ha_entity", PANEL) is not shown, "the name on the request is the general word then"
+            assert tickets_map._sees_element(conn, p, w["floor"], "ha_entity", "light.lobby", None) is True
 
 
 def test_a_mark_that_is_not_shown_stays_where_it_was(alarm):

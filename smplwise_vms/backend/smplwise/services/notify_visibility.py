@@ -23,7 +23,7 @@ are the product's existing ones, not new ones:
 | session / security | the account's own user; a code lockout ONLY to system.configure holders (not the locked-out user)  |
 
 A rule alert (`origin.events_scope`) keeps the rule it always had: a camera alert follows the camera scope for events.read, a
-camera-less one needs installation-wide events.read (GET /rules/alerts, T055 M3).
+camera-less one needs installation-wide events.read (GET /rules/alerts, T055 M3), and one about an alarm panel alarm.view as well.
 """
 from __future__ import annotations
 
@@ -236,7 +236,9 @@ class Reach:
         kind = n.get("subject_kind")
         sid = n.get("subject_id")
         if origin.get("events_scope"):
-            sc, camera = self._events(), origin.get("camera_id")
+            sc, camera, entity = self._events(), origin.get("camera_id"), str(origin.get("entity_id") or "")
+            if entity.startswith("alarm_control_panel.") and not self._entity("alarm.view", entity, own=True):
+                return False  # SCOPE-LISTS-2820: a rule's alert about the alarm, as in GET /rules/alerts
             return sc.allows_row(camera, None) and (bool(camera) or sc.recorders is None or sc.allows_recorder(note_recorder(self.conn, n)))
         if kind == "camera":
             return self._events().allows_row(sid, None)

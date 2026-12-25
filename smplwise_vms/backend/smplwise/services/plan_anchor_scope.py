@@ -36,6 +36,9 @@ anchors.json / report and the DXF devices, but the stored document still named t
   compares (bundle ref vs geometry read, timeline vs `?at=` read, `doc_hash` vs `published_hash`, preview vs import)
   still agree. The published read's ETag is computed over the served body, and the package's plan.json, manifest
   `doc_hash` / `geometry_hash` and the DXF `SW_DOC_HASH` are computed over the redacted document in the package.
+- SCOPE-LISTS-2820: a reference to one of the alarm's own rows (services/ha_scope.alarm_hidden) follows alarm.view: null, in every read, export and
+  hash above, for a reader without it. Its body is the floor's structure and stays drawn where it stands. This says nothing about cameras, so the
+  prepared pictures of the floor are handed out as before (`AnchorRule.camera_scoped`).
 - Openings and glass panels: nothing is copied from an anchor onto them (they keep their own place on their wall), so a
   withheld reference there withholds only the reference; L1 covers the hash that used to confirm it.
 """
@@ -64,24 +67,49 @@ class HiddenAnchor(Exception):
         self.items = items
 
 
+class AnchorRule:
+    """What one reader may see: rule(resource_type, resource_id). `camera_scoped`: their camera scope can withhold something - what the prepared
+    pictures and their masks ask (services/plan_bakes.py)."""
+
+    def __init__(self, scope: Any, camera_only: bool, alarm_hidden: frozenset[str]) -> None:
+        self.scope, self.camera_only, self.alarm_hidden = scope, camera_only, alarm_hidden
+        self.camera_scoped = camera_only or not scope.everything
+
+    def __call__(self, resource_type: str, resource_id: Any) -> bool:
+        if resource_type == "camera":
+            return self.scope.allows(resource_id if isinstance(resource_id, str) else None)
+        return not self.camera_only and not self.link_only(resource_type, resource_id)
+
+    def link_only(self, resource_type: str, resource_id: Any) -> bool:
+        """Whether the link alone is withheld and the body stays where it stands (an alarm's own row)."""
+        return resource_type != "camera" and not self.camera_only and isinstance(resource_id, str) and resource_id in self.alarm_hidden
+
+
+def camera_rule(visible: Visible | None) -> Visible | None:
+    """`visible` for whoever asks about cameras alone: None when the reader's camera scope withholds nothing."""
+    return visible if visible is not None and getattr(visible, "camera_scoped", True) else None
+
+
+def _link_only(ref: dict[str, Any], visible: Visible) -> bool:
+    ask = getattr(visible, "link_only", None)
+    return ask is not None and ask(str(ref.get("resource_type")), ref.get("resource_id"))
+
+
 def visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -> Visible | None:
     """Which anchor references this reader of `floor_id` may see; None = every one (nothing to redact). A camera: the
-    reader's camera scope for map.read (an explicit deny wins); an entity: not for a camera-only reader."""
+    reader's camera scope for map.read (an explicit deny wins); an entity: not for a camera-only reader, and an alarm's own
+    row only with alarm.view (SCOPE-LISTS-2820)."""
+    from . import ha_scope
     from .access import camera_scope, floor_reach
 
     if principal is None:
         return None
     scope = camera_scope(conn, principal, "map.read")
     camera_only = floor_reach(conn, principal, floor_id) != "floor"
-    if scope.everything and not camera_only:
+    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
+    if scope.everything and not camera_only and not alarm_hidden:
         return None
-
-    def visible(resource_type: str, resource_id: Any) -> bool:
-        if resource_type == "camera":
-            return scope.allows(resource_id if isinstance(resource_id, str) else None)
-        return not camera_only
-
-    return visible
+    return AnchorRule(scope, camera_only, alarm_hidden)
 
 
 def _hidden(ref: Any, visible: Visible) -> bool:
@@ -127,9 +155,10 @@ def redact(doc: dict[str, Any], visible: Visible | None) -> tuple[dict[str, Any]
         return doc, False
     out = copy.deepcopy(doc)
     for coll, _it, _key, holder in _slots(out):
-        if _hidden(holder.get("anchor_ref"), visible):  # type: ignore[arg-type]
+        ref = holder.get("anchor_ref")
+        if _hidden(ref, visible):  # type: ignore[arg-type]
             holder["anchor_ref"] = None
-            if coll == "objects":
+            if coll == "objects" and not _link_only(ref, visible):  # type: ignore[arg-type]
                 holder["position"] = list(WITHHELD_POSITION)
                 holder["rotation_deg"] = 0
     return out, True
@@ -264,7 +293,7 @@ def restore_withheld(incoming: dict[str, Any], current: dict[str, Any] | None, w
 
 _CACHE_MAX = 512
 _REFS: "OrderedDict[str, tuple[tuple[str, Any, str], ...]]" = OrderedDict()
-_SERVED: "OrderedDict[tuple[str, frozenset[tuple[str, str]]], str]" = OrderedDict()
+_SERVED: "OrderedDict[tuple[str, frozenset[tuple[str, str, bool]]], str]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 
 
@@ -306,7 +335,7 @@ def served_hash(stored_hash: Any, load: Callable[[], dict[str, Any]], visible: V
         refs = tuple((str(h.get("anchor_ref", {}).get("resource_type")), h["anchor_ref"].get("resource_id"), _ref_id_key(h["anchor_ref"].get("resource_id")))
                      for _c, _i, _k, h in _slots(doc) if isinstance(h.get("anchor_ref"), dict))
         _cache_put(_REFS, stored_hash, refs)
-    hidden = frozenset((t, k) for t, rid, k in refs if not visible(t, rid))
+    hidden = frozenset((t, k, _link_only({"resource_type": t, "resource_id": rid}, visible)) for t, rid, k in refs if not visible(t, rid))
     if not hidden:
         return stored_hash
     hit = _cache_get(_SERVED, (stored_hash, hidden))
@@ -328,7 +357,7 @@ def _refused(ref: Any, before: Any, visible: Visible, exists: Callable[[dict[str
         return False
     if _hidden(ref, visible):
         return True
-    return ref.get("resource_type") == "camera" and not exists(ref)
+    return ref.get("resource_type") == "camera" and camera_rule(visible) is not None and not exists(ref)
 
 
 def carry_hidden(incoming: dict[str, Any], stored: dict[str, Any] | None, visible: Visible | None, exists: Callable[[dict[str, Any]], bool],

@@ -9,9 +9,11 @@ binding never gains anything from the mapping, an unmapped area adds nothing, an
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from typing import Any, Callable
 
 from ..rbac import INSTALLATION, Decision, Principal, authorize, require
+from .access import RowScope, event_entity, row_scope
 
 Placements = dict[str, list[dict[str, str]]]
 
@@ -214,6 +216,17 @@ def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[st
     owned = [e for e in managed if e.split(".", 1)[0] in ALARM_DOMAINS]
     placed = own_placements(conn) if owned else {}
     return frozenset(e for e in owned if not entity_visible(False, floors, placed, e))
+
+
+def event_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> RowScope:
+    """access.row_scope for whoever shows stored events: the events of the alarm's own rows follow `alarm_hidden` as well."""
+    return replace(row_scope(conn, principal, permission), entities_hidden=alarm_hidden(conn, principal))
+
+
+def event_hidden(conn: sqlite3.Connection, principal: Principal, ev: dict[str, Any]) -> bool:
+    """Whether one stored event is of an alarm's own row this person is not shown; an event of anything else asks nothing."""
+    eid = event_entity(ev)
+    return bool(eid) and str(eid).split(".", 1)[0] in ALARM_DOMAINS and eid in alarm_hidden(conn, principal)
 
 
 def entity_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str, permission: str) -> bool:

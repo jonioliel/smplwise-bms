@@ -25,13 +25,23 @@ every route under a case use it.
 ## 2. The alarm's own rows
 
 A panel and a zone's bypass control are shown to holders of `alarm.view` where the entity is placed. The rule is
-`services/ha_scope.alarm_hidden`; the devices area, the catalogue (`/ha/entities`, with its chips), one entity, the search, the map and the
-push socket ask it. A zone's sensor stays a device like any other.
+`services/ha_scope.alarm_hidden`, and every place that lists devices, marks or events asks it. A zone's sensor stays a device like any other.
+
+| Place | With `alarm.view` | Without it |
+|---|---|---|
+| devices area, catalogue and its chips, one entity, search, push socket | shown | not listed, not counted |
+| the map, the list of its marks, its history | the state alone | no mark and no line about it |
+| the preview of a plan version | listed | not named; the counts stay those of the whole floor, publishing moves every mark |
+| the structure of the floor (editor, exports, package) | the body with its link | the body where it stands, without the link; a save keeps the link |
+| placing, moving or removing a mark | as before | as for an item that does not exist |
+| the events centre (list, windows, facets, day of a camera, one event and its surroundings, push), alerts of local rules and their notifications | shown | not listed, not counted |
+| a map element on a service request | its name and place | the general word |
 
 - On the map (the live one, the list of its marks, its history and an exported plan), with `alarm.view`: the state alone. Nothing is operated from there, and the
   card leads to the alarm page only for whoever may arm, disarm or bypass.
 - Without `alarm.view`: nothing. There is no mark and no line about it, neither on the screen nor in the answer of the server. The same for
   whoever places devices; a mark that is not shown to them stays where it was, and realigning a floor moves it with the others.
+- The prepared pictures of a floor (stills, masks, lightmaps) follow the cameras of the reader only, so a wall display keeps them.
 - The built-in wall display role (`kiosk`) has no `alarm.view`, so a panel placed on a map is not drawn there. A display that should show it
   needs a role with `alarm.view`.
 
@@ -44,4 +54,4 @@ page choice, the home interface policy and the required-sensors policy, each thr
 
 ## Tests
 
-`tests/test_scope_lists_2820.py`; `frontend/tests/evidence-alarm-on-map-2820.spec.ts`; `tests/test_bundle_import.py` follows section 1.
+NOT_RUN on this head yet. `tests/test_scope_lists_2820.py`; `frontend/tests/evidence-alarm-on-map-2820.spec.ts`; `tests/test_bundle_import.py` follows section 1.

@@ -99,6 +99,16 @@ def closed_facet_rows(conn: sqlite3.Connection, since: str, open_recorders: froz
     ).fetchall()
 
 
+def entity_facet_rows(conn: sqlite3.Connection, since: str, entities: frozenset[str]) -> Rows:
+    """SCOPE-LISTS-2820: (type, source, severity, camera_id, n) of the events of `entities` - what the facets of a reader who is not shown
+    them must not count. Read only for such a reader."""
+    return conn.execute(
+        "SELECT type, source, severity, camera_id, COUNT(*) AS n FROM events WHERE source = 'ha' AND occurred_at >= ? "
+        "AND json_extract(details_json, '$.entity_id') IN (SELECT value FROM json_each(?)) GROUP BY type, source, severity, camera_id",
+        (since, json.dumps(sorted(entities))),
+    ).fetchall()
+
+
 def ack_event(conn: sqlite3.Connection, event_id: str, at: str, user_id: str | None, username: str | None) -> None:
     conn.execute("UPDATE events SET acked_at = ?, acked_by = ?, acked_by_username = ? WHERE id = ?", (at, user_id, username, event_id))
 

@@ -246,6 +246,7 @@ def dry_run(conn: sqlite3.Connection, rule: dict[str, Any], hours: int, tz_name:
 
     rows = [row_to_event(r) for r in conn.execute("SELECT * FROM events WHERE occurred_at >= ? AND occurred_at <= ? ORDER BY occurred_at", (since, iso_utc(now))).fetchall()
             if reads.everything or reads.allows_row(r["camera_id"], r["recorder_id"])]
+    rows = [ev for ev in rows if reads.everything or reads.allows_event(ev)]
     names = {r["id"]: (r["alias"] or r["name_source"] or f"ערוץ {r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
     last_fired: dict[tuple[str, str], str] = {}
     rule = {**rule, "id": rule.get("id") or "dry-run"}

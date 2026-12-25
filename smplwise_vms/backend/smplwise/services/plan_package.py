@@ -123,7 +123,7 @@ def anchor_visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -
     scope = camera_scope(conn, principal, "map.read")
     gone = removed_recorder_cameras(conn)
     camera_only = floor_reach(conn, principal, floor_id) != "floor"
-    alarm_hidden = ha_scope.alarm_hidden(conn, principal)
+    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
 
     def visible(resource_type: str, resource_id: str) -> bool:
         if resource_type == "camera":
