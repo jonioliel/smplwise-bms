@@ -128,8 +128,9 @@ const WATER = { enabled: true, can_view: true, can_manage: true, can_configure: 
 const plus = (ids: string[]) => ids.slice(1).reduce<Record<string, unknown>>((a, id) => ({ op: '+', args: [a, { m: id }] }), { m: ids[0] });
 const W_METERS = ['w1', 'w2', 'w3', 'w4'].map((id, i) => ({ id, display_name: `מונה ${i + 1}`, kind: 'sub' }));
 const ACCOUNT = {
-  id: 'B', revision: 7, name: 'חשבון בית', customer_id: 'c1', customer_name: 'לקוח', tariff_id: 't1', tariff_name: 'תעריף', formula: { ast: plus(W_METERS.map((m) => m.id)), sentence_he: '', meter_ids: W_METERS.map((m) => m.id) },
-  period_months: 1, period_anchor_day: 1, first_period_start: '2026-01-01', auto_mode: 'off', status: 'active', bills: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  id: 'B', name: 'חשבון בית', customer: { id: 'c1', customer_number: '1', name: 'לקוח', address: '' }, formula: { ast: plus(W_METERS.map((m) => m.id)), sentence_he: '' }, tariff: { id: 't1', name: 'תעריף' },
+  period_months: 1, period_anchor_day: 1, period_anchor_month: 1, first_period_start: '2026-01-01', timezone: 'Asia/Jerusalem', auto_mode: 'draft', status: 'active', revision: 7, created_at: '', updated_at: '',
+  next_period: null, last_bill: null, stale_meters: [],
 };
 const CUSTOMER = {
   id: 'c1', revision: 2, customer_number: '1', name: 'לקוח', tax_id: '', address: 'קומה 2', phone: '', email: '', notes: '', account_count: 6, energy_account_count: 0,
