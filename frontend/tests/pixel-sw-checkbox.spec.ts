@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { settle } from './helpers/settle';
+import { appBoots } from './helpers/app-ready';
 
 // SHARED-CHECKBOX-2480: the shared selection check box `sw-checkbox` (components/sw-checkbox.ts). A specimen sheet drawn with the app's
 // tokens - the states, a rich label with a link, a box inside a screen's own <label>, a recipients list under a select-all box, a dense
@@ -22,7 +23,7 @@ async function specimen(page: Page, scheme: 'light' | 'dark', opts: { skin?: str
   await page.route('**/api/v1/**', (route) => route.abort());
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
   await page.goto(`/?design=a&fit=off&look=performance:full&skin=${opts.skin ?? 'classic'}&scheme=${scheme}#/investigate/events`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(() => !!customElements.get('sw-checkbox'), undefined, { timeout: 30_000 });
   await page.evaluate((native) => {
     const w = window as unknown as Win;

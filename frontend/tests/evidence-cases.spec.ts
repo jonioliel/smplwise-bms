@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appBoots } from './helpers/app-ready';
 
 // Evidence for investigation cases (T049) against the running developer backend and the lab NVR: an event is
 // added to a new case from the event page, a clip from the playback screen, a note from the case itself; the
@@ -17,7 +18,7 @@ test.describe('investigation cases (SW A)', () => {
 
   async function open(page: Page, hash: string) {
     await page.goto(`/?design=a#${hash}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(1500);
   }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBubbleMock } from './bubble-mocks';
 import { skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BUBBLE-FREEZE-295: this whole file exercises the frozen bubble skin; it skips itself while the skin is frozen (baselines/PNGs stay).
 skipIfFrozen('bubble');
@@ -33,7 +34,7 @@ async function open(page: Page, hash: string, query = '', skin = 'bubble') {
   await page.clock.setFixedTime(new Date('2026-10-03T13:00:00Z'));
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(900);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -281,7 +282,7 @@ test.describe('material dials', () => {
     expect(await attr(page, 'data-bubble-tint')).toBe('1');
     await page.evaluate(() => sessionStorage.setItem('look-keep', '1'));
     await page.reload();
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(400);
     expect(await attr(page, 'data-bubble-material')).toBe('neon'); // survives a reload
     await page.evaluate(() => sessionStorage.removeItem('look-keep'));

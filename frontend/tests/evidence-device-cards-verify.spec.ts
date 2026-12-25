@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDevhistMock, DH_NOW, DH_WATER_HEATER } from './devhist-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // VER1 (2026-10-08): closes the CARD1 gaps that evidence-device-cards.spec.ts leaves, against the same mocked backend:
 //   - a NATIVE water_heater.* entity (the existing spec only has a relay-wired boiler): water_heater.turn_on / turn_off, no auto-off chips;
@@ -17,7 +18,7 @@ async function open(page: Page, query = '') {
   await page.clock.setFixedTime(new Date(DH_NOW));
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#/devices/areas/living`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForSelector('sw-app devices-area [data-entity]');
   await page.waitForTimeout(700);
   await page.evaluate(() => document.fonts.ready);

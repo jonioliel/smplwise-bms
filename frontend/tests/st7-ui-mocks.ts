@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { appBoots } from './helpers/app-ready';
 
 // CR-029 ST7 UI (Plan Studio 6 editor UI + the plan.view settings): the mocked backend shared by evidence-st7-ui.spec.ts and
 // layout-st7-ui.spec.ts. Pure page.route on api/v1 - no live backend, no device: one floor with a published plan, a structure draft
@@ -158,7 +159,7 @@ export async function mockSt7Backend(page: Page, mock: St7Mock) {
 export async function openSt7(page: Page, hash: string, query = '') {
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.evaluate(() => document.fonts.ready);
 }
 

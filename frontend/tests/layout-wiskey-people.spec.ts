@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { extraPeople, install, newMock } from './wiskey-people-mock';
 import { skinsUnderTest } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-036 S7: the layout guard (tests/layout-guard.ts) over the native people screen - the list / table / cards, the selection bar,
 // the person's page and the message dialog - across widths 320..1440 x light / dark x the guard's own skin (bubble: its touch
@@ -140,7 +141,7 @@ test.describe('layout guard: the native people screen', () => {
       await page.setViewportSize({ width: w, height: h });
       await page.goto('about:blank');
       await page.goto('/?design=a&skin=classic&scheme=light#/wiskey/people');
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       await expect(page.locator(`${SCREEN} sw-page`)).toHaveAttribute('data-people-phase', 'ready', { timeout: 20_000 });
       await expect(page.locator(`${SCREEN} [data-person-row]`).first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
@@ -171,7 +172,7 @@ test.describe('layout guard: the native people screen', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('about:blank');
       await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/wiskey/people`);
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       await expect(page.locator(`${SCREEN} sw-page`)).toHaveAttribute('data-people-phase', 'ready', { timeout: 20_000 });
       await expect(page.locator(`${SCREEN} [data-person-row]`).first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);

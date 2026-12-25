@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appBoots } from './helpers/app-ready';
 
 // Evidence for T017 (live video through the add-on relay + go2rtc) and T015/T016 settings/snapshots against the
 // running developer backend. Runs only when SW_LIVE=1. Real camera frames are customer data: output stays in the
@@ -59,7 +60,7 @@ test.describe('live video evidence', () => {
     const cams = await (await request.get('/api/v1/cameras')).json();
     const cam = cams.cameras.find((c: { status: string }) => c.status === 'online') ?? cams.cameras[0];
     await page.goto(`/#/live/cameras/${cam.id}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     const state = await waitPlaying(page, 1, 45000);
     await page.evaluate(`${DEEP} const g = deep(document, '.controls'); g && g.scrollIntoView({block: 'end'});`);
     await page.screenshot({ path: path.join(OUT, `camera-${testInfo.project.name}.png`) });
@@ -70,7 +71,7 @@ test.describe('live video evidence', () => {
 
   test('wall: four sub-profile tiles play', async ({ page }, testInfo) => {
     await page.goto('/#/live/wall');
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     const state = await waitPlaying(page, 4, 60000);
     await page.screenshot({ path: path.join(OUT, `wall-${testInfo.project.name}.png`) });
     testInfo.annotations.push({ type: 'players', description: JSON.stringify(state) });
@@ -91,7 +92,7 @@ test.describe('live video evidence', () => {
     const last = rec.segments[rec.segments.length - 1];
     const at = new Date(Math.min(new Date(last.start_at).getTime() + 20_000, new Date(last.end_at).getTime() - 5_000)).toISOString().replace(/\.\d{3}Z$/, 'Z');
     await page.goto(`/#/investigate/playback?camera=${cam.id}&t=${encodeURIComponent(at)}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     const state = await waitPlaying(page, 1, 45000);
     await page.screenshot({ path: path.join(OUT, `playback-${testInfo.project.name}.png`) });
     expect(state[0]?.status, JSON.stringify(state)).toBe('playing');
@@ -158,7 +159,7 @@ test.describe('live video evidence', () => {
     const last = rec.segments[rec.segments.length - 1];
     const at = new Date(Math.min(new Date(last.start_at).getTime() + 10_000, new Date(last.end_at).getTime() - 5_000)).toISOString().replace(/\.\d{3}Z$/, 'Z');
     await page.goto(`/#/investigate/playback?camera=${cams[0].id}&t=${encodeURIComponent(at)}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await waitPlaying(page, 1, 45000);
     await page.evaluate(`(async () => { ${DEEP} const s = deep(document, 'investigate-playback'); await s.toggleExtra('${cams[1].id}'); })()`);
     // a member without a recording at that time is reported as missing; the others must play
@@ -194,7 +195,7 @@ test.describe('live video evidence', () => {
     const markers = await (await request.get(`/api/v1/cameras/${withEvents.id}/events?date=${today}`)).json();
     testInfo.annotations.push({ type: 'markers', description: `${markers.events.length} events for ${withEvents.id}` });
     await page.goto(`/#/investigate/events?date=${today}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(2500);
     await page.screenshot({ path: path.join(OUT, `events-${testInfo.project.name}.png`) });
     await expect(page.locator('investigate-events')).toContainText('קליטה מהמקליט');
@@ -204,7 +205,7 @@ test.describe('live video evidence', () => {
       await page.screenshot({ path: path.join(OUT, `events-drawer-${testInfo.project.name}.png`) });
     }
     await page.goto(`/#/investigate/playback?camera=${withEvents.id}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(4000);
     const n = await page.evaluate(`(() => { ${DEEP} const s = deep(document, 'investigate-playback'); return s.dayEvents ? s.dayEvents.length : -1; })()`);
     testInfo.annotations.push({ type: 'timeline-markers', description: String(n) });
@@ -220,7 +221,7 @@ test.describe('live video evidence', () => {
 
   test('settings media tab and kiosk render against the API', async ({ page }, testInfo) => {
     await page.goto('/#/system/settings');
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(1200);
     await page.evaluate(`${DEEP} const t = all(deep(document, 'sw-tabs').shadowRoot, 'button').find(b => b.textContent.includes('וידאו')); t && t.click();`);
     await page.waitForTimeout(2500);

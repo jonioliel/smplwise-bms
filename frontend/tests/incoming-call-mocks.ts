@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { installStationsMock, newMock, NOW_ISO, STATIONS_ROUTE, type StationsMock } from './wiskey-stations-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // WISKEY-INBOUND-CALLS-2382: a mocked backend for the incoming-call banner (components/sw-incoming-call.ts), the station call log and the
 // banner setting - layered OVER the stations mock (tests/wiskey-stations-mocks.ts: the real shell, invented stations, drawn stills,
@@ -132,7 +133,7 @@ export async function openApp(page: Page, hash = STATIONS_ROUTE, o: { skin?: str
   await page.goto('about:blank');
   const q = new URLSearchParams({ design: 'a', skin: o.skin ?? 'classic', scheme: o.scheme ?? 'light', look: 'performance:full' });
   await page.goto(`/?${q}${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }
 
 export const BANNER = 'sw-app sw-incoming-call section[data-incoming-call]';

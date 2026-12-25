@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { installBv1Mock, bv1Config, BV1_NOW, BV1_PERMS } from './bv1-mocks';
 import { SKINS_UNDER_TEST as SKIN_IDS, skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BV1 (2026-10-05): the layout guard (tests/layout-guard.ts) over the home screen with the new widgets - the clock and weather TILES,
 // the agenda and the launcher grid - in the FOUR skins (classic, domus, tesla, bubble) x light / dark x 10 widths (320 .. 1440);
@@ -37,7 +38,7 @@ async function open(page: Page, hash: string, skin: string, theme: string, outer
   await page.clock.setFixedTime(new Date(BV1_NOW));
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(([o, i]) => !!document.querySelector('sw-app')?.shadowRoot?.querySelector(o)?.shadowRoot?.querySelector(i), [outer, inner] as const, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(250);
@@ -142,7 +143,7 @@ test.describe('BV1 layout guard: the tiles, the agenda, the launcher, the vertic
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('about:blank');
       await page.goto(`/?design=a&skin=bubble&scheme=${theme}#/devices/building?edit=1`);
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       const panel = page.locator('sw-app devices-building home-edit-panel');
       await expect(panel).toBeVisible({ timeout: 20_000 });
       for (const id of ['agenda', 'launcher', 'clock']) {

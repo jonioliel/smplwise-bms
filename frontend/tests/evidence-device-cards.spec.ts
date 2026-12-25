@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDevhistMock, DH_NOW } from './devhist-mocks';
 import { isFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CARD1 (2026-10-07): the three equipment cards of the device activity window - water heater (switch.boiler, named as a boiler), tap
 // (switch.irrigation, a relay-wired tap; valve.garden, a valve entity) and robot vacuum (vacuum.robo) - against the mocked backend
@@ -21,7 +22,7 @@ async function open(page: Page, query = '') {
   await page.clock.setFixedTime(new Date(DH_NOW));
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#/devices/areas/living`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForSelector('sw-app devices-area [data-entity]');
   await page.waitForTimeout(700);
   await page.evaluate(() => document.fonts.ready);

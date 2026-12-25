@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // 0.1.157: the screens that got the bubble CHROME (security, device lists, automations lists, settings) and the helpers the
 // layout guard (layout-bubble-lists.spec.ts) and the evidence spec (evidence-bubble-lists.spec.ts) share. Demo mode throughout:
@@ -50,7 +51,7 @@ export async function setLook(page: Page, look: Record<string, string | number>)
 export async function openChrome(page: Page, s: ChromeScreen, theme: string, query = '', skin = 'bubble') {
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${theme}${query}#${s.hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await settledScreen(page, s);
 }
 

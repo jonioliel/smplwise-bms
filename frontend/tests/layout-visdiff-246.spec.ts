@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { PICKER_SKINS } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // VISDIFF-246 (2026-10-12): the layout guard (tests/layout-guard.ts) over the screens the M074 visual matrix covers plus the settings pages
 // the 2.4.6 release restyled, in demo mode (every /api/v1 call is aborted: the demo data answers), classic skin, light and dark, at the
@@ -65,7 +66,7 @@ const TARGETS: { screen: string; selector: string; what: string }[] = [
 async function open(page: Page, hash: string, theme: string) {
   await page.goto('about:blank');
   await page.goto(`/?design=a&look=performance:full&skin=classic&scheme=${theme}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(900);
   await page.evaluate(() => document.fonts.ready);
 }

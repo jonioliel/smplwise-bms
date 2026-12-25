@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installElectricityMock, url as elecUrl } from './electricity-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // MEDIA-polish (2026-10-10): the before / after evidence of the design pass on the three feature areas - multimedia (screens, players,
 // groups, the player panel with its queue), the notification centre (sheet, detail, states, the settings screen) and electricity (meters,
@@ -26,7 +27,7 @@ async function shot(page: Page, name: string) {
 async function open(page: Page, hash: string, skin: Skin = 'classic', scheme: Scheme = 'light') {
   await page.goto('about:blank');
   await page.goto(`/?design=a&look=performance:full&skin=${skin}&scheme=${scheme}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(600);
 }
 /** No horizontal page overflow (RTL layouts must not scroll sideways). */

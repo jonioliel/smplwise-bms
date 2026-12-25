@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // 0.1.164 (DD6): the layout guard (tests/layout-guard.ts) over the media players and media screens pages, whose floor filter is now the shared
 // dropdown, in the four skins x light / dark x widths 320 / 390 / 768 / 1440, with the dropdown closed and open. Static demo, the built app
@@ -16,7 +17,7 @@ const BUBBLE = '.arow, a.tile, .wg, .pcard, .hero, sw-kpi, .bsep, .rc, .scard, .
 async function open(page: Page, skin: string, theme: string, screen: string) {
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/multimedia/${screen}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(([o]) => !!document.querySelector('sw-app')?.shadowRoot?.querySelector(o)?.shadowRoot?.querySelector('[data-floor-menu]'), [`multimedia-${screen}`] as const, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(200);

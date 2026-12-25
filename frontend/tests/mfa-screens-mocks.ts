@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // MFA-SCREENS-2510: one mocked backend for the second-factor screens (evidence-mfa-screens-2510.spec.ts, pixel-mfa-screens-2510.spec.ts):
 // the wire contracts of smplwise/routers/second_factor.py, local_passkeys.py, device_keys.py, access_tokens.py, factor_policy.py,
@@ -232,7 +233,7 @@ export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) <= 8
  * installation scheme defaults to "light", so an emulated `prefers-color-scheme` alone never shows the dark scheme). */
 export async function openSecurity(page: Page, query = '') {
   await page.goto(`/?design=a${query}#/system/access`); // a page this mock serves (the users list), not an error state behind the menu
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.locator(isPhone(page) ? 'sw-app [data-nav-me]' : 'sw-app [data-profile-menu]').click();
   const menu = page.locator('sw-app sw-user-menu [data-profile-menu-panel]');
   await expect(menu).toBeVisible();

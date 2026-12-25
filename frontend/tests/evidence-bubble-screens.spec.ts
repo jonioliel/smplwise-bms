@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBubbleMock, type BubbleMockState } from './bubble-mocks';
 import { skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // BUBBLE-FREEZE-295: this whole file exercises the frozen bubble skin; it skips itself while the skin is frozen (baselines/PNGs stay).
 skipIfFrozen('bubble');
@@ -24,7 +25,7 @@ async function open(page: Page, hash: string, query = '') {
   await page.clock.setFixedTime(new Date('2026-10-02T13:00:00Z'));
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=bubble${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForTimeout(900);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -232,18 +233,18 @@ test.describe('bubble screens', () => {
     await installBubbleMock(page);
     await page.goto('about:blank');
     await page.goto('/?design=a&skin=classic#/devices/areas/living');
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await expect(area(page).locator('.tile[data-entity="light.living_main"]')).toBeVisible();
     expect(await area(page).locator('sw-pill').count()).toBe(0);
     await expect(area(page).locator('sw-card[data-card="lighting"]')).toHaveAttribute('heading', 'תאורה');
     await page.goto('about:blank');
     await page.goto('/?design=a&skin=classic#/devices/building');
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await expect(page.locator('sw-app devices-building home-widgets [data-home-quick="lights_off"]')).toBeVisible();
     expect(await page.locator('sw-app devices-building home-widgets sw-pill').count()).toBe(0);
     await page.goto('about:blank');
     await page.goto('/?design=a&skin=bubble#/devices/building');
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await expect(page.locator('sw-app devices-building home-widgets sw-pill[data-home-quick-pill="lights_off"]')).toBeVisible();
   });
 });

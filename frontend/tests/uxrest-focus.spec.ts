@@ -1,5 +1,6 @@
 import { test } from '@playwright/test';
 import fs from 'node:fs';
+import { appBoots } from './helpers/app-ready';
 
 // UXREST-295 focus-order / focus-ring driver (exploratory; writes docs/design/evidence/UXREST-295/focus-<project>-<phase>.json).
 //   UX_PHASE=before|after  UX_ROUTES=/a,/b
@@ -16,7 +17,7 @@ test('focus order', async ({ page }, info) => {
   for (const r of ROUTES) {
     await page.goto('about:blank');
     await page.goto(`/?design=a#${r}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(1800);
     await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur?.(); window.scrollTo(0, 0); });
     const stops: Stop[] = [];

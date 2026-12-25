@@ -1,5 +1,6 @@
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import { install, newMock, type Mock } from './wall-followups-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // MEDIUM-REST-2540: the mocked backends of evidence-medium-rest-2540 / pixel-medium-rest-2540 / medium-rest-2540-shots. Invented names,
 // nothing is sent anywhere, no device or recorder is contacted.
@@ -80,7 +81,7 @@ export async function mockMotionCamera(page: Page, sensitivity = 40, lang: 'he' 
 export async function openMotionConfirm(page: Page, to: number) {
   const cam = page.locator('sw-app live-camera');
   await page.goto('/?design=a#/live/cameras/cam-1');
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await cam.locator('[data-camera-settings]').waitFor({ timeout: 20_000 });
   await cam.locator('[data-camera-settings]').click();
   await cam.locator('[data-acc-zones] > summary').click();

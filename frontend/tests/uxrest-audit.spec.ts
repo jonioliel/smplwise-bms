@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import fs from 'node:fs';
 import { contrastProbe, overflowProbe } from './probe-uxrest-295';
+import { appBoots } from './helpers/app-ready';
 
 // UXREST-295 audit driver (exploratory; writes docs/design/evidence/UXREST-295/audit-<mode>-<project>-<phase>.json). Demo data, no backend.
 //   UX_MODE=dark|zoom  UX_PHASE=before|after  UX_ROUTES=/a,/b
@@ -16,7 +17,7 @@ test(`audit ${MODE}`, async ({ page }, info) => {
   for (const r of ROUTES) {
     await page.goto('about:blank');
     await page.goto(`/?design=a${MODE === 'dark' ? '&scheme=dark' : ''}#${r}`);
-    await page.waitForSelector('sw-app');
+    await appBoots(page);
     await page.waitForTimeout(1800);
     if (MODE === 'dark') {
       const c = await contrastProbe(page);

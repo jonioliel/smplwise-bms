@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { skinsUnderTest } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // Shared helpers of the "no transparency in any menu" specs (owner 2026-10-13): open the app in a skin and a scheme, and read what a menu
 // surface REALLY paints - the computed background colour (its alpha), the blur behind it, and the opacity of it and of everything above it.
@@ -137,6 +138,6 @@ export async function openApp(page: Page, skin: MenuSkin, scheme: MenuScheme, ha
   });
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${scheme}&look=performance:full${query}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForFunction(() => document.documentElement.getAttribute('data-skin') !== null);
 }

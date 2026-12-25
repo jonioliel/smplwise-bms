@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDevhistMock, DH_NOW, type FeedMode, type SchedMode } from './devhist-mocks';
 import { skinsUnderTest, skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // DEVHIST (CR-032, 2026-10-05): the device activity popup against the mocked backend (tests/devhist-mocks.ts).
 //   1. shots -> docs/design/evidence/device-activity/: the area with the popup open (activity feed, schedules tab, states, the context
@@ -19,7 +20,7 @@ async function open(page: Page, query = '') {
   await page.clock.setFixedTime(new Date(DH_NOW));
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#/devices/areas/living`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   await page.waitForSelector('sw-app devices-area [data-entity]');
   await page.waitForTimeout(700);
   await page.evaluate(() => document.fonts.ready);

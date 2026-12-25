@@ -1,4 +1,5 @@
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // CR-036 slice S6: a mocked backend for the REAL native stations screen (wiskey-stations) behind the real shell. Every name is
 // synthetic (an invented office building); no WisKey, no Home Assistant, no station, no camera frame - the stills are drawn
@@ -319,5 +320,5 @@ export async function openStations(page: Page, o: { skin?: string; scheme?: 'lig
   await page.goto('about:blank');
   const q = new URLSearchParams({ design: 'a', skin: o.skin ?? 'classic', scheme: o.scheme ?? 'light', look: o.look ?? 'performance:full' });
   await page.goto(`/?${q}${o.hash ?? STATIONS_ROUTE}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }

@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { installAccessMock, NOW, type AccessMock, type MockOptions } from './access-control-mocks';
 import { installParityMock } from './access-parity-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // SETTINGS-INTERCOM-CARDS-2401: the mocked backend of Settings › "מתגי מסכי כניסה" with every card of layout a drawn - the access-control
 // mock (an administrator: the switches, the display / announcements, the parity report), plus the incoming-call banner setting and a paired
@@ -89,7 +90,7 @@ export async function openAccess(page: Page, hash = ACCESS, o: { skin?: string; 
   }
   await page.goto('about:blank');
   await page.goto(`/?design=a&look=performance:full&skin=${o.skin ?? 'classic'}&scheme=${o.scheme ?? 'light'}#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }
 
 /** The vertical overflow of everything that could scroll the page (the NOSCROLL-295 / 297 probe). */

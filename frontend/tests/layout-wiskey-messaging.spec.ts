@@ -3,6 +3,7 @@ import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { NOW as SETTINGS_NOW, SKINS, url } from './access-control-mocks';
 import { installMessagingSettings } from './wiskey-messaging-settings';
 import { extraPeople, install, newMock, type PeopleMock } from './wiskey-people-mock';
+import { appBoots } from './helpers/app-ready';
 
 // CR-036 WA: the layout guard (tests/layout-guard.ts) over the messaging UI - the person's page "הודעות" tab (the history and the opt-out
 // switch), the message dialog (single, the bulk form, the bulk confirmation, the run in progress, the per-recipient result table) and the
@@ -355,7 +356,7 @@ test.describe('messaging layout guard', () => {
             await p.addInitScript(pressLog);
             await install(p, mock);
             await p.goto(`/?design=a&skin=${skin}&scheme=${theme}#/wiskey/people`);
-            await p.waitForSelector('sw-app');
+            await appBoots(p);
             await expect(p.locator(`${SCREEN} sw-page`)).toHaveAttribute('data-people-phase', 'ready', { timeout: 20_000 });
           } else {
             await installMessagingSettings(p, { persona: 'admin' });

@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { appBoots } from './helpers/app-ready';
 
 // WXUNBLK: a mocked backend for the REAL Connections page (#/system/setup) with the new card "חסימות פתיחת דלתות" (sw-door-blocks) behind the real
 // shell. Every name is synthetic (an invented house); no Home Assistant, no WisKey, no station, no door. The two door endpoints answer the way
@@ -211,5 +212,5 @@ export async function openSetup(page: Page, o: { skin?: string; scheme?: 'light'
   await page.clock.setFixedTime(NOW);
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${o.skin ?? 'classic'}&scheme=${o.scheme ?? 'light'}#${o.hash ?? SETUP}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }

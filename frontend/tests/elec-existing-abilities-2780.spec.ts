@@ -8,6 +8,7 @@ import { installElectricityMock, PERMS } from './electricity-mocks';
 import { anotherCustomer, installCustomersOn } from './helpers/elec-customers-on-2780';
 import { wizardTo } from './electricity-wizard-helpers';
 import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // ELEC-ONE-PLACE-2780 (the owner, 22.12): everything new in the electricity screens joins what is there - no ability of today disappears and nothing
 // is built a second time. This spec is the ledger of that promise:
@@ -96,7 +97,7 @@ class Ledger {
   async go(route: string): Promise<void> {
     await this.page.goto('about:blank');
     await this.page.goto(`/?design=a&skin=classic&scheme=light#${route}`);
-    await this.page.waitForSelector('sw-app');
+    await appBoots(this.page);
   }
 
   async ready(name: string, state = 'ready', module: 'elec' | 'water' = 'elec'): Promise<Locator> {
