@@ -38,7 +38,10 @@ me, as in 2.80.
 
 - Before the fix (`3ce2410cae`, workstation, the electricity cases only): five failed, each on an amount or a sentence of section 3. The cases that guard what was right already passed.
 - After the fix (`8ed287a3d2`, test server), in one run with the files named in `BILL-REMOVED-TWICE-2820`: 96 passed, 1 failed, a test of that other row with wrong numbers. All of this row passed.
-- NOT_RUN yet: all the files of bills, water and turnovers; ruff. The water cases were not run before the fix.
+- All files of bills, water, turnovers and the false reading of a meter, on a test-only merge of the rows (`4c7baa2fb4`, test server), in three runs: 1,894 passed, 9 failed. `test_bill_[a-j]*`: 299 passed.
+  `test_bill_[k-z]*`, `test_bills_*`, `test_late_bill_words*`, `test_meter_false_reading*`: 947 passed, 8 failed, all of `BILL-REMOVED-CHAIN-2820` (its document says why). `test_water_*`, `test_turnover_*`,
+  `test_customer_turnover*`, `test_meter_level_memory*`, `test_silent_meter_quarter*`, `test_unbilled_quarter*`: 648 passed, 1 failed, the tile of `BILL-PAID-DIFFERENCE-2820`.
+- The water cases were not run before the fix. The wide run was not repeated on the last head.
 - `elsewhere` is being replaced by the version of `BILL-REMOVED-TAKER-2810`, which starts from this one. What ran here is not a test of that version.
 
 ## 6. Release notes

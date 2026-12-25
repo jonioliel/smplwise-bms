@@ -38,6 +38,8 @@ def _also(world: World, bill: dict) -> list[tuple]:  # noqa: F811
 
 
 def test_the_correction_that_is_foretold_takes_off_no_more_than_still_stands(world):  # noqa: F811
+    """The second bill was issued without its 20, and that stays (BILL-REMOVED-CHAIN-2820). So 38 - 20 = 18 are off here: 259 - 18 = 241, and 241 + 96 = 337 are
+    the 350 that were used less the 13 hours after both bills."""
     _before_it_is_back(world)
     first = world.issue(world.draft(FIRST))
     second = world.draft(SECOND)
@@ -48,15 +50,16 @@ def test_the_correction_that_is_foretold_takes_off_no_more_than_still_stands(wor
     assert (other, needs, change) == (second["id"], "this", "-" + world.text(TWICE / 2))
     world.until(504)
     [(other, needs, change, total)] = _also(world, first)
-    assert (other, needs, change) == (second["id"], "this", "-" + world.text(MOST / 2)), "38 of the 40, half of them here"
+    assert (other, needs, change) == (second["id"], "this", "-" + world.text(MOST - JUMP)), "38 of the 40, and 20 of them are off the other bill"
     d = world.correct(first)
     [line] = [r for r in world.said(d)["readings"] if r["kind"] == "jump"]
     assert line["take_off"] == world.text(MOST)
     d = world.ok(world.off(d, MOST))
-    assert (d[world.q], d["total"]) == (world.text(259 - MOST / 2), total), "exactly what was foretold"
+    assert (d[world.q], d["total"]) == (world.text(241), total), "exactly what was foretold"
 
 
 def test_putting_a_jump_back_leaves_what_the_bill_before_still_takes_off(world):  # noqa: F811
+    """The first bill was issued without its 20, and that stays (BILL-REMOVED-CHAIN-2820). 18 are off the second: 116 - 18 = 98, and 239 + 98 = 337."""
     _before_it_is_back(world)
     first, second = world.issue(world.draft(FIRST)), world.issue(world.draft(SECOND))
     second = world.issue(world.ok(world.off(world.correct(second), TWICE)))
@@ -64,11 +67,11 @@ def test_putting_a_jump_back_leaves_what_the_bill_before_still_takes_off(world):
     assert (first[world.q], second[world.q]) == (world.text(239), world.text(96))
     world.until(504)
     d = world.correct(second)
-    assert d[world.q] == world.text(97)
+    assert d[world.q] == world.text(98)
     [line] = [r for r in world.said(d)["removed"] if not r["bill"]]
     d = world.ok(world.c.post(f"{world.api}/bills/{d['id']}/jumps", json={"row_version": world.now(d)["row_version"], "meter_id": world.mid, "at": line["at"], "amount": None, "reason": WHY}))
-    assert d[world.q] == world.text(97), "the first bill took it off too, and it stays off as far as it still stands"
-    assert world.again(d)[world.q] == world.text(97)
+    assert d[world.q] == world.text(98), "the first bill took it off too, and it stays off as far as it still stands"
+    assert world.again(d)[world.q] == world.text(98)
 
 
 def test_a_draft_goes_on_waiting_for_what_the_bill_before_took_twice(world, caplog):  # noqa: F811
