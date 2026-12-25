@@ -52,15 +52,16 @@ def page(w, base: str, **query) -> dict:
 def test_every_bill_is_counted_and_every_bill_is_reached_once(w, base):
     first = make(w, base)
     copies(w, base, first, [{"state": s} for s in ["draft"] * 210 + ["issued"] * 30 + ["sent"] * 20 + ["paid"] * 40 + ["void"] * 5])
+    before = 1 if base == "/energy" else 0  # the world has an issued electricity bill of the customer who lived there before
     seen, offset = [], 0
     while True:
         got = page(w, base, limit=50, offset=offset)
-        assert got["total"] == 306 and got["counts"] == {"draft": 210, "issued": 31, "sent": 20, "paid": 40, "void": 5}
+        assert got["total"] == 306 + before and got["counts"] == {"draft": 210, "issued": 31 + before, "sent": 20, "paid": 40, "void": 5}
         if not got["items"]:
             break
         seen += [b["id"] for b in got["items"]]
         offset += 50
-    assert len(seen) == len(set(seen)) == 306
+    assert len(seen) == len(set(seen)) == 306 + before
 
 
 @BOTH
@@ -101,7 +102,7 @@ def test_the_months_of_the_electricity_bills_are_of_all_of_them(w):
     first = make(w, "/energy")
     copies(w, "/energy", first, [{} for _ in range(30)])
     got = page(w, "/energy", limit=1, state="paid")
-    assert got["months"][0] == "2026-10" and got["months"] == sorted(got["months"], reverse=True) and len(got["months"]) == 31
+    assert got["months"][0] == "2026-10" and got["months"] == sorted(got["months"], reverse=True) and len(got["months"]) == 30 + 2, "the bill that was made here is of October, and the world has one of September"
     january = page(w, "/energy", month="1951-01")
     assert [b["number"] for b in january["items"]] == ["T-00012"] and january["total"] == 1, "the month a bill ends in"
     assert page(w, "/energy", month="1951-03")["counts"]["issued"] == 1
