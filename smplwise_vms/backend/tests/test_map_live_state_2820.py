@@ -14,8 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 from test_ha import bind
 
 from smplwise.main import create_app
-from smplwise.routers import ha as ha_router
-from smplwise.services import ha_sync, map_live
+from smplwise.services import ha_sync, map_live, page_sources
 
 API = "/api/v1"
 MAP_WS = f"{API}/ha/ws?for=map"
@@ -247,7 +246,7 @@ def test_a_busy_site_does_not_silence_the_heartbeat(w, monkeypatch):
     w.publish(w.version(f2))
     w.ok(w.c.post(f"{API}/floors/{f2}/anchors", json={"resource_type": "camera", "resource_id": cid, "x": 0.2, "y": 0.2}), 201)
     bind(w.c, w.settings, "wall", "kiosk", "floor", f2)
-    monkeypatch.setattr(ha_router, "HEARTBEAT_S", 1)
+    monkeypatch.setattr(page_sources, "HEARTBEAT_S", 1)
     with w.c.websocket_connect(MAP_WS, headers=as_user("wall")) as ws:
         for _ in range(15):
             ha_sync.publish({"type": "schedules_changed"})

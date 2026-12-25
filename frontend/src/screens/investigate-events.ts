@@ -135,6 +135,8 @@ export class InvestigateEvents extends LitElement {
   private loadedFor: { cameraId: string; date: string } | null = null;
   /** 06:EVT-1: one read for a burst of pushes that only the server can match against the place / text filters. */
   private pushReloadTimer = 0;
+  /** The events that were told while the list is on its way (null: no reading). */
+  private toldMeanwhile: VmsEvent[] | null = null;
   /** 06:EVT-2: the pending thumbnails' polls; the count belongs to the event, not to the render (investigate-events-logic.ts). */
   private thumbs = new ThumbPoller({
     poll: (id) => pollThumbnail(id),
@@ -790,6 +792,8 @@ export class InvestigateEvents extends LitElement {
           this.live = connected;
           if (state) this.ingest = state;
         },
+        undefined,
+        () => this.reloadSoon(),
       );
     }
   }
@@ -1091,19 +1095,23 @@ export class InvestigateEvents extends LitElement {
 
   private async load() {
     const current = this.reads.begin(); // 06:RACE-3: a slower answer for an earlier filter never overwrites this one
+    const told: VmsEvent[] = (this.toldMeanwhile = []);
     this.loadedFor = { cameraId: this.cameraId, date: this.date };
     window.clearTimeout(this.pushReloadTimer);
     try {
       const r = await listEvents({ ...this.searchWindow(), cameraId: this.cameraId || undefined, type: this.type || undefined, unacked: this.filter === 'unacked', acked: this.filter === 'acked', limit: EVENTS_LIMIT, floorId: this.placeFloor || undefined, zoneId: this.placeZone || undefined, source: this.source || undefined, query: this.q.trim() || undefined, recorderId: this.recorderId || undefined });
       if (!current()) return;
       this.events = r.events;
-      this.thumbs.prune(new Set(r.events.map((e) => e.id)));
+      this.toldMeanwhile = null;
+      for (const ev of told) this.onPushed(ev); // STREAM-HEARTBEAT-2820: told while the list was on its way, so its answer may not have them
+      this.thumbs.prune(new Set(this.events.map((e) => e.id)));
       this.unsupported = (r as { filters?: { unsupported: UnsupportedFilter[] } }).filters?.unsupported ?? [];
       this.ingest = r.ingest;
       this.error = '';
       if (this.mode === 'windows') await this.loadWindows();
     } catch (err) {
       if (!current()) return;
+      this.toldMeanwhile = null;
       this.error = describeError(err);
     }
   }
@@ -1270,6 +1278,7 @@ export class InvestigateEvents extends LitElement {
   }
 
   private onPushed(ev: VmsEvent) {
+    this.toldMeanwhile?.push(ev);
     if (!this.events) return;
     const cam = this.cams?.find((c) => c.id === ev.camera_id);
     const idx = this.events.findIndex((e) => e.id === ev.id);
@@ -1282,8 +1291,7 @@ export class InvestigateEvents extends LitElement {
     if (action === 'drop') return;
     if (action === 'reload') {
       // a place or a text filter is set: only the server can say whether the new event belongs - one read for a burst of pushes
-      window.clearTimeout(this.pushReloadTimer);
-      this.pushReloadTimer = window.setTimeout(() => void this.load(), 1000);
+      this.reloadSoon();
       return;
     }
     const row = { ...ev, camera_name: ev.camera_name ?? cam?.name ?? null };
@@ -1292,6 +1300,11 @@ export class InvestigateEvents extends LitElement {
       if (ev.thumbnail === 'ready') this.thumbVersion = new Map(this.thumbVersion).set(ev.id, Date.now());
     }
     this.events = idx >= 0 ? this.events.map((e, i) => (i === idx ? { ...e, ...row } : e)) : [row, ...this.events];
+  }
+
+  private reloadSoon() {
+    window.clearTimeout(this.pushReloadTimer);
+    this.pushReloadTimer = window.setTimeout(() => void this.load(), 1000);
   }
 
   private fmt(iso: string): string {

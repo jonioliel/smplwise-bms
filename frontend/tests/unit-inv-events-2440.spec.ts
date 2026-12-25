@@ -128,7 +128,8 @@ test('06:EVT-1: the four tests the screen always made are unchanged - day, camer
   const e = code('screens/investigate-events.ts');
   const pushed = e.slice(e.indexOf('private onPushed('), e.indexOf('private fmt('));
   expect(pushed).toMatch(/const action = pushedAction\(/);
-  expect(pushed).toMatch(/if \(action === 'drop'\) return;\s*if \(action === 'reload'\) \{\s*window\.clearTimeout\(this\.pushReloadTimer\);\s*this\.pushReloadTimer = window\.setTimeout\(\(\) => void this\.load\(\), 1000\);\s*return;/);
+  expect(pushed).toMatch(/if \(action === 'drop'\) return;\s*if \(action === 'reload'\) \{\s*this\.reloadSoon\(\);\s*return;/);
+  expect(pushed).toMatch(/private reloadSoon\(\) \{\s*window\.clearTimeout\(this\.pushReloadTimer\);\s*this\.pushReloadTimer = window\.setTimeout\(\(\) => void this\.load\(\), 1000\);/);
 });
 
 // ---------------------------------------------------------------- 06:EVT-2 the pending thumbnail
