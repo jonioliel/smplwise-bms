@@ -122,6 +122,8 @@ export type WhoMay = Record<'on_shift' | 'manager' | 'backup' | 'members', boole
 export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
   /** the steps themselves are read and changed through `steps` / `saveSteps` */
+  /** `tell_nobody`: the manager of a team is told when nobody is on shift at the hour of a task of the maintenance */
+  tasks?: { tell_nobody: boolean };
   alerts: { severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
   /** who may end a shift: everybody on it, or its team's manager */
   end_by?: EndBy;
@@ -193,7 +195,7 @@ export const shiftArea = {
   photo: async (id: string) => URL.createObjectURL((await apiBlob(path`shift/events/${id}/photo`)).blob),
   end: (team_id: string | null = null) => get<ShiftEnd>(`shift/end${query({ team_id })}`),
   settings: () => get<ShiftAreaSettings>('shift/settings'),
-  saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
+  saveSettings: (body: { revision: number; enabled?: boolean; events?: Partial<ShiftAreaSettings['events']>; rest?: Partial<ShiftAreaSettings['rest']>; alerts?: Partial<ShiftAreaSettings['alerts']>; tasks?: Partial<ShiftAreaSettings['tasks']>; tell_changes?: boolean; end_by?: EndBy }) => put<ShiftAreaSettings>('shift/settings', body),
   impact: (body: { team_id: string | null; place: { type: string; id: string }; kinds: AlertKind[]; people: string[] }) => post<AlertImpact>('shift/alerts/impact', body),
   steps: () => get<AlertSteps>('shift/alerts/steps'),
   saveSteps: (body: { revision: number; escalate?: boolean; severities?: AlertSteps['severities']; steps?: { after: number; to: AlertTo; users: string[] }[] }) => put<AlertSteps>('shift/alerts/steps', body),

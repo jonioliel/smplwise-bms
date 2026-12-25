@@ -994,6 +994,18 @@ test('the second save of the settings does not take back what somebody else save
   expect(st.calls.at(-1)?.body).toEqual({ revision: 2, rest: { warn: true, hours: 12 } });
   expect(st.settings.tell_changes).toBe(false);
 });
+test('the manager of a team is told that nobody is on shift for a task: a switch of its own', async ({ page }) => {
+  const st = await open(page, '/system/shift');
+  const cards = page.locator('sw-app system-shift shift-area-settings');
+  const key = cards.locator('[data-setting="tell_nobody"]');
+  await expect(key).toBeVisible();
+  await noScroll(page);
+  await shot(page, 'settings-tell-nobody');
+  await key.click();
+  await cards.locator('[data-area-save]').click();
+  await expect(cards.locator('.bar [role="status"]')).toContainText('נשמר');
+  expect(st.calls.at(-1)?.body).toEqual({ revision: 1, tasks: { tell_nobody: false } });
+});
 test('two people changed the hours of rest: both are shown, and one is chosen', async ({ page }) => {
   const st = await open(page, '/system/shift');
   const cards = page.locator('sw-app system-shift shift-area-settings');
