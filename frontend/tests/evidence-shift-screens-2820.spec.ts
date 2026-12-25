@@ -54,6 +54,11 @@ const LOOKS: (AreaOpts & { name: string })[] = [{ name: 'he-light' }, { name: 'h
 
 test.describe('now', () => {
   for (const v of LOOKS) {
+    if (!v.en) test(`the events stand in one order, the open ones first, the newest above: ${v.name}`, async ({ page }) => {
+      await open(page, phone() ? '/shift/now?view=events' : '/shift/now', v);
+      await expect.poll(() => now(page).locator('[data-events] [data-event]').evaluateAll((l) => l.map((x) => x.getAttribute('data-event')))).toEqual(['e1', 'e4', 'e3', 'e2']);
+      await expect(now(page).locator('[data-event="e3"]')).toContainText('מהמשמרת הקודמת');
+    });
     test(`the shift while it runs: ${v.name}`, async ({ page }) => {
       await open(page, '/shift/now', v);
       await expect(now(page).locator('.body').first()).toBeVisible();
@@ -142,6 +147,8 @@ test.describe('now', () => {
     await expect(sheet.locator('li')).toHaveCount(4);
     await expect(sheet).toContainText('המשמרת הבאה');
     await sheet.locator('li').first().locator('sw-checkbox').click();
+    // the same words from two places: each row says where it comes from
+    await expect(sheet.locator('li', { hasText: 'תאורת הכניסה כבויה' })).toContainText(['אירוע מהמשמרת הקודמת', 'פריט מהמסירה הקודמת']);
     await noScroll(page);
     await shot(page, 'end');
     await sheet.locator('[data-shift-submit]').click();
@@ -723,12 +730,15 @@ test.describe('an alert that goes on waking everybody', () => {
 test.describe('settings', () => {
   for (const v of LOOKS) {
     test(`who writes and closes, rest and alerts: ${v.name}`, async ({ page }) => {
-      const st = await open(page, '/system/security/shift', v);
-      const at = page.locator('sw-app shift-settings-page');
+      const st = await open(page, '/system/shift', v);
+      const at = page.locator('sw-app system-shift');
       const box = wide() ? at.locator('[data-shift-settings-area]') : at.locator('[data-shift-settings-panes]');
-      await expect(page.locator('sw-app system-security sw-page').first()).toHaveAttribute('heading', v.en ? 'Shift' : 'משמרת');
-      await shot(page, `settings-page-${v.name}`);
+      await expect(at.locator('sw-page')).toHaveAttribute('heading', v.en ? 'Shift' : 'משמרת');
+      await expect(page.locator('sw-app system-security')).toHaveCount(0);
       await box.getByRole('button').last().click();
+      await expect(at.locator('shift-settings-form')).toBeVisible();
+      await shot(page, `settings-page-${v.name}`);
+      await box.getByRole('button').first().click(); // the area's own settings are the first thing the page shows
       const cards = at.locator('shift-area-settings');
       const pane = async (n: number) => { if (!wide()) await cards.locator('[data-area-panes]').getByRole('button').nth(n).click(); };
       /** The page itself does not scroll either: the whole card and the save button stand above the bottom bar. */
@@ -753,6 +763,18 @@ test.describe('settings', () => {
       await expect.poll(() => st.calls.at(-1)?.path).toBe('settings');
       expect(st.calls.at(-1)?.body).toMatchObject({ revision: 1, end_by: 'manager', rest: { warn: true, hours: 12 }, events: { record: { backup: true }, close: { backup: false } } });
     });
+  }
+});
+
+test('the settings of the shift stand in the settings as a page of their own; the old address leads there', async ({ page }) => {
+  await open(page, '/system/security/shift?pane=summary');
+  await expect(page).toHaveURL(/#\/system\/shift\?pane=summary$/);
+  await expect(page.locator('sw-app system-shift shift-settings-form')).toBeVisible();
+  await page.goto(url('/system/shift', 'classic', 'light'));
+  await expect(page.locator('sw-app system-shift shift-area-settings')).toBeVisible();
+  if (wide()) {
+    await expect(page.locator('sw-app a[href="#/system/shift"]').filter({ visible: true })).toHaveCount(2); // the row above and the list beside
+    await expect(page.locator('sw-app a[href="#/system/security/shift"]')).toHaveCount(0);
   }
 });
 

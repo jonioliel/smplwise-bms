@@ -108,3 +108,20 @@ test('the setting is off by default and a stored value from before it reads as o
   expect(normalizeMobileOptions({ hide_structure: false })).toMatchObject({ hide_structure: false, menu_one_row: false });
   expect(normalizeMobileOptions({ menu_one_row: true }).menu_one_row).toBe(true);
 });
+
+test('SHIFT-SCREENS-2820: the settings of the shift left security; the old address leads there and an old closure still closes it', () => {
+  expect(legacyRedirect(parseRoute('#/system/security/shift'))).toBe('/system/shift');
+  expect(legacyRedirect(parseRoute('#/system/security/shift?pane=area'))).toBe('/system/shift?pane=area');
+  expect(legacyRedirect(parseRoute('#/system/security/nvr'))).toBeNull();
+  // a stored choice names the page by the address of before 2.82: that name stays, and stands for the new address
+  const page = pageAreas().flatMap((a) => a.groups).flatMap((g) => g.pages.map((p) => ({ ...p, group: g.id }))).find((p) => p.href === '#/system/security/shift');
+  expect(page).toMatchObject({ label: 'משמרת', also: ['#/system/shift'], group: 'set-people' });
+  try {
+    applyPageLimits({ open: ['#/system/diagnostics', '#/system/security/nvr'], home: '', recordings: true, views: null, sources_limited: false } as unknown as Parameters<typeof applyPageLimits>[0]);
+    expect([addressOpen('#/system/shift'), addressOpen('#/system/security/shift')]).toEqual([false, false]);
+    applyPageLimits({ open: ['#/system/security/shift'], home: '', recordings: true, views: null, sources_limited: false } as unknown as Parameters<typeof applyPageLimits>[0]);
+    expect([addressOpen('#/system/shift'), addressOpen('#/system/security/shift'), addressOpen('#/system/security/nvr')]).toEqual([true, true, false]);
+  } finally {
+    applyPageLimits(null);
+  }
+});

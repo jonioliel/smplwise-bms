@@ -56,9 +56,10 @@ test('the settings tab needs system.configure at the installation and is always 
   expect(TAB_PERMISSIONS[SHIFT_SETTINGS_HREF]).toEqual(['system.configure']);
   expect(INSTALLATION_ONLY_HREFS.has(SHIFT_SETTINGS_HREF)).toBe(true);
   applyShift(false);
-  expect(ids(visibleTabs(SECURITY_SETTINGS_TABS, true, only('system.configure')))).toContain('shift');
-  expect(ids(visibleTabs(SECURITY_SETTINGS_TABS, true, only('reports.shift')))).not.toContain('shift');
-  expect(ids(visibleTabs(SECURITY_SETTINGS_TABS, false, ALL))).not.toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.system, true, only('system.configure')))).toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.system, true, only('reports.shift')))).not.toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.system, false, ALL))).not.toContain('shift');
+  expect(ids(SECURITY_SETTINGS_TABS), 'a page of its own, not a page of security').not.toContain('shift');
 });
 
 test('periods: the previous shift first while a handover exists, the default follows what waits for the reader', () => {
@@ -235,9 +236,10 @@ test('review M3: pages instead of scrolling - text, items and a handover\'s deta
   expect([0, 1, 5, 6, 10, 20].map((n) => pageCount(n, FORM_ROWS))).toEqual([1, 1, 1, 2, 2, 4]);
 });
 
-test('SHIFT-SCREENS-2820: the settings page has the name of the area, at its old address, and is found by its old words', () => {
-  expect(SHIFT_SETTINGS_HREF).toBe('#/system/security/shift');
-  expect(SECURITY_SETTINGS_TABS.find((t) => t.id === 'shift')?.label).toBe('משמרת');
+test('SHIFT-SCREENS-2820: the settings page is a page of its own with the name of the area, and is found by its old words', () => {
+  expect(SHIFT_SETTINGS_HREF).toBe('#/system/shift');
+  expect(AREA_TABS.system.find((t) => t.id === 'shift')).toMatchObject({ label: 'משמרת', href: SHIFT_SETTINGS_HREF });
+  expect(visibleGroups(true, ALL).find((g) => g.id === 'people')?.entries.find((e) => e.href === SHIFT_SETTINGS_HREF)).toMatchObject({ tab: 'shift', label: 'משמרת' });
   const groups = visibleGroups(true, ALL);
   const found = (q: string) => searchSettings(groups, q).map((r) => r.entry.href);
   for (const q of ['משמרת', 'סיכום', 'מסירה', 'סיכום ומסירת משמרת', 'shift', 'summary', 'handover']) expect(found(q), q).toContain(SHIFT_SETTINGS_HREF);

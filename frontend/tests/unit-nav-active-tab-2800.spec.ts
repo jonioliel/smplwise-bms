@@ -97,7 +97,7 @@ test('a page with no tab of its own marks the tab it belongs to', () => {
     ['#/infra', 'electricity'],
     ['#/infra/generator/log', 'generator'],
     ['#/system', 'general'],
-    ['#/system/security/shift', 'security'],
+    ['#/system/shift', 'shift'],
     ['#/system/access/pages/user/u1', 'access'],
     ['#/system/readiness?tab=handover', 'handover'],
     ['#/wiskey', 'overview'],
