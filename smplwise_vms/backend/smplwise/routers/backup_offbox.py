@@ -40,6 +40,7 @@ MESSAGES = {
     "secret_invalid": "ערך סודי לא תקין.",
     "secret_store_unavailable": "מפתח ההתקנה לא זמין; אי אפשר לשמור סודות.",
     "retention_invalid": "ערכי השמירה לא תקינים.",
+    "settings_stale": "היעד נשמר בינתיים. טענו מחדש.",
     "kind_immutable": "אי אפשר לשנות את סוג היעד; יש ליצור יעד חדש.",
     "target_missing": "היעד לא נמצא.",
     "push_running": "העברה אחרת רצה כרגע.",
@@ -129,6 +130,7 @@ class TargetIn(BaseModel):
     # field -> new value; absent = keep; "" = clear. Never echoed back.
     secrets: dict[str, SecretStr] = Field(default_factory=dict)
     retention: RetentionIn = Field(default_factory=RetentionIn)
+    revision: int | None = None  # LOST-EDITS-REST-2830: the target as the form opened it; an update of a later one is 409 `settings_stale`
 
 
 class EnabledIn(BaseModel):
@@ -278,6 +280,8 @@ def update_target(target_id: str, body: TargetIn, request: Request, principal: P
     cur = _target_or_404(conn, target_id)
     if body.kind != cur["kind"]:
         raise ApiError(422, "kind_immutable", MESSAGES["kind_immutable"])
+    if body.revision is not None and body.revision != cur["revision"]:
+        raise ApiError(409, "settings_stale", MESSAGES["settings_stale"], details={"revision": cur["revision"]})
     config = _clean_config(body.kind, body.config)
     _validate(body.kind, config, settings_of(request))
     have = set(offbox_store.secret_state(conn, target_id))
