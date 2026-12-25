@@ -3,7 +3,7 @@
  * (backend routers/building_presence.py). Live state only: no person, no history. The feature is invisible while nothing is tagged -
  * `configured: false` - so every screen asks `chipView` / `hasFeature` first and renders nothing otherwise.
  */
-import { del, get, put } from './client';
+import { del, get, patch, put } from './client';
 import type * as Wire from './generated/wire-building-presence';
 
 export type OccupancyStatus = 'occupied' | 'clear' | 'unknown';
@@ -91,7 +91,8 @@ export const RETENTION_RANGE = { min: 0, max: 365 } as const;
 export const getAreaPresence = (areaId: string) => get<AreaPresence>(`presence/area/${encodeURIComponent(areaId)}`);
 export const getBuildingPresence = () => get<BuildingSnapshot>('presence/building');
 export const getPresenceCandidates = () => get<CandidateList>('presence/building/sensors');
-export const putPresenceTags = (entityIds: string[]) => put<CandidateList>('presence/building/sensors', { entity_ids: entityIds });
+/** One sensor is tagged or untagged; what somebody else tagged meanwhile stays (LOST-EDITS-REST-B-2830). */
+export const tagPresenceSensor = (entityId: string, on: boolean) => patch<CandidateList>('presence/building/sensors', on ? { add: [entityId] } : { remove: [entityId] });
 export const putPresenceSettings = (s: Partial<BuildingPresenceSettings>) => put<{ settings: BuildingPresenceSettings }>('presence/building/settings', s);
 export const putPresenceRoom = (entityId: string, areaId: string | null) => put<CandidateList>('presence/building/room', { entity_id: entityId, area_id: areaId });
 export const getPresenceHistory = () => get<PresenceHistorySummary>('presence/building/history');

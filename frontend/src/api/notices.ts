@@ -124,8 +124,8 @@ export const patchNoticesSettings = (body: Partial<Omit<NoticesSettings, 'news_s
 export const putTvDefaults = (body: Partial<TvDefaults & Tv2Defaults & TvFitDefaults>) => put<{ tv_defaults: TvDefaults; tv2_defaults?: Tv2Defaults & Partial<TvFitDefaults> }>('notices/tv-defaults', body);
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by NOTICERSS-295 (news sources).
 export const getNewsSources = () => get<NewsSourcesAnswer>('notices/news-sources');
-/** the whole list in the order shown; a source without an id is new */
-export const putNewsSources = (sources: { id?: string; name: string; url: string; enabled: boolean }[]) => put<NewsSourcesAnswer>('notices/news-sources', { sources });
+/** the list in the order shown and as it was when it was opened (LOST-EDITS-REST-B-2830); a source without an id is new */
+export const changeNewsSources = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<NewsSourcesAnswer>('notices/news-sources', { changes, was });
 export const uploadNewsLogo = (id: string, file: File) => {
   const form = new FormData();
   form.append('file', file);

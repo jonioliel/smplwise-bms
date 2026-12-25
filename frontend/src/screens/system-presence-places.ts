@@ -4,15 +4,20 @@ import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-field';
 import '../components/sw-toggle';
-import { describeError } from '../api/client';
+import { conflictBox } from '../components/edit-conflict-box';
+import { noRow, yesNo } from '../components/edit-words';
+import { SharedEdit, part } from '../components/shared-edit';
+import { SharedRows, readAgain } from '../components/shared-rows';
+import { ApiError, describeError } from '../api/client';
 import { loadTree } from '../api/catalog';
 import { listZones } from '../api/zones';
 import {
-  PEOPLE_DEFAULTS, PEOPLE_RANGES, PROXIMITIES, placeProblems, putPresenceSettings,
+  PEOPLE_DEFAULTS, PEOPLE_RANGES, PROXIMITIES, changePresenceSettings, getPresenceSettings, placeProblems,
   type PeopleSettings, type PresenceBeacon, type PresenceSettings, type PresenceSite, type PresenceWifiSite, type Proximity,
 } from '../api/presence';
 import { isApi } from '../api/session';
-import { peopleProblems, placesBody, problemsOf } from './system-presence-places-logic';
+import { peopleProblems, placeRow, problemsOf } from './system-presence-places-logic';
+import { PEOPLE_FIELDS, peopleBody, placeLists, type PeopleKey, type PlaceList, type PlaceRow } from './system-presence-edit';
 import { pt, type PtKey } from '../i18n/presence';
 import { tr } from '../i18n/msg/system-b';
 import { SkinController } from '../design/skin';
@@ -25,29 +30,32 @@ interface ZoneOpt { id: string; name: string }
 
 const rid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const PROBLEM_KEY: Record<string, PtKey> = { coords: 'pBadCoords', radius: 'pBadRadius', uuid: 'pBadUuid', site: 'pNoSite', zone: 'pZoneNoFloor', ssid: 'pNoSsid', max: 'pMax' };
+const LIST: Record<Kind, PlaceList> = { site: 'sites', beacon: 'beacons', wifi: 'wifi_sites' };
 const PROX_KEY: Record<Proximity, PtKey> = { immediate: 'proxImmediate', near: 'proxNear', far: 'proxFar' };
 
 /**
  * הגדרות › אפליקציה לנייד › מקומות (WHOIN034-295, board r035): the geofences, the beacons and the Wi-Fi sites on ONE screen, three cards
  * side by side (stacked on a phone). A beacon or a Wi-Fi site belongs to a geofence and may be placed on a floor (a beacon also on an
  * area of that floor) - that placement is what lets "מי במבנה" put a person on the floor map. Network names are typed once and kept by
- * the server as salted hashes only (never shown again). One save sends the three lists; the server validates them together.
+ * the server as salted hashes only (never shown again). One save sends the lists that were changed; the server puts the changes over what is
+ * saved by then, each place by itself, and validates the three lists together.
  */
 @customElement('system-presence-places')
 export class SystemPresencePlaces extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property({ attribute: false }) settings: PresenceSettings | null = null;
   @property({ type: Boolean }) editable = false;
-  @state() private sites: PresenceSite[] = [];
-  @state() private beacons: PresenceBeacon[] = [];
-  @state() private wifi: PresenceWifiSite[] = [];
+  /** LOST-EDITS-REST-B-2830: the open form; each place is one field of it */
+  private readonly form = new SharedRows<PlaceList, PlaceRow>({ key: (r) => r.id, send: placeRow }, placeLists(null));
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private open: { kind: Kind; id: string } | null = null;
   @state() private floors: FloorOpt[] = [];
   @state() private zones: Record<string, ZoneOpt[]> = {};
   @state() private busy = false;
   @state() private message = '';
   @state() private error = '';
-  private source = '';
+  private source: PresenceSettings | null = null;
 
   static styles = [css`
     :host { display: grid; gap: 12px; }
@@ -83,20 +91,27 @@ export class SystemPresencePlaces extends LitElement {
   }
 
   willUpdate() {
-    const s = this.settings;
-    const key = s ? JSON.stringify([s.sites, s.beacons, s.wifi_sites]) : '';
-    if (key !== this.source) {
-      this.source = key;
-      this.sites = structuredClone(s?.sites ?? []);
-      this.beacons = structuredClone(s?.beacons ?? []);
-      this.wifi = structuredClone(s?.wifi_sites ?? []);
-      this.open = null;
-      for (const b of this.beacons) if (b.floor_id) void this.ensureZones(b.floor_id);
-    }
+    if (this.settings !== this.source) this.read(this.settings);
   }
 
-  private get dirty(): boolean {
-    return JSON.stringify([this.sites, this.beacons, this.wifi]) !== this.source || this.wifi.some((w) => (w.add_ssids ?? []).some((x) => x.trim()));
+  /** What is saved now, whenever it is read: with edits on the page it comes in under them. */
+  private read(s: PresenceSettings | null) {
+    this.source = s;
+    this.form.rowsRead(placeLists(s));
+    if (this.open && !this.form.row(`${LIST[this.open.kind]}:${this.open.id}`)) this.open = null;
+    for (const b of this.beacons) if (b.floor_id) void this.ensureZones(b.floor_id);
+  }
+
+  private get sites(): PresenceSite[] { return this.form.rows('sites') as PresenceSite[]; }
+  private set sites(rows: PresenceSite[]) { this.edited('sites', rows); }
+  private get beacons(): PresenceBeacon[] { return this.form.rows('beacons') as PresenceBeacon[]; }
+  private set beacons(rows: PresenceBeacon[]) { this.edited('beacons', rows); }
+  private get wifi(): PresenceWifiSite[] { return this.form.rows('wifi_sites') as PresenceWifiSite[]; }
+  private set wifi(rows: PresenceWifiSite[]) { this.edited('wifi_sites', rows); }
+  private edited(list: PlaceList, rows: PlaceRow[]) {
+    this.form.setRows(list, rows);
+    this.stale = false;
+    this.requestUpdate();
   }
 
   private async ensureZones(floorId: string) {
@@ -141,19 +156,52 @@ export class SystemPresencePlaces extends LitElement {
   }
 
   private async save() {
+    if (!this.form.ready || this.busy) return;
+    const [sent, body] = [this.form.draft, this.form.body()];
     this.busy = true;
+    this.stale = false;
     this.error = '';
     try {
-      const r = await putPresenceSettings(placesBody(this.sites, this.beacons, this.wifi));
-      this.source = '';
-      this.dispatchEvent(new CustomEvent<PresenceSettings>('saved', { detail: r.settings }));
+      const { settings } = await changePresenceSettings(body.changes, body.was);
+      this.form.rowsSaved(sent, placeLists(settings));
+      this.open = null;
+      this.adopted(settings);
       this.message = pt('saved');
       window.setTimeout(() => (this.message = ''), 2500);
     } catch (e) {
-      this.error = describeError(e);
+      const moved = e instanceof ApiError && e.code === 'changed_meanwhile';
+      // also after "not valid": a place that somebody took off meanwhile, while a beacon was put in it here, is seen in the list then
+      const now = moved || (e instanceof ApiError && e.status === 422) ? await getPresenceSettings().catch(() => null) : null;
+      if (now) this.adopted(now.settings);
+      if (now && moved) this.stale = true; // the page says what was changed and what to choose
+      else this.error = describeError(e);
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The other pages of the tab stand on the same settings. */
+  private adopted(s: PresenceSettings) {
+    this.read(s);
+    this.dispatchEvent(new CustomEvent<PresenceSettings>('saved', { detail: s }));
+  }
+
+  private meanwhile() {
+    const f = this.form;
+    if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
+    const title: Record<PlaceList, PtKey> = { sites: 'sitesTitle', beacons: 'beaconsTitle', wifi_sites: 'wifiTitle' };
+    const list = (k: string) => k.slice(0, k.indexOf(':')) as PlaceList;
+    const label = (k: string) => `${pt(title[list(k)])} · ${(f.row(k) ?? f.row(k, f.mine) ?? f.row(k, f.base))?.name || '—'}`;
+    const value = (k: string, of: typeof f.draft): string => {
+      const r = f.row(k, of);
+      if (!r) return noRow();
+      if ('radius_m' in r) return `${r.name} · ${Number(r.lat).toFixed(5)}, ${Number(r.lon).toFixed(5)} · ${r.radius_m} m`;
+      const where = [r.name, this.siteName(r.site_id), this.floorName(r.floor_id)];
+      const more = 'uuid' in r ? [this.zones[r.floor_id ?? '']?.find((z) => z.id === r.zone_id)?.name, r.uuid, [r.major, r.minor].filter((n) => n !== null).join(', ')]
+        : [pt('ssidCount', { n: r.ssid_hashes.length + (r.add_ssids ?? []).filter((x) => x.trim()).length })];
+      return [...where, ...more].filter(Boolean).join(' · ');
+    };
+    return conflictBox(f, { label, value, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() });
   }
 
   /** ACCESS-POLISH-2331: Escape closes the open editor (the edits stay in the list, unsaved, as with "done"). */
@@ -263,14 +311,15 @@ export class SystemPresencePlaces extends LitElement {
   render() {
     const problems = placeProblems(this.sites, this.beacons, this.wifi);
     return html`<div class="cards">${this.sitesCard(problems)}${this.beaconsCard(problems)}${this.wifiCard(problems)}</div>
+      ${this.editable ? this.meanwhile() : nothing}
       ${this.editable
         ? html`<div class="foot">
-            <sw-button variant="primary" size="sm" icon="check" data-presence-places-save ?disabled=${!this.dirty || this.busy || problems.length > 0} @click=${() => void this.save()}>${pt('save')}</sw-button>
+            <sw-button variant="primary" size="sm" icon="check" data-presence-places-save ?disabled=${!this.form.ready || this.busy || problems.length > 0} @click=${() => void this.save()}>${pt('save')}</sw-button>
             ${this.message
               ? html`<span class="ok" role="status" data-presence-places-message>${this.message}</span>`
               : problems.length
                 ? html`<span class="err" data-presence-places-state="problems">${problems.length === 1 ? tr('בעיה אחת מונעת שמירה - היא מסומנת ברשימה') : tr('{n} בעיות מונעות שמירה - הסימון ברשימה', { n: problems.length })}</span>`
-                : this.dirty
+                : this.form.changed.length
                   ? html`<span class="pending" data-presence-places-state="dirty">${tr('יש שינויים שלא נשמרו')}</span>`
                   : nothing}
             ${this.error ? html`<span class="err" role="alert" data-presence-places-error>${this.error}</span>` : nothing}
@@ -289,11 +338,13 @@ export class SystemPresenceScreen extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property({ attribute: false }) settings: PresenceSettings | null = null;
   @property({ type: Boolean }) editable = false;
-  @state() private draft: PeopleSettings = { ...PEOPLE_DEFAULTS };
+  /** LOST-EDITS-REST-B-2830: the open form */
+  private readonly form = new SharedEdit<PeopleSettings, PeopleKey>(PEOPLE_FIELDS, { ...PEOPLE_DEFAULTS });
+  @state() private stale = false;
   @state() private busy = false;
   @state() private message = '';
   @state() private error = '';
-  private source = '';
+  private source: PresenceSettings | null = null;
 
   static styles = [css`
     :host { display: block; }
@@ -307,54 +358,83 @@ export class SystemPresenceScreen extends LitElement {
   `, bubbleChrome];
 
   willUpdate() {
-    const p = this.settings?.people ?? PEOPLE_DEFAULTS;
-    const key = JSON.stringify(p);
-    if (key !== this.source) {
-      this.source = key;
-      this.draft = { ...p };
-    }
+    if (this.settings !== this.source) this.read(this.settings);
+  }
+
+  private read(s: PresenceSettings | null) {
+    this.source = s;
+    readAgain(this.form, { ...PEOPLE_DEFAULTS, ...s?.people });
+  }
+
+  private change(p: Partial<PeopleSettings>) {
+    this.form.set(p);
+    this.stale = false;
+    this.message = '';
+    this.requestUpdate();
   }
 
   private async save() {
+    const form = this.form;
+    if (!form.ready || this.busy) return;
+    const [sent, which] = [form.draft, form.changed];
     this.busy = true;
+    this.stale = false;
     this.error = '';
     try {
-      const r = await putPresenceSettings({ people: this.draft });
-      this.dispatchEvent(new CustomEvent<PresenceSettings>('saved', { detail: r.settings }));
+      const { settings } = await changePresenceSettings(peopleBody(part(PEOPLE_FIELDS, which, sent)), peopleBody(part(PEOPLE_FIELDS, which, form.base)));
+      form.saved(sent, { ...PEOPLE_DEFAULTS, ...settings.people });
+      this.adopted(settings);
       this.message = pt('saved');
       window.setTimeout(() => (this.message = ''), 2500);
     } catch (e) {
-      this.error = describeError(e);
+      const now = e instanceof ApiError && e.code === 'changed_meanwhile' ? await getPresenceSettings().catch(() => null) : null;
+      if (now) {
+        this.adopted(now.settings);
+        this.stale = true; // the card says what was changed and what to choose
+      } else this.error = describeError(e);
     } finally {
       this.busy = false;
     }
   }
 
+  private adopted(s: PresenceSettings) {
+    this.read(s);
+    this.dispatchEvent(new CustomEvent<PresenceSettings>('saved', { detail: s }));
+  }
+
+  private meanwhile() {
+    const f = this.form;
+    if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
+    const label: Record<PeopleKey, PtKey> = { stale_minutes: 'staleMin', beacon_max_age_minutes: 'beaconAge', wifi_max_age_minutes: 'wifiAge', min_proximity: 'minProximity', refresh_seconds: 'refreshSec', show_names: 'showNames' };
+    const value = (k: PeopleKey, v: PeopleSettings): string => (k === 'min_proximity' ? pt(PROX_KEY[v.min_proximity]) : k === 'show_names' ? yesNo(v.show_names) : String(v[k]));
+    return conflictBox(f, { label: (k) => pt(label[k]), value, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() });
+  }
+
   private num(key: keyof typeof PEOPLE_RANGES, label: PtKey) {
     const [lo, hi] = PEOPLE_RANGES[key];
-    return html`<sw-field label=${pt(label)} hint=${pt('rangeHint', { lo, hi })}><input type="number" min=${lo} max=${hi} step="1" .value=${String(this.draft[key])} ?disabled=${!this.editable || this.busy}
-      data-presence-people=${key} @input=${(e: Event) => { this.draft = { ...this.draft, [key]: Number((e.target as HTMLInputElement).value) }; this.message = ''; }} /></sw-field>`;
+    return html`<sw-field label=${pt(label)} hint=${pt('rangeHint', { lo, hi })}><input type="number" min=${lo} max=${hi} step="1" .value=${String(this.form.draft[key])} ?disabled=${!this.editable || this.busy}
+      data-presence-people=${key} @input=${(e: Event) => this.change({ [key]: Number((e.target as HTMLInputElement).value) })} /></sw-field>`;
   }
 
   render() {
-    const d = this.draft;
+    const d = this.form.draft;
     const bad = peopleProblems(d);
-    const dirty = JSON.stringify(d) !== this.source;
     const n = this.settings?.people_opt_out_count ?? 0;
     return html`<sw-card heading=${pt('screenTitle')} subheading=${pt('screenSub')} data-presence-screen>
       <div class="grid">
         ${this.num('stale_minutes', 'staleMin')}${this.num('beacon_max_age_minutes', 'beaconAge')}${this.num('wifi_max_age_minutes', 'wifiAge')}
         <sw-field label=${pt('minProximity')}><select ?disabled=${!this.editable || this.busy} data-presence-people="min_proximity"
-          @change=${(e: Event) => { this.draft = { ...d, min_proximity: (e.target as HTMLSelectElement).value as Proximity }; }}>
+          @change=${(e: Event) => this.change({ min_proximity: (e.target as HTMLSelectElement).value as Proximity })}>
           ${PROXIMITIES.map((p) => html`<option value=${p} ?selected=${p === d.min_proximity}>${pt(PROX_KEY[p])}</option>`)}</select></sw-field>
         ${this.num('refresh_seconds', 'refreshSec')}
         <div class="row"><span class="lbl">${pt('showNames')}<span class="muted">${pt('showNamesHint')}</span></span>
           <sw-toggle ?checked=${d.show_names} ?disabled=${!this.editable || this.busy} label=${pt('showNames')} labelHidden data-presence-people="show_names"
-            @change=${(e: CustomEvent<{ checked: boolean }>) => { this.draft = { ...d, show_names: e.detail.checked }; }}></sw-toggle></div>
+            @change=${(e: CustomEvent<{ checked: boolean }>) => this.change({ show_names: e.detail.checked })}></sw-toggle></div>
         ${n ? html`<div class="row muted" data-presence-optout-count>${pt('optOutCount', { n })}</div>` : nothing}
       </div>
+      ${this.editable ? this.meanwhile() : nothing}
       ${this.editable
-        ? html`<div class="foot"><sw-button variant="primary" size="sm" icon="check" data-presence-screen-save ?disabled=${!dirty || this.busy || bad.length > 0} @click=${() => void this.save()}>${pt('save')}</sw-button>
+        ? html`<div class="foot"><sw-button variant="primary" size="sm" icon="check" data-presence-screen-save ?disabled=${!this.form.ready || this.busy || bad.length > 0} @click=${() => void this.save()}>${pt('save')}</sw-button>
             ${this.message ? html`<span class="ok" role="status">${this.message}</span>` : nothing}${this.error ? html`<span class="err" role="alert">${this.error}</span>` : nothing}</div>`
         : nothing}
     </sw-card>`;

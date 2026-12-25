@@ -71,16 +71,6 @@ export function settingsProblem(s: Pick<BuildingPresenceSettings, 'hold_seconds'
   return null;
 }
 
-/** The ids of the tagged candidates after one toggle (sorted; a toggle for an unknown id changes nothing). */
-export function toggledTags(list: readonly PresenceCandidate[], entityId: string, on: boolean): string[] {
-  const ids = new Set(list.filter((c) => c.tagged).map((c) => c.entity_id));
-  if (list.some((c) => c.entity_id === entityId)) {
-    if (on) ids.add(entityId);
-    else ids.delete(entityId);
-  }
-  return [...ids].sort();
-}
-
 export type SensorFilter = 'all' | 'tagged' | 'untagged';
 
 /** The settings table's rows for a filter: tagged first (by room, then name), the rest after. */

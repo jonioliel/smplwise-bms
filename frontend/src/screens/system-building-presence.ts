@@ -14,10 +14,10 @@ import '../components/sw-icon';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
 import {
-  CARD_CHOICES, EMPTY_RANGE, HOLD_RANGE, RETENTION_RANGE, getPresenceCandidates, getPresenceHistory, purgePresenceHistory, putPresenceRoom, putPresenceSettings, putPresenceTags,
+  CARD_CHOICES, EMPTY_RANGE, HOLD_RANGE, RETENTION_RANGE, getPresenceCandidates, getPresenceHistory, purgePresenceHistory, putPresenceRoom, putPresenceSettings, tagPresenceSensor,
   type BuildingPresenceSettings, type HomeDisplay, type PresenceCandidate, type PresenceHistorySummary, type PresenceRoomOption,
 } from '../api/building-presence';
-import { cardOptions, filterSensors, pageSlice, settingsProblem, toggledTags, type SensorFilter } from '../api/building-presence-logic';
+import { cardOptions, filterSensors, pageSlice, settingsProblem, type SensorFilter } from '../api/building-presence-logic';
 import { BP } from '../i18n/building-presence';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { counted } from '../i18n/core';
@@ -354,9 +354,8 @@ export class SystemBuildingPresence extends LitElement {
 
   private toggleTag(id: string, on: boolean) {
     if (!this.list) return;
-    const ids = toggledTags(this.list, id, on);
     return this.run(async () => {
-      const r = await putPresenceTags(ids);
+      const r = await tagPresenceSensor(id, on);
       this.list = r.sensors;
       this.rooms = r.rooms ?? this.rooms;
     });

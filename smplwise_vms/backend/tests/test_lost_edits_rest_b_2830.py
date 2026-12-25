@@ -12,6 +12,7 @@ from conftest import as_user, bind
 
 from smplwise.db import Database
 from smplwise.errors import ApiError
+from smplwise.services import insights_common as ic
 from smplwise.services import shared_rows
 
 API = "/api/v1"
@@ -217,6 +218,41 @@ def test_the_door_pairs_of_two_managers():
     with pytest.raises(ApiError) as e:
         merge([pair("a", "x"), pair("b")], was, [pair("a", "z"), pair("b")])
     assert e.value.status == 409 and e.value.details == {"fields": ["doors.pairs:a"]}
+
+
+def test_two_managers_who_tag_different_presence_sensors(w):
+    path = f"{API}/presence/building/sensors"
+    ids = [f"binary_sensor.presence_{n}" for n in ("hall", "lobby", "roof")]
+    with w.db.connection() as conn:
+        for e in (*ids, "sensor.power"):
+            conn.execute("INSERT INTO ha_entities(entity_id, name, domain, device_class, state, available, disabled, first_seen_at, updated_at) VALUES(?,?,?,'occupancy','off',1,0,?,?)",
+                         (e, e, e.split(".")[0], "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"))
+    change = lambda user="joni", **body: w.c.patch(path, json=body, headers=as_user(user))  # noqa: E731
+    tagged = lambda: sorted(s["entity_id"] for s in w.c.get(path).json()["sensors"] if s["tagged"])  # noqa: E731
+    assert change(add=[ids[0]]).status_code == change("dana", add=[ids[1]]).status_code == 200
+    assert tagged() == ids[:2]
+    assert change(remove=[ids[0]]).status_code == change("dana", add=[ids[2], ids[1]], remove=["binary_sensor.never"]).status_code == 200
+    assert tagged() == ids[1:]
+    assert change(add=["sensor.power"]).status_code == change(add=["binary_sensor.unknown"]).status_code == change(entity_ids=[]).status_code == 422
+    assert change("vic", remove=[ids[1]]).status_code == 403
+    assert tagged() == ids[1:]
+
+
+def test_a_save_of_the_sections_is_the_answer_about_a_new_section(w):
+    """The page always sends the sections: one that a newer version added waits until somebody saves them, also when he changed nothing in them. A save of
+    something else is no answer."""
+    path = "/insights/settings"
+    assert save(w, path, {"doors.min_open_s": 9}, read(w, path))[0] == 200
+    with w.db.connection() as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (ic.KNOWN_KEY,))  # as an installation that was upgraded
+        waiting = ic.new_sections(conn)
+    assert waiting
+    opened = read(w, path)
+    for changes, still in (({"doors.min_open_s": 12}, waiting), ({"report.sections": opened["report.sections"]}, [])):
+        assert save(w, path, changes, opened)[0] == 200
+        with w.db.connection() as conn:
+            assert ic.new_sections(conn) == still
+    assert read(w, path)["report.sections"] == opened["report.sections"]
 
 
 @pytest.mark.parametrize("bad", ["rows", [1], [{"id": 3}], [{"id": "a"}, {"id": "a"}], [{"name": "no id"}]])

@@ -3,7 +3,7 @@
  * field of `SharedEdit`, found by its id: two people who changed, added or removed different rows both keep what they did, and only a row that both changed
  * waits for a choice. The server judges the same way (services/shared_rows.py). A field is named "<list>:<id>", the order of a list "<list>/order".
  */
-import { SharedEdit, type EditField, type EditFields } from './shared-edit';
+import { SharedEdit, changedFields, type EditField, type EditFields } from './shared-edit';
 
 export type RowLists<N extends string, R> = Record<N, readonly R[]>;
 export type RowForm = Record<string, unknown>;
@@ -20,6 +20,14 @@ export interface RowRules<N extends string, R> {
 }
 
 const written = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
+
+/** What is saved now, whenever it is read. Under a draft it comes in and is said; a form without one begins from it. The answer to its own save, read once
+ * more, changes nothing that was said. */
+export function readAgain<T, F extends string>(form: SharedEdit<T, F>, now: T): void {
+  if (form.changed.length || form.both.length) return form.moved(now);
+  if (changedFields(form.fields, form.base, now).length) form.theirs = [];
+  form.base = form.draft = form.mine = now;
+}
 
 export class SharedRows<N extends string, R extends object> extends SharedEdit<RowForm, string> {
   private readonly known: Record<string, EditField<RowForm>>;
@@ -72,8 +80,8 @@ export class SharedRows<N extends string, R extends object> extends SharedEdit<R
     const gone = Object.fromEntries(this.rows(list).map((r) => [`${list}:${this.rules.key(r)}`, undefined]));
     this.set({ ...gone, ...this.form({ [list]: rows } as unknown as RowLists<N, R>) });
   }
-  rowsMoved(now: RowLists<N, R>, plain: RowForm = {}): void {
-    this.moved(this.form(now, plain));
+  rowsRead(now: RowLists<N, R>, plain: RowForm = {}): void {
+    readAgain(this, this.form(now, plain));
   }
   rowsSaved(sent: RowForm, now: RowLists<N, R>, plain: RowForm = {}): void {
     this.saved(sent, this.form(now, plain));

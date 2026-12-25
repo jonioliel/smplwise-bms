@@ -58,10 +58,10 @@ test('toggling a language keeps the canonical order and never empties the select
   expect(toggleLang(['he', 'en'], 'he', false)).toEqual(['en']);
 });
 
-test('the templates editor: new ids are unique, edits are immutable, problems are named, the sent list is trimmed', () => {
+test('the templates editor: a new id is no running number (two people who add one each have added two), edits are immutable, problems are named, the sent list is trimmed', () => {
   const b = blankTemplate(T);
-  expect(b.id).toBe('template_4');
-  expect(blankTemplate([{ ...b, id: 'template_4' }, ...T]).id).toBe('template_5');
+  expect(b.id).toMatch(/^template_[a-z0-9]{4,8}$/);
+  expect(blankTemplate(T).id).not.toBe(b.id);
   const edited = setField(T, 'water', 'text', 'en', 'Changed');
   expect(edited[0].text.en).toBe('Changed');
   expect(T[0].text.en).toBe('Hello');

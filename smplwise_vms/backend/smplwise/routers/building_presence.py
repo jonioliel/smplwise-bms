@@ -4,11 +4,14 @@ GET  /presence/building          the live aggregate (presence.building.view at a
                                   the screens then show nothing at all.
 GET  /presence/building/sensors  the candidate sensors (class-detected) with their tag (system.configure)
 PUT  /presence/building/sensors  the tagged set, replaced as a whole (system.configure; audited, entity ids only)
+PATCH /presence/building/sensors only the sensors that are named, tagged or untagged (LOST-EDITS-REST-B-2830; the settings page)
 PUT  /presence/building/settings hold (debounce) seconds and the empty-timeout minutes (system.configure; audited)
 
 Live state only: no history table, no person, no phone. The read is not audited (anonymous, polled)."""
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -37,6 +40,12 @@ _principal = principal_light  # the identity alone; each handler runs auth.share
 class SensorsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entity_ids: list[str] = Field(max_length=bp.MAX_SENSORS, default_factory=list)
+
+
+class SensorsChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    add: list[str] = Field(max_length=bp.MAX_SENSORS, default_factory=list)
+    remove: list[str] = Field(max_length=bp.MAX_SENSORS, default_factory=list)
 
 
 class SettingsIn(BaseModel):
@@ -115,11 +124,21 @@ def building_sensors(request: Request, principal: Principal = Depends(_principal
 @router.put("/presence/building/sensors", **wire(W.BuildingPresenceSetBuildingSensors))
 def set_building_sensors(body: SensorsIn, request: Request, principal: Principal = Depends(_principal)) -> dict[str, Any]:
     """Replace the tagged set (system.configure; binary sensors only; audited with entity ids)."""
+    return _tag(request, principal, lambda conn: bp.replace_tags(conn, body.entity_ids, principal.user_id))
+
+
+@router.patch("/presence/building/sensors", **wire(W.BuildingPresenceSetBuildingSensors))
+def change_building_sensors(body: SensorsChange, request: Request, principal: Principal = Depends(_principal)) -> dict[str, Any]:
+    """Tag and untag only the named sensors (system.configure; binary sensors only; audited with entity ids)."""
+    return _tag(request, principal, lambda conn: bp.change_tags(conn, body.add, body.remove, principal.user_id))
+
+
+def _tag(request: Request, principal: Principal, write: Callable[[sqlite3.Connection], tuple[list[str], list[str]]]) -> dict[str, Any]:
     with request.app.state.db.connection(label="presence.building.tag") as conn:
         shared_steps(request, conn, principal, light=True)
         require(conn, principal, bp.CONFIGURE, INSTALLATION)
         try:
-            added, removed = bp.replace_tags(conn, body.entity_ids, principal.user_id)
+            added, removed = write(conn)
         except LookupError as exc:
             raise validation("חיישן לא מוכר.", entity_id=str(exc)) from None
         except ValueError:

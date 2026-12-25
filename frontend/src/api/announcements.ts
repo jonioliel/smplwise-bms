@@ -5,7 +5,7 @@
  * the one-click emergency announcement, the quiet-hours modes (suppress / lower / queue / allow) and the engine selector (local by default; the cloud
  * engine is behind its own switch, OFF by default, and its key lives in the secrets store - never in these answers).
  */
-import { get, post, put } from './client';
+import { get, patch, post, put } from './client';
 
 interface AnnounceConfig {
   enabled: boolean;
@@ -221,6 +221,7 @@ export const announceTranslate = (text: string, targets?: AnnounceTranslateTarge
 export const announceTest = (body: { scope: AnnounceScope; ref: string; language: AnnounceLang }) => post<AnnounceResult>(`${BASE}/test`, body);
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by announcements stage A (templates).
 export const announceTemplates = () => get<{ templates: AnnounceTemplate[]; languages: AnnounceLang[] }>(`${BASE}/templates`);
-export const announcePutTemplates = (templates: AnnounceTemplate[]) => put<{ templates: AnnounceTemplate[] }>(`${BASE}/templates`, { templates });
+/** The list as it is on the screen and as it was when it was opened (LOST-EDITS-REST-B-2830): the templates that somebody else saved meanwhile stay. */
+export const announceChangeTemplates = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<{ templates: AnnounceTemplate[] }>(`${BASE}/templates`, { changes, was });
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by MU2 (announcements settings tab).
 export const announceHistory = (limit = 20) => get<{ history: AnnounceHistoryRow[] }>(`${BASE}/history?limit=${limit}`);

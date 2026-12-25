@@ -75,7 +75,9 @@ export interface SettingsAnswer {
   domains: string[];
 }
 export const getSettings = () => get<SettingsAnswer>('insights/settings');
-export const putSettings = (body: { settings?: InsightSettings; switches?: Partial<Record<SwitchKey, boolean>> }) => put<SettingsAnswer>('insights/settings', body);
+export const putSwitches = (switches: Partial<Record<SwitchKey, boolean>>) => put<SettingsAnswer>('insights/settings', { switches });
+/** Only what the page changed, each field with its group before it (`doors.min_open_s`) and with what it was when the page was opened (LOST-EDITS-REST-B-2830). */
+export const changeSettings = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<SettingsAnswer>('insights/settings', { changes, was });
 
 /** The fields a 422 names (`details.fields`: `doors.min_open_s`, `doors.pairs[0].lock_entity_id`, ...); [] for any other error.
  * ADR-019 Step 1: read through the shared field reader. */

@@ -9,10 +9,15 @@ import '../components/sw-field';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import './system-building-presence';
+import { SharedEdit, part } from '../components/shared-edit';
+import { readAgain } from '../components/shared-rows';
+import { conflictBox } from '../components/edit-conflict-box';
+import { yesNo } from '../components/edit-words';
+import { PRESENCE_FIELDS, presenceForm, withPresenceForm, type PresenceForm, type PresenceKey } from './system-presence-edit';
 import { ApiError, describeError } from '../api/client';
 import { dayTimeText } from '../api/day-format';
 import {
-  RETENTION_CHOICES, SENSOR_KEYS, SENSOR_LABEL, VALUE_CHECK_MODES, breakGlass, valueCheckOf, getPresenceSettings, listPresenceDevices, policyBlocker, policyProblem, putPresenceSettings,
+  RETENTION_CHOICES, SENSOR_KEYS, SENSOR_LABEL, VALUE_CHECK_MODES, breakGlass, valueCheckOf, getPresenceSettings, listPresenceDevices, policyBlocker, policyProblem, changePresenceSettings,
   type PresenceDevice, type PresenceSettings, type SensorKey, type ValueCheck,
 } from '../api/presence';
 import { can, isApi } from '../api/session';
@@ -47,8 +52,11 @@ const DEMO: PresenceSettings = {
 export class SystemPresence extends LitElement {
   /** 0.1.157: the bubble skin's chrome keys on the host's data-skin (styles/bubble-chrome.ts). */
   readonly bubbleSkin = new SkinController(this);
-  @state() private draft: PresenceSettings = DEMO;
   @state() private saved: PresenceSettings = DEMO;
+  /** LOST-EDITS-REST-B-2830: the general page's open form; it stands on `saved` as it was last read */
+  private readonly form = new SharedEdit<PresenceForm, PresenceKey>(PRESENCE_FIELDS, presenceForm(DEMO));
+  /** the last save was refused because somebody else saved meanwhile */
+  @state() private stale = false;
   @state() private canEdit = false;
   @state() private busy = false;
   @state() private message = '';
@@ -177,8 +185,7 @@ export class SystemPresence extends LitElement {
     if (isApi()) {
       void getPresenceSettings()
         .then((r) => {
-          this.saved = r.settings;
-          this.draft = structuredClone(r.settings);
+          this.read(r.settings);
           this.canEdit = true;
         })
         .catch((err) => {
@@ -194,13 +201,22 @@ export class SystemPresence extends LitElement {
     }
   }
 
-  private get dirty(): boolean {
-    return JSON.stringify(this.draft) !== JSON.stringify(this.saved);
+  /** The settings as the page shows them: what is saved, with this page's own unsaved edits over it. */
+  private get draft(): PresenceSettings {
+    return withPresenceForm(this.saved, this.form.draft);
+  }
+
+  /** What is saved now, whenever it is read (also when one of the other pages saved): it comes in under the draft of this page. */
+  private read(s: PresenceSettings) {
+    this.saved = s;
+    readAgain(this.form, presenceForm(s));
   }
 
   private patch(p: Partial<PresenceSettings>) {
-    this.draft = { ...this.draft, ...p };
+    this.form.set(presenceForm({ ...this.draft, ...p }));
+    this.stale = false;
     this.message = '';
+    this.requestUpdate();
   }
 
   private toggleSensor(key: SensorKey, on: boolean) {
@@ -230,20 +246,24 @@ export class SystemPresence extends LitElement {
       this.error = blocker;
       return;
     }
+    const form = this.form;
+    if (!form.ready || this.busy) return;
+    const [sent, which] = [form.draft, form.changed];
     this.busy = true;
+    this.stale = false;
     this.error = '';
     try {
-      const d = this.draft;
-      const r = await putPresenceSettings({
-        enabled: d.enabled, notice_text: d.notice_text, sensors_allowed: d.sensors_allowed, retention_days: d.retention_days, wifi_match_mode: d.wifi_match_mode ?? 'phone',
-        value_check: valueCheckOf(d.value_check), required_sensors: d.required_sensors,
-      });
+      const r = await changePresenceSettings(part(PRESENCE_FIELDS, which, sent), part(PRESENCE_FIELDS, which, form.base));
       this.saved = r.settings;
-      this.draft = structuredClone(r.settings);
+      form.saved(sent, presenceForm(r.settings));
       this.message = tr('ההגדרות נשמרו');
       setTimeout(() => (this.message = ''), 2500);
     } catch (err) {
-      this.error = describeError(err);
+      const now = err instanceof ApiError && err.code === 'changed_meanwhile' ? await getPresenceSettings().catch(() => null) : null;
+      if (now) {
+        this.read(now.settings);
+        this.stale = true; // the card says what was changed and what to choose
+      } else this.error = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -255,7 +275,6 @@ export class SystemPresence extends LitElement {
     try {
       const r = await breakGlass(hours, this.glassReason);
       this.saved = { ...this.saved, break_glass: r.break_glass };
-      this.draft = { ...this.draft, break_glass: r.break_glass };
       this.glassReason = '';
       this.message = hours ? tr('הדרישה הושעתה') : tr('ההשעיה הסתיימה');
       setTimeout(() => (this.message = ''), 2500);
@@ -299,11 +318,22 @@ export class SystemPresence extends LitElement {
     replaceRoute('/system/diagnostics', params);
   }
 
-  /** A place / threshold save answered the whole settings: keep the general page's draft (its own unsaved edits) apart. */
-  private adopt(s: PresenceSettings) {
-    const pick = { sites: s.sites, beacons: s.beacons, wifi_sites: s.wifi_sites, people: s.people, people_opt_out_count: s.people_opt_out_count, notice_version: s.notice_version };
-    this.saved = { ...this.saved, ...pick };
-    this.draft = { ...this.draft, ...pick };
+  private meanwhile() {
+    const f = this.form;
+    if (!f.theirs.length && !f.both.length && !this.stale) return nothing;
+    const label: Record<PresenceKey, string> = {
+      enabled: tr('שיתוף פעיל'), notice_text: tr('הודעה לעובדים'), sensors_allowed: tr('חיישנים מאושרים'), retention_days: tr('שמירת יומן הדיווחים'), wifi_match_mode: tr('התאמת Wi-Fi לאתר'),
+      value_check: pt('valueCheck'), 'required_sensors.enabled': tr('הדרישה פעילה'), 'required_sensors.sensors': tr('חיישנים נדרשים לשימוש מהאפליקציה'),
+      'required_sensors.hardware_required': tr('חומרה שחובה בשרת זה'), 'required_sensors.apply_to_web': tr('גם בדפדפן'),
+    };
+    const value = (k: PresenceKey, v: PresenceForm): string => {
+      const x = v[k];
+      if (Array.isArray(x)) return x.map((s) => SENSOR_LABEL[s]).join(', ');
+      if (k === 'wifi_match_mode') return x === 'server' ? tr('בשרת (גיבוב)') : tr('בטלפון (ברירת מחדל)');
+      if (k === 'value_check') return pt(`valueCheck_${v.value_check}`);
+      return typeof x === 'boolean' ? yesNo(x) : typeof x === 'number' ? tr('{n} ימים', { n: x }) : x;
+    };
+    return conflictBox(f, { label: (k) => label[k], value, disabled: this.busy, refused: this.stale, chosen: () => this.requestUpdate() });
   }
 
   render() {
@@ -311,8 +341,8 @@ export class SystemPresence extends LitElement {
     const pages = html`<sw-segmented data-presence-pages value=${this.page} @change=${(e: CustomEvent<SegmentedChange>) => this.setPage(e.detail.value as Page)}
       .options=${[{ value: 'general', label: pt('segGeneral'), attrs: { 'data-presence-page': 'general' } }, { value: 'places', label: pt('segPlaces'), attrs: { 'data-presence-page': 'places' } }, { value: 'screen', label: pt('segScreen'), attrs: { 'data-presence-page': 'screen' } }, { value: 'building', label: BP.tab, attrs: { 'data-presence-page': 'building' } }]}></sw-segmented>`;
     if (this.page === 'building') return html`${pages}<system-building-presence ?editable=${editable}></system-building-presence>`;
-    if (this.page === 'places') return html`${pages}<system-presence-places .settings=${this.saved} ?editable=${editable} @saved=${(e: CustomEvent<PresenceSettings>) => this.adopt(e.detail)}></system-presence-places>`;
-    if (this.page === 'screen') return html`${pages}<system-presence-screen .settings=${this.saved} ?editable=${editable} @saved=${(e: CustomEvent<PresenceSettings>) => this.adopt(e.detail)}></system-presence-screen>`;
+    if (this.page === 'places') return html`${pages}<system-presence-places .settings=${this.saved} ?editable=${editable} @saved=${(e: CustomEvent<PresenceSettings>) => this.read(e.detail)}></system-presence-places>`;
+    if (this.page === 'screen') return html`${pages}<system-presence-screen .settings=${this.saved} ?editable=${editable} @saved=${(e: CustomEvent<PresenceSettings>) => this.read(e.detail)}></system-presence-screen>`;
     return html`${pages}${this.renderGeneral(editable)}`;
   }
 
@@ -356,9 +386,10 @@ export class SystemPresence extends LitElement {
                 ? html`<sw-button size="sm" data-presence-glass-end ?disabled=${this.busy} @click=${() => void this.glass(0)}>${tr('סיים השעיה')}</sw-button>`
                 : html`<input type="text" data-presence-glass-reason placeholder=${tr('סיבה')} maxlength="200" .value=${this.glassReason} @input=${(e: Event) => (this.glassReason = (e.target as HTMLInputElement).value)} /><sw-button size="sm" data-presence-glass ?disabled=${this.busy || this.glassReason.trim().length < 3} @click=${() => void this.glass(24)}>${tr('השעה ל־24 שעות')}</sw-button>`}</span></div>`
           : nothing}
+        ${editable ? this.meanwhile() : nothing}
         ${editable
           ? html`<div class="foot">
-              <sw-button variant="primary" size="sm" icon="check" data-presence-save ?disabled=${!this.dirty || this.busy || !!policyBlocker(this.draft)} @click=${() => void this.save()}>${tr('שמור')}</sw-button>
+              <sw-button variant="primary" size="sm" icon="check" data-presence-save ?disabled=${!this.form.ready || this.busy || !!policyBlocker(this.draft)} @click=${() => void this.save()}>${tr('שמור')}</sw-button>
               ${this.message ? html`<span class="ok" role="status" data-presence-message>${this.message}</span>` : nothing}
               ${this.error ? html`<span class="err" role="alert" data-presence-error>${this.error}</span>` : nothing}
             </div>`

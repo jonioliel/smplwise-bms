@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { BuildingPresenceSettings, BuildingSnapshot, PresenceCandidate } from '../src/api/building-presence';
-import { presenceWidgetAvailable, cardView, chipView, clockText, zoneChip, zoneTone, filterSensors, pageSlice, groupByRoom, settingsProblem, toggledTags } from '../src/api/building-presence-logic';
+import { presenceWidgetAvailable, cardView, chipView, clockText, zoneChip, zoneTone, filterSensors, pageSlice, groupByRoom, settingsProblem } from '../src/api/building-presence-logic';
 
 // BUILDING-PRESENCE-2271: the chip is invisible without tagged sensors, green only while occupied, and never reads an unknown as empty.
 
@@ -47,13 +47,6 @@ test('settings stay inside the server ranges', () => {
   expect(settingsProblem({ hold_seconds: 60, empty_minutes: 0 })).toEqual({ field: 'empty_minutes' });
   expect(settingsProblem({ hold_seconds: 60, empty_minutes: 1.5 })).toEqual({ field: 'empty_minutes' });
   expect(settingsProblem({ hold_seconds: Number.NaN, empty_minutes: 10 })).toEqual({ field: 'hold_seconds' });
-});
-
-test('toggling a tag returns the whole sorted set and ignores unknown ids', () => {
-  const list = [cand('binary_sensor.b', 'מסדרון', true), cand('binary_sensor.a', 'לובי'), cand('binary_sensor.c', null)];
-  expect(toggledTags(list, 'binary_sensor.a', true)).toEqual(['binary_sensor.a', 'binary_sensor.b']);
-  expect(toggledTags(list, 'binary_sensor.b', false)).toEqual([]);
-  expect(toggledTags(list, 'binary_sensor.zzz', true)).toEqual(['binary_sensor.b']);
 });
 
 test('rooms are grouped alphabetically with the unplaced last', () => {

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { filterPeople, placeProblems, zoneOccupancy, PEOPLE_DEFAULTS, type PeopleFloor, type PersonInside, type PresenceBeacon, type PresenceSite, type PresenceWifiSite } from '../src/api/presence';
 import { agoLabel, occupancyZones, pickFloor } from '../src/screens/explore-presence-logic';
-import { peopleProblems, placesBody, problemsOf } from '../src/screens/system-presence-places-logic';
+import { peopleProblems, placeRow, problemsOf } from '../src/screens/system-presence-places-logic';
 import { PT_KEYS, PT_TABLES, pt } from '../src/i18n/presence';
 
 // WHOIN034-295 (board r034 / r035): the pure parts of "מי במבנה" and of the place editors.
@@ -59,17 +59,13 @@ test('the editors flag what the server would refuse, per item', () => {
   expect(placeProblems([SITE], [{ ...beacon, uuid: UUID.toUpperCase(), site_id: 'site_main', zone_id: null }], [{ ...wifi, add_ssids: ['Office'] }])).toEqual([]);
 });
 
-test('one save sends the three lists whole; the network names are trimmed and sent only when typed', () => {
-  const body = placesBody(
-    [{ ...SITE, name: ' המשרד ', radius_m: 150.4 }],
-    [{ id: 'b1', name: 'לובי', uuid: ` ${UUID.toUpperCase()} `, major: 1, minor: null, site_id: 'site_main', floor_id: 'f2', zone_id: '' as unknown as null }],
-    [{ id: 'w1', name: 'קומה 3', site_id: 'site_main', floor_id: '' as unknown as null, ssid_hash_salt: 'abcdefgh', ssid_hashes: ['h'.repeat(64)], add_ssids: [' Office ', '', 'Guest'] },
-     { id: 'w2', name: 'x', site_id: 'site_main', floor_id: null, ssid_hash_salt: 'abcdefgh', ssid_hashes: ['h'.repeat(64)], add_ssids: [] }],
-  );
-  expect(body.sites).toEqual([{ id: 'site_main', name: 'המשרד', lat: 32, lon: 34.8, radius_m: 150 }]);
-  expect(body.beacons[0]).toMatchObject({ uuid: UUID, zone_id: null, floor_id: 'f2', minor: null });
-  expect(body.wifi_sites[0]).toMatchObject({ add_ssids: ['Office', 'Guest'], floor_id: null });
-  expect('add_ssids' in body.wifi_sites[1]).toBe(false);
+test('a place is sent trimmed; the network names only when they were typed', () => {
+  expect(placeRow({ ...SITE, name: ' המשרד ', radius_m: 150.4 }, 'sites')).toEqual({ id: 'site_main', name: 'המשרד', lat: 32, lon: 34.8, radius_m: 150 });
+  expect(placeRow({ id: 'b1', name: 'לובי', uuid: ` ${UUID.toUpperCase()} `, major: 1, minor: null, site_id: 'site_main', floor_id: 'f2', zone_id: '' as unknown as null }, 'beacons'))
+    .toMatchObject({ uuid: UUID, zone_id: null, floor_id: 'f2', minor: null });
+  const wifi = { id: 'w1', name: 'קומה 3', site_id: 'site_main', floor_id: '' as unknown as null, ssid_hash_salt: 'abcdefgh', ssid_hashes: ['h'.repeat(64)] };
+  expect(placeRow({ ...wifi, add_ssids: [' Office ', '', 'Guest'] }, 'wifi_sites')).toMatchObject({ add_ssids: ['Office', 'Guest'], floor_id: null });
+  expect('add_ssids' in placeRow({ ...wifi, add_ssids: [' '] }, 'wifi_sites')).toBe(false);
 });
 
 test('every threshold is range-checked like the server', () => {

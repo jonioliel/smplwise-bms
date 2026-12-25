@@ -4,7 +4,7 @@
  * sensors the installation allows, the employee notice with its version, the required-sensors policy, retention, and
  * everyone's registered devices. A device token never reaches the page.
  */
-import { get, post, put } from './client';
+import { get, patch, post } from './client';
 import { tr } from '../i18n/msg/api-home';
 
 export type SensorKey = 'location' | 'activity' | 'steps' | 'altitude' | 'battery' | 'network' | 'beacon' | 'app_state';
@@ -109,14 +109,6 @@ export interface PresenceGate {
   reason: 'presence_disabled' | 'exempt' | 'not_in_scope' | 'web_not_covered' | 'break_glass' | 'missing_sensors' | null;
 }
 
-type PresenceSettingsPatch = Partial<Pick<PresenceSettings, 'enabled' | 'notice_text' | 'sensors_allowed' | 'retention_days' | 'interval_s' | 'distance_filter_m' | 'wifi_match_mode' | 'value_check'>> & {
-  required_sensors?: Partial<RequiredSensorsPolicy>;
-  sites?: Partial<PresenceSite>[];
-  beacons?: Partial<PresenceBeacon>[];
-  wifi_sites?: Partial<PresenceWifiSite>[];
-  people?: Partial<PeopleSettings>;
-};
-
 /** WHOIN034-295: GET presence/people - who the phone app currently places inside (backend services/presence_people.py). */
 export type PeopleSource = 'beacon' | 'wifi' | 'geofence';
 export interface PersonInside {
@@ -183,7 +175,9 @@ export function placeProblems(sites: PresenceSite[], beacons: PresenceBeacon[], 
 }
 
 export const getPresenceSettings = () => get<PresenceSettingsResponse>('presence/settings');
-export const putPresenceSettings = (body: PresenceSettingsPatch) => put<PresenceSettingsResponse>('presence/settings', body);
+/** Only what one page changed, each field with what it was when the page was opened (LOST-EDITS-REST-B-2830): a field of the policy or of the thresholds with its
+ * group before it (`people.stale_minutes`), a list of places whole. */
+export const changePresenceSettings = (changes: Record<string, unknown>, was: Record<string, unknown>) => patch<PresenceSettingsResponse>('presence/settings', { changes, was });
 export const breakGlass = (hours: number, reason: string) => post<{ break_glass: PresenceSettings['break_glass'] }>('presence/settings/break-glass', { hours, reason });
 export const listPresenceDevices = () => get<{ devices: PresenceDevice[] }>('presence/devices');
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by CR-027 (mobile presence).
