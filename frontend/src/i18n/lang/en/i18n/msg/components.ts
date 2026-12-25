@@ -3,6 +3,11 @@
 /* eslint-disable */
 
 export const en = {
+  'מישהו אחר שינה בינתיים:': 'Somebody else changed meanwhile:',
+  'גם אתם וגם מישהו אחר שיניתם את "{what}". מה לשמור?': 'You and somebody else both changed "{what}". Which one to keep?',
+  'מה שנשמר': 'What was saved',
+  'מה שבחרתם': 'What you chose',
+  'ריק': 'Empty',
   'דלוק': 'On',
   'כבוי': 'Off',
   'פתוח': 'Open',
