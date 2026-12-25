@@ -20,10 +20,13 @@ document said so. What the meter showed on the first could not be typed: "the re
 - A meter that was first read on the first day of the period itself, at any hour. The note at the foot stays.
 - The second sentence, when more than 62 days are missing: the system would refuse the reading.
 - An issued bill: its note stays as it was sealed.
+- The second sentence, in a draft that corrects an issued bill: those days are billed already, and a reading that is entered now does not change them.
 
 ## 4. Known limits
 
-- **A group whose bills are issued by the system alone has no draft that a person reads**, so this is not seen. The note at the foot is in the bill. Holding such a bill was not asked for.
+- **A group whose bills are issued by the system alone has no draft that a person reads**, so this is not seen in 2.82. The note at the foot is in the bill. The owner decided on 2026-12-25 that such
+  a bill waits for a person, with a setting, in 2.83.
+- The list of the bills does not mark an issued bill that was measured for a part of its period. It needs a new field in the answer of both utilities, and the hold of 2.83 comes before it.
 - Water has no field for the reading in the draft, as electricity has. The link leads to the card of the meter.
 - The electricity draft offers the field and does not have this sentence.
 
@@ -31,15 +34,19 @@ document said so. What the meter showed on the first could not be typed: "the re
 
 | Check | Result |
 | --- | --- |
-| `test_water_meter_mid_month_2820.py`, red on `c90ec8cf6d`: two of four are expected to fail there (the two that type a reading) | NOT_RUN |
-| `test_water_opening_reading_2830.py`, `test_water_billing_s3.py`, `test_water_meters_s1.py` | NOT_RUN |
-| `water-meter-mid-month-2820.spec.ts`, three sizes, red on `c90ec8cf6d` | NOT_RUN; the syntax was checked with esbuild |
-| Types, eslint, units | NOT_RUN |
-| Pictures | NOT_RUN |
+| `test_water_meter_mid_month_2820.py`, `test_water_opening_reading_2830.py`, `test_water_billing_s3.py`, `test_water_meters_s1.py` | passed at `8b51d515ce` |
+| `test_water_meter_mid_month_2820.py` on the code before (`c90ec8cf6d`) | 2 failed, as expected |
+| `water-meter-mid-month-2820.spec.ts`, three sizes | 18 passed at `8b51d515ce`; 5 failed and 1 passed on the code before, as expected |
+| The same, the test of the draft that corrects an issued bill (added after that run) | NOT_RUN |
+| eslint | 0 at `8b51d515ce` |
+| Types | two errors of `LOST-EDITS-METERS-CONTACTS-2820` at `8b51d515ce`, corrected since in `29a667e91f`; not run again |
+| Units | 114 passed, 1 failed at `8b51d515ce`: the count of kept Hebrew, which fails on the base too |
+| Pictures | made by the page tests at `8b51d515ce` |
 
 ## 6. Merge notes
 
-After `LOST-EDITS-METERS-CONTACTS-2820`. If that one is late, `6fc1239985` and the commits of this row can be picked one by one: they do not touch its files.
+After `LOST-EDITS-METERS-CONTACTS-2820`. If that one is late, `6fc1239985` and the commits of this row can be picked one by one: of its files they
+touch only `frontend/tests/wkwater-mocks.ts`.
 
 ## 7. Release notes
 
