@@ -691,10 +691,6 @@ export interface EnergyCandidateList {
  * METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
  * their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it.
  */
-export interface EnergySilentSettings {
-  tell: boolean;
-}
-
 export interface EnergyCatchUpSettings {
   hold: boolean;
   tell: boolean;
@@ -1350,6 +1346,14 @@ export interface EnergySettings {
   editable: Record<string, boolean>;
   ranges: Record<string, EnergySettingRange>;
   storage: EnergyStorage;
+}
+
+/**
+ * BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
+ * when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case.
+ */
+export interface EnergySilentSettings {
+  tell: boolean;
 }
 
 /** What the installation's state history (the main database) keeps of the electricity meters: a fixed time, and its size when it is full. */
