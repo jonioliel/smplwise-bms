@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-25T01:26:27.803599+00:00
+Generated: 2026-12-25T04:22:58.206855+00:00
 
-Tasks: 1280 | Requirements: 1396 | Tests: 1413 | Screens: 32
+Tasks: 1281 | Requirements: 1397 | Tests: 1414 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 562
 - IN_PROGRESS: 3
-- REVIEW: 657
+- REVIEW: 658
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 311
+- V2: 312
 - V3: 3
 
 ## Blockers
@@ -1335,3 +1335,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-REMOVED-TAKER-2810](tasks/BILL-REMOVED-TAKER-2810.md) | V2 | REVIEW | What other bills took off the same false numbers of a meter is counted for every account, before more is offered | METER-LEVEL-MEMORY-2800 |
 | [ELEC-CLIMB-WARN-2810](tasks/ELEC-CLIMB-WARN-2810.md) | V2 | REVIEW | An automatic electricity bill with a large doubtful climb of a meter stays a draft, with a setting of its own | WATER-CLIMB-WARN-2810 |
 | [RELEASE-2810-TRAIN](tasks/RELEASE-2810-TRAIN.md) | V2 | REVIEW | Release 2.81.0: the train, its full gate and its publish | RELEASE-2800-TRAIN |
+| [UNIT-STRIP-RESTLESS-2810](tasks/UNIT-STRIP-RESTLESS-2810.md) | V2 | REVIEW | The line of the customer over a resident's card does not open and close by itself | LOW-SCREEN-CUTS-2810 |

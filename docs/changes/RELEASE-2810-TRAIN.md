@@ -53,6 +53,7 @@ One new migration: `0269_virtual_meters.sql`, after `0268`.
 | 41 | COUNT-BY-TYPE-2810 | `5173b83bd1` | `09abd6f9d4` |
 | 42 | BILL-REMOVED-TAKER-2810 | `5e4edb46af` | `8f0ad3d47b` |
 | 43 | ELEC-CLIMB-WARN-2810 | `9d6908e953`, `c5617fc24b` | `b598c2955a`, `bc479dbbaf` |
+| 44 | UNIT-STRIP-RESTLESS-2810 | `0b30c52411` | `8ad712c32c` |
 <!-- end of the rows in the train -->
 
 With the rows of the customers came their own tests of what a role does not show (`23f7c9a9d4`, merged as `0a89689245`).

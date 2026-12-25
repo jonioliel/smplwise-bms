@@ -36566,5 +36566,29 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-24 for 2.81."
+  },
+  {
+    "id": "AT-UNIT-STRIP-RESTLESS-2810-1",
+    "requirement_ids": [
+      "R-UNIT-STRIP-RESTLESS-2810-1"
+    ],
+    "task_ids": [
+      "UNIT-STRIP-RESTLESS-2810"
+    ],
+    "title": "The line of the customer over a resident's card stands still at every window height",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/unit-strip-restless-2810.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null,
+    "notes": "Registered 2026-12-25 for 2.81."
   }
 ]

@@ -53984,5 +53984,48 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "UNIT-STRIP-RESTLESS-2810",
+    "title": "The line of the customer over a resident's card does not open and close by itself",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "LOW-SCREEN-CUTS-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "At every window height from 440 to 960 the line changes at most twice and then stands still, at three sizes, in Hebrew and English; Nothing of the resident's card is cut at those heights"
+    ],
+    "requirement_ids": [
+      "R-UNIT-STRIP-RESTLESS-2810-1"
+    ],
+    "test_ids": [
+      "AT-UNIT-STRIP-RESTLESS-2810-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/customer-card/unit-strip.ts",
+      "frontend/tests/unit-strip-restless-2810.spec.ts",
+      "frontend/tests/bills-new-number-2800.spec.ts",
+      "docs/changes/UNIT-STRIP-RESTLESS-2810.md"
+    ],
+    "evidence": [
+      "2026-12-25: Registered for 2.81; developed on pilot/UNIT-STRIP-RESTLESS-2810. Nothing of it is in 2.80"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
