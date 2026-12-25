@@ -286,6 +286,7 @@ def test_the_reminder_reaches_a_person_of_the_shift_only_with_a_right_to_the_mai
     """The whole way to the last recipient: the rule names the shift, the centre lets through who may see the maintenance. The others have the page of the shift."""
     from smplwise.services import notify
 
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
     new(w, owner_team_id=w.team()["id"])
     on = on_now(w)
     rule = {"recipients": {"rule": "maintenance"}}
@@ -293,7 +294,7 @@ def test_the_reminder_reaches_a_person_of_the_shift_only_with_a_right_to_the_mai
         assert reminders.tick(conn, utc(2026, 12, 30, 6, 0))["overdue"] == 1
         n = notify._row_note(conn.execute("SELECT * FROM notifications WHERE source = 'maintenance.overdue'").fetchone())
         assert w.ids[on] in reminders.recipient_users(conn, n) and w.ids[on] not in notify.recipients_for(conn, rule, n)
-    bind(w.c, w.settings, on, "viewer", "installation", "*")
+    bind(w.c, w.settings, on, "operator", "installation", "*")
     with w.db.connection() as conn:
         assert w.ids[on] in notify.recipients_for(conn, rule, n)
 
@@ -305,15 +306,14 @@ def test_the_manager_is_told_that_somebody_gets_no_reminder(w):
 
     def said(user=None):
         return {i["title"]: i["no_reminder"] for i in planned(w, user)["items"]}
+    assert said("lior") == {"סיור חניון": False}  # reminders are off here, as in a new installation: nobody gets one
+    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
     assert said("lior") == {"סיור חניון": True}
     assert said() == {"סיור חניון": True, "בלי צוות": False} and mine["owner_team_id"] is None  # joni runs every team
     on = on_now(w)
     assert said(on) == {"סיור חניון": False}  # it is for whoever runs the team, not for the person it is about
-    w.run("INSERT INTO settings(key, value) VALUES ('maintenance.reminders_enabled', 'false') ON CONFLICT(key) DO UPDATE SET value = 'false'")
-    assert said("lior") == {"סיור חניון": False}  # nobody gets one
-    w.run("DELETE FROM settings WHERE key = 'maintenance.reminders_enabled'")
     for u in ("shay", "noa", "yael", "omer"):
-        bind(w.c, w.settings, u, "viewer", "installation", "*")
+        bind(w.c, w.settings, u, "operator", "installation", "*")
     assert said("lior") == {"סיור חניון": True}  # tamar is left
     w.run("UPDATE users SET active = 0 WHERE id = ?", w.ids["tamar"])
     assert said("lior") == {"סיור חניון": False}

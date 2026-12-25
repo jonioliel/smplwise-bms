@@ -38,7 +38,8 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
   maintenance the caller manages, and the teams the caller reads in the shift area; another team is `unknown`.
 - A team that was closed later does not block other changes to the task.
 - A reminder goes to the shift that runs, or to the team's manager when nobody is on it, and as before to the holders of `maintenance.manage`. The notification
-  rules still ask for `maintenance.view`: a person of the shift without it gets no push and sees the task on the page of the shift.
+  rules still ask for `maintenance.view`: a person of the shift without it gets no push and sees the task on the page of the shift. The
+  coordinator kept this for 2.82 (2026-12-25); whoever runs such a team is told so once under the list (`no_reminder`). Opening it is a question for the owner.
 
 ## Decision: what a person of the shift sees and does without a right to the maintenance
 
@@ -72,7 +73,7 @@ records). The page of the shift and the history show that person; who marked whi
 `GET /maintenance/tasks` and `/{id}`: `due_time`, `owner_team_id`, `owner_team {id, name, known}`, `on_shift` (names), `unassigned`. `POST` and `PATCH` take
 `due_time` and `owner_team_id`. `GET /maintenance/options`: `teams [{id, name, building_id}]`.
 `GET /shift/now`, an item of `planned`: `time`, `overdue`, `team {id, name, known}`, `unassigned`, `steps` (for whoever is there by the shift), `by_shift` (the
-reader does it through the routes below), `link` may be null. Order: late first, then by the hour, then what has no hour. At most 50; what is done gives way first.
+reader does it through the routes below), `link` may be null, `no_reminder` (for whoever runs the team). Order: late first, then by the hour, then what has no hour. At most 50; what is done gives way first.
 
 | Route | Body | Answer |
 |---|---|---|

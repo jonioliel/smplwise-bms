@@ -17,6 +17,7 @@ from typing import Any
 from ...rbac import Principal, authorize
 from ..maintenance import access, service
 from ..maintenance.duty import KINDS, Duty, covers, moment
+from ..notify_visibility import principals_of
 from ..timeutil import iso_utc, parse_utc
 from .board import Board, Slot
 from .rights import Rights
@@ -49,6 +50,7 @@ class Reader:
                 self.shift[tid] = (min(s.a for s in own), max(s.b for s in own))
                 self.began[tid] = (min(s.day for s in own), max(s.day for s in own))
         self.runs = {t["id"] for t in board.teams.values() if rights.manages(t)}
+        self.untold: dict[tuple[Any, ...], bool] = {}
 
     def sees(self, task: sqlite3.Row) -> tuple[bool, Window] | None:
         """(by the rights of the maintenance, the time that counts) or None."""
@@ -90,6 +92,17 @@ class Reader:
             return False
         return self.falls(task, w, own=True) or self.viewer.conn.execute("SELECT 1 FROM maint_records WHERE task_id = ? AND kind = 'run' AND status = 'open'", (task["id"],)).fetchone() is not None
 
+    def no_reminder(self, task: sqlite3.Row) -> bool:
+        """Is there somebody in the team whom the notification centre does not let a reminder of this task through to? For whoever runs the team."""
+        team = task["owner_team_id"]
+        if team not in self.runs or not access.reminders_enabled(self.viewer.conn):
+            return False
+        key = (team, access.target_of(task))
+        if key not in self.untold:
+            people = principals_of(self.viewer.conn, self.board.members[team])
+            self.untold[key] = any(not access.visible(access.Viewer(self.viewer.conn, p), task) for p in people.values())
+        return self.untold[key]
+
     def row(self, task: sqlite3.Row, state: str, full: bool, first: str) -> dict[str, Any]:
         place, done = service._place_out(self.viewer.conn, task), state == "done"
         steps = [i["label"] for i in json.loads(task["checklist_json"] or "[]")]
@@ -101,7 +114,8 @@ class Reader:
         return {"id": task["id"], "kind": task["kind"], "title": task["title"], "place_name": place["name"] if place else None, "due_day": None if done else task["due_date"],
                 "time": task["due_time"], "overdue": late, "team": self.duty.head(task["owner_team_id"]) if task["owner_team_id"] else None,
                 "unassigned": not done and self.duty.out(task)["unassigned"], "points": len(steps), "steps": steps if by_shift or not full else [], "state": state, "by_name": task["by"], "at": task["at"],
-                "can_do": own or by_shift, "by_shift": by_shift, "link": service.task_route(task["id"]) if full else None}
+                "can_do": own or by_shift, "by_shift": by_shift, "link": service.task_route(task["id"]) if full else None,
+                "no_reminder": not done and self.no_reminder(task)}
 
 
 def view(conn: sqlite3.Connection, principal: Principal, board: Board, rights: Rights, whole: Window) -> dict[str, Any]:
