@@ -22,6 +22,7 @@ from . import ha_sync
 from . import meter_alerts as ma
 from . import meter_history as mh
 from . import meter_measurements as mm
+from .background_jobs import JOBS
 from . import meter_tree
 from .energy_provider import EnergyProvider
 
@@ -53,6 +54,7 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
             return {"skipped": "no_schema"}
         rows = em.list_rows(conn)
         if not rows and not standing:
+            JOBS.only(ma.JOB, [])
             return {"skipped": "no_meters"}
         active = [r for r in rows if r["status"] == "active"]
         limits = ma.Limits.of(es.values(conn))

@@ -539,6 +539,7 @@ def tick(db: Database, settings: Any, now: float | None = None) -> dict[str, Any
     ts = float(now if now is not None else clock())
     with db.connection(label="water.alerts") as conn:
         if not ws.enabled(conn):
+            JOBS.only(JOB, [])
             return {"skipped": "module_off"}
         try:
             conn.execute("SELECT 1 FROM water_alert_settings LIMIT 1").fetchone()

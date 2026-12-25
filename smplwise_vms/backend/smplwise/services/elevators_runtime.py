@@ -214,6 +214,7 @@ def tick(db: Database, now: float | None = None, *, connected: bool | None = Non
         except sqlite3.Error:  # before the migration
             return {"skipped": "no_schema"}
         if conn.execute("SELECT 1 FROM infra_elevators LIMIT 1").fetchone() is None:
+            JOBS.only(JOB, [])
             return {"skipped": "no_elevators"}
         return evaluate(conn, t, connected=el.mirror_connected() if connected is None else connected)
 

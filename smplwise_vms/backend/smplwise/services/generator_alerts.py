@@ -473,6 +473,7 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = T
                 _clear_any(conn, dev, row, now)
                 out["cleared"] += 1
     if not devices:
+        JOBS.only(JOB, [])
         return out
     all_values = core.read_values_bulk(conn)
     policies = {(r["device_id"], r["alert_key"]): r for r in conn.execute("SELECT * FROM generator_alert_policies").fetchall()}

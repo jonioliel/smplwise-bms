@@ -17,8 +17,11 @@ administrator only. The names of the jobs themselves are nowhere. The line goes 
 
 - `JOBS` keeps for every job, and for every item of a job that goes over items, when it last did its work, how often it failed since, and when that began. In memory: a restart
   begins again. No migration.
-- The housekeeping pass (`services/janitors.run_steps`) counts every guarded step. A step with a clock of its own answers `None` while it is not due. For the six that are marked
-  `idle` that is no success, or the leak alerts, once in a quarter of an hour, would never reach three.
+- The housekeeping pass (`services/janitors.run_steps`) counts every guarded step. A step with a clock of its own answers `None` while it is not due. That is
+  no success, or the leak alerts, once in a quarter of an hour, would never reach three. The shared clock (`Every`) says so by itself: the deletion of the residents' data, the
+  monthly report, the certificate of the recordings, the shift report, the reminders. The five that keep their own time are marked `idle`.
+- An item that is no longer looked at (paused, deleted, its module is off) is forgotten, so the warning goes when the cause is gone. While the infrastructure is disconnected
+  nothing is forgotten.
 - The two readers of the meters count every minute, and so does the look at the electricity meters.
 - The maintenance reminders swallowed their own error. Now it goes to the pass, which logs it, counts it and goes on.
 
@@ -52,9 +55,10 @@ The reading is counted in the database of the readings. What it proved about the
 - Three failures in a row are 90 seconds for a job of every pass, three minutes for a reading, and 45 minutes for the leak alerts.
 - The hourly deletion of old readings is counted with the other jobs. In the two bill jobs it shares the job with the bills: when only the deletion fails, the bills that succeed after
   it end the count.
-- Of a job that is not marked `idle` and has a clock of its own, only failures in passes that follow each other are counted.
+- The deletion of pending people, the privacy of local users and the calendar catch their own error and log it, so they are always counted as work that was done. That is as before.
 - The messages of the electricity meters are written together, after all of them were judged. An error there is an error of the whole look.
-- When the clock of the server had run ahead, the readings of all the meters are moved back together. An error there is an error of the whole poll.
+- When the clock of the server had run ahead, the readings of all the meters are moved back together. An error there, or when it is asked whether that has to
+  be done, is an error of the whole poll.
 
 ## 5. Where this meets the other rows of 2.82
 

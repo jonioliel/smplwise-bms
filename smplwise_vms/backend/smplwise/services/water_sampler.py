@@ -56,6 +56,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     """One poll. Returns a small summary (tests, diagnostics)."""
     with db.connection(mode="read", label="water.sampler.read") as conn:
         if not ws.enabled(conn):
+            JOBS.only("water sampler", [])
             return {"skipped": "module_off", "samples": 0}
         if require_connection and not _connected():
             return {"skipped": "disconnected", "samples": 0}
@@ -72,6 +73,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     ts = int(now if now is not None else time.time())
     ts -= ts % 60
     if not rows:
+        JOBS.only("water sampler", [])
         return {"samples": 0}
     samples: list[st.Sample] = []
     if stopped := [r["id"] for r in rows if r["status"] != "active"]:
