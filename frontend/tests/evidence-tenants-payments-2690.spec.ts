@@ -122,8 +122,8 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
         return json(route, { code: 'tenants_charge_same_now', user_message: 'x' }, 409);
       }
       if (o.alreadyOpened) return json(route, { code: 'tenants_charge_already_opened', user_message: 'x' }, 409);
-      const there = calls.creates.findIndex((x) => x.client_request_id === body.client_request_id) < calls.creates.length - 1;
-      if (there) return json(route, { charge: all.find((x) => x.id === 'ch-new') });
+      const there = all.find((x) => x.id === 'ch-new'); // written by the same press before; one that was refused wrote nothing
+      if (there && calls.creates.slice(0, -1).some((x) => x.client_request_id === body.client_request_id)) return json(route, { charge: there });
       const c = charge('ch-new', String(body.title), body.recurrence === 'monthly' ? 'monthly' : 'once', String(body.due_date).slice(0, 7), Number(body.amount_minor));
       all.unshift(c);
       return o.loseAnswer ? route.abort() : json(route, { charge: c }, 201);
@@ -391,8 +391,8 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
   });
 
   test('in English and dark: the same demand is said in English and the dialog keeps its buttons in the page', async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
     await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', recurrence: 'once', created_at: '2027-03-02T08:00:00Z' }] });
+    await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
     await gotoApp(page, screenUrl().replace('scheme=light', 'scheme=dark'));
     await expect(scr(page)).toBeVisible({ timeout: 30_000 });
     const s = await filled(page);
