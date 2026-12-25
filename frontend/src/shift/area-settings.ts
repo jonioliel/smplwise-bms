@@ -22,10 +22,10 @@ const WHO: readonly { id: keyof WhoMay; name: string; hint: string }[] = [
 ];
 
 /** What is written on this page, one thing to a person each. */
-interface Form { enabled: boolean; tell_changes: boolean; end_by: EndBy | undefined; record: WhoMay; close: WhoMay; warn: boolean; hours: number }
-const FIELDS: EditFields<Form, keyof Form> = { enabled: { of: ['enabled'] }, tell_changes: { of: ['tell_changes'] }, end_by: { of: ['end_by'] }, record: { of: ['record'] }, close: { of: ['close'] }, warn: { of: ['warn'] }, hours: { of: ['hours'] } };
-const LABELS: Readonly<Record<keyof Form, string>> = { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), end_by: tr('מי יכול לסיים משמרת'), record: tr('מי רושם אירועים'), close: tr('מי סוגר אירועים'), warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה לפחות') };
-const formOf = (d: ShiftAreaSettings): Form => ({ enabled: d.enabled, tell_changes: d.tell_changes, end_by: d.end_by, record: d.events.record, close: d.events.close, warn: d.rest.warn, hours: d.rest.hours });
+interface Form { enabled: boolean; tell_changes: boolean; tell_nobody: boolean | undefined; end_by: EndBy | undefined; record: WhoMay; close: WhoMay; warn: boolean; hours: number }
+const FIELDS: EditFields<Form, keyof Form> = { enabled: { of: ['enabled'] }, tell_changes: { of: ['tell_changes'] }, tell_nobody: { of: ['tell_nobody'] }, end_by: { of: ['end_by'] }, record: { of: ['record'] }, close: { of: ['close'] }, warn: { of: ['warn'] }, hours: { of: ['hours'] } };
+const LABELS: Readonly<Record<keyof Form, string>> = { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), tell_nobody: tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), end_by: tr('מי יכול לסיים משמרת'), record: tr('מי רושם אירועים'), close: tr('מי סוגר אירועים'), warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה לפחות') };
+const formOf = (d: ShiftAreaSettings): Form => ({ enabled: d.enabled, tell_changes: d.tell_changes, tell_nobody: d.tasks?.tell_nobody, end_by: d.end_by, record: d.events.record, close: d.events.close, warn: d.rest.warn, hours: d.rest.hours });
 function say(k: keyof Form, f: Form): string {
   if (k === 'record' || k === 'close') return WHO.filter((w) => f[k][w.id]).map((w) => w.name).join(', ');
   if (k === 'end_by') return f.end_by === 'manager' ? tr('רק מנהל הצוות') : tr('כל מי שבמשמרת');
@@ -94,8 +94,8 @@ export class ShiftAreaSettingsCards extends LitElement {
   private get draft(): ShiftAreaSettings | null {
     const { data: d, edit } = this;
     if (!d || !edit) return null;
-    const { enabled, tell_changes, end_by, record, close, warn, hours } = edit.draft;
-    return { ...d, enabled, tell_changes, ...(end_by ? { end_by } : {}), events: { record, close }, rest: { ...d.rest, warn, hours } };
+    const { enabled, tell_changes, tell_nobody, end_by, record, close, warn, hours } = edit.draft;
+    return { ...d, enabled, tell_changes, ...(tell_nobody === undefined ? {} : { tasks: { tell_nobody } }), ...(end_by ? { end_by } : {}), events: { record, close }, rest: { ...d.rest, warn, hours } };
   }
   private set(next: Partial<ShiftAreaSettings>) {
     if (this.draft) this.edit?.set(formOf({ ...this.draft, ...next }));
@@ -110,7 +110,7 @@ export class ShiftAreaSettingsCards extends LitElement {
     const sent = edit.draft;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, ...(is('enabled') ? { enabled: d.enabled } : {}), ...(is('tell_changes') ? { tell_changes: d.tell_changes } : {}), ...(is('end_by') && d.end_by ? { end_by: d.end_by } : {}),
+      this.data = await shiftArea.saveSettings({ revision: d.revision, ...(is('enabled') ? { enabled: d.enabled } : {}), ...(is('tell_changes') ? { tell_changes: d.tell_changes } : {}), ...(is('tell_nobody') && d.tasks ? { tasks: d.tasks } : {}), ...(is('end_by') && d.end_by ? { end_by: d.end_by } : {}),
         ...(is('record', 'close') ? { events: d.events } : {}), ...(is('warn', 'hours') ? { rest: d.rest } : {}) }); // only what was changed here
       edit.saved(sent, formOf(this.data));
       this.message = tr('נשמר');
@@ -152,6 +152,7 @@ export class ShiftAreaSettingsCards extends LitElement {
       <section class="card" data-card="team">
         <div class="srow" data-of="team"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
         <div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>
+        ${d.tasks ? html`<div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה למנהל הצוות כשאין מי שיבצע משימה')}</b><span>${tr('משימת תחזוקה בשעה שאין בה איש במשמרת')}</span></div>${toggle('tell_nobody', tr('הודעה למנהל הצוות כשאין מי שיבצע משימה'), d.tasks.tell_nobody, (tell_nobody) => this.set({ tasks: { tell_nobody } }))}</div>` : nothing}
         <h2 data-of="events">${tr('מי רושם וסוגר אירועים')}</h2>
         <div class="may" data-of="events"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
           ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div>
