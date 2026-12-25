@@ -148,6 +148,7 @@ export interface BrandRoutes {
   "GET /api/v1/brand/public": BrandBrandPublic;
   "GET /api/v1/brand": BrandBrandGet;
   "PUT /api/v1/brand": BrandBrandPut;
+  "PATCH /api/v1/brand": BrandBrandPut;
   "POST /api/v1/brand/company-logo/{variant}": BrandLogoUpload;
   "DELETE /api/v1/brand/company-logo/{variant}": BrandBrandPut;
 }

@@ -420,6 +420,7 @@ export interface NoticesRoutes {
   "DELETE /api/v1/notices/boards/{board_id}/photo": NoticeSlides;
   "GET /api/v1/notices/news-sources": NoticeNewsSources;
   "PUT /api/v1/notices/news-sources": NoticeNewsSources;
+  "PATCH /api/v1/notices/news-sources": NoticeNewsSources;
   "PUT /api/v1/notices/news-sources/{source_id}/logo": NoticeNewsSources;
   "DELETE /api/v1/notices/news-sources/{source_id}/logo": NoticeNewsSources;
 }
