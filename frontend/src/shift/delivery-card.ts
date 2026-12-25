@@ -19,7 +19,7 @@ import './delivery-sheets';
 type Channel = 'email' | 'whatsapp';
 
 /**
- * SHIFT-AUTO-2670: "שליחה אוטומטית של הסיכום", the second card of הגדרות › אבטחה › סיכום ומסירת משמרת - the switch (off until it is
+ * SHIFT-AUTO-2670: "שליחה אוטומטית של הסיכום", the second card of הגדרות › אבטחה › משמרת - the switch (off until it is
  * turned on), when it goes out (at a handover, or every morning at an hour), whether a shift nobody worked goes out too, who gets it
  * (a sheet), a test to the person who presses, and what became of the last shift. Edits are a draft until "שמירה"; a test is sent at once
  * and shows the setup as it is saved. Everything is checked again by the server (system.configure).

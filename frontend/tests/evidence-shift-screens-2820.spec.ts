@@ -423,6 +423,8 @@ test.describe('settings', () => {
       const st = await open(page, '/system/security/shift', v);
       const at = page.locator('sw-app shift-settings-page');
       const box = wide() ? at.locator('[data-shift-settings-area]') : at.locator('[data-shift-settings-panes]');
+      await expect(page.locator('sw-app system-security sw-page').first()).toHaveAttribute('heading', v.en ? 'Shift' : 'משמרת');
+      await shot(page, `settings-page-${v.name}`);
       await box.getByRole('button').last().click();
       const cards = at.locator('shift-area-settings');
       await expect(cards.locator('[data-may="backup.record"]')).toBeVisible();

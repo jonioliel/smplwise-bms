@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AREA_TABS, SECURITY_SETTINGS_TABS, SHIFT_HREF, SHIFT_SETTINGS_HREF, SHIFT_TAB, TAB_PERMISSIONS, INSTALLATION_ONLY_HREFS, applyShift, shiftModuleOn, visibleTabs } from '../src/shell/nav';
+import { searchSettings, visibleGroups } from '../src/screens/system-index';
 import { SH_KEYS, SH_TABLES, figureLabel, shortDuration } from '../src/i18n/shift-handover';
 import {
   FORM_ROWS, ITEMS_MAX, ITEM_MAX, LEDGER, NOTES_MAX, cleanItem, defaultPeriod, defaultStart, detailPages, draftProblem, figuresOf, itemPages, justBegan,
@@ -232,4 +233,14 @@ test('review M3: pages instead of scrolling - text, items and a handover\'s deta
   expect(worst.slice(firstItems).every((p, i) => p.notes === null && p.items !== null && p.itemsCont === i > 0)).toBe(true);
   expect(worst.slice(firstItems).flatMap((p) => p.items ?? [])).toEqual(long);
   expect([0, 1, 5, 6, 10, 20].map((n) => pageCount(n, FORM_ROWS))).toEqual([1, 1, 1, 2, 2, 4]);
+});
+
+test('SHIFT-SCREENS-2820: the settings page has the name of the area, at its old address, and is found by its old words', () => {
+  expect(SHIFT_SETTINGS_HREF).toBe('#/system/security/shift');
+  expect(SECURITY_SETTINGS_TABS.find((t) => t.id === 'shift')?.label).toBe('משמרת');
+  const groups = visibleGroups(true, ALL);
+  const found = (q: string) => searchSettings(groups, q).map((r) => r.entry.href);
+  for (const q of ['משמרת', 'סיכום', 'מסירה', 'סיכום ומסירת משמרת', 'shift', 'summary', 'handover']) expect(found(q), q).toContain(SHIFT_SETTINGS_HREF);
+  expect(found('משמרת')[0]).toBe(SHIFT_SETTINGS_HREF);
+  expect(searchSettings(visibleGroups(true, only('reports.shift')), 'משמרת').map((r) => r.entry.href)).not.toContain(SHIFT_SETTINGS_HREF);
 });
