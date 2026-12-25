@@ -172,7 +172,9 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     .filter(([id]) => !skip.includes(id as string)).map(([id, state, rest]) => ({ user_id: id as string, name: name(id as string), state: state as Candidate['state'], rest_hours: rest as number | null, backup: id === 'u-lior', reach: REACH[id as string] ?? 'app_whatsapp' }));
   /** What the server gives a worker about the others: a name, free or busy, the hours of rest - and only for a shift of their own. */
   const forWorker = (s: Slot, list: Candidate[]): Candidate[] => (s.people.some((p) => p.me) && s.state !== 'past' ? list.map((c) => ({ ...c, state: c.state === 'absent' ? 'busy' : c.state, rest_hours: c.state === 'absent' || c.state === 'busy' ? null : c.rest_hours, backup: false, reach: null })) : []);
-  const people = (): TeamPerson[] => [...new Set(teams.flatMap((t) => [...t.order, t.backup]))].filter((x): x is string => !!x).map((id): TeamPerson => {
+  /** How alerts reach a person: told to who manages one of their teams, and to themselves. */
+  const people = (): TeamPerson[] => everybody().map((p) => (manage || p.me ? p : { ...p, app: null, whatsapp: null, whatsapp_masked: null, reach: null }));
+  const everybody = (): TeamPerson[] => [...new Set(teams.flatMap((t) => [...t.order, t.backup]))].filter((x): x is string => !!x).map((id): TeamPerson => {
     const reach = REACH[id] ?? 'app_whatsapp';
     const slot = teams.flatMap((t) => [today, add(today, 1), add(today, 2)].flatMap((d) => t.parts.map((p) => slotOf(t, d, p)))).find((s) => s.state !== 'past' && s.people.some((p) => p.user_id === id));
     return { ...person(id), teams: teams.filter((t) => t.order.includes(id) || t.manager === id).map((t) => t.id), roles: id === 'u-lior' ? ['manager', 'backup'] : ['member'], app: reach !== 'none', whatsapp: reach === 'app_whatsapp' ? 'connected' : id === 'u-tamar' ? 'waiting' : 'none', whatsapp_masked: manage && reach === 'app_whatsapp' ? '····54' : null,
@@ -260,7 +262,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     if (p === 'people') {
       const id = u.searchParams.get('team_id');
       const list = people().filter((x) => !id || x.teams.includes(id));
-      return json(route, { total: list.length, whatsapp_connected: list.filter((x) => x.whatsapp === 'connected').length, teams: teams.map((t) => ({ id: t.id, name: t.name })), people: list });
+      return json(route, { total: list.length, whatsapp_connected: list.some((x) => x.reach === null) ? null : list.filter((x) => x.whatsapp === 'connected').length, teams: teams.map((t) => ({ id: t.id, name: t.name })), people: list });
     }
     const work = /^(tasks|runs)\/([^/]+)\/(run|done|answers|finish)$/.exec(p);
     if (work && Array.isArray(o.planned)) {

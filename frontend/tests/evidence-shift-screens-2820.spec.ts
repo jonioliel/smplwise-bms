@@ -862,6 +862,21 @@ test.describe('team', () => {
     await expect(team(page).locator('[data-person]').first()).toBeVisible();
     for (const x of ['[data-connect]', '[data-absence]', '[data-leave]', '[data-new-team]', '[data-add]', '[data-hours]']) await expect(team(page).locator(x)).toHaveCount(0);
   });
+  test('a worker reads how alerts reach them, and of the others not even that nothing is connected', async ({ page }) => {
+    await open(page, '/shift/team?team=t-security', { as: 'worker' });
+    const list = team(page).locator('[data-people]');
+    await expect(list.locator('[data-person] .wa .tag')).toHaveCount(1); // their own
+    await expect(list).not.toContainText('לא מחובר');
+    await expect(list.locator('h2')).not.toContainText('וואטסאפ'); // no sum of what is not told
+    await expect(list.locator('[data-cut]')).toHaveCount(0);
+    await list.locator('[data-person="u-shay"] .open').click();
+    const one = team(page).locator('[data-one-person="u-shay"]');
+    await expect(one).toBeVisible();
+    await expect(one.locator('.way')).toHaveCount(0);
+    await expect(one).not.toContainText('איך ההתראה מגיעה');
+    await noScroll(page);
+    await shot(page, 'team-worker');
+  });
 });
 
 test.describe('an alert that goes on waking everybody', () => {
