@@ -4,6 +4,7 @@
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-virtual-meters-pages-2810.spec.ts
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { settle } from './helpers/settle';
 
 const SIZES = { desktop: [1440, 900], tablet: [1024, 768], upright: [768, 1024], phone: [390, 844] } as const;
 type Size = keyof typeof SIZES;
@@ -585,6 +586,7 @@ test.describe('an account', () => {
         const warning = page.locator('[data-virtual-doubled]');
         await expect(warning).toContainText(lang === 'he' ? 'תחויב פעמיים' : 'charged twice');
         await expect(warning).toHaveCount(1);
+        await settle(page);
         await expect(warning).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => (document.scrollingElement as HTMLElement).scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
         expect(await warning.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);

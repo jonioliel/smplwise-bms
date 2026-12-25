@@ -28,6 +28,8 @@ async function dialog(page: Page, small: object[], lang?: 'en') {
   await page.goto('about:blank');
   await page.goto(waterUrl('/infra/water/bills/b4'));
   await page.locator('[data-act="issue"]').click();
+  await expect(page.locator('[data-dialog="issue"]')).toBeAttached();
+  await settle(page);
   return { d: page.locator('[data-dialog="issue"]'), sent };
 }
 const scrolls = (page: Page) =>
