@@ -14,10 +14,22 @@ No migration, no change of a Python package version, no product code changed.
 | 1 | the whole backend suite on the new base | `backend_suite_in_image.sh`, 48 parts (section 4) | NOT_RUN |
 | 2 | back to the previous base on a copy of a database of a real site's size, all of it invented | `base_image_site.py`, steps `seed` to `back` | NOT_RUN |
 | 3 | memory and start against the old base, with a limit that fails | `base_image_site.py`, step `cost` | NOT_RUN |
-| 4 | a build for aarch64 | `base_image_arm64.sh` | NOT_RUN; it needs the emulation on the test server, which the owner installs |
-| 5 | a day on the lab installation | the owner's approval first | not approved, not touched |
+| 4 | a build for aarch64 | `base_image_arm64.sh` | NOT_RUN, and will not run now: the emulation is not installed on the test server (lead, 25.12) |
+| 5 | a day on the lab installation | [the plan](../operations/BASE_IMAGE_LAB_DAY.md) | planning approved by the owner on 25.12; the installation is not approved, nothing was touched |
 
 Beside them `base_image_compare.sh` still reads the size, the start on an empty folder and the API document of both bases.
+
+## A trap when this row is merged: it was reverted once
+
+The trial tree of 2.82 merged this row and took it out again with a revert (`4f4d5f5810`). In a tree with that revert a plain `git merge` of this branch reports one small conflict in a script and
+leaves the add-on **on 3.12 / Alpine 3.22**: every test would then pass on the old base. `release_check.py` does not see it, because the base and the lock agree with each other.
+The branch of the version is therefore made like this (tried on 25.12 on the trial tree of 2.82, 5b2fb5d518, and on the train of 2.81, f2a8a6a7ca; both came out clean and on the new base):
+
+1. from the finished release, take back the revert when it is in the history (`git revert 4f4d5f5810`);
+2. merge `pilot/BASE-IMAGE-2820`;
+3. check that `Dockerfile`, `build.yaml` and `scripts/lock_python.py` name `3.14-alpine3.24` and `3.14`, and that every file of the row is there.
+
+The scripts `base-2820-branch.sh` (makes the branch) and the part `setup` of `base-2820.sh` (refuses another base) do this check.
 
 ## The comparison on a full database (new)
 
@@ -45,12 +57,15 @@ It can also compare two interpreters without a container (`--old-python`, `--new
 | `test_base_image_media_2750`, `test_base_image_recorder_auth_2750` | - | NOT_RUN |
 | `test_base_image_site_2820` (the limits really fail), on 3.12 | workstation | passed |
 | `base_image_site.py` from end to end, `base_image_arm64.sh` | - | NOT_RUN: compiled and read only |
-| the image: build, smoke, size, API document | test server | NOT_RUN |
+| the versions of the base images and of 14 Alpine packages, both architectures, read again on 25.12 from the official registry and package index | workstation | the same digests and versions as on 21.12; there is still no `3.14-alpine3.25` |
+| the image: build and smoke, **on older code** (75bf32f143, version 2.77.0), 24.12 | test server | PASS, 375 passed, 1 skipped. Not a result for this version |
+| the image of the version itself: build, smoke, size, API document | test server | NOT_RUN |
 
 ## The run
 
 The script for this branch is `base-2820.sh` (kept with the lead's scripts, not in the repository): `setup <commit of the final 2.81>`, `tools`, `smoke`, `image`, `suite 1` to `suite 48`,
-`report`, `again`, `compare`, `arm64`, `cleanup`. It needs an empty server, 40 GB free and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
+`report`, `again`, `compare`, `arm64`, `cleanup`. `base-2820-window.sh` runs them in one command, the suite on 3.14 first. Window: 26.12.2026, 20:00 to 24:00, if no gate runs then; the base is
+2.81.1 if it is out, otherwise 2.81. What changed between that tree and the final 2.82 is run again. It needs an empty server, 40 GB free and the seconds of the gate of 2.81. Results: `~/work/BASE-IMAGE-2820/out-2820/results`.
 
 The trial tree is not the release. If the final 2.81 differs from it, `setup` says that the row does not merge: then merge `pilot/BASE-IMAGE-2810` into the final head instead, and take from this
 branch `scripts/addon_image/`, `scripts/upgrade_proof.py` and `test_base_image_site_2820.py`.
@@ -59,6 +74,11 @@ branch `scripts/addon_image/`, `scripts/upgrade_proof.py` and `test_base_image_s
 
 - The first update downloads the new base (about 43 MB) and every package again, so it takes longer than usual.
 - Back up before updating. Going back with a backup loses what was written after it.
+
+## Still open for the owner
+
+1. How the version reaches the lab: as an ordinary release that the lab takes first, or as a trial repository. The two are compared in the plan of the lab day.
+2. The number of the version.
 
 ## Registry lines (for the lead; `management/*.json` is not edited here)
 
