@@ -245,11 +245,12 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
             if fast:
                 had = first() if s.stood is not None and s.stood.start < since else None
-                its_use = s.stood is not None and s.stood.fits and had is None
-                line = put(jumps if CATCH_UP_WAITS or not its_use else small, (*day, s.stood is not None), meter, s, fast)
+                told = not CATCH_UP_WAITS and s.stood is not None and s.stood.fits and had is None
+                line = put(small if told else jumps, (*day, s.stood is not None), meter, s, fast)
                 line.before = None if had is None else (since, had)
-                beyond += share * fast
-                counted += share * fast if s.kind in ("jump", "overcounted") else 0
+                if not told:  # one that is only told is real use: it does not make another, small one hold the bill
+                    beyond += share * fast
+                    counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
