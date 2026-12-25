@@ -134,6 +134,22 @@ def test_a_held_alert_that_becomes_critical_reaches_somebody_when_the_area_does_
         assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid), "as without a team"
 
 
+def test_a_rise_whose_rule_fails_goes_to_everybody(w, monkeypatch):  # noqa: F811
+    w.set(alerts={"severities": "alert"})
+    w.subscribe("shay", "dana")
+    w.crew("shay")
+    nid = door(w, "alert")
+    w.take(nid, "shay")
+
+    def broken(*a):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(alerts, "_rose", broken)
+    door(w, "critical")
+    [n] = w.rows("SELECT state, escalate_at FROM notifications WHERE id = ?", nid)
+    assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid)
+
+
 @pytest.mark.parametrize("why", ["disabled", "done"])
 def test_a_rise_that_nobody_holds_any_more_begins_again(w, why):  # noqa: F811
     w.set(alerts={"severities": "alert"})

@@ -37,12 +37,12 @@ log = logging.getLogger("smplwise.notify")
 
 SAFETY_CLASSES = {"moisture": "sensor.leak", "smoke": "sensor.smoke", "gas": "sensor.gas", "carbon_monoxide": "sensor.co"}
 BATTERY_LOW, BATTERY_OK = 15.0, 25.0  # low below 15 %, recovered above 25 % (a gap, so one reading never flaps)
-SOURCES = ("sensor.leak", "sensor.smoke", "sensor.gas", "sensor.co", "opening.left_open", "device.battery_low", "device.unavailable", "sensor.offline", "sensor.offline_many", "alarm.triggered", "alarm.offline")
-UNREACHABLE = ("device.unavailable", "sensor.offline", "sensor.offline_many", "alarm.offline")  # not judged while Home Assistant itself is disconnected
+SOURCES = ("sensor.leak", "sensor.smoke", "sensor.gas", "sensor.co", "opening.left_open", "device.battery_low", "device.unavailable", "sensor.offline", "alarm.triggered", "alarm.offline")
+UNREACHABLE = ("device.unavailable", "sensor.offline", "alarm.offline")  # not judged while Home Assistant itself is disconnected
 CANNOT_WARN = ("sensor.offline", "alarm.offline")
 BACK_S = 1800  # such a one is back when it has reported for this long: one that comes and goes is one notification, not two for every round
 MANY = 5       # this many detectors that nobody was told of yet are one fault (a hub, a power cut) and one notification
-MANY_KEY = "sensor.offline_many:area:"
+GATHER_S = 600  # they do not all drop off in one moment: the first ones wait so long for the others
 UNAVAILABLE_DOMAINS = ("light", "switch", "cover", "climate", "fan", "lock", "media_player", "camera", "binary_sensor", "sensor", "vacuum", "valve", "siren", "humidifier", "water_heater")
 ARM_STATES_HE = {"disarmed": "מנוטרלת", "armed_home": "דרוכה (בבית)", "armed_away": "דרוכה (מחוץ לבית)", "armed_night": "דרוכה (לילה)", "armed_vacation": "דרוכה (חופשה)",
                  "armed_custom_bypass": "דרוכה (עקיפה)", "arming": "בדריכה", "pending": "ממתינה", "triggered": "הופעלה"}
@@ -236,33 +236,51 @@ def _just(row: sqlite3.Row, now: dt.datetime) -> bool:
     return since is not None and (now - since).total_seconds() < BACK_S
 
 
-def _many(conn: sqlite3.Connection, due: dict[str, dict[str, notify.Signal]], active: dict[str, set[str]], now: dt.datetime) -> None:
-    """ALERTS-REACH-2820: many detectors lost together are one notification with their number. Each of them would use up what a person may get in a minute,
-    and other alerts would not be sent. One that has its own notification keeps it."""
-    told = {r[0] for r in conn.execute("SELECT dedupe_key FROM notifications WHERE source = 'sensor.offline' AND state != 'resolved'").fetchall()}
-    rest = {k: s for k, s in due["sensor.offline"].items() if k not in told}
-    row = conn.execute("SELECT params_json FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (MANY_KEY,)).fetchone()
-    if len(rest) >= MANY and (get_policy(conn, "sensor.offline") or {}).get("enabled"):
-        sig = notify.Signal("sensor.offline_many", "area", None, dedupe_key=MANY_KEY, params={"number": len(rest)}, origin={"entity_ids": sorted(str(s.subject_id) for s in rest.values())})
-        due["sensor.offline_many"][MANY_KEY] = sig
-        active["sensor.offline_many"].add(MANY_KEY)
-        for k in rest:
+def _many(conn: sqlite3.Connection, due: dict[str, dict[str, notify.Signal]], rows: list[sqlite3.Row], now: dt.datetime) -> None:
+    """ALERTS-REACH-2820: many detectors lost together send one notification with their number. Each of them would use up what a person may get in a minute,
+    and other alerts would not be sent. Every detector still has its own row in the inbox, with its own end; that row is only not sent."""
+    pol, common = get_policy(conn, "sensor.offline") or {}, get_policy(conn, "sensor.offline_many") or {}
+    lost = {f"sensor.offline:entity:{r['entity_id']}": r for r in rows if r["state"] == "unavailable" and _lost_source(r["domain"], r["device_class"]) == "sensor.offline"}
+    if len(lost) < MANY or not (pol.get("enabled") and common.get("enabled")):
+        return
+    window = int(pol.get("dedupe_window_s") or 0)
+    last = dict(conn.execute("SELECT dedupe_key, last_at FROM notifications WHERE source = 'sensor.offline' AND state != 'resolved'").fetchall())
+    fresh = {k: s for k, s in due["sensor.offline"].items() if k not in last or (window and (now - parse_utc(last[k])).total_seconds() > window)}
+    coming = [k for k in lost if k not in last and k not in fresh]  # lost for less than the hold of the source
+    if not fresh or len(fresh) + len(coming) < MANY:
+        return
+    if coming and all((now - (_since(lost[k]) or now)).total_seconds() < int(pol.get("after_s") or 0) + GATHER_S for k in fresh):
+        for k in fresh:  # they drop off one after the other: wait for the rest
             del due["sensor.offline"][k]
-        if row is not None and len(rest) >= int(json.loads(row[0] or "{}").get("number") or 0) + MANY:
-            notify.emit_full(conn, replace(sig, remind=True))  # it grew: said again
-    elif row is not None:
-        marks = ",".join("?" * len(SAFETY_CLASSES))
-        moving = [r for r in conn.execute(f"SELECT * FROM ha_entities WHERE {PLACED_ROW} AND domain = 'binary_sensor' AND device_class IN ({marks})", tuple(SAFETY_CLASSES)).fetchall()
-                  if f"sensor.offline:entity:{r['entity_id']}" not in told and (r["state"] == "unavailable" or (r["state"] not in INDETERMINATE and _just(r, now))) and f"sensor.offline:entity:{r['entity_id']}" not in rest]
-        if moving:  # some came back a moment ago, or left again: wait before saying anything
-            active["sensor.offline_many"].add(MANY_KEY)
-            if rest:
-                due["sensor.offline_many"][MANY_KEY] = notify.Signal("sensor.offline_many", "area", None, dedupe_key=MANY_KEY, params={"number": len(rest)},
-                                                                     origin={"entity_ids": sorted(str(s.subject_id) for s in rest.values())})
-            for k in rest:
-                del due["sensor.offline"][k]
-        elif rest:  # the few that are still lost are told by name, and the common one does not say "they are back"
-            notify.emit_full(conn, notify.Signal("sensor.offline_many", "area", None, dedupe_key=MANY_KEY, resolve=True, params={"resolution": "superseded"}))
+        return
+    if len(fresh) < MANY:
+        return
+    for k in list(fresh)[notify_sources.MAX_PER_PASS:]:  # the next pass takes them
+        del due["sensor.offline"][k], fresh[k]
+    for k, s in fresh.items():
+        due["sensor.offline"][k] = replace(s, silent=True)
+    ids = {str(s.subject_id) for s in fresh.values()}
+    for r in conn.execute("SELECT dedupe_key, origin_json FROM notifications WHERE source = 'sensor.offline_many' AND state != 'resolved'").fetchall():
+        if set(json.loads(r["origin_json"] or "{}").get("entity_ids") or []) <= ids:  # the same ones, twelve hours later
+            _end_many(conn, r["dedupe_key"], "superseded")
+    notify.emit_full(conn, notify.Signal("sensor.offline_many", "area", None, dedupe_key=f"sensor.offline_many:{int(now.timestamp())}", params={"number": len(ids)}, origin={"entity_ids": sorted(ids)}))
+
+
+def _end_many(conn: sqlite3.Connection, key: str, resolution: str) -> None:
+    notify.emit_full(conn, notify.Signal("sensor.offline_many", "area", None, dedupe_key=key, resolve=True, params={"resolution": resolution}))
+
+
+def _close_many(conn: sqlite3.Connection) -> None:
+    """A common notification ends with the last of its detectors. "They are back" only when every one of them is."""
+    rows = conn.execute("SELECT dedupe_key, origin_json FROM notifications WHERE source = 'sensor.offline_many' AND state != 'resolved'").fetchall()
+    if not rows:
+        return
+    lost = {r[0] for r in conn.execute("SELECT subject_id FROM notifications WHERE source = 'sensor.offline' AND state != 'resolved'").fetchall()}
+    for r in rows:
+        ids = set(json.loads(r["origin_json"] or "{}").get("entity_ids") or [])
+        if not ids & lost:
+            back = all((e := _entity(conn, i)) is not None and e["state"] not in INDETERMINATE for i in ids)
+            _end_many(conn, r["dedupe_key"], "condition_ended" if back else "superseded")
 
 
 def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime | None = None) -> dict[str, dict[str, int]]:
@@ -302,16 +320,16 @@ def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime |
     # an open row whose entity is not a candidate any more (the condition ended; the entity vanished or left the catalogue) is resolved by reconcile
     # - except an entity that is indeterminate right now, which must keep its row, and the whole unavailable family while HA is down
     for source in SOURCES:
-        if source == "sensor.offline_many" or (source in UNREACHABLE and not ha_connected):
+        if source in UNREACHABLE and not ha_connected:
             continue
         for r in conn.execute("SELECT dedupe_key, subject_id FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall():
             if r["dedupe_key"] in active[source]:
                 continue
             cur = conn.execute("SELECT domain, device_class, state, disabled, last_changed, state_seen_at FROM ha_entities WHERE entity_id = ? AND removed_at IS NULL", (r["subject_id"],)).fetchone()
             if source in CANNOT_WARN:
-                if cur is None or cur["disabled"] or cur["state"] in INDETERMINATE:  # removed, disabled or hidden: nobody waits for it, and it is not back
+                if cur is None or cur["disabled"] or (source == "sensor.offline" and _entity(conn, r["subject_id"]) is None):  # removed, disabled or hidden: not back
                     notify.emit_full(conn, notify.Signal(source, _subject(source), r["subject_id"], dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": "superseded"}))
-                elif _just(cur, now):
+                elif cur["state"] in INDETERMINATE or _just(cur, now):
                     active[source].add(r["dedupe_key"])
             elif cur is not None and cur["state"] in INDETERMINATE and source != "device.unavailable":
                 active[source].add(r["dedupe_key"])  # the sensor dropped off the network: the condition is unknown, not over
@@ -319,10 +337,12 @@ def scan(conn: sqlite3.Connection, ha_connected: bool = True, now: dt.datetime |
                 # opened before ALERTS-REACH-2820, for a detector that is still lost: `sensor.offline` says it now, and this one does not say "it is back"
                 notify.emit_full(conn, notify.Signal(source, _subject(source), r["subject_id"], dedupe_key=r["dedupe_key"], resolve=True, params={"resolution": "superseded"}))
     if ha_connected:
-        _many(conn, due, active, now)
+        _many(conn, due, rows, now)
     out: dict[str, dict[str, int]] = {}
     for source in SOURCES:
         if source in UNREACHABLE and not ha_connected:
             continue
         out[source] = notify_sources.reconcile(conn, source, due[source], active[source], now)
+    if ha_connected:
+        _close_many(conn)
     return out

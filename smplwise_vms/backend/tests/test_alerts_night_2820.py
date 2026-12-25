@@ -19,6 +19,7 @@ def w(settings, clock, monkeypatch) -> World:  # noqa: F811
     monkeypatch.setattr(notify_channels, "now_iso", lambda: iso(clock.now))  # the delivery log
     notify_morning.reset()
     was_down.reset()
+    monkeypatch.setattr(was_down, "monotonic", lambda: clock.now.timestamp())
     return World(settings, clock)
 
 
@@ -60,7 +61,9 @@ def test_a_platform_that_is_away_rings_only_where_detectors_report_through_it(w,
     assert n["severity"] == severity and ("גלאי" in n["body"]) == (severity == "critical")
     assert _sent(fake_push, w, "joni") == (severity == "critical")
     _health(w, clock)
+    w.flush()
     assert w.one("system.health")["state"] == "resolved"
+    assert _sent(fake_push, w, "joni") == 2 * (severity == "critical"), "whom it woke hears that they are connected again"
 
 
 def test_a_platform_that_comes_and_goes_does_not_ring(w, clock):  # noqa: F811
@@ -123,14 +126,36 @@ def test_what_ended_was_taken_or_was_snoozed_is_not_in_it(w, clock, fake_push): 
     assert _morning(w) == 0 and w.rows("notify.morning") == []
 
 
-def test_no_message_when_it_is_off_or_the_morning_was_missed(w, clock, fake_push):  # noqa: F811
+def test_no_message_when_it_is_off(w, clock, fake_push):  # noqa: F811
     w.subscribe("joni")
     _night(w, clock)
-    _at(clock, 13, 30)
-    assert _morning(w) == 0
     w.set_policy("notify.morning", enabled=False)
     _at(clock, 7, 2)
     assert _morning(w) == 0
+
+
+@pytest.mark.parametrize("quiet", [{**NIGHT, "to": "06:00"}, {**NIGHT, "enabled": False}])
+def test_quiet_hours_that_end_early_lose_nothing(w, clock, fake_push, quiet):  # noqa: F811
+    w.subscribe("joni")
+    _night(w, clock)
+    _at(clock, 6, 30)
+    assert _morning(w) == 0
+    w.set_settings(quiet=quiet)
+    assert _morning(w) == 1 and _sent(fake_push, w, "joni") == 1
+
+
+def test_quiet_hours_that_go_on_say_nothing_twice(w, clock, fake_push):  # noqa: F811
+    w.subscribe("joni")
+    _night(w, clock)
+    _at(clock, 7, 2)
+    assert _morning(w) == 1
+    w.set_settings(quiet={**NIGHT, "to": "08:00"})
+    _at(clock, 7, 10)
+    assert _morning(w) == 0
+    w.emit("camera.offline", "camera", w.cam, dedupe_key="c9", params={"name": "מצלמה 9"})
+    w.flush()
+    _at(clock, 8, 1)
+    assert _morning(w) == 1 and w.rows("notify.morning", "open")[0]["body"].startswith("1 ")
 
 
 def test_the_next_morning_takes_the_place_of_the_last(w, clock, fake_push):  # noqa: F811
@@ -182,12 +207,19 @@ def test_an_update_is_not_an_outage_and_a_running_system_never_is(w, clock, tmp_
     assert w.rows("system.was_down") == []
 
 
-def test_a_machine_that_starts_with_an_old_clock_waits_for_the_time(w, clock, tmp_path):  # noqa: F811
+@pytest.mark.parametrize("hour,minute", [(1, 0), (12, 1)])
+def test_a_machine_that_starts_with_an_old_clock_waits_for_the_time(w, clock, monkeypatch, tmp_path, hour, minute):  # noqa: F811
     _at(clock, 12)
     _pass(w, tmp_path)
     was_down.reset()
-    _at(clock, 1)
+    ran = [0.0]
+    monkeypatch.setattr(was_down, "monotonic", lambda: ran[0])
+    _at(clock, hour, minute)
     assert not _pass(w, tmp_path)
-    _at(clock, 18)
+    ran[0] = 120.0
+    _at(clock, 18, 2)
     assert _pass(w, tmp_path)
-    assert "12:00" in w.one("system.was_down")["body"]
+    assert "12:0" in w.one("system.was_down")["body"] and "18:00" in w.one("system.was_down")["body"]
+    ran[0] = 180.0
+    _at(clock, 18, 3)
+    assert not _pass(w, tmp_path)

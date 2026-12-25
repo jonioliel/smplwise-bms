@@ -81,6 +81,7 @@ class Signal:
     initiator_user_id: str | None = None  # for the recipient rule 'initiator' (bulk starter / account owner)
     resolve: bool = False                # the condition ended: resolve the open row with this dedupe key
     remind: bool = False                 # ALERTS-REACH-2820: send an open row nobody took once more (a repeat is only counted)
+    silent: bool = False                 # ALERTS-REACH-2820: a new row in the inbox that is not sent: a common notification says it (notify_sensors)
     category: str | None = None          # None = the policy's (rule alerts pick doors / device_faults per event type)
     link: str | None = None
     area_id: str | None = None
@@ -389,8 +390,11 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
     users = recipients_for(conn, policy, n)
     for uid in users:
         conn.execute("INSERT INTO notification_recipients(notification_id, user_id, decision, added_at) VALUES (?,?,?,?)", (nid, uid, policies.effective_recipients(policy, nsettings.failures_audience(conn))["rule"], stamp))
-    _enqueue(conn, "dispatch", nid, {"mode": "new"})
+    if not s.silent:
+        _enqueue(conn, "dispatch", nid, {"mode": "new"})
     _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": category, "severity": severity, "unread": True}}], users)
+    if s.silent:
+        return EmitResult(nid, "created")
     _shift().begin(conn, nid)  # SHIFT-ALERT-2820: a team that takes this kind is told now; no team = nothing happens
     return EmitResult(nid, "created")
 
@@ -500,7 +504,8 @@ def _resolve(conn: sqlite3.Connection, row: sqlite3.Row, policy: dict[str, Any],
     conn.execute("UPDATE notifications SET state = 'resolved', resolved_at = ?, resolution = ?, escalate_at = NULL WHERE id = ?", (stamp, resolution, nid))
     _event(conn, nid, "resolved", stamp)
     _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "resolved"}}])
-    if notice and policy.get("resolve_notice") and resolution != "superseded":
+    rang = row["source"] == "system.health" and row["severity"] == "critical"  # ALERTS-REACH-2820: whom it woke hears that the detectors are connected again
+    if notice and (policy.get("resolve_notice") or rang) and resolution != "superseded":
         _enqueue(conn, "dispatch", nid, {"mode": "resolved", "text": text})
 
 

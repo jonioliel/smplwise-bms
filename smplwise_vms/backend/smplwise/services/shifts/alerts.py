@@ -257,6 +257,7 @@ def begin(conn: sqlite3.Connection, nid: str) -> None:
     except Exception:  # noqa: BLE001 - an alert is worth more than the rule about it
         conn.execute("ROLLBACK TO shift_alert")
         log.exception("shift rule failed for notification %s: told as without a team", nid)
+        _give_back(conn, nid)
     conn.execute("RELEASE shift_alert")
 
 
@@ -570,6 +571,20 @@ def _runs(conn: sqlite3.Connection) -> bool:
     return shift_settings.load(conn)["enabled"] and conn.execute("SELECT 1 FROM shift_teams WHERE closed_at IS NULL LIMIT 1").fetchone() is not None
 
 
+def _let_go(conn: sqlite3.Connection, nid: str) -> None:
+    conn.execute("UPDATE shift_alerts SET taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (nid,))
+
+
+def _give_back(conn: sqlite3.Connection, nid: str) -> None:
+    """The rule failed while a held alert became critical: it does not stay with a person whom nobody told. The dispatch that waits goes to everybody."""
+    from .. import notify
+
+    n = _note(conn, nid)
+    if n is not None and n["state"] == "acknowledged" and n["severity"] == "critical":
+        _let_go(conn, nid)
+        conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = ? WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+
+
 def keeps(conn: sqlite3.Connection, nid: str) -> bool:
     """ALERTS-REACH-2820: an acknowledged alert became critical. True = a person has it, and `begin` tells them and the shift. False = the ordinary pipeline
     opens it again; what a shift had that does not run any more is let go, so that it goes to everybody. An error is False."""
@@ -579,7 +594,7 @@ def keeps(conn: sqlite3.Connection, nid: str) -> bool:
             return False
         if _runs(conn):
             return True
-        conn.execute("UPDATE shift_alerts SET taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (nid,))
+        _let_go(conn, nid)
     except sqlite3.Error:
         log.exception("shift rule failed for notification %s: told as without a team", nid)
     return False

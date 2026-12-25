@@ -243,7 +243,7 @@ SOURCES: tuple[Source, ...] = (
     _s("schedule.not_confirmed", "תזמון לא בוצע", "automations", "alert", "תזמון לא בוצע", "{name}: {detail}.", window_s=3600, who="managers", subject="schedule", resolve_text="הריצה הבאה אושרה"),
     _s("automation.failed", "אוטומציה נכשלה", "automations", "alert", "אוטומציה נכשלה", "{name}: {detail}.", window_s=600, who="managers", subject="automation", resolves=False),
     # ALERTS-MORNING-2820 (services/notify_morning.py): one row for each person, on the channels that were silent for them
-    _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות מהלילה", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=43200,
+    _s("notify.morning", "הודעת בוקר על התראות מהלילה", "system", "alert", "התראות משעות השקט", "{number} התראות שלא צלצלו בשעות השקט עדיין פתוחות: {kinds}.", who="scenario", window_s=1,
        subject="scenario", resolves=False),
     # SYSTEM-DOWN-2820 (services/was_down.py)
     _s("system.was_down", "המערכת לא פעלה", "system", "alert", "המערכת לא פעלה", "המערכת לא פעלה מ־{since} עד {until}. בזמן הזה לא נשלחו התראות.", who="managers", subject="system", resolves=False),

@@ -1,6 +1,6 @@
 # ALERTS-REACH-2820 - an alert about a danger reaches somebody, or says that it did not
 
-Target 2.82. Server only: no migration, no new route, no new screen. Four subjects, one commit each.
+Target 2.82. No migration, no new route, no new screen; five more rows in the table of sources of the notification settings.
 
 ## 1. A detector that cannot warn
 
@@ -16,6 +16,11 @@ dropped off was nothing at all. Two new sources, category `safety`, severity `al
 - `unknown` neither opens nor closes them. While the platform itself is disconnected they are not judged, as before.
 - The repeat is the existing one of a low battery (the fold window). Its reason: quiet hours do not send later what they held back (CR-018, 8.1), and twelve
   hours after a moment of the night is daytime. It also comes after an acknowledge, as with the battery.
+- **Back** is half an hour of reports without a break. One that comes and goes is one notification. One that was removed, disabled or hidden ends as `superseded`.
+- **Many together.** Five or more that nobody was told of yet send one notification, `sensor.offline_many`, with their number, to whoever may see one of them. Each still has its
+  own row in the inbox with its own end; that row is not sent. When they drop off one after the other the first wait up to ten minutes for the others. The common one ends with
+  the last of its detectors, and says "they are back" only when every one reports. With `sensor.offline_many` switched off each one is sent.
+- The hand-over report lists a detector and a panel that do not report, as it did when they were `device.unavailable`.
 - Not changed: `heat`, `safety` and `problem` sensors are still ordinary devices.
 
 ## 2. Nobody to tell
@@ -25,6 +30,7 @@ dropped off was nothing at all. Two new sources, category `safety`, severity `al
   counted too. The check is not in the summary, so it is never the top banner, and not in the fleet report.
 - Not counted, because an administrator or a person chose it: a source that goes to the inbox only (when it has recipients), quiet hours that hold critical ones, a snooze, a mute.
 - An escalation to chosen people of whom none is active, or none may see the notification, goes to the managers. While one of them is there, only the chosen ones are told.
+- Limits. Not counted: a message that waited too long and was then skipped, and a warning that reached somebody and became critical when nobody could be reached any more.
 - An alert that a shift has is not looked at by the first rule: the shift has its own steps for people who cannot be reached.
 
 ## 3. The disk of the server
@@ -43,8 +49,25 @@ One change in `notify._fold`:
   `doors.windows.reraise_min` minutes) and by the end of a snooze of a water alert (CR-WATER78, section 16). Both were documented and only counted.
 - A notification that becomes critical ends every snooze of it. When it was acknowledged it is open again, with its escalation from the beginning. One that a person of a shift holds stays
   with that person: SHIFT-ALERT-2820 tells the holder and the shift.
+- The steps of the escalation begin again with the danger.
+- When the shift area was switched off, or its last team closed, after somebody took the warning, the critical notification goes to everybody, as without a team. So it does when the rule
+  of the shift fails.
 - A rise from `info` to `alert` changes neither.
+- A snooze of a water alert that ends in the quiet hours of the water, or while the meter is muted, is told when they end.
+
+## 5. Decisions of the owner, 25.12
+
+- **Detectors that lost their platform ring at night too.** `ha` of the health summary has been unwell for **15 minutes without a break**, and there is a detector of smoke, gas, CO or
+  water in the catalogue: the notification becomes critical, with its own text, and whoever it woke hears when it is over. An update or a restart of the platform is shorter. An
+  alarm panel alone does not do this. Every other disconnection stays a normal notice. One hub that is lost while the platform is connected is `sensor.offline_many`: an `alert`, silent
+  at night.
+- **One message in the morning** (`services/notify_morning.py`, source `notify.morning`). For each person: how many alerts that quiet hours held back are still open, and of which kinds, on the
+  channels that were silent for that person. The switches of the channels of this source do nothing; its own switch does. Not told: a person who gets alerts by e-mail only, because a held
+  e-mail belongs to an address in the log and not to a person.
+- **The system did not run** (`services/was_down.py`, source `system.was_down`). The managers hear from when until when, for ten minutes or more. The last minute it ran is the file `last_alive` in
+  the data folder. A machine without a clock of its own is judged when the right time arrives, in the first hour.
 
 ## Tests
 
-`tests/test_alerts_reach_2820.py`, and one test each in `test_doorwin_watch.py` and `test_water_alerts_s2.py`. `test_notify_sensors.py`: the source of a lost water detector.
+`tests/test_alerts_reach_2820.py`, `tests/test_alerts_night_2820.py`, and tests in `test_doorwin_watch.py`, `test_water_alerts_s2.py` and `test_shift_review_2820.py`.
+`test_notify_sensors.py`: the source of a lost water detector. Frontend: `unit-alerts-reach-2820.spec.ts`.
