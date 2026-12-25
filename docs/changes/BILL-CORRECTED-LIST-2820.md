@@ -51,4 +51,8 @@ the name, and in the strip of a unit two more figures. A phone shows a refund in
 
 ## 6. What ran
 
-RAN_PLACEHOLDER
+- Before the fix (`e5b5b6e5b0`, test server), `test_bill_corrected_list_2820.py`: 12 failed, 3 passed.
+- After the fix (`87f7279cb0`, test server): this file, 15 passed. With the files of paid bills, customers, water bills and the wire: 726 passed, 1 failed; with the corrections and `test_customer_[pr]*`: 751 passed,
+  1 failed. The failure is the expectation of `BILL-PAID-DIFFERENCE-2820` in `test_water_billing_s3.py`, corrected since.
+- NOT_RUN yet, waiting in the queue of the test server: the refund that was marked as paid (`refund_marked`, tests written before the code but not yet seen to fail), the files above on the last head, ruff,
+  types, eslint, unit tests and pictures.
