@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import shutil
 import time
@@ -183,3 +184,78 @@ def test_the_record_of_a_failure_is_not_carried_to_another_computer(client, sett
     name = client.post(API, json={}).json()["name"]
     with zipfile.ZipFile(io.BytesIO((svc.backups_dir(settings) / name).read_bytes())) as z:
         assert b"backup.last_failed" not in z.read("data/settings.json")
+
+
+# ---------------------------------------------------------------- what an uploaded file says about itself (security review of 25.12)
+
+def crafted(manifest, members: int = 0, compression: int = zipfile.ZIP_DEFLATED) -> bytes:
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", compression) as z:
+        z.writestr("manifest.json", manifest if isinstance(manifest, str) else json.dumps(manifest))
+        for n in range(members):
+            z.writestr(f"files/{n}", b"")
+    return b.getvalue()
+
+
+GOOD = {"format": 1, "kind": "manual", "created_at": "2026-12-01T00:00:00Z", "tables": {"sites": 1}, "files": 0}
+BAD = {
+    "a list": [1], "format true": {**GOOD, "format": True}, "date a number": {**GOOD, "created_at": 5}, "date no date": {**GOOD, "created_at": "soon"},
+    "date far ahead": {**GOOD, "created_at": "2999-01-01T00:00:00Z"}, "kind": {**GOOD, "kind": 7}, "note": {**GOOD, "note": ["x"]},
+    "tables": {**GOOD, "tables": [1]}, "table count": {**GOOD, "tables": {"sites": "many"}}, "files": {**GOOD, "files": "x"},
+    "version": {**GOOD, "app_version": {}}, "schema": {**GOOD, "schema_version": "x"}, "nested": '{"format":' + "[" * 200_000 + "]" * 200_000 + "}",
+}
+
+
+@pytest.mark.parametrize("which", list(BAD))
+def test_a_file_whose_manifest_is_wrong_is_refused_and_leaves_nothing(client, settings, which):
+    r = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(BAD[which]), "application/zip")})
+    assert r.status_code == 422 and r.json()["code"] == "invalid_backup", r.text
+    assert files_of(settings) == {}
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_only_the_two_ways_of_packing_that_arx_writes_are_read(client, settings, method):
+    r = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD, compression=method), "application/zip")})
+    assert r.status_code == 422 and r.json()["code"] == "invalid_backup" and files_of(settings) == {}
+
+
+def test_a_contents_list_that_is_too_long_is_refused_before_it_is_loaded(client, settings, monkeypatch):
+    good = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD, members=9), "application/zip")})
+    assert good.status_code == 201, good.text
+    client.delete(f"{API}/{good.json()['name']}")
+    raw = crafted(GOOD, members=20)
+    forged = bytearray(raw)
+    forged[-14:-10] = b"\x01\x00\x01\x00"  # the end record says: one member
+    monkeypatch.setattr(svc, "MEMBERS_MAX", 10, raising=False)
+
+    def never(*_a, **_k):
+        raise AssertionError("the contents list was loaded")
+
+    monkeypatch.setattr(svc.zipfile, "ZipFile", never)
+    for data in (raw, bytes(forged)):
+        with pytest.raises(ValueError, match="contents list"):
+            svc.check_upload(io.BytesIO(data))
+    monkeypatch.setattr(svc, "MEMBERS_MAX", 1000, raising=False)
+    monkeypatch.setattr(svc, "DIRECTORY_MAX_BYTES", 500, raising=False)
+    with pytest.raises(ValueError, match="contents list"):
+        svc.check_upload(io.BytesIO(raw))
+
+
+def test_a_wrong_file_that_is_already_there_does_not_break_the_list(client, settings):
+    good = client.post(f"{API}/upload", files={"file": ("copy.zip", crafted(GOOD), "application/zip")}).json()["name"]
+    folder = svc.backups_dir(settings)
+    for n, which in enumerate(BAD):
+        (folder / f"upload-old-{n}.zip").write_bytes(crafted(BAD[which]))
+    (folder / "upload-old-lzma.zip").write_bytes(crafted(GOOD, compression=zipfile.ZIP_LZMA)[:-60] + b"x" * 60)
+    r = client.get(API)
+    assert r.status_code == 200 and len(r.json()["backups"]) == len(BAD) + 2, r.text
+    assert all(isinstance(b["created_at"], str) and b["created_at"] < "2900" for b in r.json()["backups"])
+    from smplwise.services import backup_drill, offbox_runtime
+
+    for n, which in enumerate(BAD):
+        if which != "date far ahead":
+            (folder / f"upload-old-{n}.zip").unlink()
+    (folder / "upload-old-lzma.zip").unlink()
+    long_ago = time.time() - 400 * 86400
+    os.utime(folder / f"upload-old-{list(BAD).index('date far ahead')}.zip", (long_ago, long_ago))
+    assert backup_drill.latest_archive(settings).name == good and offbox_runtime.latest_archive(settings).name == good

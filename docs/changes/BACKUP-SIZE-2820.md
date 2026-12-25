@@ -31,7 +31,11 @@ realistic 3D (2 and 4 MiB each), every bill's PDF, and the measurement history w
    down), and the same two places say that there is no copy.
 4. **A copy that was not made is told**: the administrators' notification `backup.failed` names the lack of space, and `GET /backups` carries it until a good
    copy of the same installation is made.
-5. **A restore checks the space for its files before it deletes a row.** A file that is replaced counts only for what it grows by.
+5. **What an uploaded file says about itself is checked** before it enters the list: the contents list (at most 100,000 files and 16 MiB, read from the end
+   record before it is loaded), the packing (stored or deflated, as Arx writes), and the fields of the manifest. A date more than two days ahead of the
+   computer's clock is refused, because such a file would stay "the newest backup" for good. A wrong file that is in the folder already is listed
+   with what can be read of it, and no longer takes the whole list down.
+6. **A restore checks the space for its files before it deletes a row.** A file that is replaced counts only for what it grows by.
 
 `GET /api/v1/backups` gains:
 

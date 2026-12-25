@@ -16,8 +16,10 @@ import logging
 import re
 import shutil
 import sqlite3
+import struct
 import time
 import zipfile
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -504,6 +506,11 @@ MAX_UPLOAD = 200 * 1024 * 1024
 MANIFEST_MAX_BYTES = 1024 * 1024
 TABLE_MEMBER_MAX_BYTES = 256 * 1024 * 1024
 FILE_MEMBER_MAX_BYTES = 512 * 1024 * 1024
+# BACKUP-SIZE-2820: zipfile builds an object for every line of the contents list, about ten times its size, so an uploaded file is judged by
+# its end record first. Far above a real installation as well.
+MEMBERS_MAX = 100_000
+DIRECTORY_MAX_BYTES = 16 * 1024 * 1024
+AHEAD_MAX_S = 2 * 86400  # a backup dated further ahead than this was not made by a computer with a right clock
 
 
 def read_member_capped(z: zipfile.ZipFile, name: str, cap: int) -> bytes:
@@ -730,23 +737,73 @@ def read_manifest(path: Path) -> dict[str, Any]:
     return m
 
 
+def _of(m: dict[str, Any], key: str, kind: type) -> Any:
+    """A field of a manifest, None when it is not of its kind (True is no number)."""
+    v = m.get(key)
+    return v if type(v) is kind else None
+
+
+def _good_date(value: Any) -> bool:
+    at = _iso_epoch(value) if isinstance(value, str) and len(value) <= 40 else None
+    return at is not None and at <= time.time() + AHEAD_MAX_S
+
+
+def _check_manifest(m: Any) -> None:
+    """The fields the list and a restore read are of their kind (ValueError names the first that is not). One that is missing is no fault: archives
+    of earlier versions have fewer."""
+    if not isinstance(m, dict) or type(m.get("format")) is not int or m["format"] != FORMAT:
+        raise ValueError("unsupported backup format")
+    for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int)):
+        if m.get(key) is not None and type(m[key]) is not kind:
+            raise ValueError(f"the manifest is damaged ({key})")
+    if not all(type(n) is int for n in (m.get("tables") or {}).values()):
+        raise ValueError("the manifest is damaged (tables)")
+    if m.get("created_at") is not None and not _good_date(m["created_at"]):
+        raise ValueError("the manifest is damaged, or its date is ahead of this computer's clock (created_at)")
+
+
+def check_directory(f: Any) -> None:
+    """The contents list of an uploaded file is not longer than a backup's, read from the end record before `ZipFile` loads the list. The record
+    is found by zipfile's own function, so both see the same list; it goes by the bytes of the list and not by the count, so the lines are
+    counted there too."""
+    try:
+        end = zipfile._EndRecData(f)  # type: ignore[attr-defined]
+    except (OSError, struct.error):
+        end = None
+    if not end:
+        raise ValueError("not a zip file")
+    size, start = end[zipfile._ECD_SIZE], end[zipfile._ECD_LOCATION] - end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+    if end[zipfile._ECD_SIGNATURE] == zipfile.stringEndArchive64:  # type: ignore[attr-defined]
+        start -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator  # type: ignore[attr-defined]
+    if start < 0:
+        raise ValueError("not a zip file")
+    lines = end[zipfile._ECD_ENTRIES_TOTAL]  # type: ignore[attr-defined]
+    if size <= DIRECTORY_MAX_BYTES:
+        f.seek(start)
+        lines = max(lines, f.read(size).count(zipfile.stringCentralDir))  # type: ignore[attr-defined]
+    f.seek(0)
+    if size > DIRECTORY_MAX_BYTES or lines > MEMBERS_MAX:
+        raise ValueError(f"the contents list of the archive is too long (at most {MEMBERS_MAX} files)")
+
+
 def entry(path: Path) -> dict[str, Any]:
     st = path.stat()
     try:
         m = read_manifest(path)
-    except (ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError):
+    except Exception:  # noqa: BLE001 - one file that cannot be read is shown as such and never takes the list down
         m = {}
-    kind = m.get("kind") or ("upload" if path.name.startswith("upload-") else "manual")
+    kind = _of(m, "kind", str) or ("upload" if path.name.startswith("upload-") else "manual")
+    tables = _of(m, "tables", dict) or {}
     return {
         "name": path.name,
         "bytes": st.st_size,
-        "created_at": m.get("created_at") or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "created_at": (m["created_at"] if _good_date(m.get("created_at")) else None) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "kind": kind,
-        "note": m.get("note", ""),
-        "app_version": m.get("app_version"),
-        "schema_version": m.get("schema_version"),
-        "tables": m.get("tables", {}),
-        "files": m.get("files", 0),
+        "note": _of(m, "note", str) or "",
+        "app_version": _of(m, "app_version", str),
+        "schema_version": _of(m, "schema_version", int),
+        "tables": {t: n for t, n in tables.items() if type(n) is int},
+        "files": _of(m, "files", int) or 0,
         "valid": bool(m),
         "without_files": m.get("without_files") is True,
         "sensitive": _sensitive_summary(m),
@@ -1481,16 +1538,25 @@ def _prune_role_permissions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 def check_upload(source: Any) -> None:
     """An uploaded file (a path or a file object) is an Arx backup, or ValueError. Only its contents list and its manifest are read."""
-    try:
-        with zipfile.ZipFile(source) as z:
-            if "manifest.json" not in z.namelist():
-                raise ValueError("not a SMPLWISE backup (manifest.json missing)")
-            check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
-            m = json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
-    except zipfile.BadZipFile as exc:
-        raise ValueError("not a zip file") from exc
-    if m.get("format") != FORMAT:
-        raise ValueError("unsupported backup format")
+    with open(source, "rb") if isinstance(source, Path) else contextlib.nullcontext(source) as f:
+        check_directory(f)
+        try:
+            m = _uploaded_manifest(f)
+        except ValueError:
+            raise
+        except (zipfile.BadZipFile, zlib.error, struct.error, EOFError, KeyError, RuntimeError) as exc:  # RuntimeError: locked, or nested too deep
+            raise ValueError(f"not a zip file ({type(exc).__name__})") from None
+    _check_manifest(m)
+
+
+def _uploaded_manifest(f: Any) -> Any:
+    with zipfile.ZipFile(f) as z:
+        if "manifest.json" not in z.namelist():
+            raise ValueError("not a SMPLWISE backup (manifest.json missing)")
+        if any(i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in z.infolist()):
+            raise ValueError("a member of the archive is packed in a way Arx does not use")
+        check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
+        return json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
 
 
 def upload_name(settings: Settings) -> Path:
