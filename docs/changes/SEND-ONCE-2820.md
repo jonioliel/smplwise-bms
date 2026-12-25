@@ -24,6 +24,7 @@ No new mechanism. Three existing parts are joined:
 | Route | What is new |
 |---|---|
 | `POST /notices` | `client_request_id`; one id per opened dialog (`notices/model.ts` `newDraft`) |
+| `POST /notices/{id}/resend` | `client_request_id` beside the revision of LOST-EDITS-2820. The stored answer comes before "wait a minute": the notice did leave |
 | `POST /tickets/{id}/outbox/{oid}/resend` | no id: one new row per old row; a second press answers it. That row has its own "send again" |
 | `POST /tickets/{id}/vendor-message`, `/notes/{eid}/forward` | `client_request_id` |
 | `POST /tickets/{id}/send-update`, `/link/resend` | optional body `{client_request_id}`; the screen's id also stands for the ticket's revision |
@@ -39,8 +40,7 @@ question, the reminder (one per hour), the award notice and the work order.
 
 ## Not covered
 
-- "Send again" of a published notice is held for one minute only. Its body is being changed by LOST-EDITS-2820; the id is added on top
-  of that branch.
+- Pressing "send again" of a notice on two devices: two presses, held apart by the server's minute between two sends.
 
 ## Tests
 

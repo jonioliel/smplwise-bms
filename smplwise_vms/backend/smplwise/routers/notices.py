@@ -666,6 +666,7 @@ class PublishIn(BaseModel):
 class ResendIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: str | None = Field(default=None, max_length=64)
+    client_request_id: str | None = sent_once.request_id_field()  # SEND-ONCE-2820
 
 
 class NoticePatch(BaseModel):
@@ -986,6 +987,11 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
     if PERM_PUSH not in permissions_anywhere(conn, principal):
         audit(conn, actor=principal, action=PERM_PUSH, decision="denied", resource_type="notice", resource_id=notice_id, reason="no_binding", request_id=_rid(request))
         raise ApiError(403, "forbidden", "אין הרשאה לשלוח התראה על הודעה.", details={"permission": PERM_PUSH})
+    request_id = body.client_request_id if body is not None else None
+    asked = {"notice": notice_id, "revision": body.revision if body is not None else None}
+    first = sent_once.earlier(conn, principal.user_id, request_id, "notice.resend", asked)
+    if first is not None:  # the answer was lost: the notice did leave, so neither "wait a minute" nor another ring
+        return {"notice": _notice_out(n, store.utcnow(), store.boards_of(conn, [notice_id])[notice_id], manager=True), "push": first["push"]}
     now = store.utcnow()
     if n["status"] != "published" or model.effective_state(n, now) not in ("active", "scheduled"):
         raise ApiError(409, "not_live", "רק הודעה שפורסמה ועדיין בתוקף נשלחת שוב.")
@@ -999,6 +1005,8 @@ def resend(notice_id: str, request: Request, body: ResendIn | None = None, princ
     audit(conn, actor=principal, action="notices.resend", decision="allowed" if res["sent"] else "denied", resource_type="notice", resource_id=notice_id,
           request_id=_rid(request), details={"recipients": res["recipients"], "sent": res["sent"], "generation": res["generation"],
                                              **({"error": res["error"]} if "error" in res else {})})
+    if res["sent"]:
+        sent_once.keep(conn, principal.user_id, request_id, "notice.resend", asked, {"notice_id": notice_id, "push": res})
     n2 = store.get_notice(conn, notice_id)
     return {"notice": _notice_out(n2, store.utcnow(), store.boards_of(conn, [notice_id])[notice_id], manager=True), "push": res}  # type: ignore[arg-type]
 
