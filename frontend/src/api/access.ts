@@ -155,4 +155,5 @@ export const deleteRole = (id: string) => del(path`access/roles/${id}`);
 export const previewRole = (body: { role_id?: string | null; permissions: string[]; sensitive: string[] }) => post<RoleWire.CustomRolePreview>('access/roles/preview', body);
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by T082 (delegated permissions).
 export const getDelegation = () => get<RoleWire.DelegationState>('access/delegation');
-export const setDelegation = (roles: string[]) => put<RoleWire.DelegationSaved>('access/delegation', { delegable_roles: roles });
+/** LOST-EDITS-2820: one role at a time; the rest of the list stays as the server has it. */
+export const changeDelegation = (change: { add?: string[]; remove?: string[] }) => patch<RoleWire.DelegationSaved>('access/delegation', change);

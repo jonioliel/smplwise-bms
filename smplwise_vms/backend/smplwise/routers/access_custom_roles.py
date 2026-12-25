@@ -8,7 +8,7 @@ import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
@@ -57,6 +57,12 @@ class RolePreviewBody(BaseModel):
 
 class DelegationBody(BaseModel):
     delegable_roles: list[str] = Field(default_factory=list, max_length=50)
+
+
+class DelegationChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    add: list[str] = Field(default_factory=list, max_length=50)
+    remove: list[str] = Field(default_factory=list, max_length=50)
 
 
 @router.post("/access/roles", status_code=201, **wire(CustomRole))
@@ -149,7 +155,24 @@ def set_delegation(body: DelegationBody, request: Request, principal: Principal 
     custom roles in their own `delegable` flag - this call keeps both in step, so the list sent is the whole truth."""
     require(conn, principal, "rbac.roles.manage", INSTALLATION)
     known = all_roles(conn)
-    chosen = sorted({r for r in body.delegable_roles if r in known})
+    return _store_delegation(conn, principal, request, sorted({r for r in body.delegable_roles if r in known}))
+
+
+@router.patch("/access/delegation", **wire(DelegationSaved))
+def change_delegation(body: DelegationChange, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Add roles to the allow-list or take them off it (rbac.roles.manage); every other role stays as it is stored."""
+    require(conn, principal, "rbac.roles.manage", INSTALLATION)
+    known = all_roles(conn)
+    if any(r not in known for r in body.add):
+        raise ApiError(404, "not_found", "התפקיד לא נמצא.")
+    stored = set(delegable_roles(conn))
+    chosen = (stored | set(body.add)) - set(body.remove)
+    if chosen == stored:
+        return {"delegable_roles": delegable_roles(conn), "revision": permission_revision(conn)}
+    return _store_delegation(conn, principal, request, sorted(chosen))
+
+
+def _store_delegation(conn: sqlite3.Connection, principal: Principal, request: Request, chosen: list[str]) -> dict[str, Any]:
     blocked = {r: delegation_block(conn, r) for r in chosen if delegation_block(conn, r)}
     if blocked:
         system = any(v == "system_role" for v in blocked.values())

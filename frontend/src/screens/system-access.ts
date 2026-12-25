@@ -22,6 +22,9 @@ import '../components/sw-avatar';
 import '../components/sw-state-panel';
 import '../components/sw-dialog';
 import '../components/sw-chip';
+import '../components/sw-edit-conflict';
+import type { TheirChange } from '../components/sw-edit-conflict';
+import { SharedEdit, listChange, type EditFields } from '../components/shared-edit';
 import './system-doors'; // CR-033: the door opening grant card (tab "פתיחת דלתות")
 import './system-ha-users'; // USR1: home-system users created from Arx (tab "משתמשי מערכת הבית", users.ha_manage)
 import { ht } from '../i18n/ha-users';
@@ -57,7 +60,7 @@ import {
   updateRole,
   deleteRole,
   previewRole,
-  setDelegation,
+  changeDelegation,
   renameGroup,
   bindGroup,
   unbindGroup,
@@ -127,6 +130,10 @@ interface Wizard {
 const PAGE_MARK = 'display:inline-flex;align-items:center;gap:var(--sw-s-1);margin-block-start:var(--sw-s-1);padding:calc(var(--sw-s-1) / 4) var(--sw-s-2);border-radius:var(--sw-r-pill);background:var(--sw-accent-soft);color:var(--sw-accent-text);font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold)';
 
 /** SC24 — user roles & permissions (board 3 screen 20): identity from HA only; assignments live only inside SMPLWISE. */
+/** LOST-EDITS-2820: the members of one group while they are edited, the revision the edit stands on, and what somebody else changed meanwhile. */
+interface MemberEdit { group: string; revision: number; form: SharedEdit<{ people: string[] }, 'people'>; news: TheirChange[] }
+const MEMBER_FIELDS: EditFields<{ people: string[] }, 'people'> = { people: { of: ['people'], list: true } };
+
 @customElement('system-access')
 export class SystemAccess extends LitElement {
   /** 0.1.157: the bubble skin's chrome keys on the host's data-skin (styles/bubble-chrome.ts). */
@@ -145,7 +152,7 @@ export class SystemAccess extends LitElement {
   @state() private audit: AuditRow[] | null = null;
   @state() private selectedGroup: string | null = null;
   @state() private wizard: Wizard | null = null;
-  @state() private members: Set<string> | null = null;
+  @state() private memberEdit: MemberEdit | null = null;
   @state() private newGroup = '';
   @state() private preview: PreviewResponse | null = null;
   @state() private previewUser = '';
@@ -539,6 +546,7 @@ export class SystemAccess extends LitElement {
       this.directory = dir;
       this.roles = roles;
       this.groups = groups.groups;
+      this.followMembers();
       this.groupsMeta = { can_manage: !!groups.can_manage, delegated: !!groups.delegated };
       this.tree = tree;
       this.forbidden = false;
@@ -632,11 +640,16 @@ export class SystemAccess extends LitElement {
   }
 
   /** T082: every group change is previewed first - the server names each affected user and what they gain or lose. */
-  private async previewGroupChange(g: AccessGroup, heading: string, confirmLabel: string, body: Parameters<typeof groupImpact>[1], run: (revision: number) => Promise<void>) {
+  private async previewGroupChange(g: AccessGroup, heading: string, confirmLabel: string, body: Parameters<typeof groupImpact>[1], run: (revision: number) => Promise<void>, from?: number) {
     this.busy = true;
     this.error = '';
     try {
       const impact = await groupImpact(g.id, body);
+      if (from !== undefined && impact.revision !== from) {
+        await this.load();
+        this.error = tr('הקבוצה השתנתה בינתיים. בדקו את רשימת החברים ושמרו שוב.');
+        return;
+      }
       this.groupChange = {
         heading,
         impact,
@@ -763,13 +776,38 @@ export class SystemAccess extends LitElement {
   }
 
   private async saveMembers(g: AccessGroup) {
-    if (!this.members) return;
-    const ids = [...this.members];
-    await this.previewGroupChange(g, tr('חברי הקבוצה "{name}"', { name: g.name }), tr('שמור חברים'), { op: 'members', user_ids: ids }, async (revision) => {
-      await setGroupMembers(g.id, ids, revision);
-      this.members = null;
+    const e = this.memberEdit;
+    if (!e?.form.ready) return;
+    const ids = e.form.draft.people;
+    await this.previewGroupChange(g, tr('חברי הקבוצה "{name}"', { name: g.name }), tr('שמור חברים'), { op: 'members', user_ids: ids }, async () => {
+      await setGroupMembers(g.id, ids, e.revision);
+      this.memberEdit = null;
       this.flash(tr('חברי הקבוצה עודכנו'));
-    });
+    }, e.revision);
+  }
+
+  private toggleMember(g: AccessGroup, id: string, on: boolean) {
+    const e = this.memberEdit ?? { group: g.id, revision: g.revision, form: new SharedEdit(MEMBER_FIELDS, { people: g.members.map((m) => m.id) }), news: [] };
+    const people = e.form.draft.people.filter((x) => x !== id);
+    e.form.set({ people: on ? [...people, id] : people });
+    this.memberEdit = { ...e };
+  }
+
+  /** The groups were read again while the members of one are edited: its changes come in under the edit, and are said. */
+  private followMembers() {
+    const e = this.memberEdit;
+    if (!e) return;
+    const g = this.groups?.find((x) => x.id === e.group);
+    if (!g || g.revision === e.revision) {
+      if (!g) this.memberEdit = null;
+      return;
+    }
+    const people = g.members.map((m) => m.id);
+    const { add, remove } = listChange(e.form.base.people, people);
+    const names = (ids: string[]) => ids.map((id) => g.members.find((m) => m.id === id)?.name ?? this.userName(id)).join(', ');
+    e.form.moved({ people });
+    const news = [...(add.length ? [{ label: tr('נוספו'), now: names(add) }] : []), ...(remove.length ? [{ label: tr('הוסרו'), now: names(remove) }] : [])];
+    this.memberEdit = { ...e, revision: g.revision, news: news.length ? news : e.news };
   }
 
   private async saveRename(g: AccessGroup) {
@@ -1006,7 +1044,7 @@ export class SystemAccess extends LitElement {
       { key: 'bindings', label: tr('שיוכים (תפקיד · היקף)'), render: (r) => html`${(r.bindings as AccessBinding[]).map((b) => html`<div style="font-size:var(--sw-fs-xs)">${b.role_name} · ${b.scope_name}${b.effect === 'deny' ? html` <span data-binding-deny style="color:var(--sw-danger-text);font-weight:var(--sw-fw-semibold)">· ${tr('חסימה')}</span>` : nothing}</div>`)}` },
     ];
     const g = groups.find((x) => x.id === this.selectedGroup) ?? null;
-    const memberSet = this.members ?? new Set(g?.members.map((m) => m.id) ?? []);
+    const memberSet = new Set(this.memberEdit?.form.draft.people ?? g?.members.map((m) => m.id) ?? []);
     const canManage = this.groupsMeta.can_manage;
     const delegated = !!dir.delegated;
     const me = session.me?.user.id;
@@ -1022,10 +1060,10 @@ export class SystemAccess extends LitElement {
       </sw-card>
         <div class="stage groups-stage">
           ${groups.length
-            ? html`<sw-table .columns=${columns} .rows=${groups as unknown as Record<string, unknown>[]} .selected=${this.selectedGroup} @row-select=${(e: CustomEvent<{ id: string }>) => { this.selectedGroup = e.detail.id; this.members = null; this.wizard = null; this.renameDraft = null; }}></sw-table>`
+            ? html`<sw-table .columns=${columns} .rows=${groups as unknown as Record<string, unknown>[]} .selected=${this.selectedGroup} @row-select=${(e: CustomEvent<{ id: string }>) => { this.selectedGroup = e.detail.id; this.memberEdit = null; this.wizard = null; this.renameDraft = null; }}></sw-table>`
             : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין קבוצות')} hint=${delegated ? tr('אין קבוצה שכל השיוכים שלה בתוך ההיקף שלך.') : tr('קבוצה מקבלת תפקיד בהיקף, וכל חבריה יורשים אותו. קבוצות Arx בלבד, לא קבוצות של מערכת הבית.')}></sw-state-panel>`}
           ${g
-            ? html`<sw-drawer open modal heading=${g.name} subheading=${`${tr('{n} חברים', { n: g.members.length })} · ${tr('{n} שיוכים', { n: g.bindings.length })} · ${tr('רוויזיה {n}', { n: g.revision })}`} data-group-drawer @close=${() => { this.selectedGroup = null; this.members = null; this.wizard = null; this.renameDraft = null; }}>
+            ? html`<sw-drawer open modal heading=${g.name} subheading=${`${tr('{n} חברים', { n: g.members.length })} · ${tr('{n} שיוכים', { n: g.bindings.length })} · ${tr('רוויזיה {n}', { n: g.revision })}`} data-group-drawer @close=${() => { this.selectedGroup = null; this.memberEdit = null; this.wizard = null; this.renameDraft = null; }}>
                 ${this.wizard && this.wizard.subjectKind === 'group'
                   ? this.renderWizard()
                   : html`${canManage
@@ -1034,14 +1072,15 @@ export class SystemAccess extends LitElement {
                     <div class="sec">${tr('שיוכים של הקבוצה')}</div>
                     ${g.bindings.length ? g.bindings.map((b) => this.renderBindingRow(b, canAssign)) : html`<div class="hint">${tr('ללא שיוך: החברים אינם מקבלים דבר דרך הקבוצה.')}</div>`}
                     <div class="sec">${tr('חברים')} · ${memberSet.size}</div>
-                    <div class="members in-drawer">${dir.users.map((u) => html`<label><input type="checkbox" data-member=${u.id} ?disabled=${!canAssign || (delegated && u.id === me)} .checked=${memberSet.has(u.id)} @change=${(e: Event) => { const next = new Set(memberSet); if ((e.target as HTMLInputElement).checked) next.add(u.id); else next.delete(u.id); this.members = next; }} /> ${u.name}<span class="hint">${u.active ? '' : ' · ' + tr('ללא גישה')}${delegated && u.id === me ? ' · ' + tr('לא ניתן לצרף את עצמך') : ''}</span></label>`)}${hidden.map((m) => html`<label><input type="checkbox" checked disabled /> ${m.name}<span class="hint"> · ${tr('מחוץ לרשימה שלך')}</span></label>`)}</div>
+                    <sw-edit-conflict .theirs=${this.memberEdit?.news ?? []}></sw-edit-conflict>
+                    <div class="members in-drawer">${dir.users.map((u) => html`<label><input type="checkbox" data-member=${u.id} ?disabled=${!canAssign || (delegated && u.id === me)} .checked=${live(memberSet.has(u.id))} @change=${(e: Event) => this.toggleMember(g, u.id, (e.target as HTMLInputElement).checked)} /> ${u.name}<span class="hint">${u.active ? '' : ' · ' + tr('ללא גישה')}${delegated && u.id === me ? ' · ' + tr('לא ניתן לצרף את עצמך') : ''}</span></label>`)}${hidden.map((m) => html`<label><input type="checkbox" checked disabled /> ${m.name}<span class="hint"> · ${tr('מחוץ לרשימה שלך')}</span></label>`)}</div>
                     <div class="hint">${tr('שינוי חברות ושיוך נבדקים מול כל השיוכים של הקבוצה, מוצגים לפני השמירה עם ההשפעה על כל משתמש, ונרשמים באודיט.')}</div>
                     ${canManage && inUse ? html`<div class="hint" data-group-in-use>${tr('מחיקה אפשרית רק לקבוצה ללא חברים וללא שיוכים — הסר אותם קודם.')}</div>` : nothing}`}
                 <div slot="footer" class="dfoot">
                   ${this.wizard
                     ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy || !this.wizard?.scopeKey} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
                     : html`${canAssign
-                        ? html`<sw-button variant="primary" size="sm" icon="check" data-group-save-members ?disabled=${this.busy || !this.members} @click=${() => this.saveMembers(g)}>${tr('שמור חברים')}</sw-button>
+                        ? html`<sw-button variant="primary" size="sm" icon="check" data-group-save-members ?disabled=${this.busy || !this.memberEdit?.form.ready} @click=${() => this.saveMembers(g)}>${tr('שמור חברים')}</sw-button>
                           <sw-button size="sm" icon="plus" data-group-bind ?disabled=${this.busy} @click=${() => this.startWizard('group', g.id, g.name)}>${tr('שיוך תפקיד')}</sw-button>`
                         : nothing}
                       ${canManage ? html`<sw-button variant="danger" size="sm" icon="trash" class="end" data-group-delete ?disabled=${this.busy || inUse} @click=${() => this.removeGroup(g)}>${tr('מחיקה')}</sw-button>` : nothing}`}
@@ -1174,12 +1213,11 @@ export class SystemAccess extends LitElement {
   }
 
   private async toggleDelegable(roleId: string) {
-    const current = this.roles?.delegable_roles ?? [];
-    const next = current.includes(roleId) ? current.filter((x) => x !== roleId) : [...current, roleId];
+    const on = this.roles?.delegable_roles?.includes(roleId) ?? false;
     this.busy = true;
     this.error = '';
     try {
-      await setDelegation(next);
+      await changeDelegation(on ? { remove: [roleId] } : { add: [roleId] });
       this.roles = await listRoles();
     } catch (err) {
       this.error = describeError(err);
