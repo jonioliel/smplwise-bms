@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import './sw-backup-left-out';
 import './sw-badge';
 import './sw-button';
 import './sw-card';
@@ -36,7 +37,7 @@ export class SwOffboxBackup extends LitElement {
   @state() private form: (OffboxTargetIn & { id?: string }) | null = null;
   @state() private clear: string[] = [];
   @state() private busy = '';
-  @state() private msg: { ok: boolean; text: string } | null = null;
+  @state() private msg: { ok: boolean; text: string; leftOut?: string[] | null } | null = null;
   @state() private dialog: Dialog = null;
   @state() private confirm = '';
   @state() private acked = false;
@@ -377,7 +378,7 @@ export class SwOffboxBackup extends LitElement {
       this.rSafety = '';
       invalidateSettings();
       this.closeDialog();
-      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }) };
+      this.msg = { ok: true, text: obr('done', { name: r.object, n: Object.keys(r.tables).length, files: r.files, safety: r.safety_archive.name }), leftOut: r.not_included };
       this.tellBackups();
       await this.load();
     } catch (err) {
@@ -665,7 +666,7 @@ export class SwOffboxBackup extends LitElement {
         <div class="row" data-offbox-scope-default><span class="lbl">${obr('scopeDefault')}<span class="muted">${obr('scopeDefaultHint')}</span></span>
           <sw-toggle ?checked=${this.scopeDefault === 'project+access'} label=${obr('scopeDefault')} labelHidden ?disabled=${!!this.busy} data-offbox-scope-toggle
             @change=${(e: CustomEvent<{ checked: boolean }>) => void this.saveScopeDefault(e.detail.checked)}></sw-toggle></div>
-        ${this.msg ? html`<div class="msg ${this.msg.ok ? 'ok' : 'err'}" role=${this.msg.ok ? 'status' : 'alert'} data-offbox-msg>${this.msg.text}</div>` : nothing}
+        ${this.msg ? html`<div class="msg ${this.msg.ok ? 'ok' : 'err'}" role=${this.msg.ok ? 'status' : 'alert'} data-offbox-msg>${this.msg.text}</div><sw-backup-left-out when="restored" .codes=${this.msg.leftOut} data-offbox-left-out></sw-backup-left-out>` : nothing}
       </sw-card>
       ${this.renderKey()}
       ${this.renderDrill()}

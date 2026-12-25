@@ -228,6 +228,9 @@ export class SystemDiagnostics extends LitElement {
   @state() backupFailed: FailedCopy | null = null;
   /** RESTORE-SAFE-2820: the restore that stopped in the middle, as long as the server tells of it */
   @state() restoreStopped: StoppedRestore | null = null;
+  /** BACKUP-NOT-INCLUDED-2820: what a backup made now leaves out, and what the restore that `backupMsg` tells of did not bring. */
+  @state() backupLeftOut: string[] | undefined;
+  restoredWithout: { msg: string; codes: string[] | null | undefined } | null = null;
   @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
   @state() sizeHelp: string | null = null;
   @state() backupBusy = false;
@@ -1292,6 +1295,7 @@ export class SystemDiagnostics extends LitElement {
       this.backupParts = typeof r.upload_chunk_bytes === 'number';
       this.backupFailed = r.failed ?? null;
       this.restoreStopped = r.restore_interrupted ?? null;
+      this.backupLeftOut = r.not_included;
     } catch (err) {
       this.setLoadFailed('backup', describeError(err));
       this.backups = [];

@@ -6,6 +6,7 @@
  */
 import { html, nothing } from 'lit';
 import '../components/sw-dialog'; // the restore and remove dialogs
+import '../components/sw-backup-left-out';
 import { can, isApi } from '../api/session';
 import { patchSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
@@ -217,6 +218,7 @@ async function doRestore(h: SystemDiagnostics) {
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
     h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients);
+    h.restoredWithout = { msg: h.backupMsg, codes: r.not_included };
     h.restoreTarget = null;
     invalidateSettings();
     await h.loadBackups();
@@ -378,6 +380,7 @@ function renderRestoreDialog(h: SystemDiagnostics, b: BackupEntry) {
       <sw-field><select data-restore-mode @change=${(e: Event) => (h.restoreMode = (e.target as HTMLSelectElement).value as 'replace' | 'merge')}><option value="replace" ?selected=${h.restoreMode === 'replace'}>${tr('החלפה')}</option><option value="merge" ?selected=${h.restoreMode === 'merge'}>${tr('מיזוג')}</option></select></sw-field></div>
     <div class="row"><span class="lbl">${obr('accessLabel')}<span class="muted">${obr('accessHint')}</span></span><sw-toggle data-restore-access ?checked=${h.restoreAccess} label=${obr('accessLabel')} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => (h.restoreAccess = e.detail.checked)}></sw-toggle></div>
     ${b.without_files ? renderWithoutFiles() : nothing}${renderMissingParts(b)}
+    <sw-backup-left-out when="archive" .codes=${b.not_included} data-restore-left-out></sw-backup-left-out>
     ${renderRestoreSensitive(h, b)}
     ${renderRestoreSafety(h)}
     ${h.errorOf('backup') ? html`<div class="msg err" role="alert" data-restore-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
@@ -391,6 +394,7 @@ function renderBackup(h: SystemDiagnostics) {
   const list = h.backups ?? [];
   return html`<div class="sections">
     <sw-card heading=${tr('גיבויים של הפרויקט')} subheading=${tr('אתרים, קומות, תוכניות, עוגנים, אזורים, מצלמות והגדרות · בלי סודות גלויים ובלי וידאו')}>
+      <sw-backup-left-out .codes=${h.backupLeftOut} data-backup-left-out></sw-backup-left-out>
       <div class="row"><span class="lbl">${tr('גיבוי ידני עכשיו')}<span class="muted">${tr('נשמר בתוך התוסף (/data/backups) ואפשר להוריד למחשב')}</span></span>
         <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input class="note-in" placeholder=${tr('הערה (אופציונלי)')} .value=${h.backupNote} @input=${(e: Event) => (h.backupNote = (e.target as HTMLInputElement).value)} /><sw-button variant="primary" size="sm" icon="download" ?disabled=${h.backupBusy || !isApi()} data-backup-create @click=${() => createBackupNow(h)}>${h.backupBusy ? tr('עובד…') : tr('צור גיבוי')}</sw-button></span></div>
       <div class="row" data-backup-password-row><span class="lbl">${bpt('createLabel')}<span class="muted">${bpt('createHint')}</span></span>
@@ -407,7 +411,7 @@ function renderBackup(h: SystemDiagnostics) {
       ${renderMeterBackup(h)}
       ${renderStoppedRestore(h)}
       ${renderSizeNotes(h)}
-      ${h.backupMsg ? html`<div class="msg ok" role="status" data-backup-msg><sw-icon name="check" size=${13}></sw-icon>${h.backupMsg}</div>` : nothing}
+      ${h.backupMsg ? html`<div class="msg ok" role="status" data-backup-msg><sw-icon name="check" size=${13}></sw-icon>${h.backupMsg}</div>${h.restoredWithout?.msg === h.backupMsg ? html`<sw-backup-left-out when="restored" .codes=${h.restoredWithout.codes} data-restored-left-out></sw-backup-left-out>` : nothing}` : nothing}
       ${h.errorOf('backup') && !h.restoreTarget ? html`<div class="msg err" role="alert" data-backup-error><sw-icon name="warning" size=${13}></sw-icon>${h.errorOf('backup')}</div>` : nothing}
       ${!isApi()
         ? html`<div class="muted">${tr('נתוני הדגמה: הגיבויים עובדים מול השרת.')}</div>`

@@ -261,6 +261,7 @@ interface OffboxRestored {
   safety_archive: { name: string; bytes: number; created_at: string };
   tables: Record<string, number>;
   files: number;
+  not_included?: string[] | null;
 }
 
 export const listCopies = (targetId: string) => get<{ target_id: string; copies: OffboxCopy[] }>(`backups/offbox/targets/${encodeURIComponent(targetId)}/copies`);

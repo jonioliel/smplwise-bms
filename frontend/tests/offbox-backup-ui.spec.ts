@@ -102,7 +102,7 @@ async function setup(page: Page): Promise<Mock> {
       if (st.settings['test.restore'] === 'stops') {
         return json(route, { code: 'restore_failed', user_message: 'השחזור נעצר באמצע (בדיקה).', retryable: false, correlation_id: 'mock', details: { reason: 'failed', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY.name } }, 500);
       }
-      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3 });
+      return json(route, { object: 'manual-20261020-030000.zip.swxb', safety_archive: SAFETY, scope: (body as { scope: string }).scope, tables: { sites: 1, floors: 2 }, files: 3, not_included: ['tickets'] });
     }
     if (p === `backups/${LOCAL_BACKUP.name}/restore` && method === 'POST') {
       if (weak(body)) return weakErr();
@@ -221,6 +221,7 @@ test('restore from a copy: the scope starts from the setting, the safety passwor
   await shot(page, 'offbox-restore-safety');
   await dlg.locator('[data-offbox-restore-go]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText(SAFETY.name);
+  await expect(card.locator('[data-offbox-left-out] summary')).toHaveText('לא היה בגיבוי ולכן לא חזר: קריאות שירות'); // BACKUP-NOT-INCLUDED-2820
   const sent = mock.calls.filter((c) => c.path === 'backups/offbox/restore');
   expect(sent.at(-1)?.body).toMatchObject({ scope: 'project', safety_backup_password: SAFETY_PW, confirm: 'RESTORE' });
   expect(await page.content()).not.toContain(SAFETY_PW);

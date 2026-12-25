@@ -26,6 +26,8 @@ export interface BackupEntry {
   without_files?: boolean;
   /** BACKUP-HONEST-2820: the measurements that could not be read when it was made (`energy`, `water`); absent from an older server. */
   missing_parts?: string[];
+  /** BACKUP-NOT-INCLUDED-2820: what it does not have (i18n/backup-left-out.ts); null when it does not say, absent from an older server. */
+  not_included?: string[] | null;
   /** BACKUP-HASH-ENC: `encrypted` (a password brings the local passwords back), `omitted`, `legacy` (older archive, may hold them unencrypted). */
   sensitive?: { state: 'encrypted' | 'omitted' | 'legacy' | 'invalid'; counts?: { password_hashes?: number; settings?: number } } | null;
 }
@@ -72,6 +74,8 @@ interface RestoreResult {
    * customer's card; `residents` - the
    * cards of residents who were erased since (RESTORE-ERASED-2790); `marks` - who does not receive bills any more, after a full restore too. */
   customers_left_out?: LeftOut;
+  /** BACKUP-NOT-INCLUDED-2820: what the backup did not have, so it did not come back; null when it does not say. */
+  not_included?: string[] | null;
   /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
   mail_recipients?: { left: number; waiting: number };
 }
@@ -131,7 +135,7 @@ export const TABLE_LABEL: Record<string, string> = {
 /** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820), `restore_interrupted` (RESTORE-SAFE-2820): absent from an older server - the screen then says nothing about them. */
 export const listBackups = () =>
   get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
-    upload_chunk_bytes?: number | null; restore_interrupted?: StoppedRestore | null }>('backups');
+    upload_chunk_bytes?: number | null; restore_interrupted?: StoppedRestore | null; not_included?: string[] }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
