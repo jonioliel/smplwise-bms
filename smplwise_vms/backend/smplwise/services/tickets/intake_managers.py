@@ -12,6 +12,7 @@ from . import access, intake, notify_bridge, store
 SOURCE = "ticket.intake_urgent"
 SUBJECT = "ticket_intake"
 RULE = "intake_managers"
+RINGING = ("webpush", "app", "whatsapp")
 
 
 def dedupe(draft_id: str) -> str:
@@ -36,7 +37,13 @@ def can_see(conn: sqlite3.Connection, principal: Principal, draft_id: str | None
 
 
 def told(conn: sqlite3.Connection, draft_id: str | None) -> set[str]:
-    """Whom `ticket.intake_new` of the request reached. notify.recipients_for leaves them out, whichever recipients the settings name."""
+    """Whom `ticket.intake_new` of the request reached on a phone or in the browser. notify.recipients_for leaves them out, whichever recipients the
+    settings name. Where that one only stands in the inbox or goes by e-mail, it rang for nobody."""
+    from .. import notify_policy
+
+    first = notify_policy.get_policy(conn, intake.NOTIFY_NEW)
+    if first is None or not any(first["channels"].get(c) for c in RINGING):
+        return set()
     return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
                                        "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (f"ticket-intake:{draft_id}",))}
 

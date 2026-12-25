@@ -65,6 +65,13 @@ def test_the_people_the_settings_name_are_told_and_nobody_twice(night, told):  #
     assert night.told(told(night.message(FIRE))["id"]) == {"mona"}, "joni knows from the first one"
 
 
+def test_a_manager_for_whom_the_first_one_did_not_ring_is_rung(night, told):  # noqa: F811
+    night.joni_manages()
+    night.ok(night.c.put(f"{API}/notify/policies/ticket.intake_new", json={"channels": {"inbox": True, "email": True}}))
+    row = told(night.message(FIRE))
+    assert night.told(row["id"]) == {"joni", "mona"} and rang(night, row)["joni"] == ("sent", None)
+
+
 def test_people_the_settings_name_are_told_where_the_department_has_no_manager(night, told):  # noqa: F811
     night.ok(night.c.put(f"{API}/tickets/admin/departments/{MAINT}/members/user/dev-mona", json={"role": "member", "notify_new": True}))
     night.ok(night.c.put(f"{API}/notify/policies/ticket.intake_new", json={"enabled": False}))

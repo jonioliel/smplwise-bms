@@ -11,7 +11,7 @@ request arrives urgent and when a later message makes it urgent. `ticket.intake_
 |---|---|
 | Recipients: the managers of the request's department (`intake_managers`) who may handle it in the queue and may open a request in the department | `services/tickets/intake_managers.py` |
 | The recipients can be changed in the settings; only who may approve the request is told | `services/notify.py`, `recipients_for` |
-| Whoever `ticket.intake_new` of the same request reached is not told again, whichever recipients are chosen | the same |
+| Whoever `ticket.intake_new` of the same request reached is not told again, whichever recipients are chosen; when that one has neither push nor WhatsApp, it rang for nobody and they are told | `services/tickets/intake_managers.py`, `told` |
 | A failure while the recipients or the severity are read does not lose the request; it is then critical | `services/tickets/intake.py` |
 | Who sees it: whoever may approve the request at that moment (subject kind `ticket_intake`) | `services/notify_visibility.py` |
 | Severity: critical where an urgent ticket of the department is critical, so it passes the quiet hours; otherwise the severity of its policy (`alert`) | `services/tickets/intake.py` |
@@ -24,7 +24,7 @@ The notification has a row of its own in Settings > Notifications, where it can 
 
 - A handler who moves a waiting urgent request to another department does not cause a notification to the managers of that department.
 - A request with no department (no suggestion and no default department) has no managers to tell; it reaches the recipients of `ticket.intake_new`.
-- "Reached" is being a recipient of `ticket.intake_new`. A manager for whom that one only stands in the inbox, because its channels were turned off, is not rung by the second.
+- "Reached" is by the channels of `ticket.intake_new`, not by the person: someone who has no phone registered for the channels that are on is not told by the second either.
 
 ## Verification
 
