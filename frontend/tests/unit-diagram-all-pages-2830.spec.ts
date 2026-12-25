@@ -19,6 +19,12 @@ async function open(page: Page, data: string, words = '', size = PC, en = false)
   await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 120_000 });
   await expect(page.locator(size.width < 700 ? 'mc-whole-phone, mc-diagram, sw-state-panel' : 'mc-whole [data-stage] > *, mc-whole-phone, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
 }
+/** The page of the tree a board is on: a tablet has two for the tower. */
+async function turnTo(page: Page, data: string, board: string, size: typeof PC, en: boolean): Promise<void> {
+  if (await page.locator(`[data-board="${board}"]`).count()) return;
+  await open(page, data, '&page=2', size, en);
+  if (!(await page.locator(`[data-board="${board}"]`).count())) await open(page, data, '', size, en);
+}
 const ids = (page: Page): Promise<string[]> => page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-board], [data-leaf]')].map((e) => e.dataset.board ?? e.dataset.leaf ?? ''));
 const form = (page: Page, words: string) => page.locator('mc-whole [data-form] button', { hasText: words });
 const at = (page: Page): Promise<string> => page.evaluate(() => {
@@ -169,8 +175,14 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
         expect.soft(await box.evaluate((el) => [el, ...el.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).filter(Boolean).join(' ')), `${board}, for a reader`).toMatch(en ? /kW \(computed\)/ : /kW \(מחושב\)/);
       };
       await open(page, 'states', '', size, en);
-      for (const b of ['fl1', 'fl2', 'fl3']) await marked(b);
-      expect.soft(await page.locator('[data-board="fl0"]').first().locator('.calc').count(), 'a load that is read is no sum').toBe(0);
+      const read = page.locator('[data-board="fl0"]').first();
+      await expect.soft(read).toBeVisible();
+      expect.soft(await read.locator('.calc').count(), 'a load that is read is no sum').toBe(0);
+      expect.soft(await cut(page)).toEqual([]);
+      for (const b of ['fl1', 'fl2', 'fl3']) {
+        await turnTo(page, 'states', b, size, en);
+        await marked(b);
+      }
       expect.soft(await cut(page)).toEqual([]);
       if (size === PHONE) return;
       await expect.soft(page.locator('mc-whole [data-board="rent"] > .hd [data-lacks]'), 'a meter missing from the difference is said beside it').toBeVisible();
@@ -194,11 +206,13 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
       const box = (board: string) => page.locator(size === PHONE ? `mc-whole-phone [data-board="${board}"]` : `mc-whole [data-board="${board}"] > .hd`);
       // floor 1 reports and has no load of its own, with one of its 20 meters silent; floor 2 does not report, with one of 18; every meter of floor 3 is measured
       for (const [board, words] of [['fl1', /19\D+20/], ['fl2', /17\D+18/]] as const) {
+        await turnTo(page, 'states', board, size, en);
         const said = (await box(board).innerText()).replace(/\s+/g, ' ');
         expect.soft(said, board).toMatch(some);
         expect.soft(some.exec(said)?.[0] ?? '', board).toMatch(words);
         expect.soft(await box(board).evaluate((el) => [el, ...el.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).filter(Boolean).join(' ')), `${board}, for a reader`).toMatch(words);
       }
+      await turnTo(page, 'states', 'fl3', size, en);
       expect.soft(await box('fl3').innerText(), 'nothing is missing from floor 3').not.toMatch(/21\D+22/);
       expect.soft(await cut(page)).toEqual([]);
       if (size === PHONE) return;
@@ -285,6 +299,7 @@ test('a phone: the boards are on one screen, a floor opens in its place, and not
 });
 
 test('a phone, three levels, a floor open in the middle: every meter of it has its height, and the meters nobody placed stay in sight', async ({ page }) => {
+  test.slow(); // seventeen pages
   for (const data of ['three2', 'three4']) {
     for (const height of [620, 667, 740, 844]) {
       for (const id of ['s2f3', 's3f6']) {
