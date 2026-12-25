@@ -5,6 +5,7 @@
  * (`backup_password`); without one they are left out (`sensitive.state = 'omitted'`).
  */
 import { apiUrl, del, get, patch, post, upload } from './client';
+import { askOnce } from './ask-once';
 import { oneOr } from '../i18n/core';
 import { tr } from '../i18n/msg/api-system';
 import type * as Wire from './generated/wire-consumption';
@@ -136,7 +137,8 @@ export const TABLE_LABEL: Record<string, string> = {
 export const listBackups = () =>
   get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
     upload_chunk_bytes?: number | null; restore_interrupted?: StoppedRestore | null; not_included?: string[] }>('backups');
-export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
+/** ONCE-REST-2830: pressed again after a lost answer, it returns the backup that was made. */
+export const createBackup = askOnce((body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string; request_id: string }) => post<BackupEntry>('backups', body));
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
   safety_backup_password?: string }) =>

@@ -17,6 +17,7 @@ import re
 import shutil
 import sqlite3
 import struct
+import threading
 import time
 import zipfile
 import zlib
@@ -683,6 +684,43 @@ def _whole(out: Path) -> Iterator[Path]:
         raise
 
 
+# ONCE-REST-2830: the archives being written now, in the order they came, each with what its files weigh. Two that run together (the daily one and a
+# manual one) never share a name, and each leaves room for what those before it have still to write.
+_WRITING: dict[Path, int] = {}
+_WRITING_LOCK = threading.Lock()
+
+
+def _room(folder: Path, heavy: int, reserve: int, out: Path | None = None) -> None:
+    """Refuse (NoSpace) what does not fit beside the archives that came before `out` (None: before a new one). Called with the lock held."""
+    ahead = 0
+    for path, weight in _WRITING.items():
+        if path == out:
+            break
+        if path.parent == folder:
+            ahead += max(0, weight - backup_space.size_of(path.with_name(path.name + PART)))
+    backup_space.require(folder, heavy + ahead, reserve)
+
+
+@contextlib.contextmanager
+def _named(settings: Settings, kind: str, stamp: str, heavy: int, reserve: int) -> Iterator[Path]:
+    """A name that no archive has, in the folder or in the making, held until the block ends. The room is asked for in the same step, so of two
+    that start together the first one gets it."""
+    folder = backups_dir(settings)
+    with _WRITING_LOCK:
+        _room(folder, heavy, reserve)
+        out = folder / f"{kind}-{stamp}.zip"
+        n = 1
+        while out.exists() or out in _WRITING:
+            n += 1
+            out = folder / f"{kind}-{stamp}-{n}.zip"
+        _WRITING[out] = heavy
+    try:
+        yield out
+    finally:
+        with _WRITING_LOCK:
+            _WRITING.pop(out, None)
+
+
 def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energy_history: bool, water_history: bool) -> int:
     """What the files of an archive weigh before they are compressed (most of them hardly shrink). A measurement database counts twice: it is
     copied beside before it goes in."""
@@ -720,22 +758,18 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     if backup_password is not None:
         sealed = sens.seal(payload, backup_password, {"format": FORMAT, "created_at": created_at, "schema_version": schema}, min_chars)
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    out = backups_dir(settings) / f"{kind}-{stamp}.zip"
-    n = 1
-    while out.exists():
-        n += 1
-        out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
     # BACKUP-HONEST-2820: the measurements the last archive had
     was = backup_measured.before(settings, data)
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
-    backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
-    with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    # BACKUP-SIZE-2820: the space is asked for before a byte is written, and again when the tables are in
+    with _named(settings, kind, stamp, heavy, reserve) as out, _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
-        backup_space.require(out.parent, heavy, reserve)
+        with _WRITING_LOCK:
+            _room(out.parent, heavy, reserve, out)
         for ref in _file_refs(data) if with_files else ():
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None
