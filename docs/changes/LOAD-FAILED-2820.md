@@ -43,7 +43,7 @@ once without one (FIX-FE3-2571), so the built-in values are never shown as the s
 
 On the PC, 25.12: the two node files 4/4 and 1/1, `unit-tickets-table` 16/16 (the message of `99a9a4bc53` says 17 by mistake),
 `unit-i18n-home` 6/6. `unit-tickets-prefs-2820` over the store of the base: red, the defaults were written after the failed read.
-`tsc` over the changed files and what they import: clean.
+`tsc` over the changed files and what they import: clean, except the lock of the playback retry button (second review), which came later.
 
-NOT_RUN yet: the page spec, its red run on the base, the whole `tsc`, and the lint (stopped twice by its time limit on a loaded PC).
+NOT_RUN yet: the page spec, its red run on the base, the whole `tsc`, and the lint (stopped each time by its time limit on a loaded PC).
 `progress-2770/lf2820_server.sh` runs them in one job after the gate.

@@ -127,6 +127,7 @@ export class InvestigatePlayback extends LitElement {
   @state() private dayEvents: VmsEvent[] = [];
   /** LOAD-FAILED-2820: the day's events were not read: a bar without marks is not a day without events. */
   @state() private dayEventsUnread = false;
+  @state() private dayEventsBusy = false;
   /** The day's case items of this camera, shown as flags on the timeline (T049); the one last clicked. */
   @state() private bookmarks: Bookmark[] = [];
   @state() private activeBookmark: Bookmark | null = null;
@@ -861,7 +862,9 @@ export class InvestigatePlayback extends LitElement {
   private async retryDayEvents() {
     const id = this.cameraId;
     const date = this.date;
+    this.dayEventsBusy = true; // the click is seen, also when the answer is a failure again
     const ev = await cameraEvents(id, date).catch(() => null);
+    this.dayEventsBusy = false;
     if (!ev || id !== this.cameraId || date !== this.date) return;
     this.dayEvents = ev.events;
     this.dayEventsUnread = false;
@@ -1619,7 +1622,7 @@ export class InvestigatePlayback extends LitElement {
       <div class="filters">
         ${this.rec ? html`<sw-chip icon="history">${tr('{n} מקטעים', { n: this.rec.segments.length })} · ${tr('{n} קבצים', { n: this.rec.matches })}</sw-chip>` : nothing}
         ${this.dayEvents.length ? html`<sw-chip icon="bell" @click=${() => canOpen('#/investigate/events') && navigate('/investigate/events', { camera: this.cameraId, date: this.date })}>${tr('{n} אירועים', { n: this.dayEvents.length })}${this.dayEvents.every((e) => e.confidence === 'inferred') ? ` ${tr('(מהקלטות)')}` : ''}</sw-chip>` : nothing}
-        ${this.dayEventsUnread ? html`<span class="warn" role="status" data-load-failed>${tr('האירועים לא נטענו')}</span><sw-button size="sm" data-events-again @click=${() => void this.retryDayEvents()}>${tr('לנסות שוב')}</sw-button>` : nothing}
+        ${this.dayEventsUnread ? html`<span class="warn" role="status" data-load-failed>${tr('האירועים לא נטענו')}</span><sw-button size="sm" data-events-again ?disabled=${this.dayEventsBusy} @click=${() => void this.retryDayEvents()}>${tr('לנסות שוב')}</sw-button>` : nothing}
         ${this.bookmarks.length
           ? html`<sw-chip icon="case" data-bookmarks-count title=${tr('סימניות מתיקי חקירה על ציר הזמן · Alt+לחיצה על הציר מוסיפה סימנייה')}>${tr('{n} סימניות', { n: this.bookmarks.length })}</sw-chip>`
           : html`<span class="session" data-bookmarks-hint>${tr('אין עדיין סימניות · "הוסף לתיק" מסמן את הרגע הנוכחי, או Alt+לחיצה על הציר מסמנת נקודה אחרת')}</span>`}
