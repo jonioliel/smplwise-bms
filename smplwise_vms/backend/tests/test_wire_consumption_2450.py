@@ -154,7 +154,7 @@ def test_drift_is_logged_once_and_answered_unchanged_in_production(monkeypatch, 
 
 def test_a_key_left_out_stays_absent_and_is_never_null():
     ta = TypeAdapter(EW.EnergyCustomer)
-    row = {"id": "c1", "customer_number": "0001", "name": "x", "revision": 1, "created_at": "a", "updated_at": "b", "account_count": 0}
+    row = {"id": "c1", "customer_number": "0001", "name": "x", "revision": 1, "created_at": "a", "updated_at": "b", "account_count": 0, "can_edit": True}
     assert json.loads(ta.dump_json(ta.validate_python(row), exclude_unset=True)) == row  # no contact fields without the permission
 
 

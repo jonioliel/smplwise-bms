@@ -20,13 +20,13 @@ function columns(compact: boolean): TableColumn<BillSummary>[] {
     {
       key: 'number',
       label: tr('מספר'),
-      render: (b) => html`<a data-content class="t1" href=${href.bill(b.id)} @click=${noClick}>${b.number ? html`<span class="num">${b.number}</span>` : html`<span class="mut">${tr('טיוטה')}</span>`}</a>${b.waits_for ? html`<div class="t2" data-waits style="white-space:normal">${waitsText(b)}</div>` : nothing}`,
+      render: (b) => html`<a data-content class="t1" href=${href.bill(b.id)} @click=${noClick}>${b.number ? html`<span class="num">${b.number}</span>` : html`<span class="mut">${tr('טיוטה')}</span>`}</a>${b.waits_for ? html`<div class="t2" data-waits style="white-space:normal">${waitsText(b, 'energy')}</div>` : nothing}`,
     },
     ...(compact
       ? []
       : ([
           { key: 'customer', label: tr('לקוח'), render: (b) => b.customer.name },
-          { key: 'account', label: tr('חשבון'), render: (b) => b.account_name },
+          { key: 'account', label: tr('קבוצת מונים'), render: (b) => b.account_name },
         ] satisfies TableColumn<BillSummary>[])),
     { key: 'period', label: tr('תקופה'), render: (b) => html`<span class="num">${fmtRange(b.period.from, b.period.to)}</span>` },
     { key: 'kwh', label: tr('קוט״ש'), kind: 'num', render: (b) => f2(b.kwh) },
@@ -41,7 +41,7 @@ export function billsTable(list: BillSummary[], o: { phone: boolean; compact?: b
     return html`<div class="list" data-elec-bills>
       ${list.map(
         (b) => html`<a data-content class="li" href=${href.bill(b.id)} data-bill-row=${b.id} data-bill-state=${b.state}>
-          <div class="grow"><div class="t1">${b.number ? html`<span class="num">${b.number}</span>` : tr('טיוטה')} · ${b.account_name}</div><div class="t2">${fmtRange(b.period.from, b.period.to)} · <span class="num">${f2(b.kwh)}</span> ${tr('קוט״ש')}</div>${b.waits_for ? html`<div class="t2" data-waits>${waitsText(b)}</div>` : nothing}</div>
+          <div class="grow"><div class="t1">${b.number ? html`<span class="num">${b.number}</span>` : tr('טיוטה')} · ${b.account_name}</div><div class="t2">${fmtRange(b.period.from, b.period.to)} · <span class="num">${f2(b.kwh)}</span> ${tr('קוט״ש')}</div>${b.waits_for ? html`<div class="t2" data-waits>${waitsText(b, 'energy')}</div>` : nothing}</div>
           <div style="text-align:end"><b class="num">${ilsOr(b.total)}</b><div style="margin-block-start:4px">${billChip(b.state)}</div></div>
         </a>`,
       )}

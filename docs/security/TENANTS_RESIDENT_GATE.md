@@ -911,6 +911,9 @@ session see, and on which days. It is answered from the database on every reques
   A merge adds a contact to a card of today without the mark.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
+* **The file in English** (`/api/bills/{kind}/{bill_id}/file/en`, BILL-PDF-ENGLISH-2810) goes through the same function as the file: the same
+  question, the same refusal to the byte, the same limits counted together, and the same snapshot without the identity number, telephone and
+  e-mail address. The address is one of its own because the gate takes no query.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
 
 `gate_bills.py` imports the application's bills through `services/resident_bills.py` alone, a module without operator identity; the

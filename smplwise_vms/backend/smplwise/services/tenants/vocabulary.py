@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Mapping
 from typing import Any
 
 from . import settings_doc as sd
@@ -66,6 +67,8 @@ HE: dict[str, str] = {
     "residentsCount.r": "{n} דיירים",
     "residentsCount.c": "{n} עסקים",
     "residentsCount.m": "דיירים ועסקים: {n}",
+    "bothCount.r": "{residents} ו־{n} עסקים",  # COUNT-BY-TYPE-2810: `residents` is a whole residentsCount
+    "bothCount.c": "{residents} ו־{n} עסקים",
     "noResidents.r": "אין דיירים",
     "noResidents.c": "אין עסקים",
     "noResidents.m": "אין דיירים או עסקים",
@@ -128,6 +131,8 @@ EN: dict[str, str] = {
     "residentsCount.r": "{n} residents",
     "residentsCount.c": "{n} businesses",
     "residentsCount.m": "Residents and businesses: {n}",
+    "bothCount.r": "{residents} and {n} businesses",
+    "bothCount.c": "{residents} and {n} businesses",
     "noResidents.r": "No residents",
     "noResidents.c": "No businesses",
     "noResidents.m": "No residents or businesses",
@@ -158,6 +163,22 @@ def site_kind(conn: sqlite3.Connection, building_id: str | None = None, *, doc: 
     """The site kind that applies: the building's override, else the installation value (`doc`: a settings document already read)."""
     value = sd.effective(conn, "site.kind", building_id, doc=doc)
     return value if value in KINDS else "residential"
+
+
+def is_business(types: Mapping[str, Any], kind: str, type_key: str | None, site: str) -> bool:
+    """COUNT-BY-TYPE-2810: whether who holds a unit is counted as a business: a shop or an office, whatever it is called. A home is not.
+    A unit that does not tell (the neutral "unit", a storeroom, a parking space, a vacant one without a type) follows the site.
+    frontend/src/tenants/people-count.ts holds the same rule."""
+    if kind == "vacant" and type_key in types:
+        kind = types[type_key].base
+    if kind in ("shop", "office"):
+        return True
+    return site == "commercial" and (kind != "apartment" or type_key == "unit")
+
+
+def count_words(conn: sqlite3.Connection) -> str:
+    """`by_type` ("2 residents and 1 business") or `one_word` (the site's word for everybody)."""
+    return "one_word" if sd.effective(conn, "count.words", None) == "one_word" else "by_type"
 
 
 def word(word: str, kind: str, lang: str = "he", **values: Any) -> str:

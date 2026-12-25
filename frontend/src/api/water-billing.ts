@@ -11,6 +11,7 @@
 import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
+import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import type { BillSnapshot } from './electricity-billing';
 import type * as Wire from './generated/wire-consumption';
 
@@ -61,6 +62,7 @@ interface WaterBillSnapshot {
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
   how_to_pay?: BillSnapshot['how_to_pay'];
+  paid_before?: BillSnapshot['paid_before'];
   /** `from_time` / `to_time` as on an electricity bill: only of a day that a turnover cut */
   period?: BillSnapshot['period'];
 }
@@ -120,7 +122,7 @@ export const waterBilling = {
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   /** the bill as a file, drawn at every request; the refusal says why, and `retryable` whether asking again may help */
-  billPdf: async (id: string): Promise<Blob> => (await apiBlob(`${W}bills/${id}/pdf`)).blob,
+  billPdf: async (id: string, lang?: BillPdfLang): Promise<Blob> => (await apiBlob(`${W}bills/${id}/pdf${pdfQuery(lang)}`)).blob,
   createBill: (accountId: string, period?: Period) => post<Bill>(`${W}accounts/${accountId}/bills`, { period, client_request_id: requestId() }),
   giveDaysUp: (accountId: string, days: Period, reason: string) => post<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
   takeDaysBack: (accountId: string, days: Period) => api<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
@@ -134,7 +136,7 @@ export const waterBilling = {
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
   markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),
-  correct: (b: Bill) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
+  correct: (b: Pick<Bill, 'id'>) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
   // the alert snooze (section 16)
   snooze: (eventId: string, minutes?: number) => post<Wire.WaterEvent>(path`infra/water/events/${eventId}/snooze`, minutes === undefined ? {} : { minutes }),
   unsnooze: (eventId: string) => del(path`infra/water/events/${eventId}/snooze`),

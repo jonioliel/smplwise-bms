@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from ..db import now_iso
 from ..errors import ApiError
@@ -94,6 +94,21 @@ def station_relays(station: dict[str, Any] | None) -> list[int]:
 def placement_of(conn: sqlite3.Connection, station_id: str) -> dict[str, Any] | None:
     rows = _table_rows(conn, "SELECT * FROM intercom_station_placement WHERE config_entry_id = ?", (station_id,))
     return dict(rows[0]) if rows else None
+
+
+def station_places(conn: sqlite3.Connection) -> dict[str, str]:
+    """STATION-SAME-NAME-2810: {station id: the name of the building it is placed under}."""
+    return {r[0]: r[1] for r in _table_rows(conn, "SELECT p.config_entry_id, b.name FROM intercom_station_placement p "
+                                                  "JOIN buildings b ON b.id = p.building_id AND b.deleted_at IS NULL")}
+
+
+def places_reader(db: Any) -> Callable[[], dict[str, str]]:
+    """What `intercom_sync.SYNC.places` calls when two stations have one name."""
+    def read() -> dict[str, str]:
+        with db.connection(mode="read", label="intercom_doors.station_places") as conn:
+            return station_places(conn)
+
+    return read
 
 
 def set_placement(conn: sqlite3.Connection, station_id: str, site_id: str | None, building_id: str | None, actor_id: str) -> dict[str, Any] | None:

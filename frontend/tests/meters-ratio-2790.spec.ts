@@ -125,6 +125,21 @@ test.describe('the transformer ratio', () => {
     await expect(dlg(page, '[data-ratio-save]')).not.toHaveAttribute('disabled', ''); // said, not stopped
   });
 
+  test('METERS-RATIO-REST-2810: a correction that begins where the bill of who left ends says the hour', async ({ page }) => {
+    const change = { id: 'r1', effective_date: '2026-12-10', starts_at: '2026-12-10T16:15:00Z', ratio: 40, ratio_before: 1, note: null, created_at: '2026-12-20T08:00:00Z', created_by_name: null, voided_at: null };
+    await card(page, 'm3', { noBills: true, ratioSays: { log: { changes: [change] }, preview: { starts_at: change.starts_at } } });
+    await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
+    await expect(dlg(page, '[data-ratio-change="r1"]')).toContainText('10.12.2026 18:15');
+    await dlg(page, '[data-ratio-value]').fill('80');
+    await dlg(page, '[data-ratio-date]').fill('2026-12-10');
+    await expect(dlg(page, '[data-ratio-starts]')).toContainText('18:15');
+    await expect(dlg(page, '[data-ratio-preview]')).toContainText('10.12.2026 18:15');
+    for (const [size, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await fits(page, `${size}: with the hour`);
+    }
+  });
+
   test('replacing a meter: the ratio of the new one is asked only where the old one had one, and goes with the preview and the save', async ({ page }) => {
     const st = await card(page, 'm3', { ratio: RATIO });
     await page.locator(`${CARD} [data-meter-replace]`).click();

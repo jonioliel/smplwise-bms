@@ -44,6 +44,8 @@ export const en = {
   'residentsCount.r': '{n} residents',
   'residentsCount.c': '{n} businesses',
   'residentsCount.m': 'Residents and businesses: {n}',
+  'bothCount.r': '{residents} and {n} businesses',
+  'bothCount.c': '{residents} and {n} businesses',
   'noResidents.r': 'No residents',
   'noResidents.c': 'No businesses',
   'noResidents.m': 'No residents or businesses',

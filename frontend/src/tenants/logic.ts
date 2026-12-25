@@ -32,6 +32,7 @@ export function groupOf(key: string): SettingGroup {
   if (head === 'privacy' || head === 'retention') return 'privacy';
   if (head === 'page' || head === 'invite') return 'page';
   if (head === 'gate') return 'gate';
+  if (head === 'count') return 'types'; // COUNT-BY-TYPE-2810: beside the list of the unit types
   return 'app';
 }
 

@@ -14,6 +14,7 @@ Rules held here:
 No door code is stored in phase 1A (CR section 18 question 1, recommendation adopted)."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import sqlite3
 from collections.abc import Iterable
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ...db import database_of, new_id, now_iso
+from ..timeutil import site_zone
 from . import activity, card_units, gate_number_watch, registry
 from . import settings_doc as sd
 from .activity import Actor
@@ -231,17 +233,36 @@ def people(places: Iterable[tuple[str, str]]) -> tuple[dict[str, int], int]:
     return {f: len(ids) for f, ids in floors.items()}, len(set().union(*floors.values()))
 
 
-def held(conn: sqlite3.Connection, building_id: str) -> list[tuple[str, str]]:
-    """What `people` counts: the floor and the card of every live unit a live card holds, as its home or as an extra unit."""
-    live = "WHERE f.building_id = :b AND f.deleted_at IS NULL AND u.deleted_at IS NULL AND c.removed_at IS NULL"
-    return [(r[0], r[1]) for r in conn.execute(
-        f"SELECT u.floor_id, c.id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id {live} "
-        "UNION SELECT u.floor_id, c.id FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id "
-        f"JOIN floors f ON f.id = u.floor_id {live}", {"b": building_id})]
+def today(conn: sqlite3.Connection) -> str:
+    """The installation's local calendar date, `YYYY-MM-DD`."""
+    return dt.datetime.now(site_zone(conn)).date().isoformat()
+
+
+# Who is counted as living in a unit on the day `:on`: the card is not removed and its last day has not passed (residents.status_of says "former" of
+# the others, also before the nightly pass of the retention removes them). One rule for every number of people a screen shows (SMALL-FINDINGS-2810).
+# What a removal or a merge asks about is every card that still stands in the unit, and does not come from here.
+_LIVES = "c.removed_at IS NULL AND (COALESCE(c.lives_until, '') = '' OR c.lives_until >= :on)"
+
+
+def living(conn: sqlite3.Connection, building_id: str) -> list[tuple[str, str, str]]:
+    """(floor id, unit id, card id) of every live unit somebody lives in today, as the home of the card or as an extra unit. `people` counts them."""
+    live = f"WHERE f.building_id = :b AND f.deleted_at IS NULL AND u.deleted_at IS NULL AND {_LIVES}"
+    return [(r[0], r[1], r[2]) for r in conn.execute(
+        f"SELECT u.floor_id, u.id, c.id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id {live} "
+        "UNION SELECT u.floor_id, u.id, c.id FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id "
+        f"JOIN floors f ON f.id = u.floor_id {live}", {"b": building_id, "on": today(conn)})]
+
+
+def unit_people(conn: sqlite3.Connection, unit_id: str) -> tuple[int, int]:
+    """(the cards that stand in the unit, how many of them live there today) - its home cards and the cards that hold it as an extra unit."""
+    r = conn.execute(
+        f"SELECT COUNT(*), COALESCE(SUM({_LIVES}), 0) FROM tenant_cards c WHERE c.removed_at IS NULL "
+        "AND (c.unit_id = :u OR c.id IN (SELECT l.card_id FROM tenant_card_units l WHERE l.unit_id = :u))", {"u": unit_id, "on": today(conn)}).fetchone()
+    return int(r[0]), int(r[1])
 
 
 def counts(conn: sqlite3.Connection) -> dict[str, dict[str, int]]:
-    """{building id: {floors, units, cards}} over live rows (a card is counted at its home unit, so once)."""
+    """{building id: {floors, units, cards}} over live rows (a card is counted at its home unit, so once, while the person lives there)."""
     out: dict[str, dict[str, int]] = {}
     for r in conn.execute("SELECT building_id, COUNT(*) FROM floors WHERE deleted_at IS NULL GROUP BY building_id"):
         out.setdefault(r[0], {"floors": 0, "units": 0, "cards": 0})["floors"] = r[1]
@@ -249,7 +270,7 @@ def counts(conn: sqlite3.Connection) -> dict[str, dict[str, int]]:
                           "WHERE u.deleted_at IS NULL AND f.deleted_at IS NULL GROUP BY f.building_id"):
         out.setdefault(r[0], {"floors": 0, "units": 0, "cards": 0})["units"] = r[1]
     for r in conn.execute("SELECT f.building_id, COUNT(*) FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
-                          "WHERE c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL GROUP BY f.building_id"):
+                          f"WHERE {_LIVES} AND u.deleted_at IS NULL AND f.deleted_at IS NULL GROUP BY f.building_id", {"on": today(conn)}):
         out.setdefault(r[0], {"floors": 0, "units": 0, "cards": 0})["cards"] = r[1]
     return out
 

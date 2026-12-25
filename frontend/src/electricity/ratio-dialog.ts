@@ -9,7 +9,7 @@ import { isoToLocalInput } from '../api/electricity-readings';
 import { correctRatio, ratioLog, type MeterDetail, type RatioLog, type RatioPreview } from '../api/electricity-meters';
 import { SkinController } from '../design/skin';
 import { ratioOf } from './connect-logic';
-import { fmtDate, fmtKwh, fmtReading, fmtSigned } from './format';
+import { fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtSigned, fmtTime } from './format';
 import { monthName } from './elec-format';
 import { elecCss } from './styles';
 import { tr } from '../i18n/msg/electricity';
@@ -23,6 +23,9 @@ const MONTH_LINES = 4;
  * would change - the consumption since that date, its months, the last reading - and what it cannot do: a date inside an issued bill is answered with
  * that bill, and nothing can be saved. Fires `saved` (the meter changed) and `close`.
  */
+/** METERS-RATIO-REST-2810: the day a correction begins, with the hour when that is where the bill of the customer who left ends. */
+const begins = (x: { effective_date: string; starts_at: string | null }): string => (x.starts_at ? fmtDateTime(x.starts_at) : fmtDate(x.effective_date));
+
 @customElement('elec-ratio-dialog')
 export class ElecRatioDialog extends LitElement {
   readonly bubbleSkin = new SkinController(this);
@@ -176,10 +179,11 @@ export class ElecRatioDialog extends LitElement {
       html`<span class=${cls}>${name}</span><span class="v ${cls}"><span class="num">${before}</span></span><span class="v after"><span class="num">${after}</span></span>`;
     return html`<div class="change wide" role="status" data-ratio-preview>
       <span class="h">${tr('קוט״ש')}</span><span class="h v">${tr('עכשיו')}</span><span class="h v">${tr('אחרי התיקון')}</span>
-      ${row('sum', html`${tr('צריכה מ-')}<span class="num">${fmtDate(p.effective_date)}</span>`, fmtKwh(p.before_kwh), fmtKwh(p.after_kwh))}
+      ${row('sum', html`${tr('צריכה מ-')}<span class="num">${begins(p)}</span>`, fmtKwh(p.before_kwh), fmtKwh(p.after_kwh))}
       ${lines.length > 1 ? lines.map((l) => row('month', l.name, fmtKwh(l.before), fmtKwh(l.after))) : nothing}
       ${p.reading ? row('', html`${tr('הקריאה האחרונה, על המונה')} <span class="num">${fmtReading(p.reading.face_kwh)}</span>`, fmtKwh(p.reading.before_kwh), fmtKwh(p.reading.after_kwh)) : nothing}
       <span class="line" data-ratio-added>${tr('שינוי בצריכה')}: <span class="num ltr">${fmtSigned(p.added_kwh)}</span> ${tr('קוט״ש')}</span>
+      ${p.starts_at ? html`<span class="line" data-ratio-starts>${tr('התיקון מתחיל בשעה {time}, בסוף החשבון האחרון שהופק.', { time: fmtTime(p.starts_at) })}</span>` : nothing}
       ${p.drafts ? html`<span class="line" data-ratio-drafts>${p.drafts === 1 ? tr('טיוטת חשבון אחת תחושב מחדש.') : tr('{n} טיוטות חשבון יחושבו מחדש.', { n: p.drafts })}</span>` : nothing}
       ${p.max_kw > p.max_kw_before ? html`<span class="line" data-ratio-limit>${tr('ההספק המרבי הסביר למונה יעלה מ-{before} ל-{after} קילוואט.', { before: fmtReading(p.max_kw_before), after: fmtReading(p.max_kw) })}</span>` : nothing}
       ${p.estimated ? html`<span class="line" data-ratio-estimated>${tr('הצריכה ברבע השעה שבה הוחלף המונה מחולקת בין שני המונים לפי הערכה, כי הקריאות שלו כבר לא נשמרות.')}</span>` : nothing}
@@ -198,7 +202,7 @@ export class ElecRatioDialog extends LitElement {
   private renderChanges(): TemplateResult | typeof nothing {
     const list = this.log?.changes.slice(0, 3) ?? [];
     if (!list.length) return nothing;
-    return html`<div class="before wide" data-ratio-changes>${list.map((c) => html`<div data-ratio-change=${c.id}>${tr('מ-')}<span class="num">${fmtDate(c.effective_date)}</span>: ${
+    return html`<div class="before wide" data-ratio-changes>${list.map((c) => html`<div data-ratio-change=${c.id}>${tr('מ-')}<span class="num">${begins(c)}</span>: ${
       tr('יחס שנאי {ratio} במקום {before}', { ratio: c.ratio, before: c.ratio_before })}${c.created_by_name ? html` · ${c.created_by_name}` : nothing}${c.voided_at ? html` · ${tr('הוחלף בתיקון אחר')}` : nothing}</div>`)}</div>`;
   }
 

@@ -44,7 +44,7 @@ def shape(r) -> tuple:
 def ask_all(w, card: str, bill_id: str, kind: str = "electricity") -> dict[str, tuple]:
     """Every route that names a bill, as this person asks it."""
     p, base = w.phones[card], f"/api/bills/{kind}/{bill_id}"
-    return {"bill": shape(w.g.get(p, base)), "file": shape(w.g.get(p, f"{base}/file")), "report": shape(w.report(card, bill_id, kind))}
+    return {"bill": shape(w.g.get(p, base)), "file": shape(w.g.get(p, f"{base}/file")), "file in English": shape(w.g.get(p, f"{base}/file/en")), "report": shape(w.report(card, bill_id, kind))}
 
 
 def nothing_there(w, card: str) -> dict[str, tuple]:
@@ -1006,8 +1006,9 @@ def as_told(w, name=DANA):
 
 
 def corrected(bill, day="2026-12-09"):
-    """How a correction of this paid bill is told: what was paid, and when."""
-    return "corrected_after_payment", None, False, None, None, {"paid_total": bill["snapshot"]["totals"]["total"], "paid_on": day}
+    """How a correction of this paid bill, of the same sum, is told: which bill was marked, its sum, when, and the difference."""
+    was = {"number": bill["number"], "paid_total": bill["snapshot"]["totals"]["total"], "paid_on": day, "difference": "0.00", "settles": None}
+    return "corrected_after_payment", None, False, None, None, was
 
 
 def test_a_bill_corrected_after_it_was_paid_is_not_a_bill_to_pay(w):
