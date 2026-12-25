@@ -11,7 +11,9 @@ Base: `pilot/TRIAL-2820`. Closes limit 7 of `BILL-CORRECTION-PAID-2810.md`. No m
 ## 2. What changes
 
 `services/bill_pdf_html.py`, only on a file with the sentence (`SETTLES_CSS`): the gaps between the parts of the page are 2.75 mm instead of 4 mm, and 1.5 mm instead of 2.5 mm around the sentence and the line of the
-marked bill. No text is smaller and nothing is left out. A file without the sentence is the same to the letter, so no sealed bill is drawn differently.
+marked bill. No text is smaller and nothing is left out. A file without the sentence is the same to the letter.
+
+A file is drawn at every request. So a bill with the sentence that was issued by 2.81 is drawn closer from now on, with the same sums and the same text.
 
 ## 3. Limits
 

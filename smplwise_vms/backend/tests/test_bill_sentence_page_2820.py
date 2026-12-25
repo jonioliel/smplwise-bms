@@ -73,7 +73,9 @@ def test_the_water_bill_with_the_sentence_stays_on_one_page():
 def test_only_the_gaps_are_smaller():
     """Every letter is of the size it was, and what is written is the same and in the same order."""
     with_it, without = html(asks(S.base(), REFUND)), html(asks(S.base(), REFUND, says=False))
-    assert sizes(with_it) == sizes(without)
+    own = ".settles { margin-top: 1.5mm; font-size: 11pt;"
+    assert own in with_it and ".settles" not in css(without), "the sentence itself is of the size it was"
+    assert sizes(with_it.replace(own, "")) == sizes(without)
     body = [re.sub(r'<div class="settles">.*?</div>|[0-9a-f]{12}', "", page[page.index("</head>"):]) for page in (with_it, without)]  # the id is of the document
     assert body[0] == body[1]
     assert css(with_it) != css(without), "the gaps give the line back"
