@@ -156,7 +156,7 @@ more than what is written.
 | What | Who |
 |---|---|
 | The screen, the charts and the alerts | `energy.view` |
-| The name of the customer | `energy.bills` or `energy.manage` |
+| The name of the customer | `energy.view`. A setting limits it, and then whoever has neither `energy.bills` nor `energy.manage` sees the customer number |
 | The diagram of all the meters ("Whole tree") | `energy.view` for the whole installation, so an operator too. To limit a person or a role, close the page **Meter control** in the page permissions |
 | Readings and calibration | read only without `energy.manage` |
 | Managing a meter, its time, which meter feeds which, and the meter alerts | `energy.manage` |

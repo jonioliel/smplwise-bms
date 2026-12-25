@@ -13,15 +13,14 @@ from typing import Any
 
 from ..errors import ApiError, not_found
 from ..rbac import INSTALLATION, Principal, authorize
+from . import customer_names, ha_sync, meter_tree, page_access
 from . import energy_meters as em
 from . import energy_settings as es
-from . import ha_sync
 from . import meter_alerts as ma
 from . import meter_history as mh
 from . import meter_measurements as mm
 from . import meter_ratio as mr
 from . import meter_totals as mt
-from . import meter_tree, page_access
 from .energy_provider import EnergyProvider
 from .meter_parts import made_of
 from .meter_totals import Reading, Scope
@@ -65,16 +64,15 @@ def _facts(conn: sqlite3.Connection) -> dict[str, tuple[str | None, int | None]]
 
 
 def _accounts(conn: sqlite3.Connection, names: bool) -> tuple[dict[str, list[dict[str, str]]], dict[str, dict[str, str]]]:
-    """The accounts of each meter, and - only with `names` - its customer. A meter in accounts of two customers belongs to neither."""
+    """The accounts of each meter, and its customer: his name, or without `names` his number. A meter in accounts of two customers belongs to neither."""
     accounts: dict[str, list[dict[str, str]]] = {}
     customers: dict[str, dict[str, str]] = {}
-    rows = conn.execute("""SELECT am.meter_id, a.id, a.name, c.id AS customer_id, c.name AS customer_name FROM energy_account_meters am
+    rows = conn.execute("""SELECT am.meter_id, a.id, a.name, c.id AS customer_id, c.name AS customer_name, c.customer_number FROM energy_account_meters am
                            JOIN energy_accounts a ON a.id = am.account_id JOIN energy_customers c ON c.id = a.customer_id WHERE a.deleted_at IS NULL""").fetchall()
     for r in by_name(rows, "name"):
         accounts.setdefault(r["meter_id"], []).append({"id": r["id"], "name": r["name"]})
-        customers.setdefault(r["meter_id"], {})[r["customer_id"]] = r["customer_name"]
-    only = {m: {"id": i, "name": n} for m, of in customers.items() if len(of) == 1 for i, n in of.items()}
-    return accounts, only if names else {}
+        customers.setdefault(r["meter_id"], {})[r["customer_id"]] = r["customer_name"] if names else customer_names.instead(r["customer_number"])
+    return accounts, {m: {"id": i, "name": n} for m, of in customers.items() if len(of) == 1 for i, n in of.items()}
 
 
 # ---------------------------------------------------------------- the page
@@ -138,7 +136,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     shown = {i["meter_id"]: ma.Shown(i, now) for i in items}
     loads = ma.loads_of({**_below_elsewhere(conn, scope, tree, limits, now), **shown}, tree)
     whole_tree = sees_whole_tree(conn, principal)
-    names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
+    names = not customer_names.limited(conn) or any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
     accounts, customers = _accounts(conn, names)
     facts, connected = _facts(conn), ha_sync.connected()
     read = Reading(conn, p, scope, shown=shown)

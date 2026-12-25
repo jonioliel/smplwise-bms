@@ -23,7 +23,7 @@ from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, set
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import bill_gaps, customers
+from ..services import bill_gaps, customer_names, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
 from ..services import bill_neighbours, bill_removed, bill_unbilled
@@ -176,9 +176,10 @@ def _money(conn: sqlite3.Connection, principal: Principal, aid: str) -> bool:
 
 def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row], span: Span | None = None) -> list[dict[str, Any]]:
     """The accounts, each with its amounts where this caller may see them."""
-    paid = (span or Span(conn, principal)).accounts("water", BILLS)
+    span = span or Span(conn, principal)
+    paid = span.accounts("water", BILLS)
     shown = {a["id"]: a for money in (True, False) for a in wb.account_dicts(conn, provider, [r for r in rows if (paid is None or r["id"] in paid) is money], money)}
-    return rights.by_name(conn, principal, BILLS, [shown[r["id"]] for r in rows])
+    return rights.by_name(conn, principal, BILLS, customer_names.accounts(conn, span, [shown[r["id"]] for r in rows]))
 
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
@@ -359,7 +360,7 @@ def delete_version(tid: str, vid: str, request: Request, principal: Principal = 
 def list_accounts(request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     span = Span(conn, principal)
-    items = _accounts(conn, principal, _provider(conn, request), store.accounts(conn, customer_id, q, status, span.read_accounts("water")), span)
+    items = _accounts(conn, principal, _provider(conn, request), store.accounts(conn, customer_id, q, status, span.read_accounts("water"), named=customer_names.may_search(conn, span)), span)
     drafts = store.draft_count(conn, span.accounts("water", BILLS)) if span.anywhere(BILLS) else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 

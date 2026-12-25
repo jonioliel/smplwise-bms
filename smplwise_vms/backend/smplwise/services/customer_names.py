@@ -1,0 +1,54 @@
+"""OPERATOR-CUSTOMER-NAMES-2820: whether somebody who only watches the electricity or the water is told whose a meter is.
+
+An operator holds `energy.view` and `water.view`. He sees the names, on the control page as in the lists of the accounts and of the customers (the owner,
+2026-12-25), and the setting `energy.viewer_names` limits it: then he gets "customer 1042" everywhere, so that every screen goes on working and the office
+still knows whom he means. Whoever manages the utility or its bills, for the installation or for the building of that customer, is never limited.
+
+The name of an account and the name of a meter are what the site typed, and stay as they are. Reads only."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+from ..i18n import register, t
+from . import energy_settings as es
+
+if TYPE_CHECKING:
+    from .customer_span import Span
+
+KEY = "energy.viewer_names"
+WORKS_WITH_THEM = ("energy.bills", "energy.manage", "water.bills", "water.manage")
+
+register("customer_names", {"number": ("לקוח {number}", "Customer {number}")})
+
+
+def limited(conn: sqlite3.Connection) -> bool:
+    return bool(es.value(conn, KEY) == "number")
+
+
+def may_search(conn: sqlite3.Connection, span: Span) -> bool:
+    """Whether a customer can be found by his name: a name that finds him is a name that was told."""
+    return not limited(conn) or span.buildings(*WORKS_WITH_THEM) is None
+
+
+def instead(number: Any) -> str:
+    return t("customer_names.number", number=number)
+
+
+def _of(span: Span, his: Mapping[str, Any]) -> dict[str, Any]:
+    if span.sees(None, his["id"], *WORKS_WITH_THEM):
+        return dict(his)
+    return {**his, "name": instead(his["customer_number"]), **({"address": None} if his.get("address") else {})}
+
+
+def customer(conn: sqlite3.Connection, span: Span, his: Mapping[str, Any]) -> dict[str, Any]:
+    """A customer of the list, as this caller gets him."""
+    return _of(span, his) if limited(conn) else dict(his)
+
+
+def accounts(conn: sqlite3.Connection, span: Span, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The accounts of a list, each with its customer, and with the customer its last bill was made for."""
+    if not limited(conn):
+        return items
+    return [{**a, "customer": a["customer"] and _of(span, a["customer"]), "last_bill": (b := a.get("last_bill")) and {**b, "customer": _of(span, b["customer"])}} for a in items]
