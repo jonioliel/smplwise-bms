@@ -538,7 +538,7 @@ test.describe('an account', () => {
     await e.locator('[data-add-virtual]').click();
     await e.locator('[data-virtual-option="vm-offices"]').click();
     await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לקבוצת המונים');
-    await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את החשבון');
+    await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את הקבוצה');
     // the nine offices, one chain as the server makes it: pluses and no brackets
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(9);
     expect(new Set(await e.locator('[data-tok="op"]').allInnerTexts())).toEqual(new Set(['+']));
