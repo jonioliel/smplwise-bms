@@ -44,5 +44,13 @@ and is not on this branch. To check again when it is merged.
 | The same with the fixes, and the rest of the price file | a workstation | 7 passed |
 | The 5 tests of BILL-SAME-DAYS-REST-2810 about waiting drafts, with the fixes (4 of them failed on `12e9d99b10`) | a workstation | 5 passed |
 | "Nothing is lost or paid twice", drawn cases 0 to 5, with the fixes | a workstation | 6 passed |
-| All the files of the rows, the tests of the bills and the meters, types, lint, unit and screens on this branch | the test server, after the gate of 2.80 | NOT_RUN |
+| "Nothing is lost or paid twice", all 12 drawn cases, on the base of 2.81 | the test server, `fe1ede3e21` | passed. 3 others of that file failed: the tests asked for a wrong answer code, a field that is not there, and the number on the meter after their own retention run. The amounts were right |
+| The files of the rows, 11 files | the test server, `3928285234` | 125 passed, 1 failed: its record was from before two fields of 2.80 |
+| The tests of the bills, the meters and the turnovers, 104 files | the test server, `3928285234` | 3120 passed, 3 skipped, 2 failed: the record of the statements was from before TURNOVER-HOUR-REST-2810 |
+| The three files of those failures, after the fixes of the tests | the test server, `81e7f0d5c9` | 66 passed |
+| Wire types, both type checks, eslint | the test server, `81e7f0d5c9` | passed (the type check failed before: two fields of the demo data) |
+| Unit tests of the words and of the bill | the test server, `3928285234` | 120 passed |
+| Screens of the rows and of the bills, desktop, tablet and phone | the test server, `3928285234` | 233 passed, 76 skipped (all of METERS-RATIO-2790). The file of the jump over midnight again on `81e7f0d5c9`: 21 passed |
+| The ledger, the meeting places, the turnover hour and the ratio inside a day, after the last change of code | the test server, `2ff5b7d262` | 86 passed |
+| The branches of the rows by themselves, but for PRICE-MOVED-BACK-2810 | - | NOT_RUN: they are merged only as this branch |
 | The full gate | - | NOT_RUN |

@@ -12,7 +12,6 @@ import datetime as dt
 import json
 import sqlite3
 from collections.abc import Mapping
-from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from . import account_span, bill_removed
