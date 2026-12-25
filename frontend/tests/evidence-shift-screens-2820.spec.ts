@@ -719,6 +719,8 @@ test.describe('team', () => {
     Object.assign(own ?? {}, { kinds: [...(own?.kinds ?? []), 'temperature'], revision: 5 });
     await team(page).locator('[data-save]').click();
     await expect(team(page).getByRole('alert')).toContainText('מישהו שינה');
+    await noScroll(page);
+    if (phone()) await team(page).locator('[data-go-on]').click(); // on a phone it stands in place of the form
     await expect(team(page).locator('[data-kind="temperature"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(team(page).locator('[data-name]')).toHaveValue('אבטחה ושמירה');
     await team(page).locator('[data-save]').click();
@@ -736,9 +738,12 @@ test.describe('team', () => {
     await expect(both.locator('[data-take="mine"]')).toContainText('אבטחה ושמירה');
     await expect(both.locator('[data-take="now"]')).toContainText('אבטחה, בניין צפוני');
     await expect(team(page).locator('[data-changed-by-other]')).toContainText('גיבוי');
+    await expect(team(page).getByRole('alert')).toHaveCount(0); // not "save again" while a choice waits
     await expect(team(page).locator('[data-save]')).toHaveAttribute('disabled', '');
     await shot(page, 'team-two-people');
+    await noScroll(page);
     await both.locator('[data-take="now"]').click();
+    if (phone()) await team(page).locator('[data-go-on]').click();
     await expect(team(page).locator('[data-name]')).toHaveValue('אבטחה, בניין צפוני');
     await expect(team(page).locator('[data-save]')).toHaveAttribute('disabled', ''); // nothing of one's own is left to save
     expect(own?.name).toBe('אבטחה, בניין צפוני');
@@ -865,13 +870,13 @@ test.describe('team', () => {
   test('a worker reads how alerts reach them, and of the others not even that nothing is connected', async ({ page }) => {
     await open(page, '/shift/team?team=t-security', { as: 'worker' });
     const list = team(page).locator('[data-people]');
-    await expect(list.locator('[data-person="u-shay"]')).toBeVisible();
-    await expect(list.locator('[data-person="u-shay"] .wa .tag')).toHaveCount(0);
+    await expect(list.locator('[data-person="u-omer"]')).toBeVisible();
+    await expect(list.locator('[data-person="u-omer"] .wa .tag')).toHaveCount(0);
     await expect(list).not.toContainText('לא מחובר');
     await expect(list.locator('h2')).not.toContainText('וואטסאפ'); // no sum of what is not told
     await expect(list.locator('[data-cut]')).toHaveCount(0);
-    await list.locator('[data-person="u-shay"] .open').click();
-    const one = team(page).locator('[data-one-person="u-shay"]');
+    await list.locator('[data-person="u-omer"] .open').click();
+    const one = team(page).locator('[data-one-person="u-omer"]');
     await expect(one).toBeVisible();
     await expect(one.locator('.way')).toHaveCount(0);
     await expect(one).not.toContainText('איך ההתראה מגיעה');

@@ -2,18 +2,17 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-button';
 import '../components/sw-checkbox';
-import '../components/sw-edit-conflict';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { SharedEdit, type EditFields } from '../components/shared-edit';
-import type { ConflictChoice } from '../components/sw-edit-conflict';
 import { shiftArea, type EndBy, type ShiftAreaSettings, type WhoMay } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { refreshShiftAccess } from './area-store';
 import { failText, isConflict } from './area-text';
+import { hasNews, newsView } from './edit-conflict';
 import { shiftFormCss } from './form-css';
 import './need-stepper';
 
@@ -50,7 +49,8 @@ export class ShiftAreaSettingsCards extends LitElement {
 
   static styles = [shiftFormCss, css`
     .panes { display: none; margin-block-end: var(--sw-s-3); }
-    .conflict { margin-block-end: var(--sw-s-3); }
+    [hidden] { display: none !important; }
+    sw-edit-conflict { margin-block-end: var(--sw-s-3); }
     .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-4); align-items: start; }
     .card { max-inline-size: none; }
     @media (max-width: 74.9375em) {
@@ -119,7 +119,9 @@ export class ShiftAreaSettingsCards extends LitElement {
     } catch (e) {
       this.message = failText(e);
       this.failed = true;
-      if (isConflict(e)) await this.load(true);
+      if (!isConflict(e)) return;
+      await this.load(true);
+      if (this.edit?.both.length) this.message = ''; // the choice says it, and what to do
     } finally {
       this.busy = false;
     }
@@ -138,11 +140,13 @@ export class ShiftAreaSettingsCards extends LitElement {
     const dirty = !!edit?.changed.length || !!edit?.both.length;
     const toggle = (id: string, label: string, on: boolean, set: (v: boolean) => void) => html`<sw-toggle .checked=${on} label=${label} labelHidden data-setting=${id} @change=${(e: Event) => set(toggled(e))}></sw-toggle>`;
     const n = d.short_rest_next_14_days;
+    const news = hasNews(edit);
+    const alone = news && matchMedia('(max-width: 47.9375em)').matches; // a phone has no room for both
     const same = d.rest.hours === this.data?.rest.hours && d.rest.warn === this.data.rest.warn;
-    return html`<div class="panes"><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים') }, { value: 'events', label: tr('אירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
+    return html`<div class="panes" ?hidden=${alone}><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים') }, { value: 'events', label: tr('אירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'team' | 'events' | 'alerts'; }}></sw-segmented></div>
-      ${edit && (edit.theirs.length || edit.both.length) ? html`<sw-edit-conflict class="conflict" ?disabled=${this.busy} .theirs=${edit.theirs.map((k) => ({ label: LABELS[k], now: say(k, edit.base) }))} .both=${edit.both.map((k) => ({ key: k, label: LABELS[k], mine: say(k, edit.mine), now: say(k, edit.base) }))} @choose=${(e: CustomEvent<ConflictChoice>) => { edit.choose(e.detail.key as keyof Form, e.detail.whose); this.requestUpdate(); }}></sw-edit-conflict>` : nothing}
-      <div class="cards" data-pane=${this.pane} data-shift-area-settings>
+      ${edit && news ? newsView(edit, { labels: LABELS, say, busy: this.busy, alone, changed: () => this.requestUpdate() }) : nothing}
+      <div class="cards" data-pane=${this.pane} ?hidden=${alone} data-shift-area-settings>
       <section class="card" data-card="team">
         <div class="srow" data-of="team"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
         <div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>

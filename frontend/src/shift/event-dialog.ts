@@ -3,7 +3,6 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-button';
 import '../components/sw-dialog';
-import '../components/sw-edit-conflict';
 import '../components/sw-field';
 import '../components/sw-icon';
 import '../components/sw-segmented';
@@ -11,7 +10,6 @@ import '../components/sw-toggle';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { SharedEdit, type EditFields } from '../components/shared-edit';
-import type { ConflictChoice } from '../components/sw-edit-conflict';
 import { ticketsApi, type MetaDepartment } from '../api/tickets';
 import { dateInputLang } from '../api/day-format';
 import { ApiError } from '../api/client';
@@ -20,6 +18,7 @@ import { ticketsModuleOn } from '../shell/nav';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
 import { addDays, clockIn, dm, failText, instantOf, isConflict, runningOf, todayIn } from './area-text';
+import { hasNews, newsView } from './edit-conflict';
 
 const PHOTO_MAX = 8 * 1024 * 1024;
 const requestId = (): string => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `shift-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -173,11 +172,7 @@ export class ShiftEventDialog extends LitElement {
     this.edit?.set(this.form);
     this.edit?.moved(this.formOf(e));
     Object.assign(this, this.edit?.draft);
-  }
-  private choose(c: ConflictChoice) {
-    this.edit?.choose(c.key as keyof Form, c.whose);
-    Object.assign(this, this.edit?.draft);
-    this.requestUpdate();
+    if (this.edit?.both.length) this.error = ''; // the choice says it, and what to do
   }
   /** A value of the form in words. */
   private say(k: keyof Form, f: Form): string {
@@ -237,7 +232,7 @@ export class ShiftEventDialog extends LitElement {
     if (this.large && this.seen) return html`<sw-dialog wide open heading=${this.what || tr('אירוע')} data-photo-large @close=${() => { this.large = false; }}><figure class="big"><img src=${this.seen} alt=${tr('תמונה של האירוע: {n}', { n: this.what })}></figure>
       <sw-button slot="footer" data-photo-back @click=${() => { this.large = false; }}>${tr('חזרה לאירוע')}</sw-button></sw-dialog>`;
     return html`<sw-dialog wide open heading=${e ? tr('אירוע') : tr('אירוע חדש')} subheading=${!e && slot && !this.phone ? tr('נרשם במשמרת {s}', { s: slot.part_name }) : ''} data-shift-event-dialog @close=${() => this.done()}><div class="form">
-      ${edit && (edit.theirs.length || edit.both.length) ? html`<sw-edit-conflict class="all" ?disabled=${this.busy} .theirs=${edit.theirs.map((k) => ({ label: LABELS[k], now: this.say(k, edit.base) }))} .both=${edit.both.map((k) => ({ key: k, label: LABELS[k], mine: this.say(k, edit.mine), now: this.say(k, edit.base) }))} @choose=${(x: CustomEvent<ConflictChoice>) => this.choose(x.detail)}></sw-edit-conflict>` : nothing}
+      ${edit && hasNews(edit) ? newsView(edit, { labels: LABELS, say: (k, f) => this.say(k, f), busy: this.busy, changed: () => { Object.assign(this, edit.draft); this.requestUpdate(); } }) : nothing}
       <sw-field class="all" label=${tr('מה קרה')}><input maxlength="200" dir="auto" .value=${this.what} ?disabled=${locked} data-what @input=${(x: Event) => { this.what = (x.target as HTMLInputElement).value; }}></sw-field>
       <sw-field label=${tr('איפה')}><select data-where ?disabled=${locked} @change=${(x: Event) => { this.place = (x.target as HTMLSelectElement).value; }}><option value="" ?selected=${!this.place}>${tr('לא נבחר')}</option>${this.places.filter((p) => p.type !== 'installation').map((p) => html`<option value=${`${p.type}:${p.id}`} ?selected=${`${p.type}:${p.id}` === this.place}>${p.name}</option>`)}</select></sw-field>
       <sw-field label=${day === today ? tr('שעה') : `${tr('שעה')} (${dm(day)})`}><input type="time" lang=${dateInputLang()} .value=${this.time} ?disabled=${locked} data-when @change=${(x: Event) => { this.time = (x.target as HTMLInputElement).value; }}></sw-field>

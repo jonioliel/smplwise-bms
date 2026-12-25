@@ -3,9 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-button';
 import '../components/sw-dialog';
-import '../components/sw-edit-conflict';
 import { SharedEdit, type EditFields } from '../components/shared-edit';
-import type { ConflictChoice } from '../components/sw-edit-conflict';
 import '../components/sw-icon';
 import '../components/sw-page';
 import '../components/sw-state-panel';
@@ -19,6 +17,7 @@ import { doneText } from '../shift/stale-line';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
 import { SHORT_DAYS, dm, failText, isConflict, kindNames, offText, reachText, slotText, toldText, todayIn } from '../shift/area-text';
+import { hasNews, newsView } from '../shift/edit-conflict';
 import type { PersonAction } from '../shift/person-dialog';
 import '../shift/person-dialog';
 import { draftOf, emptyDraft, partName, patternOf, peopleOf, teamOf, type TeamDraft } from '../shift/team-draft';
@@ -154,6 +153,7 @@ export class ShiftTeamScreen extends ControlScreen {
         if (n !== this.teamRead) return false;
         const { edit } = this;
         edit.moved(next);
+        if (edit.both.length) this.problem = ''; // the choice says it, and what to do
         edit.draft = { ...edit.draft, covers: next.covers, names: { ...next.names, ...edit.draft.names } };
       } else this.edit = new SharedEdit(FIELDS, next);
       this.own = team;
@@ -330,14 +330,14 @@ export class ShiftTeamScreen extends ControlScreen {
     if (!own || !edit || own.id !== this.team) return html`<sw-page heading=${tr('צוות')} backHref="#/shift/team" data-shift-team>${this.error ? html`<sw-state-panel state=${this.denied ? 'forbidden' : 'error'} heading=${this.denied ? '' : tr('הצוות לא נטען')} hint=${this.denied ? '' : this.error} actionLabel=${this.denied ? '' : tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.loadTeam(); }}></sw-state-panel>` : html`<div class="body" data-one><div class="sk" role="status" aria-busy="true" aria-label=${tr('צוות')}></div></div>`}</sw-page>`;
     const parts: readonly FormPart[] = part === 'hours' ? (phone ? ['hours'] : ['hours', 'preview']) : [part];
     const { draft } = edit;
-    const say = (k: Field, d: TeamDraft) => this.say(k, d);
+    const news = hasNews(edit);
     return html`<sw-page heading=${own.name} backHref=${back} data-shift-team>
       ${own.manage ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!edit.ready || !draft.name.trim() || (!!own.manager && !draft.manager) || this.busy} data-save @click=${() => void this.saveTeam()}>${tr('שמירה')}</sw-button>` : nothing}
       <div class="rows">${this.tabRow('shift.team', SHIFT_TEAM_VIEWS, part, own.name, (id) => this.goTo(own.id, id as View))}</div>
       <div class="body" data-one><section class="card" ?inert=${!own.manage}>${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
-        ${edit.theirs.length || edit.both.length ? html`<sw-edit-conflict ?disabled=${this.busy} .theirs=${edit.theirs.map((k) => ({ label: LABELS[k], now: say(k, edit.base) }))} .both=${edit.both.map((k) => ({ key: k, label: LABELS[k], mine: say(k, edit.mine), now: say(k, edit.base) }))} @choose=${(e: CustomEvent<ConflictChoice>) => { edit.choose(e.detail.key as Field, e.detail.whose); this.requestUpdate(); }}></sw-edit-conflict>` : nothing}
-        <shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { edit.set(e.detail); this.requestUpdate(); }}></shift-team-form>
-        ${part === 'about' && own.administer ? html`<div class="foot"><sw-button variant="ghost" icon="trash" data-close-team @click=${() => { this.closing = true; }}>${tr('סגירת הצוות')}</sw-button></div>` : nothing}</section></div></sw-page>
+        ${news ? newsView(edit, { labels: LABELS, say: (k, d) => this.say(k, d), busy: this.busy, alone: phone, changed: () => this.requestUpdate() }) : nothing}
+        ${news && phone ? nothing : html`<shift-team-form ?phone=${phone} .parts=${parts} .draft=${draft} teamId=${own.id} today=${this.today} .administer=${own.administer} @draft=${(e: CustomEvent<TeamDraft>) => { edit.set(e.detail); this.requestUpdate(); }}></shift-team-form>
+        ${part === 'about' && own.administer ? html`<div class="foot"><sw-button variant="ghost" icon="trash" data-close-team @click=${() => { this.closing = true; }}>${tr('סגירת הצוות')}</sw-button></div>` : nothing}`}</section></div></sw-page>
       ${this.closing ? html`<sw-dialog open heading=${tr('סגירת הצוות')} subheading=${own.name} @close=${() => { this.closing = false; }}><p class="note">${tr('המשמרות הבאות של הצוות יימחקו מהלוח, וההתראות שלו יחזרו להגיע כמו לפני הקמת הצוות. ההיסטוריה נשמרת.')}</p>
         <sw-button slot="footer" @click=${() => { this.closing = false; }}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="danger" ?disabled=${this.busy} data-confirm @click=${() => void this.closeTeam()}>${tr('סגירת הצוות')}</sw-button></sw-dialog>` : nothing}`;
   }
