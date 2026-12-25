@@ -192,8 +192,15 @@ test('a low window, a phone on its side, a small tablet: never an empty place an
       await page.goto(`/?mockup=meters&data=${data}#/infra/electricity/control?view=diagram${words}`);
       await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 120_000 });
       await expect(page.locator('mc-whole :is(.forest [data-board], [data-no-tree], mc-whole-phone [data-row])').first(), `${width}x${height} ${data}${words}`).toBeVisible();
-      expect.soft(await cut(page), `${width}x${height} ${data}${words}`).toEqual([]);
+      // the frame of the application is as it was: its bar and its closed list of notices do scroll in a low window
+      expect.soft((await cut(page)).filter((x) => /^(mc-whole|elec-control)/.test(x)), `${width}x${height} ${data}${words}`).toEqual([]);
     }
+    const tall = (): Promise<number> => page.locator('main').first().evaluate((m) => m.scrollHeight);
+    const whole = await tall();
+    await page.goto('about:blank');
+    await page.goto('/?mockup=meters&data=tower#/infra/electricity/control?view=diagram&tree=one');
+    await page.locator('mc-diagram').first().waitFor({ timeout: 120_000 });
+    expect.soft(whole, `${width}x${height}: the page is no taller than with one board`).toBeLessThanOrEqual((await tall()) + 2);
   }
 });
 

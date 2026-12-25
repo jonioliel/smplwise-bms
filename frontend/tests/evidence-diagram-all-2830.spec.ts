@@ -65,3 +65,17 @@ for (const s of SHOTS) {
     });
   }
 }
+/** The windows between the three sizes: a browser with its bars on a 768 screen, a small tablet, and a phone on its side. */
+for (const [width, height] of [[1366, 650], [1024, 600], [844, 390]] as const) {
+  for (const [name, words] of [['window', ''], ['window-floor', '&open=fl3']] as const) {
+    test(`${name} ${width}x${height}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'one browser is enough');
+      await page.setViewportSize({ width, height });
+      await gotoApp(page, `/?mockup=meters&data=tower&design=a&skin=classic&scheme=light#/infra/electricity/control?view=diagram${words}`);
+      await page.locator('sw-app elec-control-page[data-mc-ready]').first().waitFor();
+      mkdirSync(OUT, { recursive: true });
+      await page.waitForTimeout(1500);
+      await page.screenshot({ animations: 'disabled', path: path.join(OUT, `${name}-${width}x${height}.png`) });
+    });
+  }
+}
