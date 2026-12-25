@@ -33,7 +33,8 @@ interface Opts {
   canDelete?: boolean;
   loseAnswer?: boolean; // PAYMENT-ASK-ONCE-2820: the first demand is opened and its answer never arrives
   alreadyOpened?: boolean;
-  same?: { id: string; title: string; state: 'open' | 'closed'; created_at: string }[];
+  same?: { id: string; title: string; state: 'open' | 'closed'; recurrence: 'once' | 'monthly'; created_at: string }[];
+  sameNow?: boolean; // somebody opened the same demand since the preview
 }
 
 interface Calls {
@@ -116,6 +117,10 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/charges' && m === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown>;
       calls.creates.push(body);
+      if (o.sameNow && !(body.same_seen as string[]).length) {
+        o.same = [{ id: 'ch-1', title: String(body.title), state: 'open', recurrence: 'once', created_at: '2027-03-02T08:00:00Z' }];
+        return json(route, { code: 'tenants_charge_same_now', user_message: 'x' }, 409);
+      }
       if (o.alreadyOpened) return json(route, { code: 'tenants_charge_already_opened', user_message: 'x' }, 409);
       const there = calls.creates.findIndex((x) => x.client_request_id === body.client_request_id) < calls.creates.length - 1;
       if (there) return json(route, { charge: all.find((x) => x.id === 'ch-new') });
@@ -306,8 +311,8 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     expect(calls.creates).toEqual([]);
     await s.locator('[data-save-charge]').click();
     await expect.poll(() => calls.creates.length).toBe(1);
-    expect(calls.previews).toEqual(calls.creates);
-    expect(calls.creates[0]).toEqual({ client_request_id: expect.stringMatching(/^[A-Za-z0-9_-]{8,80}$/) as unknown, building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
+    expect(calls.previews.map((x) => ({ ...x, same_seen: [] }))).toEqual(calls.creates);
+    expect(calls.creates[0]).toEqual({ client_request_id: expect.stringMatching(/^[A-Za-z0-9_-]{8,80}$/) as unknown, same_seen: [], building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
       audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד', pay_link: 'https://pay.example.test/b7' });
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');
   });
@@ -351,14 +356,14 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
   });
 
   test('a demand with the same title, sum and day is said before another one is opened, and does not stop it', async ({ page }) => {
-    const one = { id: 'ch-1', title: 'ועד בית אפריל', state: 'open' as const, created_at: '2027-03-02T08:00:00Z' };
+    const one = { id: 'ch-1', title: 'ועד בית אפריל', state: 'open' as const, recurrence: 'once' as const, created_at: '2027-03-02T08:00:00Z' };
     const o: Opts = { same: [one] };
     const calls = await open(page, o);
     const s = await filled(page);
     await expect(s.locator('[data-preview-same]')).toContainText('2.3.2027');
     await expect(s.locator('[data-preview-same]')).toContainText('פעמיים');
     await shot(page, 'same');
-    for (const [same, text] of [[[{ ...one, state: 'closed' as const }], 'ונסגרה'], [[one, { ...one, id: 'ch-2' }], 'כמה דרישות'], [[], '']] as const) {
+    for (const [same, text] of [[[{ ...one, state: 'closed' as const }], 'ונסגרה'], [[{ ...one, recurrence: 'monthly' as const }], 'דרישה חודשית'], [[one, { ...one, id: 'ch-2' }], 'כמה דרישות'], [[], '']] as const) {
       o.same = [...same];
       await s.locator('[data-preview-back]').click();
       await s.locator('[data-preview-charge]').click();
@@ -373,9 +378,21 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect.poll(() => calls.creates.length).toBe(1);
   });
 
+  test('somebody opened the same demand since the preview: the preview is read again and says it, and one more press opens another', async ({ page }) => {
+    const calls = await open(page, { sameNow: true });
+    const s = await filled(page);
+    await expect(s.locator('[data-preview-same]')).toHaveCount(0);
+    await s.locator('[data-save-charge]').click();
+    await expect(s.locator('[data-preview-same]')).toBeVisible();
+    await expect(s.locator('[data-preview] [data-form-error]')).toContainText('בינתיים');
+    await s.locator('[data-save-charge]').click();
+    await expect(s.locator('[data-notice]')).toContainText('נפתחה');
+    expect(calls.creates.map((x) => x.same_seen)).toEqual([[], ['ch-1']]);
+  });
+
   test('in English and dark: the same demand is said in English and the dialog keeps its buttons in the page', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
-    await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', created_at: '2027-03-02T08:00:00Z' }] });
+    await install(page, { same: [{ id: 'ch-1', title: 'ועד בית אפריל', state: 'open', recurrence: 'once', created_at: '2027-03-02T08:00:00Z' }] });
     await gotoApp(page, screenUrl().replace('scheme=light', 'scheme=dark'));
     await expect(scr(page)).toBeVisible({ timeout: 30_000 });
     const s = await filled(page);

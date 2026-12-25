@@ -134,7 +134,7 @@ def test_without_an_id_it_is_as_it_was(g):  # noqa: F811
 
 def test_before_the_same_demand_is_opened_again_it_is_said_and_not_stopped(g):  # noqa: F811
     first = ask(g, crid(), 201)["charge"]
-    assert preview(g) == [{"id": first["id"], "title": first["title"], "state": "open", "created_at": first["created_at"]}]
+    assert preview(g) == [{"id": first["id"], "title": first["title"], "state": "open", "recurrence": "once", "created_at": first["created_at"]}]
     assert preview(g, title="  ועד בית מרץ ") != []
     ask(g, crid(), 201)
     assert len(preview(g)) == 2
@@ -163,6 +163,34 @@ def test_the_demand_whose_answer_was_lost_is_not_said_to_whoever_sends_it_again(
     one = crid()
     ask(g, one, 201)
     assert preview(g, client_request_id=one) == []
+
+
+def test_two_people_who_saw_no_such_demand_do_not_both_open_it(g):  # noqa: F811
+    """Both previews were empty. 250.00 once for every apartment: whoever saves second is told, and opens another one only after seeing the first."""
+    assert preview(g) == [] and preview(g) == []
+    first = ask(g, crid(), 201, same_seen=[])["charge"]
+    once, mine = rows(g), crid()
+    no = ask(g, mine, 409, same_seen=[])
+    assert (no["code"], rows(g)) == ("tenants_charge_same_now", once)
+    seen = [x["id"] for x in preview(g, client_request_id=mine)]
+    assert seen == [first["id"]]
+    ask(g, mine, 201, same_seen=seen)
+    assert rows(g)[0] == 2
+    assert ask(g, mine, 200, same_seen=[])["charge"]["id"] != first["id"], "the answer was lost: what was seen is no part of what was asked for"
+
+
+def test_a_demand_for_other_units_asks_nobody_twice(g):  # noqa: F811
+    """The same title, sum and day: one for the apartments, one for the storeroom."""
+    ask(g, crid(), 201, audience={"kinds": ["apartment"]})
+    assert preview(g, audience={"kinds": ["storage"]}) == []
+    assert len(preview(g, audience={"units": [g.ids["a5"], g.ids["s1"]]})) == 1
+
+
+def test_a_monthly_demand_that_is_open_is_said_whatever_its_first_day_was(g):  # noqa: F811
+    first = ask(g, crid(), 201, recurrence="monthly")["charge"]
+    assert [(x["id"], x["recurrence"]) for x in preview(g, due_date="2027-03-20")] == [(first["id"], "monthly")]
+    assert g.c.post(f"{URL}/{first['id']}/close", json={"revision": first["revision"]}).status_code == 200
+    assert preview(g, due_date="2027-03-20") == []
 
 
 def test_a_closed_demand_is_said_as_closed(g):  # noqa: F811
