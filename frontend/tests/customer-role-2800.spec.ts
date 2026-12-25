@@ -167,6 +167,7 @@ for (const lang of ['he', 'en'] as const) {
       for (const [at_, keys] of [['e-c2', 1], ['card/e1', 0]] as const) {
         await gotoApp(page, at(`/infra/electricity/customers/${at_}`));
         if (phone()) await card.locator('[data-open="bills"]').click();
+        else if (test.info().project.name === 'tablet') await card.getByRole('tab').nth(1).click();
         await expect(card.locator('[data-part="bills"]').first()).toBeVisible();
         await expect(card.locator('[data-open-account]')).toHaveCount(keys);
       }
