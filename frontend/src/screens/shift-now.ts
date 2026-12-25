@@ -256,7 +256,7 @@ export class ShiftNowScreen extends ControlScreen {
     const open = h.open_events.filter((e) => e.state === 'open').map((e) => e.title).join(', ');
     const notes = h.notes || tr('בלי הערות');
     return html`<section class="card hand" data-team-hand><h2>${tr('המסירה של {t}', { t: d.teams.find((t) => t.team.id === h.team_id)?.team.name ?? '' })}</h2>
-      <p class="note cut">${h.by.name}, ${h.part_name}, ${this.until(d, h.at)}</p><p class="left" dir="auto" title=${notes}>${notes}</p>
+      <p class="note cut">${[h.by?.name, h.part_name, this.until(d, h.at)].filter(Boolean).join(', ')}</p><p class="left" dir="auto" title=${notes}>${notes}</p>
       ${open ? html`<p class="note cut" title=${open}>${tr('נשארו פתוחים: {n}', { n: open })}</p>` : nothing}</section>`;
   }
   private noSummary(d: ShiftNow) {
