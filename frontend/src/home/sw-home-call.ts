@@ -107,6 +107,9 @@ export class SwHomeCall extends SwIncomingCall {
     // the capabilities could not be read, and the installation offers no door until they are: said in a resident's words
     const unread = c.can_open_door && c.locks.length > 0 && !this.caps.fallback && !!capsNoteAt(this.caps, c.station_id);
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
+    // HOME-SECOND-CALL-2820: what is behind the call in front lies on its picture, so no key of the side moves when a second entrance rings
+    const more = this.moreCalls(shown, c);
+    const mic = this.micBehind(c);
     let side: TemplateResult;
     if (ask !== null) {
       // the question stays in place (nothing moves under the finger), only its "yes" waits
@@ -133,7 +136,10 @@ export class SwHomeCall extends SwIncomingCall {
         </div>`;
     }
     return html`<div class="ovl"><div class="hscrim solid"></div><section class="call" role="dialog" aria-modal="true" aria-label="${tr('אינטרקום')}" data-incoming-call=${c.call_id} data-state=${mine ? 'in_call' : 'ringing'}>
-      <div class="call-video">${this.video(c)}${c.online ? html`<span class="live onpic"><i class="dot"></i>${tr('חי')}</span>` : nothing}</div><div class="call-side">${side}</div></section></div>`;
+      <div class="call-video">${this.video(c)}${c.online ? html`<span class="live onpic"><i class="dot"></i>${tr('חי')}</span>` : nothing}
+        ${more ? html`<button class="hbtn call-next${more.rings ? ' strong' : ''}" data-call-next aria-label="${more.text}, ${more.next}" @click=${more.go}>${hi(more.rings ? 'bell' : 'phone')}${more.text}</button>` : nothing}
+        ${mic ? html`<div class="call-mic" data-call-elsewhere=${mic.id}>${hi('mic')}<span role="status">${mic.text}</span><button class="hbtn call-cut" data-call-disconnect ?disabled=${mic.busy} @click=${mic.stop}>${mic.end}</button></div>` : nothing}
+      </div><div class="call-side">${side}</div></section></div>`;
   }
 }
 

@@ -158,4 +158,10 @@ export const homeExtraStyles = css`
     --sw-offline-soft: var(--hs-offline-soft); --sw-offline-text: var(--hs-offline-text); --sw-toggle-on: var(--hs-accent); }
   .acc-body:focus-visible { outline: var(--sw-focus-w) solid var(--hs-focus); outline-offset: var(--sw-focus-offset); }
   .acc-body > .muted { padding-block: var(--sw-s-3); }
+  /* HOME-SECOND-CALL-2820: the calls behind the one in front, and an open microphone behind it, lie on the picture */
+  .call-video .call-next { position: absolute; inset-block-start: max(14px, env(safe-area-inset-top, 0px)); inset-inline-end: 20px; }
+  .call-mic { position: absolute; inset-inline: 20px; inset-block-end: 20px; display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-start: 18px; border-radius: 24px; background: var(--hs-scrim); color: var(--hs-white); font-weight: 600; line-height: 1.3; }
+  .call-mic > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  .call-mic > .hi, .call-mic .call-cut { flex: none; }
+  .ovl .call-mic .hbtn.call-cut, .ovl .call-mic .hbtn.call-cut:not(.strong):not(.quiet):hover { background: var(--hs-danger-soft); color: var(--hs-danger-text); }
 `;

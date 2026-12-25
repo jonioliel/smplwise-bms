@@ -752,13 +752,28 @@ export class SwIncomingCall extends LitElement {
     return null;
   }
 
-  protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
+  /** The same in words, with its end. HOME-SECOND-CALL-2820: the staff card and the home sheet say it alike, each in its own look. */
+  protected micBehind(front: IncomingCall): { id: string; text: string; end: string; busy: boolean; stop: () => void } | null {
     const e = this.talkElsewhere(front);
-    if (!e) return nothing;
+    if (!e) return null;
     const t = ict().banner;
-    return html`<div class="talk" data-call-elsewhere=${e.call.call_id}>
-      <span class="line" role="status" data-tone="warn">${fill(e.muted ? t.micAt.muted : t.micAt.talking, { name: e.call.station_name })}</span>
-      <wk-action-button tone="danger" icon="hangup" data-call-disconnect ?disabled=${!!this.busy[e.call.call_id]} @click=${() => void this.signal(e.call, 'hangUp')}>${t.disconnect}</wk-action-button>
+    return { id: e.call.call_id, text: fill(e.muted ? t.micAt.muted : t.micAt.talking, { name: e.call.station_name }), end: t.disconnect, busy: !!this.busy[e.call.call_id], stop: () => void this.signal(e.call, 'hangUp') };
+  }
+
+  /** The calls behind the one in front, and the way to the next of them (null: there is none). `rings`: somebody waits there. */
+  protected moreCalls(shown: readonly IncomingCall[], front: IncomingCall): { text: string; next: string; rings: boolean; go: () => void } | null {
+    const others = shown.filter((x) => x.call_id !== front.call_id);
+    if (!others.length) return null;
+    const t = ict().banner;
+    return { text: fill(t.more, { n: others.length }), next: t.next, rings: others.some((x) => x.state === 'ringing' && !x.answered_by_me && !this.talking.has(x.call_id)), go: () => this.showNext(shown, front) };
+  }
+
+  protected elsewhereLine(front: IncomingCall): TemplateResult | typeof nothing {
+    const m = this.micBehind(front);
+    if (!m) return nothing;
+    return html`<div class="talk" data-call-elsewhere=${m.id}>
+      <span class="line" role="status" data-tone="warn">${m.text}</span>
+      <wk-action-button tone="danger" icon="hangup" data-call-disconnect ?disabled=${m.busy} @click=${m.stop}>${m.end}</wk-action-button>
     </div>`;
   }
 
@@ -824,7 +839,7 @@ export class SwIncomingCall extends LitElement {
     const busy = this.busy[c.call_id];
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
     const n = this.notes[c.call_id];
-    const others = shown.length - 1;
+    const more = this.moreCalls(shown, c);
     return html`<section class="sheet" role="region" aria-label=${t.region} data-incoming-call=${c.call_id} data-station=${c.station_id} data-state=${st}>
       <span class="sr" role="status">${st === 'ringing' ? `${t.ringing} ${fill(t.from, { name: c.station_name })}` : ''}</span>
       <div class="head">
@@ -848,7 +863,7 @@ export class SwIncomingCall extends LitElement {
       ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
-        ${others > 0 ? html`<button class="link" data-call-next aria-label=${t.next} @click=${() => this.showNext(shown, c)}>${fill(t.more, { n: others })}</button>` : nothing}
+        ${more ? html`<button class="link" data-call-next aria-label=${more.next} @click=${more.go}>${more.text}</button>` : nothing}
       </div>
     </section>`;
   }
