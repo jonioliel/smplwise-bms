@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from smplwise.db import Database
 from smplwise.services import energy_store as st
 from test_energy_manual_readings import _calibrate
+from tenants_gate_world import set_switch
 from test_energy_store import TZ, add_meter, feed, local, ts
 from test_water_opening_reading_2830 import ADDED, OPENS, WATER, app, iso, late, water  # noqa: F401 - the world of a water meter that was added late
 
@@ -129,6 +130,7 @@ def test_an_opening_reading_of_a_water_meter_says_what_it_adds(late):  # noqa: F
 
 def test_a_water_meter_says_from_when_it_is_measured(late):  # noqa: F811
     c, settings, ids, mid = late
+    set_switch(Database(settings.db_path), "customers.enabled", True)  # the names an account is made of are the customers' part
     assert measured_from(c, mid) == iso(ADDED)
     saved = water(c, mid, OPENS, 83, dry=False).json()
     assert measured_from(c, mid) == iso(OPENS)
