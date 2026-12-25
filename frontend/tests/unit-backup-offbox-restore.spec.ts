@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { OBR_KEYS, OBR_TABLES, obr, obrError } from '../src/i18n/backup-offbox-restore';
-import { localSafetyOn, restoreReady, safetyBody, scopeFromSetting } from '../src/api/backup-offbox';
+import { localSafetyOn, restoreChoices, restoreReady, safetyBody, scopeFromSetting } from '../src/api/backup-offbox';
 
 // OFFBOX-RESTORE-2300: the words of "restore from an off-box copy" exist in Hebrew and English with the same placeholders, every
 // refusal code the server can answer has words, and the destructive button needs the typed word.
@@ -34,6 +34,19 @@ test('the restore button needs exactly the typed word and no request in flight',
   expect(restoreReady('restore', false)).toBe(false);
   expect(restoreReady('', false)).toBe(false);
   expect(restoreReady('RESTORE', true)).toBe(false);
+});
+
+// OFFBOX-OWN-COPIES-2820: a shared folder never chooses another site's copy in advance, and never hides this installation's behind them.
+test('the copies offered for a restore: own first, another installation keeps the last place', () => {
+  const list = (...owners: ('this' | 'other' | 'unknown' | undefined)[]) => owners.map((owner, i) => ({ name: `c${i}`, bytes: 1, stamp: null, ...(owner ? { owner } : {}) }));
+  const names = (r: ReturnType<typeof restoreChoices>) => r.shown.map((c) => c.name).join(' ');
+  const shared = restoreChoices(list('other', 'other', 'other', 'other', 'other', 'other', 'this', 'unknown'));
+  expect([shared.pick, shared.newest, names(shared)]).toEqual(['c6', 'c0', 'c6 c7 c0 c1 c2']);
+  expect(names(restoreChoices(list('this', 'this', 'this', 'this', 'this', 'this', 'other', 'other')))).toBe('c0 c1 c2 c3 c6');
+  expect(names(restoreChoices(list('this', 'this', 'this', 'this', 'this', 'this')))).toBe('c0 c1 c2 c3 c4');
+  expect(restoreChoices(list('other', 'other')).pick).toBe('c0'); // a replaced computer that has not sent yet
+  expect(restoreChoices(list(undefined, undefined)).pick).toBe('c0');
+  expect(restoreChoices([])).toEqual({ shown: [], pick: '', newest: '' });
 });
 
 // Owner decisions 2026-10-30: the restore defaults are settings with defaults, and the safety backup takes an optional password.
