@@ -2,6 +2,7 @@
 slots it touched. A notice names the team and the time, never another person."""
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import sqlite3
 from typing import Any
@@ -17,6 +18,11 @@ NAMES = 3  # so many names fit in one message; the others are a count
 def when(slot: Slot, more: int = 0) -> str:
     """'30.12 07:00-15:00', and how many more: no word in it, so it reads the same in every language."""
     return f"{slot.day.day}.{slot.day.month} {slot.part['start']}-{slot.part['end']}" + (f" (+{more})" if more else "")
+
+
+def changes_link(slot: Slot) -> str:
+    """The board on the week of a slot (from its Sunday), with the requests to swap in front."""
+    return f"#/shift/board?view=changes&from={(slot.day - dt.timedelta(days=slot.day.isoweekday() % 7)).isoformat()}"
 
 
 def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK, **more: Any) -> str | None:

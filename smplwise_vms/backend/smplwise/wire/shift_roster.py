@@ -120,6 +120,7 @@ class ShiftNowTeam(ExactModel):
     also: list[ShiftSlot]
     next: ShiftSlot | None
     backup: ShiftPerson | None
+    can_record: bool
     can_end: bool
     handovers: list[ShiftTeamHandover]
 
@@ -235,7 +236,7 @@ class ShiftMissing(ExactModel):
 
 
 class ShiftSwap(ExactModel):
-    """`note` is for the two people and the managers; null for others."""
+    """`note` is for the two people and the managers; null for others. `warnings`: for the person who was asked, their own short rest or overlapping shift; never a refusal."""
     id: str
     team_id: str
     team_name: str
@@ -252,6 +253,7 @@ class ShiftSwap(ExactModel):
     can_cancel: bool
     created_at: str
     answered_at: str | None
+    warnings: list[ShiftWarning]
 
 
 class ShiftBoard(ExactModel):
@@ -326,11 +328,12 @@ class ShiftCandidate(ExactModel):
     state: Literal["free", "no_rest", "busy", "absent"]
     rest_hours: Num | None
     backup: bool
-    reach: Reach
+    reach: Reach | None
 
 
 class ShiftSlotDetail(ExactModel):
-    """`can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`)."""
+    """`can_join`: for a manager, who can be placed. For a worker, only on an own slot that did not start and has no request waiting: whom they can ask to swap, with less
+    (an absence reads as `busy`, `rest_hours` of a busy person and `reach` are null, `backup` is false). For everybody else it is empty. `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`)."""
     slot: ShiftSlot
     manage: bool
     can_join: list[ShiftCandidate]

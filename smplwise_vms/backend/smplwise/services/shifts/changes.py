@@ -289,15 +289,20 @@ def _can_take(board: Board, slot: Slot, user_id: str) -> bool:
     return user_id in board.crew(slot.team_id) and user_id in board.active and user_id not in slot.people and not board.absent(user_id, slot.day, slot.a, slot.b)
 
 
-def ask_swap(conn: sqlite3.Connection, board: Board, team: dict[str, Any], day: dt.date, part: str, giver: str, taker: str, note: str | None, actor: str) -> str:
+def swap_waits(conn: sqlite3.Connection, slot: Slot, giver: str) -> bool:
+    return conn.execute("SELECT 1 FROM shift_swaps WHERE team_id = ? AND day = ? AND part = ? AND from_user_id = ? AND state = 'waiting'", (*slot.key, giver)).fetchone() is not None
+
+
+def ask_swap(conn: sqlite3.Connection, board: Board, team: dict[str, Any], day: dt.date, part: str, giver: str, taker: str, note: str | None, actor: str, plain: bool = False) -> str:
+    """`plain`: asked by a worker, who sees an absence as `busy`; neither can be asked, so the answer does not tell which it was."""
     slot = board.slot(team["id"], day, part)
     if slot is None or giver not in slot.people:
         raise Refused("shift_slot_changed")
     if slot.a <= board.now:
         raise Refused("shift_slot_past")
-    if not _can_take(board, slot, taker):
+    if not _can_take(board, slot, taker) or (plain and board.rest(taker, slot)[1]):
         raise Bad("to_user_id")
-    if conn.execute("SELECT 1 FROM shift_swaps WHERE team_id = ? AND day = ? AND part = ? AND from_user_id = ? AND state = 'waiting'", (*slot.key, giver)).fetchone():
+    if swap_waits(conn, slot, giver):
         raise Refused("shift_swap_closed")
     sid = new_id()
     conn.execute("INSERT INTO shift_swaps(id, team_id, day, part, from_user_id, to_user_id, note, state, created_at, created_by) VALUES (?,?,?,?,?,?,?,'waiting',?,?)",

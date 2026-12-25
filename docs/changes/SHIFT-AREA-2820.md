@@ -175,7 +175,7 @@ real hours before and after this slot to the person's nearest other slot in any 
             "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "via": "rotation", "active": true, "unlinked": false, "rest_hours": 16.0, "rest_short": false}]},
    "also": [], "next": null,
    "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false},
-   "can_end": true,
+   "can_record": true, "can_end": true,
    "handovers": [{"id": "th1", "team_id": "t-security", "day": "2026-12-28", "part": "night", "part_name": "לילה", "at": "2026-12-29T05:01:00Z", "notes": "השער הצפוני נתקע פעמיים",
                 "by": {"user_id": "u-oren", "name": "אורן דקל", "me": false, "active": true, "unlinked": false}, "open_events": [{"id": "e1", "title": "נזילה מהתקרה", "state": "open"}]}]}],
  "can_end": true,
@@ -190,8 +190,8 @@ real hours before and after this slot to the person's nearest other slot in any 
 ```
 
 `mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. With overlapping hours `slot` is the part
-that began last and `also` the others that run at this moment: everybody in them is on the shift, for the alerts as for the rights. `events.items` is the first page of
-`GET /shift/events`.
+that began last and `also` the others that run at this moment: everybody in them is on the shift, for the alerts as for the rights. `events.items` is every open event
+first (newest first, up to 200), then the last 50 that were closed. `can_record` of a team: the person may record an event for that team; `events.can_record`: for any of them.
 
 ### `GET /shift/board`
 
@@ -207,8 +207,10 @@ that began last and `also` the others that run at this moment: everybody in them
             "from_user": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
             "to_user": {"user_id": "u-omer", "name": "עומר שלו", "me": false, "active": true, "unlinked": false},
             "asked_by": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
-            "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null}]}
+            "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null, "warnings": []}]}
 ```
+
+`swaps` holds the requests of the days shown, and also every request that waits for the reader's own answer, however far ahead.
 
 `POST /shift/swaps`; the answer (201) is the swap as in the board:
 
@@ -220,7 +222,9 @@ that began last and `also` the others that run at this moment: everybody in them
 `to_user_id` is a member, the backup or the manager of the team who is active, not absent, and not already in the slot.
 
 A swap is `waiting`, `agreed`, `declined`, `cancelled` or `expired` (nobody answered before the slot started). The people of the slot do not change until the other
-person agrees. The manager sees every swap and is not asked to approve it.
+person agrees. The manager sees every swap and is not asked to approve it. `warnings` is for the person who was asked, before and after they agree: `rest` (with the hours) or `overlap` of their
+own shifts, in the shape of the warnings of a slot. Never a refusal. For everybody else it is empty.
+A worker cannot ask a person who is `busy`; a manager can ask one who works at the same time, and the person decides.
 
 ### `POST /shift/teams` and `POST /shift/plan`
 
@@ -281,6 +285,8 @@ kinds go to whoever receives them without a team. `unlinked` of a person: sectio
 
 `tells`: whoever is added or taken out is told (the setting `tell_changes`, up to 31 days ahead). `state` of a candidate: `free`, `no_rest`, `busy` (works at the same time), `absent`. The order is: free first, the longest rest first. The members, the backup
 and the manager are listed. `rest_hours` is null when there is no other slot within 7 days.
+For a worker (`manage` false) `can_join` is filled only on the own slot, before it starts and while no request of theirs waits for it: whom they can ask to swap. It says less: `state` is `free`,
+`no_rest` or `busy`, an absence reads as `busy`, `rest_hours` of a busy person is null, `reach` is always null and `backup` false. For everybody else it is empty.
 
 ```json slot-body
 {"version": "5b1f0c9a7e3d2468", "people": ["u-shay", "u-ido", "u-david"], "need": 3, "apply": "once", "notify": true}
@@ -351,14 +357,18 @@ A save that is refused (409, 422) writes nothing, also not the revision of the t
 ```
 
 ```json event-body
-{"title": "נזילה מהתקרה ליד המעלית", "place": {"type": "floor", "id": "f-1"}, "at": "2026-12-29T12:05:00Z", "team_id": "t-security", "handler_user_id": "u-noam", "state": "open"}
+{"title": "נזילה מהתקרה ליד המעלית", "place": {"type": "floor", "id": "f-1"}, "at": "2026-12-29T12:05:00Z", "team_id": "t-security", "handler_user_id": "u-noam", "state": "open", "client_request_id": "5f0c2a"}
 ```
 
+`client_request_id` (optional, up to 64 characters): the same key from the same person answers the event recorded the first time, as it is now, and records nothing.
+
 `title` up to 200 characters, cleaned like a handover note. `place` is null, a building or a floor. `at` is up to 72 hours back, never in the future. `team_id` may be left out when the person is
-on shift in one team. An event belongs to the slot in which it happened. An open event moves to the next shift by itself: it stays in the list until it is closed, with `from_earlier_shift: true`.
+on shift in one team, or may record for one team only. An event belongs to the slot in which it happened. An open event moves to the next shift by itself: it stays in the list until it is closed, with `from_earlier_shift: true`.
 A closed event stays as it was closed: to change it, open it again; only a team manager corrects it as it is (409 `shift_event_closed`, `can_edit` says so before). `updated_by` and `updated_at` are the
 last change of what it says; the audit row names the handler before and after.
 `PUT` takes `revision` and any of `title`, `place`, `at`, `handler_user_id`, `state`, `ticket_id`; another change meanwhile is 409 `shift_event_changed`.
+An `at` or a `place` that did not change is not judged again, so an old event, or one at a place that was removed, can still be edited and closed. The minute of the stored time counts as unchanged.
+The photo takes `?revision=` (optional, the same 409) and raises the revision.
 A ticket is opened by the existing `POST /tickets` with its own rights, and its id is then put on the event; the person must be able to see that ticket. With the
 tickets module off, `ticket_id` is refused and always null in answers. This event is a worker's record; it is not the "live event" of an alarm (`/incidents`).
 
@@ -674,3 +684,6 @@ Corrections since the first commit:
 - 2026-12-25, after the second review of the server, decided by the lead: the hour after a shift, only to hand it over, with `slot`; the steps of an alert with their own minutes and people
   (`/shift/alerts/steps`, `alerts.take_minutes` is gone from the settings); a holder who was replaced in the middle gives the alert back; whoever comes on duty hears of what nobody took; `running` and
   `from_running` in an absence; `told` and `tells`; a team manager does not lengthen `take_minutes`.
+- 2026-12-25, after the review of the screens, decided by the lead: `can_join` for a worker on the own slot; `warnings` in a swap; the waiting requests beyond the week shown, also in `waiting_swaps`;
+  `can_record` of a team; open events first in `GET /shift/now`; `client_request_id` of an event; `revision` with a photo; an unchanged `at` or `place` is not judged again. The messages
+  `shift.swap_asked` and `shift.swap_for_you` open `#/shift/board?view=changes&from=<the Sunday of the week>`, `shift.whatsapp_asked` opens `#/system/notifications`.

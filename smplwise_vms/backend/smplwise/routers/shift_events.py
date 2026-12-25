@@ -50,6 +50,7 @@ class EventIn(_In):
     team_id: Annotated[str, StringConstraints(max_length=64)] | None = None
     handler_user_id: UserId | None = None
     state: State = "open"
+    client_request_id: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 class EventChange(_In):
@@ -74,6 +75,11 @@ def _allow(ctx: Ctx, team: dict[str, Any], what: str) -> None:
         ctx.rights.refuse(team)
 
 
+def _as_seen(row: dict[str, Any], revision: int | None) -> None:
+    if revision is not None and revision != row["revision"]:
+        raise conflict("shift_event_changed")
+
+
 def _still_open(ctx: Ctx, row: dict[str, Any], team: dict[str, Any]) -> None:
     """What was closed stays as it was closed, unless it is opened again or a team manager corrects it."""
     if row["state"] == "done" and not ctx.rights.manages(team):
@@ -91,13 +97,18 @@ def events(state: Literal["open", "done", "all"] = "all", before: str | None = Q
 
 @router.post("/shift/events", status_code=201, **wire(W.ShiftEvent))
 def record(request: Request, body: EventIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: record an event (by the setting `events.record`; one that is recorded as handled also needs `events.close`)."""
+    """SHIFT-ROSTER-2820: record an event (by the setting `events.record`; one that is recorded as handled also needs `events.close`).
+    The same `client_request_id` of the same person answers the event that was recorded the first time."""
     ctx = Ctx(conn, principal)
+    if (first := ev.earlier(conn, ctx.me, body.client_request_id)) is not None:
+        ctx.rights.team(first["team_id"])
+        return ev.Viewer(conn, ctx.board, ctx.rights).view(first)
     if body.team_id is not None:
         team = ctx.rights.team(body.team_id)
     else:
         teams = ctx.rights.readable()
-        near = [t for t in teams if ctx.me in ctx.board.on_now(t["id"])] or [t for t in teams if ev.may(ctx.board, ctx.rights, t, "record")] or teams
+        can = [t for t in teams if ev.may(ctx.board, ctx.rights, t, "record")]  # the backup of one team who runs another records for the one that is open to them
+        near = [t for t in can if ctx.me in ctx.board.on_now(t["id"])] or can or teams
         if not near:
             raise not_found()
         if len(near) > 1:
@@ -149,12 +160,14 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
 
 
 @router.post("/shift/events/{event_id}/photo", **wire(W.ShiftEvent))
-def photo(event_id: str, request: Request, file: UploadFile = File(...), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: one photo of an event, checked and encoded again; another one replaces it (`events.record`)."""
+def photo(event_id: str, request: Request, file: UploadFile = File(...), revision: int | None = Query(None), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """SHIFT-ROSTER-2820: one photo of an event, checked and encoded again; another one replaces it (`events.record`). `revision`: the event as it was seen; refused when
+    somebody changed it, or its photo, meanwhile."""
     ctx = Ctx(conn, principal)
     row, team = _event(ctx, event_id)
     _allow(ctx, team, "record")
     _still_open(ctx, row, team)
+    _as_seen(row, revision)
     data = file.file.read(attachments.MAX_BYTES + 1)
     data_dir = request.app.state.settings.data_dir
     try:
@@ -170,10 +183,11 @@ def photo(event_id: str, request: Request, file: UploadFile = File(...), princip
     row, team = _event(ctx, event_id)
     _allow(ctx, team, "record")
     _still_open(ctx, row, team)
+    _as_seen(row, revision)
     ev.write_photo(data_dir, row["id"], jpeg)
-    conn.execute("UPDATE shift_events SET photo = 1 WHERE id = ?", (row["id"],))
+    conn.execute("UPDATE shift_events SET photo = 1, revision = revision + 1 WHERE id = ?", (row["id"],))
     ctx.done(request, "shift.event.photo", "shift_event", event_id, team_id=team["id"], bytes=len(jpeg))
-    return ev.Viewer(conn, ctx.board, ctx.rights).view({**row, "photo": 1})
+    return ev.Viewer(conn, ctx.board, ctx.rights).view({**row, "photo": 1, "revision": row["revision"] + 1})
 
 
 @router.get("/shift/events/{event_id}/photo", response_class=FileResponse)

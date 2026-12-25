@@ -154,16 +154,30 @@ def _swap(ctx: Ctx, r: dict[str, Any]) -> dict[str, Any] | None:
     return {"id": r["id"], "team_id": r["team_id"], "team_name": team["name"], "day": r["day"], "part": r["part"], "part_name": head["part_name"], "start": head["start"],
             "from_user": ctx.board.person(r["from_user_id"], ctx.me), "to_user": ctx.board.person(r["to_user_id"], ctx.me), "asked_by": ctx.board.person(r["created_by"], ctx.me), "state": state,
             "note": r["note"] if manage or ctx.me in (r["from_user_id"], r["to_user_id"]) else None, "can_answer": state == "waiting" and r["to_user_id"] == ctx.me,
-            "can_cancel": state == "waiting" and (manage or r["from_user_id"] == ctx.me), "created_at": r["created_at"], "answered_at": r["answered_at"]}
+            "can_cancel": state == "waiting" and (manage or r["from_user_id"] == ctx.me), "created_at": r["created_at"], "answered_at": r["answered_at"],
+            "warnings": ctx.board.warnings([slot], only=ctx.me) if r["to_user_id"] == ctx.me and state in ("waiting", "agreed") and slot.a > ctx.board.now else []}
 
 
 def _joiners(ctx: Ctx, rows: list[dict[str, Any]], reach: pp.Reachable) -> list[dict[str, Any]]:
     return [{**c, "name": ctx.board.person(c["user_id"], ctx.me)["name"], "reach": reach.of(c["user_id"])["reach"]} for c in rows]  # type: ignore[index]
 
 
+def _swappers(ctx: Ctx, slot: Slot) -> list[dict[str, Any]]:
+    """Whom a worker can ask to take the own slot: the name, free or busy, the hours of rest. An absence reads as `busy` and stands among the busy ones by name:
+    neither the word, the hours nor the order tells it."""
+    if ctx.me not in slot.people or not ctx.rights.alive or slot.a <= ctx.board.now or ch.swap_waits(ctx.conn, slot, ctx.me):
+        return []
+    out = []
+    for c in ch.candidates(ctx.board, slot):
+        busy = c["state"] in ("busy", "absent")
+        out.append({"user_id": c["user_id"], "name": ctx.board.person(c["user_id"], ctx.me)["name"], "state": "busy" if busy else c["state"],  # type: ignore[index]
+                    "rest_hours": None if busy else c["rest_hours"], "backup": False, "reach": None})
+    return [c for c in out if c["state"] != "busy"] + sorted((c for c in out if c["state"] == "busy"), key=lambda c: (c["name"], c["user_id"]))
+
+
 def _slot_detail(ctx: Ctx, team: dict[str, Any], slot: Slot) -> dict[str, Any]:
     manage = ctx.rights.manages(team)
-    join = _joiners(ctx, ch.candidates(ctx.board, slot), pp.Reachable(ctx.conn, ctx.board.active)) if manage and slot.b > ctx.board.now else []
+    join = _joiners(ctx, ch.candidates(ctx.board, slot), pp.Reachable(ctx.conn, ctx.board.active)) if manage and slot.b > ctx.board.now else [] if manage else _swappers(ctx, slot)
     return {"slot": ctx.board.slot_view(slot, ctx.me), "manage": manage, "can_join": join, "warnings": ctx.board.warnings([slot]), "tells": ctx.board.settings["tell_changes"] and slot.b > ctx.board.now and slot.day <= ctx.board.today + TOLD_DAYS}
 
 
@@ -212,7 +226,7 @@ def access(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
     teams = ctx.rights.readable()
     member = any(ctx.rights.belongs(t) for t in teams)
     area = member or MANAGE in held or (VIEW in held and bool(teams))  # an upgrade puts nothing in a menu: `shift.view` shows it from the first team
-    waiting = [r for r in _swap_rows(ctx, [t["id"] for t in teams], None) if r["to_user_id"] == ctx.me and ch.swap_state(r, ctx.board) == "waiting"]
+    waiting = _asked_of_me(ctx, [t["id"] for t in teams])
     return {**out, "enabled": True, "show": area or old, "tabs": ["now", "board", "team"] if area else out["tabs"], "can_create_team": MANAGE in held, "teams": len(teams),
             "open_alerts": len(al.Viewer(conn, ctx.board, ctx.rights).rows(True)),
             "on_shift": any(ctx.me in ctx.board.on_now(t["id"]) for t in teams), "waiting_swaps": len(waiting), "whatsapp_waiting": member and pp.waiting_consent(conn, ctx.me)}
@@ -224,40 +238,50 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     ctx = Ctx(conn, principal)
     b, teams, mine, out = ctx.board, ctx.rights.readable(), None, []
     site = ends.of_site(conn, ctx.rights)
+    seen = ev.Viewer(conn, b, ctx.rights)
     own, running = None, []
     for t in teams:
         slot, nxt = b.around(t["id"])
         on = b.running(t["id"])
         running += on
         out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me),
-                    "can_end": bool(ends.slots_of(b, ctx.rights, t, site)), "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
+                    "can_record": seen.may(t, "record"), "can_end": bool(ends.slots_of(b, ctx.rights, t, site)), "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
         slot = next((s for s in on if ctx.me in s.people), slot)
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
             h, own = b.slot_head(slot), slot
             mine = {"team_id": t["id"], "role": role, **{k: h[k] for k in ("part_name", "start", "end", "from", "to")}, "remaining_min": int((slot.b - b.now).total_seconds() // 60),
                     "next_people": [b.person(u, ctx.me)["name"] for u in nxt.people if u in b.active] if nxt else []}  # type: ignore[index]
-    seen = ev.Viewer(conn, b, ctx.rights)
     ids = [t["id"] for t in teams]
     count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
     return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine, "can_end": site or any(t["can_end"] for t in out),
-            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]},
+            "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.current(conn, ids)]},
             "planned": planned.view(conn, principal, b, planned.window(b, own, running))}
 
 
-def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str] | None) -> list[dict[str, Any]]:
+def _asked_of_me(ctx: Ctx, team_ids: list[str]) -> list[tuple[Ctx, dict[str, Any]]]:
+    """The requests that wait for this person's answer, however far ahead, each with the plan of its own days."""
+    if not team_ids:
+        return []
+    rows = ctx.conn.execute(f"SELECT * FROM shift_swaps WHERE state = 'waiting' AND to_user_id = ? AND day >= ? AND team_id IN ({','.join('?' * len(team_ids))}) ORDER BY day, created_at, id LIMIT 50",
+                            (ctx.me, (ctx.board.today - dt.timedelta(days=1)).isoformat(), *team_ids)).fetchall()
+    days = {r["day"]: Ctx(ctx.conn, ctx.principal, day_of(r["day"]), day_of(r["day"])) for r in rows}
+    return [(days[r["day"]], dict(r)) for r in rows if ch.swap_state(dict(r), days[r["day"]].board) == "waiting"]
+
+
+def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str]) -> list[dict[str, Any]]:
     if not team_ids:
         return []
     where, args = f"team_id IN ({','.join('?' * len(team_ids))})", list(team_ids)
-    where += " AND day BETWEEN ? AND ?" if days else " AND state = 'waiting' AND day BETWEEN ? AND ?"
-    args += days or (ctx.board.lo.isoformat(), ctx.board.hi.isoformat())
+    where += " AND day BETWEEN ? AND ?"
+    args += days
     return [dict(r) for r in ctx.conn.execute(f"SELECT * FROM shift_swaps WHERE {where} ORDER BY created_at DESC, id LIMIT 200", args).fetchall()]
 
 
 @router.get("/shift/board", **wire(W.ShiftBoard))
 def board(from_: str | None = Query(None, alias="from", max_length=10), days: int = Query(7, ge=1, le=31), team_id: str | None = Query(None, max_length=64),
           principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: the slots of up to 31 days, what is missing from now on, the swaps of those days."""
+    """SHIFT-ROSTER-2820: the slots of up to 31 days, what is missing from now on, the swaps of those days and every request that waits for this person's answer."""
     first = _day(from_, "from") if from_ is not None else None
     ctx = Ctx(conn, principal, first)
     b = ctx.board
@@ -276,6 +300,8 @@ def board(from_: str | None = Query(None, alias="from", max_length=10), days: in
                 h = b.slot_head(s)
                 missing.append((s.a, {**{k: h[k] for k in ("team_id", "day", "part", "part_name", "start")}, "team_name": t["name"], "have": b.have(s), "need": s.need}))
     swaps = [x for r in _swap_rows(ctx, [t["id"] for t in teams], (first.isoformat(), last.isoformat())) if (x := _swap(ctx, r)) is not None]
+    shown = {x["id"] for x in swaps}
+    swaps += [x for c, r in _asked_of_me(ctx, [t["id"] for t in teams]) if r["id"] not in shown and (x := _swap(c, r)) is not None]
     return {"zone": site_zone_name(conn), "from": first.isoformat(), "days": days, "at": iso_utc(b.now), "teams": out, "missing": [m for _a, m in sorted(missing, key=lambda x: x[0])], "swaps": swaps}
 
 
@@ -833,12 +859,12 @@ def ask_swap(request: Request, body: SwapIn, principal: Principal = Depends(curr
         ctx.rights.refuse(found)
     note = clean_notes(body.note) if body.note else None
     with _guard(conn):
-        sid = ch.ask_swap(conn, ctx.board, found, d, body.part, giver, body.to_user_id, note or None, ctx.me)
+        sid = ch.ask_swap(conn, ctx.board, found, d, body.part, giver, body.to_user_id, note or None, ctx.me, plain=not ctx.rights.manages(found))
     slot_ = _slot(ctx, body.team_id, d, body.part)
     if body.to_user_id != ctx.me:
-        tl.tell(conn, "shift.swap_asked", body.to_user_id, found, [slot_])
+        tl.tell(conn, "shift.swap_asked", body.to_user_id, found, [slot_], link=tl.changes_link(slot_))
     if giver != ctx.me and giver in ctx.board.active:
-        tl.tell(conn, "shift.swap_for_you", giver, found, [slot_])
+        tl.tell(conn, "shift.swap_for_you", giver, found, [slot_], link=tl.changes_link(slot_))
     ctx.done(request, "shift.swap.request", "shift_swap", sid, team_id=body.team_id, day=body.day, part=body.part, own=giver == ctx.me, from_user_id=giver, to_user_id=body.to_user_id)
     return _swap_answer(ctx, sid)
 
@@ -908,7 +934,7 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
         if wa.raw_number(conn, user_id) is None:
             raise bad("phone")
     if user_id != ctx.me:
-        tl.tell(conn, "shift.whatsapp_asked", user_id, mine[0], [], link="#/shift/now")
+        tl.tell(conn, "shift.whatsapp_asked", user_id, mine[0], [], link="#/system/notifications")
     ctx.done(request, "shift.whatsapp.request", "user", user_id, recorded=body.phone is not None)
     row = pp.view(ctx.board, ctx.rights, pp.Reachable(conn, ctx.board.active), user_id, teams)
     return {**row, "next_shifts": pp.ahead(ctx.board, user_id, {t["id"] for t in teams}), "absences": pp.absences(ctx.board, user_id, True)}

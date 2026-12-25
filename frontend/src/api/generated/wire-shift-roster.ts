@@ -70,7 +70,7 @@ export interface ShiftCandidate {
   state: "absent" | "busy" | "free" | "no_rest";
   rest_hours: number | null;
   backup: boolean;
-  reach: "app" | "app_whatsapp" | "none" | "whatsapp";
+  reach: "app" | "app_whatsapp" | "none" | "whatsapp" | null;
 }
 
 export interface ShiftDone {
@@ -205,6 +205,7 @@ export interface ShiftNowTeam {
   also: ShiftSlot[];
   next: ShiftSlot | null;
   backup: ShiftPerson | null;
+  can_record: boolean;
   can_end: boolean;
   handovers: ShiftTeamHandover[];
 }
@@ -386,7 +387,10 @@ export interface ShiftSlot {
   people: ShiftSlotPerson[];
 }
 
-/** `can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`). */
+/**
+ * `can_join`: for a manager, who can be placed. For a worker, only on an own slot that did not start and has no request waiting: whom they can ask to swap, with less
+ * (an absence reads as `busy`, `rest_hours` of a busy person and `reach` are null, `backup` is false). For everybody else it is empty. `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`).
+ */
 export interface ShiftSlotDetail {
   slot: ShiftSlot;
   manage: boolean;
@@ -420,7 +424,7 @@ export interface ShiftStep {
   users: string[];
 }
 
-/** `note` is for the two people and the managers; null for others. */
+/** `note` is for the two people and the managers; null for others. `warnings`: for the person who was asked, their own short rest or overlapping shift; never a refusal. */
 export interface ShiftSwap {
   id: string;
   team_id: string;
@@ -438,6 +442,7 @@ export interface ShiftSwap {
   can_cancel: boolean;
   created_at: string;
   answered_at: string | null;
+  warnings: ShiftWarning[];
 }
 
 /**

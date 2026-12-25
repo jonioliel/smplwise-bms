@@ -1787,7 +1787,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | shift | POST | `/api/v1/shift/alerts/{notification_id}/done` | SHIFT-ALERT-2820: handled (the holder, or a team manager). |
 | shift | POST | `/api/v1/shift/alerts/{notification_id}/pass` | SHIFT-ALERT-2820: give it to somebody on the shift or to the backup, who is woken like the shift and has to open it within the team's time, or the steps begin again (the holder, or a team manager). |
 | shift | POST | `/api/v1/shift/alerts/{notification_id}/take` | SHIFT-ALERT-2820: take it. Exactly one person gets `taken`; everybody else is told who has it. |
-| shift | GET | `/api/v1/shift/board` | SHIFT-ROSTER-2820: the slots of up to 31 days, what is missing from now on, the swaps of those days. |
+| shift | GET | `/api/v1/shift/board` | SHIFT-ROSTER-2820: the slots of up to 31 days, what is missing from now on, the swaps of those days and every request that waits for this person's answer. |
 | shift | GET | `/api/v1/shift/end` | SHIFT-ROSTER-2820: what the end of a shift shows. The words of the site's last handover only to who may read them (`reports.shift`, installation). |
 | shift | POST | `/api/v1/shift/end` | SHIFT-ROSTER-2820: end the shift: close the chosen events and write the handover, all or nothing. Whoever is on a shift leaves words for the next shift of |
 | shift | GET | `/api/v1/shift/events` | SHIFT-ROSTER-2820: the events of the teams the person reads, newest first; `before` is the id of the last one of the page before. |
@@ -1795,7 +1795,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | shift | GET | `/api/v1/shift/events/{event_id}` | SHIFT-ROSTER-2820: one event. |
 | shift | PUT | `/api/v1/shift/events/{event_id}` | SHIFT-ROSTER-2820: change an event (`events.record`), close it or open it again (`events.close`). |
 | shift | GET | `/api/v1/shift/events/{event_id}/photo` | SHIFT-ROSTER-2820: the photo of an event. |
-| shift | POST | `/api/v1/shift/events/{event_id}/photo` | SHIFT-ROSTER-2820: one photo of an event, checked and encoded again; another one replaces it (`events.record`). |
+| shift | POST | `/api/v1/shift/events/{event_id}/photo` | SHIFT-ROSTER-2820: one photo of an event, checked and encoded again; another one replaces it (`events.record`). `revision`: the event as it was seen; refused when |
 | shift | GET | `/api/v1/shift/now` | SHIFT-ROSTER-2820: who is on now in every team the person reads, who comes next, the own shift, the open events. |
 | shift | GET | `/api/v1/shift/people` | SHIFT-ROSTER-2820: the people of the teams the person reads: how an alert reaches each, the next shift, an absence. |
 | shift | GET | `/api/v1/shift/people/{user_id}` | SHIFT-ROSTER-2820: one person - the ways an alert arrives, the next shifts, the absences. |

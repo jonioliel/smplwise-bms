@@ -51,6 +51,18 @@ def at_of(text: str | None, now: dt.datetime) -> str:
     return iso_utc(at)
 
 
+def _place_key(place: dict[str, str] | None) -> tuple[str | None, str | None]:
+    return (place["type"], place["id"]) if place else (None, None)
+
+
+def _same_at(text: str, stored: str) -> bool:
+    """The stored time, or its minute (a form that shows minutes sends no seconds)."""
+    try:
+        return parse_utc(text) in (parse_utc(stored), parse_utc(stored).replace(second=0, microsecond=0))
+    except ValueError:
+        return False
+
+
 def places(conn: sqlite3.Connection, building: str | None) -> list[dict[str, Any]]:
     """The buildings and floors an event can name: of one building, or all."""
     out = []
@@ -82,6 +94,12 @@ def get(conn: sqlite3.Connection, eid: str) -> dict[str, Any] | None:
     return dict(r) if r else None
 
 
+def earlier(conn: sqlite3.Connection, actor: str, request_id: str | None) -> dict[str, Any] | None:
+    """The event this person already recorded with the same request: a lost answer, a second press."""
+    r = conn.execute("SELECT * FROM shift_events WHERE created_by = ? AND request_id = ?", (actor, request_id)).fetchone() if request_id else None
+    return dict(r) if r else None
+
+
 def create(conn: sqlite3.Connection, board: Board, team: dict[str, Any], body: dict[str, Any], actor: str) -> dict[str, Any]:
     at = at_of(body.get("at"), board.now)
     slot, _next = board.around(team["id"], parse_utc(at))
@@ -89,10 +107,10 @@ def create(conn: sqlite3.Connection, board: Board, team: dict[str, Any], body: d
     done = body.get("state") == "done"
     eid, stamp = new_id(), iso_utc(board.now)
     conn.execute(
-        "INSERT INTO shift_events(id, team_id, day, part, slot_to, title, place_type, place_id, at, handler_user_id, state, created_at, created_by, closed_at, closed_by) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO shift_events(id, team_id, day, part, slot_to, title, place_type, place_id, at, handler_user_id, state, created_at, created_by, closed_at, closed_by, request_id) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (eid, team["id"], slot.day.isoformat() if slot else None, slot.part["key"] if slot else None, iso_utc(slot.b) if slot else None, title_of(body["title"]), kind, pid, at,
-         handler_of(board, team, body.get("handler_user_id")), "done" if done else "open", stamp, actor, stamp if done else None, actor if done else None))
+         handler_of(board, team, body.get("handler_user_id")), "done" if done else "open", stamp, actor, stamp if done else None, actor if done else None, body.get("client_request_id")))
     return get(conn, eid)  # type: ignore[return-value]
 
 
@@ -107,9 +125,10 @@ def update(conn: sqlite3.Connection, board: Board, team: dict[str, Any], row: di
     sets: dict[str, Any] = {}
     if "title" in body:
         sets["title"] = title_of(body["title"])
-    if "place" in body:
+    # the form sends every field: what did not change is not judged again (an old event, or one at a place that was removed, can still be edited and closed)
+    if "place" in body and _place_key(body["place"]) != (row["place_type"], row["place_id"]):
         sets["place_type"], sets["place_id"] = place_of(conn, team, body["place"])
-    if "at" in body:
+    if "at" in body and not _same_at(body["at"], row["at"]):
         sets["at"] = at_of(body["at"], board.now)
         slot, _next = board.around(team["id"], parse_utc(sets["at"]))
         sets |= {"day": slot.day.isoformat() if slot else None, "part": slot.part["key"] if slot else None, "slot_to": iso_utc(slot.b) if slot else None}
@@ -141,6 +160,17 @@ def rows(conn: sqlite3.Connection, teams: list[str], state: str, before: str | N
         where += " AND (at, id) < (SELECT at, id FROM shift_events WHERE id = ?)"
         args.append(before)
     return [dict(r) for r in conn.execute(f"SELECT * FROM shift_events WHERE {where} ORDER BY at DESC, id DESC LIMIT ?", (*args, limit)).fetchall()]
+
+
+OPEN_MAX = 200
+
+
+def current(conn: sqlite3.Connection, teams: list[str]) -> list[dict[str, Any]]:
+    """What the screen of now shows: every open event first, newest first (an old one is not pushed out by handled ones), then the last ones that were closed."""
+    if not teams:
+        return []
+    done = conn.execute(f"SELECT * FROM shift_events WHERE state = 'done' AND team_id IN ({','.join('?' * len(teams))}) ORDER BY closed_at DESC, id DESC LIMIT ?", (*teams, PAGE)).fetchall()
+    return rows(conn, teams, "open", None, OPEN_MAX) + [dict(r) for r in done]
 
 
 class Viewer:
