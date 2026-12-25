@@ -211,7 +211,7 @@ def access(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
     ctx = Ctx(conn, principal)
     teams = ctx.rights.readable()
     member = any(ctx.rights.belongs(t) for t in teams)
-    area = member or VIEW in held or MANAGE in held
+    area = member or MANAGE in held or (VIEW in held and bool(teams))  # an upgrade puts nothing in a menu: `shift.view` shows it from the first team
     waiting = [r for r in _swap_rows(ctx, [t["id"] for t in teams], None) if r["to_user_id"] == ctx.me and ch.swap_state(r, ctx.board) == "waiting"]
     return {**out, "enabled": True, "show": area or old, "tabs": ["now", "board", "team"] if area else out["tabs"], "can_create_team": MANAGE in held, "teams": len(teams),
             "open_alerts": len(al.Viewer(conn, ctx.board, ctx.rights).rows(True)),

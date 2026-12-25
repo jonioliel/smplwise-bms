@@ -137,7 +137,9 @@ uniform 404.
 
 ### `GET /shift/access`
 
-`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area. A holder of `reports.shift` keeps the summary and the handover that
+`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area. `shift.view` alone shows it only when there is a team the person reads
+(`teams` > 0): an upgrade puts nothing in anybody's menu. A holder of `shift.manage` sees it at once; with `teams: 0` and `can_create_team: true` the screen explains in a few words how to begin.
+A holder of `reports.shift` keeps the summary and the handover that
 exist today while `reports.shift.enabled` is on: `show` is true with `tabs: ["now"]`, also when this area is switched off (`enabled: false`).
 
 ```json access
@@ -608,6 +610,10 @@ New notification sources, each to the person it concerns only, in the app and on
 - Every person in an answer is `{user_id, name, me, active, unlinked}`. Draw initials from `name`. Never build a number from `whatsapp_masked`.
 - After any 409, read again and keep what the person typed.
 - On the socket (`/me/ws`) the existing `notification` and `notification_state` frames announce an alert that was taken or done; read `/shift/alerts` again on them.
+
+- A page choice (2.77) saved before this version that closed the old page closes the board and the team as well, until a choice that knows them is saved. This holds for a choice of a person and of
+  a role, in the mode "all but"; in the mode "only", the board and the team stay closed because nobody opened them. `GET /access/page-access/...` lists them in `closed` and still in `new_pages`.
+  An upgrade therefore opens nothing that was closed.
 
 Corrections since the first commit:
 
