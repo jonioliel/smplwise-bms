@@ -46,12 +46,17 @@ On a Windows workstation with fakes: a made-up microphone, a mocked API and a mo
 | `evidence-talk-mic-truth-2811.spec.ts`, three sizes, Hebrew and English | the code before | 24 of 24 failed: 22 on the sentence, as they should, 2 because the first page was not up in time |
 | its two tests of a talk that is not open here | before the sentence of "this device" | failed on the old sentence, as they should |
 | the same file, 24 tests | `f48a9876da` | 24 passed |
-| the same file, 30 tests | the code of `8979c29c49`, just before its commit | 25 passed, 5 failed: 2 on the limit of loading the page, 3 because the first element looked for was not found. The machine was busy, but the cause is not proven; the repeat of these five is open |
+| the same file, 30 tests, a development server on a busy workstation | the code of `8979c29c49`, just before its commit | 25 passed, 5 failed before the answer key was pressed: 2 on the limit of loading the page, 3 while waiting for the call sheet |
+| the same run again | `8979c29c49` | 26 passed, 4 failed at the same place: the first four tests of the run, desktop in Hebrew. Three of the five passed this time; "opens" and "a blocked microphone" on desktop in Hebrew failed in both runs |
 | `unit-talk-mic-truth-2811`, `unit-wkf01f02-295`, `unit-wiskey-station-media`, `unit-i18n-home`, `unit-incoming-calls`, `unit-physical-confirm-2540`, `unit-modal-stack-guard-2442` | `f48a9876da` | 69 passed |
 | `unit-talk-mic-truth-2811`, `unit-i18n-home` | this branch | 16 passed |
 | types (app and tests), eslint, the language and design ratchets, the count forms | `f48a9876da` | clean, no rise |
+| types (app and tests) | `8979c29c49` | clean |
 
 Two older unit files count the timers of a talk; their rigs now count the idle timer only, because the end of the time has one of its own.
+
+Open: "opens" and "a blocked microphone" on desktop in Hebrew have not passed on the code of `8979c29c49` yet (both passed on `f48a9876da`). The local server took 11 to 60
+seconds for a page in those minutes, which fits, but the cause is not proven. The 30 tests on a built site decide.
 
 NOT_RUN: the test server (kept for 2.81), the other screens of the home interface and the pictures under test (`pixel-*`), a real station
 and a real microphone.
