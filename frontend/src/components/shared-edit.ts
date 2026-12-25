@@ -16,7 +16,7 @@ export interface EditField<T> {
   same?: (a: T, b: T) => boolean;
 }
 export type EditFields<T, F extends string> = Readonly<Record<F, EditField<T>>>;
-export interface Rebased<T, F extends string> { draft: T; theirs: F[]; both: F[] }
+interface Rebased<T, F extends string> { draft: T; theirs: F[]; both: F[] }
 
 const keysOf = <T, F extends string>(fields: EditFields<T, F>): F[] => Object.keys(fields) as F[];
 
