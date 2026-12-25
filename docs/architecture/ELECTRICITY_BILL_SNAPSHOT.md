@@ -290,6 +290,8 @@ words it was issued with.
 - Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
 - With `to_pay` the note `paid_before` says that only the difference is settled. Since 2.82 it has `text_in` too, the sentence in the four languages of the residents' page, which shows the
   sealed words and not the ones of today. A bill of 2.81 has only `text_he` and `text_i18n`.
+- `"part": true` (since 2.83, BILL-PAID-AMOUNT-2830) is there when no bill before it was paid in full. `total` is then what was received, `difference` above 0 is what is left to pay, by the
+  day of the bill, and a renderer says "received" and not "marked as paid".
 - `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued. The bill is then an ordinary one to pay: the
   sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
   the form above.

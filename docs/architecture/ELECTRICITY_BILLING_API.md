@@ -216,7 +216,9 @@ correction is issued: reason "הוחלף ב-<number>"). A paid bill can only be 
 | DELETE | `/bills/{id}` | query `row_version` | 204 (draft only) |
 | POST | `/bills/{id}/issue` | `{row_version, client_request_id, issue_date?}` (issue_date default today, not in the future, not before the period end) | `Bill` (number, snapshot sealed). Repeating with the same `client_request_id` → 200 with the same issued bill |
 | POST | `/bills/{id}/sent` | `{at?, how: "email"|"hand"|"other", note?}` | `Bill` |
-| POST | `/bills/{id}/paid` | `{at?, reference?}` | `Bill` |
+| POST | `/bills/{id}/paid` | `{at?, reference?, amount?, client_request_id?, row_version?}` | `Bill`. With `amount` a payment is written (since 2.83, water too) and the bill is `paid` when nothing is left; without it only the mark. 422 `validation`, `amount_required`; 409 `payment_already_written`, `bill_state` |
+| POST | `/bills/{id}/payments/{pid}/cancel` | `{reason, row_version?}` (1-300 chars) | `Bill`. The payment stays in `Bill.payments` as cancelled; 409 `payment_cancelled` |
+| POST | `/bills/{id}/paid/cancel` | `{reason, row_version?}` | `Bill`. Takes back a mark that has no sum |
 | POST | `/bills/{id}/correct` | `{client_request_id}` | 201 `Bill` (a new draft, revision + 1, same period, `replaces_bill_id`); 409 `bill_state` when a correction draft already exists (`details.bill_id`) |
 | POST | `/bills/{id}/void` | `{reason}` (1-300 chars) | `Bill` |
 | GET | `/bills/{id}/pdf` | query `copy=1` (watermark "העתק"); `lang=en` (the English translation, never stored, `<number>-en.pdf`) | `application/pdf`, file name `<number>.pdf` (draft: `draft-<id>.pdf`, watermark "טיוטה"; void: "בוטל"). Rendered by `services/bill_pdf.render_bill_pdf` in a worker thread (a plain `def` route). 503 `pdf_unavailable` / `pdf_render_failed` / `pdf_timeout`; 422 `pdf_page_limit` / `pdf_too_large` |
