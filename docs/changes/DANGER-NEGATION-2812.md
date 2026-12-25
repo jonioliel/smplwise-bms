@@ -43,4 +43,11 @@ In 2.82 a negation counts only right before the word, so the same text is urgent
 
 ## Verification
 
-NOT_RUN yet: the results are in the next commit of this document.
+Run on `f24a732269`, 2026-12-25 and 26, one file at a time.
+
+| Check | Result |
+|---|---|
+| `tests/test_danger_negation_2812.py` | 59 passed |
+| `tests/test_intake_rules_098.py` | 51 passed |
+| `tests/test_intake_service_098.py`, in two parts | 13 and 15 passed: all 28 |
+| 1,327 sentences, the rules before and after | 7 changed, all of them to urgent |
