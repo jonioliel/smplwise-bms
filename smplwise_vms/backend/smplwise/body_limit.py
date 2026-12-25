@@ -370,9 +370,14 @@ def _correlation(headers: list[tuple[bytes, bytes]]) -> str:
 
 
 async def refuse(send, scope: dict[str, Any], limit: int, rule: str) -> None:
-    cid = _correlation(list(scope.get("headers") or []))
-    body = json.dumps({"code": "payload_too_large", "user_message": f"הבקשה גדולה מהמותר ({_size(limit)}).", "retryable": False,
-                       "correlation_id": cid, "details": {"max_bytes": limit, "stage": STAGE, "rule": rule}},
+    headers = list(scope.get("headers") or [])
+    cid = _correlation(headers)
+    code, text, details = "payload_too_large", f"הבקשה גדולה מהמותר ({_size(limit)}).", {"max_bytes": limit, "stage": STAGE, "rule": rule}
+    if rule == "backup_upload":  # BACKUP-SIZE-2820: the same refusal as the route's own, with the size of the file as far as it is known
+        code, limit, size = "backup_too_large", limit - MULTIPART_SLACK, _declared_length(headers)
+        text = f"הקובץ גדול מדי: {_size(size)}. הגבול הוא {_size(limit)}." if size else f"הקובץ גדול מדי. הגבול הוא {_size(limit)}."
+        details = {**details, "max_bytes": limit, "bytes": size}
+    body = json.dumps({"code": code, "user_message": text, "retryable": False, "correlation_id": cid, "details": details},
                       ensure_ascii=False).encode("utf-8")
     await send({"type": "http.response.start", "status": 413,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),

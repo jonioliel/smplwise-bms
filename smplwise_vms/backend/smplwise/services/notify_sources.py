@@ -358,8 +358,9 @@ def _backup_facts(settings: Settings) -> dict[str, Any]:
     from . import backup as backup_svc, health_report
 
     try:
-        items = backup_svc.list_backups(settings)
-    except OSError:
+        items = backup_svc.complete(backup_svc.list_backups(settings))
+    except Exception:  # noqa: BLE001 - read before the groups of `tick`: a fault here would take the whole pass with it
+        log.exception("the list of the backups could not be read for the notifications")
         return {"known": False}
     if items:
         return {"known": True, "none": False, "age_s": health_report._age_s(items[0]["created_at"]), "newest_at": items[0]["created_at"]}
@@ -524,8 +525,11 @@ def storage_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
 @safe
 def backup_failed(db: Database) -> None:
     """The daily backup raised: `backup.failed` (managers, email by default). Resolved by backup_resolution once a newer backup exists."""
+    from .backup import last_failure
+
     with db.connection(label="notify.backup") as conn:
-        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup"))
+        full = (last_failure(conn, []) or {}).get("reason") == "no_space"  # BACKUP-SIZE-2820: what a person can do something about is said
+        notify.emit_full(conn, notify.Signal("backup.failed", "system", "backup", place=sysnote("health.backup_no_space") if full else None))
 
 
 def backup_resolution(conn: sqlite3.Connection, backups: dict[str, Any]) -> dict[str, int]:

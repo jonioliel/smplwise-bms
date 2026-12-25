@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from . import backup_space
 from . import energy_store as st
 from . import meter_history as mh
 
@@ -137,7 +138,9 @@ def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
             store.copy_to(copy)
             z.write(copy, mh.DB_MEMBER)
         return True
-    except Exception:  # noqa: BLE001 - never raises, like the rest
+    except Exception as exc:  # noqa: BLE001 - never raises, like the rest
+        if backup_space.is_full(exc):
+            raise
         log.warning("the measurements were left out of the backup", exc_info=True)
         return False
 
@@ -188,7 +191,7 @@ def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names:
 
 
 def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
-    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part)."""
+    """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part), except for a full disk."""
     info = _add_counters(settings, z, with_history=with_history, split=split)
     if with_history and _add_measurements(settings, z):
         info["measurements"] = True
@@ -211,7 +214,9 @@ def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, spli
                 z.write(copy, DB_MEMBER)
             info["history"] = True
         return info
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        if backup_space.is_full(exc):
+            raise  # BACKUP-SIZE-2820: the disk is full, so there is no archive to save
         log.warning("energy part of the backup skipped", exc_info=True)
         return {"daily": 0, "history": False, "error": True}
 

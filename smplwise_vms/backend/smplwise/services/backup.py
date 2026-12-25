@@ -16,8 +16,10 @@ import logging
 import re
 import shutil
 import sqlite3
+import struct
 import time
 import zipfile
+import zlib
 from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import Any
@@ -26,7 +28,7 @@ from .. import __version__
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
-from . import safe_paths
+from . import backup_space, safe_paths
 
 log = logging.getLogger("smplwise.backup")
 
@@ -424,6 +426,9 @@ SETTINGS_KEEP = SETTINGS_KEEP | {DAILY_STATE_KEY}
 # PRE-UPGRADE-COPY-2800: {"to", "at", "reason"} of an upgrade that went on without its safety copy; speaks of the files of THIS installation
 PRE_UPGRADE_KEY = "backup.pre_upgrade.failed"
 SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
+# BACKUP-SIZE-2820: {"at", "kind", "reason", "needed_bytes", "free_bytes"} of the last daily or manual copy that was not written, until the next good one
+LAST_FAILED_KEY = "backup.last_failed"
+SETTINGS_KEEP = SETTINGS_KEEP | {LAST_FAILED_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
@@ -507,6 +512,12 @@ MAX_UPLOAD = 200 * 1024 * 1024
 MANIFEST_MAX_BYTES = 1024 * 1024
 TABLE_MEMBER_MAX_BYTES = 256 * 1024 * 1024
 FILE_MEMBER_MAX_BYTES = 512 * 1024 * 1024
+# BACKUP-SIZE-2820: zipfile builds an object for every line of the contents list, about ten times its size, so an uploaded file is judged by
+# its end record first. Far above a real installation as well.
+MEMBERS_MAX = 100_000
+DIRECTORY_MAX_BYTES = 16 * 1024 * 1024
+AHEAD_MAX_S = 2 * 86400  # a backup dated further ahead than this was not made by a computer with a right clock
+WORD_MAX, NOTE_MAX = 40, 1000  # characters the list shows of a manifest's kind and version, and of its note
 
 
 def read_member_capped(z: zipfile.ZipFile, name: str, cap: int) -> bytes:
@@ -641,11 +652,33 @@ def _whole(out: Path) -> Iterator[Path]:
         raise
 
 
+def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energy_history: bool, water_history: bool) -> int:
+    """What the files of an archive weigh before they are compressed (most of them hardly shrink). A measurement database counts twice: it is
+    copied beside before it goes in."""
+    refs = {rel for rel in (_rel(settings, ref) for ref in _file_refs(data)) if rel}
+    stores = (["energy.db", "measure.db"] if energy_history else []) + (["water.db"] if water_history else [])
+    return sum(backup_space.size_of(settings.data_dir / rel) for rel in refs) + 2 * sum(backup_space.size_of(settings.data_dir / n) for n in stores)
+
+
+def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
+    """What a restore adds to the disk: every file for what it grows by, and the measurement databases, which are unpacked beside."""
+    grow = 0
+    for info in z.infolist():
+        if info.filename.startswith("files/"):
+            rel = info.filename[len("files/"):]
+            grow += max(0, info.file_size - backup_space.size_of(settings.data_dir / rel)) if restorable(rel) else 0
+        elif info.filename.endswith(".db"):
+            grow += 2 * info.file_size
+    return grow
+
+
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
-              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None) -> Path:
+              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None,
+              with_files: bool = True) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
-    left out and the manifest says so (`sensitive.state = omitted`)."""
+    left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
+    in the manifest (`without_files`): a way back on the installation whose files are still there."""
     now = dt.datetime.now(dt.timezone.utc)
     created_at = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
     data, payload = sens.split(data)
@@ -660,10 +693,14 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
+    heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
+    reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
+    backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
     with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
-        for ref in _file_refs(data):
+        backup_space.require(out.parent, heavy, reserve)
+        for ref in _file_refs(data) if with_files else ():
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None
             if rel and src and src.is_file():
@@ -689,6 +726,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "tables": {t: len(rows) for t, rows in data.items()},
             "files": files,
             "missing_files": missing[:50],
+            **({} if with_files else {"without_files": True}),
             "energy": energy,
             "water": water,
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),
@@ -707,24 +745,93 @@ def read_manifest(path: Path) -> dict[str, Any]:
     return m
 
 
+def _of(m: dict[str, Any], key: str, kind: type) -> Any:
+    """A field of a manifest, None when it is not of its kind (True is no number), or a text that no answer can carry (`_sendable`)."""
+    v = m.get(key)
+    return v if type(v) is kind and (kind is not str or _sendable(v)) else None
+
+
+def _sendable(text: str) -> bool:
+    """JSON may hold half a pair of characters ("\\ud800"), which UTF-8 cannot write: one such text would fail the whole answer."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _date(value: Any) -> str | None:
+    """The date of a manifest as Arx writes it (UTC, seconds, "Z"): the list is sorted by it and its age is counted from it. None for one that has no
+    zone, cannot be read or is far ahead of the clock."""
+    try:
+        at = dt.datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) and len(value) <= 40 else None
+        if at is None or at.tzinfo is None or at.timestamp() > time.time() + AHEAD_MAX_S:
+            return None
+        return at.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def _check_manifest(m: Any) -> None:
+    """The fields the list and a restore read are of their kind (ValueError names the first that is not). One that is missing is no fault: archives
+    of earlier versions have fewer."""
+    if not isinstance(m, dict) or type(m.get("format")) is not int or m["format"] != FORMAT:
+        raise ValueError("unsupported backup format")
+    for key, kind in (("kind", str), ("note", str), ("app_version", str), ("schema_version", int), ("tables", dict), ("files", int)):
+        if m.get(key) is not None and _of(m, key, kind) is None:
+            raise ValueError(f"the manifest is damaged ({key})")
+    if not all(type(n) is int and _sendable(t) for t, n in (m.get("tables") or {}).items()):
+        raise ValueError("the manifest is damaged (tables)")
+    if m.get("created_at") is not None and _date(m["created_at"]) is None:
+        raise ValueError("the manifest is damaged, or its date has no time zone or is ahead of this computer's clock (created_at)")
+
+
+def check_directory(f: Any) -> None:
+    """The contents list of an uploaded file is not longer than a backup's, read from the end record before `ZipFile` loads the list. The record
+    is found by zipfile's own function, so both see the same list; it goes by the bytes of the list and not by the count, so the lines are
+    counted there too."""
+    try:
+        end = zipfile._EndRecData(f)  # type: ignore[attr-defined]
+    except (OSError, struct.error):
+        end = None
+    if not end:
+        raise ValueError("not a zip file")
+    size, start = end[zipfile._ECD_SIZE], end[zipfile._ECD_LOCATION] - end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+    if end[zipfile._ECD_SIGNATURE] == zipfile.stringEndArchive64:  # type: ignore[attr-defined]
+        start -= zipfile.sizeEndCentDir64 + zipfile.sizeEndCentDir64Locator  # type: ignore[attr-defined]
+    if start < 0:
+        raise ValueError("not a zip file")
+    lines = end[zipfile._ECD_ENTRIES_TOTAL]  # type: ignore[attr-defined]
+    if size <= DIRECTORY_MAX_BYTES:
+        f.seek(start)
+        lines = max(lines, f.read(size).count(zipfile.stringCentralDir))  # type: ignore[attr-defined]
+    f.seek(0)
+    if size > DIRECTORY_MAX_BYTES or lines > MEMBERS_MAX:
+        raise ValueError(f"the contents list of the archive is too long (at most {MEMBERS_MAX} files)")
+
+
 def entry(path: Path) -> dict[str, Any]:
     st = path.stat()
     try:
         m = read_manifest(path)
-    except (ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError):
+    except Exception:  # noqa: BLE001 - one file that cannot be read is shown as such and never takes the list down
         m = {}
-    kind = m.get("kind") or ("upload" if path.name.startswith("upload-") else "manual")
+    kind = _of(m, "kind", str)
+    if not kind or len(kind) > WORD_MAX:
+        kind = "upload" if path.name.startswith("upload-") else "manual"
+    tables = _of(m, "tables", dict) or {}
     return {
         "name": path.name,
         "bytes": st.st_size,
-        "created_at": m.get("created_at") or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "created_at": _date(m.get("created_at")) or dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "kind": kind,
-        "note": m.get("note", ""),
-        "app_version": m.get("app_version"),
-        "schema_version": m.get("schema_version"),
-        "tables": m.get("tables", {}),
-        "files": m.get("files", 0),
+        "note": (_of(m, "note", str) or "")[:NOTE_MAX],
+        "app_version": (_of(m, "app_version", str) or "")[:WORD_MAX] or None,
+        "schema_version": _of(m, "schema_version", int),
+        "tables": {t: n for t, n in tables.items() if type(n) is int and _sendable(t)},
+        "files": _of(m, "files", int) or 0,
         "valid": bool(m),
+        "without_files": m.get("without_files") is True,
         "sensitive": _sensitive_summary(m),
     }
 
@@ -748,6 +855,12 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
     items = [entry(p) for p in backups_dir(settings).glob("*.zip")]
     items.sort(key=lambda e: e["created_at"], reverse=True)
     return items
+
+
+def complete(backups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The backups of the list (`list_backups`) that bring everything back. What asks "is there a backup, and how old is it" counts these alone: a
+    copy of the tables that was made before an upgrade on a full disk (`without_files`) is the way back from that upgrade and nothing more."""
+    return [b for b in backups if b.get("valid", True) and not b.get("without_files")]
 
 
 def prune(settings: Settings, held: Collection[str] = ()) -> list[str]:
@@ -1053,6 +1166,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): before any row is deleted
+        backup_space.require(settings.data_dir, _restore_bytes(settings, z))  # BACKUP-SIZE-2820
         for t in tables:
             member = f"data/{t}.json"
             if member in names:
@@ -1260,7 +1374,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     if files_skipped:
         log.warning("restore skipped %s archive file(s) outside the restorable set", files_skipped)
     return {"mode": mode, "scope": scope, "tables": counts, "files": files, "files_skipped": files_skipped, "skin_controls_swept": swept, "bakes_swept": bakes_swept, "skipped_unsafe": skipped,
-            "kept_current": kept_current, "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": manifest.get("app_version"), "created_at": manifest.get("created_at"),
+            "kept_current": kept_current, "roles_pruned": roles_pruned, "door_automations": {"disarmed": door_blocks_disarmed, "dropped": door_blocks_dropped}, "energy": energy, "water": water, "app_version": _of(manifest, "app_version", str), "created_at": _of(manifest, "created_at", str),
             "update_apply_enabled": update_switch, "backgrounds_rejected": backgrounds_rejected, "capture_lease_settings": lease_settings,
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
@@ -1482,25 +1596,45 @@ def _prune_role_permissions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return out
 
 
-def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
-    if len(content) > MAX_UPLOAD:
-        raise ValueError("backup file too large")
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as z:
-            if "manifest.json" not in z.namelist():
-                raise ValueError("not a SMPLWISE backup (manifest.json missing)")
-            check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
-            m = json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
-    except zipfile.BadZipFile as exc:
-        raise ValueError("not a zip file") from exc
-    if m.get("format") != FORMAT:
-        raise ValueError("unsupported backup format")
+def check_upload(source: Any) -> None:
+    """An uploaded file (a path or a file object) is an Arx backup, or ValueError. Only its contents list and its manifest are read."""
+    with open(source, "rb") if isinstance(source, Path) else contextlib.nullcontext(source) as f:
+        check_directory(f)
+        try:
+            m = _uploaded_manifest(f)
+        except ValueError:
+            raise
+        except (zipfile.BadZipFile, zlib.error, struct.error, EOFError, KeyError, RuntimeError) as exc:  # RuntimeError: locked, or nested too deep
+            raise ValueError(f"not a zip file ({type(exc).__name__})") from None
+    _check_manifest(m)
+
+
+def _uploaded_manifest(f: Any) -> Any:
+    with zipfile.ZipFile(f) as z:
+        if "manifest.json" not in z.namelist():
+            raise ValueError("not a SMPLWISE backup (manifest.json missing)")
+        if any(i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in z.infolist()):
+            raise ValueError("a member of the archive is packed in a way Arx does not use")
+        check_member_sizes(z)  # LOWS-BACKEND-2550 (CORE-09): an archive with an over-size member is refused at upload
+        return json.loads(read_member_capped(z, "manifest.json", MANIFEST_MAX_BYTES).decode("utf-8"))
+
+
+def upload_name(settings: Settings) -> Path:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     out = backups_dir(settings) / f"upload-{stamp}.zip"
     n = 1
     while out.exists():
         n += 1
         out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
+    return out
+
+
+def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
+    if len(content) > MAX_UPLOAD:
+        raise ValueError("backup file too large")
+    check_upload(io.BytesIO(content))
+    out = upload_name(settings)
+    backup_space.require(out.parent, len(content))
     with _whole(out) as tmp:
         tmp.write_bytes(content)
     return entry(out)
@@ -1514,7 +1648,7 @@ def pre_upgrade(settings: Settings) -> Path | None:
     return pre_upgrade_copy(settings)[0]
 
 
-def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | None]:
+def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, Any] | None]:
     """Before migrations run: if the stored application version differs from this build, write a backup of the
     existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed; and, when it was needed and
     could not be written, what `record_version` keeps of that (PRE-UPGRADE-COPY-2800). Nobody else writes archives yet: a part of one
@@ -1533,17 +1667,26 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | 
             stored = get_setting(conn, "app.version")
             if stored == __version__:
                 return None, None
-            data = snapshot(conn)
-            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}",
-                            split=_energy_backup.split_days(conn))
+            data, schema, split = snapshot(conn), schema_version(conn), _energy_backup.split_days(conn)
         finally:
             conn.close()
+        note = f"before upgrade {stored or 'unknown'} -> {__version__}"
+        try:
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split)
+        except (OSError, sqlite3.Error) as exc:
+            if not backup_space.is_full(exc):
+                raise
+            # BACKUP-SIZE-2820: the tables alone are still the way back on this installation, whose files stay where they are. It is said like a
+            # missing copy, and the older ones, which have their files, all stay
+            out = write_zip(settings, data, "auto-pre-upgrade", schema, note=note, split=split, with_files=False)
+            log.warning("pre-upgrade backup written without the stored files: %s", exc)
+            return out, {"to": __version__, "at": now_iso(), "reason": "no_space", "without_files": True, **backup_space.numbers(exc)}
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
             prune(settings, {out.name} | _way_back(settings, stored))
         return out, None
     except Exception as exc:  # noqa: BLE001 - never block start-up because of the safety copy
         log.warning("pre-upgrade backup skipped: %s", exc)
-        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc)}
+        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc), **backup_space.numbers(exc)}
 
 
 def _way_back(settings: Settings, stored: str | None) -> set[str]:
@@ -1569,14 +1712,14 @@ def _way_back(settings: Settings, stored: str | None) -> set[str]:
 
 def _why(exc: Exception) -> str:
     """The kind of a failed write, for the texts `health.pre_upgrade.<kind>`; the error itself, with its paths, is only in the log."""
-    if getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+    if backup_space.is_full(exc):
         return "no_space"
     if getattr(exc, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "denied"
     return "unread" if isinstance(exc, sqlite3.Error) else "failed"
 
 
-def record_version(db: Database, failed: dict[str, str] | None = None) -> None:
+def record_version(db: Database, failed: dict[str, Any] | None = None) -> None:
     """The version that ran, and with it whether its upgrade had a safety copy (`failed` of `pre_upgrade_copy`): one write, so the start
     that did not get here asks for the copy again."""
     with db.connection() as conn:
@@ -1592,11 +1735,36 @@ def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]])
     """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
     try:
         r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
-        if not r or any(b["created_at"] >= r["at"] and b.get("valid", True) and not b["name"].startswith("upload-") for b in backups):
+        if not r or any(b["created_at"] >= r["at"] and not b["name"].startswith("upload-") for b in complete(backups)):
             return None
-        return {"to": str(r["to"]), "reason": r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"}
+        reason = r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"
+        return {"to": str(r["to"]), "reason": "without_files" if r.get("without_files") is True else reason}
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def note_failure(conn: sqlite3.Connection, kind: str, exc: Exception) -> None:
+    """BACKUP-SIZE-2820: the copy that was not written, for the list and for the words of the notification."""
+    set_setting(conn, LAST_FAILED_KEY, json.dumps({"at": now_iso(), "kind": kind, "reason": _why(exc), **backup_space.numbers(exc)}, sort_keys=True))
+
+
+def forget_failure(conn: sqlite3.Connection) -> None:
+    conn.execute("DELETE FROM settings WHERE key = ?", (LAST_FAILED_KEY,))
+
+
+def last_failure(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The newest copy that is missing: of the daily and the manual ones, or the one before the upgrade (`backups`: list_backups)."""
+    found = []
+    for key, kind in ((LAST_FAILED_KEY, None), (PRE_UPGRADE_KEY, "auto-pre-upgrade" if no_pre_upgrade_copy(conn, backups) else "")):
+        try:
+            r = json.loads(get_setting(conn, key) or "null")
+        except (ValueError, TypeError):
+            continue
+        if isinstance(r, dict) and kind != "" and isinstance(r.get("at"), str):
+            sizes = {k: r[k] if isinstance(r.get(k), int) else None for k in ("needed_bytes", "free_bytes")}
+            found.append({"at": r["at"], "kind": kind or str(r.get("kind")), "reason": r["reason"] if r.get("reason") in ("no_space", "denied", "unread") else "failed", **sizes,
+                          "without_files": r.get("without_files") is True})
+    return max(found, key=lambda r: r["at"], default=None)
 
 
 DAILY_START_DELAY_S = 600  # CORE-02: the first look after start-up - a restart loop never writes a copy per start
@@ -1606,7 +1774,7 @@ DAILY_CHECK_S = 3600  # CORE-02: how often the loop looks whether the daily copy
 def _iso_epoch(value: Any) -> float | None:
     try:
         return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OSError, OverflowError):  # a date the computer's calendar does not reach (Windows: before 1970)
         return None
 
 
@@ -1635,9 +1803,11 @@ def daily_state(db: Database, settings: Settings) -> dict[str, Any]:
     return out
 
 
-def _store_daily_state(db: Database, state: dict[str, Any]) -> None:
+def _store_daily_state(db: Database, state: dict[str, Any], made: bool = False) -> None:
     with db.connection(label="backup.daily_state_write") as conn:
         set_setting(conn, DAILY_STATE_KEY, json.dumps({k: state.get(k) for k in ("last_at", "archive", "offbox_for")}, sort_keys=True))
+        if made:
+            forget_failure(conn)
 
 
 def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = DAILY_SECONDS) -> dict[str, Any]:
@@ -1658,10 +1828,12 @@ def daily_tick(db: Database, settings: Settings, now: float, interval_s: int = D
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("daily backup failed: %s", exc)
             did["failed"] = True
+            with contextlib.suppress(sqlite3.Error), db.connection(label="backup.failed") as conn:
+                note_failure(conn, "auto-daily", exc)
             notify_sources.backup_failed(db)  # CR-018: the administrators hear about a failed automatic backup (resolved by the next good one)
             return did
         state.update(last_at=now, archive=e["name"])
-        _store_daily_state(db, state)
+        _store_daily_state(db, state, made=True)
         did["backup"] = e["name"]
     if state["archive"] and state["archive"] != state["offbox_for"] and (backups_dir(settings) / state["archive"]).is_file():
         did["offbox"] = offbox_runtime.after_backup(db, settings, state["archive"])  # DATASTORE-295 phase 2 (enabled targets only; never raises)

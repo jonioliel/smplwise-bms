@@ -14,6 +14,7 @@ export interface BackupBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  without_files: boolean;
   sensitive: BackupCreateBackupSensitive;
   manifest: BackupBackupManifest;
 }
@@ -63,6 +64,9 @@ export interface BackupBackupsApi {
   policy: Record<string, number>;
   bytes: number;
   schema_version: number;
+  max_upload_bytes: number;
+  free_bytes: number | null;
+  failed: BackupBackupsApiFailed | null;
 }
 
 export interface BackupBackupsApiBackup {
@@ -76,12 +80,22 @@ export interface BackupBackupsApiBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  without_files: boolean;
   sensitive: BackupBackupsApiBackupSensitive;
 }
 
 export interface BackupBackupsApiBackupSensitive {
   state: string;
   counts?: Record<string, unknown>;
+}
+
+export interface BackupBackupsApiFailed {
+  at: string;
+  kind: string;
+  reason: string;
+  needed_bytes: number | null;
+  free_bytes: number | null;
+  without_files: boolean;
 }
 
 export interface BackupCreateBackup {
@@ -95,6 +109,7 @@ export interface BackupCreateBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  without_files: boolean;
   sensitive: BackupCreateBackupSensitive;
 }
 
