@@ -424,6 +424,7 @@ export const en = {
   'צריך להזין קריאת התחלה תקינה': 'Enter a valid start reading',
   'אזור': 'Area',
   'דיווח אחרון': 'Last report',
+  'ממתינה לבירור, עד {t} לכל היותר': 'Being checked, until {t} at the latest',
   'יחידה': 'Unit',
   'מונה מצטבר': 'cumulative meter',
   'בקבוצות': 'In accounts',

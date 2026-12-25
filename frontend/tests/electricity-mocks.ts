@@ -103,6 +103,8 @@ export interface MockOptions {
   now?: string;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already. */
   shown?: { id: string; kwh: number };
+  /** METER-REPLAY-2820: this meter sends old readings, and until when they wait */
+  waiting?: { id: string; until: string };
   /** METER-PLACE-EMPTY-2790: the sites with their buildings and floors (without it the catalogue is refused); the tenants module is on */
   sites?: unknown[];
   tenants?: boolean;
@@ -393,7 +395,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
         m.revision += 1;
         return json(route, { ...out(m), epochs: list, used_in: m.used_in });
       }
-      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in, new_meter_kwh: opts.shown?.id === id ? opts.shown.kwh : null });
+      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in, new_meter_kwh: opts.shown?.id === id ? opts.shown.kwh : null, ...(opts.waiting?.id === id ? { held: { value_kwh: 1, at: new Date().toISOString(), until: opts.waiting.until } } : {}) });
       if (method === 'PATCH') {
         const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean; stale_after_minutes?: number | null };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');

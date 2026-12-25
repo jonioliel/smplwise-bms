@@ -38,6 +38,8 @@ export interface WaterMockOptions {
   sums?: object;
   /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
   shown?: { id: string; litres: number };
+  /** METER-REPLAY-2820: this meter sends old readings, and until when they wait */
+  waiting?: { id: string; until: string };
   /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on (`infra/water/places`); a PATCH of a meter with a place moves it there.
    * `stale`: somebody else changed the meter first, and the save is refused once */
   placeList?: ConnectPlaces;
@@ -285,7 +287,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         if ('floor_id' in b) places[m.id] = f ? { floor_id: f.id, floor_name: f.name, building_id: f.building_id, building_name: f.building_name, unit_id: u?.id ?? null, unit_label: u?.label ?? null, unit_kind: u?.kind ?? null } : null;
         revisions[m.id] = b.revision + 1;
       }
-      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, new_meter_l: shown, ...(opts.waiting?.id === m.id ? { held: { value_l: 1, at: iso(H), until: opts.waiting.until } } : {}), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
