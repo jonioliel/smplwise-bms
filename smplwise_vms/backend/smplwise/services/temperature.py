@@ -184,6 +184,7 @@ MESSAGES: dict[str, dict[str, str]] = {
                                 "en": "You have reached the report link limit for the last 24 hours. Try again later, or ask a manager to change the limit in the settings."},
     "report_link_too_large": {"he": "הדוח גדול מדי לקישור; יש לצמצם טווח או יחידות.", "en": "The report is too large for a link; narrow the range or the units."},
     "link_not_found": {"he": "הקישור לא נמצא.", "en": "The link was not found."},
+    "report_link_request": {"he": "הבקשה השתנתה. יש לשלוח שוב.", "en": "The request changed. Send it again."},
     "report_link_wa_off": {"he": "שליחת הקישור בוואטסאפ כבויה בהגדרות.", "en": "Sending the link by WhatsApp is turned off in the settings."},
     "report_link_wa_none": {"he": "לא הוגדרו נמענים לשליחת הקישור.", "en": "No recipients are set for sending the link."},
     "report_link_not_live": {"he": "הקישור כבר אינו בתוקף.", "en": "The link is no longer valid."},

@@ -1,0 +1,39 @@
+# ONCE-REST-2830 - a backup and a temperature report that are asked for again happen once
+
+Target 2.83. Branch `pilot/ONCE-REST-2830`, on `pilot/BACKUP-HONEST-REST-2830` (the same function of the backup). No migration.
+
+## 1. What was wrong
+
+- "Back up now", then the answer is lost (a proxy that gives up on a long backup, a phone that changes network): the screen shows an error,
+  the button is pressed again, and there are two backups.
+- The temperature report and its temporary link by WhatsApp: the same press sent everything twice.
+- The add-on restarted while a report message was being handed over: the row was still "queued", so the message was sent again after the start.
+- A manual backup beside the daily one: both were whole, but each asked for free space as if it were alone. Two of the same kind that start in
+  the same second chose one name.
+
+## 2. What changes
+
+- **One id for one press** (`frontend/src/api/ask-once.ts`). The same id goes out again only while no answer came (no connection, 5xx, "still
+  running") and nothing in the request changed. After an answer, a press is a new request: a second backup on purpose is still made.
+- **The manual backup** (`services/backup_once.py`): the second request waits for the first one, up to 20 seconds, and returns its backup;
+  so it does for a minute after it ended. When it takes longer the answer is 409 `backup_running`. A backup that failed or was deleted is made again.
+  In memory only: a restart cuts the backup itself.
+- **The daily backup at the same moment**: both are made. A name is held while its archive is written, and the space that the other one still
+  has to take is counted, so the second one is refused (507) instead of filling the disk.
+- **The report** (`services/temperature_whatsapp.py`): the id of the press is the batch of its rows, so the record outlives a restart. An id that
+  comes with another request, or from another person, is refused.
+- **A send that a restart cut**: the row is committed as `sending` before the message is handed over, like the tickets outbox. A row that is found in
+  that state is closed as "unknown whether sent" and never sent again. The screen shows it as queued meanwhile. What surely did not leave is tried again as before.
+- **The link** (`services/temperature_report_link_wa.py`): a row for every recipient in the same table. Asked again, only the ones who have no row are sent to.
+
+## 3. Left as it is
+
+- Reports to vendors go through the tickets outbox, which has its own key per row (`contact_reports.queue`).
+- A schedule moves to its next time in the transaction that queues its rows, so it never queued twice.
+- A restart within the minute after a backup ended: the next press makes another backup.
+- Clients that send no id behave as before.
+
+## 4. What ran
+
+NOT_RUN: everything. Only the syntax was checked (py_compile, esbuild). `test_once_rest_2830.py`, `unit-once-rest-2830.spec.ts`, the types and the lint wait
+for the runner. The red commit has the tests alone; there the two report tests that send an id fail on 422, because the server does not know the field yet.

@@ -17,6 +17,7 @@ import re
 import shutil
 import sqlite3
 import struct
+import threading
 import time
 import zipfile
 import zlib
@@ -645,6 +646,43 @@ def _whole(out: Path) -> Iterator[Path]:
         raise
 
 
+# ONCE-REST-2830: the archives being written now, each with what its files weigh. Two that run together (the daily one and a manual one) never
+# share a name, and each asks for the space the other one has still to take.
+_WRITING: dict[Path, int] = {}
+_WRITING_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _named(settings: Settings, kind: str, stamp: str, heavy: int) -> Iterator[Path]:
+    """A name that no archive has, in the folder or in the making; held until the block ends."""
+    folder = backups_dir(settings)
+    with _WRITING_LOCK:
+        out = folder / f"{kind}-{stamp}.zip"
+        n = 1
+        while out.exists() or out in _WRITING:
+            n += 1
+            out = folder / f"{kind}-{stamp}-{n}.zip"
+        _WRITING[out] = heavy
+    try:
+        yield out
+    finally:
+        with _WRITING_LOCK:
+            _WRITING.pop(out, None)
+
+
+@contextlib.contextmanager
+def _asked(out: Path, heavy: int, reserve: int) -> Iterator[None]:
+    backup_space.require(out.parent, heavy + _others_bytes(out), reserve)
+    yield
+
+
+def _others_bytes(out: Path) -> int:
+    """What the other archives in the making (same folder) have still to write."""
+    with _WRITING_LOCK:
+        others = [(p, heavy) for p, heavy in _WRITING.items() if p != out and p.parent == out.parent]
+    return sum(max(0, heavy - backup_space.size_of(p.with_name(p.name + PART))) for p, heavy in others)
+
+
 def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energy_history: bool, water_history: bool) -> int:
     """What the files of an archive weigh before they are compressed (most of them hardly shrink). A measurement database counts twice: it is
     copied beside before it goes in."""
@@ -679,21 +717,16 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     if backup_password is not None:
         sealed = sens.seal(payload, backup_password, {"format": FORMAT, "created_at": created_at, "schema_version": schema}, min_chars)
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    out = backups_dir(settings) / f"{kind}-{stamp}.zip"
-    n = 1
-    while out.exists():
-        n += 1
-        out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
     was = backup_measured.before(settings, data)  # BACKUP-HONEST-2820: the measurements the last archive had
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
-    backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
-    with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    # BACKUP-SIZE-2820: the space is asked for before a byte is written, and again when the tables are in
+    with _named(settings, kind, stamp, heavy) as out, _asked(out, heavy, reserve), _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
-        backup_space.require(out.parent, heavy, reserve)
+        backup_space.require(out.parent, heavy + _others_bytes(out), reserve)
         for ref in _file_refs(data) if with_files else ():
             rel = _rel(settings, ref)
             src = (settings.data_dir / rel) if rel else None

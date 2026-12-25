@@ -35,6 +35,7 @@ from ..services import temperature_access as ta
 from ..services import temperature_defrost as learner
 from ..services import temperature_runtime as rt
 from ..services import temperature_store as store
+from ..services.temperature_whatsapp import REQUEST_ID
 from ..services.timeutil import iso_utc
 from ..wire import temperature as W
 from ..wire import wire
@@ -405,6 +406,11 @@ class ReportSendIn(_Body):
     end: str | None = Field(default=None, alias="to", max_length=40)
     lang: Literal["he", "en"] = "he"
     recipients: list[dict[str, str]] = Field(min_length=1, max_length=30)
+    request_id: str | None = Field(default=None, pattern=REQUEST_ID)  # ONCE-REST-2830: one press of the button; sent again only when no answer came
+
+
+class LinkSendIn(_Body):
+    request_id: str | None = Field(default=None, pattern=REQUEST_ID)
 
 
 class ScheduleIn(_Body):
@@ -616,7 +622,7 @@ def report_links_revoke_all(response: Response, principal: Principal = Depends(_
 
 
 @router.post(f"{API}/report/links/{{link_id}}/send", **wire(W.TempLinkSent))
-def report_link_send(request: Request, link_id: str = Path(min_length=1, max_length=64), principal: Principal = Depends(_link_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def report_link_send(request: Request, link_id: str = Path(min_length=1, max_length=64), body: LinkSendIn | None = None, principal: Principal = Depends(_link_w), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """WALINK-295: send a live link as a plain-text WhatsApp message to the configured recipients (installation settings). The answer is typed per
     recipient: `sent`, `not_sendable` (no number / no consent / template support off / no session window - never a fake success) or `failed`."""
     from ..services import temperature_report_link_wa as rwa
@@ -624,7 +630,7 @@ def report_link_send(request: Request, link_id: str = Path(min_length=1, max_len
     require(conn, principal, LINK_SEND, INSTALLATION)
     try:
         return rwa.send(conn, request.app.state.db, link_id, principal.user_id, principal, authorize(conn, principal, MANAGE, INSTALLATION).allowed,
-                        dt.datetime.fromtimestamp(now_ts(), dt.timezone.utc))
+                        dt.datetime.fromtimestamp(now_ts(), dt.timezone.utc), body.request_id if body else None)
     except rwa.SendRefused as e:
         raise _link_error(e) from None
 
@@ -653,8 +659,11 @@ def report_send(body: ReportSendIn, principal: Principal = Depends(_manage_w), c
     ts = now_ts()
     lo, hi = _report_range(conn, body.range, body.start, body.end, ts)
     _report_units(conn, principal, body.units)
+    asked = body.model_dump(exclude={"request_id"}) if body.request_id else None
     try:
-        out = twa.queue_send(conn, principal, list(dict.fromkeys(body.units)), lo, hi, body.lang, body.recipients, ts)
+        if asked is not None and (again := twa.asked_before(conn, principal, body.request_id, asked)) is not None:
+            return {**again, "sends": twa.batch_view(conn, again["batch_id"])}  # queued once; the audit row of the first one is there
+        out = twa.queue_send(conn, principal, list(dict.fromkeys(body.units)), lo, hi, body.lang, body.recipients, ts, request_id=body.request_id, asked=asked)
     except twa.SendInvalid as e:
         raise _wa_error(e) from None
     audit(conn, actor=principal, action="infra.temperature.report.send", decision="allowed", resource_type="infra_temp_report", resource_id=out["batch_id"],
