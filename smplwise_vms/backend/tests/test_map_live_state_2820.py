@@ -197,7 +197,7 @@ def test_published_structure_is_told_also_to_the_floor_that_shows_the_room(w, mo
 def hear(w, user, msgs, path=MAP_WS):
     """What this person's socket gets of the messages; a last frame everyone hears ends the wait."""
     got = []
-    with w.c.websocket_connect(path, headers=as_user(user) if user else None) as ws:
+    with w.c.websocket_connect(path, headers=as_user(user) if user else {}) as ws:
         for m in (*msgs, {"type": "ha_sync_state", "connected": True}):
             ha_sync.publish(m)
         while True:
