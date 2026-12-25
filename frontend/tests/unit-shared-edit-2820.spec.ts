@@ -62,3 +62,35 @@ test('a second save by somebody else, while the first is still not chosen, keeps
   form.choose('title', 'now');
   expect([form.draft, form.ready]).toEqual([n({ title: 'שניים', sound: false }), false]); // nothing of this person is left to save
 });
+
+test('an empty list that means all is chosen, never merged into a short one', () => {
+  const fields: EditFields<{ stations: string[] }, 'stations'> = { stations: { of: ['stations'], list: true, emptyIsAll: true } };
+  const at = (...stations: string[]) => ({ stations });
+  expect(rebase(fields, at('a'), at('a', 'b'), at('a', 'c'))).toEqual({ draft: at('a', 'c', 'b'), theirs: ['stations'], both: [] });
+  expect(rebase(fields, at('a'), at('a', 'b'), at())).toEqual({ draft: at(), theirs: [], both: ['stations'] });
+  expect(rebase(fields, at('a', 'b'), at('a'), at('b'))).toEqual({ draft: at('b'), theirs: [], both: ['stations'] }); // together they would empty it
+});
+
+test('typing while the save is on its way: the typed text stays, and nobody is asked about this person\'s own change', () => {
+  const form = new SharedEdit(FIELDS, n());
+  form.set({ title: 'א' });
+  const sent = form.draft;
+  form.set({ title: 'אב' });
+  form.saved(sent, n({ title: 'א', sound: false })); // the answer also brings what somebody else saved
+  expect([form.draft.title, form.changed, form.both, form.theirs, form.ready]).toEqual(['אב', ['title'], [], ['sound'], true]);
+  form.saved(form.draft, form.draft);
+  expect([form.changed, form.theirs]).toEqual([[], []]);
+});
+
+test('an order that matters is a change, and an empty text is no text', () => {
+  const fields: EditFields<{ steps: string[]; note: string | null }, 'steps' | 'note'> = { steps: { of: ['steps'], ordered: true }, note: { of: ['note'] } };
+  expect(changedFields(fields, { steps: ['a', 'b'], note: null }, { steps: ['b', 'a'], note: '' })).toEqual(['steps']);
+});
+
+test('when the other one ends with this person\'s value there is nothing left to choose', () => {
+  const form = new SharedEdit(FIELDS, n());
+  form.set({ title: 'שלי' });
+  form.moved(n({ title: 'אחר' }));
+  form.moved(n({ title: 'שלי' }));
+  expect([form.both, form.draft.title, form.changed]).toEqual([[], 'שלי', []]);
+});
