@@ -636,15 +636,28 @@ export class TenantsStructure extends LitElement {
     }
   }
 
-  /** Draw a stored structure (every write answers one): keep the chosen floor and unit when they still exist. */
-  private show(v: TenantsStructureEditor) {
+  /** Draw a stored structure (every write answers one): keep the chosen floor and unit when they still exist.
+   * STRUCTURE-SAVE-LOST-2820: also what is typed in a field of the unit and was not saved. The answer to the area used to write the stored name over a
+   * new name that waited for its own save, and the other way round. `fresh`: the structure was moved by somebody else, so the fields say what is stored. */
+  private show(v: TenantsStructureEditor, fresh = false) {
+    const was = fresh ? undefined : this.unit();
+    const name = was && this.nameDraft.trim() !== was.label ? this.nameDraft : null;
+    const area = was && this.typedArea() !== (was.area ?? null) ? this.areaDraft : null;
     this.view = v;
     const floors = storedRows(v.floors);
     if (!floors.some((f) => f.key === this.floorKey)) this.floorKey = floors.find((f) => f.units.length)?.key ?? floors[0]?.key ?? '';
     const f = floors.find((x) => x.key === this.floorKey);
     if (!f?.units.some((u) => u.key === this.unitKey)) this.unitKey = f?.units[0]?.key ?? '';
-    this.nameDraft = f?.units.find((u) => u.key === this.unitKey)?.label ?? '';
-    this.areaDraft = this.areaOfUnit(f?.units.find((u) => u.key === this.unitKey));
+    const u = f?.units.find((x) => x.key === this.unitKey);
+    this.nameDraft = u?.label ?? '';
+    this.areaDraft = this.areaOfUnit(u);
+    if (u && u.key === was?.key) {
+      // what was just saved is drawn as it is stored
+      if (name !== null && name.trim() !== u.label) this.nameDraft = name;
+      const stored = this.areaDraft;
+      if (area !== null) this.areaDraft = area;
+      if (this.typedArea() === (u.area ?? null)) this.areaDraft = stored;
+    }
     if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / this.perPage) - 1));
     if (this.formFor !== v.building_id) {
       // a newly opened building: the quick start starts from the usual count of its floors (the median), 4 on an empty building
@@ -670,13 +683,15 @@ export class TenantsStructure extends LitElement {
   private async write(fn: () => Promise<void>) {
     if (this.busy) return;
     this.busy = true;
+    let done = false;
     try {
       await fn();
+      done = true;
     } catch (err) {
       const code = err instanceof ApiError ? err.code : '';
       if (code === 'tenants_structure_moved' || code === 'tenants_plan_changed' || code === 'tenants_unit_moved') {
         this.clearPlan();
-        this.show(await structureEditor(this.bid));
+        this.show(await structureEditor(this.bid), true);
         this.note = this.t('moved');
       } else if (code === 'tenants_unit_has_cards' && err instanceof ApiError) {
         this.blocked = { key: this.unitKey, n: Number((err.body.details as { cards?: number } | undefined)?.cards ?? 0) };
@@ -692,7 +707,38 @@ export class TenantsStructure extends LitElement {
       }
     } finally {
       this.busy = false;
+      this.goOn(done);
     }
+  }
+
+  /** STRUCTURE-SAVE-LOST-2820: what Enter in a field asked to save while another write ran, in its order. It was dropped without a word. */
+  private waiting: { key: string; change: Pick<UnitChange, 'label' | 'area_centi'>; typed: string }[] = [];
+
+  /** One field of one unit. During a write it waits for the end of that write, with its unit and its value: another unit may be chosen by then. */
+  private saveField(key: string, change: Pick<UnitChange, 'label' | 'area_centi'>, typed: string) {
+    if (this.busy) {
+      this.waiting = [...this.waiting.filter((w) => w.key !== key || 'label' in w.change !== 'label' in change), { key, change, typed }];
+      return;
+    }
+    return this.write(async () => {
+      const u = this.stored.flatMap((f) => f.units).find((x) => x.key === key);
+      // of the answer before it: the revision, and whether there is still something to save
+      if (!u?.id || ('label' in change ? change.label === u.label : change.area_centi === (u.area ?? null))) return;
+      this.show((await changeUnit(u.id, u.revision, change)).structure);
+      this.note = '';
+    });
+  }
+
+  /** The next save that waits. After a refusal nothing more is sent: the words of the refusal stay, and what waited is in its field again. */
+  private goOn(done: boolean) {
+    const [next, ...rest] = this.waiting;
+    this.waiting = done ? rest : [];
+    if (!next) return;
+    if (done) return void this.saveField(next.key, next.change, next.typed);
+    if (next.key !== this.unitKey) this.pickUnit(next.key, this.stored.find((f) => f.units.some((u) => u.key === next.key))?.key);
+    if (next.key !== this.unitKey) return;
+    if ('label' in next.change) this.nameDraft = next.typed;
+    else this.areaDraft = next.typed;
   }
 
   private setForm(part: Partial<WizardForm>) {
@@ -790,10 +836,7 @@ export class TenantsStructure extends LitElement {
     const u = this.unit();
     const area = this.typedArea();
     if (!u?.id || area === undefined || area === (u.area ?? null)) return;
-    return this.write(async () => {
-      this.show((await changeUnit(u.id as string, u.revision, { area_centi: area })).structure);
-      this.note = '';
-    });
+    return this.saveField(u.key, { area_centi: area }, this.areaDraft);
   }
 
   private pickFloor(key: string) {
@@ -832,11 +875,7 @@ export class TenantsStructure extends LitElement {
     const u = this.unit();
     const label = this.nameDraft.trim();
     if (!u?.id || !label || label === u.label) return;
-    return this.write(async () => {
-      const r = await changeUnit(u.id as string, u.revision, { label });
-      this.show(r.structure);
-      this.note = '';
-    });
+    return this.saveField(u.key, { label }, this.nameDraft);
   }
 
   /** UNIT-TYPES-2780: what the unit is called, or whether it is vacant (it keeps its type): written at once. */
@@ -906,11 +945,11 @@ export class TenantsStructure extends LitElement {
     const list = this.summary?.buildings ?? [];
     if (list.length < 2) return nothing;
     if (list.length <= SEGMENTED_MAX) {
-      return html`<sw-segmented size="sm" label=${this.t('building')} value=${this.bid} data-building-chooser
+      return html`<sw-segmented size="sm" label=${this.t('building')} value=${this.bid} ?disabled=${this.busy} data-building-chooser
         .options=${list.map((b) => ({ value: b.id, label: b.name, attrs: { 'data-building': b.id } }))}
         @change=${(e: CustomEvent<SegmentedChange>) => void this.openBuilding(String(e.detail.value))}></sw-segmented>`;
     }
-    return html`<sw-field label=${this.t('building')}><select data-building-chooser .value=${this.bid} @change=${(e: Event) => void this.openBuilding((e.target as HTMLSelectElement).value)}>
+    return html`<sw-field label=${this.t('building')}><select data-building-chooser ?disabled=${this.busy} .value=${this.bid} @change=${(e: Event) => void this.openBuilding((e.target as HTMLSelectElement).value)}>
       ${list.map((b) => html`<option value=${b.id} ?selected=${b.id === this.bid}>${b.name}</option>`)}</select></sw-field>`;
   }
 
