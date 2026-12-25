@@ -54,22 +54,22 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
         rows = em.list_rows(conn)
         if not rows and not standing:
             return {"skipped": "no_meters"}
-        active = [r for r in rows if r["status"] == "active"]
+        active = {r["id"] for r in rows if r["status"] == "active"}
         limits = ma.Limits.of(es.values(conn))
-        states = EnergyProvider(conn, st.store_for(settings), now=t).statuses([r["id"] for r in active])
-        items = mm.of_meters(conn, active, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=t)
+        states = EnergyProvider(conn, st.store_for(settings), now=t).statuses([r["id"] for r in rows])
+        items = mm.of_meters(conn, rows, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=t)
         tree = meter_tree.load(conn, [r["id"] for r in rows])
     out: dict[str, Any] = {"meters": len(active), "stored": 0}
     failed: Exception | None = None
     try:
-        if (readings := mh.rows_of(items, t)) and (store := mh.opened(settings)) is not None:
+        if (readings := mh.rows_of([i for i in items if i["meter_id"] in active], t)) and (store := mh.opened(settings)) is not None:
             out["stored"] = store.add(readings)
             store.roll(t)
     except (sqlite3.Error, OSError) as exc:  # a full disk costs the chart, never the alerts
         failed = exc
     shown = {i["meter_id"]: ma.Shown(i, t) for i in items}
-    loads = ma.loads_of(shown, tree)
-    begins, ends = ma.changes(str(db.path), standing, rows, states, {m: ma.judge(shown, m, loads, limits) for m in shown}, limits, t)
+    loads = ma.loads_of(shown, tree)  # with the paused meters that are still read, as on the page: they are in the sums, and are neither judged nor kept
+    begins, ends = ma.changes(str(db.path), standing, rows, states, {m: ma.judge(shown, m, loads, limits) for m in active}, limits, t)
     ma.write(db, begins, ends, {r["id"]: r["display_name"] for r in rows}, t)
     out.update(began=len(begins), ended=len(ends))
     if failed is not None:

@@ -9,6 +9,8 @@
  *              report with a meter missing under it; and a board whose difference lacks two meters. `deepstates`: `deeper` with such boards at the bottom
  *   deep       six levels, one under the other; `deeper`: fourteen
  *   mains      three transformers
+ *   few        four floors of eight and 20 meters nobody placed; `tops`: 30 meters fed from a board that is not here
+ *   three2     three levels: three boards under the transformer, six floor boards under each, two meters on a floor; `three4`: four meters
  *   names      `tower` with names as installers type them
  *   none       no meter at all; `unplaced`: the tower before anybody said what feeds what
  */
@@ -34,7 +36,7 @@ const WORDS = {
 // i18n-keep-end
 const dt = (key: keyof typeof WORDS, vars?: { n: number }): string => fill(WORDS[key][docLang(['en']) === 'en' ? 1 : 0], vars);
 
-const TOWERS = ['tower', 'tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'none', 'unplaced', 'states', 'deepstates'] as const;
+const TOWERS = ['tower', 'tower300', 'crowd', 'deep', 'deeper', 'mains', 'names', 'none', 'unplaced', 'states', 'deepstates', 'few', 'tops', 'three2', 'three4'] as const;
 type TowerKind = (typeof TOWERS)[number];
 type Item = Omit<Spec, 'seed'>;
 
@@ -98,6 +100,20 @@ function build(kind: TowerKind): void {
       for (let i = 1; i <= 3; i += 1) out.push(unit('office', 'office', d * 100 + i, `d${d}`, floorOf(d)));
       if (kind === 'deepstates' && d > 1) change(out, `d${d}`, { old: NOW - 3 * 86_400_000 });
     }
+    return rebuild(out, floors);
+  }
+  if (kind === 'few') return rebuild(building([8, 8, 8, 8], { store: 8, ev: 6, office: 6 }), floors);
+  if (kind === 'tops') return rebuild(Array.from({ length: 30 }, (_, i) => alone(`m${i + 1}`, dt('n_machine', { n: i + 1 }), null, load(i, 2, 9), 'flat')), floors);
+  if (kind === 'three2' || kind === 'three4') {
+    const out = [feeder('top', dt('n_top'), null)];
+    for (let s = 1; s <= 3; s += 1) {
+      out.push(feeder(`s${s}`, dt('n_wing', { n: s }), 'top'));
+      for (let f = 1; f <= 6; f += 1) {
+        out.push(feeder(`s${s}f${f}`, dt('n_floor', { n: s * 10 + f }), `s${s}`, floorOf(f)));
+        for (let i = 1; i <= (kind === 'three2' ? 2 : 4); i += 1) out.push(unit('office', 'office', s * 1000 + f * 100 + i, `s${s}f${f}`, floorOf(f)));
+      }
+    }
+    for (let i = 1; i <= 7; i += 1) out.push(unit('store', 'storage', i, null, 'p1', { loose: true }));
     return rebuild(out, floors);
   }
   if (kind === 'mains') {

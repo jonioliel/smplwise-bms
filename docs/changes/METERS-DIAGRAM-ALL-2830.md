@@ -1,6 +1,6 @@
 # METERS-DIAGRAM-ALL-2830 - the electrical diagram with every meter at once
 
-Row `METERS-DIAGRAM-ALL-2830`, version 2.83. Branch `pilot/METERS-DIAGRAM-ALL-2830` on `pilot/TRIAL-2810`. No migration. The owner approved the mockup on 2026-12-24
+Row `METERS-DIAGRAM-ALL-2830`, version 2.81.2. Branch `pilot/METERS-DIAGRAM-ALL-2830` on `release/2810-all`. No migration. The owner approved the mockup on 2026-12-24
 (`pilot/MOCKUP-DIAGRAM-ALL-2810`, never merged).
 
 Meter control > Line diagram has a switch: **whole tree** or **one board** (the view that was there). Whoever sees the energy of the
@@ -13,10 +13,11 @@ installation has both, an operator too (the owner, 2026-12-25, instead of facili
 | The tree | A meter that feeds others spans all it feeds. It says its load, the percent of the one above it, the meters under it, how many of them to check, and its difference. The line above a board is as thick as its load |
 | A board that does not report | Marked, with since when. Its number is the sum of the meters under it, and it says how many of them are measured |
 | A sum | Every number that was added up from the meters under a board says "computed", on every board, folded tile and phone row, whatever the reason: the board does not report, does not measure its load, or is paused and not read |
+| A sum with a part missing | When not all the meters under the board are measured, the sum says how many of how many are, whatever the reason that the board has no load of its own: in words where there is room, else as `3/10` in the mark of the sum. On a board, a folded tile and a phone row, and in the sentence for a reader |
 | A difference | In red only past the limits of its alert (percent and kW). When meters are missing from it, it says how many beside it |
 | Not placed yet | The meters nobody placed, outside the tree. With the button that places them |
 | One board | From the switch, or from the button on every board; Back returns the focus to it. An old address with `board=` opens that board |
-| A phone | The boards one under the other; a press opens the meters of a board in its place. What does not fit steps aside, and one press brings it back |
+| A phone | The boards one under the other; a press opens the meters of a board in its place. What does not fit steps aside, one press brings it back, and "and 12 more" counts meters, not rows |
 
 The address: `view=diagram&tree=whole|one&page=N&open=<board>`. Without `tree` the device's last choice stands (`localStorage` `sw.elec.diagram`), and at first it is the whole tree.
 
@@ -27,8 +28,9 @@ The sizes come from the box, so 1440x900 and 1366x768 are the same code (`whole-
 1. The largest meters with which everything is one page (eight sizes on a computer, the last three with lower boards, for a low screen; six on a tablet).
 2. Too many: pages, cut between the floors. The way up to the transformer stands on every page, and the head says "Floor 4 board to Floor 7 board". A board with more meters than a page goes on to the next one, and says so.
 3. Too many levels: the lowest boards become one tile each, with their load and the number of meters under them; a press opens that board alone. Nothing is hidden without a number.
-4. Too many meters nobody placed: "and 40 more" opens the list over the tree, with a pager.
-5. No height for boards above meters (under 300 px of tree: a phone on its side, a very low window): the list of the phone, on every width. There the open board stands alone with its meters.
+4. The box of the meters nobody placed takes lower meters, down to the size the tree was measured with, when only so all of them are on the screen. Still too many: "and 40 more" opens the list over the tree, with a pager.
+5. No height for boards above meters (under 300 px of tree: a phone on its side, a very low window): the list of the phone, on every width. There the open board stands alone with its meters, and the last tile of the list says how many are not on the screen.
+   The same on a phone where the way up to a deep board leaves no height for its meters. Which rows stay beside an open board is worked out with no DOM (`whole-rows.ts`): the open list always has its height.
 
 ## The numbers
 
@@ -44,7 +46,8 @@ calibration, as on every page of the electricity area.
 
 A meter without the values of the moment (`late`) has no value for the server, so its board counts it as not measured. Its own tile still shows its last value, in grey.
 
-A paused meter that is still read keeps its load in the sums, so pausing it opens no difference and no alert, but it is not counted as measured. A board whose counter is not counted (its unit
+A paused meter that is still read keeps its load in the sums, so pausing it opens no difference and no alert, but it is not counted as measured. The look every five minutes (`meter_watch.run`) works
+out the loads from every meter in use, as the page does; it still judges and keeps the readings of the active ones only. A board whose counter is not counted (its unit
 changed) and whose load is read shows that load, with its state beside it.
 
 "To check" counts every meter under the board, on all levels, in both views (`toCheck(underOf(...))`). Until 2.83 one board counted the meters right under it only.
@@ -61,7 +64,7 @@ A virtual meter is a sum and feeds nothing: it is not in the tree, and the modul
 | Placing the meters (the setting "which meter feeds which") | `energy.manage`, as before. Whoever does not hold it has no button for it in the tree |
 
 The server decides (`meter_control.sees_whole_tree`), and the screen follows its answer. The limit is the page permission that was there (`services/page_access.py`), of a person or of a role; there is no
-new permission and no new setting. It closes the page of meter control with all its views, not the tree alone. A test asks as every role of the catalogue.
+new permission and no new setting. It closes the page of meter control with all its views, not the tree alone. The page is closed only when no role of the person opens it. A test asks as every role of the catalogue.
 
 There is no money in the tree and in its answer: loads, energy and differences only. The name of a customer is sent as before, only for `energy.bills` or `energy.manage`; an operator gets `customer: null`. The
 name of an account is in the answer of the page for everyone with `energy.view`, as before this row; the tree does not show it. The name of a meter is what the site wrote.
@@ -80,8 +83,14 @@ name, load, state, when it was read.
 
 ## Tests
 
-**After the review and the owner's decision of 2026-12-25** (the tree for an operator too, the limit by the page, one count for both views, every worked-out sum marked, a paused meter not counted as measured): NOT_RUN yet, every
-suite of the table below. The table is of the version before it, `c3e3e646c`, run on the development PC on 2026-12-25 while it was very busy (the processor at 100 percent).
+**After the two reviews of 2026-12-25** (a sum with a part missing, a paused meter in the alert of the difference, the phone with three levels, a building fed from another one, "and N more" in meters,
+a phone on its side, the box of the meters nobody placed, the page of a phone): every suite NOT_RUN yet on that code, but for `test_diagram_all_2830.py` (the tests of silent and paused boards and of the
+differences, on the development PC: passed).
+
+**The version before that** (`3bc309dc75`, before the merge of 2.81.0), on the test server on 2026-12-25: `test_diagram_all_2830.py`, the near tests (meter control, alerts, wire, translations, page
+access) and every test of the server about meters and energy, in three parts: passed. 311 meters: `GET /energy/control` answers in 0.17 s (median of seven), 90 KiB, 3,178 questions to the database.
+
+**The first version** (`c3e3e646c`), on the development PC while it was very busy (the processor at 100 percent):
 
 | What | Result |
 | --- | --- |
