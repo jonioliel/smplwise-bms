@@ -161,6 +161,8 @@ def _restore_measurements(settings: Any, z: zipfile.ZipFile, allowed: set[str], 
         try:
             out["measurements"] = mh.store_for(settings).import_file(dest, allowed, replace)
         except (ValueError, sqlite3.Error, OSError) as exc:
+            if backup_space.is_full(exc):
+                raise  # RESTORE-SAFE-2820
             log.warning("the measurements in the backup were not restored: %s", exc)
             out["measurements_refused"] = str(exc)[:80]
 
@@ -239,6 +241,8 @@ def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allo
                 try:
                     out["history"] = store.import_file(dest, allowed_meters, replace)
                 except (ValueError, sqlite3.Error) as exc:
+                    if backup_space.is_full(exc):
+                        raise  # RESTORE-SAFE-2820
                     log.warning("energy history in the backup not restored: %s", exc)
                     out["history_refused"] = str(exc)[:80]
     if mh.DB_MEMBER in names:

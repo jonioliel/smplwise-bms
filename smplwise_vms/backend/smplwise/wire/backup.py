@@ -44,6 +44,17 @@ class BackupBackupsApiFailed(ExactModel):
     without_files: bool
 
 
+class BackupBackupsApiRestoreInterrupted(ExactModel):
+    at: str
+    archive: str
+    safety: str | None
+    reason: str
+    undone: bool
+    left: list[str]
+    left_count: Num
+    retry: bool
+
+
 class BackupBackupsApi(ExactModel):
     backups: list[BackupBackupsApiBackup]
     policy: dict[str, Num]
@@ -52,6 +63,7 @@ class BackupBackupsApi(ExactModel):
     max_upload_bytes: Num
     free_bytes: Num | None
     failed: BackupBackupsApiFailed | None
+    restore_interrupted: BackupBackupsApiRestoreInterrupted | None
 
 
 class BackupCreateBackupSensitive(ExactModel):

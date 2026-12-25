@@ -28,7 +28,7 @@ from .. import __version__
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
-from . import backup_measured, backup_space, safe_paths
+from . import backup_measured, backup_space, restore_files, safe_paths
 
 log = logging.getLogger("smplwise.backup")
 
@@ -429,6 +429,8 @@ SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
 # BACKUP-SIZE-2820: {"at", "kind", "reason", "needed_bytes", "free_bytes"} of the last daily or manual copy that was not written, until the next good one
 LAST_FAILED_KEY = "backup.last_failed"
 SETTINGS_KEEP = SETTINGS_KEEP | {LAST_FAILED_KEY}
+# RESTORE-SAFE-2820: which restores of THIS installation were committed (their files are settled by it)
+SETTINGS_KEEP = SETTINGS_KEEP | {restore_files.MARK_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
@@ -661,12 +663,13 @@ def _file_bytes(settings: Settings, data: dict[str, list[dict[str, Any]]], energ
 
 
 def _restore_bytes(settings: Settings, z: zipfile.ZipFile) -> int:
-    """What a restore adds to the disk: every file for what it grows by, and the measurement databases, which are unpacked beside."""
+    """What a restore adds to the disk while it runs, as far as the sizes tell (`Swap.differing` asks again, by content): every file that is not here, and the
+    measurement databases, which are unpacked beside."""
     grow = 0
     for info in z.infolist():
         if info.filename.startswith("files/"):
             rel = info.filename[len("files/"):]
-            grow += max(0, info.file_size - backup_space.size_of(settings.data_dir / rel)) if restorable(rel) else 0
+            grow += info.file_size if restorable(rel) and info.file_size != backup_space.size_of(settings.data_dir / rel) else 0
         elif info.filename.endswith(".db"):
             grow += 2 * info.file_size
     return grow
@@ -1165,21 +1168,31 @@ def _fill_missing_hashes(data: dict[str, list[dict[str, Any]]], current: dict[st
 
 
 def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str = "replace", scope: str = "project", actor_user_id: str | None = None,
-            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True) -> dict[str, Any]:
+            backup_password: str | None = None, skip_sensitive: bool = False, process_hooks: bool = True, safety: str | None = None) -> dict[str, Any]:
+    """`_restore`, with everything it changes outside the caller's transaction tied to that transaction (RESTORE-SAFE-2820, restore_files.py).
+    After `restore_files.RestoreFailed` the files are back and the caller rolls its rows back. `safety`: the name of the safety archive, for the words."""
+    if mode not in ("replace", "merge"):
+        raise ValueError("mode must be replace | merge")
+    if scope not in ("project", "project+access"):
+        raise ValueError("scope must be project | project+access")
+    with restore_files.swap(settings, conn, path.name, mode, safety) as files:
+        out = _restore(settings, conn, path, files, mode, scope, actor_user_id, backup_password, skip_sensitive, process_hooks)
+        files.done(conn)
+        return out
+
+
+def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: restore_files.Swap, mode: str, scope: str, actor_user_id: str | None,
+             backup_password: str | None, skip_sensitive: bool, process_hooks: bool) -> dict[str, Any]:
     """Load a backup into the current database inside the caller's transaction. `process_hooks=False` (DATASTORE-295, the
     restore drill into a scratch directory): the process-wide capture-lease revocation and stream reset are NOT triggered - the
     live installation's database was not touched, so its live leases stay valid. `replace` empties every table of
     the scope first, also one the archive does not have (a backup older than the table): the restored project equals
     the backup, and no row is left pointing at a parent row being replaced (R-T7-1) - except KEEP_WHEN_ABSENT (CR-019's
     switch protection): an archive without them keeps the current rows (`kept_current` in the answer). Identity rows of
-    the acting user are kept. `merge` only adds missing rows. Files are written before the commit; a failure rolls the rows back.
+    the acting user are kept. `merge` only adds missing rows. Files change before the commit, through `swap`.
     BACKUP-HASH-ENC: an encrypted sensitive section needs `backup_password` (sens.SensitiveError otherwise, raised before anything
     is written) unless `skip_sensitive` - then the section is not restored (`_fill_missing_hashes`; the current values of
     SENSITIVE_SETTINGS are kept)."""
-    if mode not in ("replace", "merge"):
-        raise ValueError("mode must be replace | merge")
-    if scope not in ("project", "project+access"):
-        raise ValueError("scope must be project | project+access")
     manifest = read_manifest(path)
     current_schema = schema_version(conn)
     if int(manifest.get("schema_version") or 0) > current_schema:
@@ -1307,17 +1320,22 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         files_skipped = 0
         # review F1: only the files the archive's own (kept) rows reference, each inside the restorable set
         wanted = {rel for rel in (_rel(settings, ref) for ref in _file_refs(data)) if rel is not None and restorable(rel)}
-        for member in names:
+        rels: list[str] = []
+        for member in sorted(names):
             if not member.startswith("files/") or member.endswith("/"):
                 continue
             rel = member[len("files/"):]
             if rel not in wanted or not restorable(rel):
                 files_skipped += 1
+            elif safe_paths.inside(settings.data_dir, settings.data_dir / rel) is not None:  # re-review 2a: never outside the data dir, whatever the name
+                rels.append(rel)
+        differing = swap.differing(z, rels)
+        rejected: list[Path] = []
+        for rel in rels:
+            if rel not in differing:
+                files += 1
                 continue
-            dest = settings.data_dir / rel
-            if safe_paths.inside(settings.data_dir, dest) is None:  # re-review 2a: never write outside the data dir, whatever the name
-                continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            member = f"files/{rel}"
             if rel.startswith(BACKGROUND_ROOT):
                 # SEC246 I2: an archive is unsigned - a background picture gets the upload's content guarantee again (pixel budget,
                 # re-encoded as a fresh JPEG); one that fails it is not written and the slot's old file is removed
@@ -1329,16 +1347,20 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                 try:
                     clean = ui_background.reencode(raw)
                 except ApiError as exc:
-                    dest.unlink(missing_ok=True)
+                    rejected.append(settings.data_dir / rel)
                     backgrounds_rejected.append({"file": rel, "code": exc.code})
                     files_skipped += 1
                     continue
-                ui_background.write_atomic(dest, clean)
+                swap.stage(rel, io.BytesIO(clean))
                 files += 1
                 continue
-            with z.open(member) as src, open(dest, "wb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)  # LOWS-BACKEND-2550 (CORE-09): streamed, never the whole member in memory
+            with z.open(member) as src:
+                swap.stage(rel, src)
             files += 1
+        swap.apply(conn)
+        for old in rejected:
+            swap.remove(old)
+        swap.keep_stores(names if {"energy_meters", "water_meters"} & set(tables) else set())
         energy: dict[str, Any] = {}
         if "energy_meters" in tables:  # CR-023: the allow-listed energy.db part, only for meters the restored project has
             from . import energy_backup
@@ -1393,10 +1415,10 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
-    swept = skins_store.sweep_orphans(settings, conn) if "plan_skin_controls" in existing else 0
+    swept = skins_store.sweep_orphans(settings, conn, swap.remove) if "plan_skin_controls" in existing else 0
     from . import plan_bakes
 
-    bakes_swept = plan_bakes.sweep_orphans(settings, conn)  # CR-029 S3: bakes of floors the restored project no longer has
+    bakes_swept = plan_bakes.sweep_orphans(settings, conn, swap.remove)  # CR-029 S3: bakes of floors the restored project no longer has
     if skipped:
         log.warning("restore skipped %s row(s) with an unsafe id or path", sum(skipped.values()))
     if files_skipped:

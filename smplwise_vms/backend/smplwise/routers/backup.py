@@ -23,7 +23,7 @@ from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_sensitive as sens
 from ..services import backup_space
-from ..services import restore_safety
+from ..services import restore_files, restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
 from ..wire import wire
@@ -96,7 +96,8 @@ def list_backups_api(request: Request, principal: Principal = Depends(current_pr
     require(conn, principal, "backup.manage", INSTALLATION)
     items = svc.list_backups(settings_of(request))
     return {"backups": items, "policy": svc.KEEP, "bytes": sum(i["bytes"] for i in items), "schema_version": svc.schema_version(conn),
-            "max_upload_bytes": svc.MAX_UPLOAD, "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items)}
+            "max_upload_bytes": svc.MAX_UPLOAD, "free_bytes": backup_space.free_bytes(svc.backups_dir(settings_of(request))), "failed": svc.last_failure(conn, items),
+            "restore_interrupted": restore_files.last_outcome(settings_of(request))}
 
 
 def no_space(exc: BaseException) -> ApiError:
@@ -106,6 +107,25 @@ def no_space(exc: BaseException) -> ApiError:
 def too_large(size: int | None, limit: int) -> ApiError:
     return ApiError(413, "backup_too_large", tpl("הקובץ גדול מדי: {size}. הגבול הוא {limit}.", size=_mb(size or 0), limit=_mb(limit)),
                     details={"bytes": size, "max_bytes": limit})
+
+
+RESTORE_FAILED = {
+    "no_space": "השחזור נעצר באמצע: אין מספיק מקום בדיסק. הכול הוחזר למצב שלפני השחזור.",
+    "denied": "השחזור נעצר באמצע: אי אפשר לכתוב אחד מהקבצים. הכול הוחזר למצב שלפני השחזור.",
+    "failed": "השחזור נעצר באמצע בגלל תקלה. הכול הוחזר למצב שלפני השחזור.",
+}
+
+
+def restore_failed(conn: sqlite3.Connection, exc: restore_files.RestoreFailed) -> ApiError:
+    """RESTORE-SAFE-2820: what was put back and what was not. The rows go back here: an ApiError commits."""
+    from ..db import rollback_and_restart
+
+    rollback_and_restart(conn)
+    o, why = exc.outcome, exc.__cause__
+    if o["undone"] and isinstance(why, (ValueError, sqlite3.IntegrityError)):  # the archive was refused, after its files were in place already
+        return ApiError(409, "restore_refused", getattr(why, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=why), details={"safety": o["safety"]})
+    text = RESTORE_FAILED[o["reason"]] if o["undone"] else tpl("השחזור נעצר באמצע. הנתונים הוחזרו, אבל {n} קבצים לא הוחזרו למצב שלפני השחזור.", n=o["left_count"])
+    return ApiError(507 if o["reason"] == "no_space" else 500, "restore_failed", text, details={k: o[k] for k in ("reason", "undone", "left", "left_count", "retry", "safety")})
 
 
 def _mb(n: int) -> str:
@@ -273,13 +293,21 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
                                details={"error": type(exc).__name__, **({"reason": "no_space", **backup_space.numbers(exc)} if backup_space.is_full(exc) else {})}) from None
         try:
             result = svc.restore(st, conn, p, body.mode, scope, actor_user_id=principal.user_id,
-                                 backup_password=_secret(body.backup_password), skip_sensitive=body.skip_sensitive)
+                                 backup_password=_secret(body.backup_password), skip_sensitive=body.skip_sensitive, safety=safety["name"] if safety else None)
+        except restore_files.RestoreFailed:
+            svc.prune(st)  # RESTORE-SAFE-2820: this safety archive stays, and the older ones do not pile up
+            raise
         except BaseException:
             restore_safety.remove(st, safety)
             raise
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
-    except backup_space.NoSpace as exc:  # BACKUP-SIZE-2820: asked before the first row was deleted
+    except restore_files.RestoreFailed as exc:
+        raise restore_failed(conn, exc) from None
+    except backup_space.NoSpace as exc:  # BACKUP-SIZE-2820; asked again after the rows were written, so they go back first
+        from ..db import rollback_and_restart
+
+        rollback_and_restart(conn)
         raise ApiError(507, "backup_no_space", "אין מספיק מקום פנוי בדיסק לשחזור. שום דבר לא השתנה.", details=exc.details) from None
     except (ValueError, sqlite3.IntegrityError) as exc:
         # CORE-01: a refused restore may have written rows already - an ApiError commits, so roll them back first (nothing restored)

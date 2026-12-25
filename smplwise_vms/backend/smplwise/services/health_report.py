@@ -21,6 +21,7 @@ from ..i18n import Lit, cat, join, t
 from . import health_report_text  # noqa: F401 - registers the `health.*` texts (I18N-BACKEND-2490)
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
+from . import restore_files
 from . import health_levels
 from . import public_origin
 from .ttl_cache import TtlCache
@@ -474,8 +475,12 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
         detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
     if last and last.get("missing_parts"):
         detail = join(" · ", [_left_out(last), detail])
+    cut = restore_files.last_outcome(settings)  # RESTORE-SAFE-2820
+    if cut is not None:
+        said = t("health.restore.undone", archive=cut["archive"]) if cut["undone"] else t("health.restore.left", archive=cut["archive"], n=cut["left_count"])
+        detail = join(" · ", [said, detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or cut is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
 
 

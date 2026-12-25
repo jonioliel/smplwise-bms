@@ -272,6 +272,10 @@ class MeasureStore:
                     break
         return removed
 
+    def forget_ids(self) -> None:
+        """RESTORE-SAFE-2820: the whole file was put back under this store."""
+        self._hours_changed(None)
+
     def _hours_changed(self, since: int | None) -> None:
         """Hours were deleted or imported (None), or were written from the hour `since` on: a first hour that this can have changed is read again."""
         with self._first_lock:
