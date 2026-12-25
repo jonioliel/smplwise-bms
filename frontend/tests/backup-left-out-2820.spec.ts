@@ -54,7 +54,7 @@ test('a backup that was made before: it does not say, so the whole list is shown
   await open(page, { rows: [row(null)] });
   await screen(page).locator('[data-backup-restore]').first().click();
   expect(await words(page, '[data-restore-left-out] summary')).toContain('הגיבוי לא מפרט מה חסר בו.');
-  await expect(screen(page).locator('[data-restore-left-out] li')).toHaveCount(28);
+  await expect(screen(page).locator('[data-restore-left-out] li')).toHaveCount(29);
 });
 
 test('in English', async ({ page }) => {

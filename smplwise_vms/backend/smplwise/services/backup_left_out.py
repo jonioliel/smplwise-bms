@@ -28,7 +28,7 @@ LOST: dict[str, tuple[str, ...]] = {
         "ticket_visits", "ticket_budgets", "ticket_intake_blocks", "ticket_intake_drafts", "ticket_intake_feedback", "ticket_intake_known", "ticket_intake_lexicon",
         "ticket_intake_unlisted", "offline_ops", "offline_day_acks", "offline_round_points", "outbound_documents"),
     # the files of the maintenance tasks (the tasks themselves are carried) and what was read from them
-    "maintenance_files": ("maint_files", "maint_reminder_log", "doc_extractions"),
+    "maintenance_files": ("maint_files", "doc_extractions"),
     "calendars": (
         "cal_calendars", "cal_members", "cal_events", "cal_event_rooms", "cal_occurrences", "cal_approvals", "cal_attendees", "cal_attendee_policy", "cal_guest_details",
         "cal_feeds", "cal_connections", "cal_sync_bindings", "cal_sync_map"),
@@ -58,18 +58,19 @@ LOST: dict[str, tuple[str, ...]] = {
         "shift_events", "shift_handover_events", "shift_team_handovers", "shift_handovers", "shift_handover_reads", "shift_deliveries", "shift_alerts", "shift_alert_people"),
     "saved_videos": ("export_jobs", "manual_recordings", "evidence_links", "evidence_link_files", "evidence_link_transfers", "evidence_link_events"),
     "walls": (
-        "wall_profiles", "user_prefs", "push_prefs", "media_devices", "media_device_endpoints", "media_layouts", "media_link_rules", "media_group_presets",
+        "wall_profiles", "media_devices", "media_device_endpoints", "media_layouts", "media_link_rules", "media_group_presets",
         "camera_image_refs", "transit_stops"),
+    "preferences": ("user_prefs", "push_prefs"),
     "home_mapping": (
         "home_area_links", "home_floor_links", "home_area_buildings", "home_mapping_state", "home_mapping_versions", "presence_building_sensors", "zone_count_map",
         "device_bulk_safe", "camera_links"),
-    "emergency_contacts": ("emergency_contacts", "emergency_readiness_history", "readiness_attestations", "readiness_history"),
+    "emergency_contacts": ("emergency_contacts",),
     "event_history": (
         "events", "event_window_groups", "event_window_members", "frigate_reviews", "wiskey_door_events", "wiskey_event_gaps", "device_activity", "device_activity_gaps",
         "device_bulk_actions", "device_bulk_members", "ha_state_history", "ha_state_history_gaps", "presence_building_history", "mobile_presence_events",
-        "zone_count_samples", "self_heal_events"),
+        "zone_count_samples", "self_heal_events", "readiness_history", "readiness_attestations", "emergency_readiness_history"),
     "alerts": (
-        "notifications", "notification_events", "notification_recipients", "notification_deliveries", "water_alert_events", "quiet_windows", "insights_report_sends"),
+        "notifications", "notification_events", "notification_recipients", "notification_deliveries", "water_alert_events", "quiet_windows", "insights_report_sends", "maint_reminder_log"),
     "audit": ("audit_log", "nvr_changes", "ha_actions", "media_commands", "update_runs"),
     "bill_numbers": ("energy_bill_numbers",),
 }
@@ -80,7 +81,7 @@ METER_READINGS = "meter_readings"
 AGAIN: dict[str, tuple[str, ...]] = {
     # the recorders, the mail, the messages, the copies outside, other systems. Some of them are kept in files: see ALWAYS
     "connections": (
-        "recorder_connections", "camera_stream_sources", "app_secrets", "backup_offbox_targets", "backup_offbox_secrets", "partner_clients", "partner_tokens",
+        "recorder_connections", "frigate_profile_auto_setting", "bridge_keys", "bridge_rotations", "camera_stream_sources", "app_secrets", "backup_offbox_targets", "backup_offbox_secrets", "partner_clients", "partner_tokens",
         "partner_endpoints", "partner_ticket_links"),
     "phones": (
         "push_subscriptions", "push_vapid", "mobile_devices", "app_refresh_families", "app_refresh_tokens", "app_refresh_nonces", "app_refresh_device_keys",
@@ -91,17 +92,22 @@ AGAIN: dict[str, tuple[str, ...]] = {
         "auth_local_sessions", "auth_local_links", "remote_access_users", "ha_managed_users"),
     "alarm_codes": ("alarm_panel_codes", "alarm_user_policy"),
     "access_control": (
-        "bridge_keys", "bridge_rotations", "wiskey_station_credentials", "wiskey_station_people", "wiskey_relay_map", "wiskey_relay_map_stations", "wiskey_relay_map_exports",
+        "wiskey_station_credentials", "wiskey_station_people", "wiskey_relay_map", "wiskey_relay_map_stations", "wiskey_relay_map_exports",
         "wiskey_feature_registry", "wiskey_access_review_decisions", "wiskey_conflict_reviews"),
 }
-# full on an empty installation too (the usual departments, priorities and times): no sign that the thing is in use
-SEEDED = ("ticket_departments", "ticket_priorities", "ticket_sequence", "ticket_sla_rules", "ticket_acceptance_settings", "wiskey_feature_registry")
+# Rows that Arx writes by itself (what every installation starts with, a policy, where a module stands): no sign that the thing is in use. Such a table is
+# in its topic, and another table of the topic says whether there is something to miss.
+NO_SIGN = (
+    "ticket_departments", "ticket_priorities", "ticket_sequence", "ticket_sla_rules", "ticket_acceptance_settings", "ticket_requests",
+    "ticket_intake_known", "ticket_intake_lexicon", "ticket_intake_unlisted", "wiskey_feature_registry", "home_mapping_state", "infra_temp_settings",
+    "infra_temp_alert_settings", "infra_elevator_alert_settings", "generator_alert_types", "generator_alert_policies", "generator_severity_routing",
+    "scenario_flags", "push_vapid", "auth_totp_policy", "auth_factor_policy", "auth_mfa_seen", "auth_local_sessions")
 ALWAYS = ("connections",)  # the mail password and the message accounts are files, so no table tells whether they are there
 
 # ---------------------------------------------------------------- the product's own work: read again, counted again, or finished
 INNER: tuple[str, ...] = (
     "schema_migrations", "cache_versions", "block_counters", "events_facet_days", "schedule_cache", "transit_cache", "plan_bake_jobs",
-    "plan_skin_controls", "plan_skin_renders",  # drawn again from the plans, which are carried
+    "plan_skin_controls", "plan_skin_renders",  # what a drawing of a plan was asked with; the finished pictures are carried
     # what the home system says, read again at the first connection
     "ha_areas", "ha_floors", "ha_devices", "ha_entities", "ha_labels", "ha_label_sync", "ha_area_labels", "ha_users", "ha_config_items",
     # requests that were being carried out, and answers kept for a repeated one
@@ -118,7 +124,7 @@ INNER: tuple[str, ...] = (
     "remote_revoked_chains", "remote_sign_ins", "remote_token_uses", "csp_reports", "capture_leases", "capture_lease_stream", "cast_sessions", "support_windows",
     # where a watch stands now, and records of what was sent
     "scenario_leaf_state", "infra_temp_defrost_state", "infra_temp_insights", "generator_log_state", "water_alert_state", "self_heal_cameras", "frigate_sync_state",
-    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "frigate_profile_auto_setting", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
+    "frigate_first_write", "frigate_native_objects", "frigate_profile_auto", "tenant_activity_retention", "tenant_inquiry_photo_refusals",
     "fleet_report_log",
     "partner_deliveries", "backup_offbox_runs",
 )
@@ -133,7 +139,8 @@ def topics(conn: sqlite3.Connection, carried: Collection[str] = (), *, energy_hi
     here = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
 
     def any_row(tables: Iterable[str]) -> bool:
-        return any(t in here and t not in SEEDED and t not in carried and conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() is not None for t in tables)
+        return any(t in here and t not in NO_SIGN and t not in carried
+                   and conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() is not None for t in tables)
 
     readings = (() if energy_history else ("energy_meters",)) + (() if water_history else ("water_meters",))
     return [c for c in CODES if c in ALWAYS or any_row(readings if c == METER_READINGS else _TOPICS[c])]
@@ -163,9 +170,10 @@ WORDS: dict[str, tuple[str, str]] = {
     "incidents": ("אירועי חירום ונהלים", "Incidents and procedures"),
     "shift_history": ("אירועי משמרת ומסירות משמרת (הצוותים והסידור נכללים)", "Shift events and handovers (the teams and the plan are included)"),
     "saved_videos": ("קטעי וידאו שנשמרו, גם של תיקי חקירה", "Saved video clips, those of investigation cases too"),
-    "walls": ("מסכי קיר, נגנים והעדפות אישיות", "Wall screens, players and personal preferences"),
+    "walls": ("מסכי קיר ונגנים", "Wall screens and players"),
+    "preferences": ("העדפות אישיות של המשתמשים", "Personal preferences of the users"),
     "home_mapping": ("שיוך של חדרים וחיישנים לקומות", "Which rooms and sensors belong to which floor"),
-    "emergency_contacts": ("אנשי קשר לחירום ובדיקות מוכנות", "Emergency contacts and readiness checks"),
+    "emergency_contacts": ("אנשי קשר לחירום", "Emergency contacts"),
     "event_history": ("אירועים והיסטוריה של מצלמות, דלתות ומכשירים", "Events and history of cameras, doors and devices"),
     "alerts": ("התראות שכבר נשלחו", "Alerts that were already sent"),
     "audit": ("יומן הפעולות", "The activity log"),

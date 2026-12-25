@@ -28,6 +28,19 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 
 # ---------------------------------------------------------------- every table is accounted for
 
+def _what_to_add(new: list[str]) -> str:
+    return "\n".join([
+        f"{len(new)} new table(s) that a backup neither carries nor names: {', '.join(new)}. For each, ONE of these lines:",
+        "  a. it has to come back after a restore: smplwise/services/backup.py, PROJECT_TABLES (after the tables it points at); a column that",
+        "     holds a file: FILE_COLUMNS there and COLUMN_ROOTS in smplwise/services/safe_paths.py",
+        "  b. it does not, and a person would look for it: smplwise/services/backup_left_out.py, LOST, in the topic it belongs to",
+        f"     (one of: {', '.join(left_out.LOST)})",
+        f"  c. it is set up again by hand: the same file, AGAIN (one of: {', '.join(left_out.AGAIN)})",
+        "  d. a queue, a cache, a counter, a link that ends by itself: the same file, INNER",
+        "  Ready to paste, for b or d: " + " ".join(f'"{t}",' for t in new),
+        "  Rows from the start (a migration inserts them)? Add the table to NO_SIGN too."])
+
+
 def test_every_table_is_carried_or_named_once(settings):
     app = create_app(settings)
     with TestClient(app), app.state.db.connection() as conn:
@@ -35,8 +48,7 @@ def test_every_table_is_carried_or_named_once(settings):
     carried = set(svc.PROJECT_TABLES + svc.ACCESS_TABLES)
     named = [t for group in (*left_out.LOST.values(), *left_out.AGAIN.values(), left_out.INNER) for t in group]
     assert [t for t, n in Counter(named).items() if n > 1] == [], "a table is named once"
-    assert sorted(there - carried - set(named)) == [], (
-        "a new table: add it to the backup (services/backup.py) or say in services/backup_left_out.py what is missing without it")
+    assert not (new := sorted(there - carried - set(named))), _what_to_add(new)
     assert sorted(set(named) - there) == [], "a table that no longer exists"
     assert sorted(set(named) & carried) == [], "carried, and named as left out"
 
@@ -45,7 +57,7 @@ def test_an_empty_installation_misses_nothing(tmp_path):
     db = Database(tmp_path / "empty.db")
     db.migrate()
     with db.connection() as conn:
-        assert left_out.topics(conn) == list(left_out.ALWAYS), "a table with rows from the start says nothing of use: SEEDED"
+        assert left_out.topics(conn) == list(left_out.ALWAYS), "a table with rows from the start says nothing of use: NO_SIGN"
 
 
 def test_every_stored_file_of_a_carried_table_travels(settings):
@@ -55,7 +67,10 @@ def test_every_stored_file_of_a_carried_table_travels(settings):
         columns = {(t, r[1]) for t in svc.PROJECT_TABLES + svc.ACCESS_TABLES for r in conn.execute(f"PRAGMA table_info({t})").fetchall()
                    if r[1] == "path" or r[1].endswith("_path")}
     travels = {(t, c) for t, cols in svc.FILE_COLUMNS.items() for c in cols} | {(t, c) for t, c, *_rest in svc.PICTURES}
-    assert columns == travels
+    assert columns == travels, (
+        f"not carried: {sorted(columns - travels)} - add the column to FILE_COLUMNS in smplwise/services/backup.py and to COLUMN_ROOTS in "
+        "smplwise/services/safe_paths.py, and its folder to RESTORABLE_ROOTS (a picture that may be empty: PICTURES and RESTORE_SHAPES instead); "
+        f"no such column any more: {sorted(travels - columns)}")
 
 
 def test_every_code_has_its_words():
@@ -96,6 +111,16 @@ def test_the_audit_log_is_not_missing_from_a_backup_that_was_asked_to_have_it(se
         conn.execute("INSERT INTO audit_log(at, action, decision) VALUES (?, 'x', 'allowed')", (now_iso(),))
         assert "audit" in svc.prepare(conn)["not_included"]
         assert "audit" not in svc.prepare(conn, include_audit=True)["not_included"]
+
+
+def test_what_arx_writes_by_itself_does_not_say_that_something_is_missing(settings):
+    app = create_app(settings)
+    with TestClient(app), app.state.db.connection() as conn:
+        for t in left_out.LOST["event_history"] + left_out.LOST["audit"] + left_out.LOST["alerts"]:
+            conn.execute(f"DELETE FROM {t}")
+        assert left_out.topics(conn) == list(left_out.ALWAYS), "a new installation that was started"
+        conn.execute("INSERT INTO readiness_attestations(check_id, done, note, payload_json, user_id, updated_at) VALUES ('x', 1, '', '{}', 'u', ?)", (now_iso(),))
+        assert set(left_out.topics(conn)) == {"event_history", *left_out.ALWAYS}, "a check that was made is history, not an emergency contact"
 
 
 def test_an_older_or_a_foreign_archive_says_nothing():
@@ -161,9 +186,14 @@ def test_a_merge_leaves_the_picture_of_a_site_that_is_here(settings):
     with TestClient(app) as c:
         rels = _pictures(c, app, settings)
         name = c.post("/api/v1/backups", json={}).json()["name"]
-        (settings.data_dir / rels["site"]).write_bytes(JPEG + b"today")
+        for what in ("site", "inquiry"):
+            (settings.data_dir / rels[what]).write_bytes(JPEG + b"today")
         (settings.data_dir / rels["case"]).unlink()
         r = c.post(f"/api/v1/backups/{name}/restore", json={"mode": "merge", "confirm": "RESTORE"})
         assert r.status_code == 200, r.text
-        assert (settings.data_dir / rels["site"]).read_bytes() == JPEG + b"today"
-        assert (settings.data_dir / rels["case"]).read_bytes() == JPEG + b"case", "the picture of a case comes back"
+        for what in ("site", "inquiry"):
+            assert (settings.data_dir / rels[what]).read_bytes() == JPEG + b"today", what
+        assert (settings.data_dir / rels["case"]).read_bytes() == JPEG + b"case", "a picture whose file is gone comes back"
+        (settings.data_dir / rels["case"]).write_bytes(JPEG + b"as it is now")
+        assert c.post(f"/api/v1/backups/{name}/restore", json={"mode": "merge", "confirm": "RESTORE"}).status_code == 200
+        assert (settings.data_dir / rels["case"]).read_bytes() == JPEG + b"as it is now", "the row of a case item says the fingerprint of its file"
