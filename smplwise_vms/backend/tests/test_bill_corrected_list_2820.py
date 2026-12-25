@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from resident_bills_world import DANA, ELI, NOV, OCT, WATER, build, close  # noqa: E402
+from resident_bills_world import DANA, ELI, NOV, OCT, PHONE_A, PHONE_B, WATER, build, close  # noqa: E402
 
 TABLES = {"/energy": "energy_bills", WATER: "water_bills"}
 BOTH = pytest.mark.parametrize("base", ["/energy", WATER], ids=["electricity", "water"])
@@ -197,3 +197,20 @@ def test_the_neighbour_is_told_nothing_of_it(w):
     corrected(w, WATER, "743.40", "460.20")
     of(w, WATER, w.water_bill(ELI, OCT), "300.00")
     assert water_row(w, ELI) == {"open_balance": "300.00"}
+
+
+# ---------------------------------------------------------------- the third way to mark a bill: the resident reported that he paid it
+
+@pytest.mark.parametrize(("before", "now", "difference"), [("743.40", "460.20", "-283.20"), ("460.20", "743.40", "283.20")], ids=["to refund", "to add"])
+def test_whoever_answers_the_report_of_a_resident_is_told_the_difference(w, before, now, difference):
+    """By the setting the correction asks for its whole sum, so the resident may report it. What the bill sealed is what is said: 743.40 - 460.20."""
+    w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
+    bill = corrected(w, "/energy", before, now)
+    w.sql("UPDATE energy_bills SET snapshot_json = json_set(snapshot_json, '$.paid_before.difference', ?) WHERE id = ?", difference, bill["id"])
+    usual = w.bill(ELI, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"])
+    w.sign_in(ELI, PHONE_B)
+    w.report(ELI, usual["id"])
+    said = {r["bill_id"]: r["difference"] for r in w.api("GET", "/resident-bills/reports")["items"]}
+    assert said == {bill["id"]: difference, usual["id"]: None}

@@ -226,6 +226,8 @@ export const en = {
   'להחזר': 'Refund due',
   'להשלמה': 'Balance due',
   'אין הפרש': 'No difference',
+  'לפי החשבון יש להחזיר {sum}. כדאי לסמן אחרי שהכסף הוחזר.': 'By this bill {sum} is to be refunded. It is best to mark it after the money was returned.',
+  'לפי החשבון יש להשלים {sum}. כדאי לסמן אחרי שההשלמה שולמה.': 'By this bill {sum} is still to be paid. It is best to mark it after that was paid.',
   'ביטול חשבון {no}': 'Void bill {no}',
   'החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.': 'The bill stays in the list as void. The number is never reused.',
   'סיבת הביטול': 'Reason for voiding',

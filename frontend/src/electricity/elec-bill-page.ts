@@ -21,7 +21,7 @@ import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openi
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
-import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
+import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -414,7 +414,7 @@ export class ElecBillPage extends ElecBase {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markSent(b.id, { at: this.date, how: this.how, note: '', row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('סימון כשולם')} ?open=${this.dlg === 'paid'} data-dialog="paid" @close=${() => this.close()}>
-        <div class="form">
+        ${markPaidNotice(b.snapshot.paid_before)}<div class="form">
           <div class="fld"><label for="pd">${tr('תאריך תשלום')}</label><input id="pd" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.date) ? '' : 'err'}" data-date .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value)} /></div>
           <div class="fld"><label for="pr">${tr('אסמכתה (לא חובה)')}</label><input id="pr" class="ltr" data-reference placeholder=${tr('לא חובה')} .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
         </div>${err}

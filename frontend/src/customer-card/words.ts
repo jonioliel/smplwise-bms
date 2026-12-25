@@ -51,10 +51,17 @@ export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind 
 /** How one person is reached, in the words of the building picture. */
 export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
 /** Beside what is to pay: what is to refund, and how much of it is the rest of a bill that was corrected after it was paid (BILL-CORRECTED-LIST-2820). */
-export const sidesText = (s: Sides): string[] => [...(s.refund ? [tr('להחזר {sum}', { sum: money(s.refund) })] : []), ...(s.add ? [tr('מתוכם להשלמה {sum}', { sum: money(s.add) })] : [])];
+export const sidesText = (s: Sides): string[] => [...(s.refund ? [tr('להחזר {sum}', { sum: money(s.refund) })] : []), ...(s.add ? [tr('מתוכם להשלמה {sum}', { sum: money(s.add) })] : []),
+  ...(s.marked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(s.marked) })] : [])];
 export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : s === 'corrected' ? tr('תוקן אחרי תשלום') : tr('שולם'));
 export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : s === 'corrected' ? '' : 'ok');
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
+/** Under the title of a bill: until when it is to pay, the difference to the paid bill it corrects and the refund that was marked, each by itself; else its number. */
+export function billNote(b: Bill): string {
+  const said = [...(b.state !== 'paid' && b.due ? [tr('לתשלום עד {date}', { date: day(b.due) })] : []), ...(b.difference ? [b.difference < 0 ? tr('להחזר {sum}', { sum: money(-b.difference) }) : tr('להשלמה {sum}', { sum: money(b.difference) })] : []),
+    ...(b.refundMarked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(b.refundMarked) })] : [])];
+  return said.join(' · ') || (b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to));
+}
 export const inquiryIcon = (i: Inquiry): IconName => (i.kind === 'ticket' ? 'ticket' : 'mail');
 export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו טלפון') : r === 'tax' ? tr('אותו מספר עוסק') : r === 'name' ? tr('אותו שם') : tr('אותה יחידה'));
 
