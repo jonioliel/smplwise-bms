@@ -85,7 +85,7 @@ const OPENING = 'subtracted_opening';
 const mayBeHigh = (kind: string | undefined): boolean => kind === SILENT || kind === OPENING;
 const silentText = (s: Step): string =>
   s.kind === OPENING
-    ? tr('המונה {meter} מוחסר בחשבון, והקריאה הראשונה שלו היא מ-{at}. מה שהוא מדד לפני כן לא ידוע ולא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. אם הוא הותקן באותו יום, אפשר להנפיק.', { meter: s.meter.name, at: fmtDateTime(s.at) })
+    ? tr('הצריכה של המונה {meter} יורדת מהחשבון הזה, אבל הקריאה הראשונה שלו היא מ־{at}. מה שהוא מדד לפני כן לא ידוע ולא ירד, ולכן ייתכן שהחשבון גבוה מדי. אם המונה הותקן באותו יום, אפשר להנפיק.', { meter: s.meter.name, at: fmtDateTime(s.at) })
     : s.count
     ? tr('המונה {meter} מוחסר בחשבון, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.', { meter: s.meter.name, at: fmtDateTime(s.at) })
     : tr('המונה {meter} מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.', { meter: s.meter.name });

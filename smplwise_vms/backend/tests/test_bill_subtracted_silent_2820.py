@@ -303,7 +303,7 @@ def opening_told(w, bill: dict, at: str, day: str) -> None:
     assert (bill["waits_for"], [(r["kind"], r["amount"], r["at"], r["subtracted"]) for r in w.said(bill)["readings"]]) == (WAITS, [(OPENING, None, at, True)])
     [text] = told(bill, OPENING)
     name = next(m["name"] for m in bill["snapshot"]["meters"] if m["meter_id"] == w.off_id)
-    assert text == f"המונה {name} מוחסר בחשבון הזה, והקריאה הראשונה שלו היא מ-{day}. מה שהוא מדד לפני כן לא ידוע ולא הוחסר, ולכן ייתכן שהחשבון גבוה מדי."
+    assert text == f"הצריכה של המונה {name} יורדת מהחשבון הזה, אבל הקריאה הראשונה שלו היא מ-{day}. מה שהוא מדד לפני כן לא ידוע ולא ירד, ולכן ייתכן שהחשבון גבוה מדי."
     assert [c for c in ("opening_unknown", "opening_first_reading", "meter_not_reporting") if told(bill, c)] == [], "they say that nothing before it was billed"
 
 
@@ -364,6 +364,72 @@ def test_two_meters_that_were_added_during_the_bill(energy_app, off, waits):  # 
     feed(w, 100, 264, (off, 264))
     bill = w.draft()
     assert (bill["kwh"], bill["waits_for"]) == (w.text(140 - (240 - off) * SHARE), waits)
+
+
+def test_a_late_first_reading_and_silence_before_the_end(fresh):
+    """Both ends are missing: two lines and two notes, and each says what is not known on its side."""
+    feed(fresh, fresh.at + 1, 264, (100, 150))
+    bill = fresh.draft()
+    assert (bill[fresh.q], bill["waits_for"]) == (fresh.text(240 - 50 * SHARE), WAITS)
+    assert sorted(r["kind"] for r in fresh.said(bill)["readings"]) == sorted([KIND, OPENING])
+    assert (len(told(bill, OPENING)), len(told(bill))) == (1, 1) and "לא מדווח מאז" in told(bill)[0]
+
+
+def test_readings_that_were_deleted_are_no_late_beginning(pair):
+    """The raw readings of the first days are not kept for ever; the use of those days is, and it is taken off."""
+    feed(pair, pair.at + 1, 264, (pair.at + 1, 264))
+    pair.store.prune(raw_before=pair.start + 50 * 3600, intervals_before=0, daily_before=dt.date(2020, 1, 1))
+    bill = pair.draft()
+    [off] = [m for m in bill["snapshot"]["meters"] if m["meter_id"] == pair.off_id]
+    assert (off["start"]["kind"], bill[pair.q], bill["waits_for"], told(bill, OPENING)) == ("pruned", pair.text(144), None, [])
+
+
+def type_opening(w) -> tuple[str, str]:
+    """What the meter showed when the bill began, from the paper of whoever installed it. It was added to the system a month before."""
+    prefix = "energy" if w.q == "kwh" else "water"
+    with w.db.connection() as conn:
+        conn.execute(f"UPDATE {prefix}_meters SET created_at = '2026-09-01T00:00:00Z' WHERE id = ?", (w.off_id,))
+        conn.execute(f"UPDATE {prefix}_meter_epochs SET started_at = '2026-09-01T00:00:00Z' WHERE meter_id = ?", (w.off_id,))
+    value, unit = (w.off_base / 1000, "kWh") if w.q == "kwh" else (w.off_base / 1_000_000, "m3")
+    r = w.c.post(f"{w.api}/meters/{w.off_id}/manual-readings", json={"read_at": "2026-09-30T21:00:00Z", "value": str(value), "unit": unit, "note": "the paper"})
+    assert r.status_code in (200, 201), r.text
+    said = r.json()
+    return (said["reading"]["effect"], said["reading"]["effect_reason"]) if w.q == "kwh" else (said["effect"], said["reason"])
+
+
+def test_an_opening_reading_that_is_typed_before_the_bill_is_issued(fresh):
+    """The way out: 265 hours of 0.4 are known then, spread over the time until the first reading. By hand 144 and 144."""
+    feed(fresh, fresh.at + 1, 504, (265, 504))
+    bill = fresh.draft()
+    assert (bill[fresh.q], bill["waits_for"]) == (fresh.text(240), WAITS)
+    assert type_opening(fresh) == ("allocation", "head_gap")
+    bill = fresh.again(bill)
+    assert (bill[fresh.q], bill["waits_for"], told(bill, OPENING)) == (fresh.text(144), None, [])
+    fresh.issue(bill)
+    assert fresh.draft(SECOND)[fresh.q] == fresh.text(144)
+
+
+def test_a_correction_alone_does_not_bring_back_what_was_issued_too_high(fresh):
+    """An opening reading inside the days of an issued bill is kept as a record and changes no use (billed_until), so the corrected bill is as high as the first."""
+    feed(fresh, fresh.at + 1, 264)
+    first = fresh.issue(fresh.draft())
+    feed(fresh, 265, 504, (265, 504))
+    assert type_opening(fresh) == ("record", "billed")
+    fixed = fresh.correct(first)
+    assert (fixed[fresh.q], fixed["waits_for"]) == (fresh.text(240), WAITS)
+
+
+def test_a_bill_that_is_cancelled_first_comes_out_right(fresh):
+    """Cancel it, type the opening reading, and make it again: 144 and 144. Only before the next bill is issued, and a paid bill is not cancelled."""
+    feed(fresh, fresh.at + 1, 264)
+    first = fresh.issue(fresh.draft())
+    feed(fresh, 265, 504, (265, 504))
+    assert fresh.ok(fresh.c.post(f"{fresh.api}/bills/{first['id']}/void", json={"reason": "too high"}))["state"] == "void"
+    assert type_opening(fresh) == ("allocation", "head_gap")
+    bill = fresh.draft()
+    assert (bill[fresh.q], bill["waits_for"]) == (fresh.text(144), None)
+    fresh.issue(bill)
+    assert fresh.issue(fresh.draft(SECOND))[fresh.q] == fresh.text(144)
 
 
 # ---------------------------------------------------------------- the bill after it

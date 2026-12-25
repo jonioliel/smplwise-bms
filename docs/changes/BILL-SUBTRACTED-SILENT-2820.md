@@ -44,7 +44,10 @@ Checked, and not changed, for a meter that had reported before. The next bill go
 - **A credit larger than the next bill** makes its result negative, and it is refused, as before. It says now which meter reported late and since when, and that
   the earlier bill is to be corrected first.
 - **A meter that had never reported does not bring anything back.** Its first reading is where the measuring begins, so what it used before stays in the bill that was issued. By hand: 240 and 154 instead of
-  144 and 144. The way out is an opening reading that is typed for the meter, and then a correction of the bill. Not verified yet, so the screen does not advise it.
+  144 and 144. By the code, and written as tests that did not run yet: an opening reading
+  that is typed before the bill is issued puts it right (144 and 144). After that it is only kept as a record, because a manual reading changes no use inside an issued bill (`billed_until`), so a correction
+  alone is as high as the first bill. Cancel the bill, type the reading and make the bill again: 144 and 144. That is possible until the next bill of the meter is issued, and not for a paid bill.
+  Water takes a reading from the day the meter was added to the system only; electricity up to 62 days before it.
 - A correction of the first bill, before the next one is issued, puts both right (tested: 144 and 144). After the next one was issued it changes nothing, because that one has the credit.
 
 ## A band below zero after a gap (second commit)
