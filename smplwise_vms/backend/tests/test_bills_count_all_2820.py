@@ -122,3 +122,18 @@ def test_a_bill_is_found_by_the_name_that_is_written_on_it(w, base):
     w.sql("UPDATE energy_customers SET name = 'שם אחר' WHERE id = ?", bill["customer"]["id"])
     for typed in (written, "שם אחר"):
         assert bill["id"] in [b["id"] for b in page(w, base, q=typed.replace(" ", "%20"))["items"]], typed
+
+
+def test_the_card_says_how_many_bills_there_are_when_it_does_not_list_them_all(w):
+    """60 of a utility are listed, the unpaid ones first. Drafts and voided bills are not on the card, so they are not counted there either."""
+    parts = lambda: w.api("GET", f"/customers/{w.customers[DANA]['id']}/parts")["bills"]  # noqa: E731
+    power, water = make(w, "/energy"), make(w, WATER)
+    copies(w, "/energy", power, [{"state": "paid"}] * 65 + [{"state": "void"}, {"state": "draft", "number": None}])
+    copies(w, WATER, water, [{"state": "paid"}] * 59)
+    got = parts()
+    assert [sum(b["utility"] == u for b in got["items"]) for u in ("power", "water")] == [60, 60]
+    assert got["of_all"] == {"power": 66}, "all 60 water bills are listed"
+    assert w.api("GET", f"/energy/bills?customer_id={w.customers[DANA]['billing']['id']}")["counts"]["paid"] == 65, "the list that the card leads to"
+    w.sql("DELETE FROM energy_bills WHERE id = 'copy00000'")
+    w.sql("UPDATE energy_bills SET state = 'void' WHERE id IN ('copy00001', 'copy00002', 'copy00003', 'copy00004', 'copy00005')")
+    assert "of_all" not in parts()
