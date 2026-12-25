@@ -55,7 +55,7 @@ def test_each_building_is_told_its_own_difference(two):  # noqa: F811
 def test_the_tile_and_the_customers_of_the_water(two, water, marked):  # noqa: F811
     """Dana has her water in A. By hand 743.40 - 460.20 = 283.20."""
     w = two  # noqa: F811
-    new = corrected(w, WATER, w.issue(w.draft(water["id"], AUGUST, WATER), WATER), "743.40", "460.20")
+    new = corrected(w, WATER, w.issue(w.draft(water["id"], DAYS, WATER), WATER), "743.40", "460.20")
     if marked:
         w.ask("POST", f"{WATER}/bills/{new['id']}/paid", {"at": "2026-09-12"})
     mine = {"open": "0.00", "paid": "460.20", "refund_marked": "283.20"} if marked else {"open": "0.00", "paid": "743.40", "corrected": {"paid": "460.20", "to_refund": "283.20"}}
@@ -69,7 +69,7 @@ def test_the_tile_and_the_customers_of_the_water(two, water, marked):  # noqa: F
 def test_money_that_a_void_left_behind_is_told_in_its_own_building(two, water):  # noqa: F811
     """BILL-VOID-AFTER-PAID-2820. 743.40 were paid in A and the correction was voided."""
     w = two  # noqa: F811
-    for base, bill in ((ENERGY, w.bs["both_a"]), (WATER, w.issue(w.draft(water["id"], AUGUST, WATER), WATER))):
+    for base, bill in ((ENERGY, w.bs["both_a"]), (WATER, w.issue(w.draft(water["id"], DAYS, WATER), WATER))):
         w.ask("POST", f"{base}/bills/{corrected(w, base, bill, '743.40', '460.20')['id']}/void", {"reason": "חושב בטעות"})
     for who, sums in (("rona", {"open": "0.00", "paid": "0.00", "paid_voided": "743.40"}), ("tamir", {"open": "0.00", "paid": "0.00"})):
         assert w.ask("GET", f"{WATER}/bills", user=who)["sums"] == sums
