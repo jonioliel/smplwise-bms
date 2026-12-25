@@ -42,6 +42,7 @@ PAGE_LIGHT = 400_000  # as it is stored: four seconds at 1 Mbit/s
 LIGHTER = ((1800, 75), (1800, 60), (1500, 60), (1200, 50), (1200, 35))  # (longer side, JPEG quality), until the page is light
 PAGES_BYTES_MAX = 120 * 1024 * 1024  # the page pictures of one file together
 RENDER_S = 60
+PAGES_AT_ONCE = 10  # drawn before they are made light: what lies on the disk meanwhile is at most this many of PAGE_BYTES_MAX
 STORAGE_MAX = 5 * 1024 ** 3  # the originals and their page pictures together
 FREE_MIN = 1024 ** 3  # what stays free on the disk for the rest of the system: below it no file is taken and no page is made
 TRIES_MAX = 5  # rounds after a restore in which a file's pages may fail for a passing reason
@@ -85,11 +86,11 @@ def clean_name(raw: Any, kind: str) -> str:
 
 # ---------------------------------------------------------------- one file
 
-def _run(tool: str, args: list[str], folder: Path, file_size: int = 0, cancel: threading.Event | None = None) -> pdftext.ChildResult:
+def _run(tool: str, args: list[str], folder: Path, file_size: int = 0, cancel: threading.Event | None = None, left_s: float = RENDER_S) -> pdftext.ChildResult:
     path = shutil.which(tool)
     if path is None:
         raise Refused(503, "renderer_unavailable")
-    r = pdftext.run_limited([path, *args], cwd=folder, limits=pdftext.Limits(timeout_s=RENDER_S, cpu_s=RENDER_S, file_size=file_size),
+    r = pdftext.run_limited([path, *args], cwd=folder, limits=pdftext.Limits(timeout_s=left_s, cpu_s=RENDER_S, file_size=file_size),
                             cancel=cancel)
     if r.status == "cancelled":
         raise Cancelled()
@@ -145,20 +146,26 @@ def _pdf_pages(source: Path, max_pages: int, cancel: threading.Event | None = No
     first = 1
     while (folder / f"p-{first:03d}.jpg").is_file():
         first += 1
-    if first <= pages:
+    left = float(RENDER_S)  # for all the pages together
+    while first <= pages:
+        last, began = min(first + PAGES_AT_ONCE - 1, pages), time.monotonic()
         try:
-            r = _run("pdftoppm", ["-jpeg", "-scale-to", str(PAGE_PX), "-f", str(first), "-l", str(pages), str(source), "raw"], folder, PAGE_BYTES_MAX, cancel)
+            if left <= 0:
+                raise Refused(422, "render_failed", passing=True)
+            r = _run("pdftoppm", ["-jpeg", "-scale-to", str(PAGE_PX), "-f", str(first), "-l", str(last), str(source), "raw"], folder, PAGE_BYTES_MAX, cancel, left)
         except Refused as exc:
             if exc.passing:
                 _keep(folder, cancel, whole=False)
             raise
         if r.status != "ok" or r.rc != 0:
             raise Refused(422, "render_failed")
+        left -= time.monotonic() - began
         _keep(folder, cancel, whole=True)
+        if _drawn(folder) > PAGES_BYTES_MAX:
+            raise Refused(422, "pages_too_large")
+        first = last + 1
     if len(list(folder.glob("p-*.jpg"))) != pages:
         raise Refused(422, "render_failed")
-    if _drawn(folder) > PAGES_BYTES_MAX:
-        raise Refused(422, "pages_too_large")
     return pages
 
 
@@ -336,7 +343,7 @@ def prepare_waiting(db: Any, data_dir: Path) -> int:
             pages, drawn = _again(data_dir, r)
             state, tries = "ready", 0
         except Refused as exc:
-            if exc.code in ("renderer_unavailable", "document_storage_full"):
+            if exc.code in ("renderer_unavailable", "document_storage_full", "pages_left_over"):
                 continue  # the server's, not the file's: not a try
             on = exc.passing and _count(data_dir, r["id"]) > (had if r["tries"] else 0)  # it got further: a long document is not a failing one
             pages, drawn, tries = int(r["pages"]), 0, 1 if on else int(r["tries"]) + 1
@@ -361,13 +368,21 @@ def _count(data_dir: Path, file_id: str) -> int:
 
 def _again(data_dir: Path, r: dict[str, Any]) -> tuple[int, int]:
     """(pages, their bytes) of a stored original, judged like an upload. The first try trusts no picture that lies there (the archive may have
-    brought it); a later one keeps those the tries before it made."""
-    source = source_file(data_dir, r)
-    if source is None or source.parent != folder_of(data_dir, r["id"]) or source.stat().st_size > cost_files.PDF_MAX_BYTES:
+    brought it); a later one keeps those the tries before it made. The pictures go before anything else may fail, and one that cannot be removed
+    is not a try: so whatever lies there at a later try was made here."""
+    folder = folder_of(data_dir, r["id"])
+    if folder is None:
         raise Refused(422, "pdf_invalid")
-    for pattern in ("raw-*.jpg",) if r["tries"] else ("p-*.jpg", "raw-*.jpg"):
-        for old in source.parent.glob(pattern):
-            old.unlink(missing_ok=True)
+    try:
+        for pattern in ("raw-*.jpg",) if r["tries"] else ("p-*.jpg", "raw-*.jpg"):
+            for old in folder.glob(pattern):
+                old.unlink(missing_ok=True)
+    except OSError:
+        log.warning("tenants documents: a page picture from before the restore could not be removed; the next round tries again", exc_info=True)
+        raise Refused(503, "pages_left_over", passing=True) from None
+    source = source_file(data_dir, r)
+    if source is None or source.parent != folder or source.stat().st_size > cost_files.PDF_MAX_BYTES:
+        raise Refused(422, "pdf_invalid")
     with _SLOT:
         kind, _data, _sha, pages = _make(source.parent, source.read_bytes(), PAGES_HARD_MAX)
     if kind != r["kind"]:

@@ -73,7 +73,8 @@ def tell(db: Any, hour: int | None = None) -> int:
                 continue
             for (did,) in conn.execute("SELECT id FROM tenant_documents WHERE building_id = ? AND state = 'published' ORDER BY rowid", (building,)).fetchall():
                 d = documents.get(conn, did)
-                owed = _owed(conn, d, places) if d else None
+                # a file that waits for its pages after a restore cannot be opened yet: whoever is told then is told when it can
+                owed = _owed(conn, d, places) if d and d["file_state"] == "ready" else None
                 if d is None or owed is None:
                     continue
                 first, cards = owed
