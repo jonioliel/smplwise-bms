@@ -27,7 +27,7 @@ export interface Control {
   building: string;
   tree: Wire.ControlTree;
   reason: MeterControl['reason'];
-  /** METERS-DIAGRAM-ALL-2830: whether the server lets this person see all the meters in one diagram (facility managers). */
+  /** METERS-DIAGRAM-ALL-2830: whether the server lets this person see all the meters in one diagram. */
   wholeTree: boolean;
   /** When this was answered (ms). */
   at: number;

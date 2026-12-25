@@ -123,16 +123,34 @@ test('the keys: Tab stops on the boards, the arrows go between the meters, Enter
   await expect(page).toHaveURL(/meter=office101/);
 });
 
-test('the whole tree is for facility managers: an operator has one board, whatever the address and the device say', async ({ page }) => {
+test('an operator has the whole tree, and only whoever may place the meters has the way there', async ({ page }) => {
   await open(page, 'tower');
   await expect(page.locator('mc-whole [data-place]')).toHaveAttribute('href', /meter-tree/);
+  const all = (await ids(page)).length;
+  const links = page.locator('mc-whole [href*="meter-tree"], mc-diagram [href*="meter-tree"]');
+  await open(page, 'tower', '&perm=view');
+  expect((await ids(page)).length).toBe(all);
+  await expect(links).toHaveCount(0);
+  for (const size of [PC, LOW, TABLET, PHONE]) {
+    for (const [data, words] of [['tower', ''], ['tower', '&tree=one'], ['tower', '&open=_loose'], ['crowd', ''], ['unplaced', '']] as const) {
+      await open(page, data, `&perm=view${words}`, size);
+      await expect(page.locator('mc-whole'), `${size.width} ${data}${words}`).toBeVisible();
+      await expect(links).toHaveCount(0);
+      await expect(page.locator('mc-whole [data-place]')).toHaveCount(0);
+      expect.soft(await cut(page), `${size.width} ${data}${words}`).toEqual([]);
+    }
+  }
+  await expect(page.locator('mc-whole')).toContainText('אפשר לבקש ממנהל המערכת להגדיר את זה.');
+});
+
+test('without the whole tree in the answer there is one board, whatever the address and the device say', async ({ page }) => {
+  await open(page, 'tower');
   await page.evaluate(() => localStorage.setItem('sw.elec.diagram', 'whole'));
   for (const size of [PC, TABLET, PHONE]) {
     for (const words of ['', '&tree=whole', '&tree=whole&open=fl3', '&tree=whole&page=2']) {
-      await open(page, 'tower', `&perm=view${words}`, size);
+      await open(page, 'tower', `&perm=view&whole=closed${words}`, size);
       await expect(page.locator('mc-diagram'), `${size.width}${words}`).toBeVisible();
       await expect(page.locator('mc-whole, mc-whole-phone, [data-form]')).toHaveCount(0);
-      await expect(page.locator('mc-diagram [href*="meter-tree"]')).toHaveCount(0);
     }
   }
 });
