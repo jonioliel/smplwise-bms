@@ -85,6 +85,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             return {"skipped": "no_schema", "samples": 0}
         tz = site_zone(conn)
     if not rows:
+        JOBS.only("energy sampler", [])
         return {"samples": 0}
     samples: list[st.Sample] = []
     scale: dict[str, float] = {}  # of a meter whose ratio was corrected: from what its counter counts to what it measures
@@ -145,8 +146,8 @@ def beat(db: Database, settings: Settings, now: float | None = None) -> dict[str
 
     out = tick(db, settings, now)
     try:
-        meter_watch.tick(db, settings, now)
-        JOBS.done("meter alerts")
+        if meter_watch.tick(db, settings, now).get("skipped") != "not_yet":  # it looks every five minutes
+            JOBS.done("meter alerts")
     except Exception:  # noqa: BLE001 - the next look retries
         JOBS.failed("meter alerts")
         log.warning("the look at the meters failed", exc_info=True)

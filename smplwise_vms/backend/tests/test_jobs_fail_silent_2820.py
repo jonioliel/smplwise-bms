@@ -10,9 +10,9 @@ import pytest
 from test_water_alerts_s2 import app, local, rows, run  # noqa: F401 - the fixture
 from test_water_one_meter_2811 import BURST, fails, three, told  # noqa: F401 - the fixture
 
-from smplwise.db import Database
+from smplwise.db import Database, set_setting
 from smplwise.i18n import localize
-from smplwise.services import energy_sampler, health_report, janitors, water_sampler
+from smplwise.services import energy_sampler, health_report, janitors, meter_watch, water_sampler
 from smplwise.services import water_runtime as wr
 from smplwise.services.background_jobs import JOBS, MANY
 from smplwise.services.energy_store import EnergyStore
@@ -58,8 +58,53 @@ def test_a_job_that_is_not_due_yet_has_not_worked(app):  # noqa: F811
 
 
 def test_the_jobs_that_look_at_their_own_clock_say_so():
-    assert {s.name for s in janitors.STEPS if s.idle} == {"energy billing", "energy", "water", "water alerts", "water billing", "maintenance"}
+    assert {s.name for s in janitors.STEPS if s.idle} == {"energy billing", "energy", "water", "water alerts", "water billing"}
     assert set(health_report.TOLD_JOBS) - {"water sampler", "energy sampler", "meter alerts"} <= {s.name for s in janitors.STEPS}
+
+
+def test_a_job_that_asks_the_shared_clock_says_by_itself_that_it_is_not_due():
+    clock = janitors.Every(3600)
+
+    def job(_p):
+        if clock.due():
+            boom()
+
+    for k in range(MANY):
+        clock.reset()
+        for _pass in range(3):
+            janitors.run_steps((Step("tenants retention", job, (), "it failed"),), Pass(db=None, settings=None))
+        assert JOBS.get("tenants retention").failures == k + 1
+
+
+def test_the_look_at_the_electricity_meters_has_not_worked_in_the_minutes_between(app, monkeypatch):  # noqa: F811
+    _c, settings = app
+    db = Database(settings.db_path)
+    answers = iter([boom, {"skipped": "not_yet"}] * MANY + [{"meters": 0}])
+    monkeypatch.setattr(energy_sampler, "tick", lambda *_a: {})
+    monkeypatch.setattr(meter_watch, "tick", lambda *_a: a() if callable(a := next(answers)) else a)
+    for _ in range(2 * MANY):
+        energy_sampler.beat(db, settings)
+    assert JOBS.get("meter alerts").failures == MANY
+    energy_sampler.beat(db, settings)
+    assert JOBS.get("meter alerts").failures == 0
+
+
+@pytest.mark.parametrize("how", ["paused", "module off"])
+def test_a_meter_that_is_no_longer_read_is_no_longer_told(three, how):  # noqa: F811
+    """The warning goes when the cause is gone, not at the next start of the server."""
+    settings, *ids = three
+    for _ in range(MANY):
+        JOBS.failed("water sampler", ids[1])
+        JOBS.failed("water alerts", ids[1])
+    db = Database(settings.db_path)
+    with db.connection() as conn:
+        if how == "paused":
+            conn.execute("UPDATE water_meters SET status = 'paused'")
+        else:
+            set_setting(conn, "water.enabled", "false")
+    water_sampler.tick(db, settings, BURST, require_connection=False)
+    run(settings, BURST)
+    assert check(settings) is None
 
 
 def test_a_reminder_that_fails_is_counted(app, monkeypatch):  # noqa: F811

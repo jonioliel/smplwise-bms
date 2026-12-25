@@ -32,6 +32,9 @@ log = logging.getLogger("smplwise")  # the logger janitor_tick always logged on:
 
 # ---------------------------------------------------------------- the throttle
 
+_ASKED = threading.local()  # what the clocks (`Every`) a step asked said: None = it asked none, False = nothing was due (JOBS-FAIL-SILENT-2820)
+
+
 class Every:
     """A per-process throttle: `due()` is True at most once per `seconds` (the first call always), thread-safe.
 
@@ -51,10 +54,11 @@ class Every:
     def due(self, now: float | None = None) -> bool:
         with self._lock:
             t = self._now() if now is None else float(now)
-            if self.last and t - self.last < self.seconds:
-                return False
-            self.last = t
-            return True
+            yes = not (self.last and t - self.last < self.seconds)
+            if yes:
+                self.last = t
+        _ASKED.due = yes or getattr(_ASKED, "due", None) or False
+        return yes
 
     def mark(self, now: float | None = None) -> None:
         with self._lock:
@@ -102,7 +106,7 @@ class Step:
     needs: tuple[str, ...] = ()  # the call's arguments, in order: db | settings | data_dir | values | @<setting key>
     failure: str | None = None  # the warning logged when the step raises; None = not guarded (the exception ends the pass)
     nvr_only: bool = False  # skipped in NVR-less mode (mode.is_ha_only)
-    idle: bool = False  # it has a clock of its own and answers None while it is not due: that is no success (services/background_jobs.py)
+    idle: bool = False  # it has a clock of its own that is no `Every`, and answers None while it is not due: that is no success (services/background_jobs.py)
 
     def resolve(self) -> Callable[..., Any]:
         """The callable, looked up now (a test that patches the module attribute is honoured)."""
@@ -247,7 +251,7 @@ STEPS: tuple[Step, ...] = (
     # CR-038 S9: the claim window's end, pending invoice files after 24 h, claims past their own retention (every 10 min inside)
     Step("tickets costs", _tickets_costs, (), "tickets cost janitor failed"),
     # CR-MAINT215: reminders before a due date / an expiry and requests on schedule (every 15 min inside; nothing while the module is off)
-    Step("maintenance", "services.maintenance.reminders:janitor", ("db",), "maintenance janitor failed", idle=True),
+    Step("maintenance", "services.maintenance.reminders:janitor", ("db",), "maintenance janitor failed"),
     # SUPPLIERDOCS-297: document-reading drafts past their retention, and those of removed files (hourly inside)
     Step("docread", "services.docread.service:janitor", ("db",), "docread janitor failed"),
     # CR-EMERG104: the readiness history (a row only when the verdict or an item changed, or once a day); nothing while the module is off
@@ -314,13 +318,14 @@ def run_steps(steps: tuple[Step, ...] | list[Step], p: Pass) -> None:
         if step.failure is None:
             step.run(p)
             continue
+        _ASKED.due = None
         try:
             answer = step.run(p)
         except Exception:  # noqa: BLE001 - one failing housekeeping step never stops the others
             JOBS.failed(step.name)
             log.warning(step.failure, exc_info=True)
         else:
-            if answer is not None or not step.idle:
+            if answer is not None or not (step.idle or _ASKED.due is False):
                 JOBS.done(step.name)
 
 
