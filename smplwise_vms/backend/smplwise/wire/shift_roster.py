@@ -296,7 +296,8 @@ class ShiftPattern(ExactModel):
 
 class ShiftTeam(ExactModel):
     """`administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
-    `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team."""
+    `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team.
+    `told`: after a change, how many people a message went to."""
     id: str
     name: str
     place: ShiftTeamPlace
@@ -312,6 +313,7 @@ class ShiftTeam(ExactModel):
     next_pattern: ShiftPattern | None
     members: list[ShiftPerson]
     covers: bool
+    told: int = 0
 
 
 class ShiftTeams(ExactModel):
@@ -427,12 +429,15 @@ class ShiftRunning(ExactModel):
 
 
 class ShiftFreed(ExactModel):
-    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only)."""
+    """The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today, or a
+    night that began before the first day of an absence). `tells`: the setting `tell_changes`; `told`: how many people a message went to."""
     id: str | None
     saved: bool
     slots: list[ShiftFreedSlot]
     warnings: list[ShiftWarning]
     running: list[ShiftRunning]
+    tells: bool
+    told: int
 
 
 class ShiftDone(ExactModel):
@@ -451,11 +456,22 @@ class ShiftEndEvent(ExactModel):
     revision: int
     ticket_id: str | None
     from_earlier_shift: bool
+    can_close: bool
 
 
 class ShiftEndTeam(ExactModel):
     id: str
     name: str
+
+
+class ShiftEndSlot(ExactModel):
+    """`over`: its hour has passed; it can still be handed over for 60 minutes, by who was in it, until somebody did."""
+    day: str
+    part: str
+    part_name: str
+    start: str
+    end: str
+    over: bool
 
 
 class ShiftEndForm(ExactModel):
@@ -470,6 +486,7 @@ class ShiftEndForm(ExactModel):
     next_people: list[str]
     site: bool
     team: ShiftEndTeam | None
+    slot: ShiftEndSlot | None
     teams: list[ShiftEndTeam]
 
 
@@ -498,8 +515,17 @@ class ShiftRest(ExactModel):
     hours: int
 
 
+class ShiftStep(ExactModel):
+    """`after`: minutes from the beginning of the alert. `users`: only with `to` users."""
+    after: int
+    to: Literal["shift", "backup", "managers", "users"]
+    users: list[str]
+
+
 class ShiftAlertRules(ExactModel):
-    take_minutes: int
+    """`escalate`, `steps`: read here, changed through `/shift/alerts/steps`."""
+    escalate: bool
+    steps: list[ShiftStep]
     severities: Literal["critical", "alert"]
     ring_everyone: list[str]
 
@@ -517,6 +543,7 @@ class ShiftAlertChoice(ExactModel):
 class ShiftSettingsRanges(ExactModel):
     rest_hours: list[int]
     take_minutes: list[int]
+    step_minutes: list[int]
 
 
 class ShiftSettings(ExactModel):

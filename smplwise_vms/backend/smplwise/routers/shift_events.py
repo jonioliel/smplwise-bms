@@ -195,22 +195,38 @@ def _open_events(ctx: Ctx, team: dict[str, Any] | None = None) -> list[dict[str,
 def _short(ctx: Ctx, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen, out = ev.Viewer(ctx.conn, ctx.board, ctx.rights), []
     for v in map(seen.view, rows):
-        out.append({**{k: v[k] for k in ("id", "title", "at", "revision", "ticket_id", "from_earlier_shift")}, "place_name": v["place"]["name"] if v["place"] else None})
+        out.append({**{k: v[k] for k in ("id", "title", "at", "revision", "ticket_id", "from_earlier_shift")}, "place_name": v["place"]["name"] if v["place"] else None, "can_close": seen.may(ctx.board.teams[v["team_id"]], "close")})
     return out
 
 
-def _ending(ctx: Ctx, team_id: str | None) -> tuple[bool, dict[str, Any] | None, Slot | None, list[dict[str, Any]]]:
+class EndSlot(_In):
+    day: Annotated[str, StringConstraints(max_length=10)]
+    part: Annotated[str, StringConstraints(max_length=16)]
+
+
+def _ending(ctx: Ctx, team_id: str | None, want: EndSlot | None = None) -> tuple[bool, dict[str, Any] | None, Slot | None, list[dict[str, Any]]]:
     """(is the handover of the site written, the team whose shift ends, its slot, every team this person may end now). Without `team_id`: the shift they are on;
-    a person with the right to the site who is on none writes the site's only, as before the area."""
+    a person with the right to the site who is on none writes the site's only, as before the area. `want`: the slot the form was opened for; when it cannot be
+    ended any more, the one after it is not ended in its place."""
     b, rights = ctx.board, ctx.rights
     site = ends.of_site(ctx.conn, rights)
-    may = [(t, s) for t in rights.readable() if (s := ends.slot_of(b, rights, t, site)) is not None]
+    if want is not None and team_id is None:
+        raise bad("team_id")
+    may = []
+    for t in rights.readable():
+        slots = ends.slots_of(b, rights, t, site)
+        if want is not None and t["id"] == team_id:
+            slots = [s for s in slots if (s.day.isoformat(), s.part["key"]) == (want.day, want.part)]
+        if slots:
+            may.append((t, slots[0]))
     may.sort(key=lambda x: (rights.me not in x[1].people, x[1].b))
     if team_id is not None:
         team = rights.team(team_id)
         found = next((x for x in may if x[0]["id"] == team_id), None)
         if found is None:
             allowed = rights.manages(team) or (rights.belongs(team) and (site or b.settings["end_by"] == "on_shift"))
+            if allowed and want is not None and ctx.conn.execute("SELECT 1 FROM shift_team_handovers WHERE team_id = ? AND day = ? AND part = ?", (team_id, want.day, want.part)).fetchone():
+                raise conflict("shift_already_ended")
             if allowed:  # the shift ended meanwhile, or did not begin
                 raise conflict("shift_not_running")
             rights.refuse(team)
@@ -232,6 +248,7 @@ def end_form(request: Request, team_id: str | None = Query(None, max_length=64),
     """SHIFT-ROSTER-2820: what the end of a shift shows. The words of the site's last handover only to who may read them (`reports.shift`, installation)."""
     ctx = Ctx(conn, principal)
     site, team, slot, teams = _ending(ctx, team_id)
+    head = ctx.board.slot_head(slot) if slot else None
     if site:
         last = sh.svc.latest(conn)
         if last is not None:
@@ -243,7 +260,8 @@ def end_form(request: Request, team_id: str | None = Query(None, max_length=64),
     whose = ctx.rights.readable() if site or team is None else [team]
     names = [ctx.board.person(u, ctx.me)["name"] for t in whose if (n := ctx.board.around(t["id"])[1]) for u in n.people if u in ctx.board.active]  # type: ignore[index]
     return {"zone": sh.svc.zone(conn), **draft, "events": _short(ctx, _open_events(ctx, None if site else team)), "next_people": list(dict.fromkeys(names)),
-            "site": site, "team": _head(team) if team else None, "teams": [_head(t) for t in teams]}
+            "site": site, "team": _head(team) if team else None,
+            "slot": {**{k: head[k] for k in ("day", "part", "part_name", "start", "end")}, "over": slot.b <= ctx.board.now} if head and slot else None, "teams": [_head(t) for t in teams]}
 
 
 class ClosedEvent(_In):
@@ -255,6 +273,7 @@ class EndIn(sh.HandoverIn):
     """`start`, `items`, `closed` and `previous_id` belong to the handover of the site."""
     start: Literal["since_last", "8h", "12h", "24h"] = "since_last"
     team_id: Annotated[str, StringConstraints(max_length=64)] | None = None
+    slot: EndSlot | None = None
     closed_events: list[ClosedEvent] = Field(default_factory=list, max_length=200)
 
 
@@ -263,7 +282,7 @@ def end(request: Request, body: EndIn, principal: Principal = Depends(current_pr
     """SHIFT-ROSTER-2820: end the shift: close the chosen events and write the handover, all or nothing. Whoever is on a shift leaves words for the next shift of
     their team; the handover of the site is written by who holds `reports.shift` at the installation while the summary is on, as before."""
     ctx = Ctx(conn, principal)
-    site, team, slot, _teams = _ending(ctx, body.team_id)
+    site, team, slot, _teams = _ending(ctx, body.team_id, body.slot)
     with _guard(conn):
         if len({c.id for c in body.closed_events}) != len(body.closed_events):
             raise ch.Bad("closed_events")

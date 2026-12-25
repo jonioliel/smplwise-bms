@@ -11,6 +11,7 @@ export interface ShiftEndEvent {
   revision: number;
   ticket_id: string | null;
   from_earlier_shift: boolean;
+  can_close: boolean;
 }
 
 /** `team`: whose shift ends, null = the handover of the whole site only. `site`: the handover of the site is written too; false = `items` is empty and `source` is `shift`. */
@@ -25,7 +26,18 @@ export interface ShiftEndForm {
   next_people: string[];
   site: boolean;
   team: ShiftEndTeam | null;
+  slot: ShiftEndSlot | null;
   teams: ShiftEndTeam[];
+}
+
+/** `over`: its hour has passed; it can still be handed over for 60 minutes, by who was in it, until somebody did. */
+export interface ShiftEndSlot {
+  day: string;
+  part: string;
+  part_name: string;
+  start: string;
+  end: string;
+  over: boolean;
 }
 
 export interface ShiftEndTeam {

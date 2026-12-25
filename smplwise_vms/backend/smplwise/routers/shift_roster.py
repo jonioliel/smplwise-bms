@@ -19,6 +19,7 @@ from ..db import new_id
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import shift_handover as handover
+from ..services.notify import MANAGE as ALERTS_MANAGE
 from ..services.shift_handover import clean_notes
 from ..services.shifts import alerts as al
 from ..services.shifts import changes as ch
@@ -49,6 +50,7 @@ CONFLICTS = {
     "shift_name_taken": "כבר יש צוות בשם הזה.",
     "shift_phone_exists": "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.",
     "shift_not_running": "אפשר לסיים רק משמרת שפעילה עכשיו, ומי שנמצא בה מסיים אותה.",
+    "shift_already_ended": "המשמרת הזו כבר נמסרה.",
     "no_address": "אין מספר טלפון רשום.",
     "shift_whatsapp_off": "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.",
 }
@@ -137,7 +139,7 @@ def _team(ctx: Ctx, team: dict[str, Any]) -> dict[str, Any]:
         current, later = later, next((v for v in b.versions[tid] if v["from_day"] > later["from_day"]), None)
     return {"id": tid, "name": team["name"], "place": {"type": team["scope_type"], "id": team["scope_id"], "name": _place_name(ctx.conn, team)}, "kinds": team["kinds"],
             "manager": b.person(team["manager_user_id"], ctx.me), "backup": b.person(team["backup_user_id"], ctx.me), "take_minutes": team["take_minutes"],
-            "take_minutes_effective": team["take_minutes"] or b.settings["alerts"]["take_minutes"], "revision": team["revision"], "manage": ctx.rights.manages(team),
+            "take_minutes_effective": team["take_minutes"] or b.settings["alerts"]["steps"][1]["after"], "revision": team["revision"], "manage": ctx.rights.manages(team),
             "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, current), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]],
             "covers": b.covers(tid)}
 
@@ -179,7 +181,7 @@ TOLD_DAYS = dt.timedelta(days=31)
 
 
 def _tell(before: Ctx, after: Ctx, team_ids: Iterable[str], wanted: bool) -> int:
-    """The people whose slots of the next month changed hear about it once."""
+    """The people whose slots of the next month changed hear about it once. How many people a message went to, with the new members."""
     ids, told = list(team_ids), {}  # type: ignore[var-annotated]
     lo, hi = before.board.today - dt.timedelta(days=1), before.board.today + TOLD_DAYS
     a = Board(before.conn, lo, hi)
@@ -191,7 +193,8 @@ def _tell(before: Ctx, after: Ctx, team_ids: Iterable[str], wanted: bool) -> int
         for u in a.members.get(tid, {}):  # whoever was made a member hears of it in any case, once
             if u not in before.board.members.get(tid, {}) and u not in told.get(tid, ()) and u in a.active and u != before.me:
                 tl.joined(before.conn, a.teams[tid], u)
-    return sum(len(v) for v in told.values())
+                told.setdefault(tid, []).append(u)
+    return len({u for v in told.values() for u in v})
 
 
 # ---------------------------------------------------------------- reading
@@ -227,7 +230,7 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
         on = b.running(t["id"])
         running += on
         out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me),
-                    "can_end": ends.slot_of(b, ctx.rights, t, site) is not None, "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
+                    "can_end": bool(ends.slots_of(b, ctx.rights, t, site)), "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
         slot = next((s for s in on if ctx.me in s.people), slot)
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
@@ -305,9 +308,9 @@ def person(user_id: str, principal: Principal = Depends(current_principal_ro), c
 
 @router.get("/shift/users", **wire(W.ShiftUsers))
 def users(q: str = Query("", max_length=80), principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: the active users a manager can place."""
+    """SHIFT-ROSTER-2820: the active users a manager can place, and an alert manager can choose as a step (`PUT /shift/alerts/steps`)."""
     ctx = Ctx(conn, principal)
-    if not ctx.rights.manages_any():
+    if not ctx.rights.manages_any() and not ctx.rights.holds(ALERTS_MANAGE, INSTALLATION):
         ctx.rights.refuse()
     total, ids = pp.users(conn, ctx.board, q)
     reach = pp.Reachable(conn, ctx.board.active)
@@ -461,7 +464,7 @@ def create_team(request: Request, body: TeamIn, principal: Principal = Depends(c
     after = ctx.again()
     told = _tell(ctx, after, [tid], body.notify)
     after.done(request, "shift.team.create", "shift_team", tid, place=kind, kinds=body.kinds, people=len(who), parts=len(pattern["parts"]), told=told)
-    return _team(after, after.board.teams[tid])
+    return {**_team(after, after.board.teams[tid]), "told": told}
 
 
 @router.get("/shift/teams/{team_id}", **wire(W.ShiftTeam))
@@ -477,7 +480,7 @@ ADMIN_FIELDS = ("place", "kinds", "manager_user_id")
 @router.put("/shift/teams/{team_id}", **wire(W.ShiftTeam))
 def update_team(team_id: str, request: Request, body: TeamChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: the name, the backup and the time to take an alert (team manager); the place, the kinds, the manager, and a time that is
-    longer than the installation's (shift.manage there)."""
+    longer than the one in force (shift.manage there)."""
     ctx = Ctx(conn, principal)
     b, given = ctx.board, body.model_fields_set - {"revision"}
     found = ctx.rights.administered(team_id) if given & set(ADMIN_FIELDS) else ctx.rights.managed(team_id)
@@ -500,8 +503,8 @@ def update_team(team_id: str, request: Request, body: TeamChange, principal: Pri
                 raise bad(f)
             sets[f] = u
     if "take_minutes" in given:
-        now_, usual = found["take_minutes"], b.settings["alerts"]["take_minutes"]
-        if body.take_minutes is not None and body.take_minutes > max(usual, now_ or usual):  # to make a critical alert wait longer than the installation does
+        usual = b.settings["alerts"]["steps"][1]["after"]
+        if (body.take_minutes or usual) > (found["take_minutes"] or usual):  # to make a critical alert wait longer than now, also by leaving it empty
             ctx.rights.administered(team_id)
         sets["take_minutes"] = body.take_minutes
     with _guard(conn):
@@ -546,7 +549,7 @@ def update_pattern(team_id: str, request: Request, body: PatternChange, principa
     after = ctx.again()
     told = _tell(ctx, after, [team_id], body.notify)
     ctx.done(request, "shift.pattern.update", "shift_team", team_id, from_day=pattern["from_day"], parts=len(pattern["parts"]), rotate_days=pattern["rotate_days"], people=sum(1 for u in pattern["order"] if u), told=told)
-    return _team(after, after.rights.team(team_id))
+    return {**_team(after, after.rights.team(team_id)), "told": told}
 
 
 class PlanIn(_In):
@@ -617,7 +620,7 @@ def add_members(team_id: str, request: Request, body: MembersIn, principal: Prin
     after = ctx.again()
     told = _tell(ctx, after, [team_id], True)
     ctx.done(request, "shift.member.add", "shift_team", team_id, people=len(new), in_order=body.in_order, told=told)
-    return _team(after, after.rights.team(team_id))
+    return {**_team(after, after.rights.team(team_id)), "told": told}
 
 
 class Replacement(_In):
@@ -641,8 +644,12 @@ class LeaveIn(_In):
 
 def _running(board: Board, team_id: str, user_id: str, day: dt.date) -> list[dict[str, Any]]:
     """The slots that run now with a person who leaves today: they stay to the end, unless the manager takes them off (`from_running`)."""
+    return _stays(board, [s for s in board.running(team_id) if user_id in s.people], user_id) if day == board.today else []
+
+
+def _stays(board: Board, slots: list[Slot], user_id: str) -> list[dict[str, Any]]:
     return [{"slot": {"team_id": s.team_id, "day": s.day.isoformat(), "part": s.part["key"]}, "to": iso_utc(s.b), "alone": not any(u in board.active for u in s.people if u != user_id)}
-            for s in board.running(team_id) if user_id in s.people] if day == board.today else []
+            for s in slots]
 
 
 @router.post("/shift/teams/{team_id}/members/{user_id}/leave", **wire(W.ShiftFreed))
@@ -663,7 +670,8 @@ def leave(team_id: str, user_id: str, request: Request, body: LeaveIn, principal
     if body.dry_run:
         if body.replace_with and body.replace_with not in b.members[team_id]:
             b.members[team_id][body.replace_with] = ""  # the one who comes instead is a candidate already
-        return {"id": None, "saved": False, "slots": _freed(ctx, slots, user_id, body.replace_with), "warnings": [], "running": _running(b, team_id, user_id, day)}
+        return {"id": None, "saved": False, "slots": _freed(ctx, slots, user_id, body.replace_with), "warnings": [], "running": _running(b, team_id, user_id, day),
+                "tells": b.settings["tell_changes"], "told": 0}
     with _guard(conn):
         ch.touch(conn, found, body.revision, b)
         ch.leave(conn, b, found, user_id, day, body.mode, body.replace_with, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me,
@@ -672,7 +680,7 @@ def leave(team_id: str, user_id: str, request: Request, body: LeaveIn, principal
     told = _tell(ctx, after, [team_id], body.notify)
     ctx.done(request, "shift.member.leave", "shift_team", team_id, user_id=user_id, from_day=body.from_day, mode=body.mode, slots=len(slots), from_running=body.from_running, told=told)
     return {"id": None, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(*(team_id, x.day, x.part["key"]))) is not None]),
-            "running": _running(after.board, team_id, user_id, day)}
+            "running": _running(after.board, team_id, user_id, day), "tells": b.settings["tell_changes"], "told": told}
 
 
 # ---------------------------------------------------------------- one slot
@@ -727,6 +735,7 @@ class AbsenceIn(_In):
     reason: Literal["vacation", "sick", "reserve", "other"]
     dry_run: StrictBool = False
     replacements: list[Replacement] | None = Field(None, max_length=500)
+    from_running: StrictBool = False
     notify: StrictBool = True
 
 
@@ -750,15 +759,22 @@ def absence(request: Request, response: Response, body: AbsenceIn, principal: Pr
     ctx = Ctx(conn, principal, min(lo, today), hi)
     ids = _all_managed(ctx, body.user_id)
     slots = ch.absence_slots(ctx.board, body.user_id, lo, hi)
+    if body.from_running and not lo <= today <= hi:
+        raise bad("from_running")
+    # a night that began before the first day is not covered by the absence: the person stays to its end, unless the manager takes them off
+    off = [s for t in ids for s in ctx.board.running(t) if body.user_id in s.people and s.day < lo] if lo <= today <= hi else []
+    tells = ctx.board.settings["tell_changes"]
     if body.dry_run:
         response.status_code = 200
-        return {"id": None, "saved": False, "slots": _freed(ctx, slots, body.user_id), "warnings": [], "running": []}
+        return {"id": None, "saved": False, "slots": _freed(ctx, slots, body.user_id), "warnings": [], "running": _stays(ctx.board, off, body.user_id), "tells": tells, "told": 0}
     with _guard(conn):
-        aid = ch.absence(conn, ctx.board, body.user_id, lo, hi, body.reason, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me)
+        aid = ch.absence(conn, ctx.board, body.user_id, lo, hi, body.reason, [r.model_dump() for r in body.replacements] if body.replacements is not None else None, ctx.me,
+                         off if body.from_running else None)
     after = ctx.again()
     told = _tell(ctx, after, ids, body.notify)
-    ctx.done(request, "shift.absence.create", "shift_absence", aid, user_id=body.user_id, days=(hi - lo).days + 1, slots=len(slots), told=told)
-    return {"id": aid, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(x.team_id, x.day, x.part["key"])) is not None]), "running": []}
+    ctx.done(request, "shift.absence.create", "shift_absence", aid, user_id=body.user_id, days=(hi - lo).days + 1, slots=len(slots), from_running=body.from_running, told=told)
+    return {"id": aid, "saved": True, "slots": [], "warnings": after.board.warnings([s for x in slots if (s := after.board.slot(x.team_id, x.day, x.part["key"])) is not None]),
+            "running": [] if body.from_running else _stays(ctx.board, off, body.user_id), "tells": tells, "told": told}
 
 
 @router.delete("/shift/absences/{absence_id}", **wire(W.ShiftDone))
@@ -934,7 +950,6 @@ class RestRules(_In):
 
 
 class AlertRules(_In):
-    take_minutes: Minutes | None = None
     severities: Literal["critical", "alert"] | None = None
     ring_everyone: list[Annotated[str, StringConstraints(max_length=128)]] | None = Field(None, max_length=ss.RING_MAX)
 

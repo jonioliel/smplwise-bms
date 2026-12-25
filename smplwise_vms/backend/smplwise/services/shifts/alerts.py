@@ -185,40 +185,74 @@ def _audit_step(conn: sqlite3.Connection, a: dict[str, Any], step: str, count: i
           details={"step": step, "recipients": count, "teams": a["teams"]})
 
 
-def _waits(conn: sqlite3.Connection, nid: str, a: dict[str, Any], step: str | None, now: dt.datetime) -> None:
+def plan_of(st: dict[str, Any], take: int | None) -> dict[str, Any]:
+    """The steps of one alert. `take`: the team's own time until the second step; the third keeps its proportion, so it is always later."""
+    first, second, third = st["alerts"]["steps"]
+    take = take or second["after"]
+    return {"escalate": st["alerts"]["escalate"], "steps": [first, {**second, "after": take}, {**third, "after": -(-third["after"] * take // second["after"])}]}
+
+
+def _waits(conn: sqlite3.Connection, nid: str, a: dict[str, Any], step: int | None, now: dt.datetime) -> None:
+    """`step`: 1 or 2, the index of the step that comes. With `escalate` off nobody else is told after the first who can be reached."""
     at = None
-    if step:
-        at = iso_utc(max(now, parse_utc(a["began_at"]) + dt.timedelta(minutes=a["take_minutes"] * (1 if step == "backup" else 2))))
-    a["next_step"], a["next_at"] = step, at
-    conn.execute("UPDATE shift_alerts SET next_step = ?, next_at = ? WHERE notification_id = ?", (step, at, nid))
+    if step is not None and not a["plan"]["escalate"]:
+        step = None
+    if step is not None:
+        at = iso_utc(max(now, parse_utc(a["began_at"]) + dt.timedelta(minutes=a["plan"]["steps"][step]["after"])))
+    a["next_step"], a["next_at"] = str(step + 1) if step is not None else None, at
+    conn.execute("UPDATE shift_alerts SET next_step = ?, next_at = ? WHERE notification_id = ?", (a["next_step"], at, nid))
+
+
+def _duty(a: dict[str, Any], done: int | None = None) -> bool:
+    """Is the running shift among the people of the steps that were done."""
+    done = done if done is not None else {"2": 1, "3": 2}.get(a["next_step"] or "", 3 if a["plan"]["escalate"] else 1)
+    return any(s["to"] == "shift" for s in a["plan"]["steps"][:done])
 
 
 def _on_now(board: Board, a: dict[str, Any]) -> list[str]:
     return [u for t in a["teams"] if t in board.teams for u in board.on_now(t)]
 
 
-def _backup(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> int:
-    backups = [board.teams[t]["backup_user_id"] for t in a["teams"] if t in board.teams and board.teams[t]["backup_user_id"]]
-    late = _tell(conn, a, n, "shift", [u for u in _on_now(board, a) if u not in backups], board, now)  # the shift changed meanwhile, or the message was lost
-    count = _tell(conn, a, n, "backup", backups, board, now)
-    if count:
+def _backups(board: Board, a: dict[str, Any]) -> list[str]:
+    return [u for t in a["teams"] if t in board.teams and (u := board.teams[t]["backup_user_id"])]
+
+
+def _step_people(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, i: int) -> list[str]:
+    from .. import notify
+
+    step = a["plan"]["steps"][i]
+    if step["to"] == "shift":
+        return _on_now(board, a)
+    if step["to"] == "backup":
+        return _backups(board, a)
+    return step["users"] if step["to"] == "users" else notify.escalation_targets(conn, nsettings.load(conn)["escalation"], n)
+
+
+def _step(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime, i: int) -> int:
+    """The first or the second step; how many people a channel reaches."""
+    to, users = a["plan"]["steps"][i]["to"], _step_people(conn, a, n, board, i)
+    # the shift changed meanwhile, or the message was lost
+    late = _tell(conn, a, n, "shift", [u for u in _on_now(board, a) if u not in users], board, now) if i and _duty(a, i) else 0
+    count = _tell(conn, a, n, to, users, board, now, again=i > 0 and to == "users")
+    if count and to == "backup":
         conn.execute("UPDATE shift_alerts SET backup_told_at = ? WHERE notification_id = ?", (iso_utc(now), n["id"]))
-    _audit_step(conn, a, "backup", count + late)
+    _audit_step(conn, a, to, count + late)
     return count + late
 
 
-def _managers(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
-    """The last step. From here on the existing escalation goes on, when it is on and has more steps."""
+def _last(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
+    """The last step. When it is the managers', the existing escalation goes on from here, when it is on and has more steps."""
     from .. import notify
 
-    esc = nsettings.load(conn)["escalation"]
-    managers = notify.escalation_targets(conn, esc, n)
-    others = [u for u in dict.fromkeys([*_on_now(board, a), *_lost(conn, a)]) if u not in managers]
-    count = _tell(conn, a, n, "shift", others, board, now) + _tell(conn, a, n, "managers", managers, board, now)
-    again = iso_utc(now + dt.timedelta(minutes=esc["after_min"])) if esc["enabled"] and esc["steps"] > 1 else None
+    to, esc = a["plan"]["steps"][2]["to"], nsettings.load(conn)["escalation"]
+    users, here = _step_people(conn, a, n, board, 2), _on_now(board, a) if _duty(a, 2) else []
+    lost = [u for u in _lost(conn, a) if u not in here and u not in users]
+    count = _tell(conn, a, n, "shift", [u for u in here if u not in users], board, now) + _tell(conn, a, n, to, [*users, *lost], board, now, again=to == "users")
+    more = to == "managers" and a["plan"]["escalate"] and esc["enabled"] and esc["steps"] > 1
+    again = iso_utc(now + dt.timedelta(minutes=esc["after_min"])) if more else None
     conn.execute("UPDATE notifications SET escalation_step = 1, escalate_at = ? WHERE id = ?", (again, n["id"]))
     notify._event(conn, n["id"], "escalated", iso_utc(now), step=1, count=count)
-    _audit_step(conn, a, "managers", count)
+    _audit_step(conn, a, to, count)
     _waits(conn, n["id"], a, None, now)
     if not count:
         _as_today(conn, a, n)
@@ -278,27 +312,24 @@ def _open(conn: sqlite3.Connection, nid: str) -> None:
     teams = teams_for(board, kind, building_of(conn, n))
     if not teams:
         return
-    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": 0, "sends": 0, "as_today": 0,
-                         "take_minutes": min(t["take_minutes"] or st["alerts"]["take_minutes"] for t in teams)}
-    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, take_minutes) VALUES (?,?,?,?,?)",
-                 (nid, kind, json.dumps(a["teams"]), a["began_at"], a["take_minutes"]))
+    a: dict[str, Any] = {"notification_id": nid, "teams": [t["id"] for t in teams], "began_at": iso_utc(now), "after_row": 0, "sends": 0, "as_today": 0, "next_step": None,
+                         "plan": plan_of(st, min(t["take_minutes"] or st["alerts"]["steps"][1]["after"] for t in teams))}
+    a["take_minutes"] = a["plan"]["steps"][1]["after"]
+    conn.execute("INSERT INTO shift_alerts(notification_id, kind, teams_json, began_at, take_minutes, plan_json) VALUES (?,?,?,?,?,?)",
+                 (nid, kind, json.dumps(a["teams"]), a["began_at"], a["take_minutes"], json.dumps(a["plan"])))
     _steps(conn, a, n, board, now)
 
 
 def _steps(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
-    """From the beginning: the shift; who cannot be reached is skipped at once."""
+    """From the beginning; a step in which nobody can be reached is skipped at once."""
     nid = n["id"]
     conn.execute("UPDATE notifications SET escalate_at = NULL WHERE id = ?", (nid,))
-    count = _tell(conn, a, n, "shift", _on_now(board, a), board, now)
-    _audit_step(conn, a, "shift", count)
-    if count:
-        _waits(conn, nid, a, "backup", now)
-    elif _backup(conn, a, n, board, now):
-        _waits(conn, nid, a, "managers", now)
-    elif _as_today(conn, a, n):
-        _waits(conn, nid, a, "managers", now)
+    if _step(conn, a, n, board, now, 0):
+        _waits(conn, nid, a, 1, now)
+    elif _step(conn, a, n, board, now, 1) or _as_today(conn, a, n):
+        _waits(conn, nid, a, 2, now)
     else:
-        _managers(conn, a, n, board, now)
+        _last(conn, a, n, board, now)
 
 
 def _rose(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
@@ -314,9 +345,12 @@ def _rose(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board:
     holder = a["taken_by"]
     if a["done_at"] is None and holder in board.active and not _left(board, a):
         step = {u: r["step"] for u, r in _told(conn, a).items()}
-        if sum(_tell(conn, a, n, step.get(u, "shift"), [u], board, now, held=True, again=True) for u in dict.fromkeys([holder, *_on_now(board, a)])):
+        if sum(_tell(conn, a, n, step.get(u, "shift"), [u], board, now, held=True, again=True) for u in dict.fromkeys([holder, *(_on_now(board, a) if _duty(a) else ())])):
             return
     release(conn, a, n, board, now, "severity_rose")
+
+
+LONGEST = dt.timedelta(hours=26)  # a slot of a whole day, on the day the clock goes back
 
 
 def _left(board: Board, a: dict[str, Any]) -> dt.datetime | None:
@@ -328,12 +362,16 @@ def _left(board: Board, a: dict[str, Any]) -> dt.datetime | None:
 
 
 def _taken_off(conn: sqlite3.Connection, board: Board, a: dict[str, Any]) -> bool:
-    """The holder was told as a worker of the shift, and was taken off it and out of the team in the middle."""
+    """The holder was told as a worker of a shift, and is no longer in the plan of that shift: replaced, absent, or out of the team. Whose shift just ended keeps it
+    (`_left`); the backup and the managers hold it without a shift."""
     from .. import notify
 
     holder, told = a["taken_by"], _told(conn, a).get(a["taken_by"])
-    return (told is not None and told["step"] == "shift" and holder not in _on_now(board, a) and not any(holder in board.crew(t) for t in a["teams"] if t in board.teams)
-            and any(t in board.teams for t in a["teams"]) and _left(board, a) is None and holder not in notify.managers(conn))
+    teams = [board.teams[t] for t in a["teams"] if t in board.teams]
+    if (told is None or told["step"] != "shift" or not teams or told["at"] < iso_utc(board.now - LONGEST) or holder in _on_now(board, a)
+            or any(holder in (t["backup_user_id"], t["manager_user_id"]) for t in teams) or holder in notify.managers(conn)):
+        return False
+    return not any(s.team_id in a["teams"] and iso_utc(s.a) <= told["at"] < iso_utc(s.b) for s in board.work(holder))
 
 
 def _told_since(conn: sqlite3.Connection, a: dict[str, Any], since: dt.datetime) -> set[str]:
@@ -380,7 +418,7 @@ def tick(conn: sqlite3.Connection) -> int:
 
     now, board, done = notify.now_utc(), None, 0
     for r in conn.execute("SELECT a.* FROM shift_alerts a JOIN notifications n ON n.id = a.notification_id WHERE a.done_at IS NULL AND "
-                          "((a.taken_by IS NULL AND n.state = 'open' AND (a.next_step IS NOT NULL OR a.as_today = 0)) OR (a.taken_by IS NOT NULL AND n.state = 'acknowledged')) ORDER BY a.began_at").fetchall():
+                          "((a.taken_by IS NULL AND n.state = 'open') OR (a.taken_by IS NOT NULL AND n.state = 'acknowledged')) ORDER BY a.began_at").fetchall():
         a = _row(r)
         conn.execute("SAVEPOINT shift_step")
         try:
@@ -390,9 +428,10 @@ def tick(conn: sqlite3.Connection) -> int:
         except Exception:  # noqa: BLE001 - one alert never stops the others; it is tried again at the next tick, and then goes on without the team
             conn.execute("ROLLBACK TO shift_step")
             nid = a["notification_id"]
-            log.exception("shift step failed for notification %s", nid)
             _failed[nid] = _failed.get(nid, 0) + 1
-            if _failed[nid] >= FAILURES and not a["taken_by"]:
+            if _failed[nid] <= FAILURES:
+                log.exception("shift step failed for notification %s", nid)
+            if _failed[nid] >= FAILURES and not a["taken_by"] and (a["next_step"] or not a["as_today"]):  # otherwise it went back already
                 del _failed[nid]
                 _without_team(conn, nid, now)
         conn.execute("RELEASE shift_step")
@@ -439,16 +478,32 @@ def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.dat
         a["after_row"] = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries").fetchone()[0]
         conn.execute("UPDATE shift_alerts SET after_row = ? WHERE notification_id = ?", (a["after_row"], nid))
     told = _tell(conn, a, n, "shift", [u for u in _on_now(board, a) if u not in since], board, now, held=True, again=True)
-    if not told and not _heard(conn, a, since, now):  # nobody of the next shift, or no message to them left: the backup, and then the managers
+    if not told and not _heard(conn, a, since, now):  # nobody of the next shift, or no message to them left: the people of the other steps, and the managers in any case
         from .. import notify
 
-        backups = [u for t in a["teams"] if t in board.teams and (u := board.teams[t]["backup_user_id"])]
-        for step, people in (("backup", backups), ("managers", notify.escalation_targets(conn, nsettings.load(conn)["escalation"], n))):
+        rest = [(s["to"], _step_people(conn, a, n, board, i)) for i, s in enumerate(a["plan"]["steps"]) if s["to"] != "shift"]
+        if all(to != "managers" for to, _u in rest):
+            rest.append(("managers", notify.escalation_targets(conn, nsettings.load(conn)["escalation"], n)))
+        for step, people in rest:
             if told := _tell(conn, a, n, step, [u for u in people if u not in since and u != holder], board, now, held=True, again=True):
                 break
     if told:
         _audit_step(conn, a, "shift_ended", told)
     return int(told > 0)
+
+
+def _came(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> int:
+    """An alert that nobody took, and people who came on duty after it was told: the next shift, or a replacement in the middle. Each hears of it once in a shift."""
+    if not _duty(a):
+        return 0
+    told, new = _told(conn, a), []
+    for t in a["teams"]:
+        for s in board.running(t) if t in board.teams else ():
+            new += [u for u in s.people if u in board.active and (u not in told or told[u]["at"] < iso_utc(s.a))]
+    count = _tell(conn, a, n, "shift", new, board, now, again=True) if new else 0
+    if count:
+        _audit_step(conn, a, "shift_came", count)
+    return count
 
 
 def _advance(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.datetime) -> int:
@@ -460,25 +515,28 @@ def _advance(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.
         if not a["as_today"]:
             _as_today(conn, a, n)
         if a["next_step"]:
-            _waits(conn, nid, a, "managers", now)
+            _waits(conn, nid, a, 2, now)
+        came = 0
+    else:
+        came = _came(conn, a, n, board, now)
     reached = _alive(conn, a)
     due = a["next_at"] is not None and a["next_at"] <= iso_utc(now)
     if not due and (reached or a["as_today"]):
-        return 0
-    if a["next_step"] == "backup" and board.settings["enabled"]:
-        if _backup(conn, a, n, board, now):
-            _waits(conn, nid, a, "managers", now)
+        return int(came > 0)
+    if a["next_step"] == "2" and board.settings["enabled"]:
+        if _step(conn, a, n, board, now, 1):
+            _waits(conn, nid, a, 2, now)
         elif reached:
-            _managers(conn, a, n, board, now)  # the shift has it and did not take it; the backup is skipped
+            _last(conn, a, n, board, now)  # the people of the first step have it and did not take it; the second is skipped
         elif _as_today(conn, a, n):
-            _waits(conn, nid, a, "managers", now)
+            _waits(conn, nid, a, 2, now)
         else:
-            _managers(conn, a, n, board, now)
+            _last(conn, a, n, board, now)
         return 1
     if not reached and not a["as_today"]:
         _as_today(conn, a, n)
     if a["next_step"]:
-        _managers(conn, a, n, board, now)
+        _last(conn, a, n, board, now)
     return 1
 
 
@@ -529,7 +587,7 @@ def was_told(conn: sqlite3.Connection, nid: str | None, user_id: str) -> bool:
 # ---------------------------------------------------------------- one person takes it
 
 def _row(r: sqlite3.Row) -> dict[str, Any]:
-    return {**dict(r), "teams": json.loads(r["teams_json"])}
+    return {**dict(r), "teams": json.loads(r["teams_json"]), "plan": json.loads(r["plan_json"])}
 
 
 def _get(conn: sqlite3.Connection, nid: str) -> dict[str, Any] | None:
@@ -746,11 +804,9 @@ class Viewer:
         notify._in_reader_language(self.conn, self.rights.principal, shown, words)
         step = None
         if state == "waiting" and a["next_step"]:
-            if a["next_step"] == "backup":
-                names = [self.board.teams[t]["backup_user_id"] for t in a["teams"] if t in self.board.teams]
-            else:
-                names = notify.escalation_targets(self.conn, nsettings.load(self.conn)["escalation"], n)
-            step = {"step": a["next_step"], "at": a["next_at"], "names": [self.board.person(u, self.me)["name"] for u in dict.fromkeys(names) if u and u in self.board.active]}  # type: ignore[index]
+            i = int(a["next_step"]) - 1
+            names = _step_people(self.conn, a, n, self.board, i)
+            step = {"step": a["plan"]["steps"][i]["to"], "at": a["next_at"], "names": [self.board.person(u, self.me)["name"] for u in dict.fromkeys(names) if u and u in self.board.active]}  # type: ignore[index]
         holds = state == "taken" and (mine or self.manages(a))
         to = self.pass_to(a, n) if holds else []
         return {"notification_id": n["id"], "title": words["title"], "place_name": words["place_name"], "severity": n["severity"], "kind": a["kind"], "first_at": n["first_at"],
@@ -759,6 +815,35 @@ class Viewer:
                 "done_by": self.board.person(a["done_by"], self.me), "done_at": a["done_at"], "can_take": (state == "waiting" or (state == "taken" and (not mine or a["next_step"] == "holder"))) and self.may_take(a, n),
                 "open_by": a["next_at"] if state == "taken" and a["next_step"] == "holder" else None,
                 "can_pass": bool(to), "can_done": holds, "pass_to": [self.board.person(u, self.me) for u in to]}
+
+
+# ---------------------------------------------------------------- the steps, before and after they are saved
+
+def steps_now(conn: sqlite3.Connection, board: Board, me: str, alerts: dict[str, Any]) -> list[dict[str, Any]]:
+    """An alert that began now, team by team, with these steps: when each step comes and who is told by name. It follows `_steps` and `_advance`; whether a
+    person may see one certain alert is not known here."""
+    from .. import notify
+
+    reach, esc, out = Reachable(conn, board.active), nsettings.load(conn)["escalation"], []
+    managers = notify.managers(conn) if esc["to"] == "managers" else list(esc["to"])
+    for t in board.teams.values():
+        plan = plan_of({"alerts": alerts}, t["take_minutes"])
+        who = {"shift": board.on_now(t["id"]), "backup": [t["backup_user_id"]] if t["backup_user_id"] else [], "managers": managers}
+        steps = []
+        for s in plan["steps"]:
+            people = [u for u in dict.fromkeys(s["users"] if s["to"] == "users" else who[s["to"]]) if u in board.active]
+            steps.append({"to": s["to"], "people": [{**board.person(u, me), "reach": reach.of(u)["reach"]} for u in people]})  # type: ignore[dict-item]
+        heard, seen = [], set()
+        for s in steps:  # who was told in an earlier step is not a new recipient, unless they were chosen by name
+            fresh = {p["user_id"] for p in s["people"] if p["reach"] != "none" and (s["to"] == "users" or p["user_id"] not in seen)}
+            heard.append(bool(fresh))
+            seen |= fresh
+        after = [0, plan["steps"][1]["after"] if heard[0] else 0, plan["steps"][2]["after"] if heard[1] or not heard[0] else plan["steps"][1]["after"]]
+        works = [True, plan["escalate"] or not heard[0], plan["escalate"] or not (heard[0] or heard[1])]
+        for s, minutes, ok, on in zip(steps, after, heard, works, strict=True):
+            s |= {"after": minutes, "at": iso_utc(board.now + dt.timedelta(minutes=minutes)), "skipped": not ok, "off": not on}
+        out.append({"team": {"id": t["id"], "name": t["name"]}, "covers": board.covers(t["id"]), "steps": steps, "everyone": not heard[0] and not heard[1]})
+    return out
 
 
 # ---------------------------------------------------------------- before a team is saved

@@ -194,7 +194,9 @@ def absence_slots(board: Board, user_id: str, lo: dt.date, hi: dt.date) -> list[
     return [s for s in board.work(user_id) if lo <= s.day <= hi and s.b > board.now]
 
 
-def absence(conn: sqlite3.Connection, board: Board, user_id: str, lo: dt.date, hi: dt.date, reason: str, given: list[dict[str, Any]] | None, actor: str) -> str:
+def absence(conn: sqlite3.Connection, board: Board, user_id: str, lo: dt.date, hi: dt.date, reason: str, given: list[dict[str, Any]] | None, actor: str,
+            off: list[Slot] | None = None) -> str:
+    """`off`: slots that run now and began before the first day, which the person leaves at once."""
     slots = absence_slots(board, user_id, lo, hi)
     choice = _choices(board, slots, given, user_id)
     aid = new_id()
@@ -208,6 +210,10 @@ def absence(conn: sqlite3.Connection, board: Board, user_id: str, lo: dt.date, h
         if u is not None:
             set_people(conn, after, now, {**_keep(now.people), u: ("absence", aid)}, actor)
             join(conn, board, s.team_id, [u] if u not in board.crew(s.team_id) else [])
+    for s in off or ():
+        now = after.slot(s.team_id, s.day, s.part["key"])
+        if now is not None:
+            set_people(conn, after, now, _keep(x for x in now.people if x != user_id), actor)
     conn.execute("UPDATE shift_swaps SET state = 'cancelled', answered_at = ? WHERE state = 'waiting' AND day BETWEEN ? AND ? AND (from_user_id = ? OR to_user_id = ?)",
                  (_stamp(board), lo.isoformat(), hi.isoformat(), user_id, user_id))
     return aid

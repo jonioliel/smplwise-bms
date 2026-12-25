@@ -448,12 +448,14 @@ def test_an_empty_part_beside_a_full_one_does_not_wake_the_backup(w):  # noqa: F
 
 # ---------------------------------------------------------------- 7: a longer wait
 
-def test_a_team_manager_does_not_make_the_alert_wait_longer_than_the_installation(w):  # noqa: F811
+def test_a_team_manager_does_not_make_the_alert_wait_longer_than_now(w):  # noqa: F811
     w.run("DELETE FROM bindings WHERE subject_id = ?", w.ids["lior"])
     t = w.crew("shay", manager="lior")
     rev = w.ok("GET", f"/shift/teams/{t}")["revision"]
     w.refused("PUT", f"/shift/teams/{t}", "lior", 403, json={"revision": rev, "take_minutes": 60})
     a = w.ok("PUT", f"/shift/teams/{t}", "lior", json={"revision": rev, "take_minutes": 3, "backup_user_id": w.ids["dana"]})
+    for longer in (4, 5, None):  # what was made shorter is made longer by the administrator only, also by emptying it
+        w.refused("PUT", f"/shift/teams/{t}", "lior", 403, json={"revision": a["revision"], "take_minutes": longer})
     w.ok("PUT", f"/shift/teams/{t}", json={"revision": a["revision"], "take_minutes": 60})
     assert [(r["details"]["before"], r["details"]["after"]) for r in w.audit("shift.team.update")] == [
         ({"backup_user_id": w.ids["tamar"], "take_minutes": None}, {"backup_user_id": w.ids["dana"], "take_minutes": 3}), ({"take_minutes": 3}, {"take_minutes": 60})]
@@ -555,10 +557,10 @@ def test_a_closed_event_changes_only_when_it_is_open_again(w):  # noqa: F811
 
 def test_the_log_says_what_changed_in_the_settings(w):  # noqa: F811
     w.set(alerts={"ring_everyone": ["sensor.smoke", "sensor.gas"]})
-    w.set(alerts={"ring_everyone": ["sensor.gas"], "take_minutes": 7})
+    w.set(alerts={"ring_everyone": ["sensor.gas"]}, rest={"hours": 7})
     a, b = [r["details"] for r in w.audit("shift.settings.update")]
     assert a["ring_added"] == ["sensor.gas", "sensor.smoke"] and a["ring_removed"] == []
-    assert b["ring_removed"] == ["sensor.smoke"] and b["before"] == {"alerts.take_minutes": 5} and b["after"] == {"alerts.take_minutes": 7}
+    assert b["ring_removed"] == ["sensor.smoke"] and b["before"] == {"rest.hours": 11} and b["after"] == {"rest.hours": 7}
 
 
 def test_a_swap_that_a_manager_asks_for_a_worker_is_told_and_written(w):  # noqa: F811

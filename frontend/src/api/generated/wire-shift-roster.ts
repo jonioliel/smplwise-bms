@@ -38,8 +38,10 @@ export interface ShiftAlertChoice {
   on: boolean;
 }
 
+/** `escalate`, `steps`: read here, changed through `/shift/alerts/steps`. */
 export interface ShiftAlertRules {
-  take_minutes: number;
+  escalate: boolean;
+  steps: ShiftStep[];
   severities: "alert" | "critical";
   ring_everyone: string[];
 }
@@ -108,13 +110,18 @@ export interface ShiftEventRules {
   close: ShiftWho;
 }
 
-/** The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today only). */
+/**
+ * The slots a person leaves, by an absence or by leaving the team. `saved` false = a preview. `running`: where they stay to the end of the shift (leaving today, or a
+ * night that began before the first day of an absence). `tells`: the setting `tell_changes`; `told`: how many people a message went to.
+ */
 export interface ShiftFreed {
   id: string | null;
   saved: boolean;
   slots: ShiftFreedSlot[];
   warnings: ShiftWarning[];
   running: ShiftRunning[];
+  tells: boolean;
+  told: number;
 }
 
 export interface ShiftFreedSlot {
@@ -188,7 +195,10 @@ export interface ShiftNowPlanned {
   more: number;
 }
 
-/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handovers`: of the last two slots of the team that were ended, newest first, up to 72 hours back. */
+/**
+ * `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handovers`: of the last two
+ * slots of the team that were ended, newest first, up to 72 hours back.
+ */
 export interface ShiftNowTeam {
   team: ShiftTeamHead;
   slot: ShiftSlot | null;
@@ -354,6 +364,7 @@ export interface ShiftSettings {
 export interface ShiftSettingsRanges {
   rest_hours: number[];
   take_minutes: number[];
+  step_minutes: number[];
 }
 
 /** `version` goes back with a change: 409 `shift_slot_changed` when the slot is another one meanwhile. */
@@ -402,6 +413,13 @@ export interface ShiftSlotRef {
   part: string;
 }
 
+/** `after`: minutes from the beginning of the alert. `users`: only with `to` users. */
+export interface ShiftStep {
+  after: number;
+  to: "backup" | "managers" | "shift" | "users";
+  users: string[];
+}
+
 /** `note` is for the two people and the managers; null for others. */
 export interface ShiftSwap {
   id: string;
@@ -425,6 +443,7 @@ export interface ShiftSwap {
 /**
  * `administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
  * `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team.
+ * `told`: after a change, how many people a message went to.
  */
 export interface ShiftTeam {
   id: string;
@@ -442,6 +461,7 @@ export interface ShiftTeam {
   next_pattern: ShiftPattern | null;
   members: ShiftPerson[];
   covers: boolean;
+  told?: number;
 }
 
 /** What the people of a shift left for the next shift of their team. `open_events`: open when it was written; `state` is of now. */
