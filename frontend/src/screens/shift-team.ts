@@ -12,6 +12,7 @@ import { ControlScreen } from '../components/control-screen';
 import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_TEAM_VIEWS } from '../shell/nav';
+import { doneText } from '../shift/stale-line';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
 import { dm, failText, isConflict, offText, reachText, slotText, todayIn } from '../shift/area-text';
@@ -109,19 +110,21 @@ export class ShiftTeamScreen extends ControlScreen {
     if (this.onePart) void this.loadTeam();
     else void this.load();
   }
-  private async load() {
+  private async load(): Promise<boolean> {
     const n = ++this.read;
     try {
       const d = await shiftArea.people(this.team || null);
-      if (n !== this.read) return;
+      if (n !== this.read) return true; // a later read answers
       this.data = d;
       this.error = '';
       this.denied = false;
+      return true;
     } catch (e) {
-      if (n !== this.read) return;
+      if (n !== this.read) return true;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       this.data = null;
       this.error = failText(e);
+      return false;
     }
   }
   /** One team's form. After somebody else saved, the team is read again and what was typed stays. */
@@ -263,13 +266,15 @@ export class ShiftTeamScreen extends ControlScreen {
     </section>`;
   }
   private async cancelAbsence(id: string, who: string) {
+    let done = false;
     try {
       await shiftArea.cancelAbsence(id);
-      this.toaster.show(tr('ההיעדרות בוטלה.'));
+      done = true;
     } catch (e) {
       this.toaster.show(failText(e));
     }
-    await this.load();
+    const read = await this.load();
+    if (done) this.toaster.show(doneText(tr('ההיעדרות בוטלה.'), read));
     await this.open(who);
   }
 

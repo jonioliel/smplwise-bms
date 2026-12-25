@@ -21,7 +21,7 @@ import { refreshShiftAccess } from '../shift/area-store';
 import { clockIn, dm, failText, runningOf, shortNames, todayIn } from '../shift/area-text';
 import { handoverCss, handoverView } from '../shift/handover-view';
 import { plannedRow } from '../shift/planned-row';
-import { staleLine, staleText } from '../shift/stale-line';
+import { doneText, staleLine, staleText } from '../shift/stale-line';
 import { refreshShift } from '../shift/store';
 import '../shift/end-shift-sheet';
 import '../shift/event-dialog';
@@ -113,7 +113,8 @@ export class ShiftNowScreen extends ControlScreen {
     this.off?.();
     super.disconnectedCallback();
   }
-  private async load(first: boolean) {
+  /** Whether the shift that is drawn was read just now. */
+  private async load(first: boolean): Promise<boolean> {
     void this.loadAlerts();
     if (canNav('reports.shift')) void this.loadHandover(first);
     try {
@@ -121,11 +122,13 @@ export class ShiftNowScreen extends ControlScreen {
       this.stale = false;
       this.error = '';
       this.denied = false;
+      return true;
     } catch (e) {
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       if (this.denied) this.data = null;
       if (this.data) this.stale = true;
       else this.error = failText(e);
+      return false;
     }
   }
   /** The alerts are a part of their own (the row SHIFT-ALERT-2820): a server without them shows the shift all the same. */
@@ -151,15 +154,17 @@ export class ShiftNowScreen extends ControlScreen {
   private async act(run: () => Promise<unknown>, text: string) {
     if (this.busy) return;
     this.busy = true;
+    let done = false;
     try {
       await run();
-      this.toaster.show(text);
+      done = true;
     } catch (e) {
       this.toaster.show(failText(e));
     } finally {
       this.busy = false;
-      await this.load(false);
     }
+    const read = await this.load(false);
+    if (done) this.toaster.show(doneText(text, read));
   }
   private async call(p: Pick<SlotPerson, 'user_id'>) {
     try {

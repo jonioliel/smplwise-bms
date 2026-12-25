@@ -305,6 +305,7 @@ export const en = {
   'ברשימה {a} מתוך {b}. את השאר מוצאים בחיפוש.': 'The list has {a} of {b}. Search to find the others.',
   'נמצאו {n} ברשימה': '{n} found in the list',
   '{n} במשמרת עכשיו. השיבוץ בה נגמר עם השמירה.': '{n} is on shift now, and leaves it when you save.',
+  'המסך עוד לא התעדכן.': 'The page has not been updated yet.',
   'חיוג': 'Call',
   'אפשר לחייג רק למי שבאותה משמרת, או כשמנהלים את הצוות.': 'You can call people on the same shift, or people of a team you manage.',
   'הנתונים מ־{t}, אין עדכון.': 'Data from {t}, no update.',

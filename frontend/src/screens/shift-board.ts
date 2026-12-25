@@ -13,7 +13,7 @@ import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/shift-area';
 import { SHIFT_BOARD_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
-import { staleLine, staleText } from '../shift/stale-line';
+import { doneText, staleLine, staleText } from '../shift/stale-line';
 import { shiftAccess } from '../shift/area-store';
 import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, kindNames, offText, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
 import { linesOf, packTeams, partsOf } from '../shift/board-fit';
@@ -121,19 +121,22 @@ export class ShiftBoardScreen extends ControlScreen {
     window.clearInterval(this.timer);
     super.disconnectedCallback();
   }
-  private async load() {
+  /** Whether the week that is drawn was read just now. */
+  private async load(): Promise<boolean> {
     const n = ++this.read;
     try {
       const d = await shiftArea.board(this.from);
-      if (n !== this.read) return;
+      if (n !== this.read) return true; // a later read answers
       this.data = d;
       this.error = '';
       this.stale = false;
       this.denied = false;
+      return true;
     } catch (e) {
-      if (n !== this.read) return;
+      if (n !== this.read) return true;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       if (this.denied || !this.data) { this.data = null; this.error = failText(e); } else this.stale = true;
+      return false;
     }
   }
   private go(weeks: number) {
@@ -145,15 +148,17 @@ export class ShiftBoardScreen extends ControlScreen {
   private async act(id: string, run: () => Promise<unknown>, text: string) {
     if (this.busy) return;
     this.busy = id;
+    let done = false;
     try {
       await run();
-      this.toaster.show(text);
+      done = true;
     } catch (e) {
       this.toaster.show(failText(e));
     } finally {
       this.busy = '';
-      await this.load();
     }
+    const read = await this.load();
+    if (done) this.toaster.show(doneText(text, read));
   }
 
   private shown(d: ShiftBoard): BoardTeam {

@@ -8,7 +8,7 @@ import '../components/sw-pager';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import type { SegmentedChange } from '../components/sw-segmented';
-import { shiftArea, type Candidate, type SlotDetail, type SlotRef } from '../api/shift-area';
+import { shiftArea, type Candidate, type SlotDetail, type SlotPerson, type SlotRef } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
 import { candidateText, failText, isConflict, offText, slotText, warningsText } from './area-text';
@@ -132,6 +132,27 @@ export class ShiftSlotDialog extends LitElement {
         <p class="note">${d.tells ? tr('מי שנוסף או יצא מקבל הודעה. השינוי נרשם בהיסטוריה.') : tr('השינוי נרשם בהיסטוריה.')}</p></div>` };
   }
 
+  /** The request itself: whose shift, who comes instead, and a word to them. */
+  private asks(of: SlotRef, d: SlotDetail, giver: SlotPerson, givers: readonly SlotPerson[], head: string, problem: unknown) {
+    const close = () => this.done();
+    const refKey = (s: SlotRef) => `${s.team_id} ${s.day} ${s.part}`;
+    const list = d.can_join.filter((c) => c.user_id !== giver.user_id && !d.slot.people.some((p) => p.user_id === c.user_id));
+    const name = list.find((c) => c.user_id === this.taker)?.name ?? '';
+    const send = () => void this.act(async () => {
+      await shiftArea.askSwap({ team_id: of.team_id, day: of.day, part: of.part, from_user_id: giver.me ? null : giver.user_id, to_user_id: this.taker, note: this.note.trim() });
+      return tr('הבקשה נשלחה.');
+    });
+    return html`<sw-dialog wide open heading=${tr('חילוף חדש')} subheading=${head} data-shift-swap @close=${close}><div class="form">
+      ${this.shifts.length > 1 || givers.length > 1 || !giver.me ? html`<div class="two">
+        ${this.shifts.length > 1 ? html`<sw-field label=${tr('איזו משמרת')}><select data-which @change=${(e: Event) => { const s = this.shifts.find((x) => refKey(x) === (e.target as HTMLSelectElement).value); if (s) this.dispatchEvent(new CustomEvent<SlotRef>('which', { detail: s })); }}>${this.shifts.map((s) => html`<option value=${refKey(s)} ?selected=${refKey(s) === refKey(of)}>${s.label}</option>`)}</select></sw-field>` : nothing}
+        ${givers.length > 1 || !giver.me ? html`<sw-field label=${tr('את מי מחליפים')}><select data-giver @change=${(e: Event) => { this.giver = (e.target as HTMLSelectElement).value; }}>${givers.map((p) => html`<option value=${p.user_id} ?selected=${p.user_id === giver.user_id}>${p.name}</option>`)}</select></sw-field>` : nothing}</div>` : nothing}
+      <div class="group"><span class="lbl">${tr('מי מחליף')}</span>${list.length ? this.choices(list, tr('מי מחליף'), this.taker, (c) => { this.taker = c.user_id; }) : html`<p class="note">${tr('אין בצוות עוד מי שיכול להחליף.')}</p>`}</div>
+      <sw-field label=${tr('הערה (לא חובה)')}><input maxlength="200" dir="auto" .value=${this.note} data-note @input=${(e: Event) => { this.note = (e.target as HTMLInputElement).value; }}></sw-field>
+      <p class="note">${tr('עד שתהיה הסכמה, הלוח לא משתנה.')}</p>${problem}</div>
+      <sw-button slot="footer" @click=${close}>${tr('ביטול')}</sw-button>
+      <sw-button slot="footer" variant="primary" ?disabled=${!name || this.busy} data-send @click=${send}>${name ? tr('שליחת בקשה אל {n}', { n: name }) : tr('שליחת בקשה')}</sw-button></sw-dialog>`;
+  }
+
   render() {
     const of = this.of;
     if (!of) return nothing;
@@ -142,24 +163,7 @@ export class ShiftSlotDialog extends LitElement {
     const problem = this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing;
     const givers = d?.manage ? d.slot.people.filter((p) => p.active) : mine ? [mine] : [];
     const giver = givers.find((p) => p.user_id === this.giver) ?? givers.find((p) => p.me) ?? givers[0];
-    if (this.asking && d && giver) {
-      const refKey = (s: SlotRef) => `${s.team_id} ${s.day} ${s.part}`;
-      const list = d.can_join.filter((c) => c.user_id !== giver.user_id && !d.slot.people.some((p) => p.user_id === c.user_id));
-      const name = list.find((c) => c.user_id === this.taker)?.name ?? '';
-      const send = () => void this.act(async () => {
-        await shiftArea.askSwap({ team_id: of.team_id, day: of.day, part: of.part, from_user_id: giver.me ? null : giver.user_id, to_user_id: this.taker, note: this.note.trim() });
-        return tr('הבקשה נשלחה.');
-      });
-      return html`<sw-dialog wide open heading=${tr('חילוף חדש')} subheading=${head} data-shift-swap @close=${close}><div class="form">
-        ${this.shifts.length > 1 || givers.length > 1 || !giver.me ? html`<div class="two">
-          ${this.shifts.length > 1 ? html`<sw-field label=${tr('איזו משמרת')}><select data-which @change=${(e: Event) => { const s = this.shifts.find((x) => refKey(x) === (e.target as HTMLSelectElement).value); if (s) this.dispatchEvent(new CustomEvent<SlotRef>('which', { detail: s })); }}>${this.shifts.map((s) => html`<option value=${refKey(s)} ?selected=${refKey(s) === refKey(of)}>${s.label}</option>`)}</select></sw-field>` : nothing}
-          ${givers.length > 1 || !giver.me ? html`<sw-field label=${tr('את מי מחליפים')}><select data-giver @change=${(e: Event) => { this.giver = (e.target as HTMLSelectElement).value; }}>${givers.map((p) => html`<option value=${p.user_id} ?selected=${p.user_id === giver.user_id}>${p.name}</option>`)}</select></sw-field>` : nothing}</div>` : nothing}
-        <div class="group"><span class="lbl">${tr('מי מחליף')}</span>${list.length ? this.choices(list, tr('מי מחליף'), this.taker, (c) => { this.taker = c.user_id; }) : html`<p class="note">${tr('אין בצוות עוד מי שיכול להחליף.')}</p>`}</div>
-        <sw-field label=${tr('הערה (לא חובה)')}><input maxlength="200" dir="auto" .value=${this.note} data-note @input=${(e: Event) => { this.note = (e.target as HTMLInputElement).value; }}></sw-field>
-        <p class="note">${tr('עד שתהיה הסכמה, הלוח לא משתנה.')}</p>${problem}</div>
-        <sw-button slot="footer" @click=${close}>${tr('ביטול')}</sw-button>
-        <sw-button slot="footer" variant="primary" ?disabled=${!name || this.busy} data-send @click=${send}>${name ? tr('שליחת בקשה אל {n}', { n: name }) : tr('שליחת בקשה')}</sw-button></sw-dialog>`;
-    }
+    if (this.asking && d && giver) return this.asks(of, d, giver, givers, head, problem);
     const edit = d?.manage && d.slot.state !== 'past' ? this.edit(d) : null;
     const readOnly = () => html`<ul class="in">${d?.slot.people.map((p) => html`<li><sw-avatar name=${p.name} size="32" decorative></sw-avatar><span class="cut" dir="auto">${p.name}</span></li>`)}
       ${d?.slot.missing ? html`<li data-miss>${d.slot.missing === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: d.slot.missing })}</li>` : nothing}</ul>`;

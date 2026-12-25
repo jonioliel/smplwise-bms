@@ -210,7 +210,7 @@ export class ShiftTeamForm extends LitElement {
   private hours() {
     const d = this.draft;
     const part = (i: number, next: Partial<PartHours>) => this.set({ parts: d.parts.map((p, k) => (k === i ? { ...p, ...next } : p)) });
-    const time = (p: PartHours, i: number, k: 'start' | 'end', label: string) => html`<sw-field><input type="time" aria-label=${label} .value=${p[k]} data-time=${`${p.key}-${k}`} @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v) part(i, { [k]: v }); else this.requestUpdate(); }}></sw-field>`;
+    const time = (p: PartHours, i: number, k: 'start' | 'end', label: string) => html`<sw-field><input type="time" lang=${dateInputLang()} aria-label=${label} .value=${p[k]} data-time=${`${p.key}-${k}`} @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v) part(i, { [k]: v }); else this.requestUpdate(); }}></sw-field>`;
     return html`<div class="part" data-part="hours">
       <div class="group"><span class="lbl">${tr('משמרות ביום')}</span><sw-segmented block label=${tr('משמרות ביום')} value=${String(d.parts.length)} .options=${[{ value: '1', label: tr('אחת') }, { value: '2', label: tr('שתיים') }, { value: '3', label: tr('שלוש') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { const n = Number(e.detail.value) as 1 | 2 | 3; if (n !== d.parts.length) this.set({ parts: DAY_PARTS[n].map((p) => ({ ...p, need: d.parts.find((x) => x.key === p.key)?.need ?? p.need })) }); }}></sw-segmented>
