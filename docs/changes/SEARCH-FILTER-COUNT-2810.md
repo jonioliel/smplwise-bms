@@ -29,11 +29,17 @@ On the test server.
 
 | What | On | Result |
 |---|---|---|
+| the test of the badge, three sizes | the code before (`188d84a0f1`) with the test of `5cf14c5b46` | 3 failed, on the number, on the name of the key and on the number with one filter |
+| the same, 5 times each | `5cf14c5b46` | 15 passed |
+| `evidence-tenants-residents-2690.spec.ts`, the whole file, three sizes | `5cf14c5b46` | 91 passed, none failed |
+| `unit-tenants-residents-2690.spec.ts` | `c3c2b90162` | 14 passed |
 | types, ESLint of the changed files, the design and the translation ratchets, the build | `c3c2b90162` | clean |
 
-NOT_RUN on 25.12 at 08:40, waiting in the queue of the server until 2.81 is published: the tests named SEARCH-FILTER-COUNT on the code
-before (`188d84a0f1`, where they are to fail) and on `c3c2b90162`, the whole file `evidence-tenants-residents-2690.spec.ts`, and
-`unit-tenants-residents-2690.spec.ts`. The row is not proven until they have run.
+## Found beside it, not changed here
+
+- The list of results holds seven rows whatever its height. On a tablet and a phone the pager lies on the sixth row and the seventh is cut off; it did so before this change. The first form of the new test failed on it, on the code before
+  and after alike, so the test now measures the badge only.
+- A search text typed before the building was chosen (a slow connection) is cleared by that choice. The new test failed on it once in a busy run, and now waits for the building.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
