@@ -72,6 +72,13 @@ export const NOTICE_GAP_MS = 500;
 /** How long a read asked for by a notice waits, `sinceMs` after the last one began: at once, unless notices come close together. */
 export const noticeWait = (sinceMs: number): number => Math.max(0, NOTICE_GAP_MS - Math.max(0, sinceMs));
 
+/** RING-DURING-READ-2820: a read that failed after a notice is tried again after this long, so many reads in all; then the usual pace. */
+const RETRY_READ_MS = 4_000;
+export const RETRY_READS = 5;
+
+/** The wait before the next read: `left` quick tries are left of a notice whose read failed. */
+export const retryWait = (left: number, usualMs: number): number => (left > 0 ? Math.min(RETRY_READ_MS, usualMs) : usualMs);
+
 /** How often the banner asks again: fast while a call is shown or the change socket is down, slow otherwise; once a minute while off. */
 export function pollDelay(enabled: boolean, socketUp: boolean, anyCall: boolean): number {
   if (!enabled) return 60_000;
