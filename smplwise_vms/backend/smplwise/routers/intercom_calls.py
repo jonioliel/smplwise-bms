@@ -24,7 +24,7 @@ from fastapi.responses import Response
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
-from ..errors import field_error, not_found
+from ..errors import ApiError, field_error, not_found
 from ..i18n import localize_for
 from ..rbac import INSTALLATION, Principal, ROLES, custom_roles, require, role_name
 from ..services import door_authority, intercom_call_screens as screens, intercom_calls, intercom_sync, wiskey_camera
@@ -48,20 +48,16 @@ def _stations(request: Request) -> tuple[str, dict[str, Any] | None]:
     return intercom_sync.SYNC.served(settings_of(request))
 
 
-def _camera_and_doors(request: Request, conn: sqlite3.Connection, principal: Principal, stations: dict[str, Any], overview: dict[str, Any] | None) -> tuple[dict[str, str], dict[str, bool]]:
-    settings = settings_of(request)
-    camera = wiskey_camera.camera_access(conn, settings, overview, principal) if overview else {}
-    open_ids = [c.station_id for c in intercom_calls.BOOK.open_calls() if c.station_id in stations]
-    return camera, door_authority.door_access_map(conn, principal, open_ids, dev_mode=bool(settings.dev_user)) if open_ids else {}
-
-
 @router.get("/intercom/calls/active", **wire(W.IntercomCallsActiveCalls))
 def active_calls(request: Request, principal: Principal = Depends(_caller_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """`{enabled, mode, feed, sound, sound_reason, server_time_ms, calls: [...]}`. `calls` is empty unless the feed is live: a ring
     on a last-known copy is never offered (the station may have stopped ringing long ago)."""
     state, overview = _stations(request)
     stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
-    camera, doors = _camera_and_doors(request, conn, principal, stations, overview)
+    settings = settings_of(request)
+    camera = wiskey_camera.camera_access(conn, settings, overview, principal) if overview else {}
+    open_ids = [c.station_id for c in intercom_calls.BOOK.open_calls() if c.station_id in stations]
+    doors = door_authority.door_access_map(conn, principal, open_ids, dev_mode=bool(settings.dev_user)) if open_ids else {}
     body = intercom_calls.active_for(conn, principal, stations=stations, camera=camera, doors=doors)
     if state != "ready":
         body["calls"] = []
@@ -134,7 +130,7 @@ def get_call_screens(request: Request, principal: Principal = Depends(_admin_ro)
 
 @router.put("/intercom/calls/screens", **wire(W.IntercomCallsScreens))
 def put_call_screens(request: Request, body: dict[str, Any], principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """`{screens: [{user_id, show, stations (empty = all), picture, sound, actions}]}`, the whole list. Audited with the old and new value."""
+    """`{screens: [{user_id, show, stations (empty = all), picture, sound}]}`, the whole list. Audited with the old and new value."""
     require(conn, principal, CONFIGURE, INSTALLATION)
     try:
         value = screens.validate(conn, body)
@@ -160,15 +156,16 @@ def screen_calls(request: Request, principal: Principal = Depends(current_princi
     body["sound"], body["sound_reason"] = intercom_calls.sound_for(conn, row)
     if state == "ready":
         stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
-        camera, doors = _camera_and_doors(request, conn, principal, stations, overview)
-        body["calls"] = screens.calls_for(conn, principal, row, stations=stations, camera=camera, doors=doors)
+        camera = wiskey_camera.camera_access(conn, settings_of(request), overview, principal)
+        body["calls"] = screens.calls_for(conn, principal, row, stations=stations, camera=camera)
     return body
 
 
 @router.get("/intercom/calls/screen/{call_id}/picture.jpg")
 def screen_picture(request: Request, call_id: str = Path(min_length=1, max_length=64), principal: Principal = Depends(current_principal_ro),
                    conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
-    """Named by the call, so the screen never learns the station. 404 for every reason: not switched on, another station, no longer ringing."""
+    """Named by the call, so the screen never learns the station. 404 for every reason, a camera that does not
+    answer included."""
     from .access_control_stills import station_still
 
     state, overview = _stations(request)
@@ -176,8 +173,13 @@ def screen_picture(request: Request, call_id: str = Path(min_length=1, max_lengt
     if row is not None and row["picture"] and state == "ready":
         stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
         call = next((c for c in screens.ringing(conn, principal, row, stations) if c.id == call_id), None)
-        if call is not None:
-            still = station_still(settings_of(request), conn, principal, stations[call.station_id], since=intercom_calls.parse_utc(call.rang_at).timestamp())
+        if call is not None and screens.has_picture(row, wiskey_camera.camera_access(conn, settings_of(request), overview, principal), call.station_id):
+            try:
+                still = station_still(settings_of(request), conn, principal, stations[call.station_id], since=intercom_calls.parse_utc(call.rang_at).timestamp())
+            except ApiError:
+                raise not_found("אין תמונה.") from None
+            if all(c.id != call_id for c in screens.ringing(conn, principal, row, stations)):  # the camera took seconds: the call may be over
+                raise not_found("אין תמונה.")
             if still.headers.get("X-Snapshot-Stale") != "true":
                 return Response(still.body, media_type=still.media_type, headers={"Cache-Control": "private, no-store"})
     raise not_found("אין תמונה.")

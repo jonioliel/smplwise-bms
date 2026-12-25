@@ -52,7 +52,6 @@ export const en = {
   screen: {
     ringing: 'Ringing at {name}',
     pictureAlt: 'Picture from the entrance',
-    noTalk: 'No talk from here: {why}.',
   },
   log: {
     title: 'Recent calls',
@@ -103,10 +102,6 @@ export const en = {
     showOn: 'Show calls on {name}',
     picture: 'Picture of the visitor',
     pictureText: 'Everyone in front of the screen will see it',
-    actions: 'What can be done from the screen',
-    showOnly: 'Show only',
-    byRights: 'Answer and door, by rights',
-    alwaysShowOnly: 'This screen only shows calls',
     add: 'Add a staff account',
     addText: 'For a desk that opens the kiosk page, such as a reception',
     choose: 'Choose an account',

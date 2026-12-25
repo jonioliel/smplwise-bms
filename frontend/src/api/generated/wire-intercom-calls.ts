@@ -75,7 +75,7 @@ export interface IntercomCallsCallSettingsRole {
   name: string;
 }
 
-/** The calls the screen of this account shows: `act` only for a person's account that may act there. */
+/** The calls the screen of this account shows. */
 export interface IntercomCallsScreen {
   shown: boolean;
   sound: string;
@@ -90,7 +90,6 @@ export interface IntercomCallsScreenCall {
   station_name: string;
   elapsed_s: number;
   picture: boolean;
-  act: IntercomCallsActiveCallsCall | null;
 }
 
 /** CALL-ON-WALL-KIOSK-2830: the wall displays and kiosks that show a call. */
@@ -108,7 +107,6 @@ export interface IntercomCallsScreensScreen {
   stations: string[];
   picture: boolean;
   sound: boolean;
-  actions: boolean;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

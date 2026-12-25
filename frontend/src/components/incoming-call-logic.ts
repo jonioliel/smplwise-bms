@@ -90,16 +90,14 @@ export function pollDelay(enabled: boolean, socketUp: boolean, anyCall: boolean)
  * reads and a slow answer. Nobody is there to notice that the picture is an old one. */
 export const SCREEN_STALE_MS = 12_000;
 
-/** The screen's own answer in the shape the call card reads. A call that is only shown has no station (`onlyShown`): the server does not say. */
+/** The screen's own answer in the shape the call card reads. The station, its doors and the answer stay empty: the server does not say. */
 export function screenCalls(r: ScreenCalls): ActiveCalls {
   const calls = r.calls.map((c): IncomingCall => ({
-    ...(c.act ?? { station_id: '', state: 'ringing', rang_at: new Date(r.server_time_ms - c.elapsed_s * 1000).toISOString(), answered_at: null, answered_by_me: false, online: true, can_open_door: false, locks: [] }),
+    station_id: '', state: 'ringing', rang_at: new Date(r.server_time_ms - c.elapsed_s * 1000).toISOString(), answered_at: null, answered_by_me: false, online: true, can_open_door: false, locks: [],
     call_id: c.call_id, station_name: c.station_name, elapsed_s: c.elapsed_s, has_camera: c.picture, still: c.picture,
   }));
   return { enabled: r.shown, mode: 'everyone', feed: r.feed, sound: r.sound, sound_reason: r.sound_reason, server_time_ms: r.server_time_ms, calls };
 }
-
-export const onlyShown = (c: Pick<IncomingCall, 'station_id'>): boolean => c.station_id === '';
 
 type CallLock = IncomingCall['locks'][number];
 

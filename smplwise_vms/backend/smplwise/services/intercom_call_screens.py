@@ -2,13 +2,12 @@
 
 A screen is the account that is signed in on it, as in the wall displays. The setting `intercom.call_screens` holds one row for each
 account that was switched on; it is empty at first, so no screen shows a call. A row says from which stations (none chosen = all), whether
-the visitor's picture is shown, whether it rings, and whether a PERSON's account may act there.
+the visitor's picture is shown and whether it rings.
 
 This setting is what lets a screen account, which holds no right to calls, see that somebody rings. So the read gives away as little as it
 can: the name of the entrance and how long it rings (`calls_for`). Never the station's id, a door, a visitor, or who answered.
 
-`actions` never widens a right: `act` is the staff card's own answer (intercom_calls.active_for) for the same account, so without the right
-to calls on that station it is None. A screen account (door_authority.is_wall_account) never gets it, whatever the row says."""
+A screen only shows, whoever is signed in on it: nothing here answers a call or opens a door."""
 from __future__ import annotations
 
 import json
@@ -22,7 +21,7 @@ from .active_users import ACTIVE_ACCOUNT_SQL
 from .door_authority import is_wall_account
 
 SETTING_KEY = "intercom.call_screens"
-FLAGS = ("show", "picture", "sound", "actions")
+FLAGS = ("show", "picture", "sound")
 MAX_SCREENS, MAX_STATIONS, MAX_ID = 200, 200, 128
 SCREEN_PERMISSIONS = frozenset(("wall.view", "video.live"))  # what a wall display and the kiosk page themselves need
 STATION = "access_control_station"
@@ -70,8 +69,6 @@ def validate(conn: sqlite3.Connection, body: Any) -> dict[str, dict[str, Any]]:
         row = _clean({k: v for k, v in item.items() if k != "user_id"}) if isinstance(item, dict) and not set(item) - {"user_id", "stations", *FLAGS} else None
         if not isinstance(uid, str) or uid not in known or uid in out or row is None:
             raise calls.SettingsInvalid("screens", "רשימת המסכים לא תקינה.")
-        if row["actions"] and is_wall_account(conn, uid):
-            raise calls.SettingsInvalid("actions", "חשבון של מסך יכול רק להציג שיחות.")
         out[uid] = row
     return out
 
@@ -91,8 +88,7 @@ def admin_view(conn: sqlite3.Connection) -> dict[str, Any]:
         screen = is_wall_account(conn, p["id"])
         if screen or p["id"] in rows:
             kind = "wall" if p["id"] in titles else "kiosk" if screen else "person"
-            row = {**off, **rows.get(p["id"], {})}
-            screens.append({"user_id": p["id"], "name": titles.get(p["id"]) or p["name"], "kind": kind, **row, "actions": row["actions"] and not screen})
+            screens.append({"user_id": p["id"], "name": titles.get(p["id"]) or p["name"], "kind": kind, **off, **rows.get(p["id"], {})})
         else:
             others.append(p)
     return {"screens": screens, "people": others}
@@ -118,18 +114,16 @@ def ringing(conn: sqlite3.Connection, principal: Principal, row: dict[str, Any],
             if c.state == "ringing" and c.station_id in stations and (not chosen or c.station_id in chosen) and not _denied(conn, principal, c.station_id)]
 
 
-def calls_for(conn: sqlite3.Connection, principal: Principal, row: dict[str, Any], *, stations: dict[str, dict[str, Any]], camera: dict[str, str],
-              doors: dict[str, bool]) -> list[dict[str, Any]]:
+def has_picture(row: dict[str, Any], camera: dict[str, str], station_id: str) -> bool:
+    """One rule for the list and for the picture itself. `camera`: wiskey_camera.camera_access for the account of the screen."""
+    return row["picture"] and camera.get(station_id) == "ready"
+
+
+def calls_for(conn: sqlite3.Connection, principal: Principal, row: dict[str, Any], *, stations: dict[str, dict[str, Any]], camera: dict[str, str]) -> list[dict[str, Any]]:
     now = calls.BOOK.clock()
-    acts: dict[str, dict[str, Any]] = {}
-    if row["actions"] and not is_wall_account(conn, principal.user_id):
-        cfg = {"mode": "everyone", "roles": [], "stations": row["stations"], "sound": row["sound"]}
-        acts = {c["call_id"]: c for c in calls.active_for(conn, principal, stations=stations, camera=camera, doors=doors, cfg=cfg)["calls"]}
-    out = [{"call_id": c.id, "station_name": (stations[c.station_id].get("name") or c.station_name), "elapsed_s": max(0, int((now - calls.parse_utc(c.rang_at)).total_seconds())),
-            "picture": row["picture"] and camera.get(c.station_id) == "ready", "act": acts.pop(c.id, None)} for c in ringing(conn, principal, row, stations)]
-    # what is left is the call this account answered: its controls stay where it was answered
-    return out + [{"call_id": a["call_id"], "station_name": a["station_name"], "elapsed_s": a["elapsed_s"], "picture": row["picture"] and a["still"], "act": a}
-                  for a in acts.values() if a["answered_by_me"]]
+    return [{"call_id": c.id, "station_name": stations[c.station_id].get("name") or c.station_name,
+             "elapsed_s": max(0, int((now - calls.parse_utc(c.rang_at)).total_seconds())), "picture": has_picture(row, camera, c.station_id)}
+            for c in ringing(conn, principal, row, stations)]
 
 
-__all__ = ["SETTING_KEY", "admin_view", "calls_for", "load", "ringing", "row_for", "save", "validate"]
+__all__ = ["SETTING_KEY", "admin_view", "calls_for", "has_picture", "load", "ringing", "row_for", "save", "validate"]

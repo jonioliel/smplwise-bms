@@ -419,6 +419,9 @@ SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
+# CALL-ON-WALL-KIOSK-2830: in the archive, and restored only where this installation has no value of its own (a new computer). An older archive
+# must not switch a screen on again that was switched off here since.
+SETTINGS_KEEP_WHEN_SET = frozenset({"intercom.call_screens"})
 
 
 def _kept_setting(key: Any) -> bool:
@@ -1068,6 +1071,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         keep_sensitive = sorted(sens.SENSITIVE_SETTINGS - brought)
         keep = _actor_rows(conn, actor_user_id) if scope == "project+access" else {}
         update_switch = _update_switch(conn, data)
+        set_here = {r[0] for r in conn.execute("SELECT key FROM settings").fetchall()} & SETTINGS_KEEP_WHEN_SET
+        if "settings" in data:
+            data["settings"] = [r for r in data["settings"] if not (isinstance(r, dict) and r.get("key") in set_here)]
         settings_invalid = _drop_invalid_settings(data)  # CORE-04: before anything is deleted
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
@@ -1108,7 +1114,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                 if t == "settings":
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
-                    sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
+                    sensitive_kept = set(keep_sensitive) | set(settings_invalid) | set_here  # CORE-04: an invalid archive value keeps the current one
                     with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
                     gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
                             if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]

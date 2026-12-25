@@ -16,7 +16,7 @@ import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { endOutgoing, outgoingTalk, startPageTalk, talksClosed, watchOutgoing } from '../wiskey/page-talks';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, onlyShown, pollDelay, pollFailure, RETRY_READS, retryWait, SCREEN_STALE_MS, screenCalls, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, SCREEN_STALE_MS, screenCalls, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -59,8 +59,8 @@ type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorO
  * drawer is open right now is left to the drawer. On a phone the banner is a bottom sheet with large buttons.
  *
  * CALL-ON-WALL-KIOSK-2830: with `screen` it is the same card on a wall display and on the kiosk page. What is shown there is the server's
- * answer for the account of that screen (off until an administrator switches it on): the place and the time, and the controls below only
- * for a person's account that was allowed to act. It never leads away from the page, and a screen that lost the server shows no call.
+ * answer for the account of that screen (off until an administrator switches it on): the place and the time, for whoever is signed in. No
+ * control, so no talk and no open microphone, and a screen that lost the server shows no call.
  *
  * Kept apart from the station drawer's talk / dial (another slice): its own file, its own talk session over the same routes.
  */
@@ -454,9 +454,9 @@ export class SwIncomingCall extends LitElement {
       for (const id of prev) if (!now.has(id)) this.ended(id);
       const live = new Set(this.active.calls.map((c) => c.station_id));
       for (const id of [...this.media.keys()]) if (!live.has(id)) this.media.delete(id); // read again at the next call (the setting may change)
-      const mayAct = this.active.calls.filter((c) => !onlyShown(c));
-      for (const c of mayAct) void this.mediaOf(c.station_id);
-      if (mayAct.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
+      if (this.screen) return;
+      for (const c of this.active.calls) void this.mediaOf(c.station_id);
+      if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
       const failure = pollFailure(err);
       this.tries = Math.max(0, this.tries - 1);
@@ -515,10 +515,8 @@ export class SwIncomingCall extends LitElement {
   }
 
   protected shown(): IncomingCall[] {
-    if (this.held) return [];
-    const all = visibleCalls(this.active, this.hiddenCalls, this.route, new Set([...this.talking, ...this.kept]));
-    // an open microphone keeps its card and its "hang up", whatever happened to the server
-    return this.screen && Date.now() - this.fetchedAt > SCREEN_STALE_MS ? all.filter((c) => this.talking.has(c.call_id)) : all;
+    if (this.screen && (this.held || Date.now() - this.fetchedAt > SCREEN_STALE_MS)) return [];
+    return visibleCalls(this.active, this.hiddenCalls, this.route, new Set([...this.talking, ...this.kept]));
   }
 
   /** The ring, the clocks and the picture follow what is shown. */
@@ -617,10 +615,9 @@ export class SwIncomingCall extends LitElement {
     const plan = answerPlan(media);
     if (plan.kind === 'drawer') {
       // no talk from here: nothing is sent - the station opens (its drawer, or the classic panel where the native screen is off)
-      this.note(c.call_id, { text: fill(this.screen ? t.screen.noTalk : t.banner.noTalk, { why: talkReasonText(plan.reason, t) }), tone: 'warn' });
-      this.setBusy(c.call_id, null);
-      if (this.screen) return; // the display stays where it is
+      this.note(c.call_id, { text: fill(t.banner.noTalk, { why: talkReasonText(plan.reason, t) }), tone: 'warn' });
       this.kept.add(c.call_id);
+      this.setBusy(c.call_id, null);
       window.location.hash = stationDrawerHref(c.station_id);
       return;
     }
@@ -859,7 +856,7 @@ export class SwIncomingCall extends LitElement {
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
     const n = this.notes[c.call_id];
     const more = this.moreCalls(shown, c);
-    if (onlyShown(c)) return this.shownOnly(c, sec, shown.length - 1);
+    if (this.screen) return this.shownOnly(c, sec, shown.length - 1);
     return html`<section class="sheet" role="region" aria-label=${t.region} data-incoming-call=${c.call_id} data-station=${c.station_id} data-state=${st}>
       <span class="sr" role="status">${st === 'ringing' ? `${t.ringing} ${fill(t.from, { name: c.station_name })}` : ''}</span>
       <div class="head">
@@ -882,7 +879,7 @@ export class SwIncomingCall extends LitElement {
       ${canCall(this.caps, c.station_id).allowed ? this.callActs(c, st, busy, t) : nothing /* AKUVOX-READONLY-2610: a read-only station's ring is shown, never answered here */}
       ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
-        ${this.screen ? nothing : html`<a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>`}
+        <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
         ${more ? html`<button class="link" data-call-next aria-label=${more.next} @click=${more.go}>${more.text}</button>` : nothing}
       </div>
     </section>`;

@@ -58,7 +58,6 @@ const he = {
   screen: {
     ringing: 'מצלצלים ב{name}',
     pictureAlt: 'תמונה מהכניסה',
-    noTalk: 'אין דיבור מכאן: {why}.',
   },
   log: {
     title: 'שיחות אחרונות',
@@ -109,10 +108,6 @@ const he = {
     showOn: 'הצגת שיחות במסך {name}',
     picture: 'תמונת המבקר',
     pictureText: 'כל מי שעומד מול המסך יראה אותה',
-    actions: 'מה אפשר לעשות מהמסך',
-    showOnly: 'להציג בלבד',
-    byRights: 'מענה ודלת, לפי ההרשאות',
-    alwaysShowOnly: 'במסך הזה רק מציגים שיחות',
     add: 'הוספת חשבון של עובד',
     addText: 'לעמדה שפותחת את דף הקיוסק, למשל קבלה',
     choose: 'בחירת חשבון',

@@ -106,13 +106,12 @@ export async function getActiveCalls(): Promise<ActiveCalls> {
   return r;
 }
 
-/** CALL-ON-WALL-KIOSK-2830: one call as a screen gets it. `act`: the staff card's call, only where a person's account may act. */
+/** CALL-ON-WALL-KIOSK-2830: one call as a screen gets it: it is shown, and nothing can be done with it there. */
 export interface ScreenCall {
   call_id: string;
   station_name: string;
   elapsed_s: number;
   picture: boolean;
-  act: IncomingCall | null;
 }
 
 export interface ScreenCalls {
@@ -144,8 +143,6 @@ export interface CallScreen {
   stations: string[];
   picture: boolean;
   sound: boolean;
-  /** A person's account only: answer and door by the rights of the account. */
-  actions: boolean;
 }
 
 export interface CallScreensView {
