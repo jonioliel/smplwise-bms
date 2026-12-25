@@ -174,23 +174,39 @@ class ShiftNowEvents(ExactModel):
     items: list[ShiftEvent]
 
 
+class ShiftPlannedTeam(ExactModel):
+    """`name` null: a team the reader may not know (`known`), or one that does not exist here."""
+    id: str
+    name: str | None
+    known: bool
+
+
 class ShiftPlanned(ExactModel):
-    """A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits (the module has a date and no hour)."""
+    """A round or a preventive task of the maintenance module. `at`: when it was done or began, with `by_name`; null while it waits. `time`: the local hour
+    it is planned for, null = by the day. `team`: whoever of it is on shift is responsible; `unassigned`: nobody is. `link` null: the reader sees it as a
+    person of the team and not by a right to the maintenance, with the points in `steps`. `by_shift`: the reader does it through /shift/tasks, because of being
+    on that shift now."""
     id: str
     kind: Literal["round", "preventive"]
     title: str
     place_name: str | None
     due_day: str | None
+    time: str | None
+    overdue: bool
+    team: ShiftPlannedTeam | None
+    unassigned: bool
     points: int
+    steps: list[str]
     state: Literal["planned", "started", "done"]
     by_name: str | None
     at: str | None
     can_do: bool
-    link: str
+    by_shift: bool
+    link: str | None
 
 
 class ShiftNowPlanned(ExactModel):
-    """`available` false: the maintenance module is off, or the reader has no right to it: no card."""
+    """`available` false: the maintenance module is off, or the reader has no right to it and no task of a team: no card."""
     available: bool
     can_add: bool
     items: list[ShiftPlanned]

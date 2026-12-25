@@ -22,8 +22,10 @@ Decisions of the owner this contract implements:
 - Fewer than 11 hours of rest is a warning, never a refusal. The number and the switch are settings.
 - An alert goes to the whole shift. The first who takes it handles it, the others see who. Nobody in time: the backup is told as well.
 
-Out: pay, time clock, leave requests with an approval, external calendars, automatic placement by preferences, tasks planned for a shift
-(maintenance rounds; a row of its own).
+Out: pay, time clock, leave requests with an approval, external calendars, automatic placement by preferences.
+
+Tasks planned for a shift (maintenance rounds) are in 2.82 and are written down in a contract of their own, `SHIFT-MAINTENANCE-2820.md`. Here only
+the `planned` fields they add to the answers of this area appear.
 
 ## 2. What is reused, and what stays as it is
 
@@ -179,9 +181,12 @@ real hours before and after this slot to the person's nearest other slot in any 
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
  "events": {"open": 3, "can_record": true, "items": []},
  "planned": {"available": true, "can_add": false, "more": 0, "items": [
-   {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "points": 4, "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false,
+   {"id": "m1", "kind": "round", "title": "סיור בוקר", "place_name": null, "due_day": null, "time": null, "overdue": false, "team": null, "unassigned": false,
+    "points": 4, "steps": [], "state": "done", "by_name": "שי כרמל", "at": "2026-12-29T06:35:00Z", "can_do": false, "by_shift": false,
     "link": "#/tickets/maintenance?task=m1"},
-   {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "points": 6, "state": "planned", "by_name": null, "at": null, "can_do": true,
+   {"id": "m2", "kind": "round", "title": "סיור חניון", "place_name": "חניון", "due_day": "2026-12-29", "time": "14:30", "overdue": false,
+    "team": {"id": "t-security", "name": "אבטחה", "known": true}, "unassigned": false, "points": 6, "steps": [], "state": "planned", "by_name": null, "at": null,
+    "can_do": true, "by_shift": false,
     "link": "#/tickets/maintenance?task=m2"}]}}
 ```
 
@@ -500,7 +505,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 | key | default | meaning |
 | --- | --- | --- |
-| `enabled` | true | the area. Off: hidden, and alerts behave as if there were no teams |
+| `enabled` | true | teams, the board and events. Off: these three are hidden, and alerts behave as if there were no teams. The summary of a shift, its handover and their history stay for whoever holds `reports.shift`, as before 2.82: turning the area off takes away nothing that was there before it |
 | `events.record.*`, `events.close.*` | on_shift and manager | who records and who closes. A holder of `shift.manage` always may |
 | `end_by` | `on_shift` | who ends the shift of a team: everybody who is on it, or `manager` = only the team manager and who is authorised |
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
@@ -534,7 +539,8 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_team_handovers` | the end of a team's shift: who, when, the words for the next shift |
 
 Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
-Both migrations are additive. Going back to an older version needs nothing: it never reads these tables.
+Both migrations are additive, and an older version never reads these tables. The rule for the version as a whole is the stricter one and it holds here too: going back to 2.81 or older is
+done only by restoring the backup that was made before the update.
 
 **The project archive** carries the plan: `shift_teams`, `shift_members`, `shift_patterns`, `shift_slots`, `shift_slot_people`, `shift_absences`, `shift_swaps`, and the settings row. It does not carry
 what happened: events and their photos, `shift_handover_events`, `shift_team_handovers`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
@@ -602,6 +608,9 @@ Corrections since the first commit:
   most. Only tasks the reader sees by `maintenance.view`; `available` false (the module is off, or no right) = no card. `can_add` = `maintenance.manage`; the button "task" and the row's action open
   the maintenance page (`link`), which has its own rights. A task that is overdue from before the shift is not listed.
   Two things of the mockup have no source today and are not sent: the hour a task is planned for (the module keeps a date only), and "whoever is on shift" as the person responsible.
+- 2026-12-24, SHIFT-MAINTENANCE-2820: the maintenance now keeps an optional hour and an optional team for a round and a preventive task, so `planned` sends them. New fields of an item: `time`, `overdue`,
+  `team`, `unassigned`, `steps`; `link` may be null. A person on the running shift of a team, and the team's manager, also see the tasks of that team without `maintenance.view`, and
+  `available` is then true while there are such tasks. By the owner's decision of the same day the person on the shift also does them (`by_shift`), through four new routes under `/shift/tasks` and `/shift/runs`. A task of a team that is overdue from before the shift is listed. See `SHIFT-MAINTENANCE-2820.md`.
 - 2026-12-25, after the security review of the server: section 8 "When somebody holds it", `open_by`, taking over, who may acknowledge; everybody of overlapping parts is on the shift (`also`); a longer
   `take_minutes` needs `shift.manage`; a stranger's number; closed events and `updated_by`; `asked_by` in a swap; more in the audit rows. Known and left as it is: a manager who plans a person sees that
   they are busy in another team at that time (the warning the owner approved), without the team; the impact screen names people of the whole installation to a manager of one building.

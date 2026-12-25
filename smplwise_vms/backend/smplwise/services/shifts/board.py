@@ -148,9 +148,10 @@ class Board:
         now = max((s for s in near if s.a <= at < s.b), key=lambda s: s.a, default=None)
         return now, min((s for s in near if s.a > at), key=lambda s: s.a, default=None)
 
-    def running(self, team_id: str) -> list[Slot]:
-        day = clock.local_day(self.now, self.tz)
-        return [s for s in self.slots(team_id, day - dt.timedelta(days=1), day) if s.a <= self.now < s.b]
+    def running(self, team_id: str, at: dt.datetime | None = None) -> list[Slot]:
+        at = at or self.now
+        day = clock.local_day(at, self.tz)
+        return [s for s in self.slots(team_id, day - dt.timedelta(days=1), day) if s.a <= at < s.b]
 
     # ---- people
 

@@ -17,7 +17,7 @@ import { PollController } from '../components/poll-controller';
 import { maintApi, type Task, type TaskKind } from '../api/maintenance';
 import { mt, type MtKey } from '../i18n/maintenance';
 import type { MaintAccess } from './access';
-import { PAGE_KINDS, PAGE_KPIS, applyFilter, badgeText, fmtDate, intervalText, kindText, kpiCounts, lastRunText, lookOf, segsOf, subLine, treeRows, type KpiKey, type ListPage, type Seg } from './model';
+import { PAGE_KINDS, PAGE_KPIS, applyFilter, badgeText, fmtDate, intervalText, kindText, kpiCounts, lastRunText, lookOf, segsOf, subLine, teamText, treeRows, type KpiKey, type ListPage, type Seg } from './model';
 import { maintCss } from './styles';
 import './task-sheet';
 import './task-form';
@@ -229,6 +229,15 @@ export class MaintListPage extends LitElement {
     return html`<span class="mut">${mt('dash')}</span>`;
   }
 
+  private nobody(t: Task): boolean {
+    return !!t.unassigned && t.active && !t.open_run;
+  }
+
+  /** The second line of a name; a task of a team also says who is responsible now. */
+  private under(t: Task): string {
+    return [subLine(t), t.open_run ? '' : teamText(t)].filter(Boolean).join(' · ');
+  }
+
   private placeName(t: Task) {
     return t.place?.name || '';
   }
@@ -253,11 +262,11 @@ export class MaintListPage extends LitElement {
     const p = this.page;
     const dash = html`<span class="mut">${mt('dash')}</span>`;
     const state: TableColumn<Task> = { key: 'state', label: mt('colState'), kind: 'status', render: (t) => html`<span class="chip" data-tone=${TONE[lookOf(t)] ?? nothing} data-maint-badge>${badgeText(t)}</span>` };
-    const name: TableColumn<Task> = { key: 'title', label: mt(p === 'ledger' ? 'colName' : p === 'plans' ? 'colPlan' : 'colRound'), render: (t) => html`<span class="t1">${t.title}</span>${subLine(t) ? html`<span class="t2">${subLine(t)}</span>` : nothing}` };
+    const name: TableColumn<Task> = { key: 'title', label: mt(p === 'ledger' ? 'colName' : p === 'plans' ? 'colPlan' : 'colRound'), render: (t) => html`<span class="t1">${t.title}</span>${this.nobody(t) ? html`<span class="chip" data-tone="warn" data-maint-unassigned>${teamText(t)}</span>` : this.under(t) ? html`<span class="t2">${this.under(t)}</span>` : nothing}` };
     const place: TableColumn<Task> = { key: 'place', label: mt('colPlace'), render: (t) => this.placeName(t) || dash };
     const wide = !this.narrow;
     const vendor: TableColumn<Task>[] = wide ? [{ key: 'vendor', label: mt('colVendor'), render: (t) => t.vendor_name || dash }] : [];
-    const due: TableColumn<Task> = { key: 'due', label: mt(p === 'ledger' ? 'colValidUntil' : 'colNext'), render: (t) => (t.due_date && t.active ? html`<span class="num">${fmtDate(t.due_date)}</span>` : dash) };
+    const due: TableColumn<Task> = { key: 'due', label: mt(p === 'ledger' ? 'colValidUntil' : 'colNext'), render: (t) => (t.due_date && t.active ? html`<span class="num">${fmtDate(t.due_date)}</span>${t.due_time ? html`<span class="t2 num" data-maint-hour>${t.due_time}</span>` : nothing}` : dash) };
     const act: TableColumn<Task> = { key: 'act', label: '', kind: 'actions', render: (t) => this.action(t, true) };
     if (p === 'ledger') return [state, name, { key: 'kind', label: mt('colKind'), render: (t) => this.kindCell(t) }, place, ...vendor, due, act];
     const interval: TableColumn<Task> = { key: 'interval', label: mt(p === 'plans' ? 'colInterval' : 'colFreq'), render: (t) => intervalText(t.interval) };
@@ -267,15 +276,20 @@ export class MaintListPage extends LitElement {
       ...(wide ? [{ key: 'last', label: mt('colLastRun'), render: (t: Task) => lastRunText(t) || dash }] : []), due, act];
   }
 
+  private when(t: Task): string {
+    return t.due_date ? [fmtDate(t.due_date), t.due_time].filter(Boolean).join(' ') : '';
+  }
+
   private card(t: Task): TemplateResult {
     const parts = this.page === 'rounds'
-      ? [intervalText(t.interval), this.placeName(t), lastRunText(t), t.due_date ? fmtDate(t.due_date) : '']
-      : [this.page === 'ledger' ? this.kindCell(t) : intervalText(t.interval), this.placeName(t), t.vendor_name ?? '', t.due_date && t.active ? fmtDate(t.due_date) : ''];
+      ? [intervalText(t.interval), this.placeName(t), lastRunText(t), this.when(t)]
+      : [this.page === 'ledger' ? this.kindCell(t) : intervalText(t.interval), this.placeName(t), t.vendor_name ?? '', t.active ? this.when(t) : ''];
     const action = this.action(t);
     return html`<div class="c" role="button" tabindex="0" data-look=${lookOf(t)} data-maint-card=${t.id} @click=${() => this.openRow(t)}
         @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openRow(t); } }}>
       <div class="r1"><span class="t1">${t.title}</span><span class="badge">${badgeText(t)}</span></div>
       <div class="mut">${parts.filter(Boolean).join(' · ')}</div>
+      ${teamText(t) && !t.open_run ? this.nobody(t) ? html`<div><span class="chip" data-look="warn" data-maint-unassigned>${teamText(t)}</span></div>` : html`<div class="mut">${teamText(t)}</div>` : nothing}
       ${action !== nothing || (this.page === 'plans' && this.access.ticketsOn && t.ticket_id) ? html`<div class="r3">${action}${this.page === 'plans' && this.access.ticketsOn && t.ticket_id ? this.requestCell(t) : nothing}</div>` : nothing}
     </div>`;
   }
