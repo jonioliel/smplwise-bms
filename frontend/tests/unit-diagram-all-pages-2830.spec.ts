@@ -17,7 +17,7 @@ async function open(page: Page, data: string, words = '', size = PC, en = false)
   await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank keeps nothing */ } }, en ? 'en' : 'he');
   await page.goto(`/?mockup=meters&data=${data}#/infra/electricity/control?view=diagram${words}`);
   await page.locator('elec-control-page[data-mc-ready]').first().waitFor({ timeout: 120_000 });
-  await expect(page.locator(size === PHONE ? 'mc-whole-phone, mc-diagram, sw-state-panel' : 'mc-whole [data-stage] > *, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
+  await expect(page.locator(size.width < 700 ? 'mc-whole-phone, mc-diagram, sw-state-panel' : 'mc-whole [data-stage] > *, mc-whole-phone, mc-diagram, mc-control-empty, sw-state-panel').first()).toBeVisible();
 }
 const ids = (page: Page): Promise<string[]> => page.locator('mc-whole .forest').evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-board], [data-leaf]')].map((e) => e.dataset.board ?? e.dataset.leaf ?? ''));
 const form = (page: Page, words: string) => page.locator('mc-whole [data-form] button', { hasText: words });
@@ -304,7 +304,10 @@ test('a phone, three levels, a floor open in the middle: every meter of it has i
   // "and N more" is of meters: with what is on the screen it makes all of them
   await open(page, 'three4', '&open=s2f3', { width: 390, height: 667 });
   const more = await page.locator('mc-whole-phone .n.quiet:not([data-loose])').allTextContents();
-  expect(more.map((t) => Number(/\d+/.exec(t)?.[0])).reduce((a, n) => a + n, 0)).toBeGreaterThan(18 * 4);
+  const boards = await page.locator('mc-whole-phone [data-row] > [data-board]').evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.board ?? ''));
+  const seen = boards.reduce((n, id) => n + (/f\d$/.test(id) ? 5 : 1), 0); // a floor board stands for itself and its four meters
+  expect(more.length).toBeGreaterThan(0);
+  expect(seen + 7 + more.map((t) => Number(/\d+/.exec(t)?.[0])).reduce((a, n) => a + n, 0)).toBe(1 + 3 + 18 * 5 + 7);
 });
 
 test('a phone on its side with a board open says how many meters are not on the screen', async ({ page }) => {
