@@ -22,7 +22,7 @@ from ..db import set_setting, unlocked
 from ..services import backup as svc
 from ..services import backup_drill as drill
 from ..services import backup_sensitive as sens
-from ..services import backup_space, backup_upload
+from ..services import backup_measured, backup_space, backup_upload
 from ..services import restore_files, restore_safety
 from ._common import rid as _rid
 from ..wire import backup as W
@@ -36,6 +36,7 @@ class CreateIn(BaseModel):
     note: str = Field(default="", max_length=200)
     include_audit: bool = False
     include_events: bool = False
+    start_here: bool = False  # BACKUP-HONEST-REST-2830: "it is meant": the measurements the older backups have more of are not missed from now on
     # BACKUP-HASH-ENC: without it the archive leaves the sensitive section out (never plaintext). Length rules are checked in
     # the service (backup_sensitive.password_bytes) so a refusal never echoes the value.
     backup_password: SecretStr | None = None
@@ -149,9 +150,10 @@ def upload_errors() -> Iterator[None]:
 @router.post("/backups", status_code=201, **wire(W.BackupCreateBackup))
 def create_backup(body: CreateIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "backup.manage", INSTALLATION)
+    last = next(iter(svc.own(svc.list_backups(settings_of(request)))), None) if body.start_here else None
     try:
         prepared = svc.prepare(conn, "manual", body.note, include_audit=body.include_audit, include_events=body.include_events,
-                               backup_password=_secret(body.backup_password))
+                               backup_password=_secret(body.backup_password), start_here=body.start_here)
     except sens.SensitiveError as exc:
         raise _sensitive_error(exc) from None
     # CORE-RELIABILITY-2540 (deep review CORE-05): the snapshot above was read inside this request's transaction; the archive is
@@ -168,6 +170,11 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
     svc.forget_failure(conn)
     audit(conn, actor=principal, action="backup.create", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
           details={"bytes": e["bytes"], "tables": e["tables"], "files": e["files"], "sensitive": (e.get("sensitive") or {}).get("state")})
+    if body.start_here:
+        audit(conn, actor=principal, action="backup.measurements.start_here", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
+              details={"missing_before": last["missing_parts"] if last else [], "missing_parts": e["missing_parts"],
+                       "started": backup_measured.begun(svc.backups_dir(settings_of(request)) / e["name"]),
+                       "held": sorted(backup_measured.held(settings_of(request))), "hold_days": backup_measured.hold_days(settings_of(request))})
     return e
 
 

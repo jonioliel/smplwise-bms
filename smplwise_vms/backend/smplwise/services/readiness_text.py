@@ -64,6 +64,9 @@ TEXTS: dict[str, tuple[str, str]] = {
     "notify.reached": ("הגיעו ליעד", "Delivered"),
     # backup
     "backup.local": ("גיבוי מקומי מ-{days} הימים האחרונים", "Local backup from the last {days} days"),
+    "backup.without_energy": ("כן, וחסרות בו מדידות חשמל", "Yes, and electricity measurements are missing"),
+    "backup.without_water": ("כן, וחסרות בו מדידות מים", "Yes, and water measurements are missing"),
+    "backup.without_energy_water": ("כן, וחסרות בו מדידות חשמל ומים", "Yes, and electricity and water measurements are missing"),
     "backup.sealed": ("גיבוי עם סיסמת גיבוי", "Backup with a backup password"),
     "backup.drill": ("תרגיל שחזור עבר", "Restore drill passed"),
     "backup.offbox": ("גיבוי מחוץ למכשיר נבדק", "Off-device backup checked"),

@@ -30,6 +30,7 @@ class BackupBackupsApiBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
@@ -85,6 +86,7 @@ class BackupCreateBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
@@ -203,6 +205,12 @@ class BackupDrillSchedule(ExactModel):
 class BackupBackupManifestEnergy(ExactModel):
     daily: Num
     history: bool
+    measurements: bool = None
+    hours: Num = None
+    last_hour: Num = None
+    error: bool = None
+    lost_days: Num = None
+    lost_hours: Num = None
     split_days: Num = None  # TURNOVER-HOUR-AND-CARD-2800: the days that are split between two customers, with their quarter hours; absent = none
 
 
@@ -236,6 +244,9 @@ class BackupBackupManifest(ExactModel):
     files: Num
     missing_files: list[Any]
     not_included: list[str] = None  # absent in an archive that was made before it
+    missing_files_count: Num = None  # since 2.83
+    without_files: bool = None
+    measured_from: list[str] = None
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
@@ -252,6 +263,7 @@ class BackupBackup(ExactModel):
     tables: dict[str, Num]
     files: Num
     valid: bool
+    missing_files: Num
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive

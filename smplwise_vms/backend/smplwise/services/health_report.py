@@ -479,6 +479,8 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     if cut is not None:
         said = t("health.restore.undone", archive=cut["archive"]) if cut["undone"] else t("health.restore.left", archive=cut["archive"], n=cut["left_count"])
         detail = join(" · ", [said, detail])
+    if last and last.get("missing_files"):  # BACKUP-HONEST-REST-2830: a number and no warning, the files are gone from the disk and not from the backup
+        detail = join(" · ", [detail, t("health.backups.missing_files", n=last["missing_files"])])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
     checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or cut is not None or not last or last.get("missing_parts") or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backup_svc.complete(backups)), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks

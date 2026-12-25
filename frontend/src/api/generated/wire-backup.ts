@@ -14,6 +14,7 @@ export interface BackupBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  missing_files: number;
   without_files: boolean;
   missing_parts: string[];
   not_included: string[] | null;
@@ -33,6 +34,9 @@ export interface BackupBackupManifest {
   files: number;
   missing_files: unknown[];
   not_included?: string[];
+  missing_files_count?: number;
+  without_files?: boolean;
+  measured_from?: string[];
   energy: BackupBackupManifestEnergy;
   water: BackupBackupManifestEnergy;
   sensitive: BackupBackupManifestSensitive;
@@ -41,6 +45,12 @@ export interface BackupBackupManifest {
 export interface BackupBackupManifestEnergy {
   daily: number;
   history: boolean;
+  measurements?: boolean;
+  hours?: number;
+  last_hour?: number;
+  error?: boolean;
+  lost_days?: number;
+  lost_hours?: number;
   split_days?: number;
 }
 
@@ -87,6 +97,7 @@ export interface BackupBackupsApiBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  missing_files: number;
   without_files: boolean;
   missing_parts: string[];
   not_included: string[] | null;
@@ -129,6 +140,7 @@ export interface BackupCreateBackup {
   tables: Record<string, number>;
   files: number;
   valid: boolean;
+  missing_files: number;
   without_files: boolean;
   missing_parts: string[];
   not_included: string[] | null;
