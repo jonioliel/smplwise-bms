@@ -1,5 +1,5 @@
-"""BILL-JUMP-REMOVE-2800 where a quarter of an hour is cut: by a turnover at an hour (TURNOVER-HOUR-AND-CARD-2800), and by a meter that stopped
-reporting. The energy of the quarter is split by time between the two bills, and so are the jump that was counted in it, the question about it and
+"""BILL-JUMP-REMOVE-2800 where a quarter of an hour is cut: by a turnover at an hour (TURNOVER-HOUR-AND-CARD-2800); a meter that
+stopped reporting does not cut one any more. The energy of the quarter is split by time between the two bills, and so are the jump that was counted in it, the question about it and
 what is taken off. On the real store; the numbers are counted by hand."""
 from __future__ import annotations
 
@@ -63,8 +63,8 @@ def test_a_jump_in_the_quarter_of_the_turnover_is_on_both_bills_and_leaves_both(
         assert d["snapshot"]["meters"][0]["removed"][0]["kwh"] == str(Decimal(counted) - Decimal(real))
 
 
-def test_a_jump_just_before_the_meter_stopped_leaves_the_next_bill_too(app):  # noqa: F811
-    """The last report of September is at 14:06, and the rest of that quarter is counted in October."""
+def test_a_jump_just_before_the_meter_stopped_is_all_in_the_next_bill(app):  # noqa: F811
+    """The last report of September is at 14:06. SILENT-METER-QUARTER-2810: the bill stops at 14:00, so the jump of 14:01 is all in October, and is asked about only there."""
     c, db, settings = app
     mid, store = add_meter(db, "stops"), st.store_for(settings)
     every = points(local(2026, 8, 31), local(2026, 11, 1), local(2026, 9, 30, 14))
@@ -72,17 +72,15 @@ def test_a_jump_just_before_the_meter_stopped_leaves_the_next_bill_too(app):  # 
     feed(store, mid, [p for p in every if p[0] <= silent])
     aid = account(c, "shop", "[stops]", tariffs(c)[0])
     d = draft(c, aid, "2026-09-01", "2026-09-30")
-    [line] = before_issue(c, d)["readings"]
-    assert (d["kwh"], line["take_off"], line["partly"]) == ("892.05", "100.00", True), "710 hours of 1.2 kWh, and two fifths of a quarter with 100.12"
-    d = take_off(c, d, line, "100.00")
-    assert d["kwh"] == "852.05"
-    seen = before_issue(c, d)["revision"]
-    d = ok(c.post(f"{E}/bills/{d['id']}/issue", json={"row_version": d["row_version"], "client_request_id": "0" * 32, "seen": seen}))
+    told = before_issue(c, d)
+    assert (d["kwh"], told["readings"], told["small"], d["waits_for"]) == ("852.00", [], [], None), "710 hours of 1.2 kWh"
+    ok(c.post(f"{E}/bills/{d['id']}/issue", json={"row_version": d["row_version"], "client_request_id": "0" * 32}))
     feed(store, mid, [p for p in every if p[0] >= back])
     october = draft(c, aid, "2026-10-01", "2026-10-31")
-    told = before_issue(c, october)
-    assert (told["readings"], [(r["amount"], r["bill"]) for r in told["removed"]]) == ([], [("60.00", d["number"])])
-    assert october["kwh"] == "905.88", "745 hours of October, and the 9.9 of September since 14:06"
+    [line] = before_issue(c, october)["readings"]
+    assert (october["kwh"], line["take_off"], line["partly"]) == ("1006.00", "100.00", False), "745 hours of October, 10 of September, and the jump"
+    october = take_off(c, october, line, "100.00")
+    assert (october["kwh"], october["waits_for"]) == ("906.00", None), "with the 852 before it: 1465 hours of 1.2 kWh"
 
 
 def test_what_is_inside_a_bill_is_split_as_the_energy_is():
