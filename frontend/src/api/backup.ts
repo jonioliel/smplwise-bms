@@ -131,13 +131,14 @@ export const TABLE_LABEL: Record<string, string> = {
 /** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820), `restore_interrupted` (RESTORE-SAFE-2820): absent from an older server - the screen then says nothing about them. */
 export const listBackups = () =>
   get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
-    restore_interrupted?: StoppedRestore | null }>('backups');
+    upload_chunk_bytes?: number | null; restore_interrupted?: StoppedRestore | null }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;
   safety_backup_password?: string }) =>
   post<RestoreResult>(`backups/${encodeURIComponent(name)}/restore`, body);
 export const backupDownloadUrl = (name: string) => apiUrl(`backups/${encodeURIComponent(name)}/download`);
+/** One request, up to 200 MB: only for a server that does not take a file in parts (api/backup-upload.ts). */
 export function uploadBackup(file: File) {
   const form = new FormData();
   form.append('file', file, file.name);

@@ -224,6 +224,7 @@ export class SystemDiagnostics extends LitElement {
   /** BACKUP-SIZE-2820: the largest file the server takes (null: not said), the copy that was not made, and the file that was too large to upload */
   @state() backupMax: number | null = null;
   @state() backupTotal: { all: number; free: number | null } | null = null;
+  @state() backupParts = false;
   @state() backupFailed: FailedCopy | null = null;
   /** RESTORE-SAFE-2820: the restore that stopped in the middle, as long as the server tells of it */
   @state() restoreStopped: StoppedRestore | null = null;
@@ -1288,6 +1289,7 @@ export class SystemDiagnostics extends LitElement {
       this.backupPolicy = r.policy;
       this.backupMax = r.max_upload_bytes ?? null;
       this.backupTotal = { all: r.bytes, free: r.free_bytes ?? null };
+      this.backupParts = typeof r.upload_chunk_bytes === 'number';
       this.backupFailed = r.failed ?? null;
       this.restoreStopped = r.restore_interrupted ?? null;
     } catch (err) {

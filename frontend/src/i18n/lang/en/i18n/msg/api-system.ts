@@ -333,6 +333,8 @@ export const en = {
   'המקליט אינו תומך בחיפוש הזה': 'The recorder does not support this search',
   'המקליט עמוס; נסו שוב בעוד כמה דקות': 'The recorder is busy; try again in a few minutes',
   'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
+  'ההעלאה כבר לא קיימת בשרת. בדקו אם הגיבוי ברשימה, ואם לא, העלו שוב.': 'The upload is no longer on the server. Check whether the backup is in the list. If it is not, upload the file again.',
+  'הקובץ נבדק ונדחה: הוא לא גיבוי תקין.': 'The file was checked and refused: it is not a valid backup.',
   'חסרות מדידות חשמל ומים': 'Missing electricity and water measurements',
   'חסרות מדידות חשמל': 'Missing electricity measurements',
   'חסרות מדידות מים': 'Missing water measurements',
