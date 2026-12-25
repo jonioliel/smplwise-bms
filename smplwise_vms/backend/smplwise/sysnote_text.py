@@ -406,6 +406,11 @@ NOTES: dict[str, tuple[str, str]] = {
                                 "on {at}."),
     "bill.final_no_reading": ("לא התקבלה אף קריאה מהמונה {name}, ולכן אין בחשבון הסופי צריכה שלו.",
                               "No reading was ever received from meter {name}, so the final bill has no usage of it."),
+    # BILL-SUBTRACTED-SILENT-2820: the formula takes the meter off, so what it did not report makes the bill too high
+    "bill.subtracted_silent": ("המונה {name} מוחסר בחשבון הזה, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי.",
+                               "Meter {name} is subtracted in this bill, and has not reported since {at}. What it measured after that is not subtracted yet, so the bill may be too high."),
+    "bill.subtracted_never": ("המונה {name} מוחסר בחשבון הזה, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי.",
+                              "Meter {name} is subtracted in this bill, and no reading was ever received from it. Nothing of it was subtracted, so the bill may be too high."),
     "bill.since": ("מאז {at}", "since {at}"),
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",

@@ -784,14 +784,15 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
-            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final))
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))
+        late = []
         if w.carried_in_wh > 0:
-            notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
+            late.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
-        steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
+        steps = [*late, *eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
                  *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first, catch_up.tell), catch_up.tell),
                  *eb.final_notes(provider, mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
         notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]

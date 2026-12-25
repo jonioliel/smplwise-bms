@@ -26,7 +26,7 @@ from ..errors import ApiError, conflict
 from ..i18n import register, t
 from . import bill_catch_up, bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
-from .bill_readings import LOW_LIMIT, Readings
+from .bill_readings import LOW_LIMIT, SILENT, Readings
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -35,6 +35,7 @@ HELD = "auto_held"  # the event of an automatic bill that stayed a draft
 WAITS = "reading_waits"  # the event of a draft with an unusual reading, however it was made; with an empty list: not any more
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
+METER_SILENT = "meter_silent"  # BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report, so the bill may be too high
 CLIMB = "meter_climb"  # WATER-CLIMB-WARN-2810: only of an automatic bill that was held for it
 CLIMB_TOLD = "climb_told"  # the event of a bill that was issued automatically with a doubtful climb, one for each meter
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
@@ -45,6 +46,7 @@ register("before_issue", {
     "confirm": ("לפני ההנפקה יש מה לראות: ימים שכבר חויבו בחשבון אחר, או קריאה חריגה של מונה. יש לעבור על הרשימה ולהחליט.",
                 "There is something to see before the bill is issued: days already billed in another bill, or an unusual reading of a meter. Look at the list and decide."),
     "reason": ("יש לכתוב למה מנפיקים את החשבון למרות הקריאה החריגה.", "Write why the bill is issued although a reading of the meter is unusual."),
+    "reason_silent": ("יש לכתוב למה מנפיקים את החשבון למרות שמונה שמוחסר בו לא דיווח.", "Write why the bill is issued although a meter that it subtracts did not report."),
 })
 
 
@@ -81,7 +83,7 @@ class Found:
         if self.why and self.revision != seen:
             raise self.refusal()
         if self.readings.odd and not (reason or "").strip():
-            raise ApiError(422, "issue_reason_required", t("before_issue.reason"), details={"fields": ["reason"]})
+            raise ApiError(422, "issue_reason_required", t("before_issue.reason_silent" if {r["kind"] for r in self.readings.odd} == {SILENT} else "before_issue.reason"), details={"fields": ["reason"]})
 
 
 def _nameless(billed: list[dict[str, Any]], named: frozenset[str] | None) -> list[dict[str, Any]]:
@@ -105,7 +107,7 @@ def as_read(kind: BillKind, conn: sqlite3.Connection, action: str, details: dict
 
 def _why(readings: Readings) -> list[str]:
     kinds = {r["kind"] for r in readings.odd}
-    return [METER_READING] * bool(kinds - {LOW_LIMIT}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
+    return [METER_SILENT] * (SILENT in kinds) + [METER_READING] * bool(kinds - {LOW_LIMIT, SILENT}) + [METER_LIMIT] * (LOW_LIMIT in kinds)
 
 
 def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> Readings:

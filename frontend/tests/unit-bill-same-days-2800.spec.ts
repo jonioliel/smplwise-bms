@@ -103,6 +103,19 @@ test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every 
   expect(readingsText([step({ kind: 'low_limit', pace: 640_000, subtracted: true })], 'energy').rows[0]).not.toContain('מוחסר');
 });
 
+test('BILL-SUBTRACTED-SILENT-2820: a meter that is taken off and did not report says since when, that the bill may be too high, and no amount', () => {
+  const silent = { kind: 'subtracted_silent' as const, at: '2026-09-12T04:15:00Z', amount: null, subtracted: true };
+  for (const medium of ['energy', 'water'] as const) {
+    expect(readingsText([step(silent)], medium).rows).toEqual(['המונה לוח ראשי מוחסר בחשבון, והוא לא מדווח מאז 12.09.2026 07:15. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.']);
+    expect(readingsText([step({ ...silent, count: 0 })], medium).rows).toEqual(['המונה לוח ראשי מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.']);
+  }
+  const said = (action: string, details: Record<string, unknown>) => eventText({ at: '2026-10-01T06:00:00Z', action, details, actor: { kind: 'user', display_name: 'דנה' } });
+  expect(said('reading_waits', { why: ['meter_silent', 'meter_reading'] })).toBe('מונה שמוחסר בחשבון לא דיווח, לאישור');
+  expect(said('reading_waits', { why: ['meter_reading'] })).toBe('בתקופה יש קריאה חריגה של מונה, לאישור');
+  expect(said('issue_confirmed', { bills: [], readings: [{ kind: 'subtracted_silent' }], reason: 'הדייר בחו״ל' })).toBe('הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, דנה. הסיבה: הדייר בחו״ל');
+  expect(said('issue_confirmed', { bills: [], readings: [{ kind: 'subtracted_silent' }, { kind: 'jump' }] })).toContain('קריאה חריגה של מונה');
+});
+
 test('WATER-CLIMB-WARN-2810: a climb beside a fall is a warning of its own, and not one of the small lines', () => {
   const climbed = step({ kind: 'climbed', amount: '21.932' });
   expect(climbedText([step(), climbed], 'water').rows).toEqual(['המונה לוח ראשי עלה ב־10 בספטמבר בבת אחת ב־21.932 מ״ק, וסמוך לתקופת החשבון גם ירד. אם העלייה שגויה, נספרו בו עד 21.932 מ״ק יותר ממה שהוא מדד. כדאי לבדוק את המונה לפני ההנפקה.']);
@@ -212,6 +225,7 @@ test('what a draft waits for: the bill before it, by its month or by its days', 
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } }, 'energy')).toBe('מחכה להנפקת החשבון של ספטמבר');
   expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } }, 'energy')).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
   expect(waitsText({ waits_for: 'meter_reading' }, 'energy')).toContain('קריאה חריגה של מונה');
+  expect(waitsText({ waits_for: 'meter_silent' }, 'energy')).toBe('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי'); // BILL-SUBTRACTED-SILENT-2820
   expect(waitsText({ waits_for: 'auto_failed' }, 'energy')).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
   expect(waitsText({ waits_for: 'meter_climb' }, 'energy')).toBe('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה');
   expect(waitsText({ waits_for: 'meter_climb' }, 'water')).toBe('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');

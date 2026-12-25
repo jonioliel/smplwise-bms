@@ -97,6 +97,8 @@ register("customer_turnover", {
                     "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
     "final_waits": ("בחשבון הסופי של \"{name}\" יש קריאה חריגה של מונה. ההחלפה לא מחכה לזה. החשבון יישאר טיוטה עד שמי שמנהל את החשבונות יאשר אותו ויכתוב סיבה.",
                     "The final bill of \"{name}\" has an unusual reading of a meter. The turnover does not wait for it. The bill stays a draft until whoever manages the bills approves it with a reason."),
+    "final_silent": ("בחשבון הסופי של \"{name}\" יש מונה שמוחסר בו ולא דיווח עד הסוף, וייתכן שהסכום גבוה מדי. ההחלפה לא מחכה לזה. החשבון יישאר טיוטה עד שמי שמנהל את החשבונות יאשר אותו ויכתוב סיבה.",
+                     "The final bill of \"{name}\" subtracts a meter that did not report until the end, so its sum may be too high. The turnover does not wait for it. The bill stays a draft until whoever manages the bills approves it with a reason."),
     "final_failed": ("החשבון הסופי של \"{name}\" מחכה לאישור: בהפקה האוטומטית הייתה תקלה. ההחלפה לא מחכה לו.",
                      "The final bill of \"{name}\" is waiting for approval: something went wrong in the automatic issue. The turnover does not wait for it."),
     "contact_moves": ("הכרטיס של {name} רשום היום אצל {leaving}, ויעבור אל {next}.", "The card of {name} is with {leaving} today and moves to {next}."),
@@ -311,6 +313,11 @@ def _issue(code: str, about: Mapping[str, Any] | None = None, **words: Any) -> d
 def _said(text: str | None, code: str, about: Mapping[str, Any] | None = None, **words: Any) -> dict[str, Any]:
     """An issue in the words of a turnover inside a day (`text` of turnover_hour)."""
     return {"code": code, "text": t(f"turnover_hour.{text}", **words), **(about or {})} if text else _issue(code, about, **words)
+
+
+def _silent(about: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """The last bill waits because of a meter that it takes off (BILL-SUBTRACTED-SILENT-2820): `final_waits` as every reading, in words of its own."""
+    return {**_issue("final_silent", about, name=name), "code": "final_waits"}
 
 
 def _place(conn: sqlite3.Connection, h: Mapping[str, Any]) -> dict[str, Any]:
@@ -640,6 +647,8 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], when: Wh
         why = before_issue.waits_for(m.kind, conn, waiting)
         if why == before_issue.AUTO_FAILED:
             missing.append(_issue("final_failed", {**about, "bill_id": waiting["id"]}, name=row["name"]))
+        elif why == before_issue.METER_SILENT:
+            missing.append(_silent({**about, "bill_id": waiting["id"]}, row["name"]))
         elif why in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL, before_issue.CLIMB):
             missing.append(_issue("final_waits", {**about, "bill_id": waiting["id"]}, name=row["name"]))
         return json.loads(waiting["snapshot_json"])
@@ -653,8 +662,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], when: Wh
         a.period = None
         return None
     view["final"] = {"period": _billed(a.period, a.comp.snapshot), "quantity": m.quantity(a.comp), "unit": m.unit, "total": a.comp.total, "bill_id": None}
-    if before_issue.drafted(m.kind, conn, a.comp.readings):  # BILL-JUMP-HOLD-2800: only the bill waits, never the turnover
-        missing.append(_issue("final_waits", about, name=row["name"]))
+    waits = before_issue.drafted(m.kind, conn, a.comp.readings)
+    if waits:  # BILL-JUMP-HOLD-2800: only the bill waits, never the turnover
+        missing.append(_silent(about, row["name"]) if waits[0] == before_issue.METER_SILENT else _issue("final_waits", about, name=row["name"]))
     return a.comp.snapshot
 
 

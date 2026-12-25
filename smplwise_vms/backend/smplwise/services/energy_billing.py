@@ -1031,9 +1031,13 @@ def hour_notes(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz:
     return out
 
 
-def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False) -> dict[str, Any]:
+def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False, subtracted: bool = False) -> dict[str, Any]:
     """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills). A final
-    bill has no next one: it says by which reading the account was closed."""
+    bill has no next one: it says by which reading the account was closed. `subtracted`: the formula takes the meter off, so what is not known makes
+    the bill too high, and it does not say that anything will be billed (BILL-SUBTRACTED-SILENT-2820)."""
+    if subtracted:
+        said = note("bill.subtracted_silent", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.subtracted_never", name=name)
+        return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
     if final:
         said = note("bill.final_last_reading", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.final_no_reading", name=name)
         return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
@@ -1325,17 +1329,18 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
-            notes.append(not_reporting_note(mid, name, known_to, tz, final))
+            notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(manual_reading_note(mid, name, at, tz))
+        late = []
         if w.carried_in_wh > 0:
-            notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
+            late.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
-        steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
+        steps = [*late, *reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
                  *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first, catch_up.tell), catch_up.tell),
                  *final_notes(provider, mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
         notes += [*steps, *subtracted_note(mid, name, coef, steps)]

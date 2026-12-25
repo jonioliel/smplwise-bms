@@ -18,7 +18,7 @@ import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, billHead, correctedParts, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
 import { billCustomerNotes, staffNotes } from '../../electricity/bill-customer-note';
-import { climbToldText } from '../../electricity/before-issue-text';
+import { climbToldText, silentWaits } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
@@ -52,6 +52,7 @@ const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreat
 const eventWords = (e: BillEvent): string => {
   const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean; day?: string };
   if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
+  if (e.action === 'reading_waits' && silentWaits(d.why)) return silentWaits(d.why);
   if (e.action === 'climb_told') return climbToldText(d, 'water');
   const key = !d.returned ? EVENT_KEY[e.action] : e.action === 'jump_restored' ? 'evJumpReturned' : 'evJumpReturnedPart';
   const said = key ? wt(key, { n: d.m3 ?? '', meter: d.meter ?? '', jump: d.jump ?? '' }) : e.action;

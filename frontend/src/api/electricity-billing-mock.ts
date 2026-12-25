@@ -648,6 +648,7 @@ const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
+  if (t?.readings.some((s) => s.kind === 'subtracted_silent')) return 'meter_silent';
   return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
 };
 const waiting = (b: StoredBill): Pick<BillSummary, 'waits_for' | 'waits_for_period'> => {
@@ -714,7 +715,7 @@ function toldOf(id: string): BeforeIssue {
   if (ctl === 'climb') return { ...NOTHING_TOLD, small: [step({ kind: 'climbed' })] };
   const completed = { stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '405.00', fits: true, can_take_off: true, before: null } }; // METER-CATCH-UP-HOLD-2820: the number did not move for three days, and then came with their use
   if (ctl === 'caughtUpTold' || ctl === 'caughtUpHidden') return { ...NOTHING_TOLD, small: [step(completed)] };
-  const others = ctl === 'readings' || ctl === 'caughtUp' || ctl === 'stoodStill' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' || ctl === 'caughtUpBoth' ? 6 : 1;
+  const others = ctl === 'readings' || ctl === 'caughtUp' || ctl === 'stoodStill' || ctl === 'lowLimit' || ctl === 'silent' ? 0 : ctl === 'many' || ctl === 'both' || ctl === 'caughtUpBoth' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
     meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
@@ -724,7 +725,8 @@ function toldOf(id: string): BeforeIssue {
     ? [...(off ? [] : [step(caughtUp ? completed
       : ctl === 'stoodStill' ? { take_off: '411.60', stood: { first_day: '2026-09-07', last_day: '2026-09-10', days: 3, usual: '24.78', fits: false, can_take_off: true, before: null } }
         : { take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
-    : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
+    : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })]
+      : ctl === 'silent' ? [step({ kind: 'subtracted_silent', at: '2026-09-12T04:15:00Z', day: '2026-09-12', last_day: '2026-09-12', amount: null, subtracted: true })] : [];
   const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null, decided: null }] : [];
   return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }

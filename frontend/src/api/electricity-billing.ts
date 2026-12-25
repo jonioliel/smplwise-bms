@@ -19,7 +19,7 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
 import type { JumpChange } from '../electricity/bill-jump';
-import { climbToldText } from '../electricity/before-issue-text';
+import { climbToldText, onlySilent, silentWaits } from '../electricity/before-issue-text';
 import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
@@ -462,7 +462,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent';
 }
 export function demoControl(): DemoControl {
   try {
@@ -617,12 +617,14 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const numbers = bills.map((b) => b.number || tr('חשבון שאינו בהרשאה שלך')).join(', ');
       const p = { numbers, name: e.actor?.display_name ?? '' };
       const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      if (!numbers && onlySilent(d.readings as { kind?: string }[] | undefined)) return tr('הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}', p) + why;
       if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
       return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
     }
     case 'readings_unchecked':
       return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
     case 'reading_waits':
+      if (silentWaits(d.why as string[] | undefined)) return silentWaits(d.why as string[]);
       return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
     case 'jump_removed':
     case 'jump_restored': {

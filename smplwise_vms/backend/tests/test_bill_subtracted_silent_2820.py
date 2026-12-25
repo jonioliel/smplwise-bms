@@ -1,0 +1,268 @@
+"""BILL-SUBTRACTED-SILENT-2820: a formula takes a meter off ("the main meter less the tenant's"), and that meter does not report until the end of the bill. What it
+measures after its last report is not taken off, so the bill may be too high. Nobody guesses how much: no amount changes. The bill says so, an automatic one
+waits for a person, and whoever issues it by hand approves it with a reason.
+
+Counted in hours of use, by hand: the main meter uses 1 an hour (10 kWh, or 80 L), and the meter that is taken off 0.4 of the unit of `World.text`, so
+240 hours of the main one are 240 less 96, 144. October 1st at 00:00 is hour 0. The first bill has the hours 0 to 240, and the second 240 to 480."""
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+import pytest
+from bill_ratio_story_2790 import account as energy_account
+from test_bill_removed_and_back_2800 import FIRST, SECOND, TZ, World, energy_app, water_app, world  # noqa: F401 - fixtures
+from test_bill_same_days_2800 import _backdate, _notices
+from test_energy_store import add_meter
+from test_energy_tou_billing import definition
+from test_water_billing_s3 import account as water_account
+
+from smplwise.services import before_issue, energy_notify, notify_policy_en
+from smplwise.services import energy_billing as eb
+from smplwise.services import energy_store as st
+from smplwise.services import water_billing as wb
+
+NOW = dt.datetime(2026, 11, 1, 9, tzinfo=dt.timezone.utc)
+SHARE = 0.4
+KIND, WAITS = "subtracted_silent", "meter_silent"
+HIGH = "לכן ייתכן שהחשבון גבוה מדי."
+NEXT = "בחשבון הבא"
+
+
+def less(w: World, main: str, other: str, name: str, **kw) -> str:  # noqa: F811
+    """An account of `main` less `other`."""
+    ast = {"op": "-", "args": [{"m": main}, {"m": other}]}
+    if w.q == "m3":
+        return water_account(w.c, w.ids, name, ast, **kw)["id"]
+    return energy_account(w.c, name, "[feeder] - [tenant]", kw.get("tariff_id", w.tariff))
+
+
+@pytest.fixture()
+def pair(world):  # noqa: F811
+    """`world` with a second meter, `off`, that the formula of its account takes off."""
+    if world.q == "m3":
+        world.off_id, world.off_hour, world.off_base = world.ids["garden"], 20_000, 1_000_000 + 720 * 20_000
+        with world.db.connection() as conn:
+            conn.execute("UPDATE water_meters SET max_flow_lph = ? WHERE id = ?", (world.limit, world.off_id))
+    else:
+        world.off_id, world.off_hour, world.off_base = add_meter(world.db, "tenant"), 4_000, 500_000_000
+    world.aid = less(world, world.mid, world.off_id, "less the tenant")
+    return world
+
+
+def feed(w, first: int, last: int, off: tuple[int, int] | None = None, share: float = 1) -> None:
+    """A reading an hour of the main meter, and of the other one in the hours `off`."""
+    def give(mid: str, base: int, hour: float, a: int, b: int) -> None:
+        w.store.apply([st.Sample(mid, w.start + h * 3600, base + round(h * hour), w.limit) for h in range(a, b + 1)], TZ)
+
+    give(w.mid, w.base, w.hour, first, last)
+    if off:
+        give(w.off_id, w.off_base, w.off_hour * share, *off)
+
+
+def silent(w, since: int = 100, last: int = 264) -> None:
+    feed(w, w.at + 1, last, (w.at + 1, since))
+
+
+def told(bill: dict, code: str = "meter_not_reporting") -> list[str]:
+    return [n["text_he"] for n in bill["notes"] if n["code"] == code]
+
+
+def post(w, bill: dict, **body):
+    return w.c.post(f"{w.api}/bills/{bill['id']}/issue", json={"row_version": w.now(bill)["row_version"], "client_request_id": uuid.uuid4().hex, **body})
+
+
+def auto(w, monkeypatch) -> tuple[int, int, int, list[dict]]:
+    """The automatic run after the end of October."""
+    for module in (eb, wb):
+        monkeypatch.setattr(module, "now_utc", lambda: NOW)
+    table = "energy_accounts" if w.q == "kwh" else "water_accounts"
+    with w.db.connection() as conn:
+        conn.execute(f"UPDATE {table} SET first_period_start = '2026-10-01' WHERE id = ?", (w.aid,))
+        _backdate(conn, table, w.aid)
+    if w.q == "m3":
+        wb.set_now(NOW.timestamp())
+    out = eb.auto_generate(w.db, now=NOW) if w.q == "kwh" else wb.auto_generate(w.db, w.c.app.state.settings, now=NOW)
+    return out.created, out.issued, out.failed, w.ok(w.c.get(f"{w.api}/bills", params={"account_id": w.aid}))["items"]
+
+
+# ---------------------------------------------------------------- what the bill says
+
+def test_the_bill_says_that_it_may_be_too_high_and_no_amount_changes(pair):
+    silent(pair)
+    bill = pair.draft()
+    assert bill[pair.q] == pair.text(240 - 100 * SHARE), "what was measured, as before: 240 less the 40 that are known"
+    [text] = told(bill)
+    name = next(m["name"] for m in bill["snapshot"]["meters"] if m["meter_id"] == pair.off_id)
+    assert text == f"המונה {name} מוחסר בחשבון הזה, והוא לא מדווח מאז 05.10.2026 04:00. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי."
+    assert NEXT not in text
+    english = next(n["text"] for n in eb.note_texts(bill["snapshot"]["notes"], "en") if n["code"] == "meter_not_reporting")
+    assert english == f"Meter {name} is subtracted in this bill, and has not reported since 05.10.2026 04:00. What it measured after that is not subtracted yet, so the bill may be too high."
+
+
+def test_a_meter_that_never_reported(pair):
+    feed(pair, pair.at + 1, 264)
+    if pair.q == "m3":  # the garden of the water world has readings of September
+        from test_water_billing_s3 import meter
+
+        never = meter(pair.c, "sensor.water_boiler", kind="sub")
+        pair.aid = less(pair, pair.mid, never, "less a new meter")
+    bill = pair.draft()
+    [text] = told(bill)
+    assert "עוד לא התקבלה ממנו אף קריאה" in text and HIGH in text and NEXT not in text
+    [row] = pair.said(bill)["readings"]
+    assert (row["kind"], row["count"], row["amount"]) == (KIND, 0, None)
+
+
+def test_a_meter_that_is_added_is_told_as_it_was(pair):
+    """The main meter is the silent one: the rest of its use is in the next bill, and nothing waits."""
+    feed(pair, pair.at + 1, 200, (pair.at + 1, 264))
+    bill = pair.draft()
+    assert ([NEXT in x for x in told(bill)], pair.said(bill)["revision"], bill["waits_for"]) == ([True], None, None)
+
+
+def test_a_meter_that_reports_to_the_end_is_not_told(pair):
+    feed(pair, pair.at + 1, 264, (pair.at + 1, 264))
+    bill = pair.draft()
+    assert (bill[pair.q], told(bill), pair.said(bill)["revision"], bill["waits_for"]) == (pair.text(144), [], None, None)
+    assert post(pair, bill).status_code == 200
+
+
+def test_a_final_bill_does_not_speak_of_a_next_one(pair, monkeypatch):
+    silent(pair)
+    with pair.db.connection(mode="read") as conn:
+        medium = {"kwh": eb, "m3": wb}[pair.q]
+        acc = conn.execute(f"SELECT * FROM {'energy' if pair.q == 'kwh' else 'water'}_accounts WHERE id = ?", (pair.aid,)).fetchone()
+        provider = eb.get_provider(conn) if pair.q == "kwh" else wb.provider_for(conn, pair.c.app.state.settings)
+        comp = medium.compute(conn, provider, acc, eb.per.Period(dt.date(2026, 10, 1), dt.date(2026, 10, 11)), origin="auto", final=True)
+        assert before_issue.drafted(medium.KIND, conn, comp.readings) == [WAITS]
+    [text] = [n["text_he"] for n in comp.snapshot["notes"] if n["code"] == "meter_not_reporting"]
+    assert "מוחסר בחשבון הזה" in text and HIGH in text and NEXT not in text
+
+
+# ---------------------------------------------------------------- by hand
+
+def test_whoever_issues_it_by_hand_sees_it_and_writes_why(pair):
+    silent(pair)
+    bill = pair.draft()
+    assert bill["waits_for"] == WAITS
+    said = pair.said(bill)
+    [row] = said["readings"]
+    assert row == {"meter": {"id": pair.off_id, "name": row["meter"]["name"]}, "kind": KIND, "at": "2026-10-05T01:00:00Z", "day": "2026-10-05", "last_day": "2026-10-05", "amount": None,
+                   "count": 1, "pace": None, "take_off": None, "partly": False, "subtracted": True}
+    assert said["reason_required"] is True and said["revision"]
+    r = post(pair, bill)
+    assert (r.status_code, r.json()["code"]) == (409, "issue_needs_confirmation")
+    r = post(pair, bill, seen=said["revision"])
+    assert (r.status_code, r.json()["code"]) == (422, "issue_reason_required") and "לא דיווח" in r.json()["message"]
+    done = pair.ok(post(pair, bill, seen=said["revision"], reason="the tenant is away"))
+    assert (done["state"], done[pair.q]) == ("issued", pair.text(200))
+
+
+def test_a_draft_does_not_wait_any_more_once_the_meter_reports_again(pair):
+    silent(pair)
+    bill = pair.draft()
+    feed(pair, 265, 266, (264, 266))
+    if pair.q == "kwh":
+        before_issue.settle(eb.KIND, pair.db, eb.get_provider, eb.log)
+    else:
+        before_issue.settle(wb.KIND, pair.db, lambda conn: wb.provider_for(conn, pair.c.app.state.settings), wb.log)
+    assert (pair.now(bill)["waits_for"], pair.said(bill)["revision"]) == (None, None)
+    done = pair.ok(post(pair, bill))
+    assert (done[pair.q], told(done)) == (pair.text(144), []), "the issue counts again, and has what the meter says now"
+
+
+def test_a_meter_that_came_back_and_stopped_again_before_the_end_goes_on_waiting(pair):
+    silent(pair)
+    bill = pair.draft()
+    feed(pair, 265, 265, (150, 160))
+    bill = pair.again(bill)
+    assert (bill[pair.q], bill["waits_for"], pair.said(bill)["readings"][0]["at"]) == (pair.text(240 - 160 * SHARE), WAITS, "2026-10-07T13:00:00Z")
+
+
+# ---------------------------------------------------------------- the automatic run
+
+def test_an_automatic_bill_waits_for_a_person(pair, monkeypatch):
+    silent(pair, last=755)
+    created, issued, failed, [bill] = auto(pair, monkeypatch)
+    assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", WAITS)
+    [notice] = _notices(pair.db, "energy.bill_draft" if pair.q == "kwh" else "water.bill_draft")
+    assert energy_notify.WAITS_HE[WAITS].strip() in notice["body"]
+
+
+def test_an_automatic_bill_whose_meters_all_report_goes_out(pair, monkeypatch):
+    feed(pair, pair.at + 1, 755, (pair.at + 1, 755))
+    created, issued, failed, [bill] = auto(pair, monkeypatch)
+    assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 1, 0, "issued", None)
+
+
+def test_every_reason_has_its_words_in_both_languages():
+    for said, source in ((energy_notify.WAITS_HE, "energy.bill_draft"), (energy_notify.WATER_WAITS_HE, "water.bill_draft")):
+        assert said[WAITS] in notify_policy_en.PARAM_VALUES_EN[source]["why"]
+
+
+# ---------------------------------------------------------------- the bill after it
+
+def test_the_next_bill_takes_off_what_the_first_one_did_not(pair):
+    """By hand: the first bill has 240 less 40. The meter comes back, and the second has 240 less the 152 of the hours 100 to 480: 88. Together 288, which is 480 hours of 0.6."""
+    silent(pair)
+    first = pair.issue(pair.draft())
+    feed(pair, 265, 504, (265, 504))
+    second = pair.issue(pair.draft(SECOND))
+    assert (first[pair.q], second[pair.q]) == (pair.text(200), pair.text(88))
+    assert told(second, "meter_subtracted"), "what is told of a meter that is taken off makes the bill smaller"
+    assert len(told(second, "carried_in")) == 1
+
+
+def test_a_correction_of_the_first_bill_before_the_next_one_puts_it_right(pair):
+    silent(pair)
+    first = pair.issue(pair.draft())
+    feed(pair, 265, 504, (265, 504))
+    fixed = pair.issue(pair.correct(first))
+    assert (fixed[pair.q], told(fixed)) == (pair.text(144), [])
+    assert pair.issue(pair.draft(SECOND))[pair.q] == pair.text(144)
+
+
+def test_a_credit_that_is_larger_than_the_next_bill_is_refused_as_it_was(pair):
+    """The meter that is taken off uses 0.8: 384 less the 80 that were known. The second bill would be 240 less 304. Nothing is guessed there either: it says who reported late and since when,
+    and the correction of the first bill is the way out."""
+    feed(pair, pair.at + 1, 264, (pair.at + 1, 100), share=2)
+    first = pair.issue(pair.draft())
+    feed(pair, 265, 504, (265, 504), share=2)
+    r = pair.c.post(f"{pair.api}/accounts/{pair.aid}/bills", json={"period": SECOND, "client_request_id": uuid.uuid4().hex})
+    assert (r.status_code, r.json()["code"]) == (422, "formula_negative")
+    pair.issue(pair.correct(first))
+    assert pair.draft(SECOND)[pair.q] == pair.text(48)
+
+
+# ---------------------------------------------------------------- other ways to take a meter off
+
+def test_a_price_by_the_hour(energy_app):  # noqa: F811
+    from test_bill_removed_and_back_2800 import Energy
+
+    w = Energy(energy_app)
+    w.off_id, w.off_hour, w.off_base = add_meter(w.db, "tenant"), 4_000, 500_000_000
+    tou = w.ok(w.c.post(f"{w.api}/tariffs", json={"name": "by the hour", "kind": "tou", "definition": definition(), "price_mode": "ex_vat", "effective_from": "2026-01-01"}), 201)["id"]
+    w.aid = less(w, w.mid, w.off_id, "less the tenant", tariff_id=tou)
+    silent(w)
+    bill = w.draft(FIRST)
+    assert (bill["waits_for"], bill["kwh"], len(told(bill))) == (WAITS, w.text(200), 1) and HIGH in told(bill)[0]
+
+
+def test_the_formula_of_a_virtual_meter(energy_app):  # noqa: F811
+    """An account takes a copy of it: the meters of the bill are the real ones, also inside brackets."""
+    from test_bill_removed_and_back_2800 import Energy
+
+    from smplwise.services import energy_formula as fx
+
+    w = Energy(energy_app)
+    w.off_id, w.off_hour, w.off_base = add_meter(w.db, "tenant"), 4_000, 500_000_000
+    third = add_meter(w.db, "stairs")
+    ast = w.ok(w.c.post(f"{w.api}/virtual-meters", json={"name": "the rest", "add": [w.mid], "subtract": [w.off_id, third]}), 201)["formula"]["ast"]
+    with w.db.connection() as conn:
+        conn.execute("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", (fx.dumps(ast), w.aid))
+    silent(w)
+    w.store.apply([st.Sample(third, w.start + h * 3600, 700_000_000 + h * 1000, w.limit) for h in range(-24, 265)], TZ)
+    bill = w.draft()
+    assert bill["kwh"] == w.text(240 - 40 - 24) and bill["waits_for"] == WAITS
+    assert [r["meter"]["id"] for r in w.said(bill)["readings"]] == [w.off_id], "the one that reports is not told"

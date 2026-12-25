@@ -21,6 +21,9 @@ A jump after days in which the number of the meter did not move (services/meter_
 the meter ordinarily uses in them. When the jump is no more than that, it is their use, and nothing is proposed to be taken off. It waits for a person like
 any other, and can be taken off like any other (METER-CATCH-UP-HOLD-2820). When these days began before the account did, a part of it is not of this customer.
 
+A meter that the formula takes off and that did not report until the end of the bill is told too, and always waits: what it measured after its last report is
+not taken off, so the bill may be too high. How much nobody knows, and nothing is guessed (BILL-SUBTRACTED-SILENT-2820).
+
 A step is asked in one bill: in the one that has that moment, as its paper says it, and a jump in each bill that has some of it. A held reading is in no bill and
 is always asked (BILL-ASK-ONCE-2820).
 
@@ -37,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
 from .energy_billing_provider import MeterEvent, Stood
-from .energy_consumption import QUARTER_S, doubts_that_matter, iso, measured_before, quarter
+from .energy_consumption import QUARTER_S, data_until, doubts_that_matter, iso, measured_before, quarter
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -48,6 +51,7 @@ PART = Decimal("0.01")
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
+SILENT = "subtracted_silent"
 
 
 @dataclass(frozen=True)
@@ -171,6 +175,14 @@ def _asked_until(provider: Any, m: Mapping[str, Any], end: dt.datetime, stop: dt
     return stop if now is not None and now > at_of(known) else at_of(m["end"]["at"])
 
 
+def _silent_since(provider: Any, m: Mapping[str, Any], end: dt.datetime) -> tuple[dt.datetime | None] | None:
+    """Since when a meter of the bill has not reported (None inside: it never did), as its note says; None: it reported until the end, or does by now."""
+    if m.get("reported_to_end") is not False:
+        return None
+    known = data_until(provider, m["meter_id"]) or provider.last_report_at(m["meter_id"])
+    return None if known is not None and known >= end else (known,)
+
+
 def _number(value: Any, default: str) -> Decimal:
     try:
         n = abs(Decimal(str(value)))
@@ -279,6 +291,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
             climbed += share * s.detail_wh
+        held = any(key[:2] == (m["meter_id"], "held") for key in waits)  # that line waits as well, and says what the meter sent
+        since_when = _silent_since(provider, m, end) if m["meter_id"] in minus and not held else None
+        if since_when is not None:
+            at = since_when[0] or start
+            waits[(m["meter_id"], SILENT)] = _Line(meter, SILENT, at, at, None, count=int(since_when[0] is not None))
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
     if beyond > PART * rest:

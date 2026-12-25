@@ -78,8 +78,18 @@ const paceText = (s: Step, medium: Medium): string => {
   return medium === 'energy' ? tr('{n} קילוואט', { n }) : tr('{n} ליטר לשעה', { n });
 };
 
+/** BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report until the end of the bill. Nobody knows how much is missing, only which way it is wrong. */
+const SILENT = 'subtracted_silent';
+const silentText = (s: Step): string =>
+  s.count
+    ? tr('המונה {meter} מוחסר בחשבון, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.', { meter: s.meter.name, at: fmtDateTime(s.at) })
+    : tr('המונה {meter} מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.', { meter: s.meter.name });
+/** The same in the history of a bill: that it waits, and that it was issued all the same. */
+export const silentWaits = (why: string[] | undefined): string => (why?.includes('meter_silent') ? tr('מונה שמוחסר בחשבון לא דיווח, לאישור') : '');
+export const onlySilent = (readings: { kind?: string }[] | undefined): boolean => !!readings?.length && readings.every((r) => r.kind === SILENT);
+
 /** What was counted too much or too little is said of the meter. The bill of a meter that its formula takes off has it the other way round. */
-const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
+const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' && s.kind !== SILENT ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
 
 type Stood = NonNullable<Step['stood']>;
 const spanText = (d: Pick<Stood, 'first_day' | 'last_day' | 'days'>): string => {
@@ -105,6 +115,7 @@ function stoodText(s: Step, x: Stood, unit: string): string {
 }
 
 function stepText(s: Step, unit: string, medium: Medium): string {
+  if (s.kind === SILENT) return silentText(s);
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
   if (s.kind === 'final_unclear') return tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.', p);
@@ -223,10 +234,11 @@ export const alsoKey = (a: Also): string => (a.correction_id ? tr('לטיוטת 
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */
-export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_climb' | 'previous_bill' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_silent' | 'meter_climb' | 'previous_bill' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
   switch (b.waits_for) {
     case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
     case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
+    case 'meter_silent': return tr('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי');
     case 'auto_failed': return tr('מחכה לאישור: בהפקה האוטומטית הייתה תקלה');
     case 'meter_climb': return medium === 'energy' ? tr('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה') : tr('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
     case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');

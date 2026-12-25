@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -712,12 +712,14 @@ class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed", "subtracted_silent"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
     above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
     that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
     was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
     its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    subtracted_silent: the formula takes the meter off, and it did not report from `at` to the end of the bill, so the bill may be too high by an amount that
+    is not known (`amount` null); `count` 0: it never reported, and `at` is the start of the bill;
     taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here;
     final_above_limit, final_unclear: the meter was replaced, and this part of its final reading was not counted (only told; `amount` null: not known any more); climbed (only in `small`): it rose by `amount` at once, below its
     limit, and also fell shortly before or after the bill, so up to that much may be counted too much. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
