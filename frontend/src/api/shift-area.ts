@@ -1,7 +1,7 @@
 /**
  * SHIFT-SCREENS-2820: the shift area (now, board, team, its settings and the alert of a whole shift) against the add-on backend.
- * The contract: docs/changes/SHIFT-AREA-2820.md of the server's branch. The types stand here until `scripts/gen_wire_types.py` writes the
- * families `shift-roster` and `shift-alert`.
+ * The contract: docs/changes/SHIFT-AREA-2820.md. The generated families `shift-roster`, `shift-events` and `shift-alert` have the same fields;
+ * the types here are narrower (the alert kinds are a closed list).
  */
 import { del, get, path, post, put, query, upload } from './client';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
@@ -24,7 +24,7 @@ interface TeamHead { id: string; name: string; kinds: AlertKind[]; manage: boole
 export type EventState = 'open' | 'done';
 export interface ShiftPlace { type: 'installation' | 'building' | 'floor'; id: string; name: string | null }
 export interface ShiftEvent {
-  id: string; title: string; place: ShiftPlace | null; at: string; team_id: string; day: string; part: string; handler: Person | null; state: EventState;
+  id: string; title: string; place: ShiftPlace | null; at: string; team_id: string; day: string | null; part: string | null; handler: Person | null; state: EventState;
   from_earlier_shift: boolean; photo: boolean; ticket_id: string | null; revision: number; created_by: Person; created_at: string;
   closed_by: Person | null; closed_at: string | null; updated_by: Person | null; updated_at: string | null; can_edit: boolean; can_close: boolean;
 }
