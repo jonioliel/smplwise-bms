@@ -90,6 +90,7 @@ class WaterHeld(WireModel):
     """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
     at: str
     value_l: float
+    until: str | None  # METER-REPLAY-2820: numbers that are probably old wait, until then at the latest; null when it waits for the next reading
 
 
 class WaterMeter(WireModel):

@@ -67,6 +67,7 @@ export function eventValue(e: Pick<WaterEvent, 'kind' | 'value'>): string {
     const m = num(v.median_l);
     return t === null ? '-' : wt('valueAbnormal', { v: fmtM3(t / 1000), m: m === null ? '-' : fmtM3(m / 1000) });
   }
+  if (e.kind === 'offline' && v.old_numbers) return wt('valueOldNumbers'); // METER-REPLAY-2820
   return '-';
 }
 

@@ -57,6 +57,8 @@ SEVERITY = {"warning": "alert", "alarm": "critical"}  # the pipeline severity of
 LEAK_KINDS = ("night_flow", "burst")
 CONDITION_KINDS = ("night_flow", "abnormal", "burst", "offline")
 RESOLVE_TEXT = {"night_flow": "הזרימה בלילה נעצרה", "burst": "הספיקה חזרה לרגיל", "abnormal": "הצריכה חזרה לרגיל", "offline": "המונה חזר לדווח"}
+OLD_NUMBERS = "המונה שולח קריאות ישנות, ונזילה לא נבדקת כרגע"  # METER-REPLAY-2820: they tell of the past, so no flow of now can be read from them
+OLD_NUMBERS_END = "הקריאות הישנות הסתיימו, ונזילה נבדקת שוב"
 OFF_STATES = {"unavailable", "unknown", "none", ""}
 
 clock: Callable[[], float] = time.time
@@ -104,6 +106,8 @@ def detail_text(kind: str, value: dict[str, Any], now_ts: float, opened_at: str)
         return f"ספיקה של {value.get('rate_lph', 0):.0f} ליטר/שעה, מעל {value.get('threshold_lph', 0):.0f}"
     if kind == "abnormal":
         return f"צריכה היום {fmt_volume(value.get('today_ml'))} לעומת {fmt_volume(value.get('median_ml'))} ביום רגיל"
+    if kind == "offline" and value.get("old_numbers"):
+        return OLD_NUMBERS
     if kind == "offline":
         return f"אין דיווח מהמונה {max(mins, int(value.get('silent_min') or 0))} דק׳"
     return ""
@@ -458,14 +462,30 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
             ev["value"]["today_ml"] = ab["today_ml"]
             touched.append((ev, False))
 
-        # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
-        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
+        # METER-REPLAY-2820: while numbers wait that are probably old, none of the rules above has anything to judge. That is said at once, and until it is over
         ev = evs.get("offline")
         cur = cursors.get(m["id"])
+        old_numbers = cur is not None and cur.waits_until is not None and now_ts <= cur.waits_until and any(rules[k] for k in ("night_rule", "burst_rule", "offline_rule"))
+        if ev is not None and bool(ev["value"].get("old_numbers")) != old_numbers:
+            _close(conn, m, ev, now_ts, "reporting", OLD_NUMBERS_END if ev["value"].get("old_numbers") else None)
+            out["closed"] += 1
+            ev = None
+        if old_numbers and cur is not None:
+            value = {"old_numbers": True, "last_reading_at": _iso(cur.last_ts or now_ts), "until": _iso(cur.waits_until or now_ts)}
+            if ev is None:
+                ev = _open(conn, m["id"], "offline", "warning", now, value)
+                out["opened"] += 1
+            ev["value"] = value
+            touched.append((ev, False))
+
+        # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
+        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes; and one that shows no number that can be counted)
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
         off = rules["offline_rule"] and ((cur is not None and (cur.held or cur.unavailable)) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
-        if ev is None and off:
+        if old_numbers:
+            pass
+        elif ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1
             touched.append((ev, False))

@@ -832,6 +832,7 @@ export interface EnergyFormulaPreview {
 export interface EnergyHeld {
   at: string;
   value_kwh: number;
+  until: string | null;
 }
 
 export interface EnergyHistoryPeriod {
@@ -2490,6 +2491,7 @@ export interface WaterEventsSummary {
 export interface WaterHeld {
   at: string;
   value_l: number;
+  until: string | null;
 }
 
 /** m3 of one period (null = no data), from an issued bill or the readings; the open period is `open`. */

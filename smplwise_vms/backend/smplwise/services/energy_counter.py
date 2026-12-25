@@ -31,8 +31,8 @@ The level before a restart or a rebase is remembered for a week, and a reading t
 back to it: it adds what is missing up to there, and nothing else.
 After a time without readings a gateway may send the ones it kept once more, after a newer one: numbers between the two readings around that time, from
 its start on, or rising much faster than the meter did. The use of that time was counted already, so such a number waits, and the counter goes on from
-its own level (METER-REPLAY-2820). A number that is not of such a time, or a wait as long as that time was, shows a counter that fell: all of it is
-counted and told as above, and so is one that rises like the meter past its old level. When it can be either, what may be missing is told.
+its own level (METER-REPLAY-2820). After a wait of at most four hours it is a counter that fell: all of it is counted and told as above, and so is
+one that rises like the meter past its old level. When it can be either, what may be missing is told.
 The state on the disk is the one it was: a held restart is a held drop ('down'), told apart by its value, and the store finds the levels, the readings
 that wait and the proven pace in its readings (`EnergyStore._remembered`).
 """
@@ -78,6 +78,8 @@ NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
 JUMP_TIMES = 100  # a jump to more than this many times the counter may be a false number (x1000) with a pace of its own,
 PACE_S = 6 * 3600  # and waits until the last accepted reading is this old: a real load is late then, and never lost
+OLD_WAIT_S = 4 * 3600  # how long numbers wait that can be old reports: nothing is counted meanwhile and no leak is looked for, and that is told
+OLD_SENT_S = 24 * 3600  # and those from its start on that rise faster than the meter: one a minute, read each five minutes, five days are through by then
 OLD_START = 10  # the first part of a time without readings, a tenth: where the readings that are sent again begin
 CEILING = 10  # times the cap: what a counter that began again can have measured by its first reading, unless its own pace explains more
 JUMP_CEILING = 50  # and what a jump can: a load fifty times above a limit that nobody set right, that was over before the next reading
@@ -132,6 +134,8 @@ class CounterState:
     run: tuple[tuple[int, int], ...] = ()  # (when, value) of the readings above P that were held one after the other, each above the one before
     gaps: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value): the accepted readings around each time without readings that can still be sent again
     old: tuple[int, int] | None = None  # (when, value) of the last reading that waits as an old report
+    sent: int | None = None  # the last old number before the held one, when live ones came in between
+    waited: tuple[tuple[int, int, int, int], ...] = ()  # (when, value, when, value) of old reports that a still lower number came after: a second fall, or sent twice
     proven: tuple[int, float] | None = None  # (when, the pace in the unit of the limit) of a load that the limit does not allow
 
 
@@ -171,9 +175,32 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
     return hv < p and hv < value_wh <= JUMP_TIMES * hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
 
 
-def replay_ends(t0: int, t1: int) -> int:
-    """Until when the readings of a time without readings, [t0, t1], can be sent again: a gateway that sends them slower than they were read never gets to the end."""
-    return t1 + (t1 - t0) + MEASURED_SPAN_S
+def _ends(gaps: Iterable[tuple[int, int, int, int]], most: int) -> list[tuple[tuple[int, int, int, int], int]]:
+    """The times without readings, the oldest first, and until when the readings of each can be sent again: for as long as it was, and `most` seconds. A
+    gateway that is cut off again before that goes on with them afterwards."""
+    out: list[tuple[tuple[int, int, int, int], int]] = []
+    for g in sorted(gaps, reverse=True):
+        end = g[2] + min(g[2] - g[0], most) + MEASURED_SPAN_S
+        out.append((g, max(end, out[-1][1]) if out and end >= out[-1][0][0] else end))
+    return out[::-1]
+
+
+def still_sent(gaps: Iterable[tuple[int, int, int, int]], ts: int, most: int) -> tuple[tuple[int, int, int, int], ...]:
+    """The times without readings, the oldest first, whose readings can be sent again at `ts`."""
+    return tuple(g for g, end in _ends(gaps, most) if ts <= end)
+
+
+def waits_until(state: CounterState) -> int | None:
+    """Until when, at the latest, the numbers that wait now can be old reports; None when none do. The reading after it decides."""
+    if state.old is None or state.held_ts is None or state.held_value_wh is None:
+        return None
+    (then, last), hts, hv = state.old, state.held_ts, state.held_value_wh
+    short, ends = dict(_ends(state.gaps, OLD_WAIT_S)), []
+    for g, end in _ends(state.gaps, OLD_SENT_S):
+        start, fast = _from_the_start(state, g), _faster(g, then - hts, last - hv)
+        if g[1] <= hv < g[3] and (start or fast):
+            ends.append(end if start and fast else short[g])
+    return max(ends, default=None)
 
 
 def _faster(gap: tuple[int, int, int, int], seconds: int, rose: int) -> bool:
@@ -182,34 +209,53 @@ def _faster(gap: tuple[int, int, int, int], seconds: int, rose: int) -> bool:
     return rose * (t1 - t0) > 2 * (hi - lo) * seconds
 
 
-def _from_the_start(gap: tuple[int, int, int, int], value_wh: int) -> bool:
-    """Among the first numbers of that time: where a gateway that sends all of it again begins."""
-    return (value_wh - gap[1]) * OLD_START <= gap[3] - gap[1]
+def _from_the_start(state: CounterState, gap: tuple[int, int, int, int]) -> bool:
+    """Is the held number among the first of that time, where a gateway that sends all of it again begins? Or does it go on from the last one that was
+    sent, when live numbers come in between?"""
+    _t0, lo, _t1, hi = gap
+    hv = state.held_value_wh or 0
+    return any(0 <= (hv - begin) * OLD_START <= hi - lo for begin in (lo, state.sent) if begin is not None)
 
 
 def _old_report(state: CounterState, ts: int, value_wh: int, profile: CounterProfile) -> bool:
-    """Do the held number and this one, both below P, belong to a time without readings whose use was counted when it ended? Held at its start they wait
-    for what comes next, and otherwise only when they rise faster than the meter did. Waiting loses nothing: a number that is not of such a time, or
-    the end of the wait, shows a counter that fell. Numbers that a counter which began again would show can be both, and are judged as a restart."""
+    """Do the held number and this one, both below P, belong to a time without readings whose use was counted when it ended, and to what was read since?
+    The first that is P again can be the last of them, and says nothing yet either. They wait when they are from its start on, or rise faster than the meter did; for longer than OLD_WAIT_S only when both hold. A counter that fell is
+    counted when it is known, or when the wait is over. Numbers that a counter which began again would show can be both, and are judged as a restart."""
     p, hts, hv = state.last_value_wh, state.held_ts, state.held_value_wh
     assert p is not None and hts is not None and hv is not None
-    return hv < value_wh < p and not _restarted(p, hv, profile) and any(g[1] <= value_wh < g[3] for g in state.gaps) and any(
-        g[1] <= hv < g[3] and g[2] < ts <= replay_ends(g[0], g[2]) and (_from_the_start(g, hv) or _faster(g, ts - hts, value_wh - hv)) for g in state.gaps)
+    if not (hv < value_wh < p or (value_wh == p and state.old is not None and state.old[1] < p)) or _restarted(p, hv, profile):
+        return False
+    short = still_sent(state.gaps, ts, OLD_WAIT_S)
+    for g in still_sent(state.gaps, ts, OLD_SENT_S):
+        start, fast = _from_the_start(state, g), _faster(g, ts - hts, value_wh - hv)
+        if g[1] <= hv < g[3] and ((start and fast) or ((start or fast) and g in short)):
+            return True
+    return False
+
+
+def _as_expected(state: CounterState, gap: tuple[int, int, int, int], ts: int, value_wh: int, last: int) -> bool:
+    """The live number is where the meter would be by now, had it gone on from P as in that time: at least three quarters of that use were added while the old
+    numbers came. A counter that fell and climbs back is late: it needed the time to climb. `last`: the last old number, one reading below P; as much is
+    allowed for, as P can be a reading late."""
+    t0, lo, t1, hi = gap
+    p, since = state.last_value_wh or 0, state.last_ts or 0
+    late = min(max(0, p - last), (hi - lo) * MEASURED_SPAN_S // (t1 - t0))
+    return 4 * (value_wh - p + late) * (t1 - t0) >= 3 * (hi - lo) * (ts - since)
 
 
 def _after_old(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> str:
     """Old reports waited, and this reading is at the level of the counter again or above it. "fell": it goes on from them, and they rose like the meter:
     the counter was lower, and all of it counts. "sent": they were sent once more: from the start of that time on, faster than the meter, and
-    then came what was used meanwhile in one step; or faster than it can measure at all. "" : it can be either."""
+    then came what was used meanwhile, in one step or as much as expected; or faster than it can measure at all. "": it can be either."""
     if state.old is None or state.held_ts is None or state.held_value_wh is None:
         return "sent"
     (then, last), hts, hv = state.old, state.held_ts, state.held_value_wh
     goes_on = (value_wh - last) * (then - hts) <= 2 * (last - hv) * (ts - then)
-    of = [g for g in state.gaps if g[1] <= hv < g[3]]
-    fast = any(_faster(g, then - hts, last - hv) for g in of)
+    fast = [g for g in state.gaps if g[1] <= hv < g[3] and _faster(g, then - hts, last - hv)]
     if goes_on and not fast:
         return "fell"
-    return "sent" if last - hv > cap_wh(max_kw, hts, then, profile) or (fast and not goes_on and any(_from_the_start(g, hv) for g in of)) else ""
+    sent = any(_from_the_start(state, g) and (not goes_on or _as_expected(state, g, ts, value_wh, last)) for g in fast)
+    return "sent" if sent or last - hv > cap_wh(max_kw, hts, then, profile) else ""
 
 
 def silent(t0: int, lo: int, t1: int, hi: int, max_kw: float, profile: CounterProfile) -> bool:
@@ -221,8 +267,17 @@ def _gaps_after(state: CounterState, ts: int, value_wh: int, flags: int, max_kw:
     """The times without readings that can still be sent again once this reading was accepted."""
     if flags & NEW_LEVEL or state.last_ts is None or state.last_value_wh is None:
         return ()  # another counter, or another level
-    kept = tuple(g for g in state.gaps if ts <= replay_ends(g[0], g[2]))
-    return (*kept, (state.last_ts, state.last_value_wh, ts, value_wh)) if silent(state.last_ts, state.last_value_wh, ts, value_wh, max_kw, profile) else kept
+    now = (state.last_ts, state.last_value_wh, ts, value_wh)
+    return still_sent((*state.gaps, now) if silent(*now, max_kw, profile) else state.gaps, ts, OLD_SENT_S) if state.gaps or ts - state.last_ts > MEASURED_SPAN_S else ()
+
+
+def _sent_after(state: CounterState, flags: int) -> int | None:
+    """The last old number, once a reading was accepted."""
+    if flags & NEW_LEVEL or not state.gaps:
+        return None
+    if state.held_kind != "down":
+        return state.sent
+    return state.old[1] if state.old is not None else state.held_value_wh
 
 
 def _since(state: CounterState) -> int:
@@ -271,7 +326,7 @@ def _returned(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
         return None
     for then, level, counted in reversed(state.levels):
         if ts - then <= REMEMBER_S and 0 <= value_wh - level <= cap_wh(max_kw, then, ts, profile):
-            out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, moved=ts, levels=(), run=(), gaps=(), old=None), accepted=True)
+            out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, moved=ts, levels=(), run=(), gaps=(), old=None, sent=None, waited=()), accepted=True)
             out.spans.append(_span(state.last_ts, ts, max(0, value_wh - level - counted)))
             out.events.append((ts, "spike_dropped", state.last_value_wh - level))
             if counted > value_wh - level:
@@ -302,17 +357,17 @@ def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
     return out
 
 
-DOUBTS = ("maybe_reset", "overcounted")  # of the kinds of `step_event`: a person has to look, there is no pace to judge by
+DOUBTS = ("maybe_reset", "maybe_fell", "overcounted")  # of the kinds of `step_event`: a person has to look, there is no pace to judge by
 
 
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
     """What a step that was decided is, from the stored readings: ("jump_accepted", the energy it added), ("rebase", what it showed above P and was not
     counted; None when no held reading is kept), ("level_down", by how much it went down and stayed), ("maybe_reset", what is missing if the counter began
-    again, or fell and climbed back) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
+    again), ("maybe_fell", what is missing if the counter fell and climbed back, where old readings were probably sent once more) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
     if flags & F_RETURNED:
         return "overcounted", p
     if flags & F_MAYBE_RESET and held is not None and held < p:
-        return "maybe_reset", p - held if flags & F_OLD else p
+        return ("maybe_fell", p - held) if flags & F_OLD else ("maybe_reset", p)
     if flags & F_REBASE and held is not None and held < p:
         return "level_down", p - held
     up = held - p if held is not None and held > p else None
@@ -355,7 +410,7 @@ def _decided(state: CounterState, ts: int, value_wh: int, max_kw: float, last_re
         out.state = new = replace(new, run=())
     if not out.accepted or state.last_ts is None or state.last_value_wh is None:
         return out
-    out.state = new = replace(new, gaps=_gaps_after(state, ts, value_wh, out.flags, max_kw, profile), old=None)
+    out.state = new = replace(new, gaps=_gaps_after(state, ts, value_wh, out.flags, max_kw, profile), old=None, sent=_sent_after(state, out.flags), waited=())
     if out.flags & F_PROVEN:
         pace = proven_pace(state.last_ts, state.last_value_wh, ts, value_wh, profile)
         if pace is not None:
@@ -411,6 +466,8 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
             else:  # a drop that persists, more than any meter measures, or the 0 before it was the false one: rebase, the step [t0, hts] gets no energy and stays uncovered
                 out.events.append((hts, *step_event(F_REBASE, p, hv)))
                 out.flags |= F_REBASE
+            if hv < p:  # it fell more than once: what it measured in between is counted too
+                out.spans += [_span(a, b, v1 - v0) for a, v0, b, v1 in state.waited]
             out.spans.append(_span(hts, ts, value_wh - hv))
             return out
         if value_wh == hv:  # the same reading once more, or a number that is stuck
@@ -429,7 +486,8 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
                 out.flags |= F_MAYBE_RESET | F_OLD
                 out.events.append((hts, *step_event(F_MAYBE_RESET | F_OLD, p, hv)))
             return out
-        state = replace(cleared, old=None)  # neither: judge this reading against P afresh (it may be held in turn)
+        waited = (*state.waited, (hts, hv, *state.old)) if state.old is not None and value_wh < state.old[1] else state.waited
+        state = replace(cleared, old=None, waited=waited)  # neither: judge this reading against P afresh (it may be held in turn)
 
     d = value_wh - p
     if d >= 0:

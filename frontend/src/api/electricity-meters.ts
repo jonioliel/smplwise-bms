@@ -58,6 +58,8 @@ export interface Meter {
   ratio?: number;
   /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
   silent_after?: number | null;
+  /** METER-REPLAY-2820: the last numbers are probably old and count nothing yet; it is decided by then at the latest. */
+  waits_until?: string | null;
   /** METER-LIMIT-FIELD-2800: the most the meter can measure, kW; a reading above it waits for the next one. */
   max_kw?: number;
 }
@@ -267,6 +269,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     place: w.place,
     ratio: w.ratio,
     silent_after: w.stale_after_minutes ?? null,
+    waits_until: w.held?.until ?? null,
     max_kw: w.max_kw,
   };
 }

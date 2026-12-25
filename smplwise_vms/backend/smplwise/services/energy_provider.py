@@ -61,12 +61,13 @@ class MeterStatus:
     last_value_wh: int | None
     stale_after_minutes: int
     held: tuple[dt.datetime, int | None] | None = None  # METER-LEVEL-MEMORY-2800: a reading that waits for the next one: when it came, and what it showed
+    waits_until: dt.datetime | None = None  # METER-REPLAY-2820: numbers that are probably old wait, until then at the latest
 
 
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: str          # reset | maybe_reset | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    kind: str          # reset | maybe_reset | maybe_fell | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
     detail_wh: int | None  # reset: what it counted since; jump_accepted: what it added; rebase: what it showed above and was not counted; level_down: by how much; maybe_reset: what is missing if it was one; overcounted: what false numbers added
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
@@ -457,12 +458,13 @@ class EnergyProvider:
                 state: MeterState = "retired"
             elif row["status"] == "paused":
                 state = "paused"
-            elif reported is not None and now - reported <= stale * 60:
+            elif (alive := max((t for t in (reported, c.waits_seen if c else None) if t is not None), default=None)) is not None and now - alive <= stale * 60:
                 state = "reporting"
             else:
                 state = "not_reporting"
             out[mid] = MeterStatus(mid, state, _dt(reported), self.reading_now(mid, seen, c.seen_value_wh) if c else None, stale,
-                                   (dt.datetime.fromtimestamp(c.held_ts, UTC), self.reading_now(mid, c.held_ts, c.held_value_wh)) if c and c.held_ts is not None else None)
+                                   (dt.datetime.fromtimestamp(c.held_ts, UTC), self.reading_now(mid, c.held_ts, c.held_value_wh)) if c and c.held_ts is not None else None,
+                                   _dt(c.waits_until) if c else None)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:
