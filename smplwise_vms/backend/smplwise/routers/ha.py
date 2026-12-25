@@ -283,7 +283,7 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
         # (ha_scope.DEVICES_CONTROL_DOMAINS: never a lock, the alarm panel, a siren, a script, a scene or a button).
         # Anything else needs ha.entity.control, which stays the audited reason for the 403 - so a devices.control-only
         # caller asking for lock.lock is denied and audited exactly like a caller holding no control at all.
-        require(conn, principal, "ha.entity.control", INSTALLATION)
+        ha_scope.refuse(conn, principal, "ha.entity.control", entity_id)
     note_grant(ha_scope.control_decision(conn, principal, entity_id), "ha.action")  # T055: the action's audit rows name its scope
     _building_gate(conn, principal, request, entity_id, body)  # BUILDING-SCOPE-CONTROL-2351: right after the permission, before anything else
     # CR-010 review B1 / M1: after the permission check (a caller holding no control keeps its audited 403), refused
@@ -473,7 +473,7 @@ def _door_gate(conn: sqlite3.Connection, principal: Principal, request: Request,
     if decision.allowed:
         return
     if not ha_scope.control_allowed(conn, principal, entity_id):
-        require(conn, principal, "ha.entity.control", INSTALLATION)  # the same audited 403 as for any lock
+        ha_scope.refuse(conn, principal, "ha.entity.control", entity_id)  # the same audited 403 as for any lock
     audit(conn, actor=principal, action="ha.action", decision="denied", resource_type="ha_entity", resource_id=entity_id, reason=decision.reason,
           request_id=_rid(request), details={"action": action_id})
     raise ApiError(403, "forbidden", "אין הרשאה לפתוח דלת זו", details={"reason": decision.reason, "action": action_id})

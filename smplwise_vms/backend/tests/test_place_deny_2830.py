@@ -1,0 +1,307 @@
+"""PLACE-DENY-2830: a deny on a floor, a building or a site holds for a person whose permission covers the whole installation too: the
+devices that stand there are not his to operate. Everything else he holds, and everybody without such a deny, stay as they were.
+Fakes only: nothing leaves the process."""
+from __future__ import annotations
+
+import itertools
+from typing import Any
+
+import media_seed
+import pytest
+from conftest import as_user, bind, seed_tree
+from test_alarm import BOSS, _bypass, _fresh_limits, _panels, alarm_app  # noqa: F401 - fixtures
+from test_alarm import _act as _alarm
+from test_building_scope_control_2351 import _site
+from test_building_scope_single_2351 import _multi_on
+from test_devices import _bulk, _finish, _now_z, bulk_app, dev_app  # noqa: F401 - fixtures
+from test_media_commands import m  # noqa: F401 - fixture
+
+from smplwise.db import now_iso
+from smplwise.rbac import INSTALLATION, ROLES, authorize
+from smplwise.services import ha_scope
+from smplwise.services.access_grants import principal_of
+
+API = "/api/v1"
+_n = itertools.count(1)
+
+
+def _deny(app, user: str, role: str, scope: tuple[str, str], *, kind: str = "user", **more: Any) -> None:
+    row = {"id": f"deny-{next(_n)}", "subject_kind": kind, "subject_id": user if kind == "group" else f"dev-{user}", "role_id": role, "scope_type": scope[0],
+           "scope_id": scope[1], "effect": "deny", "permission_revision": 1, "assigned_by": "test", "created_at": now_iso(), **more}
+    with app.state.db.connection() as conn:
+        conn.execute(f"INSERT INTO bindings({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+
+
+def _place(c, floor: str, *entities: str) -> None:
+    for eid in entities:
+        r = c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": eid, "x": 0.2, "y": 0.2})
+        assert r.status_code == 201, r.text
+
+
+def _role(c, name: str, *permissions: str, sensitive: tuple[str, ...] = ()) -> str:
+    r = c.post(f"{API}/access/roles", json={"name": name, "permissions": list(permissions), "sensitive": list(sensitive)})
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
+def _do(c, user: str, eid: str, action: str = "light.turn_off"):
+    body = {"allowed_action_id": action, "arguments": {}, "expected_state_version": None, "confirmation_grant": "confirmed", "client_request_id": f"pd-{next(_n)}",
+            "expires_at": _now_z()}
+    return c.post(f"{API}/ha/entities/{eid}/actions", json=body, headers=as_user(user))
+
+
+def _sent(calls: list[dict]) -> list[str]:
+    return [p["data"]["entity_id"] for p in calls]
+
+
+def _denied_rows(app, user: str) -> list[tuple]:
+    with app.state.db.connection() as conn:
+        return [tuple(r) for r in conn.execute("SELECT action, resource_type, resource_id, reason FROM audit_log WHERE decision = 'denied' AND actor_user_id = ? "
+                                               "ORDER BY rowid", (f"dev-{user}",)).fetchall()]
+
+
+@pytest.fixture()
+def house(bulk_app):
+    """The lobby light and the lock stand on floor 2, the spot on floor 3, the garden light nowhere. Both hold the whole installation:
+    whole is a site administrator, but2 is one with a deny on floor 2."""
+    app, s, c, fake = bulk_app
+    ids = seed_tree(c)
+    _place(c, ids["floor2"], "light.lobby", "lock.front")
+    _place(c, ids["floor3"], "light.lobby_spot")
+    for user in ("whole", "but2"):
+        bind(c, s, user, "site_admin", "installation", "*")
+    _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
+    return {"app": app, "s": s, "c": c, "fake": fake, "ids": ids}
+
+
+# ---------------------------------------------------------------- one device
+
+def test_one_device_is_operated_everywhere_but_in_the_denied_place(house):
+    w, c = house, house["c"]
+    r = _do(c, "but2", "light.lobby")
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
+    assert r.json()["details"]["target_type"] == "installation", "the answer names no place"
+    assert _do(c, "but2", "lock.front", "lock.lock").status_code == 403
+    assert w["fake"].calls == [], "nothing was sent"
+    assert _denied_rows(w["app"], "but2") == [("ha.entity.control", "floor", w["ids"]["floor2"], "explicit_deny")] * 2
+    assert _do(c, "but2", "light.lobby_spot").status_code == 202
+    assert _do(c, "but2", "light.garden").status_code == 202, "a device that stands nowhere"
+    for eid, action in (("light.lobby", "light.turn_off"), ("lock.front", "lock.lock"), ("light.lobby_spot", "light.turn_off"), ("light.garden", "light.turn_off")):
+        assert _do(c, "whole", eid, action).status_code == 202, eid
+    assert _sent(w["fake"].calls) == ["light.lobby_spot", "light.garden", "light.lobby", "lock.front", "light.lobby_spot", "light.garden"]
+
+
+def test_a_lock_follows_a_deny_of_its_own_permission(house):
+    """The unlock permission alone is denied on the floor: he still locks the lock there, and does not unlock it."""
+    w, c = house, house["c"]
+    keys = _role(c, "פתיחת מנעולים", "devices.read", sensitive=("door.unlock",))
+    bind(c, w["s"], "keys2", "site_admin", "installation", "*")
+    for user in ("whole", "keys2"):
+        bind(c, w["s"], user, keys, "installation", "*")
+    _deny(w["app"], "keys2", keys, ("floor", w["ids"]["floor2"]))
+    r = _do(c, "keys2", "lock.front", "lock.unlock")
+    assert (r.status_code, r.json()["code"]) == (403, "grant_required"), r.text
+    assert w["fake"].calls == []
+    assert _do(c, "keys2", "lock.front", "lock.lock").status_code == 202
+    assert _do(c, "whole", "lock.front", "lock.unlock").status_code == 202
+
+
+def test_a_second_grant_still_reaches_what_it_covers(house):
+    """The broad control is denied on the floor and the everyday control is not: the light is his, the lock is not."""
+    w, c = house, house["c"]
+    broad, daily = _role(c, "שליטה רחבה", "devices.read", sensitive=("ha.entity.control",)), _role(c, "שליטה יומית", "map.read", "devices.control")
+    for role in (broad, daily):
+        bind(c, w["s"], "two", role, "installation", "*")
+    _deny(w["app"], "two", broad, ("floor", w["ids"]["floor2"]))
+    assert _do(c, "two", "light.lobby").status_code == 202
+    assert _do(c, "two", "lock.front", "lock.lock").status_code == 403
+    with w["app"].state.db.connection(mode="read") as conn:
+        d = ha_scope.control_decision(conn, principal_of("dev-two"), "light.lobby")
+        assert d is not None and d.role_id == daily
+        assert ha_scope.control_decision(conn, principal_of("dev-two"), "lock.front") is None
+
+
+@pytest.mark.parametrize("scope", ["floor", "building", "site"])
+def test_the_deny_of_a_floor_a_building_and_a_site(house, scope):
+    w, c = house, house["c"]
+    with w["app"].state.db.connection(mode="read") as conn:
+        building, site = conn.execute("SELECT b.id, b.site_id FROM floors f JOIN buildings b ON b.id = f.building_id WHERE f.id = ?", (w["ids"]["floor2"],)).fetchone()
+        same = conn.execute("SELECT building_id FROM floors WHERE id = ?", (w["ids"]["floor3"],)).fetchone()[0] == building
+    assert same, "both floors are of one building"
+    bind(c, w["s"], "ruth", "operator", "installation", "*")
+    _deny(w["app"], "ruth", "operator", (scope, {"floor": w["ids"]["floor2"], "building": building, "site": site}[scope]))
+    assert _do(c, "ruth", "light.lobby").status_code == 403
+    assert _do(c, "ruth", "light.lobby_spot").status_code == (202 if scope == "floor" else 403)
+    assert _do(c, "ruth", "light.garden").status_code == 202
+
+
+def test_a_deny_that_is_over_or_of_another_permission_takes_nothing(house):
+    w, c = house, house["c"]
+    floor = ("floor", w["ids"]["floor2"])
+    for user, role, more in (("past", "operator", {"expires_at": "2026-01-01T00:00:00Z"}), ("back", "operator", {"revoked_at": "2026-01-01T00:00:00Z"}),
+                             ("view", "viewer", {})):
+        bind(c, w["s"], user, "operator", "installation", "*")
+        _deny(w["app"], user, role, floor, **more)
+        assert _do(c, user, "light.lobby").status_code == 202, user
+
+
+def test_the_deny_of_a_group(house):
+    w, c = house, house["c"]
+    bind(c, w["s"], "gila", "operator", "installation", "*")
+    assert _do(c, "gila", "light.lobby").status_code == 202
+    with w["app"].state.db.connection() as conn:
+        conn.execute("INSERT INTO groups(id, name, created_at) VALUES ('g-lobby', 'לובי', ?)", (now_iso(),))
+        conn.execute("INSERT INTO group_members(group_id, user_id) VALUES ('g-lobby', 'dev-gila')")
+    _deny(w["app"], "g-lobby", "operator", ("floor", w["ids"]["floor2"]), kind="group")
+    assert _do(c, "gila", "light.lobby").status_code == 403
+
+
+def test_a_device_that_belongs_to_the_denied_place_through_its_area(bulk_app):
+    """Nothing is on a map: the home mapping says where the devices are, while it counts."""
+    app, s, c, fake = bulk_app
+    ids = _site(c, app)
+    bind(c, s, "opa", "operator", "installation", "*")
+    _deny(app, "opa", "operator", ("building", ids["A"]))
+    assert _do(c, "opa", "light.lobby").status_code == 202, "the switch is off: the mapping does not count"
+    _multi_on(c)
+    assert _do(c, "opa", "light.lobby").status_code == 403
+    assert _do(c, "opa", "light.garden").status_code == 403
+    assert _do(c, "opa", "light.office").status_code == 202
+    bind(c, s, "opf", "operator", "installation", "*")
+    _deny(app, "opf", "operator", ("floor", ids["fA"]))
+    assert _do(c, "opf", "light.lobby").status_code == 403
+    assert _do(c, "opf", "light.garden").status_code == 202, "of the building, on no floor of it"
+    assert _sent(fake.calls) == ["light.lobby", "light.office", "light.garden"]
+
+
+# ---------------------------------------------------------------- many devices
+
+def test_a_bulk_action_leaves_out_the_denied_place(house):
+    w, c = house, house["c"]
+    ask = {"scope": "area", "id": "lobby", "kind": "lights_on"}
+    with w["app"].state.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET state = 'off' WHERE entity_id IN ('light.lobby', 'light.lobby_spot')")
+
+    def targets(user: str) -> set[str]:
+        r = c.get(f"{API}/devices/actions/preview", params=ask, headers=as_user(user))
+        assert r.status_code == 200, r.text
+        return {t["entity_id"] for t in r.json()["targets"]}
+
+    assert targets("whole") == {"light.lobby", "light.lobby_spot"}
+    assert targets("but2") == {"light.lobby_spot"}
+    r = c.post(f"{API}/devices/actions", json=_bulk(**ask), headers=as_user("but2"))
+    assert r.status_code == 202, r.text
+    _finish(c, r.json()["id"], as_user("but2"))
+    assert _sent(w["fake"].calls) == ["light.lobby_spot"]
+    whole = {"scope": "building", "id": "*", "kind": "lights_off"}
+    assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("whole")).status_code == 200
+    assert c.get(f"{API}/devices/actions/preview", params=whole, headers=as_user("but2")).status_code == 403, "the building as a whole is not his"
+
+
+# ---------------------------------------------------------------- the alarm
+
+@pytest.fixture()
+def guarded(alarm_app):
+    """One panel stands on floor 2, the other nowhere. whole and but2 are site administrators of the installation, but2 with a deny on
+    floor 2; nobody needs a code."""
+    app, s, c, calls, _answer = alarm_app
+    ids = seed_tree(c)
+    panels = _panels(c)["panels"]
+    here = next(p for p in panels if any(z.get("bypass") for z in p["zones"]))
+    other = next(p["entity_id"] for p in panels if p["entity_id"] != here["entity_id"] and "arm_away" in p["arm_modes"])
+    _place(c, ids["floor2"], here["entity_id"])
+    for user in ("whole", "but2"):
+        bind(c, s, user, "site_admin", "installation", "*")
+        r = c.put(f"{API}/alarm/users/dev-{user}/policy", json={"arm_policy": "no_code", "disarm_policy": "no_code"}, headers=BOSS)
+        assert r.status_code == 200, r.text
+    _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
+    zone = next(z["entity_id"] for z in here["zones"] if z.get("bypass"))
+    return {"app": app, "s": s, "c": c, "calls": calls, "ids": ids, "here": here["entity_id"], "other": other, "zone": zone}
+
+
+@pytest.mark.parametrize("action", ["arm_away", "disarm"])
+def test_a_panel_is_armed_and_disarmed_everywhere_but_in_the_denied_place(guarded, action):
+    w, c = guarded, guarded["c"]
+    r = _alarm(c, w["here"], action, as_user("but2"), confirmed=True)
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
+    assert w["calls"] == [], "nothing was sent"
+    assert _denied_rows(w["app"], "but2")[-1] == ("alarm.disarm" if action == "disarm" else "alarm.arm", "floor", w["ids"]["floor2"], "explicit_deny")
+    for user, panel in (("but2", w["other"]), ("whole", w["here"])):
+        r = _alarm(c, panel, action, as_user(user), confirmed=True)
+        assert r.status_code != 403, (user, r.text)
+
+
+def test_a_zone_is_bypassed_everywhere_but_in_the_denied_place(guarded):
+    w, c = guarded, guarded["c"]
+    r = _bypass(c, w["zone"], True, as_user("but2"), confirmed=True)
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
+    assert w["calls"] == []
+    r = _bypass(c, w["zone"], True, as_user("whole"), confirmed=True)
+    assert r.status_code == 202, r.text
+
+
+def test_arming_with_a_bypass_follows_the_deny_of_the_bypass(guarded):
+    w, c = guarded, guarded["c"]
+    skip, arm = _role(c, "עקיפה", "map.read", sensitive=("alarm.bypass",)), _role(c, "דריכה", "alarm.view", "alarm.arm")
+    for role in (skip, arm):
+        bind(c, w["s"], "dana", role, "installation", "*")
+    c.put(f"{API}/alarm/users/dev-dana/policy", json={"arm_policy": "no_code", "disarm_policy": "no_code"}, headers=BOSS)
+    _deny(w["app"], "dana", skip, ("floor", w["ids"]["floor2"]))
+    r = _alarm(c, w["here"], "arm_custom_bypass", as_user("dana"), confirmed=True)
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
+    assert w["calls"] == [] and _denied_rows(w["app"], "dana")[-1][0] == "alarm.bypass"
+    assert _alarm(c, w["here"], "arm_away", as_user("dana"), confirmed=True).status_code != 403
+
+
+# ---------------------------------------------------------------- screens and speakers
+
+def test_a_screen_is_operated_everywhere_but_in_the_denied_place(m):
+    app, c, calls, keys, s = m
+    ids = seed_tree(c)
+    _place(c, ids["floor2"], "media_player.tv_living")
+    for user in ("whole", "but2"):
+        bind(c, s, user, "site_admin", "installation", "*")
+    _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
+    assert media_seed.send(c, keys["samsung"], "power_off", as_user("but2")).status_code == 403
+    assert calls == []
+    assert media_seed.send(c, keys["kitchen"], "power_on", as_user("but2")).status_code == 202
+    assert media_seed.send(c, keys["samsung"], "power_off", as_user("whole")).status_code == 202
+
+
+# ---------------------------------------------------------------- nobody else loses anything
+
+def test_without_a_deny_every_holder_keeps_everything(house):
+    """Every permission of the built-in roles: a holder of the whole installation without a deny is not narrowed, and a person of one floor
+    holds that floor."""
+    w, c = house, house["c"]
+    roles = ("viewer", "operator", "editor", "site_admin", "system_admin")
+    for n, role in enumerate(roles):
+        bind(c, w["s"], f"all{n}", role, "installation", "*")
+        bind(c, w["s"], f"one{n}", role, "floor", w["ids"]["floor2"])
+    checked = 0
+    with w["app"].state.db.connection(mode="read") as conn:
+        for n, role in enumerate(roles):
+            whole, one = principal_of(f"dev-all{n}"), principal_of(f"dev-one{n}")
+            for permission in ROLES[role]:
+                if authorize(conn, whole, permission, INSTALLATION).allowed:
+                    assert ha_scope.visible_floors(conn, whole, permission) == (True, set()), (role, permission)
+                    checked += 1
+                wide, floors = ha_scope.visible_floors(conn, one, permission)
+                assert not wide and not floors.everywhere and set(floors) <= {w["ids"]["floor2"]}, (role, permission)
+    assert checked > 50
+
+
+def test_a_person_of_one_floor_is_refused_as_before(house):
+    w, c = house, house["c"]
+    bind(c, w["s"], "tom", "operator", "floor", w["ids"]["floor3"])
+    assert _do(c, "tom", "light.lobby_spot").status_code == 202
+    assert _do(c, "tom", "light.lobby").status_code == 403
+    assert _denied_rows(w["app"], "tom") == [("ha.entity.control", "installation", "*", "no_binding")]
+
+
+def test_a_room_that_two_floors_share_follows_a_deny_on_either():
+    floors = ha_scope.FloorSet({"f3"})
+    floors.everywhere, floors.denied, floors.mapped_out = True, frozenset({"f2"}), frozenset({"light.area"})
+    placed = {"light.shared": [{"floor_id": "f3", "share_floors": ["f2", "f3"]}], "light.two": [{"floor_id": "f2"}, {"floor_id": "f3"}], "light.three": [{"floor_id": "f3"}]}
+    seen = {e for e in (*placed, "light.none", "light.area") if ha_scope.entity_visible(False, floors, placed, e)}
+    assert bool(floors) and seen == {"light.three", "light.none"}
