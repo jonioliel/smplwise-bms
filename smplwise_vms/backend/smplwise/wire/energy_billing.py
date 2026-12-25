@@ -809,10 +809,12 @@ class EnergyAlsoCorrect(WireModel):
 
 
 class EnergyMarkedPayment(WireModel):
-    """BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days."""
+    """BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. A mark without a sum: `total` is the one of the bill. `received`: it is what arrived until `on` (BILL-PAID-AMOUNT-2830), all of
+    the bill or a part of it. `from` and `to` are its days."""
     number: str
     total: str
     on: str
+    received: bool = None
     from_: str = Field(alias="from")
     to: str
 

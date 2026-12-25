@@ -219,7 +219,7 @@ def test_before_a_partly_paid_bill_is_voided_the_part_is_said(w, base):
     b = bill(w, base)
     pay(w, base, b, "40.00")
     [said] = w.api("GET", f"{base}/bills/{b['id']}/before-issue")["payments"]
-    assert (said["number"], said["total"]) == (b["number"], "40.00")
+    assert (said["number"], said["total"], said["received"]) == (b["number"], "40.00", True)
 
 
 # ---------------------------------------------------------------- the lists and the resident

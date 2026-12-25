@@ -380,10 +380,10 @@ def paid_voided(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mappin
     return {bid: Decimal(m["total"]) for bid, m in marked_paid(kind, conn, [b["id"] for b in bills if b["state"] == "void"]).items()}
 
 
-def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> list[dict[str, str]]:
+def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> list[dict[str, Any]]:
     """BILL-VOID-AFTER-PAID-2820: bills that were marked as paid (number, sum, day, and the days they were for) and that no bill in force remembers. Of an issued bill: the
     one that is left so when this bill is voided. Of a draft: those whose line ended with a void, on its days and of its customer; a draft that corrects a bill
-    comes after that was decided. It is said and nothing more: no payment is moved to another bill."""
+    comes after that was decided. It is said and nothing more: no payment is moved to another bill. `received`: the sum is what arrived, and not the one of the bill."""
     if bill["state"] in ("issued", "sent"):
         ends = [bill]
     elif bill["state"] == "draft" and not bill["replaces_bill_id"]:
@@ -393,7 +393,8 @@ def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, A
             (bill["account_id"], bill["customer_id"], bill["period_end"], bill["period_start"])).fetchall()
     else:
         return []
-    marked = marked_paid(kind, conn, [b["id"] for b in ends])
+    lines = {bid: marks[-1] for bid, marks in _marks(kind, conn, [b["id"] for b in ends]).items()}
+    marked = {bid: {"number": m.number, "total": f"{m.total:.2f}", "on": m.on, **({"received": True} if m.written else {})} for bid, m in lines.items()}
     return [{**marked[b["id"]], "from": b["period_start"], "to": (dt.date.fromisoformat(b["period_end"]) - dt.timedelta(days=1)).isoformat()} for b in ends if b["id"] in marked]
 
 

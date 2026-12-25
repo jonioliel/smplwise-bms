@@ -71,7 +71,7 @@ test('more than is left is asked about again, and what is no sum of money is not
   const amount = dialog(page).locator('[data-amount]'), save = dialog(page).locator('[data-confirm]');
   for (const wrong of ['', '0', '-5', '1.234', '100,50', 'אלף']) {
     await amount.fill(wrong);
-    await expect(save, wrong).toBeDisabled();
+    await expect(save, wrong).toHaveAttribute('disabled', '');
   }
   await amount.fill('110');
   await expect(dialog(page).locator('[data-pay-will] .alert')).toContainText('10.00 ₪');
@@ -98,7 +98,7 @@ test('a payment is cancelled with a reason and stays in the list', async ({ page
   const sent = await bill(page, { state: 'paid', paid: { at: '2026-10-05', reference: 'העברה 7' }, payments: { ...NONE, items: [p], received: '100.00', left: '0.00' } },
     { state: 'issued', paid: null, payments: { ...NONE, items: [{ ...p, cancelled: { at: '2026-10-07T08:00:00Z', by: 'רונה כהן', reason: 'נרשם בחשבון הלא נכון' } }] } });
   await card(page).locator('[data-payment-cancel]').click();
-  await expect(back(page).locator('[data-confirm]')).toBeDisabled();
+  await expect(back(page).locator('[data-confirm]')).toHaveAttribute('disabled', '');
   await back(page).locator('[data-reason]').fill('נרשם בחשבון הלא נכון');
   await shot(page, info, 'cancel-asked');
   await back(page).locator('[data-confirm]').click();

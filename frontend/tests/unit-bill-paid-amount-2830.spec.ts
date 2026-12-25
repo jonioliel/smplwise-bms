@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { after, agorot, money, paymentEventText, type Payments } from '../src/electricity/bill-payments-text';
+import { paymentsText, voidPaymentText } from '../src/electricity/before-issue-text';
 import { askedOf, isNil } from '../src/resident/bills-logic';
 import type { BillRow } from '../src/resident/api';
 
@@ -34,4 +35,11 @@ test('the journal says the money, and a mark without a sum stays as it was', () 
 test('the resident is asked for the rest', () => {
   const b = { state: 'to_pay', total: '100.00', left: '60.00' } as BillRow;
   expect([askedOf(b), isNil(b), askedOf({ ...b, state: 'paid' }), isNil({ ...b, left: '0.00' }), askedOf({ ...b, left: null })]).toEqual(['60.00', false, '100.00', true, '100.00']);
+});
+
+test('a bill with money that was received is voided: the money is named and nobody is told that the bill was marked', () => {
+  const plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+  const p = { number: '2026-10-0001', total: '40.00', on: '2026-12-09', from: '2026-10-01', to: '2026-10-31', received: true };
+  expect(plain(voidPaymentText(p))).toContain('על החשבון הזה כבר התקבלו 40.00 ₪, עד 09.12.2026.');
+  expect(paymentsText([p]).rows.map(plain)).toEqual(['על חשבון 2026-10-0001, 1 עד 31 באוקטובר, התקבלו 40.00 ₪ עד 09.12.2026, ואחר כך הוא בוטל.']);
 });

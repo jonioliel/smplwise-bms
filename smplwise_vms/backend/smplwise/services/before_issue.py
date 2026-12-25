@@ -60,7 +60,7 @@ class Found:
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
     hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
     also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
-    payments: list[dict[str, str]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
+    payments: list[dict[str, Any]] = field(default_factory=list)  # BILL-VOID-AFTER-PAID-2820: marked as paid, and no bill in force remembers it
     also_unchecked: bool = False  # the bills beside an issued one could not be compared: unknown, which is not "none", and says nothing of `payments`
     draft: bool = True  # an issued bill has nothing left to decide on: what is said of it is said before its void
     named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one

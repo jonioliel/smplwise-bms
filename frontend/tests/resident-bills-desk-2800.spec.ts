@@ -134,7 +134,7 @@ test('the water bills have the same, of the water only, and confirm with the wat
   await rows.first().locator('[data-received]').click();
   await page.locator('sw-confirm-dialog').getByRole('button', { name: 'סימון כשולם' }).click();
   await expect(rows).toHaveCount(0);
-  expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /infra/water/bills/w1/paid {"at":"2027-01-11","reference":"","row_version":1}');
+  expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /infra/water/bills/w1/paid {"at":"2027-01-11","reference":"","row_version":1,"amount":"143.36","client_request_id":"rb-w1-1"}');
 });
 
 test('in English, dark, with the text at twice its size: nothing runs over the card or out of the page', async ({ page }, info) => {

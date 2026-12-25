@@ -1034,6 +1034,9 @@ export const en = {
   'הנפקה בכל זאת': 'Issue anyway',
   'מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר': 'Waiting for approval: the meter was already billed for these days in another bill',
   // BILL-VOID-AFTER-PAID-2820
+  'על חשבון {no}, {days}, התקבלו {sum} עד {date}, ואחר כך הוא בוטל.': '{sum} was received for bill {no}, {days}, by {date}, and the bill was voided afterwards.',
+  'על החשבון הזה כבר התקבלו {sum}, עד {date}. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.':
+    '{sum} was already received for this bill, by {date}. After it is voided no valid bill will mention the payment, and a new bill for the same days will ask for the full amount. If only the amount is wrong, it is better to correct the bill.',
   'חשבון {no}, {days}, על סך {sum}, סומן כשולם ב־{date} ואחר כך בוטל.': 'Bill {no}, {days}, {sum}, was marked as paid on {date} and voided afterwards.',
   'התשלום הזה לא מקוזז כאן, והחשבון ידרוש את מלוא הסכום.': 'This payment is not taken off here, and the bill will ask for its whole sum.',
   'התשלומים האלה לא מקוזזים כאן, והחשבון ידרוש את מלוא הסכום.': 'These payments are not taken off here, and the bill will ask for its whole sum.',
