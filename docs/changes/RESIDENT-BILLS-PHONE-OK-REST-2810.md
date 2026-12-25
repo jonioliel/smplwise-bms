@@ -14,6 +14,7 @@ that it is the same resident. The review of that row left small things for later
 | the row of the earlier bills: two presses at once | two questions, one over the other | one |
 | an answer that was lost, when the word was written | the row said "Confirmed", with "no connection" under it | the row alone. What was not written still says why |
 | "Try again" after a reading that failed | the row went and came back, and the keyboard lost its place | the row stays until the answer, and the keyboard goes on from the button that came |
+| after a confirmation was written or taken back | the row said the new state from the answer of the write | the card is read again first, and only then the row says it. When that reading fails the row says that the state was not loaded, and "Try again" only reads |
 | an answer of a write that comes after a newer reading | it covered the newer state | the later revision stays |
 | the question before the confirmation is taken back | it spoke of the bills only | in the watch week it says that the earlier inquiries close too, and until when |
 | the customer's card, for a person of a building whose residents the user reads and does not manage | every opening asked the server and was refused, and each refusal was written in the audit log | it does not ask. Refusals are written as before |
