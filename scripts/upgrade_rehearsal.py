@@ -711,10 +711,16 @@ def stage_late(home: Path, version: str) -> None:
     code = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--stage", "latekill", str(home), version], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
     if not check(code == CUT_EXIT, f"restore stopped at its end: the process was stopped ({code})"):
         return
+    client(data, version)  # the next start, which puts back what the restore changed outside the tables (RESTORE-SAFE-2820)
     now = snapshot(db_file(data))
     check(all(now[t]["rows"] == tables_before[t]["rows"] for t in STRICT - {"users"} if t in now), "restore stopped at its end: the tables are those from before it")
     same = by_meter(data / "energy.db") == readings_before
-    say("  read restore stopped at its end: the readings are " + ("those from before it too" if same else "those of the BACKUP already, while the tables are those from before it"))
+    text = "restore stopped at its end: the readings are " + ("those from before it too" if same else "those of the BACKUP already, while the tables are those from before it")
+    if (ROOT / BACKEND / "smplwise/services/restore_files.py").exists():
+        check(same, text)
+    else:
+        say(f"  read {text} (this tree is without RESTORE-SAFE-2820)")
+    check(any(p.name.startswith("auto-pre-restore-") for p in (data / "backups").iterdir()), "restore stopped at its end: the safety backup from before it is there")
 
 
 def late_kill(home: Path, version: str) -> None:
