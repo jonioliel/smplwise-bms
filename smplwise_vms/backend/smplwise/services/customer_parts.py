@@ -66,22 +66,25 @@ def _state(b: Mapping[str, Any], today: str) -> str:
 
 @dataclass(frozen=True)
 class _Bill:
-    """A bill as the debts read it. `left`: what it still asks for; `difference`: to the paid bill it corrects; `refund`: it was marked as paid with this to refund."""
+    """A bill as the debts read it. `left`: what it still asks for; `difference`: to the paid bill it corrects; `refund`: it was marked as paid with this to refund;
+    `voided`: this was marked as paid, and the bill that corrected it was voided."""
     state: str
     left: Decimal
     difference: Decimal | None = None
     refund: Decimal | None = None
+    voided: Decimal | None = None
 
 
 def _read(u: str, conn: sqlite3.Connection, found: Iterable[Mapping[str, Any]], today: str) -> dict[str, _Bill]:
     """{bill id: ...}. A bill that corrects a paid one is "corrected", unless it was sealed to be paid as any bill: then it is one, and its difference is said all the same."""
     found = list(found)
-    fixed, refunds = bl.corrections(KINDS[u], conn, found), bl.refunds_marked(KINDS[u], conn, found)
+    fixed, refunds, voided = bl.corrections(KINDS[u], conn, found), bl.refunds_marked(KINDS[u], conn, found), bl.paid_voided(KINDS[u], conn, found)
     out = {}
     for b in found:
         c = fixed.get(b["id"])
-        left = Decimal("0.00") if b["state"] == "paid" else bl.left_to_pay(b, c)
-        out[b["id"]] = _Bill("corrected" if c and not c.as_usual else _state(b, today), left, c.difference if c else None, refunds.get(b["id"]))
+        left = bl.left_to_pay(b, c) if b["state"] in ("issued", "sent") else Decimal("0.00")
+        state = "void" if b["state"] == "void" else "corrected" if c and not c.as_usual else _state(b, today)
+        out[b["id"]] = _Bill(state, left, c.difference if c else None, refunds.get(b["id"]), voided.get(b["id"]))
     return out
 
 
@@ -90,19 +93,20 @@ def _owed(bills: Iterable[_Bill]) -> dict[str, Any]:
     bills = list(bills)
     waiting = [b for b in bills if b.state in ("open", "late") or (b.state == "corrected" and b.left > 0)]
     return {"to_pay": str(sum((b.left for b in waiting), Decimal("0.00"))), "open": len(waiting), "late": sum(b.state == "late" for b in waiting),
-            **bl.both_sides(b.difference for b in bills if b.difference is not None), **bl.refund_marked(b.refund for b in bills if b.refund is not None)}
+            **bl.both_sides(b.difference for b in bills if b.difference is not None),
+            **bl.traces((b.refund for b in bills if b.refund is not None), (b.voided for b in bills if b.voided is not None))}
 
 
 def owed(reach: Reach, today: str, customer: str | None = None) -> dict[str, dict[str, Any]] | None:
-    """What waits for payment, by billing customer (one of them, or all), and what was to refund when a correction was marked as paid."""
+    """What waits for payment, by billing customer (one of them, or all), and what the marks of paid bills left behind."""
     utilities = _open(reach, "bills")
     if not utilities:
         return None
     rows: dict[str, list[_Bill]] = {}
     for u in utilities:
         only, ids = _mine(reach, u, "bills", "account_id")
-        found = reach.conn.execute(f"SELECT id, customer_id, state, total, due_date, replaces_bill_id FROM {UTILITIES[u][0]}_bills WHERE (state IN ('issued', 'sent') OR "
-                                   f"state = 'paid' AND replaces_bill_id IS NOT NULL) AND (? IS NULL OR customer_id = ?){only}", (customer, customer, *ids)).fetchall()
+        found = reach.conn.execute(f"SELECT b.id, b.customer_id, b.state, b.total, b.due_date, b.replaces_bill_id FROM {UTILITIES[u][0]}_bills b WHERE (b.state IN ('issued', 'sent') OR "
+                                   f"(b.replaces_bill_id IS NOT NULL AND (b.state = 'paid' OR {bl.ended(KINDS[u])}))) AND (? IS NULL OR b.customer_id = ?){only}", (customer, customer, *ids)).fetchall()
         read = _read(u, reach.conn, found, today)
         for b in found:
             rows.setdefault(b["customer_id"], []).append(read[b["id"]])

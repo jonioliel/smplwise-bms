@@ -150,7 +150,7 @@ export class CustomerUnitStrip extends LitElement {
     return html`<dl>
       ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
         ${d.bills.to_refund ? html`<div data-difference><dt>${tr('להחזר')}</dt><dd><bdi>${money(d.bills.to_refund)}</bdi></dd></div>` : nothing}${d.bills.to_add ? html`<div data-difference><dt>${tr('מתוכם להשלמה')}</dt><dd><bdi>${money(d.bills.to_add)}</bdi></dd></div>` : nothing}
-        ${d.bills.refund_marked ? html`<div data-difference><dt>${tr('להחזר, סומן כשולם')}</dt><dd><bdi>${money(d.bills.refund_marked)}</bdi></dd></div>` : nothing}
+        ${d.bills.refund_marked ? html`<div data-difference><dt>${tr('להחזר, סומן כשולם')}</dt><dd><bdi>${money(d.bills.refund_marked)}</bdi></dd></div>` : nothing}${d.bills.paid_voided ? html`<div data-difference><dt>${tr('סומן כשולם ובוטל')}</dt><dd><bdi>${money(d.bills.paid_voided)}</bdi></dd></div>` : nothing}
         <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
       ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthBrief(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
       ${meter ? html`<div class="of-meter"><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd>${seesMeters(meter.utility) ? html`<a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a>` : html`<span title=${meter.name}>${meter.name}</span>`}</dd></div>` : nothing}

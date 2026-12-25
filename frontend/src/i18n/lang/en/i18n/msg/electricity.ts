@@ -998,6 +998,7 @@ export const en = {
   'התשלומים האלה לא מקוזזים כאן, והחשבון ידרוש את מלוא הסכום.': 'These payments are not taken off here, and the bill will ask for its whole sum.',
   'חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.':
     'Bill {no} of {sum} was marked as paid on {date}, and this bill corrects it. Once it is voided, no bill in force mentions the payment, and a new bill for the same days will ask for its whole sum. If only the sum is wrong, a correction is better.',
+  'לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול.': 'We could not check whether the bill that this bill corrects was marked as paid. Check it before voiding.',
   'מחכה לאישור: על הימים האלה כבר סומן תשלום': 'Waiting for approval: a payment was already marked for these days',
   'הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}': 'Issued after confirming a payment that was already marked ({numbers}), {name}',
   '. אושר גם תשלום שכבר סומן ({numbers})': '. A payment that was already marked was confirmed too ({numbers})',

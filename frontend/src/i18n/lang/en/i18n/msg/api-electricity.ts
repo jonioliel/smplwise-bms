@@ -58,6 +58,7 @@ export const en = {
   'דיווח הדייר נדחה': 'The resident\'s report was declined',
   'נוצרה טיוטה מתוקנת': 'A corrected draft was created',
   'בוטל: {reason}': 'Cancelled: {reason}',
+  '. הוא תיקן חשבון שסומן כשולם ({numbers})': '. It corrected a bill that was marked as paid ({numbers})',
   'קובץ ה-PDF נוצר': 'The PDF file was created',
   'הפקת ה-PDF נכשלה': 'Producing the PDF failed',
   'השרת דחה את הבקשה ({status})': 'The server refused the request ({status})',

@@ -186,6 +186,9 @@ export const voidPaymentText = (p: Payment): string =>
   tr('חשבון {no} על סך {sum} סומן כשולם ב־{date}, והחשבון הזה מתקן אותו. אחרי הביטול אף חשבון בתוקף לא יזכיר את התשלום, וחשבון חדש לאותם ימים ידרוש את מלוא הסכום. אם רק הסכום שגוי, עדיף לתקן.',
     { no: p.number, sum: ilsOr(p.total), date: fmtDate(p.on) });
 
+/** The check of the payments failed, and a bill that corrects another one is about to be voided: silence would say that there is nothing to know. */
+export const uncheckedPaymentText = (): string => tr('לא הצלחנו לבדוק אם החשבון שהחשבון הזה מתקן סומן כשולם. כדאי לבדוק את זה לפני הביטול.');
+
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */

@@ -16,7 +16,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
-import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type BeforeIssue, type Correction } from './before-issue';
+import { aboutOf, alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
@@ -59,7 +59,7 @@ export class ElecBillPage extends ElecBase {
   @state() private told: BeforeIssue | null = null;
   /** BILL-JUMP-MIDNIGHT-2810: of an issued bill, the other bills with another decision about the same jump */
   /** what is said of this bill once it is issued */
-  @state() private about: Pick<BeforeIssue, 'also' | 'payments'> = { also: [] };
+  @state() private about: About = { also: [] };
   /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
   private jump = new JumpWindow(this, 'energy', {
     preview: (c) => elec().previewJump(this.bill as Bill, c),
@@ -100,8 +100,15 @@ export class ElecBillPage extends ElecBase {
       this.st = elecErrorCode(e) === 'forbidden' ? 'forbidden' : 'error';
     }
   }
-  private async readAbout(b: Bill): Promise<Pick<BeforeIssue, 'also' | 'payments'>> {
-    return (b.state === 'issued' || b.state === 'sent' || b.state === 'paid' ? await elec().beforeIssue(b.id).catch(() => null) : null) ?? { also: [] };
+  private readAbout(b: Bill): Promise<About> {
+    return aboutOf(b, () => elec().beforeIssue(b.id));
+  }
+  /** A check that failed is tried once more: the dialog says so until it is answered. */
+  private async openVoid(b: Bill) {
+    this.open('void');
+    if (!this.about.failed) return;
+    const about = await this.readAbout(b);
+    if (this.bill?.id === b.id) this.about = about;
   }
   /** The correction of this bill or of another one: the draft that is there, or a new one. */
   private openCorrection(c: Correction) {
@@ -206,7 +213,7 @@ export class ElecBillPage extends ElecBase {
         ? html`<sw-button data-act="pdf" @click=${() => void this.pdf('view')}>${tr('תצוגת PDF')}</sw-button>`
         : html`<sw-button data-act="pdf" @click=${() => void this.pdf('download')}>${tr('הורדת PDF')}</sw-button><sw-button data-act="pdf-en" @click=${() => void this.pdf('download', 'en')}>${tr('PDF באנגלית')}</sw-button>`;
       case 'correct': return html`<sw-button data-act="correct" @click=${() => this.open('correct')}>${tr('תיקון')}</sw-button>`;
-      case 'void': return html`<sw-button variant="danger" data-act="void" @click=${() => this.open('void')}>${tr('ביטול')}</sw-button>`;
+      case 'void': return html`<sw-button variant="danger" data-act="void" @click=${() => void this.openVoid(b)}>${tr('ביטול')}</sw-button>`;
       case 'delete': return html`<sw-button variant="danger" data-act="delete" @click=${() => this.open('delete')}>${tr('מחיקת טיוטה')}</sw-button>`;
       default: return nothing;
     }
@@ -396,7 +403,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חשבון {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
-        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>${voidNotice(this.about.payments)}
+        <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>${voidNotice(this.about)}
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>
           <textarea id="vr" data-reason class="${reasonEmpty && this.reasonTouched ? 'err' : ''}" aria-required="true" placeholder=${tr('חובה')} .value=${this.reason} @input=${(e: Event) => { this.reason = (e.target as HTMLTextAreaElement).value; this.reasonTouched = true; }} @blur=${() => (this.reasonTouched = true)}></textarea>
           ${reasonEmpty && this.reasonTouched ? html`<div class="msg" role="alert" data-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>${err}

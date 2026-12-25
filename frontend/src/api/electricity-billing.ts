@@ -646,8 +646,10 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return tr('דיווח הדייר נדחה');
     case 'correct':
       return tr('נוצרה טיוטה מתוקנת');
-    case 'void':
-      return d.reason ? tr('בוטל: {reason}', { reason: String(d.reason) }) : tr('בוטל');
+    case 'void': {
+      const paid = ((d.payments as { number: string }[] | undefined) ?? []).map((x) => x.number).join(', ');
+      return (d.reason ? tr('בוטל: {reason}', { reason: String(d.reason) }) : tr('בוטל')) + (paid ? tr('. הוא תיקן חשבון שסומן כשולם ({numbers})', { numbers: paid }) : '');
+    }
     case 'pdf':
       return tr('קובץ ה-PDF נוצר');
     case 'pdf_failed':

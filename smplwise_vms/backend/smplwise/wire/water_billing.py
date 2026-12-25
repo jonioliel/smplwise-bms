@@ -97,6 +97,7 @@ class WaterCustomer(WireModel):
     to_refund: str = None  # of bills that correct a paid one; each side only when there is something to say (BILL-CORRECTED-LIST-2820)
     to_add: str = None  # a part of open_balance
     refund_marked: str = None  # what was to refund when a correction was marked as paid
+    paid_voided: str = None  # marked as paid, and the bill that corrected it was voided
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
     customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
@@ -257,11 +258,13 @@ class WaterBillsCorrected(WireModel):
 
 class WaterBillSums(WireModel):
     """`paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
-    `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here."""
+    `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+    `paid_voided`: marked as paid, and the bill that corrected it was voided, so no bill in force remembers it and `paid` is without it."""
     open: str
     paid: str
     corrected: WaterBillsCorrected = None
     refund_marked: str = None
+    paid_voided: str = None
 
 
 class WaterBillsPage(WireModel):

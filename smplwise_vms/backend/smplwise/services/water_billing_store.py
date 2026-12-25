@@ -7,7 +7,7 @@ import sqlite3
 from decimal import Decimal
 from typing import Any
 
-from .bill_ledger import BillKind, both_sides, corrections, left_to_pay, refund_marked, refunds_marked
+from .bill_ledger import BillKind, both_sides, corrections, ended, left_to_pay, paid_voided, refunds_marked, traces
 from .customer_span import among
 from .natural_name import by_name
 
@@ -83,7 +83,8 @@ def bills_page(kind: BillKind, conn: sqlite3.Connection, *, account_id: str | No
     said: dict[str, Any] = {k: str(v) for k, v in sums.items()}
     if any(differences):
         said["corrected"] = {"paid": str(sums["paid"] + sum(differences)), **both_sides(differences)}
-    said.update(refund_marked(refunds_marked(kind, conn, billed).values()))
+    over = conn.execute(f"SELECT b.id, b.state, b.replaces_bill_id {base} AND b.replaces_bill_id IS NOT NULL AND {ended(kind)}", args).fetchall()
+    said.update(traces(refunds_marked(kind, conn, [*billed, *over]).values(), paid_voided(kind, conn, over).values()))
     if state:
         base += " AND b.state = ?"
         args.append(state)

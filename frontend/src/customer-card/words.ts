@@ -52,7 +52,7 @@ export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind 
 export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
 /** Beside what is to pay: what is to refund, and how much of it is the rest of a bill that was corrected after it was paid (BILL-CORRECTED-LIST-2820). */
 export const sidesText = (s: Sides): string[] => [...(s.refund ? [tr('להחזר {sum}', { sum: money(s.refund) })] : []), ...(s.add ? [tr('מתוכם להשלמה {sum}', { sum: money(s.add) })] : []),
-  ...(s.marked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(s.marked) })] : [])];
+  ...(s.marked ? [tr('סומן כשולם עם {sum} להחזר', { sum: money(s.marked) })] : []), ...(s.voided ? [tr('סומן כשולם ובוטל {sum}', { sum: money(s.voided) })] : [])];
 export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : s === 'corrected' ? tr('תוקן אחרי תשלום') : tr('שולם'));
 export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : s === 'corrected' ? '' : 'ok');
 export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;

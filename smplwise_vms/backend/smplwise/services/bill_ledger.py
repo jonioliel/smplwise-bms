@@ -138,10 +138,11 @@ def void_bill(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str, a
         raise ApiError(422, "reason_required", "חובה לציין סיבת ביטול.", details={})
     if row["state"] not in ("issued", "sent"):
         raise conflict("bill_state", tpl("אי אפשר לבטל חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+    paid = {"payments": left} if row["replaces_bill_id"] and (left := payments_left(kind, conn, row)) else {}  # BILL-VOID-AFTER-PAID-2820: no bill in force remembers it from here on
     conn.execute(f"UPDATE {kind.table} SET state = 'void', void_reason = ?, voided_at = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (reason.strip(), now_iso(), now_iso(), bid))
-    event(kind, conn, bid, "void", actor, {"reason": reason.strip()})
-    audit(kind, conn, actor, "bill.void", bid, request_id)
+    event(kind, conn, bid, "void", actor, {"reason": reason.strip(), **paid})
+    audit(kind, conn, actor, "bill.void", bid, request_id, paid or None)
 
 
 def open_correction(kind: BillKind, conn: sqlite3.Connection, bid: str) -> sqlite3.Row | None:
@@ -320,11 +321,22 @@ def marked_paid(kind: BillKind, conn: sqlite3.Connection, bill_ids: Sequence[str
 
 
 def refunds_marked(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
-    """{bill id: what was to refund when a correction in its line was marked as paid}, of these bills. The mark does not say whether the money went back, and
+    """{bill id: what was to refund when a correction in its line was marked as paid}, of these bills (each the last of its line). The mark does not say whether the money went back, and
     from then on the correction counts as paid, so the lists go on saying the sum (BILL-CORRECTED-LIST-2820)."""
     sums = {bid: [Decimal(m["total"] or "0") for m in marks]
-            for bid, marks in _marks(kind, conn, [b["id"] for b in bills if b["replaces_bill_id"] and b["state"] in ("issued", "sent", "paid")]).items()}
+            for bid, marks in _marks(kind, conn, [b["id"] for b in bills if b["replaces_bill_id"] and b["state"] != "draft"]).items()}
     return {bid: gone for bid, paid in sums.items() if (gone := sum((max(a - b, Decimal(0)) for a, b in pairwise(paid)), Decimal("0.00")))}
+
+
+def ended(kind: BillKind, bill: str = "b") -> str:
+    """The condition of a line of bills that ended with a void: no bill took the place of this one."""
+    return f"({bill}.state = 'void' AND NOT EXISTS (SELECT 1 FROM {kind.table} n WHERE n.replaces_bill_id = {bill}.id AND n.state != 'draft'))"
+
+
+def paid_voided(kind: BillKind, conn: sqlite3.Connection, bills: Iterable[Mapping[str, Any]]) -> dict[str, Decimal]:
+    """{bill id: the last sum that was marked as paid in its line} of those among these bills (`ended`) whose line ended with a void: no bill in force remembers it, so the
+    lists say it by itself (BILL-VOID-AFTER-PAID-2820)."""
+    return {bid: Decimal(m["total"] or "0") for bid, m in marked_paid(kind, conn, [b["id"] for b in bills if b["replaces_bill_id"] and b["state"] == "void"]).items()}
 
 
 def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -335,8 +347,8 @@ def payments_left(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, A
         ends = [bill]
     elif bill["state"] == "draft" and not bill["replaces_bill_id"]:
         ends = conn.execute(
-            f"SELECT b.id, b.period_start, b.period_end FROM {kind.table} b WHERE b.account_id = ? AND b.customer_id = ? AND b.state = 'void' AND b.period_start < ? AND b.period_end > ? "
-            f"AND NOT EXISTS (SELECT 1 FROM {kind.table} n WHERE n.replaces_bill_id = b.id AND n.state != 'draft') ORDER BY b.period_start, b.created_at",
+            f"SELECT b.id, b.period_start, b.period_end FROM {kind.table} b WHERE b.account_id = ? AND b.customer_id = ? AND b.period_start < ? AND b.period_end > ? "
+            f"AND {ended(kind)} ORDER BY b.period_start, b.created_at",
             (bill["account_id"], bill["customer_id"], bill["period_end"], bill["period_start"])).fetchall()
     else:
         return []
@@ -386,10 +398,10 @@ def both_sides(differences: Iterable[Decimal]) -> dict[str, str]:
     return {k: str(v) for k, v in sides.items() if v}
 
 
-def refund_marked(refunds: Iterable[Decimal]) -> dict[str, str]:
-    """The refunds of `refunds_marked` as one number of the lists; nothing when there is none."""
-    total = sum(refunds, Decimal("0.00"))
-    return {"refund_marked": str(total)} if total else {}
+def traces(refunds: Iterable[Decimal], voided: Iterable[Decimal]) -> dict[str, str]:
+    """What the marks left behind, as the lists say it: `refunds_marked` and `paid_voided`, each as one number, and nothing when there is none."""
+    sums = {"refund_marked": sum(refunds, Decimal("0.00")), "paid_voided": sum(voided, Decimal("0.00"))}
+    return {k: str(v) for k, v in sums.items() if v}
 
 
 def to_look_at_again(kind: BillKind, bill: Mapping[str, Any], comp: Any) -> bool:

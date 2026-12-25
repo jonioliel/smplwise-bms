@@ -78,4 +78,20 @@ for (const l of ['he', 'en'] as const) {
     await noOverflow(page);
     await shot(page, info, `issue-water-${l}`);
   });
+  test(`water: the payment could not be checked, and the money after the void, ${l}`, async ({ page }, info) => {
+    await installWaterMock(page, { bill: { b3: { replaces_bill_id: 'b2' } }, sums: { open: '1696.90', paid: '548.21', paid_voided: '743.40' } });
+    if (l === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': l }, stored: ['ui.lang'] } }));
+    await page.route(/infra\/water\/bills\/b3\/before-issue$/, (r) => r.fulfill({ status: 500, json: { code: 'internal', user_message: 'x', correlation_id: 'x', details: {} } }));
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills/b3'));
+    await page.locator('[data-act="void"]').click();
+    await expect(page.locator('[data-dialog="void"] [data-void-unchecked]')).toContainText(l === 'he' ? 'לא הצלחנו לבדוק' : 'could not check');
+    expect(await scrolls(page, 'void')).toEqual([]);
+    await shot(page, info, `void-unchecked-${l}`);
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills'));
+    await expect(page.locator('[data-bt="corrected"]')).toContainText('743.40');
+    await noOverflow(page);
+    await shot(page, info, `tile-voided-${l}`);
+  });
 }
