@@ -68,4 +68,8 @@ on a draft whose form had moved. By section 3 the first press shows it and the s
 
 ## 8. What ran
 
-RAN_PLACEHOLDER
+- Before the fix (`2aa5d2dd9b`, test server), `test_bill_paid_difference_2820.py`: 27 failed, 12 passed (the cases that guard what was right).
+- After the fix, inside `BILL-CORRECTED-LIST-2820` (`87f7279cb0`, test server): this file, `test_bill_correct*`, `test_customer_[pr]*` and others beside them: 751 passed, 1 failed; with `test_customer_parts*`, `test_water_billing*` and
+  `test_wire*`: 726 passed, 1 failed. Both times the failure is the open sum in `test_water_billing_s3.py`, which this row changes by the calculation above (649.95 - 649.95 = 0.00); it was corrected since.
+- NOT_RUN yet on the head of this branch, waiting in the queue of the test server: all the files above again, `test_bill_paid_before_sealed_2820.py`, `test_elec_climb_hold_2810.py`, the residents' bills, ruff, types,
+  eslint, unit tests, pictures, and the size of the bills part of the residents' page (limit 10,240 bytes).
