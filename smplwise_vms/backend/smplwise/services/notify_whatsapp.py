@@ -517,6 +517,7 @@ class Job:
     text: str = field(repr=False)
     mode: str = "new"
     severity: str = "info"
+    in_care: bool = False                  # SHIFT-ALERT-2820: an escalation that is wanted although somebody holds the alert
     attempt: int = 0                       # attempts already made
     created: float = field(default_factory=time.monotonic)
     down_since: float | None = None
@@ -637,7 +638,7 @@ def still_wanted(conn: sqlite3.Connection, job: Job) -> str | None:
     if row is None:
         return "no_reach"
     n = notify._row_note(row)
-    if (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open"):
+    if (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open" and not job.in_care):
         return "no_reach"
     pol = conn.execute("SELECT enabled, channels_json FROM notify_policies WHERE source = ?", (n["source"],)).fetchone()
     try:
@@ -881,13 +882,14 @@ class WhatsAppNotifyChannel(Channel):
                 continue
             # review F9: the channel's own detail level (never the body); the lock-screen `generic` level is never loosened
             level = "generic" if (cfg["detail"] == "generic" or d.settings.get("lockscreen") == "generic") else "type_place"
-            text = render(d.n, mode=d.mode, level=level, lang=found.lang, tz_name=d.tz, now=d.now)
+            text = render(d.n, mode="renotify" if d.in_care else d.mode,  # held by somebody: an update, not "not acknowledged yet"
+                           level=level, lang=found.lang, tz_name=d.tz, now=d.now)
             out.append(Target(self.name, uid, ref, "queued", None, {"digits": found.digits, "text": text}))
         return out
 
     def send(self, notifier: Any, d: Dispatch, targets: list[Target]) -> None:
         """On the notifier thread: only hands the targets to the channel's worker (no HA call, no wait)."""
-        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity) for t in targets if t.status == "queued"]
+        jobs = [Job(t.delivery_id, d.nid, t.user_id or "", t.data["digits"], t.data["text"], d.mode, d.severity, d.in_care) for t in targets if t.status == "queued"]
         if not jobs:
             return
         with _LOCK:

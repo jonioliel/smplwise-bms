@@ -93,6 +93,12 @@ class Dispatch:
     def severity(self) -> str:
         return self.n["severity"]
 
+    @property
+    def in_care(self) -> bool:
+        """SHIFT-ALERT-2820: an escalation that goes out although somebody holds the alert (the next holder, the next shift). A channel carries it into its
+        job: the check before each attempt then leaves out only the condition that the alert is still open."""
+        return bool(self.item.get("held"))
+
     def window_holds(self, channel: str) -> bool:
         """An active quiet window holds THIS channel (never an escalation). By default only phone / browser push: the others ignore the window."""
         return bool(self.quiet_window) and self.mode != "escalate" and channel in self.quiet_window_channels
@@ -389,7 +395,7 @@ class WebPushChannel(Channel):
             lang = t.data.get("lang") or "he"
             payload = payload_v2(d.note(lang, t.data.get("own")), d.settings["lockscreen"], tokens=t.data.get("tokens"), door=t.data["door"], tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
             job = push.Job(s["id"], t.user_id, s["endpoint"], s["p256dh"], s["auth"], push.encode_payload(payload), "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
-                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode)  # type: ignore[arg-type]
+                           notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode, in_care=d.in_care)  # type: ignore[arg-type]
             notifier.attempt(job, key)
 
 
