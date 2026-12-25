@@ -253,7 +253,7 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
             "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: v for k, v in bills.items() if k != "items"} if bills else None, "use": _use(reach, eid), "meters": meters,
-            "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
+            "before": {"id": before["customer_id"], "name": reach.named(reach.customer(before["customer_id"]))["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
 
 
 def overview(reach: Reach) -> list[dict[str, Any]]:
@@ -266,9 +266,9 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         if v["running"] and (reach.edits_at(h["building_id"]) or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     with reach.every_customer():
-        rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c) and not reach.gone(c)]
+        rows = [(c["id"], c["energy_customer_id"], c["kind"], reach.named(c)["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c) and not reach.gone(c)]
     if reach.bills_view:
-        rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
+        rows += [(None, e["id"], None, reach.named_billing(e)["name"]) for e in conn.execute("SELECT id, name, customer_number FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()
                  if reach.reads_billing(e["id"])]
     return [{"id": cid, "energy_customer_id": eid if cid is None or reach.reads_bills({"id": cid}) else None, "kind": kind, "name": name, "places": places.get(cid, []),

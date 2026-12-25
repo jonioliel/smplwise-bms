@@ -433,7 +433,7 @@ def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias
 @router.get(f"{API}/accounts/{{aid}}/history", **wire(W.WaterAccountHistory))
 def account_history(aid: str, request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                     past: int = Query(12, ge=1, le=24)) -> dict[str, Any]:
-    return wb.account_history(conn, _provider(conn, request), wb.get_account(conn, aid), past, _money(conn, principal, aid))
+    return customer_names.periods(conn, Span(conn, principal), wb.account_history(conn, _provider(conn, request), wb.get_account(conn, aid), past, _money(conn, principal, aid)))
 
 
 @router.get(f"{API}/accounts/{{aid}}/bills", **wire(W.WaterBillList))

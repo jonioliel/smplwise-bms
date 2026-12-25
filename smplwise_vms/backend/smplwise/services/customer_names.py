@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 KEY = "energy.viewer_names"
 WORKS_WITH_THEM = ("energy.bills", "energy.manage", "water.bills", "water.manage")
 
-register("customer_names", {"number": ("לקוח {number}", "Customer {number}")})
+register("customer_names", {"number": ("לקוח {number}", "Customer {number}"), "no_number": ("לקוח", "Customer")})
 
 
 def limited(conn: sqlite3.Connection) -> bool:
@@ -33,13 +33,19 @@ def may_search(conn: sqlite3.Connection, span: Span) -> bool:
 
 
 def instead(number: Any) -> str:
-    return t("customer_names.number", number=number)
+    """A customer of the residents alone, or of an old bill, may have no number."""
+    return t("customer_names.number", number=number) if number else t("customer_names.no_number")
 
 
 def _of(span: Span, his: Mapping[str, Any]) -> dict[str, Any]:
-    if span.sees(None, his["id"], *WORKS_WITH_THEM):
+    if told(span, None, his["id"]):
         return dict(his)
     return {**his, "name": instead(his["customer_number"]), **({"address": None} if his.get("address") else {})}
+
+
+def told(span: Span, cid: str | None, eid: str | None) -> bool:
+    """Whether this caller works with the customer: his card (`cid`), or a billing customer nobody linked yet (`eid`)."""
+    return span.sees(cid, eid, *WORKS_WITH_THEM)
 
 
 def customer(conn: sqlite3.Connection, span: Span, his: Mapping[str, Any]) -> dict[str, Any]:
@@ -51,4 +57,13 @@ def accounts(conn: sqlite3.Connection, span: Span, items: list[dict[str, Any]]) 
     """The accounts of a list, each with its customer, and with the customer its last bill was made for."""
     if not limited(conn):
         return items
-    return [{**a, "customer": a["customer"] and _of(span, a["customer"]), "last_bill": (b := a.get("last_bill")) and {**b, "customer": _of(span, b["customer"])}} for a in items]
+    return [{**a, "customer": a["customer"] and _of(span, a["customer"]), "last_bill": _bill(span, a.get("last_bill"))} for a in items]
+
+
+def _bill(span: Span, bill: dict[str, Any] | None) -> dict[str, Any] | None:
+    return bill and {**bill, "customer": _of(span, bill["customer"])}
+
+
+def periods(conn: sqlite3.Connection, span: Span, out: dict[str, Any]) -> dict[str, Any]:
+    """The periods of an account, each with its bill and the customer that bill was made for."""
+    return {**out, "periods": [{**p, "bill": _bill(span, p["bill"])} for p in out["periods"]]} if limited(conn) else out

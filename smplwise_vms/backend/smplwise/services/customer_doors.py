@@ -193,7 +193,7 @@ def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any
     for h in rows:
         c = seen.get(h["customer_id"])
         if c is not None:
-            out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.reads_bills(c) else None,
+            out.append({"id": c["id"], "kind": c["kind"], "name": reach.named(c)["name"], "customer_number": c["customer_number"] if reach.reads_bills(c) else None,
                         "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"]),
                         "turns": len(rows) == 1 and bool(turns(reach, c, [h]))})  # the form offers it for one stay
     return out
@@ -266,12 +266,12 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
             shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
             more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
             bills = reach.reads_bills(c)
-            add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if bills else None}, c, shown, more, True, bills=bills)
+            add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if bills else None}, reach.named(c), shown, more, True, bills=bills)
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             if reach.reads_billing(e["id"]):
-                add({"energy_customer_id": e["id"]}, e, cs.billing_details(reach, e), [], reach.bills_edit and reach.span.all_of(None, e["id"], *reach.EDITS))
+                add({"energy_customer_id": e["id"]}, reach.named_billing(e), cs.billing_details(reach, e), [], reach.bills_edit and reach.span.all_of(None, e["id"], *reach.EDITS))
     if reach.tenants:
         for r in conn.execute(
                 "SELECT t.id, t.name, t.phone, t.unit_id, u.label, u.kind, f.name AS floor_name, f.building_id, b.name AS building_name FROM tenant_cards t "
@@ -479,7 +479,7 @@ def _held_by_another(reach: Door, h: Mapping[str, Any], stay: Mapping[str, Any])
     bill. The refusal says which stay the screen opens it with. A turnover of a whole floor is not how one of its units is given away."""
     whole = bool(stay["floor_id"] and h["unit_id"])
     c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (stay["customer_id"],)).fetchone())
-    who = {"customer_id": c["id"], "holding_id": stay["id"], "held_by": c["name"]} if reach.sees(c) else {"customer_id": None, "holding_id": None, "held_by": None}
+    who = {"customer_id": c["id"], "holding_id": stay["id"], "held_by": reach.named(c)["name"]} if reach.sees(c) else {"customer_id": None, "holding_id": None, "held_by": None}
     return conflict("customer_holds_floor" if whole else "customer_turnover_needed", msg("holds_floor" if whole else "turnover_needed"),
                     unit_id=h["unit_id"] or stay["unit_id"], floor_id=stay["floor_id"], floor_name=stay["floor_name"] if stay["floor_id"] else None, **who)
 

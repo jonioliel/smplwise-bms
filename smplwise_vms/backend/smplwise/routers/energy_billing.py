@@ -512,7 +512,7 @@ def account_periods(aid: str, principal: Principal = Depends(_accounts_read), co
         b = store.period_bill(conn, aid, p.start, p.end)
         state = "future" if p.start > today else ("open" if p.end > today else ("billed" if b is not None and b["state"] != "draft" else ("draft" if b is not None else "open")))
         out.append({**p.as_api(), "end_exclusive": p.end.isoformat(), "state": state, "bill": eb.bill_summary(conn, b, money) if b is not None else None})
-    return {"periods": out}
+    return customer_names.periods(conn, Span(conn, principal), {"periods": out})
 
 
 @router.get("/energy/accounts/{aid}/history", **wire(W.EnergyAccountHistory))
@@ -521,7 +521,7 @@ def account_history(aid: str, request: Request, principal: Principal = Depends(_
     """Consumption per billing period, also for periods without a bill (from the readings with the account formula), and the
     chart comparison of the latest ended period (previous periods, same period last year). energy.view; money only with energy.bills."""
     acc = eb.get_account(conn, aid)
-    return eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid))
+    return customer_names.periods(conn, Span(conn, principal), eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid)))
 
 
 @router.get("/energy/accounts/{aid}/status", **wire(W.EnergyAccountStatus))

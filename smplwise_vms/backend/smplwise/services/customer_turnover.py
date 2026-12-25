@@ -499,7 +499,7 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
         if nxt["customer_id"] == c["id"]:
             raise _bad(customers.msg("not_found"), "next")
         n = reach.customer(nxt["customer_id"])
-        who, billing, about = {"id": n["id"], "name": n["name"]}, n["energy_customer_id"], n["revision"]
+        who, billing, about = {"id": n["id"], "name": reach.named(n)["name"]}, n["energy_customer_id"], n["revision"]
         if accounts and n["billing_closed"]:
             blockers.append(_issue("customer_closed"))
         elif accounts and not billing:
@@ -1106,7 +1106,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     conn, side = reach.conn, "leaving" if customer_id == record["from"] else "entering"
     c, h = reach.customer(customer_id), _holding(conn, record)
     building = h["building_id"] if h else None
-    who = {"id": c["id"], "name": c["name"]}
+    who = {"id": c["id"], "name": reach.named(c)["name"]}
     place = _place(reach.conn, {**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.edits_at(building) or reach.building(building)) else None
     zone = _zone(conn)
     ends, starts = ({f"{k}_time": turnover_hour.clock(dt.datetime.fromisoformat(record[f"{k}_at"]), zone)} if record.get(f"{k}_at") else {} for k in ("ends", "starts"))
