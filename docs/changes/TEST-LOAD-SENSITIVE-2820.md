@@ -13,7 +13,7 @@ Each of the seven failed in the night of 25.12 while the server ran many jobs, a
 | `unit-resident-2690`, line 673 | 30 s over, no page | the test | the packages are out of the larger build, and the build has its own time |
 | `unit-arx-resilience-2540`, line 152 | the page that was saved with the failure already shows the sign-in form | the test | waits for the refusal, then moves the page's clock |
 | `elec-existing-abilities-2780`, line 320, tablet | "try again" was pressed, and the list stood in its loading state for 25 s | the test may have caused it, and **the product can do the same**: section 2 | one demo server that recovers, instead of a second one put in its place |
-| `pixel-access-status` | the browser did not finish one picture in 5 s; the page had settled before | the machine | 20 s for the picture, as 20 other picture checks have |
+| `pixel-access-status` | the browser did not finish one picture in 5 s; the page had settled before | the machine | 20 s for the picture; 20 other picture calls already have 15 or 20 s |
 | `bills-new-number-2800`, line 286 | the demo server held the first read instead of the one after the word | the test | none here: fixed in 2.81 (0b30c52411) |
 
 ### The lock of the database
