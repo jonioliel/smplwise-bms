@@ -1,4 +1,4 @@
-"""SHIFT-ROSTER-2820: what the housekeeping forgets - closed events, answered swaps and one-slot changes older than the handovers' history (`keep_days`)."""
+"""SHIFT-ROSTER-2820: what the housekeeping forgets - closed events, handovers of teams, answered swaps and one-slot changes older than the handovers' history (`keep_days`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -10,7 +10,7 @@ from ...test_reset import register_reset
 from .. import shift_handover
 from ..janitors import Every
 from ..timeutil import iso_utc
-from . import clock
+from . import clock, ends
 from .events import photo_path
 
 _PASS = Every(3600.0)
@@ -23,6 +23,7 @@ def prune(conn: sqlite3.Connection, data_dir: Path) -> int:
     old = [r[0] for r in conn.execute("SELECT id FROM shift_events WHERE state = 'done' AND closed_at < ?", (stamp,)).fetchall()]
     conn.executemany("DELETE FROM shift_handover_events WHERE event_id = ?", [(i,) for i in old])
     conn.executemany("DELETE FROM shift_events WHERE id = ?", [(i,) for i in old])
+    ends.prune(conn, stamp)
     for table in ("shift_slots", "shift_slot_people", "shift_swaps"):
         conn.execute(f"DELETE FROM {table} WHERE day < ?", (day,))
     conn.execute("DELETE FROM shift_absences WHERE to_day < ?", (day,))

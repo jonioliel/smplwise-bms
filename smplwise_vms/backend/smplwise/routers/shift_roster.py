@@ -22,6 +22,7 @@ from ..services import shift_handover as handover
 from ..services.shift_handover import clean_notes
 from ..services.shifts import alerts as al
 from ..services.shifts import changes as ch
+from ..services.shifts import ends
 from ..services.shifts import events as ev
 from ..services.shifts import people as pp
 from ..services.shifts import planned, rotation
@@ -47,6 +48,7 @@ CONFLICTS = {
     "shift_swap_closed": "הבקשה להחלפה כבר לא פתוחה.",
     "shift_name_taken": "כבר יש צוות בשם הזה.",
     "shift_phone_exists": "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.",
+    "shift_not_running": "אפשר לסיים רק משמרת שפעילה עכשיו, ומי שנמצא בה מסיים אותה.",
     "no_address": "אין מספר טלפון רשום.",
     "shift_whatsapp_off": "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.",
 }
@@ -160,7 +162,7 @@ def _joiners(ctx: Ctx, rows: list[dict[str, Any]], reach: pp.Reachable) -> list[
 def _slot_detail(ctx: Ctx, team: dict[str, Any], slot: Slot) -> dict[str, Any]:
     manage = ctx.rights.manages(team)
     join = _joiners(ctx, ch.candidates(ctx.board, slot), pp.Reachable(ctx.conn, ctx.board.active)) if manage and slot.b > ctx.board.now else []
-    return {"slot": ctx.board.slot_view(slot, ctx.me), "manage": manage, "can_join": join, "warnings": ctx.board.warnings([slot])}
+    return {"slot": ctx.board.slot_view(slot, ctx.me), "manage": manage, "can_join": join, "warnings": ctx.board.warnings([slot]), "tells": ctx.board.settings["tell_changes"] and slot.b > ctx.board.now and slot.day <= ctx.board.today + TOLD_DAYS}
 
 
 def _freed(ctx: Ctx, slots: list[Slot], person: str, prefer: str | None = None) -> list[dict[str, Any]]:
@@ -173,10 +175,13 @@ def _freed(ctx: Ctx, slots: list[Slot], person: str, prefer: str | None = None) 
     return out
 
 
+TOLD_DAYS = dt.timedelta(days=31)
+
+
 def _tell(before: Ctx, after: Ctx, team_ids: Iterable[str], wanted: bool) -> int:
     """The people whose slots of the next month changed hear about it once."""
     ids, told = list(team_ids), {}  # type: ignore[var-annotated]
-    lo, hi = before.board.today - dt.timedelta(days=1), before.board.today + dt.timedelta(days=31)
+    lo, hi = before.board.today - dt.timedelta(days=1), before.board.today + TOLD_DAYS
     a = Board(before.conn, lo, hi)
     for tid in ids if wanted and after.board.settings["tell_changes"] else ():
         old = {s.key: s for s in before.board.slots(tid, lo, min(hi, before.board.hi))} if tid in before.board.teams else {}
@@ -215,12 +220,14 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     """SHIFT-ROSTER-2820: who is on now in every team the person reads, who comes next, the own shift, the open events."""
     ctx = Ctx(conn, principal)
     b, teams, mine, out = ctx.board, ctx.rights.readable(), None, []
+    site = ends.of_site(conn, ctx.rights)
     own, running = None, []
     for t in teams:
         slot, nxt = b.around(t["id"])
         on = b.running(t["id"])
         running += on
-        out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me)})
+        out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me),
+                    "can_end": ends.slot_of(b, ctx.rights, t, site) is not None, "handovers": [ends.view(conn, b, h, ctx.me) for h in ends.recent(conn, b, t["id"])]})
         slot = next((s for s in on if ctx.me in s.people), slot)
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
@@ -230,7 +237,7 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     seen = ev.Viewer(conn, b, ctx.rights)
     ids = [t["id"] for t in teams]
     count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
-    return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine,
+    return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine, "can_end": site or any(t["can_end"] for t in out),
             "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.rows(conn, ids, "all")]},
             "planned": planned.view(conn, principal, b, ctx.rights, planned.window(b, own, running))}
 
@@ -936,6 +943,7 @@ class SettingsIn(_In):
     revision: StrictInt
     enabled: StrictBool | None = None
     events: EventsRules | None = None
+    end_by: Literal["on_shift", "manager"] | None = None
     rest: RestRules | None = None
     alerts: AlertRules | None = None
     tell_changes: StrictBool | None = None

@@ -93,13 +93,35 @@ class ShiftWarning(ExactModel):
     count: int | None
 
 
+class ShiftOpenEvent(ExactModel):
+    id: str
+    title: str
+    state: Literal["open", "done"]
+
+
+class ShiftTeamHandover(ExactModel):
+    """What the people of a shift left for the next shift of their team. `open_events`: open when it was written; `state` is of now."""
+    id: str
+    team_id: str
+    day: str
+    part: str
+    part_name: str
+    by: ShiftPerson | None
+    at: str
+    notes: str
+    open_events: list[ShiftOpenEvent]
+
+
 class ShiftNowTeam(ExactModel):
-    """`also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too."""
+    """`also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. `handovers`: of the last two
+    slots of the team that were ended, newest first, up to 72 hours back."""
     team: ShiftTeamHead
     slot: ShiftSlot | None
     also: list[ShiftSlot]
     next: ShiftSlot | None
     backup: ShiftPerson | None
+    can_end: bool
+    handovers: list[ShiftTeamHandover]
 
 
 class ShiftMine(ExactModel):
@@ -196,6 +218,7 @@ class ShiftNow(ExactModel):
     at: str
     teams: list[ShiftNowTeam]
     mine: ShiftMine | None
+    can_end: bool
     events: ShiftNowEvents
     planned: ShiftNowPlanned
 
@@ -321,11 +344,12 @@ class ShiftCandidate(ExactModel):
 
 
 class ShiftSlotDetail(ExactModel):
-    """`can_join` is empty for a reader who does not manage the team; `warnings` follow a change."""
+    """`can_join` is empty for a reader who does not manage the team; `warnings` follow a change; `tells`: who is added or taken out is told (setting `tell_changes`)."""
     slot: ShiftSlot
     manage: bool
     can_join: list[ShiftCandidate]
     warnings: list[ShiftWarning] = []
+    tells: bool
 
 
 class ShiftAbsence(ExactModel):
@@ -445,21 +469,31 @@ class ShiftEndEvent(ExactModel):
     from_earlier_shift: bool
 
 
+class ShiftEndTeam(ExactModel):
+    id: str
+    name: str
+
+
 class ShiftEndForm(ExactModel):
+    """`team`: whose shift ends, null = the handover of the whole site only. `site`: the handover of the site is written too; false = `items` is empty and `source` is `shift`."""
     zone: str
     from_: str = Field(alias="from")
-    source: Literal["last_handover", "clamped", "default"]
+    source: Literal["last_handover", "clamped", "default", "shift"]
     default_hours: int
     previous_id: str | None
     items: list[str]
     events: list[ShiftEndEvent]
     next_people: list[str]
+    site: bool
+    team: ShiftEndTeam | None
+    teams: list[ShiftEndTeam]
 
 
 class ShiftEnded(ExactModel):
-    """The handover everybody knows, with the events that stay open."""
+    """`handover`: of the whole site, by who may write it. `team_handover`: for the next shift of the team. With the events that stay open."""
     zone: str
-    handover: ShiftHandover
+    handover: ShiftHandover | None
+    team_handover: ShiftTeamHandover | None
     events: list[ShiftEndEvent]
 
 
@@ -504,6 +538,7 @@ class ShiftSettingsRanges(ExactModel):
 class ShiftSettings(ExactModel):
     enabled: bool
     events: ShiftEventRules
+    end_by: Literal["on_shift", "manager"]
     rest: ShiftRest
     alerts: ShiftAlertRules
     tell_changes: bool
