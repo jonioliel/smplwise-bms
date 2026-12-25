@@ -12,7 +12,7 @@ test('sizes are told in the unit a person reads, and what is missing is rounded 
   expect(missingBytes({ needed_bytes: 1, free_bytes: 3 })).toBeNull();
 });
 
-test('the measurements a backup was made without; nothing for a whole one and for a server that does not say', () => {
+test('the measurements that are missing in a backup, all or some; nothing for a whole one and for a server that does not say', () => {
   expect([['energy'], ['water'], ['energy', 'water'], [], undefined].map((missing_parts) => missingPartsText({ missing_parts })))
-    .toEqual(['בלי מדידות החשמל', 'בלי מדידות המים', 'בלי מדידות החשמל והמים', '', '']);
+    .toEqual(['חסרות מדידות חשמל', 'חסרות מדידות מים', 'חסרות מדידות חשמל ומים', '', '']);
 });

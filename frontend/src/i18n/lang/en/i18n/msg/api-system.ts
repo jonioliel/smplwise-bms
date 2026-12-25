@@ -335,7 +335,7 @@ export const en = {
   'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
   'ההעלאה כבר לא קיימת בשרת. בדקו אם הגיבוי ברשימה, ואם לא, העלו שוב.': 'The upload is no longer on the server. Check whether the backup is in the list. If it is not, upload the file again.',
   'הקובץ נבדק ונדחה: הוא לא גיבוי תקין.': 'The file was checked and refused: it is not a valid backup.',
-  'בלי מדידות החשמל והמים': 'Without the electricity and water measurements',
-  'בלי מדידות החשמל': 'Without the electricity measurements',
-  'בלי מדידות המים': 'Without the water measurements',
+  'חסרות מדידות חשמל ומים': 'Missing electricity and water measurements',
+  'חסרות מדידות חשמל': 'Missing electricity measurements',
+  'חסרות מדידות מים': 'Missing water measurements',
 };

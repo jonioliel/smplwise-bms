@@ -100,7 +100,7 @@ export function mailLeftText(m: { left: number; waiting: number } = { left: 0, w
 /** BACKUP-HONEST-2820: which measurements a backup was made without; '' when it has them all. */
 export function missingPartsText(b: Pick<BackupEntry, 'missing_parts'>): string {
   const no = (part: string) => b.missing_parts?.includes(part) === true;
-  return no('energy') ? (no('water') ? tr('בלי מדידות החשמל והמים') : tr('בלי מדידות החשמל')) : no('water') ? tr('בלי מדידות המים') : '';
+  return no('energy') ? (no('water') ? tr('חסרות מדידות חשמל ומים') : tr('חסרות מדידות חשמל')) : no('water') ? tr('חסרות מדידות מים') : '';
 }
 
 export const KIND_LABEL: Record<string, string> = {
