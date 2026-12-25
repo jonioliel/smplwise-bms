@@ -27,7 +27,7 @@ The plan in the band of the portrait wall (`sw-wall-plan`) already read its floo
 - **The wall role.** It holds `map.read` and no device states, and `/ha/ws` refuses it. The map now asks for `/ha/ws?for=map`: who sees a map is let in, and without device states hears the two
   messages of the map alone (and the heartbeat, with nothing but whether the platform is connected). Without `for=map` the refusal is as before.
 - **The heartbeat** of `/ha/ws` counts 30 seconds from the last frame that was sent to this person. It counted from the last message in the queue, so on a busy site a person who sees little (the wall
-  account, or somebody with a few floors) got none, and his browser replaced the line and read the floor again, over and over. `/access/ws` and `/events/ws` have the same wait and were not changed.
+  account, or somebody with a few floors) got none, and his browser replaced the line and read the floor again, over and over. `/intercom/ws` and `/events/ws` have the same wait and were not changed.
 - While no socket is open nothing is read, and the first look after that tells the state of every camera. `SW_MAP_LIVE=0` switches it off. No migration, no setting.
 
 ## 3. One state for a camera everywhere
