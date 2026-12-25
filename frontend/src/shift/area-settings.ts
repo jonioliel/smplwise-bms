@@ -10,7 +10,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { shiftArea, type EndBy, type ShiftAreaSettings, type WhoMay } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { refreshShiftAccess } from './area-store';
-import { failText, isConflict } from './area-text';
+import { clash, failText, isConflict, rebase } from './area-text';
 import { shiftFormCss } from './form-css';
 import './need-stepper';
 
@@ -66,8 +66,13 @@ export class ShiftAreaSettingsCards extends LitElement {
   private async load(keep = false) {
     try {
       const d = await shiftArea.settings();
+      const { data: was, draft } = this;
       this.data = d;
-      this.draft = keep && this.draft ? { ...this.draft, revision: d.revision, alerts: { ...this.draft.alerts, ring_everyone: d.alerts.ring_everyone }, alert_choices: d.alert_choices } : d; // the marks are made beside the alerts, not here
+      this.draft = d;
+      if (!keep || !was || !draft) return;
+      const both = [clash(draft, was, d, { enabled: tr('צוותים, לוח ואירועים'), tell_changes: tr('הודעה לעובד כשהשיבוץ שלו משתנה'), end_by: tr('מי יכול לסיים משמרת') }), clash(draft.rest, was.rest, d.rest, { warn: tr('אזהרה כשאין מספיק מנוחה'), hours: tr('שעות מנוחה') })].filter(Boolean).join(' ');
+      if (both) this.message = `${this.message} ${both}`;
+      this.draft = { ...rebase(draft, was, d), rest: rebase(draft.rest, was.rest, d.rest), events: { record: rebase(draft.events.record, was.events.record, d.events.record), close: rebase(draft.events.close, was.events.close, d.events.close) } };
     } catch (e) {
       this.message = failText(e);
       this.failed = true;
@@ -79,11 +84,11 @@ export class ShiftAreaSettingsCards extends LitElement {
     this.failed = false;
   }
   private async save() {
-    const d = this.draft;
-    if (!d || this.busy) return;
+    const { draft: d, data: was } = this;
+    if (!d || !was || this.busy) return;
     this.busy = true;
     try {
-      this.data = await shiftArea.saveSettings({ revision: d.revision, enabled: d.enabled, events: d.events, rest: d.rest, tell_changes: d.tell_changes, ...(d.end_by ? { end_by: d.end_by } : {}) });
+      this.data = await shiftArea.saveSettings({ revision: d.revision, ...Object.fromEntries((['enabled', 'events', 'rest', 'tell_changes', 'end_by'] as const).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(was[k])).map((k) => [k, d[k]])) }); // only what was changed here
       this.draft = this.data;
       this.message = tr('נשמר');
       this.failed = false;

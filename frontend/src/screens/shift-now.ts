@@ -66,13 +66,18 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private handed: { h: TeamHandover; head: string } | null = null;
   @state() private calling = false;
   @state() private setup = false;
-  /** Which of the open alerts is drawn, by its id: a new one does not push away the one that is read. */
-  @state() private alertId = '';
+  /** Which of the open alerts is drawn, by its id, from the first moment on: a new one does not push away the one that is read. Not states:
+   * the drawing itself settles them. `known`: those that were drawn, or stood there when the page opened. */
+  private alertId = '';
+  private readonly known = new Set<string>();
+  private readonly reads = { now: 0, alerts: 0, hand: 0 };
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
   private timer = 0;
+  private edge = 0;
   private off?: () => void;
+  private readonly seen = () => { if (document.visibilityState === 'visible') void this.load(false); };
 
   static styles = [handoverCss, areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) auto / 22rem minmax(0, 1fr); }
@@ -130,24 +135,38 @@ export class ShiftNowScreen extends ControlScreen {
     super.connectedCallback();
     void this.load(true);
     this.timer = window.setInterval(() => { if (document.visibilityState === 'visible') void this.load(false); }, POLL_MS);
+    document.addEventListener('visibilitychange', this.seen);
     this.off = onMeEvent((env) => { if (env.type === 'notification' || env.type === 'notification_state') void this.loadAlerts(); });
   }
   disconnectedCallback() {
     window.clearInterval(this.timer);
+    window.clearTimeout(this.edge);
+    document.removeEventListener('visibilitychange', this.seen);
     this.off?.();
     super.disconnectedCallback();
   }
-  /** Whether the shift that is drawn was read just now. */
+  /** A shift that ends before the next read is read again when it ends. */
+  private watchEnd(d: ShiftNow) {
+    window.clearTimeout(this.edge);
+    const ends = d.teams.flatMap((t) => (t.slot ? [t.slot, ...t.also] : t.also)).map((s) => Date.parse(s.to) - Date.parse(d.at)).filter((ms) => ms > 0 && ms < POLL_MS);
+    if (ends.length) this.edge = window.setTimeout(() => void this.load(false), Math.min(...ends) + 1000);
+  }
+  /** Whether the shift that is drawn was read just now. An answer that a later read passed is not drawn: it is from before what was done here. */
   private async load(first: boolean): Promise<boolean> {
+    const n = ++this.reads.now;
     void this.loadAlerts();
     if (canNav('reports.shift')) void this.loadHandover(first);
     try {
-      this.data = await shiftArea.now();
+      const d = await shiftArea.now();
+      if (n !== this.reads.now) return true;
+      this.data = d;
+      this.watchEnd(d);
       this.stale = false;
       this.error = '';
       this.denied = false;
       return true;
     } catch (e) {
+      if (n !== this.reads.now) return true;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       if (this.denied) this.data = null;
       if (this.data) this.stale = true;
@@ -157,21 +176,29 @@ export class ShiftNowScreen extends ControlScreen {
   }
   /** The alerts are a part of their own (the row SHIFT-ALERT-2820): a server without them shows the shift all the same. */
   private async loadAlerts() {
+    const n = ++this.reads.alerts;
     try {
-      this.alerts = (await shiftArea.alerts()).items;
+      const { items } = await shiftArea.alerts();
+      if (n !== this.reads.alerts) return;
+      this.alerts = items;
       this.alertsRead = 'ok';
     } catch (e) {
+      if (n !== this.reads.alerts) return;
       const none = e instanceof ApiError && e.status === 404;
       if (none) this.alerts = [];
       this.alertsRead = none ? 'ok' : 'failed';
     }
   }
   private async loadHandover(summary: boolean) {
+    const n = ++this.reads.hand;
     try {
-      this.cur = await shiftCurrent();
-      if (summary) this.summary = await shiftSummary({ from: this.cur.draft.from });
+      const cur = await shiftCurrent();
+      if (n !== this.reads.hand && !summary) return;
+      this.cur = cur;
+      if (summary) this.summary = await shiftSummary({ from: cur.draft.from });
       this.handFailed = false;
     } catch {
+      if (n !== this.reads.hand) return;
       this.handFailed = true; // the shift itself is drawn without the figures
     }
   }
@@ -199,12 +226,16 @@ export class ShiftNowScreen extends ControlScreen {
     }
   }
   private async endShift(team: string | null = null) {
+    if (this.busy) return;
+    this.busy = true;
     try {
       const [cur, end] = await Promise.all([canNav('reports.shift') ? shiftCurrent() : null, shiftArea.end(team)]);
       if (cur) this.cur = cur;
       this.end = end;
     } catch (e) {
       this.toaster.show(failText(e));
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -217,7 +248,8 @@ export class ShiftNowScreen extends ControlScreen {
     return d.teams.flatMap((t) => runningOf(t).map(({ person, slot }) => ({ ...person, team: t.team.name, until: this.until(d, slot.to) })));
   }
   private left(min: number): string {
-    return min < 60 ? tr('נשארו {n} דקות', { n: min }) : tr('נשארו {h} שעות', { h: Math.round(min / 6) / 10 });
+    const h = Math.round(min / 6) / 10;
+    return min < 60 ? (min === 1 ? tr('נשארה דקה') : tr('נשארו {n} דקות', { n: min })) : h === 1 ? tr('נשארה שעה') : tr('נשארו {h} שעות', { h });
   }
   private nextOf(t: TeamNow): string {
     return t.next?.people.length ? t.next.people.map((p) => p.name).join(', ') : '';
@@ -310,9 +342,13 @@ export class ShiftNowScreen extends ControlScreen {
     const at = Math.max(0, open.findIndex((a) => a.notification_id === this.alertId));
     const top = open[at];
     if (!top) return nothing;
+    for (const a of this.known.size ? [top] : open) this.known.add(a.notification_id);
+    this.alertId = top.notification_id;
+    const fresh = open.find((a) => !this.known.has(a.notification_id));
+    const see = (id = '') => { this.alertId = id; this.requestUpdate(); };
     return html`<shift-alert ?phone=${this.layout === 'phone'} .alert=${top} zone=${zone} @call=${(e: CustomEvent<string>) => void this.call({ user_id: e.detail })} @say=${(e: CustomEvent<string>) => this.toaster.show(e.detail)}
         @changed=${(e: CustomEvent<ShiftAlert | null>) => { const next = e.detail; if (next) this.alerts = this.alerts.map((a) => (a.notification_id === next.notification_id ? next : a)); void this.loadAlerts(); void refreshShiftAccess(); }}></shift-alert>
-      ${open.length > 1 ? html`<div class="more" data-more-alerts><span class="note">${tr('התראות פתוחות: {n}', { n: open.length })}</span><sw-pager .page=${at + 1} .pages=${open.length} @page-change=${(e: CustomEvent<{ page: number }>) => { this.alertId = open[e.detail.page - 1]?.notification_id ?? ''; }}></sw-pager></div>` : nothing}`;
+      ${open.length > 1 ? html`<div class="more" data-more-alerts><span class="note" role="status">${fresh ? html`<sw-button size="sm" icon="bell" data-new-alert @click=${() => see(fresh.notification_id)}>${tr('הגיעה התראה חדשה')}</sw-button>` : tr('התראות פתוחות: {n}', { n: open.length })}</span><sw-pager .page=${at + 1} .pages=${open.length} @page-change=${(e: CustomEvent<{ page: number }>) => see(open[e.detail.page - 1]?.notification_id)}></sw-pager></div>` : nothing}`;
   }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
   private mine(d: ShiftNow) {

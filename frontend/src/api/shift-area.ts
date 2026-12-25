@@ -32,7 +32,7 @@ interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string
 /** What the last shift of a team left for the next one; who reads the team reads it, without the right to the summary. */
 export interface TeamHandover { id: string; team_id: string; day: string; part: string; part_name: string; by: Person | null; at: string; notes: string; open_events: { id: string; title: string; state: EventState }[] }
 /** `also`: with overlapping hours, the other parts that run at this moment. */
-export interface TeamNow { team: TeamHead; slot: Slot | null; also: Slot[]; next: Slot | null; backup: Person | null; can_end?: boolean; 
+export interface TeamNow { team: TeamHead; slot: Slot | null; also: Slot[]; next: Slot | null; backup: Person | null; can_end?: boolean; can_record?: boolean;
   /** all of the last two shifts that were ended, newest first */
   handovers?: TeamHandover[] }
 /** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done. `time`: the hour it is planned for, null = by the day.
@@ -50,12 +50,15 @@ export interface MissingSlot extends SlotRef { team_name: string; part_name: str
 export interface Swap extends SlotRef {
   id: string; team_name: string; part_name: string; start: string; from_user: Person; to_user: Person; asked_by: Person;
   note: string | null; state: 'waiting' | 'agreed' | 'declined' | 'cancelled' | 'expired'; can_answer: boolean; can_cancel: boolean; created_at: string; answered_at: string | null;
-}
+  /** for whoever is asked: little rest, or another shift at those hours */
+  warnings?: PlanWarning[] }
 export interface BoardTeam { team: TeamHead; revision: number; parts: PartHours[]; backup: Person | null; slots: Slot[] }
 export interface ShiftBoard { zone: string; from: string; days: number; at: string; teams: BoardTeam[]; missing: MissingSlot[]; swaps: Swap[] }
 
 export type Reach = 'app_whatsapp' | 'app' | 'whatsapp' | 'none';
-export interface Candidate { user_id: string; name: string; state: 'free' | 'no_rest' | 'busy' | 'absent'; rest_hours: number | null; backup: boolean; reach: Reach }
+export interface Candidate { user_id: string; name: string; state: 'free' | 'no_rest' | 'busy' | 'absent'; rest_hours: number | null; backup: boolean;
+  /** null: the reader does not manage the team, and is told a name, free or busy, and the hours of rest */
+  reach: Reach | null }
 export interface PlanWarning { code: 'missing' | 'rest' | 'overlap' | 'not_reached' | 'no_backup'; user_id: string | null; name: string | null; team_id: string | null; day: string | null; part: string | null; hours: number | null; count: number | null }
 export interface SlotDetail { slot: Slot; manage: boolean; can_join: Candidate[]; warnings?: PlanWarning[];
   /** who is added or taken off is told (the site's setting) */
@@ -99,7 +102,7 @@ export interface RunningShift { slot: SlotRef; to: string; alone: boolean }
 export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[]; running?: RunningShift[]; tells?: boolean; told?: number }
 export interface Replacement extends SlotRef { version: string; user_id: string | null }
 
-interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
+interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState; client_request_id?: string }
 export interface ShiftEnd {
   zone: string; from: string; source: string; default_hours: number; previous_id: string | null; items: string[];
   events: { id: string; title: string; place_name: string | null; at: string; revision: number; ticket_id: string | null; from_earlier_shift: boolean; can_close?: boolean }[]; next_people: string[];
@@ -143,9 +146,12 @@ interface TakeAnswer { outcome: 'taken' | 'already_mine' | 'taken_by_other' | 'c
 
 const slotPath = (s: SlotRef) => path`shift/teams/${s.team_id}/slots/${s.day}/${s.part}`;
 
+/** What is live says soon that it has no answer; the last one stays drawn with its time. */
+const LIVE = { timeoutMs: 10_000 };
+
 export const shiftArea = {
   access: () => get<ShiftAccess>('shift/access'),
-  now: () => get<ShiftNow>('shift/now'),
+  now: () => get<ShiftNow>('shift/now', LIVE),
   board: (from: string | null, days = 7) => get<ShiftBoard>(`shift/board${query({ from, days })}`),
   people: (team_id: string | null) => get<ShiftPeople>(`shift/people${query({ team_id })}`),
   person: (id: string) => get<PersonDetail>(path`shift/people/${id}`),
@@ -172,12 +178,13 @@ export const shiftArea = {
   answerSwap: (id: string, agree: boolean) => post<Swap>(path`shift/swaps/${id}/answer`, { agree }),
   cancelSwap: (id: string) => del(path`shift/swaps/${id}`),
   events: (o: { state?: EventState; before?: string; limit?: number } = {}) => get<{ items: ShiftEvent[] }>(`shift/events${query({ state: o.state, before: o.before, limit: o.limit })}`),
+  event: (id: string) => get<ShiftEvent>(path`shift/events/${id}`),
   addEvent: (body: EventIn) => post<ShiftEvent>('shift/events', body),
   saveEvent: (id: string, body: Partial<EventIn> & { revision: number; ticket_id?: string }) => put<ShiftEvent>(path`shift/events/${id}`, body),
-  addPhoto: (id: string, file: File) => {
+  addPhoto: (id: string, file: File, revision: number) => {
     const form = new FormData();
     form.append('file', file);
-    return upload<ShiftEvent>(path`shift/events/${id}/photo`, form);
+    return upload<ShiftEvent>(`${path`shift/events/${id}/photo`}${query({ revision })}`, form);
   },
   /** An object address for an <img>; the caller revokes it. */
   photo: async (id: string) => URL.createObjectURL((await apiBlob(path`shift/events/${id}/photo`)).blob),
@@ -187,7 +194,7 @@ export const shiftArea = {
   impact: (body: { team_id: string | null; place: { type: string; id: string }; kinds: AlertKind[]; people: string[] }) => post<AlertImpact>('shift/alerts/impact', body),
   steps: () => get<AlertSteps>('shift/alerts/steps'),
   saveSteps: (body: { revision: number; escalate?: boolean; severities?: AlertSteps['severities']; steps?: { after: number; to: AlertTo; users: string[] }[] }) => put<AlertSteps>('shift/alerts/steps', body),
-  alerts: () => get<{ items: ShiftAlert[] }>('shift/alerts?state=open'),
+  alerts: () => get<{ items: ShiftAlert[] }>('shift/alerts?state=open', LIVE),
   take: (id: string) => post<TakeAnswer>(path`shift/alerts/${id}/take`),
   pass: (id: string, to_user_id: string) => post<ShiftAlert>(path`shift/alerts/${id}/pass`, { to_user_id }),
   done: (id: string) => post<ShiftAlert>(path`shift/alerts/${id}/done`),

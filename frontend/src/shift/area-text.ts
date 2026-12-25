@@ -23,7 +23,8 @@ export function instantOf(zone: string, day: string, time: string): Date {
   const want = Date.parse(`${day}T${time}:00Z`);
   let at = want;
   for (let i = 0; i < 2; i += 1) at += want - Date.parse(`${todayIn(zone, at)}T${clockIn(zone, at)}:00Z`);
-  return new Date(at);
+  const before = at - 3_600_000; // the night the clocks go back shows an hour twice: the first one, as the server has it
+  return new Date(todayIn(zone, before) === day && clockIn(zone, before) === time ? before : at);
 }
 export const slotText = (s: { day: string; part_name: string }): string => tr('{day} {date}, {shift}', { day: SHORT_DAYS[weekday(s.day)] ?? '', date: dm(s.day), shift: s.part_name });
 export const sameSlot = (a: SlotRef, b: SlotRef): boolean => a.team_id === b.team_id && a.day === b.day && a.part === b.part;
@@ -56,7 +57,7 @@ export function reachText(r: Reach): { text: string; tone: 'ok' | 'warn' | 'bad'
 /** Whether a person can take a slot, in words. Little rest is a warning, never a block. */
 export function candidateText(c: Candidate): { text: string; short: boolean } {
   if (c.state === 'absent') return { text: tr('נעדר ביום הזה'), short: false };
-  if (c.state === 'busy') return { text: tr('במשמרת אחרת בשעות האלה'), short: false };
+  if (c.state === 'busy') return { text: c.reach === null ? tr('תפוס') : tr('במשמרת אחרת בשעות האלה'), short: false }; // a worker is not told why
   if (c.state === 'no_rest') return { text: c.rest_hours ? tr('רק {h} שעות מנוחה', { h: hoursText(c.rest_hours) }) : tr('אין שעות מנוחה'), short: true };
   if (c.backup) return { text: tr('הגיבוי, פנוי'), short: false };
   return { text: c.rest_hours === null ? tr('פנוי') : tr('פנוי, {h} שעות מנוחה', { h: hoursText(c.rest_hours) }), short: false };
@@ -71,6 +72,17 @@ export function warningsText(list: readonly PlanWarning[] | undefined): string {
 }
 
 const CONFLICT = ['shift_slot_changed', 'shift_team_changed', 'shift_event_changed', 'shift_alert_changed', 'settings_conflict'];
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** A form after somebody else saved: what was changed in it stays, and everything else is what they saved. */
+export function rebase<T extends object>(mine: T, base: T, next: T): T {
+  const changed = (Object.keys(mine) as (keyof T)[]).filter((k) => !same(mine[k], base[k]));
+  return { ...next, ...Object.fromEntries(changed.map((k) => [k, mine[k]])) };
+}
+/** The parts that both changed, each its own way: said by name, because the next save puts this form's value in place of theirs. */
+export function clash<T extends object>(mine: T, base: T, next: T, names: Partial<Record<keyof T, string>>): string {
+  const both = (Object.keys(names) as (keyof T)[]).filter((k) => !same(mine[k], base[k]) && !same(next[k], base[k]) && !same(mine[k], next[k]));
+  return both.length ? tr('גם זה השתנה בינתיים: {n}. שמירה נוספת תחליף אותו במה שכתוב כאן.', { n: both.map((k) => names[k] ?? '').join(', ') }) : '';
+}
 /** What was saved, and how many people were told; nothing is said of people when nobody was. */
 export const toldText = (text: string, told = 0): string => (told ? `${text} ${told === 1 ? tr('עובד אחד קיבל הודעה.') : tr('{n} עובדים קיבלו הודעה.', { n: told })}` : text);
 /** Somebody else saved meanwhile: read again, keep what the person typed. */

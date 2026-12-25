@@ -52,6 +52,8 @@ export class ShiftTeamForm extends LitElement {
   private q = '';
   private drag = -1;
   private asked: Record<string, string> = {};
+  /** The answer that is drawn is for what was written before; the one for what is written now is on its way. */
+  @state() private asking: Readonly<Record<string, boolean>> = {};
   private timers: Record<string, number> = {};
 
   static styles = [areaPartsCss, css`
@@ -100,6 +102,7 @@ export class ShiftTeamForm extends LitElement {
     .check[data-bad] { color: var(--sw-danger-text); }
     .check[data-warn] { color: var(--sw-warning-text); }
     .check span { color: var(--sw-text); }
+    .part[data-old] .prev, .part[data-old] .who { opacity: 0.45; }
     .take { max-inline-size: 20rem; }
     .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--sw-s-4); }
     .who section { display: grid; gap: var(--sw-s-2); align-content: start; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
@@ -121,26 +124,28 @@ export class ShiftTeamForm extends LitElement {
     this.toggleAttribute('data-one', this.parts.length === 1);
     if (!changed.has('draft') && !changed.has('parts')) return;
     const people = peopleOf(this.draft);
-    if (this.parts.includes('preview')) this.ask('plan', { team_id: this.teamId || null, pattern: patternOf(this.draft), days: 14 }, async (b) => { this.plan = await shiftArea.plan(b); });
+    if (this.parts.includes('preview')) this.ask('plan', { team_id: this.teamId || null, pattern: patternOf(this.draft), days: 14 }, async (b) => { const plan = await shiftArea.plan(b); return () => { this.plan = plan; }; });
     if (this.parts.includes('alerts')) this.ask('impact', { team_id: this.teamId || null, place: this.draft.place, kinds: this.draft.kinds, people }, async (b) => {
       try {
-        this.impact = await shiftArea.impact(b);
-        this.unknown = false;
+        const impact = await shiftArea.impact(b);
+        return () => { this.impact = impact; this.unknown = false; };
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
-        this.unknown = true; // a server without the alerts of a shift: the team can be saved all the same
+        return () => { this.unknown = true; }; // a server without the alerts of a shift: the team can be saved all the same
       }
     });
   }
   /** One question to the server for what is written now: not twice for the same words, and only the last answer counts. */
-  private ask<B>(id: string, body: B, run: (body: B) => Promise<void>) {
+  private ask<B>(id: string, body: B, run: (body: B) => Promise<() => void>) {
     const key = JSON.stringify(body);
     if (this.asked[id] === key) return;
     const first = this.asked[id] === undefined;
     this.asked[id] = key;
+    this.asking = { ...this.asking, [id]: true };
     window.clearTimeout(this.timers[id]);
     this.timers[id] = window.setTimeout(() => {
-      run(body).then(() => { this.error = ''; }, (e) => { if (this.asked[id] === key) { this.error = failText(e); this.asked[id] = ''; } });
+      const answered = (then: () => void) => { if (this.asked[id] === key) { this.asking = { ...this.asking, [id]: false }; then(); } };
+      run(body).then((draw) => answered(() => { this.error = ''; draw(); }), (e) => answered(() => { this.error = failText(e); this.asked[id] = ''; }));
     }, first ? 0 : ASK_MS);
   }
   private async search(q: string) {
@@ -257,8 +262,8 @@ export class ShiftTeamForm extends LitElement {
     const count = (id: string | null) => plan?.counts.find((c) => c.user_id === id)?.shifts ?? 0;
     const mute = plan?.warnings.filter((w) => w.code === 'not_reached').map((w) => w.name ?? '') ?? [];
     const chosen = d.order[this.shown];
-    return html`<div class="part" data-part="preview" aria-busy=${String(!plan)}>
-      <span class="lbl"><b>${tr('השבועיים הקרובים')}</b>${dm(days[0] ?? '')} – ${dm(days[13] ?? '')}</span>
+    return html`<div class="part" data-part="preview" ?data-old=${!!plan && !!this.asking.plan} aria-busy=${String(!plan || !!this.asking.plan)}>
+      <span class="lbl"><b>${tr('השבועיים הקרובים')}</b>${dm(days[0] ?? '')} – ${dm(days[13] ?? '')}${plan && this.asking.plan ? html` · <span role="status">${tr('בודקים')}</span>` : nothing}</span>
       ${plan ? html`<div class="prev">${this.phone
         ? html`<div class="week" style=${`--parts:${d.parts.length}`}><span></span>${d.parts.map((p) => html`<span class="s">${partName(p)}</span>`)}${days.map((day) => html`<span class="d">${label(day)}</span>${d.parts.map((p) => this.slotCell(at(day, p), shorten))}`)}</div>`
         : [days.slice(0, 7), days.slice(7)].map((week) => html`<div class="week"><span></span>${week.map((day) => html`<span class="d">${label(day)}</span>`)}
@@ -309,9 +314,9 @@ export class ShiftTeamForm extends LitElement {
     if (this.unknown) return html`<div class="part" data-part="alerts"><p class="note">${tr('השרת הזה עוד לא מעביר התראות למי שבמשמרת. ההתראות מגיעות כמו היום.')}</p></div>`;
     const d = this.draft;
     const alone = !d.covers && !peopleOf(d).some((id) => d.names[id]?.reach); // whoever is picked now has an account here
-    return html`<div class="part" data-part="alerts" aria-busy=${String(!i)}>${alone ? html`<p class="err" data-uncovered>${tr('אין בצוות אף אחד עם חשבון פעיל. לכן ההתראות מגיעות למי שמקבל אותן בלי הצוות.')}</p>` : nothing}${this.takeField()}${i ? html`
+    return html`<div class="part" data-part="alerts" ?data-old=${!!i && !!this.asking.impact} aria-busy=${String(!i || !!this.asking.impact)}>${alone ? html`<p class="err" data-uncovered>${tr('אין בצוות אף אחד עם חשבון פעיל. לכן ההתראות מגיעות למי שמקבל אותן בלי הצוות.')}</p>` : nothing}${this.takeField()}${i ? html`
       <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
-      <div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
+      ${this.asking.impact ? html`<p class="note" role="status">${tr('בודקים')}</p>` : nothing}<div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
         ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>
       ${i.stop.length ? html`<p class="note">${tr('מי שהפסיק לקבל צלצול עדיין רואה את ההתראה ברשימה שלו, בלי צלצול.')}</p>` : nothing}${this.marked(i)}`
       : this.error ? nothing : html`<div class="sk" role="status" aria-label=${tr('מי מקבל התראות')}></div>`}

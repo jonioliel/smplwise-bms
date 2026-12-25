@@ -15,7 +15,7 @@ import { SHIFT_TEAM_VIEWS } from '../shell/nav';
 import { doneText } from '../shift/stale-line';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { refreshShiftAccess, shiftAccess } from '../shift/area-store';
-import { dm, failText, isConflict, offText, reachText, slotText, toldText, todayIn } from '../shift/area-text';
+import { clash, dm, failText, isConflict, offText, reachText, rebase, slotText, toldText, todayIn } from '../shift/area-text';
 import type { PersonAction } from '../shift/person-dialog';
 import '../shift/person-dialog';
 import { draftOf, emptyDraft, patternOf, peopleOf, teamOf, type TeamDraft } from '../shift/team-draft';
@@ -54,6 +54,7 @@ export class ShiftTeamScreen extends ControlScreen {
   private readonly clock = shiftArea.now().then((n) => { this.zone = n.zone; this.today = todayIn(n.zone, Date.parse(n.at)); }, () => undefined);
   private asked = '';
   private read = 0;
+  private teamRead = 0;
 
   static styles = [areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 21rem; }
@@ -102,6 +103,8 @@ export class ShiftTeamScreen extends ControlScreen {
     window.location.hash = `#/shift/team${q ? `?${q}` : ''}`;
   }
   protected willUpdate() {
+    // a page that stays open over midnight: days off and leaving begin on the day it is now. A form keeps the day it began from
+    if (this.zone && !this.onePart) this.today = todayIn(this.zone);
     const key = `${this.team} ${this.onePart ? 'form' : 'list'}`;
     if (key === this.asked) return;
     this.asked = key;
@@ -127,16 +130,29 @@ export class ShiftTeamScreen extends ControlScreen {
       return false;
     }
   }
-  /** One team's form. After somebody else saved, the team is read again and what was typed stays. */
-  private async loadTeam(keep = false) {
+  /** One team's form; whether the team that is chosen was read. After somebody else saved, what was typed here stands on what they saved. */
+  private async loadTeam(keep = false): Promise<boolean> {
+    const id = this.team;
+    const n = ++this.teamRead;
     try {
-      const [team] = await Promise.all([shiftArea.team(this.team), this.clock]);
+      const [team] = await Promise.all([shiftArea.team(id), this.clock]);
+      if (n !== this.teamRead) return false; // a later read answers
+      const { own, draft } = this;
+      const next = draftOf(team, this.today);
+      if (keep && draft && own?.id === id) {
+        const was = draftOf(own, this.today);
+        const both = clash(draft, was, next, { name: tr('שם הצוות'), kinds: tr('אילו התראות הצוות מקבל'), manager: tr('מנהל הצוות'), backup: tr('גיבוי'), take: tr('דקות עד שההתראה עוברת לגיבוי'), parts: tr('שעות וכמות'), order: tr('עובדים') });
+        if (both) this.problem = `${this.problem} ${both}`;
+        this.draft = { ...rebase(draft, was, next), names: { ...next.names, ...draft.names } };
+      } else this.draft = next;
       this.own = team;
-      if (!keep || !this.draft) this.draft = draftOf(team, this.today);
       this.error = '';
+      return true;
     } catch (e) {
+      if (n !== this.teamRead) return false;
       this.denied = e instanceof ApiError && (e.status === 403 || e.status === 404);
       this.error = failText(e);
+      return false;
     }
   }
   private async open(id: string) {
@@ -317,7 +333,10 @@ export class ShiftTeamScreen extends ControlScreen {
     const manage = !!mine && d.people.some((p) => p.manage && p.teams.includes(mine.id));
     const person = d.people.find((p) => p.user_id === this.who) ?? null;
     const done = (e: CustomEvent<string>) => { const who = this.who; this.action = ''; if (phone) this.who = ''; if (e.detail) { this.toaster.show(e.detail); void this.load().then(() => (who && !phone ? this.open(who) : undefined)); } };
-    const startAdding = async () => { await this.loadTeam(); if (this.own) { this.problem = ''; this.adding = emptyDraft(this.today); } };
+    const startAdding = async () => {
+      const read = await this.loadTeam();
+      if (read && this.own?.id === this.team) { this.problem = ''; this.adding = emptyDraft(this.today); } else if (this.error) this.toaster.show(this.error);
+    };
     const teams = [{ id: 'all', label: tr('כולם') }, ...d.teams.map((t) => ({ id: t.id, label: t.name }))];
     const leaveTeam = this.team || person?.teams[0] || '';
     return html`<sw-page heading=${tr('צוות')} data-shift-team>
@@ -326,7 +345,7 @@ export class ShiftTeamScreen extends ControlScreen {
       <div class="rows">${this.tabRow('shift.team.teams', teams, mine?.id ?? 'all', tr('צוות'), (id) => this.goTo(id === 'all' ? '' : id))}</div>
       ${this.people(d)}
     </sw-page>
-    ${this.adding && this.own ? html`<sw-dialog wide open heading=${tr('הוספת עובד')} subheading=${this.own.name} data-add-dialog @close=${() => { this.adding = null; }}><shift-team-form ?phone=${phone} .parts=${['people'] as const} .draft=${this.adding} .without=${this.own.members.map((m) => m.user_id)} @draft=${(e: CustomEvent<TeamDraft>) => { this.adding = e.detail; }}></shift-team-form>
+    ${this.adding && this.own?.id === this.team ? html`<sw-dialog wide open heading=${tr('הוספת עובד')} subheading=${this.own.name} data-add-dialog @close=${() => { this.adding = null; }}><shift-team-form ?phone=${phone} .parts=${['people'] as const} .draft=${this.adding} .without=${this.own.members.map((m) => m.user_id)} @draft=${(e: CustomEvent<TeamDraft>) => { this.adding = e.detail; }}></shift-team-form>
       ${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <sw-button slot="footer" @click=${() => { this.adding = null; }}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="primary" ?disabled=${!peopleOf(this.adding).length || this.busy} data-save @click=${() => void this.add()}>${tr('הוספה')}</sw-button></sw-dialog>` : nothing}
     ${setup}<shift-person-dialog ?phone=${phone} .action=${this.action} .person=${person} teamId=${leaveTeam} teamName=${d.teams.find((t) => t.id === leaveTeam)?.name ?? ''} today=${this.today} zone=${this.zone} @done=${done}></shift-person-dialog>${toast}`;

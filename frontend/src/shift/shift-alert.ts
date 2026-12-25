@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-button';
@@ -20,6 +20,9 @@ export class ShiftAlertCard extends LitElement {
   @property({ type: Boolean, reflect: true }) phone = false;
   @state() private busy = false;
   @state() private passing = false;
+  /** Another alert was just put in the place of the one that was read: a press that was already on its way is not for it. */
+  @state() private settling = false;
+  private timer = 0;
 
   static styles = [areaPartsCss, css`
     :host { display: block; flex: none; }
@@ -41,6 +44,20 @@ export class ShiftAlertCard extends LitElement {
     p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text); }
   `];
 
+  disconnectedCallback() {
+    window.clearTimeout(this.timer);
+    super.disconnectedCallback();
+  }
+  protected willUpdate(changed: PropertyValues<this>) {
+    if (!changed.has('alert')) return;
+    const was = changed.get('alert') as ShiftAlert | null | undefined;
+    const other = !!was && was.notification_id !== this.alert?.notification_id;
+    if (other || !this.alert?.can_pass || !this.alert.pass_to.length) this.passing = false;
+    if (!other) return;
+    this.settling = true;
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => { this.settling = false; }, 700);
+  }
   private say(text: string) {
     this.dispatchEvent(new CustomEvent<string>('say', { detail: text }));
   }
@@ -86,8 +103,8 @@ export class ShiftAlertCard extends LitElement {
     const acts = html`<div class="acts">
       ${holder ? html`<sw-button ?block=${this.phone} icon="phone" data-call @click=${() => this.dispatchEvent(new CustomEvent<string>('call', { detail: holder.user_id }))}>${tr('חיוג')}</sw-button>` : nothing}
       ${a.can_pass && a.pass_to.length ? html`<sw-button ?block=${this.phone} aria-expanded=${String(this.passing)} data-pass @click=${() => { this.passing = !this.passing; }}>${tr('העברה לאחר')}</sw-button>` : nothing}
-      ${a.can_done ? html`<sw-button ?block=${this.phone} variant="primary" icon="check" ?disabled=${this.busy} data-done @click=${() => void this.act(async () => ({ alert: await shiftArea.done(a.notification_id), say: tr('ההתראה טופלה.') }))}>${tr('טופל')}</sw-button>` : nothing}
-      ${a.can_take ? html`<sw-button ?block=${this.phone} variant="primary" icon="hand" ?disabled=${this.busy} data-take @click=${() => void this.take(a)}>${tr('לקיחת אחריות')}</sw-button>` : nothing}</div>`;
+      ${a.can_done ? html`<sw-button ?block=${this.phone} variant="primary" icon="check" ?disabled=${this.busy || this.settling} data-done @click=${() => void this.act(async () => ({ alert: await shiftArea.done(a.notification_id), say: tr('ההתראה טופלה.') }))}>${tr('טופל')}</sw-button>` : nothing}
+      ${a.can_take ? html`<sw-button ?block=${this.phone} variant="primary" icon="hand" ?disabled=${this.busy || this.settling} data-take @click=${() => void this.take(a)}>${tr('לקיחת אחריות')}</sw-button>` : nothing}</div>`;
     const next = a.next_step;
     const text = taken ? (!a.open_by ? '' : a.taken_by?.me ? tr('האחריות הועברה אליך. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.', { t: clockIn(this.zone, a.open_by) })
       : tr('האחריות הועברה אל {n}. אם ההתראה לא תיפתח עד {t}, היא תחזור למשמרת.', { n: a.taken_by?.name ?? '', t: clockIn(this.zone, a.open_by) })) : a.backup_told_at ? tr('איש לא לקח אחריות עד {t}, ולכן ההתראה עברה גם לשלב הבא.', { t: clockIn(this.zone, a.backup_told_at) })

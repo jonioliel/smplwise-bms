@@ -15,7 +15,7 @@ import { SHIFT_BOARD_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
 import { doneText, staleLine, staleText } from '../shift/stale-line';
 import { shiftAccess } from '../shift/area-store';
-import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, kindNames, offText, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
+import { DAYS, SHORT_DAYS, addDays, clockIn, dm, failText, hoursText, kindNames, offText, sameSlot, shortNames, slotText, swapText, todayIn, weekday } from '../shift/area-text';
 import { linesOf, packTeams, partsOf } from '../shift/board-fit';
 import '../shift/slot-dialog';
 import '../shift/team-setup';
@@ -51,6 +51,7 @@ export class ShiftBoardScreen extends ControlScreen {
   private readonly toaster = new ToastController(this, { ms: 3200 });
   private timer = 0;
   private read = 0;
+  private asked = '';
 
   static styles = [areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) / 23rem minmax(0, 1fr); }
@@ -115,13 +116,26 @@ export class ShiftBoardScreen extends ControlScreen {
 
   connectedCallback() {
     super.connectedCallback();
-    if (this.params.get('view') === 'changes') this.view = 'changes';
+    this.follow();
     void this.load();
     this.timer = window.setInterval(() => { if (document.visibilityState === 'visible' && !this.open) void this.load(); }, POLL_MS);
   }
   disconnectedCallback() {
     window.clearInterval(this.timer);
     super.disconnectedCallback();
+  }
+  protected willUpdate() {
+    if (this.follow()) void this.load();
+  }
+  /** What the address asks for: the swaps, and the week of a day (`?view=changes&from=2027-01-03`). True when it changed since it was read. */
+  private follow(): boolean {
+    const [view, from] = [this.params.get('view') ?? '', this.params.get('from') ?? ''];
+    const key = `${view} ${from}`;
+    if (key === this.asked) return false;
+    this.asked = key;
+    if (view === 'changes') this.view = 'changes';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) { this.from = addDays(from, -weekday(from)); this.day = ''; }
+    return true;
   }
   /** Whether the week that is drawn was read just now. */
   private async load(): Promise<boolean> {
@@ -143,7 +157,8 @@ export class ShiftBoardScreen extends ControlScreen {
   }
   private go(weeks: number) {
     if (!this.data) return;
-    this.from = weeks ? addDays(this.data.from, weeks * 7) : null;
+    const today = todayIn(this.data.zone);
+    this.from = weeks ? addDays(this.from ?? addDays(today, -weekday(today)), weeks * 7) : null; // from the week that was asked for, also before it is drawn
     this.day = '';
     void this.load();
   }
@@ -246,10 +261,11 @@ export class ShiftBoardScreen extends ControlScreen {
         : html`<span class="calm"><sw-icon name="check" size="18"></sw-icon>${tr('כל המשמרות מלאות')}</span>`}</section>`;
   }
   private swapsCard(d: ShiftBoard) {
+    const warned = (s: Swap) => (s.warnings ?? []).flatMap((w) => (w.code === 'overlap' ? [tr('במשמרת אחרת בשעות האלה')] : w.code === 'rest' ? [w.hours ? tr('רק {h} שעות מנוחה', { h: hoursText(w.hours) }) : tr('אין שעות מנוחה')] : []));
     const why = (s: Swap) => [[s.from_user.user_id, s.to_user.user_id].includes(s.asked_by.user_id) ? '' : tr('הבקשה של {n}', { n: s.asked_by.name }), s.note].filter(Boolean).join(' · ');
     const row = (s: Swap) => html`<div class="item" role="listitem" data-swap=${s.id} ?data-mine=${s.can_answer}><sw-avatar name=${s.to_user.name} size="32" decorative></sw-avatar>
       <span class="tx"><b>${tr('{a} במקום {b}', { a: s.to_user.name, b: s.from_user.name })}</b><span>${s.team_name}, ${slotText(s)}</span>${why(s) ? html`<span class="cut" title=${why(s)}>${why(s)}</span>` : nothing}
-        ${s.can_answer ? nothing : html`<span class="tag" data-tone=${s.state === 'waiting' ? 'warn' : s.state === 'agreed' ? 'ok' : nothing}>${swapText[s.state]}</span>`}</span>
+        ${s.can_answer ? warned(s).map((x) => html`<span class="tag" data-tone="warn" data-warned>${x}</span>`) : html`<span class="tag" data-tone=${s.state === 'waiting' ? 'warn' : s.state === 'agreed' ? 'ok' : nothing}>${swapText[s.state]}</span>`}</span>
       ${s.can_answer ? html`<span class="yes"><sw-button block size="sm" ?disabled=${!!this.busy} data-no @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, false), tr('ענית שלא. המבקש קיבל הודעה.'))}>${tr('לא יכול')}</sw-button><sw-button block size="sm" variant="primary" icon="check" ?disabled=${!!this.busy} data-yes @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, true), tr('החילוף נקבע. הלוח עודכן.'))}>${tr('מסכים')}</sw-button></span>`
         : s.can_cancel && s.state === 'waiting' ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('ביטול הבקשה')} ?disabled=${!!this.busy} @click=${() => void this.act(s.id, () => shiftArea.cancelSwap(s.id), tr('הבקשה בוטלה.'))}></sw-button>` : nothing}</div>`;
     const list = [...d.swaps].sort((a, b) => Number(b.can_answer) - Number(a.can_answer) || Number(b.state === 'waiting') - Number(a.state === 'waiting'));
@@ -272,8 +288,9 @@ export class ShiftBoardScreen extends ControlScreen {
         actionLabel=${can ? tr('הצוות הראשון') : ''} @action=${() => { this.setup = true; }}></sw-state-panel></sw-page>${setup}${toast}`;
     }
     const has = (s: Slot) => s.people.some((p) => p.me);
+    const mineAsked = (s: Slot) => s.people.some((p) => p.me && this.asked(d, s, p.user_id)); // a request of one's own already waits on it
     // one's own shifts first; a manager asks for the people of the team as well
-    const shifts = d.teams.flatMap((t) => t.slots.filter((s) => s.state === 'future' && (has(s) || (t.team.manage && s.people.some((p) => p.active)))).map((s) => ({ s, label: `${t.team.name}, ${slotText(s)}` })))
+    const shifts = d.teams.flatMap((t) => t.slots.filter((s) => s.state === 'future' && ((has(s) && !mineAsked(s)) || (t.team.manage && s.people.some((p) => p.active)))).map((s) => ({ s, label: `${t.team.name}, ${slotText(s)}` })))
       .sort((a, b) => Number(has(b.s)) - Number(has(a.s)) || a.s.from.localeCompare(b.s.from));
     const first = shifts[0]?.s;
     const changes = html`${this.missingCard(d)}${this.swapsCard(d)}`;
