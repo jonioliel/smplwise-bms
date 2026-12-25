@@ -159,6 +159,18 @@ test.describe('somebody else saved the same form meanwhile', () => {
     expect([meter().place?.floor_id, meter().main]).toEqual([keys[1].slice(2), true]);
   });
 
+  test('meter: after a refusal it says to press again, and after a failure of the network it does not', async ({ page }) => {
+    const { dlg, keys } = await place(page);
+    await patchByOther(page, '/api/v1/energy/meters/m1', { floor_id: keys[1].slice(2), unit_id: null });
+    await dlg.locator('[data-place-main]').click();
+    await dlg.locator('[data-place-save]').click();
+    await expect(dlg.locator('[data-save-again]')).toBeVisible();
+    await page.route(/energy\/meters\/m1$/, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
+    await dlg.locator('[data-place-save]').click();
+    await expect(dlg.locator('[data-save-again]')).toHaveCount(0);
+    await expect(dlg.locator('[data-place-save]')).toBeEnabled();
+  });
+
   test('meter: a new place does not take off the mark that somebody else gave it', async ({ page }) => {
     const { dlg, keys, meter } = await place(page);
     await patchByOther(page, '/api/v1/energy/meters/m1', { main: true });
