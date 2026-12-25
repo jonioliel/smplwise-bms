@@ -16,9 +16,10 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(process.env.SW_SHOTS, `${name}-${info.project.name}.png`) });
 };
-const bill = async (page: Page, o: WaterMockOptions, id = 'b4') => {
+const bill = async (page: Page, o: WaterMockOptions, id = 'b4', lang?: 'en') => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await installWaterMock(page, o);
+  if (lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } })); // else the page goes back to Hebrew
   await page.goto('about:blank');
   await page.goto(waterUrl(`/infra/water/bills/${id}`));
   await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 30_000 });
@@ -37,7 +38,7 @@ test('the draft says from when, and leads to the card of the meter', async ({ pa
 
 test('in English', async ({ page }, info) => {
   await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
-  await bill(page, { billMeters: [{ ...LATE, name: 'Restaurant' }] });
+  await bill(page, { billMeters: [{ ...LATE, name: 'Restaurant' }] }, 'b4', 'en');
   await expect(box(page)).toContainText('The meter Restaurant was measured only from 15.10.2026, and the period begins on 01.10.2026. The consumption before that is not in the bill.');
   await expect(box(page)).not.toContainText(/[א-ת]/);
   await noOverflow(page);
