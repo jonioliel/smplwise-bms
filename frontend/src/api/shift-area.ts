@@ -30,7 +30,7 @@ export interface ShiftEvent {
 }
 interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
 /** What the last shift of a team left for the next one; who reads the team reads it, without the right to the summary. */
-export interface TeamHandover { id: string; team_id: string; day: string; part: string; part_name: string; by: Person; at: string; notes: string; open_events: { id: string; title: string; state: EventState }[] }
+export interface TeamHandover { id: string; team_id: string; day: string; part: string; part_name: string; by: Person | null; at: string; notes: string; open_events: { id: string; title: string; state: EventState }[] }
 /** `also`: with overlapping hours, the other parts that run at this moment. */
 export interface TeamNow { team: TeamHead; slot: Slot | null; also: Slot[]; next: Slot | null; backup: Person | null; can_end?: boolean; handover?: TeamHandover | null }
 /** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done; the maintenance keeps a day and no hour. */
