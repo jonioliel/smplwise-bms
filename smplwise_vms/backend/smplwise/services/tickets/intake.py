@@ -346,15 +346,17 @@ def _joined_suggestion(conn: sqlite3.Connection, draft: Mapping[str, Any], merge
     sug = suggestion_for(conn, merged)
     if "safety" in sug["flags"]:
         return sug
-    if "safety" in json.loads(draft["flags"] or "[]"):
+    flags = json.loads(draft["flags"] or "[]")
+    if "safety" in flags:
         urgency = json.loads(draft["suggestion_json"] or "{}").get("urgency") or {"value": "urgent", "confidence": "high", "evidence": []}
     else:
         alone = suggestion_for(conn, body)
         if "safety" not in alone["flags"]:
             return sug
+        flags = alone["flags"]
         at = len(merged) - len(body)  # the evidence points into the whole text
         urgency = {**alone["urgency"], "evidence": [[a + at, b + at, *rule] for a, b, *rule in alone["urgency"]["evidence"]]}
-    return {**sug, "urgency": urgency, "flags": [*(f for f in sug["flags"] if f != "safety_negated"), "safety"]}
+    return {**sug, "urgency": urgency, "flags": list(dict.fromkeys([*(f for f in sug["flags"] if f != "safety_negated"), *(f for f in flags if f in ("safety", "emergency_services"))]))}
 
 
 def _dumps(v: Any) -> str:
