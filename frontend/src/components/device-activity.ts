@@ -8,6 +8,7 @@ import './sw-button';
 import './sw-toggle';
 import './sw-dropdown';
 import './sw-state-panel';
+import { loadFailed } from './load-state';
 // CR-SHELL-LAZY-2436 (review 07:F4 a, 06:BUNDLE-1): <schedule-editor> and <ticket-create> are chunks of their own (loadPart below)
 import { t, tf } from '../i18n/he';
 import { bidi, ltrNum } from '../i18n/bidi';
@@ -119,6 +120,7 @@ export class DeviceActivity extends LitElement {
   @state() private holding = false;
   @state() private timerBusy = false;
   @state() private timerNote = '';
+  @state() private schedNote = '';
   // CR-038 slice 3: the "{tickets}" tab (last), the D17 menu and the create sheet over the window
   @state() private menuSource: 'press' | 'context' = 'context';
   @state() private tdata: EntityTickets | null = null;
@@ -208,6 +210,7 @@ export class DeviceActivity extends LitElement {
     this.row = null;
     this.rowStatus = 'idle';
     this.timerNote = '';
+    this.schedNote = '';
     this.cancelHold();
     void this.loadFeed();
     void this.loadSched();
@@ -371,10 +374,12 @@ export class DeviceActivity extends LitElement {
   private async toggle(s: Schedule, enabled: boolean) {
     if (this.busy.has(s.id)) return;
     this.busy = new Set(this.busy).add(s.id);
+    this.schedNote = '';
     try {
       const r = await setScheduleEnabled(s.id, enabled);
       this.sched = this.sched.map((x) => (x.id === s.id ? r.schedule : x));
     } catch {
+      this.schedNote = t('deviceActivity.schedNotSaved');
       await this.loadSched();
     } finally {
       const b = new Set(this.busy);
@@ -585,7 +590,7 @@ export class DeviceActivity extends LitElement {
     const minutes = card === 'water_heater' ? BOOST_MINUTES : AUTO_CLOSE_MINUTES;
     // the time-boxed run: a heater offers it off (turn on + auto-off) and on (auto-off only); a tap only while open (auto-close) - opening
     // water stays behind the hold, never behind a chip
-    const timers = can('schedule.manage') && pa.schedulableOff && !autoOff && (card === 'water_heater' || on);
+    const timers = can('schedule.manage') && pa.schedulableOff && !autoOff && this.schedStatus !== 'unavailable' && (card === 'water_heater' || on); // schedules that were not read: an auto-off may be set already
     const timersLabel = card === 'valve' ? 'deviceCard.autoClose' : on ? 'deviceCard.autoOffLabel' : 'deviceCard.boost';
     return html`<div class="acts" data-card-actions>
         ${on
@@ -608,7 +613,8 @@ export class DeviceActivity extends LitElement {
               ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${t(card === 'water_heater' ? 'deviceCard.autoOffCancel' : 'deviceCard.autoCloseCancel')} data-card-auto-off-cancel ?disabled=${this.timerBusy} @click=${() => void this.cancelTimed(autoOff)}></sw-button>`
               : nothing}
           </div>`
-        : nothing}`;
+        : nothing}
+      ${pa.schedulableOff && this.schedStatus === 'unavailable' ? loadFailed({ heading: t('deviceActivity.schedUnavailable'), retry: () => this.loadSched() }) : nothing}`;
   }
 
   private renderVacuumActions(row: EntityRow, state: string | null) {
@@ -697,10 +703,11 @@ export class DeviceActivity extends LitElement {
   private async cancelTimed(s: Schedule) {
     if (this.timerBusy) return;
     this.timerBusy = true;
+    this.timerNote = '';
     try {
       await deleteSchedule(s.id, s.revision);
     } catch {
-      /* the list below tells the truth */
+      this.timerNote = t('deviceCard.autoOffKept');
     } finally {
       this.timerBusy = false;
       await this.loadSched();
@@ -847,7 +854,7 @@ export class DeviceActivity extends LitElement {
     if (this.schedStatus === 'forbidden') return html`<sw-state-panel state="forbidden" heading=${t('deviceActivity.schedForbidden')} compact data-sched-state="forbidden"></sw-state-panel>`;
     if (this.schedStatus === 'unavailable') return html`<sw-state-panel state="error" heading=${t('deviceActivity.schedUnavailable')} actionLabel=${t('deviceActivity.retry')} compact data-sched-state="unavailable" @action=${() => void this.loadSched()}></sw-state-panel>`;
     if (!this.sched.length) return html`<sw-state-panel icon="activity" state="empty" heading=${t('deviceActivity.schedEmpty')} compact data-sched-state="empty"></sw-state-panel>${add}`;
-    return html`${this.sched.map((s) => this.renderSched(s))}${add}`;
+    return html`${this.schedNote ? html`<div class="rollback-note" data-sched-note role="status">${this.schedNote}</div>` : nothing}${this.sched.map((s) => this.renderSched(s))}${add}`;
   }
 
   private renderSched(s: Schedule) {
