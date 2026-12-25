@@ -594,6 +594,44 @@ def test_no_built_in_role_loses_an_alert_about_the_alarm(events):
         assert got.status_code == 200 and {e["id"] for e in got.json()["events"]} == w["ids"], name
 
 
+def test_a_rule_alert_follows_a_closed_alarm_page_and_an_alarm_permission_of_one_place(events):
+    """The alert of a local rule about the panel: not for a person whose alarm pages are closed, and with the alarm permission of one floor
+    alone only while the panel stands on that floor. The alarm's own notification follows the same permission, as before."""
+    from smplwise.rbac import INSTALLATION, authorize
+    from smplwise.services.notify_visibility import Reach
+    from test_page_access_2770 import _choose
+
+    w, c = events, events["c"]
+    s = c.app.state.settings
+    bind(c, s, "shut", "operator", "installation", "*")
+    bind(c, s, "open", "operator", "installation", "*")
+    _choose(s, "user", "dev-shut", closed=["#/security/alarm", "#/system/security/alarm"])
+    reader = c.post(f"{API}/access/roles", json={"name": "אירועים בלבד", "permissions": ["events.read"], "sensitive": []}).json()["id"]
+    here = c.post(f"{API}/access/roles", json={"name": "אזעקה בקומה", "permissions": ["map.read", "alarm.view"], "sensitive": []}).json()["id"]
+    bind(c, s, "near", reader, "installation", "*")
+    bind(c, s, "near", here, "floor", w["floor"])
+    rule_note = {"subject_kind": "entity", "subject_id": PANEL, "category": "security",
+                 "origin": {"events_scope": True, "alert_id": "a", "event_id": "e-panel", "entity_id": PANEL}}
+    door_note = {**rule_note, "subject_id": "binary_sensor.side_door", "origin": {**rule_note["origin"], "event_id": "e-door", "entity_id": "binary_sensor.side_door"}}
+    own_note = {"subject_kind": "alarm_panel", "subject_id": PANEL, "category": "security", "origin": {}}
+
+    def told(user: str) -> tuple[bool, bool, bool]:
+        with w["app"].state.db.connection(mode="read") as conn:
+            reach = Reach(conn, principal_of(f"dev-{user}"))
+            return reach.can_see(rule_note), reach.can_see(own_note), reach.can_see(door_note)
+
+    with w["app"].state.db.connection(mode="read") as conn:
+        p = principal_of("dev-shut")
+        assert authorize(conn, p, "events.read", INSTALLATION).allowed and not authorize(conn, p, "alarm.view", INSTALLATION).allowed
+    assert told("open") == (True, True, True)
+    assert told("shut") == (False, False, True)
+    assert told("near") == (True, True, True)
+    with w["app"].state.db.connection() as conn:
+        conn.execute("UPDATE map_anchors SET effective_to = '2026-09-16T00:00:00Z' WHERE resource_id = ?", (PANEL,))
+    assert told("near") == (False, False, True), "the panel stands nowhere now"
+    assert told("open") == (True, True, True), "whoever holds the alarm everywhere is told wherever it stands"
+
+
 def test_a_map_element_of_the_alarm_is_not_attached_by_whoever_is_not_shown_it(alarm):
     from smplwise.routers import tickets_map
 
