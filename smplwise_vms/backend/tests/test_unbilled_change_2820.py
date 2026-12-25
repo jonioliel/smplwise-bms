@@ -91,8 +91,12 @@ def test_the_change_is_that_of_the_correction(rest, silent, rate, billed, fixed,
 
 def test_a_false_jump_that_this_draft_took_off_is_not_in_the_change(rest):
     """The unit is quiet from noon and comes back 25 hours later with 25 hours of use and 400 false ones. Two of the 25 are of who left: 34 with their part of the
-    jump, so 1380 less 262 and 34 off the bill. Without the 400 it is 1380 less 230, and 2 off. The main meter uses 6 an hour."""
+    jump, so 1380 less 262 and 34 off the bill. The main meter uses 6 an hour.
+
+    Without the 400: the jump is believed only when the next reading comes, an hour later. After a day of silence that hour belongs to it too (meter_pace), so it has
+    426, and the 400 leave all of them evenly: 34 * 400 / 426 of these two hours, and 2.08 stay. All of the 400 are off the two bills together."""
     back = QUIET + 25
+    left = 34 - Decimal(34 * 400) / 426
     for h in range(0 if rest.q == "m3" else -1, OUT + 120):
         show(rest, rest.main, h, 6 * h)
         if h <= QUIET:
@@ -104,10 +108,10 @@ def test_a_false_jump_that_this_draft_took_off_is_not_in_the_change(rest):
     hours = lambda: [(h["amount"], h["change"]) for h in rest.said(first)["unbilled_hours"]]  # noqa: E731
     assert (last[rest.q], hours()) == (rest.text(1152), [(rest.text(34), rest.text(-34))])
     rest.ok(rest.off(first, 400))
-    assert hours() == [(rest.text(2), rest.text(-2))]
+    assert hours() == [(rest.text(left), rest.text(-left))]
     again = rest.correct(last)
     assert again[rest.q] == rest.text(1118)
-    assert rest.ok(rest.off(again, 400))[rest.q] == rest.text(1150)
+    assert rest.ok(rest.off(again, 400))[rest.q] == rest.text(1152 - left)
 
 
 def test_a_quiet_meter_that_is_taken_off_is_told_as_one(rest):

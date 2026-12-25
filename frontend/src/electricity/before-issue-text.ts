@@ -163,9 +163,10 @@ function changesText(list: Hours[], medium: Medium): Changes {
 }
 
 /** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
-export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: Changes } => ({
-  changes: changesText(list, medium),
-  ...cut(list, SMALL, (h) => {
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string; changes: Changes } => {
+  const changes = changesText(list, medium);
+  // a list that is cut anyway leaves the height of a meter to the bill and its key
+  return { changes, ...cut(list, changes.rows.length && list.length > SMALL ? 1 : SMALL, (h) => {
     const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
     const p = { meter: h.meter.name, from, to: from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to, n: h.amount ?? '', unit: unitOf(medium), no: h.bill?.number ?? '' };
     return h.bill && !h.bill.number
@@ -176,8 +177,8 @@ export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; m
       ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.', p)
       : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p)
         + (h.subtracted ? ` ${tr('המונה הזה מוחסר בחשבון.')}` : '');
-  }),
-});
+  }) };
+};
 
 /** BILL-JUMP-MIDNIGHT-2810: a jump is in two bills, and they were made with two decisions about it. What differs, which bill is to be corrected, and by how much it
  * will change. `issued`: of an issued bill; a draft may still be changed. */

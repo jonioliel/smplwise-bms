@@ -31,7 +31,7 @@ By hand, a main meter less the meter of a unit: 708.500 less 350.083 is 358.42 k
 | cannot be said | "כמה ישתנה חשבון 7 ייראה בתיקון שלו." |
 
 Before it stands what each meter counted, as before, and the sentence about the bill comes once for each bill, for one bill, and then how
-many more ("ועוד 4"): with a key beside each, two did not fit in a low window without scrolling. Of a bill outside the permission of the caller it says that this can be corrected
+many more ("ועוד 4"): with a key beside each, two did not fit in a low window without scrolling. With more than two meters, only the first one is told there too. Of a bill outside the permission of the caller it says that this can be corrected
 there, and no longer that the hours can be added. A quiet meter that the formula takes off gets "המונה הזה מוחסר בחשבון.", the sentence of the unusual readings.
 
 ## What stays

@@ -73,7 +73,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]] as const) {
   }
 }
 
-for (const [width, height] of [[390, 667], [1024, 600]] as const) {
+for (const [width, height] of [[390, 667], [360, 640], [1024, 600]] as const) {
   test(`UNBILLED-CHANGE-2820: five meters, each with a last bill of its own, in a low window, ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await installWaterMock(page);
@@ -88,7 +88,7 @@ for (const [width, height] of [[390, 667], [1024, 600]] as const) {
     await page.goto(waterUrl('/infra/water/bills/b4'));
     await page.locator('[data-act="issue"]').click();
     await expect(dialog(page).locator('[data-unbilled-change]')).toHaveCount(1);
-    await expect(dialog(page).locator('[data-unbilled-hours] .mut')).toHaveText(['ועוד 3', 'ועוד 4']);
+    await expect(dialog(page).locator('[data-unbilled-hours] .mut')).toHaveText(['ועוד 4', 'ועוד 4']);
     await expect(dialog(page).locator('[data-open-correction]')).toHaveText(['לטיוטת התיקון']);
     await whole(page);
     if (process.env.UC_PICTURES) await page.screenshot({ path: `${process.env.UC_PICTURES}/${width}-many.png` });
