@@ -64,10 +64,10 @@ request. All of it is `backup.manage` on the installation, under `/api/v1`:
 
 | Request | Answer |
 |---|---|
-| `POST /backups/uploads` `{"bytes": 314572800, "name": "auto-daily-20261224-020000.zip"}` | 201 `{"id", "name", "bytes", "received": 0, "chunk_bytes", "backup": null}`. The caller's earlier unfinished upload is removed |
+| `POST /backups/uploads` `{"bytes": 314572800, "name": "auto-daily-20261224-020000.zip"}` | 201 `{"id", "name", "bytes", "received": 0, "chunk_bytes", "checking": false, "backup": null}`. The caller's earlier unfinished upload is removed |
 | `GET /backups/uploads/{id}` | 200, the same object: where to go on after a cut |
 | `PUT /backups/uploads/{id}?offset=N`, the raw bytes, at most `chunk_bytes` | 200, the same object with the new `received` |
-| `POST /backups/uploads/{id}/finish` | 201, the backup as in the list. A repeated call answers the same for 24 hours, and `GET` then says `received` = `bytes` and the name in `backup` |
+| `POST /backups/uploads/{id}/finish` | 201, the backup as in the list. A repeated call after that answers the same for 24 hours, and `GET` then says `received` = `bytes` and the name in `backup` |
 | `DELETE /backups/uploads/{id}` | 204 |
 
 | Refusal | When | `details` |
@@ -75,12 +75,16 @@ request. All of it is `backup.manage` on the installation, under `/api/v1`:
 | 413 `backup_too_large` | the announced size is over the limit, or a part goes past the announced size | `bytes`, `max_bytes` |
 | 507 `backup_no_space` | the file, with what the other uploads under way still have to write, does not fit | `needed_bytes`, `free_bytes` |
 | 409 `backup_upload_offset` | the part does not start where the last one ended | `received` |
+| 409 `backup_upload_checking` | `finish`, a part or `DELETE` while the file is being read | none; ask `GET` every few seconds |
 | 409 `backup_upload_incomplete` | `finish` before the last part | `received`, `bytes` |
 | 422 `invalid_backup` | the whole file is not an Arx backup, or a member does not match its checksum; it is removed | `error` |
 | 404 | an unknown id, another administrator's upload, or one that did not move for 24 hours | |
 
 A part is written whole or not at all, so `received` is always a place to go on from. `finish` reads the whole file once, because a restore writes files before
-it could notice a damaged one; it goes on when the connection is cut, and a second call waits for the first and gives its answer. Unfinished uploads are in
+it could notice a damaged one; that takes minutes for several GB, goes on when the connection is cut, and holds nobody else up. Meanwhile `GET` says
+`checking: true`, and a second `finish` is answered at once with 409 `backup_upload_checking`. Then `GET` has the name in `backup`, or is 404: the file was
+refused and removed. After a restart of the server nothing is being checked, and `finish` may be asked for again. All the members together may unpack to
+64 GiB at most. Unfinished uploads are in
 `backup_uploads/` in the data directory, never in the list of backups and never in an archive; the daily look removes those that did not move for 24 hours.
 
 ## Known limits

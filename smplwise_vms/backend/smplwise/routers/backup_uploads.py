@@ -40,6 +40,8 @@ def _errors() -> Iterator[None]:
             raise not_found("ההעלאה לא נמצאה.") from None
         except backup_upload.TooLarge as exc:
             raise too_large(exc.size, exc.limit) from None
+        except backup_upload.Checking:
+            raise ApiError(409, "backup_upload_checking", "הקובץ נבדק עכשיו. בקובץ גדול זה נמשך כמה דקות.", retryable=True) from None
         except backup_upload.Offset as exc:
             raise ApiError(409, "backup_upload_offset", "החלק הזה לא ממשיך מהמקום שבו ההעלאה עומדת.", details={"received": exc.received}) from None
         except backup_upload.Incomplete as exc:
@@ -76,7 +78,8 @@ def upload_part(upload_id: str, request: Request, offset: int = Query(ge=0), pri
 
 @router.post("/backups/uploads/{upload_id}/finish", status_code=201, **wire(WB.BackupBackupsApiBackup))
 def upload_finish(upload_id: str, request: Request, principal: Principal = Depends(_uploader)) -> dict[str, Any]:
-    """The whole file is read once here, so no write lock is held meanwhile: the audit row has a connection of its own."""
+    """The whole file is read once here, so no write lock is held meanwhile: the audit row has a connection of its own. Asked for again while it
+    is read: 409 at once, and the upload itself says `checking` until it is over."""
     st = settings_of(request)
     with _errors():
         name = backup_upload.state(st, principal.user_id, upload_id)["name"]

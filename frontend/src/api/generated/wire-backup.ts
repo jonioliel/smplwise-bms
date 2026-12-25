@@ -320,6 +320,7 @@ export interface BackupUpload {
   bytes: number;
   received: number;
   chunk_bytes: number;
+  checking: boolean;
   backup: string | null;
 }
 

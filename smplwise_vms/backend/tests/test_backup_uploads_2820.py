@@ -4,18 +4,23 @@ SW_BIG_BACKUP_MB sets the weight of the archive of the round trip (20 by default
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import os
+import threading
 import time
+import zipfile
 from dataclasses import replace
 
 from conftest import as_user, bind, seed_tree
 from fastapi.testclient import TestClient
 from test_backup import _seed
-from test_backup_size_2820 import API, MIB, disk, files_of, make_big  # noqa: F401 - disk is a fixture
+from test_backup_size_2820 import API, BAD, GOOD, MIB, crafted, disk, files_of, make_big  # noqa: F401 - disk is a fixture
 
 from smplwise.db import Database
 from smplwise.main import create_app
 from smplwise.services import backup as svc
+from smplwise.services import backup_upload
 
 BIG_MB = int(os.environ.get("SW_BIG_BACKUP_MB", "20"))
 
@@ -157,3 +162,72 @@ def test_an_upload_looks_at_the_space_and_at_the_other_uploads(client, settings,
     disk(5 * MIB)
     r = client.put(f"{API}/uploads/{up['id']}", params={"offset": 0}, content=b"x" * 1000)
     assert r.status_code == 507 and client.get(f"{API}/uploads/{up['id']}").json()["received"] == 0
+
+
+# ---------------------------------------------------------------- the check of the whole file (security review of 25.12)
+
+def put_whole(c: TestClient, raw: bytes, headers=None) -> str:
+    up = c.post(f"{API}/uploads", json={"bytes": len(raw), "name": "x.zip"}, headers=headers or {}).json()
+    assert c.put(f"{API}/uploads/{up['id']}", params={"offset": 0}, content=raw, headers=headers or {}).status_code == 200
+    return f"{API}/uploads/{up['id']}"
+
+
+def test_an_archive_that_unpacks_to_too_much_is_refused_before_it_is_read(client, settings, monkeypatch):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps(GOOD))
+        for n in range(3):
+            z.writestr(f"files/{n}", b"\0" * MIB)
+    monkeypatch.setattr(backup_upload, "UNPACKED_MAX_BYTES", 2 * MIB, raising=False)
+    monkeypatch.setattr(zipfile.ZipFile, "testzip", lambda _z: (_ for _ in ()).throw(AssertionError("it was unpacked")))
+    url = put_whole(client, b.getvalue())
+    r = client.post(f"{url}/finish")
+    assert r.status_code == 422 and r.json()["code"] == "invalid_backup", r.text
+    assert files_of(settings) == {} and list((settings.data_dir / "backup_uploads").iterdir()) == []
+
+
+def test_whatever_the_check_stumbles_on_leaves_nothing(client, settings, monkeypatch):
+    bz = bytearray(crafted(GOOD, members=1, compression=zipfile.ZIP_BZIP2))
+    bz[45] ^= 0xFF
+    for raw in (crafted([1]), crafted(BAD["nested"]), crafted(GOOD, compression=zipfile.ZIP_LZMA), bytes(bz)):
+        r = client.post(f"{put_whole(client, raw)}/finish")
+        assert r.status_code == 422 and r.json()["code"] == "invalid_backup", r.text
+    monkeypatch.setattr(zipfile.ZipFile, "testzip", lambda _z: (_ for _ in ()).throw(OSError(5, "read error")))
+    assert client.post(f"{put_whole(client, crafted(GOOD))}/finish").status_code == 422
+    assert files_of(settings) == {} and list((settings.data_dir / "backup_uploads").iterdir()) == []
+
+
+def test_while_one_file_is_checked_nobody_waits_and_nobody_removes_it(client, settings, monkeypatch):
+    entered, go, real, synced = threading.Event(), threading.Event(), backup_upload._check_whole, []
+
+    def slow(path):
+        entered.set()
+        assert go.wait(30)
+        real(path)
+
+    monkeypatch.setattr(backup_upload, "_check_whole", slow)
+    fsync = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(files_of(settings)), fsync(fd))[1])
+    url, first = put_whole(client, crafted(GOOD)), []
+    assert client.get(url).json()["checking"] is False
+    t = threading.Thread(target=lambda: first.append(client.post(f"{url}/finish")))
+    t.start()
+    try:
+        assert entered.wait(20)
+        began = time.monotonic()
+        assert client.get(url).json()["checking"] is True
+        for r in (client.post(f"{url}/finish"), client.delete(url), client.put(url, params={"offset": 0}, content=b"x")):
+            assert r.status_code == 409 and r.json()["code"] == "backup_upload_checking", r.text
+        other = client.post(f"{API}/uploads", json={"bytes": 9, "name": "y.zip"})
+        assert other.status_code == 201, "a new upload of the same person starts beside it"
+        folder, long_ago = settings.data_dir / "backup_uploads" / url.rsplit("/", 1)[1], time.time() - 25 * 3600
+        for p in (*folder.iterdir(), folder):
+            os.utime(p, (long_ago, long_ago))
+        backup_upload.purge(settings)
+        assert folder.is_dir() and time.monotonic() - began < 10
+    finally:
+        go.set()
+        t.join(30)
+    assert first[0].status_code == 201 and first[0].json()["valid"] is True, first[0].text
+    assert synced and synced[0] == {}, "on the disk before it takes its place in the list"
+    assert not backup_upload._CHECKING

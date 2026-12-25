@@ -13,4 +13,5 @@ class BackupUpload(ExactModel):
     bytes: Num
     received: Num
     chunk_bytes: Num
+    checking: bool
     backup: str | None

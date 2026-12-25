@@ -3,17 +3,18 @@
 An upload is a folder `backup_uploads/<id>/` in the data directory: `meta.json` (who started it, the announced size, the name) and `archive.part`.
 What was received is the size of the part file and nothing else, so it is right after a restart too. A part is written whole or cut back; `finish`
 reads the whole file once (every member against its checksum: a restore writes files before it could notice), moves it into the backups folder, and
-is safe to repeat. Whatever did not move for TTL_S is gone."""
+is safe to repeat. The reading takes minutes for a large file, so it is outside the lock: the upload is marked in memory meanwhile (a new process
+has no marks), and nobody else changes or removes it. Whatever did not move for TTL_S is gone."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
 import threading
 import time
 import zipfile
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +26,18 @@ FOLDER = "backup_uploads"
 MAX_BYTES = 64 * 1024 * 1024 * 1024
 CHUNK_BYTES = 8 * 1024 * 1024
 TTL_S = 24 * 3600
+UNPACKED_MAX_BYTES = MAX_BYTES  # all the members together: what a small file may unpack to is the sender's to say
 ID_RE = re.compile(r"[0-9a-f]{32}")
-_LOCK = threading.Lock()  # one writer at a time: two requests for one upload never write over each other
+_LOCK = threading.Lock()  # one writer at a time: two requests for one upload never write over each other. Held for moments only
+_CHECKING: set[str] = set()  # the folders whose file is being read by `finish`
 
 
 class Unknown(Exception):
     """No such upload of this person."""
+
+
+class Checking(Exception):
+    """Its file is being read now; `state` tells when that is over."""
 
 
 class TooLarge(ValueError):
@@ -86,14 +93,22 @@ def _stale(d: Path, now: float) -> bool:
 def _open(settings: Settings, upload_id: str, user_id: str) -> tuple[Path, dict[str, Any]]:
     d = _root(settings) / upload_id
     m = _meta(d) if ID_RE.fullmatch(upload_id) else None
-    if m is None or m.get("user_id") != user_id or _stale(d, time.time()):
+    if m is None or m.get("user_id") != user_id or (str(d) not in _CHECKING and _stale(d, time.time())):
         raise Unknown()
+    return d, m
+
+
+def _change(settings: Settings, upload_id: str, user_id: str) -> tuple[Path, dict[str, Any]]:
+    d, m = _open(settings, upload_id, user_id)
+    if str(d) in _CHECKING:
+        raise Checking()
     return d, m
 
 
 def _state(d: Path, m: dict[str, Any]) -> dict[str, Any]:
     done = m.get("backup")
-    return {"id": d.name, "name": m["name"], "bytes": m["bytes"], "received": m["bytes"] if done else backup_space.size_of(_part(d)), "chunk_bytes": CHUNK_BYTES, "backup": done}
+    return {"id": d.name, "name": m["name"], "bytes": m["bytes"], "received": m["bytes"] if done else backup_space.size_of(_part(d)), "chunk_bytes": CHUNK_BYTES,
+            "checking": str(d) in _CHECKING, "backup": done}
 
 
 def _promised(root: Path) -> int:
@@ -102,11 +117,18 @@ def _promised(root: Path) -> int:
 
 
 def _check_whole(path: Path) -> None:
-    backup_svc.check_upload(path)
+    """ValueError for anything the reading stumbles on: such a file is worth nothing, and is sent again."""
     try:
+        backup_svc.check_upload(path)
         with zipfile.ZipFile(path) as z:
+            if sum(i.file_size for i in z.infolist()) > UNPACKED_MAX_BYTES:
+                raise ValueError("the archive unpacks to more than a backup may hold")
             bad = z.testzip()
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
+        with open(path, "r+b") as f:  # on the disk, not in its cache: the folder of the backups gets a name for it next
+            os.fsync(f.fileno())
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001
         raise ValueError(f"the archive is damaged ({type(exc).__name__})") from None
     if bad:
         raise ValueError("a member of the archive is damaged")
@@ -117,7 +139,7 @@ def purge(settings: Settings) -> int:
     n = 0
     with _LOCK:
         for d in _root(settings).iterdir() if _root(settings).is_dir() else ():
-            if d.is_dir() and _stale(d, time.time()):
+            if d.is_dir() and str(d) not in _CHECKING and _stale(d, time.time()):
                 shutil.rmtree(d, ignore_errors=True)
                 n += 1
     return n
@@ -132,7 +154,7 @@ def start(settings: Settings, user_id: str, size: int, name: str) -> dict[str, A
         root.mkdir(parents=True, exist_ok=True)
         for old in root.iterdir():
             m = _meta(old)
-            if m is not None and m.get("user_id") == user_id and not m.get("backup"):
+            if m is not None and m.get("user_id") == user_id and not m.get("backup") and str(old) not in _CHECKING:
                 shutil.rmtree(old, ignore_errors=True)
         backup_space.require(root, size + _promised(root))
         d = root / secrets.token_hex(16)
@@ -149,7 +171,7 @@ def state(settings: Settings, user_id: str, upload_id: str) -> dict[str, Any]:
 
 def add(settings: Settings, user_id: str, upload_id: str, offset: int, data: bytes) -> dict[str, Any]:
     with _LOCK:
-        d, m = _open(settings, upload_id, user_id)
+        d, m = _change(settings, upload_id, user_id)
         now = _state(d, m)
         if m.get("backup") or offset != now["received"]:
             raise Offset(now["received"])
@@ -170,7 +192,7 @@ def add(settings: Settings, user_id: str, upload_id: str, offset: int, data: byt
 def finish(settings: Settings, user_id: str, upload_id: str) -> tuple[dict[str, Any], bool]:
     """The backup of the list, and whether this call made it (the answer may be lost and asked for again). ValueError: it is no backup, and gone."""
     with _LOCK:
-        d, m = _open(settings, upload_id, user_id)
+        d, m = _change(settings, upload_id, user_id)
         if m.get("backup"):
             p = backup_svc.backups_dir(settings) / m["backup"]
             if not p.is_file():
@@ -179,17 +201,23 @@ def finish(settings: Settings, user_id: str, upload_id: str) -> tuple[dict[str, 
         got = backup_space.size_of(_part(d))
         if got != m["bytes"]:
             raise Incomplete(got, m["bytes"])
+        _CHECKING.add(str(d))
+    try:
         try:
             _check_whole(_part(d))
         except ValueError:
             shutil.rmtree(d, ignore_errors=True)
             raise
-        out = backup_svc.upload_name(settings)
-        _part(d).replace(out)
-        _write_meta(d, {**m, "backup": out.name})
+        with _LOCK:
+            out = backup_svc.upload_name(settings)
+            _part(d).replace(out)
+            _write_meta(d, {**m, "backup": out.name})
         return backup_svc.entry(out), True
+    finally:
+        with _LOCK:
+            _CHECKING.discard(str(d))
 
 
 def cancel(settings: Settings, user_id: str, upload_id: str) -> None:
     with _LOCK:
-        shutil.rmtree(_open(settings, upload_id, user_id)[0], ignore_errors=True)
+        shutil.rmtree(_change(settings, upload_id, user_id)[0], ignore_errors=True)
