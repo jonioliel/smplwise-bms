@@ -1,0 +1,90 @@
+# TEST-LOAD-SENSITIVE-2820 - seven tests that failed only on the loaded server
+
+Branch `pilot/TEST-LOAD-SENSITIVE-2820`, base `pilot/TRIAL-2810` (925480bf55). Version 2.82. Tests only: no product code is changed. Follows FLAKY-WAITS-2800 and FLAKY-WAITS-2810.
+
+Each of the seven failed in the night of 25.12 while the server ran many jobs, and cost a round. For each: is it the test, or can the screen stand still for a person too?
+
+## 1. What was found
+
+| Test | What the failure shows | Whose fault | The change |
+|---|---|---|---|
+| `test_db_gate`, a holder still inside BEGIN | only its name was kept, so the cause is from reading: a lock let go after 1.6 s against a limit of 3 s | the test | the lock is let go when the check has looked |
+| `unit-read-back-2780`, line 197 | the page that was saved with the failure already shows the right row | the test | waits for the end of the second read, then for the drawing |
+| `unit-resident-2690`, line 673 | 30 s over, no page | the test | the packages are out of the larger build, and the build has its own time |
+| `unit-arx-resilience-2540`, line 152 | the page that was saved with the failure already shows the sign-in form | the test | waits for the refusal, then moves the page's clock |
+| `elec-existing-abilities-2780`, line 320, tablet | "try again" was pressed, and the list stood in its loading state for 25 s | the test may have caused it, and **the product can do the same**: section 2 | one demo server that recovers, instead of a second one put in its place |
+| `pixel-access-status` | the browser did not finish one picture in 5 s; the page had settled before | the machine | 20 s for the picture, as 20 other picture checks have |
+| `bills-new-number-2800`, line 286 | the demo server held the first read instead of the one after the word | the test | none here: fixed in 2.81 (0b30c52411) |
+
+### The lock of the database
+
+The test wants the check for a forgotten COMMIT to look at a writer that is still inside BEGIN. The check looks after a second of waiting. The test let the lock go after 1.6 s, and the
+writer's limit was 3 s. It now lets go after the check has looked. It also says that the check did look while the writer was inside BEGIN, which the old test did not know.
+
+### The second read (`unit-read-back-2780`)
+
+The write, the read after it and the drawing shared the 5 s of one expectation. The test now waits for the read to end (failed, or answered), and only the drawing has the 5 s. The three
+kinds of case in the file go through the same step.
+
+### The bundles (`unit-resident-2690`)
+
+There is no event to wait for: two builds, one of them of the whole operator app. The packages are left out of that one, because a package cannot import a file of ours; the build of the
+residents' page keeps them, because there the claim is that it reaches none. The test also checks that the graph of the operator app was really read (more than 500 files), and has 180 s.
+
+### "Try now" (`unit-arx-resilience-2540`)
+
+FLAKY-WAITS-2800 stopped the page's clock until the press and let it run after it. The answer, the second that the page waits for another tab, and the drawing then shared 5 s of the
+machine. The test now waits for the refusal and moves the clock over that second itself.
+
+### The picture (`pixel-access-status`)
+
+This one is a longer limit, because nothing else is left to wait for: `settlePage` has already waited until the page stands, and the call takes two equal pictures. What is compared is
+unchanged. 78 other calls in the tests still have the 5 s; they did not fail and are not changed.
+
+## 2. The electricity meters list waits for reads it can do without (open, not fixed here)
+
+Read from the code, not measured. The list of the meters (`http.list` in `src/api/electricity-meters.ts`) is drawn only after three reads: the meters, the tree of the floors, and after both
+the consumption since the start of the month. The last two are extras: when they **fail**, the list is drawn without floors or with a dash for the month. When they are only **slow**,
+the whole screen stays in its loading state, for up to 60 s each (`GET_DEADLINE_MS`). "Try again" does not help either: it joins a read of the floors that is still on its way.
+
+The water meters list waits for its open alerts in the same way (`fetchMeters` in `src/screens/water/page-meters.ts`).
+
+Which of the three reads was late in the failure is not known: the log of that run was replaced by the next one. The change of the test takes away the one thing the test did that a server
+does not do. It does not prove that this was the cause.
+
+## 3. Runs
+
+| What | Result |
+|---|---|
+| All of the changed tests, their types and eslint | NOT_RUN: the queue of the test server is closed until 2.81 is published |
+
+Planned: each changed test again and again beside other jobs, the whole of every changed file, and the types.
+
+**Not ready to merge** until then.
+
+No check was removed and nothing was put in quarantine. Two limits are longer, both for the work of the machine and not for a page: the bundles and the picture.
+
+## 4. Registry lines
+
+`management/tasks.json`:
+
+```json
+{"id": "TEST-LOAD-SENSITIVE-2820", "title": "Six tests that failed only under load wait for the event and not for the time", "epic": "QA",
+ "phase": "V2", "dependencies": ["FLAKY-WAITS-2810"], "chapters": [], "screens": [], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["Each changed test passes every time when it is repeated beside other jobs", "No check removed, nothing quarantined, no product code changed"],
+ "requirement_ids": ["R-TEST-LOAD-SENSITIVE-2820-1"], "test_ids": ["AT-TEST-LOAD-SENSITIVE-2820-1"], "status": "IN_PROGRESS", "blocker": null,
+ "priority": "P3", "deliverables": ["smplwise_vms/backend/tests/test_db_gate.py", "frontend/tests/unit-read-back-2780.spec.ts", "frontend/tests/unit-resident-2690.spec.ts", "frontend/tests/unit-arx-resilience-2540.spec.ts", "frontend/tests/elec-existing-abilities-2780.spec.ts", "frontend/tests/pixel-access-status.spec.ts", "docs/changes/TEST-LOAD-SENSITIVE-2820.md"],
+ "evidence": ["docs/changes/TEST-LOAD-SENSITIVE-2820.md"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-TEST-LOAD-SENSITIVE-2820-1", "requirement_ids": ["R-TEST-LOAD-SENSITIVE-2820-1"], "task_ids": ["TEST-LOAD-SENSITIVE-2820"],
+ "title": "The tests that failed under load pass when they are repeated beside other jobs", "kind": "integration",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd smplwise_vms/backend && python -m pytest tests/test_db_gate.py", "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-read-back-2780.spec.ts tests/unit-resident-2690.spec.ts tests/unit-arx-resilience-2540.spec.ts --repeat-each=10", "cd frontend && npx playwright test tests/elec-existing-abilities-2780.spec.ts:320 --project=tablet --repeat-each=8", "cd frontend && npx playwright test tests/pixel-access-status.spec.ts --project=desktop --project=mobile"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-25.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

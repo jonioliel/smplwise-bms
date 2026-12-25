@@ -4,7 +4,7 @@ import { test as base, expect as plain, type Locator, type Page, type Route } fr
 import { fixtureMeters } from '../src/electricity/fixtures';
 import { INFRA_ELECTRICITY_PAGES, INFRA_WATER_PAGES, TAB_SECTIONS } from '../src/shell/nav';
 import { ABILITIES, ELECTRICITY, WATER, type Ability } from './helpers/elec-abilities-2780';
-import { installElectricityMock, PERMS } from './electricity-mocks';
+import { installElectricityMock, PERMS, type MockOptions } from './electricity-mocks';
 import { anotherCustomer, installCustomersOn } from './helpers/elec-customers-on-2780';
 import { wizardTo } from './electricity-wizard-helpers';
 import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
@@ -341,12 +341,14 @@ test('electricity: the building filter and the states of the list', async ({ pag
     await led.ready('meters', 'empty');
     await expect(led.see('[data-add-meter]')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await installElectricityMock(page, { perms: PERMS.bills, meters: 'error' });
+    // TEST-LOAD-SENSITIVE-2820: one server that recovers. A second one was put in its place under the open page, while other reads of the page could
+    // still be on their way, and "try again" joins a read that is on its way.
+    const server: MockOptions = { perms: PERMS.bills, meters: 'error' };
+    await installElectricityMock(page, server);
     await led.go(`${EL}/meters`);
     const failed = await led.ready('meters', 'error');
     await expect(failed).toContainText('לא ניתן לטעון את המונים');
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await installElectricityMock(page, { perms: PERMS.bills });
+    server.meters = 'ready';
     await failed.locator('button').first().click();
     await led.ready('meters');
     await expect(led.meters()).toHaveCount(12);

@@ -671,22 +671,27 @@ test('the residents\' page imports nothing outside src/resident, and nothing out
 });
 
 test('the resident bundle, built by esbuild from its entry, reaches only src/resident files (and the operator entry never reaches them)', async () => {
+  // TEST-LOAD-SENSITIVE-2820: no page and nothing to wait for - two builds, one of them of the whole operator app. That is the work of a processor,
+  // and on a loaded machine it took more than the 30 s of a test. The packages are out of the operator's graph (below), and the rest has its own time.
+  test.setTimeout(180_000);
   const esbuild = createRequire(path.join(FRONTEND, 'package.json'))('esbuild') as typeof import('esbuild');
-  const build = async (entry: string) => (await esbuild.build({
+  const build = async (entry: string, packages: 'bundle' | 'external') => (await esbuild.build({
+    packages,
     entryPoints: [entry], bundle: true, write: false, metafile: true, format: 'esm', splitting: true, outdir: path.join(HERE, '.esbuild-resident'),
     logLevel: 'silent', loader: { '.css': 'text', '.svg': 'text', '.png': 'dataurl', '.txt': 'text', '.json': 'json' },
     // Vite-only imports (`x.css?url`, `y.txt?raw`) and binary files are not modules of either bundle: left out of the graph
     plugins: [{ name: 'vite-only', setup(b) { b.onResolve({ filter: /\?|\.(woff2?|ttf|glb|jpe?g|webp)$/ }, (a) => ({ path: a.path, external: true })); } }],
   })).metafile;
-  const res = await build(path.join(RES, 'main.ts'));
+  const res = await build(path.join(RES, 'main.ts'), 'bundle'); // with the packages: the residents' page may not reach one of them either
   const inputs = Object.keys(res.inputs).map((p) => path.resolve(FRONTEND, p));
   expect(inputs.length).toBeGreaterThan(5);
   for (const p of inputs) expect(p.startsWith(RES + path.sep), path.relative(FRONTEND, p)).toBe(true);
   const html = readFileSync(path.join(FRONTEND, 'index.html'), 'utf8');
   const entry = /<script[^>]+type="module"[^>]+src="\.?\/?([^"]+)"/.exec(html)?.[1];
   expect(entry, 'the operator entry of index.html').toBeTruthy();
-  const op = await build(path.join(FRONTEND, entry!));
+  const op = await build(path.join(FRONTEND, entry!), 'external'); // a package never imports a file of ours, so the graph of our files is the whole answer
   const reached = Object.keys(op.inputs).filter((p) => p.replace(/\\/g, '/').includes('src/resident/'));
+  expect(Object.keys(op.inputs).length, 'the graph of the operator app was read').toBeGreaterThan(500);
   expect(reached).toEqual([]);
 });
 

@@ -31,7 +31,9 @@ async function open(page: Page, opts: MockOptions, skin: string, ready: string, 
 async function compare(page: Page, info: Parameters<typeof noBaseline>[0] & { project: { name: string } }, name: string) {
   const file = `${name}-${info.project.name === 'mobile' ? '390' : '1440'}.png`;
   if (noBaseline(info, file)) test.info().annotations.push({ type: 'skipped-pixel', description: `${file}: no baseline on ${process.platform}` });
-  else await expect(page).toHaveScreenshot(file, { maxDiffPixels: 40, animations: 'disabled' });
+  // TEST-LOAD-SENSITIVE-2820: the page has settled before this line (settlePage), so the time is the browser's own, for two equal pictures of the window.
+  // Under the load of a gate one picture took more than the default 5 s. The pictures are compared as before.
+  else await expect(page).toHaveScreenshot(file, { maxDiffPixels: 40, animations: 'disabled', timeout: 20_000 });
 }
 
 const READY = `${STATUS} [data-access-status="ready"]`;
