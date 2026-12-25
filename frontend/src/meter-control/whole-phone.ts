@@ -18,32 +18,10 @@ import type { Control } from './data';
 import { num, showLoad, shown, type ControlMeter } from './model';
 import { BoxController, calc, go, meterHref, share } from './parts';
 import { mcCss, seriesCss } from './styles';
-import { GAP, LOW, takes, through, type Branch, type Forest } from './whole-forest';
-import { badUnder, leaf, leafCss, lookIn, sayMeter, sayLoad, saySilent, weight } from './whole-leaf';
+import { GAP, LOW, takes, through, type Forest } from './whole-forest';
+import { badUnder, leaf, leafCss, lookIn, partOf, sayMeter, sayLoad, saySilent, weight } from './whole-leaf';
+import { FOOT, ROW, STEP, openAt, rowsOf, type Opened, type Row } from './whole-rows';
 
-const LOOSE = '_loose';
-const STEP = 14;
-const FOOT = 50;
-type Row = { id: string; depth: number; rails: boolean[]; last: boolean } & ({ kind: 'board'; b: Branch; up: ControlMeter | null; leaves: ControlMeter[] } | { kind: 'direct'; leaves: ControlMeter[] } | { kind: 'leaf'; m: ControlMeter } | { kind: 'loose'; leaves: ControlMeter[] } | { kind: 'hidden'; n: number });
-
-/** The rows of the tree, down the page. `apart`: the meters that hang from a board beside other boards stand one by one, else as one row. */
-function rowsOf(f: Forest, apart: boolean): Row[] {
-  const out: Row[] = [];
-  const walk = (b: Branch, up: ControlMeter | null, depth: number, rails: boolean[], last: boolean): void => {
-    const mixed = b.subs.length > 0 && b.leaves.length > 0;
-    out.push({ kind: 'board', id: b.m.id, b, up, depth, rails, last, leaves: mixed || !b.leaves.length ? [] : b.leaves });
-    const below = depth ? [...rails, !last] : rails;
-    const lone = apart || b.leaves.length === 1;
-    b.subs.forEach((s, i) => walk(s, b.m, depth + 1, below, !mixed && i === b.subs.length - 1));
-    if (!mixed) return;
-    if (lone) b.leaves.forEach((m, i) => out.push({ kind: 'leaf', id: m.id, m, depth: depth + 1, rails: below, last: i === b.leaves.length - 1 }));
-    else out.push({ kind: 'direct', id: `${b.m.id}+`, depth: depth + 1, rails: below, last: true, leaves: b.leaves });
-  };
-  f.roots.forEach((r) => walk(r, null, 0, [], true));
-  f.tops.forEach((m) => out.push({ kind: 'leaf', id: m.id, m, depth: 0, rails: [], last: true }));
-  if (f.loose.length) out.push({ kind: 'loose', id: LOOSE, depth: 0, rails: [], last: true, leaves: f.loose });
-  return out;
-}
 
 @customElement('mc-whole-phone')
 export class McWholePhone extends LitElement {
@@ -175,6 +153,10 @@ export class McWholePhone extends LitElement {
         font-size: var(--sw-fs-xs);
         font-weight: var(--sw-fw-semibold);
       }
+      button.lf.to {
+        font-family: inherit;
+        cursor: pointer;
+      }
       .lf.to.main {
         background: var(--sw-accent);
         color: var(--sw-text-inverse);
@@ -201,6 +183,11 @@ export class McWholePhone extends LitElement {
     if (id) focusIfLost((this.renderRoot as ShadowRoot).querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"] > .n`));
   }
 
+  /** Opens a row or closes the open one; the page of the rows stays, so the row is there to come back to. */
+  private turn(open: string | null): void {
+    go(this, { open, page: this.params.get('page') });
+  }
+
   render() {
     const { data, forest: f } = this;
     if (!data || !f) return nothing;
@@ -215,7 +202,7 @@ export class McWholePhone extends LitElement {
     let list = rowsOf(f, true);
     if (open || list.length * least > h) list = rowsOf(f, open.endsWith('+') ? false : list.length * least <= h && !open);
     const at = list.findIndex((r) => r.id === open && 'leaves' in r && r.leaves.length);
-    const opened = at < 0 ? null : (list[at] as Extract<Row, { leaves: ControlMeter[] }>);
+    const opened = at < 0 ? null : (list[at] as Opened);
     if (!opened) {
       // more rows than the screen has: pages, and the meters nobody placed stay in sight on each
       const paged = list.length * least > h;
@@ -226,73 +213,19 @@ export class McWholePhone extends LitElement {
       const page = Math.min(pages, Math.max(1, Number(this.params.get('page')) || 1));
       const rh = Math.min(50, Math.floor((h - (paged ? FOOT : 0)) / Math.max(per + pinned.length, 1)));
       return html`${repeat([...list.slice((page - 1) * per, page * per), ...pinned], (r) => r.id, (r) => this.row(r, rh, data, top, false))}
-        ${!f.roots.length ? html`<sw-state-panel compact state="empty" icon="route" data-no-tree heading=${mt('noTree')} hint=${mt(this.canManage ? 'noTreeHint' : 'noTreeAsk')} actionLabel=${this.canManage ? mt('setTree') : ''} @action=${() => (window.location.hash = href.settings('meter-tree'))}></sw-state-panel>` : nothing}
+        ${!f.roots.length && !f.tops.length ? html`<sw-state-panel compact state="empty" icon="route" data-no-tree heading=${mt('noTree')} hint=${mt(this.canManage ? 'noTreeHint' : 'noTreeAsk')} actionLabel=${this.canManage ? mt('setTree') : ''} @action=${() => (window.location.hash = href.settings('meter-tree'))}></sw-state-panel>` : nothing}
         ${pages > 1 ? html`<div class="foot"><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager></div>` : nothing}`;
     }
     // the open list first: its rows, then as many of the others as the height has room for
-    const inset = (opened.depth + 1) * STEP;
-    const cols = Math.max(3, Math.floor((w - inset + GAP) / (78 + GAP)));
-    const cells = opened.leaves.length + (opened.kind === 'direct' || (opened.kind === 'loose' && !this.canManage) ? 0 : 1);
-    const ch = 36;
-    const tall = Math.ceil(cells / cols) * (ch + GAP) + 4;
-    const rh = 40;
-    const low = h < LOW; // a phone on its side: the open board and its meters, alone
-    const min = low ? new Set([at]) : this.path(list, at);
-    const room = h - Math.min(tall, h - (min.size + 2) * rh);
-    const here = low ? [opened] : this.nearest(list, at, min, Math.floor(room / rh), opened.kind === 'loose');
-    const left = h - here.length * rh;
-    const lines = Math.max(1, Math.floor((left - 4 + GAP) / (ch + GAP)));
-    const whole = Math.ceil(cells / cols) <= lines;
-    const per = whole ? opened.leaves.length : cols * Math.max(1, Math.floor((left - FOOT - 4 + GAP) / (ch + GAP))) - (cells - opened.leaves.length);
+    const links = opened.kind === 'direct' || (opened.kind === 'loose' && !this.canManage) ? 0 : 1;
+    const { here, rest, cols, per, grow } = openAt(list, at, w, h, links);
+    const rh = ROW;
     const pages = Math.ceil(opened.leaves.length / per);
     const part = Math.min(this.leafPage, pages);
-    const grow = whole ? Math.min(46, Math.floor((left - 4) / Math.ceil(cells / cols)) - GAP) : ch;
     return html`${repeat(here, (r) => r.id, (r) => html`${this.row(r, rh, data, top, r.id === open)}${r.id !== open ? nothing : html`<div class="r" data-open-list style="--d:${opened.depth + 1};padding-block:0.125rem 0.25rem">${this.rails(opened, true)}
         <div class="cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${grow}px">${opened.leaves.slice((part - 1) * per, part * per).map((m) => leaf(m, lookIn(data, m), sayMeter(data, m), { loose: opened.kind === 'loose' }))}${
-          opened.kind === 'board' ? html`<a class="lf to" href=${meterHref(opened.b.m.id)}>${mt('toMeter')}</a>` : opened.kind === 'loose' && this.canManage ? html`<a class="lf to main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}</div>
+          opened.kind === 'board' ? html`<a class="lf to" href=${meterHref(opened.b.m.id)}>${mt('toMeter')}</a>` : opened.kind === 'loose' && this.canManage ? html`<a class="lf to main" href=${href.settings('meter-tree')} data-place>${dt('place')}</a>` : nothing}${rest ? html`<button class="lf to" type="button" data-rest @click=${() => this.turn(null)}>${dt('more', { n: rest })}</button>` : nothing}</div>
         ${pages > 1 ? html`<div class="foot"><sw-pager .page=${part} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.leafPage = e.detail.page)}></sw-pager></div>` : nothing}</div>`}`)}`;
-  }
-
-  /** The rows that always stay beside an open one: the way up from it, itself, and the meters nobody placed. */
-  private path(list: readonly Row[], at: number): Set<number> {
-    const out = new Set([at]);
-    let depth = (list[at] as Row).depth;
-    for (let i = at - 1; i >= 0 && depth > 0; i -= 1) if ((list[i] as Row).depth < depth) {
-      out.add(i);
-      depth = (list[i] as Row).depth;
-    }
-    list.forEach((r, i) => (r.kind === 'loose' || i === 0) && out.add(i));
-    return out;
-  }
-  private nearest(list: readonly Row[], at: number, stay: ReadonlySet<number>, room: number, high: boolean): Row[] {
-    if (list.length <= room) return [...list];
-    const keep = new Set(stay);
-    const far = list.map((_, i) => i).filter((i) => !keep.has(i)).sort((a, b) => (high ? (list[a] as Row).depth - (list[b] as Row).depth : 0) || Math.abs(a - at) - Math.abs(b - at));
-    // a row stays only beside the board it hangs from
-    const above = list.map((r, i) => list.reduce((up, x, j) => (j < i && x.depth < r.depth ? j : up), -1));
-    while (keep.size < room - 2) {
-      const i = far.findIndex((x) => above[x] === -1 || keep.has(above[x] as number));
-      if (i < 0) break;
-      keep.add(far.splice(i, 1)[0] as number);
-    }
-    const out: Row[] = [];
-    let gone: Row[] = [];
-    const say = (): void => {
-      const depth = Math.min(...gone.map((r) => r.depth));
-      const at = gone.filter((r) => r.depth === depth).pop();
-      if (at && gone.length === 1) out.push(at); // it takes the place its "and 1 more" would
-      else if (at) out.push({ kind: 'hidden', id: `hidden${out.length}`, n: gone.length, depth, rails: at.rails, last: at.last });
-      gone = [];
-    };
-    list.forEach((r, i) => {
-      if (!keep.has(i)) gone.push(r);
-      else {
-        say();
-        out.push(r);
-      }
-    });
-    say();
-    return out;
   }
 
   private rails(r: Row, list = false): TemplateResult {
@@ -303,9 +236,9 @@ export class McWholePhone extends LitElement {
   private row(r: Row, rh: number, data: Control, top: number, open: boolean): TemplateResult {
     const stub = (v: number | null) => (r.depth ? html`<i class="h" style="inset-inline-start:${(r.depth - 1) * STEP + 4}px;--w:${weight(v, top)}"></i>` : nothing);
     const line = (body: TemplateResult, v: number | null = null): TemplateResult => html`<div class="r" data-row=${r.id} style="--d:${r.depth};block-size:${rh}px">${this.rails(r)}${stub(v)}${body}</div>`;
-    const press = (id: string): void => go(this, { open: open ? null : id });
+    const press = (id: string): void => this.turn(open ? null : id);
     const arrow = html`<sw-icon name=${open ? 'chevronUp' : 'chevronDown'} size="15"></sw-icon>`;
-    if (r.kind === 'hidden') return line(html`<button class="n quiet" type="button" @click=${() => go(this, { open: null })}><span class="t">${dt('more', { n: r.n })}</span></button>`);
+    if (r.kind === 'hidden') return line(html`<button class="n quiet" type="button" @click=${() => this.turn(null)}><span class="t">${dt('more', { n: r.n })}</span></button>`);
     if (r.kind === 'loose')
       return line(html`<button class="n quiet" type="button" data-loose aria-expanded=${open} @click=${() => press(r.id)}><span class="t">${dt('loose')}</span><b class="num">${r.leaves.length}</b>${arrow}</button>`);
     if (r.kind === 'direct')
@@ -321,7 +254,7 @@ export class McWholePhone extends LitElement {
     const part = takes(b.m, up);
     const of = part && share(part.kw, part.of);
     const quiet = saySilent(b);
-    const small = silent ? `${STATUS_LABEL.stale}. ${quiet.short}` : [b.m.status !== 'reporting' && STATUS_LABEL[b.m.status], of && `\u2068${of}\u2069`, metersText(b.under.length), bad ? mt('badUnder', { n: bad }) : null].filter(Boolean).join(', ');
+    const small = silent ? `${STATUS_LABEL.stale}. ${quiet.short}` : [b.m.status !== 'reporting' && STATUS_LABEL[b.m.status], partOf(b.m) ? quiet.short : null, of && `\u2068${of}\u2069`, partOf(b.m) ? null : metersText(b.under.length), bad ? mt('badUnder', { n: bad }) : null].filter(Boolean).join(', ');
     const body = html`${silent ? html`<sw-icon class="bad" name="offline" size="16"></sw-icon>` : nothing}<span class="t"><span class="cut" dir="auto">${b.m.name}</span><small class="cut">${small}</small></span>${bad && !silent ? html`<sw-icon class="bad" name="warning" size="15"></sw-icon>` : nothing}${t.value === null ? html`<b class="mut">–</b>` : html`${t.worked ? calc() : nothing}<b class="num">${showLoad(t.value)}<span class="u">kW</span></b>`}`;
     const load = sayLoad(t);
     const say = silent ? [`${b.m.name}: ${quiet.since}`, quiet.under, load].filter(Boolean).join('. ') : [sayMeter(data, b.m), t.worked && load, small].filter(Boolean).join(', ');

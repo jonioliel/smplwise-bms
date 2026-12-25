@@ -10,6 +10,7 @@ import { focusIfLost } from '../components/focus-return';
 import '../components/sw-icon';
 import '../components/sw-pager';
 import '../components/sw-segmented';
+import '../components/sw-state-panel';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { href } from '../electricity/elec-routes';
 import { STATUS_LABEL } from '../electricity/meter-card';
@@ -22,9 +23,9 @@ import { farGap, fixed, isLate, isLive, isOld, read, showLoad, type ControlMeter
 import { BoxController, ago, calc, go, meterHref, partSilent, readText, sayState, share, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
-import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, takes, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
+import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, looseGrid, looseRows, takes, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
-import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, sayFolded, sayLoad, sayMeter, saySilent, weight } from './whole-leaf';
+import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, partOf, sayFolded, sayLoad, sayMeter, sayPart, saySilent, sumMark, weight } from './whole-leaf';
 import './whole-phone';
 import { wholeCss } from './whole-styles';
 
@@ -32,8 +33,6 @@ const tight = ([w, h]: readonly [number, number]): Size => ({ w, h, head: [46, 4
 const MID: readonly Size[] = ([[88, 40], [80, 38], [74, 36], [68, 33], [66, 30], [62, 30]] as const).map(tight);
 /** The last three, with the lower boards of a tablet, are for a low screen (1366x768). */
 const WIDE: readonly Size[] = [...([[104, 48], [96, 44], [88, 42], [80, 38], [74, 34]] as const).map(([w, h]) => ({ w, h, head: [58, 50, 62], drop: 12 }) as const), ...([[80, 36], [74, 33], [68, 31]] as const).map(tight)];
-/** The head of the box of the meters nobody placed. */
-const LOOSE_HEAD = 86;
 /** The line under the tree that stands for that box where there is no room beside the tree. */
 const STRIP = 52;
 /** A meter in the list that opens over the tree. */
@@ -46,6 +45,8 @@ interface Fit {
   side: number;
   cols: number;
   rows: number;
+  /** The height of a meter in that box, when there is a tree. */
+  each?: number;
 }
 
 @customElement('mc-whole')
@@ -82,7 +83,7 @@ export class McWhole extends LitElement {
     const back = formOf(this.params) === 'whole' && this.opened;
     requestAnimationFrame(() => {
       const root = this.renderRoot as ShadowRoot;
-      if (back) focusIfLost(root.querySelector<HTMLElement>(`[data-board="${CSS.escape(back)}"] .nm`));
+      if (back) focusIfLost(root.querySelector<HTMLElement>(`[data-board="${CSS.escape(back)}"] .nm, [data-folded][data-leaf="${CSS.escape(back)}"]`));
       focusIfLost(root.querySelector('[data-form]')?.shadowRoot?.querySelector<HTMLElement>('[aria-pressed="true"]'));
     });
   }
@@ -112,6 +113,8 @@ export class McWhole extends LitElement {
     const pick = html`<sw-segmented data-form size="sm" ?block=${phone} label=${dt('form')} .value=${form} .options=${[{ value: 'whole', label: dt('whole') }, { value: 'one', label: dt('one') }]}
       @change=${(e: CustomEvent<SegmentedChange<Form>>) => this.choose(e.detail.value)}></sw-segmented>`;
     if (form === 'one') return html`<div class="top">${pick}</div>${one}`;
+    // a building of the site without a meter: the page itself says so only when the whole site has none
+    if (!data.meters.length) return html`<sw-state-panel state="empty" icon="bolt" data-mc-empty heading=${mt('noMeters')}></sw-state-panel>`;
     const change = this.canManage ? html`<a class="linkbtn ${phone ? 'push' : ''}" href=${href.settings('meter-tree')}>${mt('changeTree')}</a>` : nothing;
     const list = html`<mc-whole-phone .data=${data} .forest=${f} .params=${this.params} ?canManage=${this.canManage}></mc-whole-phone>`;
     if (phone) return html`<div class="top">${pick}${change}</div>${list}`;
@@ -154,12 +157,11 @@ export class McWhole extends LitElement {
     const n = f.loose.length;
     const strip = n && !wide ? STRIP : 0;
     const sizes = wide ? WIDE : MID;
-    const rowsOf = (each: number): number => Math.max(1, Math.floor((h - LOOSE_HEAD - 16 + GAP) / (each + GAP)));
-    const at = (s: Size, most = 99): { side: number; cols: number; rows: number } => {
-      const rows = rowsOf(s.h);
-      const cols = Math.min(most, Math.max(2, Math.ceil(n / rows)));
-      return { side: n && wide ? cols * s.w + (cols - 1) * GAP + 20 : 0, cols, rows };
+    const at = (s: Size, most = 99): { side: number; cols: number; least: number } => {
+      const cols = Math.min(most, Math.max(2, Math.ceil(n / looseRows(h, s.h))));
+      return { side: n && wide ? cols * s.w + (cols - 1) * GAP + 20 : 0, cols, least: s.h };
     };
+    const fit = (tree: Forest, lay: Layout, { side, cols, least }: { side: number; cols: number; least: number }): Fit => ({ tree, lay, side, cols, ...looseGrid(Math.max(1, n), cols, h, least, lay.h) });
     if (!f.roots.length && !f.tops.length) {
       const s = sizes[wide ? 1 : 2] as Size;
       return { tree: f, lay: null, side: 0, cols: Math.max(1, Math.floor((w - 20 + GAP) / (s.w + GAP))), rows: Math.max(1, Math.floor((h - 72 + GAP) / (s.h + GAP))) };
@@ -168,18 +170,18 @@ export class McWhole extends LitElement {
     for (const s of sizes) {
       const box = at(s);
       const lay = layoutOf(f, room(box.side), h - strip, [s]);
-      if (lay?.pages.length === 1) return { tree: f, lay, ...box, rows: rowsOf(lay.h) };
+      if (lay?.pages.length === 1) return fit(f, lay, box);
     }
     const box = at(sizes[2] as Size, 2);
     for (let keep = Math.max(1, levels(f)); keep > 0; keep -= 1) {
       const tree = keep >= levels(f) ? f : fold(f, keep);
       const lay = layoutOf(tree, room(box.side), h - strip, sizes);
-      if (lay) return { tree, lay, ...box, rows: rowsOf(lay.h) };
+      if (lay) return fit(tree, lay, box);
     }
     return null;
   }
 
-  private stage({ tree: f, lay, side, cols, rows }: Fit, page: number): TemplateResult {
+  private stage({ tree: f, lay, side, cols, rows, each }: Fit, page: number): TemplateResult {
     const { w, h } = this.box;
     if (!lay) return this.none(f, cols, rows, page);
     const wide = this.layout === 'wide';
@@ -191,7 +193,7 @@ export class McWhole extends LitElement {
     const room = W - SIDE * Math.max(0, plans.length - 1);
     const rich = plans.every((p) => !p.b || (room * p.wide) / all >= 560); // beside each other the main meters are drawn alike
     return html`<div class="forest" ?data-tight=${lay.size.drop < 12} data-grid role="group" aria-label=${dt('tree')} aria-describedby="keys" style="inline-size:${W}px;block-size:${h - strip}px;gap:${SIDE}px">${plans.map((p) => (p.b ? this.block(p, p.b, 0, (room * p.wide) / all, top, lay, f, null, rich) : html`<div style="inline-size:${(room * p.wide) / all}px">${this.cells(p, lay, f, false, false, true)}</div>`))}</div>
-      ${!f.loose.length ? nothing : side ? this.side(f, side, cols, rows, lay.h) : this.strip(f)}`;
+      ${!f.loose.length ? nothing : side ? this.side(f, side, cols, rows, each ?? lay.h) : this.strip(f)}`;
   }
 
   /** A meter that feeds others, with everything under it. */
@@ -232,30 +234,33 @@ export class McWhole extends LitElement {
     const g = m.gap;
     const far = !!g && farGap(g, data.limits);
     const quiet = saySilent(b);
+    // a sum with only some of the meters in it says how many, whatever the reason that the board has no load of its own
+    const lacks = silent ? null : partOf(m);
+    const three = h > 52;
+    const wide = px >= 300;
+    const told = rich || wide || (three && !state); // the line under its name has the room for the words; else the mark of the sum says the number
     const part = takes(m, up);
     const of = part && share(part.kw, part.of);
     const checks = !bad ? nothing : px >= 150 ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : html`<span class="bad" title=${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}><sw-icon name="warning" size="12"></sw-icon> <span class="num">${bad}</span></span>`;
     const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${showLoad(g.gap)}</span> kW${g.pct === null ? '' : html` (<span class="num">${fixed(g.pct, 1)}%</span>)`}</span>${g.missing ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacking(g.missing)}</span>` : nothing}` : nothing;
     const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]
-      : [`${m.name}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
+      : [`${m.name}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), lacks ? sayPart(lacks) : '', bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
     const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
     const off = silent && !tight ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
     const name = html`<a class="nm cut" dir="auto" href=${meterHref(m.id)} aria-label=${say}>${m.name || '–'}${again ? html` <small class="mut">${dt('again')}</small>` : nothing}</a>`;
     const value = t.value === null ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
-      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${t.worked && px < 130 ? nothing : html`<span class="u">kW</span>`}</b>${t.worked ? calc(px < 130) : nothing}`;
+      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${t.worked && px < 130 ? nothing : html`<span class="u">kW</span>`}</b>${!t.worked ? nothing : lacks && !told ? sumMark(m, px < 200) : calc(px < 130)}`;
     const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => this.onlyThis(m.id)}><sw-icon name="expand" size="15"></sw-icon></button>`;
     if (rich) {
       return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
-        : html`${state ? html`<span class="off">${state}</span>` : nothing}${t.worked ? nothing : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span>`}<span>${dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
+        : html`${state ? html`<span class="off">${state}</span>` : nothing}${t.worked ? nothing : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span>`}<span>${lacks ? sayPart(lacks) : dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
     }
-    const three = h > 52;
-    const wide = px >= 300;
     const all = !!m.below && m.below.measured === m.below.count;
     const sum = silent && t.value !== null && px >= 160 ? html`<span><span class="num">${showLoad(t.value)}</span> kW</span>${calc(px < 200)}` : nothing;
     // beside its sum a narrow board says how many are measured only when it is not all of them
     const under = sum !== nothing && px < 230 && all ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
-    const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : html`<span>${metersText(b.under.length)}</span>`;
+    const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : lacks ? html`<span class="cut" title=${sayPart(lacks)}>${told ? quiet.short : metersText(b.under.length)}</span>` : html`<span>${metersText(b.under.length)}</span>`;
     const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
       : html`${value}${of && px >= (t.worked ? 200 : 120) ? html`<span class="num">${of}</span>` : nothing}${wide && state ? html`<span class="off">${state}</span>` : nothing}${three ? nothing : wide ? html`${count}${checks}${px >= 460 ? gap : nothing}` : state ? count : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
     const third = silent ? html`<span class="cut">${under}</span>${sum}` : html`${count}${checks}${wide ? gap : nothing}`;

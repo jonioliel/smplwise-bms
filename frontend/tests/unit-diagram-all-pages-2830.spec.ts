@@ -158,7 +158,7 @@ test('without the whole tree in the answer there is one board, whatever the addr
 for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a tablet', TABLET], ['a phone', PHONE]] as const) {
   for (const en of [false, true]) {
     test(`every sum of the meters under a board says so, on ${name}, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
-      const word = en ? /^(computed|calc\.)$/ : /^מחושב$/;
+      const word = en ? /^(computed|calc\.)( \d+\/\d+)?$|^\d+\/\d+$/ : /^מחושב( \d+\/\d+)?$|^\d+\/\d+$/;
       const marked = async (board: string): Promise<void> => {
         const box = page.locator(size === PHONE ? `mc-whole-phone [data-board="${board}"]` : `mc-whole [data-board="${board}"] > .hd`);
         await expect.soft(box.locator('.calc').first(), board).toHaveText(word);
@@ -181,6 +181,41 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
         const [c, b] = [t.querySelector('.calc')?.getBoundingClientRect(), t.getBoundingClientRect()];
         return !c || !c.width || c.left < b.left - 1 || c.right > b.right + 1;
       }).length), 'a folded board').toBe(0);
+      expect.soft(await cut(page), 'deepstates').toEqual([]);
+    });
+  }
+}
+
+for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a tablet', TABLET], ['a phone', PHONE]] as const) {
+  for (const en of [false, true]) {
+    test(`a sum with only some of the meters in it says how many, on ${name}, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
+      const some = en ? /(\d+) of (the )?(\d+) (meters under it are )?measured|(\d+)\/(\d+)/ : /(\d+) (מ־|מתוך )(\d+) (המונים ש)?תחתיו נמדדים|(\d+)\/(\d+)/;
+      await open(page, 'states', '', size, en);
+      const box = (board: string) => page.locator(size === PHONE ? `mc-whole-phone [data-board="${board}"]` : `mc-whole [data-board="${board}"] > .hd`);
+      // floor 1 reports and has no load of its own, with one of its 20 meters silent; floor 2 does not report, with one of 18; every meter of floor 3 is measured
+      for (const [board, words] of [['fl1', /19\D+20/], ['fl2', /17\D+18/]] as const) {
+        const said = (await box(board).innerText()).replace(/\s+/g, ' ');
+        expect.soft(said, board).toMatch(some);
+        expect.soft(some.exec(said)?.[0] ?? '', board).toMatch(words);
+        expect.soft(await box(board).evaluate((el) => [el, ...el.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).filter(Boolean).join(' ')), `${board}, for a reader`).toMatch(words);
+      }
+      expect.soft(await box('fl3').innerText(), 'nothing is missing from floor 3').not.toMatch(/21\D+22/);
+      expect.soft(await cut(page)).toEqual([]);
+      if (size === PHONE) return;
+      await open(page, 'deepstates', '', size, en);
+      const tiles = page.locator('mc-whole [data-folded]');
+      expect.soft(await tiles.count()).toBeGreaterThan(0);
+      for (const t of await tiles.all()) {
+        const mark = t.locator('[data-part] .num');
+        await expect.soft(mark, 'a folded board').toHaveText(/^\d+\/\d+$/);
+        const [ok, n] = ((await mark.textContent()) ?? '').split('/');
+        expect.soft(Number(ok)).toBeLessThan(Number(n));
+        expect.soft(await t.getAttribute('aria-label')).toMatch(new RegExp(`${ok}\\D+${n}`));
+        expect.soft(await mark.evaluate((el) => {
+          const [a, b] = [el.getBoundingClientRect(), (el.closest('[data-folded]') as HTMLElement).getBoundingClientRect()];
+          return a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1;
+        }), 'inside its tile').toBe(true);
+      }
       expect.soft(await cut(page), 'deepstates').toEqual([]);
     });
   }
@@ -247,6 +282,70 @@ test('a phone: the boards are on one screen, a floor opens in its place, and not
     await open(page, data, `&open=${id}`, PHONE);
     expect.soft(await cut(page), `${data}, ${id} open`).toEqual([]);
   }
+});
+
+test('a phone, three levels, a floor open in the middle: every meter of it has its height, and the meters nobody placed stay in sight', async ({ page }) => {
+  for (const data of ['three2', 'three4']) {
+    for (const height of [620, 667, 740, 844]) {
+      for (const id of ['s2f3', 's3f6']) {
+        await open(page, data, `&open=${id}`, { width: 390, height });
+        const where = `${data}, ${id}, ${height}`;
+        await expect.soft(page.locator('mc-whole-phone [data-open-list] [data-leaf]'), where).toHaveCount(data === 'three2' ? 2 : 4);
+        expect.soft(await page.locator('mc-whole-phone [data-open-list] [data-leaf]').evaluateAll((l) => Math.min(...l.map((e) => e.getBoundingClientRect().height))), where).toBeGreaterThanOrEqual(30);
+        expect.soft(await page.locator('mc-whole-phone').evaluate((el) => {
+          const box = (el.shadowRoot?.querySelector('.rows') as HTMLElement).getBoundingClientRect();
+          const loose = el.shadowRoot?.querySelector('[data-loose]')?.getBoundingClientRect();
+          return !!loose && loose.height > 0 && loose.bottom <= box.bottom + 1;
+        }), `${where}: the meters nobody placed`).toBe(true);
+        expect.soft(await cut(page), where).toEqual([]);
+      }
+    }
+  }
+  // "and N more" is of meters: with what is on the screen it makes all of them
+  await open(page, 'three4', '&open=s2f3', { width: 390, height: 667 });
+  const more = await page.locator('mc-whole-phone .n.quiet:not([data-loose])').allTextContents();
+  expect(more.map((t) => Number(/\d+/.exec(t)?.[0])).reduce((a, n) => a + n, 0)).toBeGreaterThan(18 * 4);
+});
+
+test('a phone on its side with a board open says how many meters are not on the screen', async ({ page }) => {
+  await open(page, 'tower', '&open=fl3', { width: 740, height: 360 });
+  const rest = page.locator('mc-whole-phone [data-rest]');
+  await expect(rest).toHaveText(`ועוד ${118 - 23}`);
+  expect(await cut(page)).toEqual([]);
+  await rest.click();
+  await expect(page.locator('mc-whole-phone [data-open-list]')).toHaveCount(0);
+});
+
+test('a building whose meters are all fed from another one: on a phone the pages are in reach, and nobody is told that nothing was set', async ({ page }) => {
+  for (const height of [560, 667, 844]) {
+    await open(page, 'tops', '', { width: 390, height });
+    await expect.soft(page.locator('mc-whole-phone [data-no-tree]'), String(height)).toHaveCount(0);
+    expect.soft(await cut(page), String(height)).toEqual([]);
+    const pager = page.locator('mc-whole-phone .foot sw-pager');
+    await expect.soft(pager, String(height)).toHaveCount(1);
+    expect.soft(await pager.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight), String(height)).toBe(true);
+  }
+});
+
+test('twenty meters nobody placed are all beside the tree when there is room for them', async ({ page }) => {
+  for (const size of [PC, LOW]) {
+    await open(page, 'few', '', size);
+    await expect.soft(page.locator('mc-whole [data-loose] [data-leaf]'), String(size.width)).toHaveCount(20);
+    await expect.soft(page.locator('mc-whole [data-more]')).toHaveCount(0);
+    expect.soft(await cut(page), String(size.width)).toEqual([]);
+  }
+});
+
+test('a phone: a board opened from the second page closes back to that page, and the focus is on its row', async ({ page }) => {
+  await open(page, 'tower300', '&page=2', { width: 390, height: 667 });
+  const row = page.locator('mc-whole-phone button[data-board]').last();
+  const id = (await row.getAttribute('data-board')) ?? '';
+  await row.click();
+  await expect(page.locator('mc-whole-phone [data-open-list]')).toBeVisible();
+  await page.locator(`mc-whole-phone [data-board="${id}"]`).click();
+  await expect(page.locator('mc-whole-phone [data-open-list]')).toHaveCount(0);
+  await expect(page).toHaveURL(/page=2/);
+  await expect.poll(() => at(page)).toBe(id);
 });
 
 test('a low window, a phone on its side, a small tablet: never an empty place and never a scroll', async ({ page }) => {

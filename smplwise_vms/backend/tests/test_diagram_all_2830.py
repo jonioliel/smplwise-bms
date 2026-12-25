@@ -5,6 +5,7 @@ above counts it in its difference, so one silent board does not begin a second a
 there are, and only whoever sees the installation's energy gets it. Fake states only: no infrastructure, device or network."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import time
 from collections import Counter
@@ -195,6 +196,46 @@ def test_a_real_difference_above_a_silent_board_still_begins(world):
     world.step(3)
     a = [a for a in world.alerts() if a["kind"] == "gap"]
     assert [(x["meter_id"], x["value"], x["missing"]) for x in a] == [(world.meter[2], 15.8, 0)]
+
+
+def gaps(world: World) -> list[tuple[str, float, int]]:
+    return [(a["meter_id"], a["value"], a["missing"]) for a in world.alerts() if a["kind"] == "gap"]
+
+
+def test_pausing_a_meter_that_is_still_read_begins_no_difference(world):
+    """The alerts count its load as the page does. It is paused all the same: nothing of it is kept, and nothing of it is judged."""
+    tower(world)
+    pause(world, 6)
+    world.put(6, total_power_factor="20.0")
+    world.look()
+    world.step(3)
+    assert world.of(3)["gap"]["gap_kw"] == 0.0
+    assert world.alerts() == []
+    world.at += dt.timedelta(minutes=5)
+    for n in range(1, 9):
+        world.put(n)
+    look = world.look()
+    assert (look["meters"], look["stored"]) == (7, 7)
+
+
+def test_a_paused_meter_hides_no_real_difference(world):
+    tower(world)
+    pause(world, 6)
+    for n, load in {3: 75, 2: 95, 1: 115}.items():
+        world.put(n, total_power=kw(load))
+    world.look()
+    world.step(3)
+    assert gaps(world) == [(world.meter[3], 20.0, 0)] and world.of(3)["gap"]["gap_pct"] == 20.0
+
+
+def test_a_paused_meter_that_is_not_read_is_missing_in_both(world):
+    tower(world)
+    pause(world, 6)
+    world.put(6, total_power="unavailable")
+    world.look()
+    world.step(3)
+    assert gaps(world) == [(world.meter[3], 16.7, 1)]
+    assert (world.of(3)["gap"]["gap_pct"], world.of(3)["gap"]["missing"]) == (16.7, 1)
 
 
 # ---------------------------------------------------------------- the rule itself

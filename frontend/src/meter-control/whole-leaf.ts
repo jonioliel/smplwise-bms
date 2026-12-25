@@ -5,7 +5,7 @@ import { STATUS_LABEL } from '../electricity/meter-card';
 import { dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
-import { isLive, isOld, lookOf, showLoad, shown, toCheck, type ControlMeter, type Look } from './model';
+import { isLate, isLive, isOld, lookOf, showLoad, shown, toCheck, type Below, type ControlMeter, type Look } from './model';
 import { calc, meterHref, readText, sayState } from './parts';
 import { sinceText } from './when';
 import { through, type Branch, type Through } from './whole-forest';
@@ -84,6 +84,7 @@ export const leafCss = css`
   }
   /* a sum says so before anything else: in a narrow tile the number of meters gives way to the word */
   @container (max-width: 8.5rem) {
+    .lf .calc .w,
     .lf .calc ~ .many {
       display: none;
     }
@@ -118,13 +119,13 @@ export function leaf(m: ControlMeter, look: Look, say: string, { unit = false, l
   const word = m.status !== 'reporting' ? (m.status === 'stale' && !unit ? dt('silent') : STATUS_LABEL[m.status]) : !isLive(m) ? '' : v === null ? mt('noRead') : null;
   return html`<a class="lf ${loose ? 'loose' : ''}" href=${meterHref(m.id)} tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} title=${say} aria-label=${say}><span class="cut" dir="auto">${m.name || '–'}</span>${
     word === '' ? html`<b class="mut">–</b>` : word !== null ? html`<b class="word" style=${m.status === 'paused' ? 'color:var(--sw-text-3)' : nothing}>${word}</b>`
-      : html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing}>${v === 0 ? '0' : showLoad(v)}${unit ? html`<span class="u">kW</span>` : nothing}</b>`}</a>`;
+      : html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) || isLate(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing}>${v === 0 ? '0' : showLoad(v)}${unit ? html`<span class="u">kW</span>` : nothing}</b>`}</a>`;
 }
 
 /** A board that stands as one tile, because there is no room for another level of the tree: how much, how many are under it, and a press opens it. */
 export function boardTile(m: ControlMeter, n: number, look: Look, say: string, open: () => void, tab: boolean): TemplateResult {
   const { value, worked } = through(m);
-  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b>${worked ? calc(true) : nothing}<span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span></span></button>`;
+  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><b class="num ${value === null ? 'mut' : ''}">${showLoad(value)}</b>${worked ? sumMark(m) : nothing}${partOf(m) ? nothing : html`<span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span>`}</span></button>`;
 }
 
 export const lookIn = (data: Control, m: ControlMeter): Look => lookOf(m, data.alerts.get(m.id) ?? []);
@@ -136,6 +137,15 @@ export const sayMeter = (data: Control, m: ControlMeter): string => {
 };
 /** What passes through a board, for a reader: a sum says that it is one. */
 export const sayLoad = ({ value, worked }: Through): string => (value === null ? '' : `${showLoad(value)} kW${worked ? ` (${mt('calc')})` : ''}`);
+/** What is measured under a board whose number is a sum with only some of the meters under it in it; null = the number is its own, or nothing is missing. */
+export const partOf = (m: ControlMeter): Below | null => (through(m).worked && m.below && m.below.measured < m.below.count ? m.below : null);
+/** The same in words. */
+export const sayPart = ({ measured, count }: Below): string => dt('measured', { ok: measured, n: count });
+/** The mark of a sum where no words stand beside it: "computed", and when some of the meters are not measured, how many of them are. `bare`: that number alone. */
+export function sumMark(m: ControlMeter, bare = false): TemplateResult {
+  const p = partOf(m);
+  return p ? html`<span class="calc" data-part title=${`${mt('calc')}. ${sayPart(p)}`}>${bare ? nothing : html`<span class="w">${mt('calcShort')} </span>`}<bdi class="num">${p.measured}/${p.count}</bdi></span>` : calc(true);
+}
 export const badUnder = (data: Control, b: Branch): number => toCheck(b.under, data.alerts);
 /** How many meters are missing from a difference, beside it. */
 export const lacking = (n: number): string => (n === 1 ? dt('lacks1') : dt('lacks', { n }));
@@ -158,6 +168,9 @@ export function saySilent({ m }: Branch): Silent {
     short: all ? dt('measuredShort', { n }) : dt('measuredPart', { ok, n }), tiny: all ? dt('measuredTiny', { n }) : dt('measuredPart', { ok, n }),
   };
 }
-export const sayFolded = (data: Control, m: ControlMeter, n: number): string => `${[sayMeter(data, m), through(m).worked && sayLoad(through(m))].filter(Boolean).join(', ')}. ${dt('folded', { m: metersText(n) })}`;
+export const sayFolded = (data: Control, m: ControlMeter, n: number): string => {
+  const p = partOf(m);
+  return `${[sayMeter(data, m), through(m).worked && sayLoad(through(m)), p && sayPart(p)].filter(Boolean).join(', ')}. ${dt('folded', { m: metersText(n) })}`;
+};
 /** How thick a line is: by its load against the largest one at the top. */
 export const weight = (v: number | null, top: number): string => (!v || !top ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, Math.abs(v / top)))).toFixed(2)}rem`);

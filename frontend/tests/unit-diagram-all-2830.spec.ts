@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { farGap, toCheck, underOf, type ControlMeter, type MeterAlert, type Reading } from '../src/meter-control/model';
 import { DEFAULT_LIMITS, belowOf, gapOf } from '../src/meter-control/rules';
 import { formOf } from '../src/meter-control/whole-choice';
-import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, takes, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
+import { GAP, SIDE, fold, forestOf, headHeight, layoutOf, levels, looseGrid, looseRows, takes, through, type Forest, type Layout, type Plan, type Size } from '../src/meter-control/whole-forest';
 import { nextSpot, type Spot } from '../src/meter-control/whole-keys';
+import { CELL_LEAST, FOOT, ROW, metersIn, openAt, rowsOf } from '../src/meter-control/whole-rows';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const ok = (value: number): Reading => ({ value, state: 'ok', reason: null, readAt: 1, last: value });
@@ -127,6 +128,48 @@ test('three hundred meters are laid out in well under a frame of thought', () =>
 });
 
 // ---- the numbers
+/** Three levels: three boards under the transformer, six floor boards under each, `n` meters on a floor; 29 meters nobody placed. */
+const three = (n: number): ControlMeter[] => [meter('top', null), ...[1, 2, 3].flatMap((s) => [meter(`s${s}`, 'top'), ...[1, 2, 3, 4, 5, 6].flatMap((f) => [meter(`s${s}f${f}`, `s${s}`), ...many(n, `s${s}f${f}`, `u${s}${f}-`)])]), ...many(29, null, 'l', { placed: false })];
+const chain = (n: number): ControlMeter[] => [meter('d0', null), ...Array.from({ length: n }, (_, i) => [meter(`d${i + 1}`, `d${i}`), ...many(3, `d${i + 1}`, `c${i + 1}-`)]).flat(), ...many(29, null, 'l', { placed: false })];
+
+test('a phone with a board open: whatever its height, its meters are not crushed, nothing is under the edge, and every meter is on the screen or counted', () => {
+  let crowded = 0;
+  for (const meters of [three(2), three(4), three(6), three(22), tower([18, 20, 18, 22]), chain(5), chain(14)]) {
+    const list = rowsOf(forestOf(meters), false);
+    expect(list.reduce((a, r) => a + metersIn(r), 0), 'the rows stand for every meter').toBe(meters.length);
+    for (const w of [336, 358, 366, 700]) {
+      for (let h = 150; h <= 760; h += 4) {
+        list.forEach((r, at) => {
+          if (!('leaves' in r) || !r.leaves.length) return;
+          for (const links of [0, 1]) {
+            const o = openAt(list, at, w, h, links);
+            const where = `${meters.length} meters, ${w}x${h}, ${r.id}`;
+            const pages = Math.ceil(r.leaves.length / o.per);
+            const tiles = Math.min(o.per, r.leaves.length) + links + (o.rest ? 1 : 0);
+            const tall = Math.ceil(tiles / o.cols) * (o.grow + GAP) - GAP + 6 + (pages > 1 ? FOOT : 0);
+            const bad = !(o.per >= 1) || o.grow < CELL_LEAST || o.here.length * ROW + tall > h || !o.here.includes(r) || o.here.reduce((a, x) => a + metersIn(x), 0) + o.rest !== meters.length
+              || (o.rest === 0 && list.some((x) => x.kind === 'loose') && !o.here.some((x) => x.kind === 'loose'));
+            if (bad) expect({ per: o.per, grow: o.grow, rows: o.here.length, tall, h, rest: o.rest }, where).toBeNull();
+            if (h >= 300 && o.rest) crowded += 1;
+          }
+        });
+      }
+    }
+  }
+  expect(crowded, 'a chain of fourteen boards has no room for the way up: the board is alone, with the number of the others').toBeGreaterThan(0);
+});
+
+test('the box of the meters nobody placed shows all of them whenever they fit, as high as there is room for', () => {
+  expect(looseGrid(20, 2, 640, 48, 60), '20 of them, where the high ones have room for 16').toEqual({ rows: 10, each: 50 });
+  for (let n = 1; n <= 60; n += 1) for (const h of [420, 560, 640, 760]) for (const [least, tall] of [[48, 60], [42, 48], [31, 60], [48, 48]] as const) for (const cols of [2, 3, 5]) {
+    const { rows, each } = looseGrid(n, cols, h, least, tall);
+    if (n <= cols * looseRows(h, least)) expect(cols * rows, `${n} in ${cols}x${rows}`).toBeGreaterThanOrEqual(n);
+    expect(each).toBeGreaterThanOrEqual(least);
+    expect(each).toBeLessThanOrEqual(tall);
+    expect(86 + 16 - GAP + Math.min(rows, Math.ceil(n / cols)) * (each + GAP), 'inside the box').toBeLessThanOrEqual(h);
+  }
+});
+
 test('what passes through a meter: its own load, else what the server counted for it, and never a sum of the screen', () => {
   const below = (load: number | null, worked: boolean) => ({ below: { load, worked, measured: 2, count: 2 } });
   const last: Reading = { value: null, state: 'old', reason: 'not_read', readAt: 1, last: 7 } as Reading;

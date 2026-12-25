@@ -80,6 +80,18 @@ export function takes(m: ControlMeter, up: ControlMeter | null): { kw: number; o
   return kw === null || of === null ? null : { kw, of };
 }
 
+/** The head of the box of the meters nobody placed, beside the tree. */
+const LOOSE_HEAD = 86;
+const roomFor = (h: number): number => h - LOOSE_HEAD - 16 + GAP;
+/** How many rows of meters that high the box has room for. */
+export const looseRows = (h: number, each: number): number => Math.max(1, Math.floor(roomFor(h) / (each + GAP)));
+/** The box of `n` meters in `cols` columns: as high as the meters of the tree (`tall`), and lower - never under `least` - when only so all of them are on the screen. */
+export function looseGrid(n: number, cols: number, h: number, least: number, tall: number): { rows: number; each: number } {
+  const need = Math.ceil(n / cols);
+  const rows = need <= looseRows(h, least) ? Math.max(need, looseRows(h, tall)) : looseRows(h, tall);
+  return { rows, each: Math.min(tall, Math.floor(roomFor(h) / Math.min(need, rows)) - GAP) };
+}
+
 /** The meters under one meter that stand together: a column or more of them. `part`: which part of them, when they are cut between pages. */
 export interface Plan {
   b: Branch | null;
