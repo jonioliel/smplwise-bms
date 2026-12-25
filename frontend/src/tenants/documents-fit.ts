@@ -12,6 +12,7 @@ export const PHONE_BELOW = 640;
 export class DocumentsFit implements ReactiveController {
   layout: DocumentsLayout = 'wide';
   private readonly rooms = new Map<string, number>();
+  private readonly crowded = new Set<string>();
   private ro: ResizeObserver | null = null;
   private frame = 0;
 
@@ -26,6 +27,7 @@ export class DocumentsFit implements ReactiveController {
       const next: DocumentsLayout = w < PHONE_BELOW ? 'phone' : w < 1080 ? 'mid' : 'wide';
       if (next !== this.layout) {
         this.layout = next;
+        this.relax();
         this.host.requestUpdate();
       }
       this.measure();
@@ -50,13 +52,28 @@ export class DocumentsFit implements ReactiveController {
     return this.rooms.get(name) ?? first;
   }
 
+  /** The box had no room for two of its rows, so its neighbours give some of theirs. It stays so until `relax()`, or the two would keep trading places. */
+  tight(name: string): boolean {
+    return this.crowded.has(name);
+  }
+
+  /** Another document, or another width: everything gets its full room again. */
+  relax() {
+    this.crowded.clear();
+  }
+
   private measure() {
     let changed = false;
     for (const box of this.host.renderRoot.querySelectorAll<HTMLElement>('[data-fit]')) {
       const row = box.firstElementChild as HTMLElement | null;
       const name = box.dataset['fit'] ?? '';
-      if (!row?.offsetHeight || !box.clientHeight) continue;
+      if (!row?.offsetHeight) continue;
       const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
+      if (Number(box.dataset['of']) > 1 && box.clientHeight < 2 * row.offsetHeight + gap && !this.crowded.has(name)) {
+        this.crowded.add(name);
+        changed = true;
+      }
+      if (!box.clientHeight) continue;
       const n = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
       if (this.rooms.get(name) === n) continue;
       this.rooms.set(name, n);

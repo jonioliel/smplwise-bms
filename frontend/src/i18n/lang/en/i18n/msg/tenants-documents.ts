@@ -186,7 +186,6 @@ export const en = {
   'הדיירים כבר לא רואים את המסמך.': 'Residents no longer see the document.',
   'הסתרה': 'Hide',
   'מוסתר מהדיירים': 'Hidden from residents',
-  'מבקשים אישור קריאה': 'Asks for a confirmation',
   'מחיקת המסמך': 'Delete the document',
   'השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.': 'The server is preparing the pages again after a restore. Meanwhile the document cannot be opened.',
   'אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.': 'The file cannot be shown. Upload it again as a new version.',

@@ -239,6 +239,7 @@ export class TenantsDocuments extends LitElement {
       this.missing = null;
       this.missingPage = 1;
       this.versionPage = 1;
+      this.fit.relax();
     }
     try {
       const d = await documentDetail(id);
@@ -466,7 +467,7 @@ export class TenantsDocuments extends LitElement {
     const pages = Math.max(1, Math.ceil(total / per));
     const at = Math.min(page, pages);
     if (rows.length < Math.min(total, at * per)) queueMicrotask(need);
-    return html`<div class="fit" data-fit=${name} role="list" aria-label=${label}>${rows.slice((at - 1) * per, at * per).map(draw)}</div>
+    return html`<div class="fit" data-fit=${name} data-of=${rows.length} role="list" aria-label=${label}>${rows.slice((at - 1) * per, at * per).map(draw)}</div>
       ${pages > 1 ? html`<div class="pg"><sw-pager label=${label} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => turn(e.detail.page)}></sw-pager></div>` : nothing}`;
   }
 
@@ -517,16 +518,17 @@ export class TenantsDocuments extends LitElement {
   }
 
   private versions(d: TenantDocumentDetail): TemplateResult {
-    const pages = Math.ceil(d.versions.length / VERSIONS_SHOWN);
-    const at = Math.min(this.versionPage, pages);
     const doc = d.document;
+    const shown = this.fit.tight('missing') ? 1 : VERSIONS_SHOWN; // the people who did not read need the room first
+    const pages = Math.ceil(d.versions.length / shown);
+    const at = Math.min(this.versionPage, pages);
     const may = doc.may_change && doc.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
     const mayOpen = this.compose?.author !== 'committee' || doc.author === 'committee'; // of a document of the management the committee sees what the residents see
     const act = (v: TenantDocumentVersion) => (!may || (!v.deleted_at && !this.compose?.may_delete_version) || v.n === doc.version ? nothing
       : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(doc, v.n)}></sw-button>`
         : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(doc, v)}></sw-button>`);
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
-      <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
+      <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * shown, at * shown).map((v) => {
         const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
         const line = html`<b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span>${v.deleted_at ? nothing : html`<small>${day(v.published_at)}</small>`}`;
         return html`<div class="ver" role="listitem" data-version=${v.n}>${v.deleted_at || !mayOpen ? html`<div class="vo">${line}</div>`
