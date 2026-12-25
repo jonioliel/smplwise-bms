@@ -1,0 +1,111 @@
+# METERS-LIST-SLOW-2820 - the list of the meters is drawn when the meters came
+
+Branch `pilot/METERS-LIST-SLOW-2820`, base `pilot/TRIAL-2810` (925480bf55). Version 2.82. No migration, no change of an answer of the server. Found in TEST-LOAD-SENSITIVE-2820.
+
+## 1. The cause
+
+Read from the code. The time of the reads on a real installation was not measured.
+
+| List | What it waited for | What a slow read did |
+|---|---|---|
+| Electricity | the meters, the tree of the devices (for the floors), and after both the consumption since the start of the month | the whole page stood in its loading state, up to 60 s for each of the two steps |
+| Water | the meters and the open alerts | the same |
+
+"Try again" did not always help: a plain read joins another one of the same address that is still on its way, also one that is stuck.
+
+A second fault was in the same step. The consumption was asked about all the meters in one question, and the server refuses more than 50. The refusal was read as "no number", so with more
+than 50 meters the column of the month was a dash for every meter (found by the agent of METER-QUERIES-2830, confirmed here in `routers/energy_meters.py`).
+
+## 2. The change
+
+### Electricity: one read
+
+The server already answers the floor and the use of the month with every meter, and the page did not use them. Now it does, and the other two reads are gone. Nothing is completed later, so
+nothing moves, and there is no moment in which a floor or a month is missing.
+
+| | Before | Now |
+|---|---|---|
+| The month begins | at midnight of the browser | at midnight of the installation, as every sum of the server |
+| The month ends | now | with the last reading, as every sum of the server |
+| More than 50 meters | a dash for all | a number |
+| A person without the permission of the devices | no floors | the floors, which the server already sent with the meters |
+| A floor given to a meter by hand | the floor of the devices with that name, else its own id | the same, but only the floors of the devices of these meters are known, as water does since 2.79 |
+
+The last line has one result: when no device of a meter is on such a floor, its address is now `floor:place:<id>`. The server's sum of a place understands both forms (`standing` in
+`services/meter_totals.py`). An address of such a floor that somebody saved before shows "no meters found" until the floor is chosen again. When two floors of the devices have the same
+name, the first one in the list of the meters is taken; the server takes the first by its own order.
+
+The same read serves the other screens that ask for the meters (meter control, the accounts, the settings of the alerts), so they no longer wait for the two reads either.
+
+### Water: the alerts complete the list
+
+| What | On its way | Not loaded |
+|---|---|---|
+| The tile of the leaks | `…`, "loading" | `–`, "not loaded"; never 0 |
+| The state of a meter | the chip, with `…` beside it | the chip, with a warning sign beside it |
+| The night flow | `…` | a warning sign; the dash stays for "no number" |
+| Under the list | nothing | one line that says that leaks are not marked now, with "try again" |
+
+The line is under the list and not above it, so the rows do not move. The order of the rows is the server's and does not depend on the alerts. A round that fails later keeps the alerts that
+are known.
+
+`components/late-read.ts` is the shared part: a read that completes a page, with its own state, 30 s (`LATE_MS`), and a new read for every "try again". The meters themselves keep 60 s.
+
+### "Try again"
+
+It opens a read of its own for the meters (both lists) and for the alerts, and never joins one that may be stuck.
+
+## 3. Other rows in the same files
+
+| Row | Result of a dry merge |
+|---|---|
+| METERS-TABLE-FIT-2820 (afc761e169) | one conflict, in `src/api/water.ts`. It is with METER-GAP-CAUGHT-UP-2820, which that branch holds: keep `series` with `opts` from here, and `use` from there |
+| TEST-LOAD-SENSITIVE-2820 (43ffbd099e) | none |
+| METER-QUERIES-2830 | not tried; its author says that no file, address or answer is shared |
+
+On a tablet the marks beside the chips make the water table a little wider while the alerts are not known. METERS-TABLE-FIT-2820 gives the table the room; look at the two together after the merge.
+
+`GET /energy/consumption` has no caller in the app now. It is a documented address and stays.
+
+## 4. Runs
+
+| What | Result |
+|---|---|
+| All of it: the new tests on the old code and on the new, the tests nearby, the server's sums, types and eslint | NOT_RUN: nothing runs until 2.81 is published |
+| Python syntax of the two changed files | PASS (compiled only) |
+
+Planned, in the new file: 10 cases on a desktop and on a tablet. On the old code 9 of them are to fail; "a round that fails later keeps the alerts" passes on both and guards.
+
+The demo server of the electricity tests did not answer the floor and the month with a meter, though the real one does. It does now, and so do two tests that have a list of their own.
+
+**Not ready to merge** until then.
+
+## 5. Registry lines
+
+`management/tasks.json`:
+
+```json
+{"id": "METERS-LIST-SLOW-2820", "title": "The meters lists are drawn when the meters came, and say what is still missing", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["TEST-LOAD-SENSITIVE-2820"], "chapters": [], "screens": [], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["A read of the floors, the month or the alerts that never answers does not hold the list", "What is not known is a sign of loading or of failure, never 0, a dash or an empty list", "Try again opens a new read", "More than 50 meters have the number of their month"],
+ "requirement_ids": ["R-METERS-LIST-SLOW-2820-1"], "test_ids": ["AT-METERS-LIST-SLOW-2820-1"], "status": "IN_PROGRESS", "blocker": null,
+ "priority": "P2", "deliverables": ["frontend/src/components/late-read.ts", "frontend/src/api/electricity-meters.ts", "frontend/src/api/water.ts", "frontend/src/screens/meters-page-base.ts", "frontend/src/screens/water/page-meters.ts", "smplwise_vms/backend/smplwise/services/meter_totals.py", "frontend/tests/meters-list-slow-2820.spec.ts", "docs/changes/METERS-LIST-SLOW-2820.md"],
+ "evidence": ["docs/changes/METERS-LIST-SLOW-2820.md"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-METERS-LIST-SLOW-2820-1", "requirement_ids": ["R-METERS-LIST-SLOW-2820-1"], "task_ids": ["METERS-LIST-SLOW-2820"],
+ "title": "The meters lists with a companion read that never answers, that fails, and that is tried again", "kind": "e2e",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd frontend && npx playwright test tests/meters-list-slow-2820.spec.ts --project=desktop --project=tablet", "cd smplwise_vms/backend && python -m pytest tests/test_meter_totals_2790.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-25.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+## 6. Release notes
+
+- HE: רשימות המונים, בחשמל ובמים, נפתחות מיד כשהמונים מגיעים, גם אם מידע נלווה מתעכב. במים, כל עוד ההתראות לא הגיעו או לא נטענו, זה כתוב במפורש ולא מוצג כאילו אין דליפות. "נסה שוב" מתחיל קריאה חדשה. במתקן עם יותר מ־50 מוני חשמל מוצגת עכשיו הצריכה מתחילת החודש לכל מונה.
+- EN: The lists of the electricity and the water meters open as soon as the meters arrive, also when other data is late. In water, while the alerts are on their way or did not load, the page says so and does not show that there are no leaks. "Try again" starts a new read. An installation with more than 50 electricity meters now shows the use since the start of the month for every meter.
