@@ -196,6 +196,26 @@ for (const [name, status] of [['many', 429], ['unreached', 0]] as const) {
   });
 }
 
+test('a first scan refused for its rate: the bell and the number of this sticker', async ({ page }, info) => {
+  phoneOnly(info);
+  await installSticker(page, { card_status: 429, help: { kind: 'elevator', emergency_phone: '03-555-0100' } });
+  await open(page);
+  await view(page, 'many').waitFor();
+  await expect(page.locator('main [data-urgent]')).toContainText('כפתור הפעמון');
+  await expect(page.locator('main [data-urgent] [data-call]')).toBeVisible();
+  await save(page, info, 'report-many-help');
+});
+
+test('the question "was it reported already" is refused for its rate: the report itself is still sent', async ({ page }, info) => {
+  phoneOnly(info);
+  const site = await installSticker(page, { check_status: 429 });
+  await open(page);
+  await problem(page, 'between').click();
+  await send(page).click();
+  await view(page, 'sent').waitFor();
+  expect(site.calls.map((c) => c.route)).toEqual(['sticker', 'sticker/check', 'sticker/report']);
+});
+
 test('the page itself without a network offers another try', async ({ page }, info) => {
   phoneOnly(info);
   const site = await installSticker(page, { card_status: 0 });

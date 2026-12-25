@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cardOf, dialable, EMPTY, edited, fitLongSide, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, received, retryInMs, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
+import { cardOf, dialable, EMPTY, edited, fitLongSide, helpOf, minutesOf, needsCheck, outcomeOf, PHOTO_MAX, photoOriginalOk, PROBLEM_KEYS, received, retryInMs, stickerCode, whenOf, type Card } from '../src/public-ticket/report/report-model';
 import { REPORT_TEXT, rt, type ReportKey } from '../src/public-ticket/report/report-text';
 import { LANGS } from '../src/public-ticket/langs';
 
@@ -32,6 +32,13 @@ test('a dead code is one screen whatever the page was doing; a limit is never "n
   expect(outcomeOf(422, { code: 'invalid', fields: [{ field: 'phone', code: 'format' }] })).toEqual({ kind: 'note', note: 'phoneBad' });
   expect(minutesOf(0)).toBe(1);
   expect(minutesOf(61)).toBe(2);
+});
+
+test('a refused scan of a live sticker still says its kind and its number; anything else says nothing', () => {
+  expect(helpOf({ code: 'rate_limited', help: { kind: 'elevator', emergency_phone: '03-555-0100' } })).toEqual({ kind: 'elevator', emergency: '035550100' });
+  expect(helpOf({ help: { kind: 'gate', emergency_phone: '' } })).toEqual({ kind: 'gate', emergency: '' });
+  expect(helpOf({ help: { kind: 'gate', emergency_phone: 'javascript:1' } })).toEqual({ kind: 'gate', emergency: '' });
+  for (const none of [null, {}, { help: null }, { help: { kind: 'x' } }]) expect(helpOf(none)).toBeNull();
 });
 
 test('a report without an answer is tried again by the clock, not only when the phone says its network is back', () => {

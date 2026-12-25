@@ -12,6 +12,10 @@ const NOW = '2026-12-22T14:05:00+02:00';
 
 const PROBLEMS: Record<string, string[]> = { elevator: ['no_come', 'between', 'door', 'noise', 'light', 'other'], gate: ['no_open', 'no_close', 'slow', 'noise', 'hit', 'other'] };
 export interface PublicSite {
+  /** what `sticker/check` answers */
+  check_status: number;
+  /** what a refused first scan still says of a live sticker */
+  help?: { kind: string; emergency_phone: string };
   card: Record<string, unknown>;
   /** the answer of the card, when it is not 200 */
   card_status: number;
@@ -26,7 +30,7 @@ export interface PublicSite {
 export async function installSticker(page: Page, o: Partial<PublicSite> & { kind?: string } = {}): Promise<PublicSite> {
   const kind = o.kind ?? 'elevator';
   const site: PublicSite = { card: { organization: 'מגדלי האלון', logo: null, theme: 'light', name: kind === 'gate' ? 'שער החניון' : 'מעלית 2', place: kind === 'gate' ? 'כניסה מרחוב האלון' : 'בניין א׳, קומה 3', kind, problems: PROBLEMS[kind], emergency_phone: '03-555 0100', ...o.card },
-    card_status: o.card_status ?? 200, first_at: o.first_at ?? null, report: o.report ?? [{ status: 200, body: { state: 'received' } }], delay: o.delay ?? 0, calls: [] };
+    card_status: o.card_status ?? 200, check_status: o.check_status ?? 200, help: o.help, first_at: o.first_at ?? null, report: o.report ?? [{ status: 200, body: { state: 'received' } }], delay: o.delay ?? 0, calls: [] };
   await page.clock.setFixedTime(new Date(NOW));
   await page.route('**/t/api/**', async (r) => {
     const req = r.request();
@@ -37,8 +41,8 @@ export async function installSticker(page: Page, o: Partial<PublicSite> & { kind
     if (raw.startsWith('{')) Object.assign(fields, JSON.parse(raw));
     site.calls.push({ route, token: await req.headerValue('x-ticket-token'), url: req.url(), fields, photo: /name="file"/.test(raw) ? raw.length : 0 });
     if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
-    if (route === 'sticker') return site.card_status === 0 ? r.abort() : json(r, site.card_status === 200 ? site.card : site.card_status === 429 ? { code: 'rate_limited', retry_after_s: 40 } : { code: 'link_unavailable' }, site.card_status);
-    if (route === 'sticker/check') return json(r, { first_at: site.first_at });
+    if (route === 'sticker') return site.card_status === 0 ? r.abort() : json(r, site.card_status === 200 ? site.card : site.card_status === 429 ? { code: 'rate_limited', retry_after_s: 40, help: site.help } : { code: 'link_unavailable' }, site.card_status);
+    if (route === 'sticker/check') return json(r, site.check_status === 200 ? { first_at: site.first_at } : { code: 'rate_limited', retry_after_s: 40 }, site.check_status);
     if (site.report === 'offline') return r.abort();
     const a = site.report.length > 1 ? site.report.shift() : site.report[0];
     return json(r, a?.body, a?.status);

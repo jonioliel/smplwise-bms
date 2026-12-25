@@ -23,7 +23,9 @@ code, no permission. Everything was developed against invented data; nothing was
 - A report keeps one id until it is answered or changed, so a second press, or a retry after no answer, is the same report.
 - A report that got no answer says so, keeps the words, and is tried again by itself as the same report while the page is open: after 10, 20, 40 and
   then every 60 seconds, when the network is back, and when the phone wakes. Editing it stops that, and the page stops saying it.
-- A scan that got no card (too many calls, or no answer) still tells a person in danger what to do; it has no telephone number to offer.
+- A scan that got no card (too many calls, or no answer) still tells a person in danger what to do. When the refusal says what the sticker stands on
+  (`help`), the page shows that sticker's own words and its number; otherwise one sentence that fits every place, without a number.
+- "Was it reported already" is a courtesy: when it gets no answer the report is still sent. Only a dead sticker stops there.
 - A photo is made smaller on the phone (longest side 1600 px, JPEG) before it is sent.
 - The public page has no address outside its own origin, no link, no font file. `boot.ts` is the entry: a sticker's phone does not download the
   vendor's page, and the vendor's page does not download the sticker's.
@@ -55,14 +57,17 @@ Development PC, 25 December 2026, invented data only.
 | Browser spec `report-sticker-2820` on the dev server (desktop 1440x900, tablet, phone; Hebrew and English; dark; the public page in four languages) | be504d6bd3 | 57 passed, 0 failed, 33 skipped (the public page is tested on the phone size only) |
 | Type check of the application and of the tests; lint of the changed files | be504d6bd3 | clean |
 | Unit specs: stickers, public page, translations, intake, maintenance, no scrolling, design tokens, access events, controlled switches | be504d6bd3 | 373 passed, 1 failed: three Hebrew texts outside the catalogue, fixed in b809fcb23a |
-| Browser spec after the review fixes, the shared check box and the token sizes | this commit | 60 passed, 0 failed, 39 skipped (the public page is tested on the phone size only) |
-| Type check of the application and of the tests; lint; unused exports; missing translations; counted words (0 findings); design ratchet (no count above the baseline) | this commit | clean |
-| Unit specs: stickers, report page, public page, translations, no scrolling, controlled switches | this commit | 269 passed, 0 failed |
+| Browser spec after the review fixes, the shared check box and the token sizes | a9b796b3f2 | 60 passed, 0 failed, 39 skipped (the public page is tested on the phone size only) |
+| Type check of the application and of the tests; lint; unused exports; missing translations; counted words (0 findings); design ratchet (no count above the baseline) | a9b796b3f2 | clean |
+| Unit specs: stickers, report page, public page, translations, no scrolling, controlled switches | a9b796b3f2 | 269 passed, 0 failed |
 | What a sticker's phone downloads, by the public build (gzip) | be504d6bd3 | about 22 KB: entry 1.2, page 10.7, request id 2.9, styles 6.5, HTML 0.4 |
 | Merge with `pilot/TRIAL-2810` (54af9da876) | be504d6bd3 | no conflict |
 
 The test of the approval-message setting, and the tests of a scan without a card and of an answer that never comes, were seen failing before their code. The phone number leaving the memory was written together with its test,
 so that test was not seen failing.
+
+The refusal's `help`, a report that goes on without the question, and the 44 px press area of the management list were written after
+a9b796b3f2. Their two browser tests were seen failing before the code; with the code they were NOT_RUN. The server round after 2.81 runs them.
 
 NOT_RUN: the whole suite (the release gate does it), a real phone, a real printer, a real slow network, the page against the real server (only against
 answers written from the contract), a screen reader, pixel baselines on the runner. The public build is not committed; the release builds it.

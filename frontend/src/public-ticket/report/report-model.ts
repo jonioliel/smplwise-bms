@@ -43,6 +43,12 @@ export function cardOf(data: unknown): Card | null {
   };
 }
 
+/** What a live sticker still says when it refuses a call for its rate: enough for a person in danger. Null when the code was not looked at. */
+export function helpOf(data: unknown): Pick<Card, 'kind' | 'emergency'> | null {
+  const h = (data as { help?: { kind?: unknown; emergency_phone?: unknown } | null } | null)?.help;
+  return h && has(KINDS, h.kind) ? { kind: h.kind, emergency: typeof h.emergency_phone === 'string' ? dialable(h.emergency_phone) : '' } : null;
+}
+
 /** A number as it may be dialled: digits, with a leading `+` or `*`. Anything else is '' (no button). */
 export function dialable(raw: string): string {
   const n = raw.replace(/[\s\-()]/g, '');

@@ -15,7 +15,7 @@ import { preferredLang, RTL, type Lang } from '../langs';
 import { centerScreen, langPicker, themeToggle } from '../page-frame';
 import { newRequestId } from '../request-id';
 import { applyMode, resolveMode, saveServerMode, storedChoice, storedServerMode, type ThemeMode } from '../theme';
-import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, retryInMs, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
+import { cardOf, DETAILS_MAX, edited, EMPTY, fitLongSide, helpOf, needsCheck, outcomeOf, PHOTO_SIDE, photoOriginalOk, received, retryInMs, stickerCode, whenOf, type Card, type Draft, type Kind, type Note } from './report-model';
 import { rt, type ReportKey } from './report-text';
 
 type View = 'loading' | 'unreached' | 'form' | 'known' | 'sent' | 'many' | 'off';
@@ -74,6 +74,8 @@ class ReportPage {
   private theme: ThemeMode = resolveMode(storedChoice(), storedServerMode());
   private view: View = 'loading';
   private card: Card | null = null;
+  /** of a sticker whose card was refused for its rate */
+  private help: ReturnType<typeof helpOf> = null;
   private draft: Draft = EMPTY;
   private insisted = new Set<string>();
   private note: Note | null = null;
@@ -107,7 +109,7 @@ class ReportPage {
   open(hash: string): void {
     this.turn += 1;
     this.code = stickerCode(hash) ?? '';
-    Object.assign(this, { card: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false, tries: 0 });
+    Object.assign(this, { card: null, help: null, draft: EMPTY, insisted: new Set<string>(), note: null, busy: false, preparing: false, waiting: false, tries: 0 });
     try {
       history.replaceState(null, '', homePath());
     } catch {
@@ -148,7 +150,10 @@ class ReportPage {
       return;
     }
     const o = outcomeOf(a.status, a.data);
-    if (o.kind === 'many') this.minutes = o.minutes;
+    if (o.kind === 'many') {
+      this.minutes = o.minutes;
+      this.help = helpOf(a.data);
+    }
     this.go(o.kind === 'note' ? 'unreached' : o.kind);
   }
 
@@ -168,7 +173,8 @@ class ReportPage {
       const c = await this.call('sticker/check', JSON.stringify({ problem }));
       if (turn !== this.turn) return;
       const at = c.status === 200 ? (c.data as { first_at?: unknown } | null)?.first_at : null;
-      if (c.status !== 200) {
+      // the question is only a courtesy: when it gets no answer the report still goes, a danger must not stop here; a dead sticker ends it
+      if (outcomeOf(c.status, c.data).kind === 'off') {
         this.refused(c.status, c.data);
         return;
       }
@@ -269,16 +275,17 @@ class ReportPage {
   }
 
   private callButton(): HTMLElement | null {
-    const n = this.card?.emergency;
+    const n = (this.card ?? this.help)?.emergency;
     return n ? h('button', { class: 'btn', attrs: { type: 'button', 'data-call': true }, on: { click: () => window.location.assign(`tel:${n}`) } }, icon('', PHONE_ICON), this.t('call')) : null;
   }
 
   /** A person in danger comes before the report: in an elevator the bell, always; elsewhere only when there is somebody to call.
-   * Without a card the page does not know what it stands on, so it says both. */
+   * Without a card and without the refusal's help the page does not know what it stands on, so it says both. */
   private urgent(): HTMLElement | null {
-    const elevator = this.card?.kind === 'elevator';
-    if (this.card && !elevator && !this.card.emergency) return null;
-    return h('div', { class: 'urgent', attrs: { role: 'note', 'data-urgent': true } }, h('span', null, this.t(!this.card ? 'danger' : elevator ? 'stuck' : 'trapped')), this.callButton());
+    const at = this.card ?? this.help;
+    const elevator = at?.kind === 'elevator';
+    if (at && !elevator && !at.emergency) return null;
+    return h('div', { class: 'urgent', attrs: { role: 'note', 'data-urgent': true } }, h('span', null, this.t(!at ? 'danger' : elevator ? 'stuck' : 'trapped')), this.callButton());
   }
 
   private button(key: ReportKey, primary: boolean, run: () => void): HTMLElement {

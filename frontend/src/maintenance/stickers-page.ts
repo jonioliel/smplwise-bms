@@ -74,10 +74,10 @@ export class MaintStickersPage extends CustomerScreen {
     .card { background: var(--sw-surface); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); box-shadow: var(--sw-shadow-1); padding: var(--sw-s-3) var(--sw-s-4); display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; min-block-size: 0; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2); }
     .fit { flex: 1; min-block-size: 0; display: flex; flex-direction: column; overflow: hidden; }
-    .row { display: grid; grid-template-columns: 2.75rem 2.25rem minmax(0, 1fr) 9rem 9.5rem 7.5rem 2.75rem; gap: var(--sw-s-3); align-items: center; min-block-size: 3.5rem; border-block-end: thin solid var(--sw-border); box-sizing: border-box; flex: none; }
-    :host([data-layout='mid']) .row { grid-template-columns: 2.75rem 2.25rem minmax(0, 1fr) 8rem 2.75rem; }
+    .row { display: grid; grid-template-columns: var(--sw-check-touch) 2.25rem minmax(0, 1fr) 9rem 9.5rem 7.5rem var(--sw-check-touch); gap: var(--sw-s-3); align-items: center; min-block-size: 3.5rem; border-block-end: thin solid var(--sw-border); box-sizing: border-box; flex: none; }
+    :host([data-layout='mid']) .row { grid-template-columns: var(--sw-check-touch) 2.25rem minmax(0, 1fr) 8rem var(--sw-check-touch); }
     :host([data-layout='mid']) .row > .wide, :host([data-layout='phone']) .row > .wide { display: none; }
-    :host([data-layout='phone']) .row { grid-template-columns: 2.75rem minmax(0, 1fr) auto 2.75rem; gap: var(--sw-s-2); min-block-size: 4rem; }
+    :host([data-layout='phone']) .row { grid-template-columns: var(--sw-check-touch) minmax(0, 1fr) auto var(--sw-check-touch); gap: var(--sw-s-2); min-block-size: 4rem; }
     :host([data-layout='phone']) .row > .ic { display: none; }
     .row.head { min-block-size: 1.75rem; font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     .ic { inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--sw-r-md); display: grid; place-items: center; background: var(--sw-surface-2); color: var(--sw-text-2); }
@@ -91,8 +91,8 @@ export class MaintStickersPage extends CustomerScreen {
     .scan { justify-self: start; display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0.125rem var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); background: var(--sw-surface-3); color: var(--sw-text-2); white-space: nowrap; }
     .scan[data-all] { background: var(--sw-accent-soft); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
     .scan[data-off] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
-    label.pick { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; cursor: pointer; }
-    .all { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding-inline: var(--sw-s-3); gap: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); cursor: pointer; }
+    label.pick { display: grid; place-items: center; inline-size: var(--sw-check-touch); block-size: var(--sw-check-touch); cursor: pointer; }
+    .all { display: inline-flex; align-items: center; min-block-size: var(--sw-check-touch); padding-inline: var(--sw-s-3); gap: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); cursor: pointer; }
     label.pick:has(sw-checkbox[disabled]) { cursor: default; }
 
     /* the sheet: an A4 in the proportion of the paper, each label at its size in millimetres (1cqw = 2.1 mm) */
