@@ -13,7 +13,7 @@ import { BANNER, GATE_CALL, installCallsMock, LOBBY_CALL, openApp } from './inco
 //   6. who answers and leaves before the station's details came (also when they come back, and when the call itself is gone by then) opens no
 //      microphone and sends no answer (staff: on the home sheet the button waits for the details);
 //   7. a second call is answered only once the server let go of the first talk, and a talk behind the call in front has its line and its end;
-//   8. details that never come hold "decline" for 8 s.
+//   8. details that are late hold "decline" for 8 s, and the next press reads them again.
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop' && process.env.SW_ALL_SIZES !== '1', 'one size: the timing of the reads (SW_ALL_SIZES=1: all three)'));
@@ -386,19 +386,38 @@ test.describe('staff: one talk at a time', () => {
     expect(await mics()).toEqual(['ended']);
   });
 
-  test('details that never come: decline waits 8 seconds, not a minute, and nothing was answered', async ({ page }) => {
-    const { l, v, call } = await talks(page);
-    l.calls = [];
-    l.notice();
-    await expect(call).toHaveCount(0);
-    await page.route('**/api/v1/access-control/stations/*/media', () => undefined); // no answer, ever
-    l.calls = [{ ...GATE_CALL, call_id: 'call-gate-2' }];
-    l.notice();
-    await expect(call).toBeVisible();
-    await call.locator('[data-call-answer]').click();
-    const decline = call.locator('[data-call-reject]').locator('button');
-    await expect(decline).toBeDisabled();
-    await expect(decline).toBeEnabled({ timeout: 11_000 });
-    expect(v.said).toEqual([]);
-  });
+  for (const second of ['come', 'never come'] as const) {
+    test(`details that are late: decline waits 8 seconds, not a minute; at the second press they ${second}`, async ({ page }) => {
+      const { l, v, call, mics } = await talks(page);
+      l.calls = [];
+      l.notice();
+      await expect(call).toHaveCount(0);
+      let late = true;
+      await page.route('**/api/v1/access-control/stations/*/media', (route) => (late ? undefined : route.fallback())); // late: no answer, ever
+      l.calls = [{ ...GATE_CALL, call_id: 'call-gate-2' }];
+      l.notice();
+      await expect(call).toBeVisible();
+      const hash = await page.evaluate(() => window.location.hash);
+      const answer = call.locator('[data-call-answer]');
+      const decline = call.locator('[data-call-reject]').locator('button');
+      await answer.click();
+      await expect(decline).toBeDisabled();
+      await expect(decline).toBeEnabled({ timeout: 11_000 });
+      await expect(call.locator('[data-call-note="warn"]')).toHaveText('פרטי העמדה לא הגיעו בזמן. אפשר ללחוץ שוב על מענה.');
+      expect(await page.evaluate(() => window.location.hash)).toBe(hash);
+      expect(v.said).toEqual([]);
+      late = second === 'never come';
+      await answer.click();
+      if (late) {
+        await expect(call.locator('[data-call-note="warn"]')).toContainText('אין דיבור מכאן', { timeout: 11_000 });
+        expect(await page.evaluate(() => window.location.hash)).not.toBe(hash);
+        expect(v.said).toEqual([]);
+        expect(await mics()).toEqual([]);
+      } else {
+        await expect(call.locator('[data-call-talk="talking"]')).toBeVisible();
+        expect([...v.said].sort()).toEqual(['answer gate', 'start talk-gate']);
+        expect(await mics()).toEqual(['live']);
+      }
+    });
+  }
 });
