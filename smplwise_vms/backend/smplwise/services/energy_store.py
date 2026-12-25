@@ -383,22 +383,39 @@ class EnergyStore:
         if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
             pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"], self.profile)
             proven = None if pace is None else (p["ts"], pace)
-        gaps, old = self._gaps(conn, mid, state.last_ts, max_kw) if state.held_kind == "down" else (), None
-        if gaps:
-            old = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1", (mid, state.held_ts, ec.F_OLD)).fetchone()
+        gaps = self._gaps(conn, mid, state.last_ts, max_kw if proven is None else max(max_kw, proven[1])) if state.held_kind == "down" else ()
+        old, sent, waited = self._old_reports(conn, mid, state, gaps) if gaps else (None, None, ())
         return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), gaps=gaps,
-                       old=None if old is None else (old["ts"], old["value_wh"]), proven=proven)
+                       old=old, sent=sent, waited=waited, proven=proven)
+
+    def _old_reports(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState,
+                     gaps: Sequence[tuple[int, int, int, int]]) -> tuple[tuple[int, int] | None, int | None, tuple[tuple[int, int, int, int], ...]]:
+        """METER-REPLAY-2820: of the numbers that wait since the last accepted reading, the last old report and those before a still lower number; and the
+        last one that was dropped before that reading, when live numbers come between the old ones."""
+        assert state.last_ts is not None and state.last_value_wh is not None
+        blocks: list[list[int]] = []
+        for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? ORDER BY ts", (mid, state.last_ts)):
+            if r["flags"] & ec.F_OLD and blocks:
+                blocks[-1][2:] = [r["ts"], r["value_wh"]]
+            elif r["flags"] & ec.F_GLITCH and not (blocks and r["value_wh"] == blocks[-1][1]):
+                blocks.append([r["ts"], r["value_wh"]])
+        now = blocks[-1] if blocks else []
+        waited = tuple((a[0], a[1], a[2], a[3]) for a, b in zip(blocks, blocks[1:], strict=False) if len(a) == 4 and b[1] < a[3])
+        sent = conn.execute("SELECT value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh < ? ORDER BY ts DESC LIMIT 1",
+                            (mid, min(g[2] for g in gaps), state.last_ts, NOT_ACCEPTED, state.last_value_wh)).fetchone()
+        return (now[2], now[3]) if len(now) == 4 else None, None if sent is None else sent["value_wh"], waited
 
     def _gaps(self, conn: sqlite3.Connection, mid: int, last_ts: int, max_kw: float) -> tuple[tuple[int, int, int, int], ...]:
         """METER-REPLAY-2820: the times without an accepted reading, of this counter, that ended so lately that a gateway can still send their readings again."""
-        found, after = [], None
-        for r in conn.execute(f"SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts <= ? AND (flags & {NOT_ACCEPTED}) = 0 ORDER BY ts DESC LIMIT ?", (mid, last_ts, GAP_ROWS)):
-            if after is not None and last_ts <= ec.replay_ends(r["ts"], after["ts"]) and ec.silent(r["ts"], r["value_wh"], after["ts"], after["value_wh"], max_kw, self.profile):
-                found.append((r["ts"], r["value_wh"], after["ts"], after["value_wh"]))
+        found, after = [], None  # a number that a person typed meanwhile (F_MANUAL_READING) ends no such time: the gateway was still cut off
+        for r in conn.execute(f"SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts <= ? AND (flags & {NOT_ACCEPTED | ec.F_MANUAL_READING}) = 0 ORDER BY ts DESC LIMIT ?", (mid, last_ts, GAP_ROWS)):
+            gap = None if after is None else (r["ts"], r["value_wh"], after["ts"], after["value_wh"])
+            if gap is not None and ec.silent(*gap, max_kw, self.profile):
+                found.append(gap)
             if r["flags"] & ec.NEW_LEVEL:
                 break
             after = r
-        return tuple(found)
+        return ec.still_sent(found, last_ts, ec.OLD_SENT_S)
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
