@@ -82,6 +82,9 @@ No migration and no new setting. The new bit `F_OLD` (32768) is written on the r
   (the meter then used eleven times what it used before) and 2.6 kWh.
   A second sign was tried and left out: the pace after the return, over as long a time as the climb. On the same 1,000 meters the silent falls went from 17 to 16, and the bills of replays with a
   question from 132 to 162. Left for 2.83.
+- **A counter that fell to a number of the last day, and shows a false jump within minutes of that.** The fall still waits then, so the jump is measured from the high number of before. Up to 0.75 hours
+  of use can be missing, or a jump that stays for three readings is counted (in the experiment of the review, 416 cases of a meter that is read once an hour in each medium: 27 of 320 falls in
+  electricity and 22 in water are further from the truth than in 2.81, 21 and 30 are closer). The bill asks about it in both cases.
 - **A leak in the night of a replay.** The rule of the night needs eight measured quarters of an hour. When the old numbers end at 03:00, seven are left until 05:00, and a leak of that night is not
   told as one; the warning above is what was told. The average over the wait could say more, and is left for 2.83.
 - **A meter that was replaced while nothing was read, and the gateway then sends the old numbers of the one that was taken out:** they are far above the new one and look like a jump.
