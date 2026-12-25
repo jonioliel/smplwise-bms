@@ -38,7 +38,7 @@ export class ShiftEscalation extends LitElement {
   private readonly small = window.matchMedia('(max-width: 47.9375em)');
   @state() private team = '';
   /** On a phone one of the two columns is shown. */
-  @state() private part: 'steps' | 'now' = 'steps';
+  @state() private shown: 'steps' | 'now' = 'steps';
   /** The step whose users are being chosen, and who is chosen so far. */
   @state() private choosing: { step: number; users: Row['users'] } | null = null;
   @state() private error = '';
@@ -209,8 +209,8 @@ export class ShiftEscalation extends LitElement {
   private teamsCard(d: AlertSteps) {
     return html`<section class="card" data-shift-steps><header><sw-icon name="bell" size="22"></sw-icon><h2>${tr('הסלמה')}</h2><span class="note" role="status">${this.message}</span>
         <sw-toggle controlled .checked=${d.escalate} label=${tr('הסלמה')} labelHidden data-escalate @change=${(e: Event) => this.save({ escalate: toggled(e) })}></sw-toggle></header>
-      <sw-segmented class="parts" block label=${tr('הסלמה')} value=${this.part} data-part .options=${[{ value: 'steps', label: tr('השלבים') }, { value: 'now', label: tr('כך זה יוצא עכשיו') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.part = e.detail.value as 'steps' | 'now'; }}></sw-segmented>
-      <div class="two" data-shown=${this.part}><div class="steps">
+      <sw-segmented class="parts" block label=${tr('הסלמה')} value=${this.shown} data-part .options=${[{ value: 'steps', label: tr('השלבים') }, { value: 'now', label: tr('כך זה יוצא עכשיו') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.shown = e.detail.value as 'steps' | 'now'; }}></sw-segmented>
+      <div class="two" data-shown=${this.shown}><div class="steps">
         <div class="row"><div class="tx"><strong>${tr('אילו התראות')}</strong></div><sw-segmented size="sm" label=${tr('אילו התראות')} value=${d.severities} data-severities .options=${[{ value: 'critical', label: tr('רק קריטיות') }, { value: 'alert', label: tr('גם חשובות') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => this.save({ severities: e.detail.value as AlertSteps['severities'] })}></sw-segmented></div>
         ${this.rows.map((r, i) => this.stepRow(d, r, i))}

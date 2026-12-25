@@ -452,6 +452,20 @@ test.describe('board', () => {
       await shot(page, `board-${v.name}`);
     });
   }
+  test('a full board opens: every shift draws its people, and nothing throws', async ({ page }) => {
+    const thrown: string[] = [];
+    page.on('pageerror', (e) => thrown.push(String(e)));
+    for (const as of ['manager', 'worker'] as const) {
+      await page.goto('about:blank');
+      await open(page, '/shift/board', { as });
+      const slot = board(page).locator(phone() ? '.dayshift' : '.slot');
+      await expect(slot.locator(phone() ? '.names .cut' : '.p').first()).toBeVisible();
+      await slot.and(page.locator(':enabled')).first().click();
+      await expect(board(page).locator('shift-slot-dialog').getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      expect(thrown).toEqual([]);
+    }
+  });
   test('a missing worker is assigned, and the version of the slot goes along', async ({ page }) => {
     const st = await open(page, `/shift/board${wide() ? '' : '?view=changes'}`, { as: 'manager' });
     await noScroll(page);
@@ -491,8 +505,11 @@ test.describe('board', () => {
     expect(st.calls.at(-1)).toMatchObject({ path: 'swaps/sw1/answer', body: { agree: true } });
     await board(page).locator('[data-new-swap]').click();
     const dlg = board(page).locator('shift-slot-dialog');
+    const pages = dlg.locator('sw-pager');
+    if (phone()) await pages.getByRole('button').last().click(); // four names on a page
     await expect(dlg.locator('[data-user="u-tamar"]')).toContainText('תפוס'); // free or busy, without why
     await expect(dlg).not.toContainText('נעדר');
+    if (phone()) await pages.getByRole('button').first().click();
     await dlg.locator('[data-user="u-lior"]').click();
     await noScroll(page);
     await shot(page, 'swap');
@@ -1052,4 +1069,39 @@ test.describe('the steps of an alert', () => {
     await area.locator('a[href="#/system/notifications?section=esc"]').click();
     await expect(card(page).locator('[data-step]')).toHaveCount(3);
   });
+});
+
+/** The server decides (GET /shift/access), the menu only reads it: `shift.view` shows the area from the first team that the reader may see. */
+test.describe('who sees the area', () => {
+  const links = (page: Page) => page.locator('sw-app a[href^="#/shift/"]');
+  const come = async (page: Page, at: string, o: AreaOpts) => {
+    const said = page.waitForResponse('**/api/v1/shift/access');
+    await open(page, at, o);
+    await said;
+    await settle(page);
+  };
+  test('an operator on a site without a team does not see it', async ({ page }) => {
+    await come(page, '/live', { as: 'operator', teams: 0 });
+    await expect(links(page)).toHaveCount(0);
+  });
+  test('an operator sees it with a team that they may see', async ({ page }) => {
+    await come(page, '/shift/now', { as: 'operator' });
+    await expect(now(page)).toBeVisible();
+    await expect(links(page).filter({ visible: true }).first()).toBeVisible();
+    await expect(now(page).locator('[data-end]')).toHaveCount(0);
+  });
+  test('an operator does not see it when the team is not theirs to see', async ({ page }) => {
+    await come(page, '/live', { as: 'operator', blind: true });
+    await expect(links(page)).toHaveCount(0);
+  });
+  for (const o of [{ teams: 0 }, { blind: true }]) {
+    test(`whoever has the summary and the handover keeps them ${o.blind ? 'beside a team that is not theirs' : 'without a team'}`, async ({ page }) => {
+      await come(page, '/shift/now', { as: 'reader', ...o });
+      await expect(page.locator('sw-app live-shift')).toBeVisible();
+      await expect(links(page).filter({ visible: true }).first()).toHaveAttribute('href', '#/shift/now');
+      await expect(page.locator('sw-app a[href="#/shift/board"], sw-app a[href="#/shift/team"]')).toHaveCount(0);
+      await expect(page.locator('sw-app live-shift')).toContainText('תאורת הכניסה');
+      await expect(page.locator('sw-app live-shift [data-shift-end]')).toBeVisible();
+    });
+  }
 });

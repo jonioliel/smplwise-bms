@@ -110,3 +110,12 @@ the marked alerts, each a link to its row (`?mark=<key>`); a new team that was l
 - A new event has a key (`client_request_id`): when its answer is lost and the press is repeated, the event is written once.
 - Who may handle an event is whoever is on now in the event's team; the team is chosen when the writer may record in more than one.
 - The first page reads again when the window comes back and when a shift ends, and says after ten seconds that there is no answer.
+
+## Who sees the area
+
+The server decides and the menu only reads it: `GET /shift/access` (`show`, `tabs`, `teams`). There is no second rule on the screen.
+
+- `shift.view` shows the area from the first team that the reader may see. On a site without a team, or when the teams are not theirs to see,
+  it is not in the menu. A member of a team sees it without a role. Whoever may create a team (`shift.manage`) sees it from the start.
+- Whoever has the summary and the handover today (`reports.shift`, while they are switched on) keeps them as in 2.80: one page, "now", with
+  no board and no team.

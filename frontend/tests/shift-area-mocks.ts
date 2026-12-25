@@ -31,7 +31,8 @@ const TEAMS: Team[] = [
 
 export interface AreaOpts {
   /** who looks: a manager of the teams, a worker of the security team, or the owner of the settings (default) */
-  as?: 'admin' | 'manager' | 'worker';
+  /** `operator`: a role with `shift.view`, on no team; `reader`: an operator who also has the summary of a shift */
+  as?: 'admin' | 'manager' | 'worker' | 'operator' | 'reader';
   teams?: number; en?: boolean; dark?: boolean; names?: 'long'; events?: 'none'; alert?: 'waiting' | 'taken' | 'backup' | 'passed' | 'mine';
   /** two more alerts wait behind the first */
   moreAlerts?: boolean;
@@ -90,7 +91,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   const as = o.as ?? 'admin';
   const at = o.at ?? NOW;
   const me = as === 'worker' ? 'u-shay' : as === 'manager' ? 'u-lior' : 'u-owner';
-  const manage = as !== 'worker';
+  const looks = as === 'operator' || as === 'reader';
+  const manage = as !== 'worker' && !looks;
   const name = (id: string) => (o.names === 'long' ? LONG[id] : undefined) ?? NAMES[id] ?? (id === 'u-owner' ? 'מנהל המערכת' : id);
   const person = (id: string): Person => ({ user_id: id, name: name(id), me: id === me, active: !(o.unlinked && id === 'u-lior'), unlinked: !!o.unlinked && id === 'u-lior' });
   const teams: Team[] = o.worst
@@ -156,10 +158,10 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   const now = (): ShiftNow => {
     const list = teams.map((t) => {
       const all = [add(today, -1), today, add(today, 1)].flatMap((d) => t.parts.map((p) => slotOf(t, d, p)));
-      return { can_end: as !== 'worker' || t.id === 't-security', can_record: as !== 'worker' || t.id === 't-security', handovers: handed(t), team: head(t), slot: all.find((s) => s.state === 'now') ?? null, also: o.overlap && t.id === 't-security' ? [{ ...slotOf(t, today, t.parts[1] ?? PARTS[1] as PartHours), state: 'now' as const }] : [], next: all.filter((s) => s.state === 'future').sort((a, b) => a.from.localeCompare(b.from))[0] ?? null, backup: t.backup ? person(t.backup) : null };
+      return { can_end: !looks && (as !== 'worker' || t.id === 't-security'), can_record: !looks && (as !== 'worker' || t.id === 't-security'), handovers: handed(t), team: head(t), slot: all.find((s) => s.state === 'now') ?? null, also: o.overlap && t.id === 't-security' ? [{ ...slotOf(t, today, t.parts[1] ?? PARTS[1] as PartHours), state: 'now' as const }] : [], next: all.filter((s) => s.state === 'future').sort((a, b) => a.from.localeCompare(b.from))[0] ?? null, backup: t.backup ? person(t.backup) : null };
     });
     const mine = list.find((t) => t.slot?.people.some((p) => p.me));
-    return { zone: ZONE, at, can_end: !st.over, teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: true, items: st.events },
+    return { zone: ZONE, at, can_end: !st.over && as !== 'operator', teams: list, events: { open: st.events.filter((e) => e.state === 'open').length, can_record: !looks, items: st.events },
       planned: o.planned ? { available: true, can_add: manage, more: 0, items: [
         { id: 'm1', kind: 'round', title: 'סיור בוקר', place_name: null, due_day: null, points: 4, state: 'done', by_name: name('u-shay'), at: '2026-12-29T06:35:00Z', can_do: false, link: '#/tickets/maintenance?task=m1', ...NO_HOUR },
         { id: 'm2', kind: 'round', title: 'סיור חניון', place_name: 'חניון', due_day: today, points: 6, state: 'planned', by_name: null, at: null, can_do: true, link: '#/tickets/maintenance?task=m2', ...NO_HOUR },
@@ -186,7 +188,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   await page.clock.setFixedTime(new Date(at));
   await page.emulateMedia({ colorScheme: o.dark ? 'dark' : 'light', reducedMotion: 'reduce' });
   await page.addInitScript((en) => { if (en) localStorage.setItem('sw.ui.lang', 'en'); }, !!o.en);
-  const perms = as === 'worker' ? ['video.live'] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign', 'rules.manage', 'notify.manage'] : [])];
+  const perms = as === 'worker' ? ['video.live'] : looks ? ['video.live', 'shift.view', ...(as === 'reader' ? ['reports.shift'] : [])] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign', 'rules.manage', 'notify.manage'] : [])];
   await installGeneratorMock(page, { perms, count: 1, modules: { tickets: !!o.tickets, shift: !o.noSummary } as unknown as { tickets: boolean } });
   // the page of the notifications: its rows as the static demo has them
   const demo = resetNotifyMock();
@@ -234,7 +236,11 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const body = (method === 'GET' || method === 'DELETE' ? {} : (() => { try { return (req.postDataJSON() ?? {}) as Record<string, unknown>; } catch { return {}; } })()) as Record<string, unknown>;
     if (method !== 'GET') st.calls.push({ method, path: p, body });
     if (o.old) return err(route, 404, 'not_found');
-    if (p === 'access') return json(route, { enabled: true, show: true, tabs: o.noBoard ? ['now', 'team'] : ['now', 'board', 'team'], can_create_team: as === 'admin', can_configure: as === 'admin', teams: o.blind ? 0 : teams.length, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
+    // the server's rule: `shift.view` shows the area from the first team the reader may see; without one the summary alone stays, by its switch and its permission
+    const read = o.blind ? 0 : teams.length;
+    const area = perms.includes('shift.manage') || read > 0;
+    const tabs = area ? ['now', ...(o.noBoard ? [] : ['board']), 'team'] : !o.noSummary && perms.includes('reports.shift') ? ['now'] : [];
+    if (p === 'access') return json(route, { enabled: true, show: tabs.length > 0, tabs, can_create_team: as === 'admin', can_configure: as === 'admin', teams: read, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
     if (method === 'GET' && st.fail.has(p)) return err(route, 500, 'internal_error');
     if (p === 'now') return json(route, now());
     if (p === 'board') return json(route, board(u.searchParams.get('from') || '2026-12-27'));
