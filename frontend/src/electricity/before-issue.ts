@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedAlsoText, uncheckedPaymentText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium, type Payment } from './before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, climbedText, paymentsText, readingsText, removedText, smallSteps, unbilledText, uncheckedAlsoText, uncheckedPaymentText, uncheckedText, voidPaymentText, type Also, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
