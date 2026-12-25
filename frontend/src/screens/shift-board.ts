@@ -51,7 +51,7 @@ export class ShiftBoardScreen extends ControlScreen {
   private readonly toaster = new ToastController(this, { ms: 3200 });
   private timer = 0;
   private read = 0;
-  private asked = '';
+  private address = '';
 
   static styles = [areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) / 23rem minmax(0, 1fr); }
@@ -131,8 +131,8 @@ export class ShiftBoardScreen extends ControlScreen {
   private follow(): boolean {
     const [view, from] = [this.params.get('view') ?? '', this.params.get('from') ?? ''];
     const key = `${view} ${from}`;
-    if (key === this.asked) return false;
-    this.asked = key;
+    if (key === this.address) return false;
+    this.address = key;
     if (view === 'changes') this.view = 'changes';
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) { this.from = addDays(from, -weekday(from)); this.day = ''; }
     return true;
