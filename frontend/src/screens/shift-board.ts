@@ -86,7 +86,8 @@ export class ShiftBoardScreen extends ControlScreen {
 
     .item { flex: none; display: flex; align-items: center; gap: var(--sw-s-3); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
     .item b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
-    .item .tx span { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .item .tx .tag { justify-self: start; margin-block-start: var(--sw-s-1); }
+    .item .tx span:not(.tag) { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .item .count { font-weight: var(--sw-fw-semibold); color: var(--sw-danger-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .item[data-mine] { background: var(--sw-warning-soft); flex-wrap: wrap; }
     .yes { display: flex; gap: var(--sw-s-2); flex-basis: 100%; }
@@ -102,6 +103,7 @@ export class ShiftBoardScreen extends ControlScreen {
     .week7 button:focus-visible, .dayshift:focus-visible { outline: var(--sw-focus-w) solid var(--sw-accent); outline-offset: 0.0625rem; }
     .dayshift { flex: none; display: grid; gap: var(--sw-s-2); padding: var(--sw-s-3); border-radius: var(--sw-r-md); border: thin solid transparent; background: var(--sw-surface-2); color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; min-inline-size: 0; }
     .dayshift[data-state='now'] { background: var(--sw-accent-soft); }
+    .dayshift[data-state='now'] sw-avatar { border-radius: 50%; background: var(--sw-surface); }
     .dayshift[data-short] { border: 0.125rem dashed var(--sw-danger); background: color-mix(in srgb, var(--sw-danger) 5%, var(--sw-surface)); }
     .dayshift .h { display: flex; align-items: baseline; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .dayshift .h b { font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
@@ -244,10 +246,12 @@ export class ShiftBoardScreen extends ControlScreen {
         : html`<span class="calm"><sw-icon name="check" size="18"></sw-icon>${tr('כל המשמרות מלאות')}</span>`}</section>`;
   }
   private swapsCard(d: ShiftBoard) {
+    const why = (s: Swap) => [[s.from_user.user_id, s.to_user.user_id].includes(s.asked_by.user_id) ? '' : tr('הבקשה של {n}', { n: s.asked_by.name }), s.note].filter(Boolean).join(' · ');
     const row = (s: Swap) => html`<div class="item" role="listitem" data-swap=${s.id} ?data-mine=${s.can_answer}><sw-avatar name=${s.to_user.name} size="32" decorative></sw-avatar>
-      <span class="tx"><b class="cut">${tr('{a} במקום {b}', { a: s.to_user.name, b: s.from_user.name })}</b><span class="cut" title=${s.note ?? nothing}>${s.team_name}, ${slotText(s)}${[s.from_user.user_id, s.to_user.user_id].includes(s.asked_by.user_id) ? '' : ` · ${tr('הבקשה של {n}', { n: s.asked_by.name })}`}${s.note ? ` · ${s.note}` : ''}</span></span>
+      <span class="tx"><b>${tr('{a} במקום {b}', { a: s.to_user.name, b: s.from_user.name })}</b><span>${s.team_name}, ${slotText(s)}</span>${why(s) ? html`<span class="cut" title=${why(s)}>${why(s)}</span>` : nothing}
+        ${s.can_answer ? nothing : html`<span class="tag" data-tone=${s.state === 'waiting' ? 'warn' : s.state === 'agreed' ? 'ok' : nothing}>${swapText[s.state]}</span>`}</span>
       ${s.can_answer ? html`<span class="yes"><sw-button block size="sm" ?disabled=${!!this.busy} data-no @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, false), tr('ענית שלא. המבקש קיבל הודעה.'))}>${tr('לא יכול')}</sw-button><sw-button block size="sm" variant="primary" icon="check" ?disabled=${!!this.busy} data-yes @click=${() => void this.act(s.id, () => shiftArea.answerSwap(s.id, true), tr('החילוף נקבע. הלוח עודכן.'))}>${tr('מסכים')}</sw-button></span>`
-        : html`<span class="tag" data-tone=${s.state === 'waiting' ? 'warn' : s.state === 'agreed' ? 'ok' : nothing}>${swapText[s.state]}</span>${s.can_cancel && s.state === 'waiting' ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('ביטול הבקשה')} ?disabled=${!!this.busy} @click=${() => void this.act(s.id, () => shiftArea.cancelSwap(s.id), tr('הבקשה בוטלה.'))}></sw-button>` : nothing}`}</div>`;
+        : s.can_cancel && s.state === 'waiting' ? html`<sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('ביטול הבקשה')} ?disabled=${!!this.busy} @click=${() => void this.act(s.id, () => shiftArea.cancelSwap(s.id), tr('הבקשה בוטלה.'))}></sw-button>` : nothing}</div>`;
     const list = [...d.swaps].sort((a, b) => Number(b.can_answer) - Number(a.can_answer) || Number(b.state === 'waiting') - Number(a.state === 'waiting'));
     return html`<section class="card grow" data-swaps-card><h2>${tr('חילופים')}</h2>${list.length ? this.fitList('swaps', list, row) : html`<span class="calm">${tr('אין חילופים השבוע')}</span>`}</section>`;
   }

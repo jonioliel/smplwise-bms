@@ -27,7 +27,7 @@ async function shot(page: Page, name: string) {
   fs.mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: path.join(OUT, `${name}-${size()}.png`) });
 }
-/** Every box, in every shadow root, that holds more than it shows and lets a person scroll to it. */
+/** Every box, in every shadow root, that holds more than it shows and lets a person scroll to it. The product's row of tabs has its own arrows. */
 async function noScroll(page: Page) {
   const found = await page.evaluate(() => {
     const out: string[] = [];
@@ -37,7 +37,7 @@ async function noScroll(page: Page) {
         const s = getComputedStyle(el);
         if (!el.offsetParent && s.position !== 'fixed') continue;
         if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) out.push(`${el.tagName.toLowerCase()}.${el.className} ${el.scrollHeight}>${el.clientHeight}`);
-        if (/(auto|scroll)/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && el.tagName !== 'SW-STEPS') out.push(`${el.tagName.toLowerCase()}.${el.className} x ${el.scrollWidth}>${el.clientWidth}`);
+        if (/(auto|scroll)/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && el.tagName !== 'SW-STEPS' && (el.getRootNode() as ShadowRoot).host?.tagName !== 'SW-TABS') out.push(`${el.tagName.toLowerCase()}.${el.className} x ${el.scrollWidth}>${el.clientWidth}`);
       }
     };
     walk(document);
@@ -56,7 +56,7 @@ test.describe('now', () => {
   for (const v of LOOKS) {
     test(`the shift while it runs: ${v.name}`, async ({ page }) => {
       await open(page, '/shift/now', v);
-      await expect(now(page).locator('.body')).toBeVisible();
+      await expect(now(page).locator('.body').first()).toBeVisible();
       await expect(page.locator('sw-app a[href="#/shift/board"]').first()).toBeAttached();
       await noScroll(page);
       await shot(page, `now-${v.name}`);
@@ -317,7 +317,7 @@ test.describe('now', () => {
   test('who writes the handover of the site is told that the team reads the notes too', async ({ page }) => {
     await open(page, '/shift/now', { as: 'manager' });
     await now(page).locator('[data-end]').click();
-    await expect(now(page).locator('shift-end-sheet [data-team-reads]')).toContainText('גם הצוות');
+    await expect(now(page).locator('shift-end-sheet [data-team-reads]')).toContainText('גם צוות');
   });
   test('the phone parts of the page', async ({ page }) => {
     test.skip(!phone(), 'a phone only');
@@ -328,6 +328,8 @@ test.describe('now', () => {
     await expect(now(page).locator('[data-summary]')).toBeVisible();
     await noScroll(page);
     await shot(page, 'now-summary');
+    expect((await now(page).locator('[data-team-hand] .fit').boundingBox())?.height ?? 0, 'the handover of the team has its lines').toBeGreaterThan(50);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(1);
   });
   test('what the maintenance planned stands in the shift, opens there, and what is not done goes on to the next shift', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'manager', planned: true, tickets: true });
@@ -356,6 +358,14 @@ test.describe('now', () => {
     await expect(page.locator('sw-app live-shift')).toBeVisible();
     await expect(now(page)).toHaveCount(0);
   });
+  test('no team and no summary: the first page says how to begin and opens the setup', async ({ page }) => {
+    await open(page, '/shift/now', { teams: 0, noSummary: true });
+    await expect(now(page)).toContainText('עוד אין צוות');
+    await noScroll(page);
+    await shot(page, 'now-first-team');
+    await now(page).getByRole('button', { name: 'הצוות הראשון' }).click();
+    await expect(now(page).locator('shift-team-setup').getByRole('dialog')).toBeVisible();
+  });
   test('a server without the area keeps the summary alone', async ({ page }) => {
     await open(page, '/shift/now', { old: true });
     await expect(page.locator('sw-app live-shift')).toBeVisible();
@@ -367,7 +377,7 @@ test.describe('board', () => {
   for (const v of LOOKS) {
     test(`the plan of a week: ${v.name}`, async ({ page }) => {
       await open(page, '/shift/board', v);
-      await expect(board(page).locator(phone() ? '[data-day-view]' : '[data-week]')).toBeVisible();
+      await expect(board(page).locator(phone() ? '[data-day-view]' : 'section[data-week]')).toBeVisible();
       await noScroll(page);
       await shot(page, `board-${v.name}`);
     });
@@ -441,7 +451,7 @@ test.describe('board', () => {
   });
   test('twelve teams and a shift of thirty turn pages, nothing scrolls', async ({ page }) => {
     await open(page, '/shift/board', { worst: true });
-    await expect(board(page).locator(phone() ? '[data-day-view]' : '[data-week]')).toBeVisible();
+    await expect(board(page).locator(phone() ? '[data-day-view]' : 'section[data-week]')).toBeVisible();
     await noScroll(page);
     await shot(page, 'board-worst');
   });
@@ -720,11 +730,23 @@ test.describe('settings', () => {
       await shot(page, `settings-page-${v.name}`);
       await box.getByRole('button').last().click();
       const cards = at.locator('shift-area-settings');
-      await expect(cards.locator('[data-may="backup.record"]')).toBeVisible();
+      const pane = async (n: number) => { if (!wide()) await cards.locator('[data-area-panes]').getByRole('button').nth(n).click(); };
+      /** The page itself does not scroll either: the whole card and the save button stand above the bottom bar. */
+      const whole = async () => {
+        const save = await cards.locator('[data-area-save]').boundingBox();
+        const bar = phone() ? await page.evaluate(() => parseFloat(document.querySelector('sw-app')?.style.getPropertyValue('--sw-bottomnav-h') ?? '') || 0) : 0;
+        expect((save?.y ?? 1e6) + (save?.height ?? 0), 'the save button stands above the bottom bar').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) - bar);
+      };
+      await expect(cards.locator('[data-setting="end_by"]')).toBeVisible();
+      await whole();
       await shot(page, `settings-${v.name}`);
-      await cards.locator('[data-may="backup.record"]').click();
       await cards.locator('[data-setting="end_by"]').getByRole('button').last().click();
-      if (!wide()) await cards.locator('[data-area-panes]').getByRole('button').last().click();
+      await pane(1);
+      await whole();
+      if (!wide()) await shot(page, `settings-events-${v.name}`);
+      await cards.locator('[data-may="backup.record"]').click();
+      await pane(2);
+      await whole();
       await cards.locator('[data-setting="rest_hours"]').getByRole('button').last().click();
       await shot(page, `settings-alerts-${v.name}`);
       await cards.locator('[data-area-save]').click();
@@ -787,7 +809,7 @@ test.describe('the steps of an alert', () => {
     await open(page, at);
     await seeNow(page);
     await card(page).locator('[data-team]').getByText('אחזקה').click();
-    await expect(card(page).locator('[data-now]')).toContainText('נועם ברק');
+    await expect(card(page).locator('[data-now]')).toContainText('גיל סער');
     await expect(card(page).locator('[data-now] [data-skipped]')).toContainText('אין גיבוי');
     await noScroll(page);
     await shot(page, 'steps-no-backup');
@@ -817,6 +839,27 @@ test.describe('the steps of an alert', () => {
     await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
     await expect(card(page).getByRole('status')).toContainText('מישהו שינה את זה בינתיים');
     await expect(card(page).locator('[data-step="1"] output')).toHaveText('5');
+  });
+  test('the switch goes back to what the server holds when the save fails, and it is said', async ({ page }) => {
+    const st = await open(page, at, { stepsLost: true });
+    const sw = card(page).locator('[data-escalate]');
+    await expect(sw).toHaveJSProperty('checked', true);
+    await sw.click();
+    await expect.poll(() => st.calls.at(-1)?.body).toEqual({ revision: 1, escalate: false });
+    await expect(card(page).locator('header [role="status"]')).not.toBeEmpty();
+    await expect(sw).toHaveJSProperty('checked', true);
+    await expect(sw.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
+    await expect(card(page).locator('[data-step="1"] output')).toHaveText('5');
+  });
+  test('who manages the alerts and sees no team still reads the steps of the teams', async ({ page }) => {
+    await open(page, at, { blind: true });
+    await expect(card(page).locator('[data-step]')).toHaveCount(3);
+  });
+  test('who may not read the steps is told that the teams have their own', async ({ page }) => {
+    await open(page, at, { stepsShut: true });
+    await expect(card(page).locator('[data-barred]')).toContainText('שלבים משלה');
+    await expect(page.locator('sw-app system-notifications [data-set-section="esc"] [data-esc-min]')).toBeVisible();
   });
   test('without the area the card of today stays', async ({ page }) => {
     await open(page, at, { noAlerts: true });

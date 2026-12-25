@@ -1272,6 +1272,8 @@ export function applyShift(on: boolean, pending = false): void {
   SHIFT_TAB.dotLabel = dot ? tr('מסירה ממתינה לקריאה') : undefined;
   for (const l of tabsListeners) l();
 }
+/** The summary of a shift is switched on (SHIFT-HANDOVER-2640), with or without teams. */
+export const shiftSummaryOn = (): boolean => !SHIFT_OFF;
 export function shiftModuleOn(): boolean {
   return SHIFT_ACCESS ? SHIFT_ACCESS.tabs.length > 0 : !SHIFT_OFF;
 }

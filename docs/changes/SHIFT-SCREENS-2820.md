@@ -54,12 +54,27 @@ Settings > Notifications > Escalation has two parts when teams exist. "Alerts of
 alert of this moment would go out, by name and for each team (`GET/PUT /shift/alerts/steps`). A change is saved at once; saves go one after
 the other. A role stands in one step only, so choosing it elsewhere exchanges the two steps. "Other alerts": the card that was there before,
 for alerts that no team takes; its "to" is also who the alert managers of a team are. Without teams, or on a server without the steps (404),
-only that card is shown. The minutes and the kinds of alerts left the shift's own settings page, which links here. A team's own take time stays.
+only that card is shown. A save that fails puts every control back to what the server holds, and says so; the switch never moves by itself.
+Who may not read the steps (403) keeps that card, with a line saying that the teams have steps of their own and who sees them. How an alert
+would go out is read again every minute. On a phone the steps and the way out are two parts. The minutes and the kinds of alerts left the shift's own settings page, which links here. A team's own take time stays.
+
+## The first page
+
+- Without a team, and with the summary of a shift switched off, whoever may set up a team finds "no team yet" with a button on the first page.
+- In the page access of a person (PAGE-ACCESS-2770), a new page that an upgrade left closed is drawn closed and marked new, with the words
+  "closed until you decide"; before this the mark was hidden behind "closed".
+- On a phone the settings of the area are three parts (teams, events, rest and alerts), so the save button stays above the bottom bar.
 
 ## Not here
 
 - The hour and the team of a planned task came with SHIFT-MAINTENANCE-2820; a task without an hour leaves its place empty.
 - Alerts of a shift need SHIFT-ALERT-2820. On a server without it the last step says that alerts arrive as today, and a team can be saved.
+
+## Hebrew kept in the code
+
+`keptTotal` of `docs/i18n/EN_RATCHET.json` goes up by one (1013 to 1014 on this branch, which starts from 2.80; a merged tree has its own
+number). The one new text is the Hebrew search words (`keywords`) of the shift's row in `screens/system-index.ts`. They are never shown,
+the English search words stand beside them (`keywordsEn`), and the label of the row is translated.
 
 ## Tests
 

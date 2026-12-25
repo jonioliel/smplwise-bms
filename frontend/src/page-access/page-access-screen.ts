@@ -807,7 +807,7 @@ export class PageAccessScreen extends LitElement {
     const on = chosen(a, href);
     if (barred && (a.mode === 'only' ? on : ok)) return a.mode === 'only' ? { on, locked, tag: 'grant' } : { on: false, locked: true, tag: 'grant' };
     const isNew = doc.new_pages.includes(href) && !d.decided.has(href);
-    if (a.mode === 'except') return ok ? { on, locked, tag: !on ? 'shut' : isNew ? 'new' : undefined } : { on: false, locked: true };
+    if (a.mode === 'except') return ok ? { on, locked, tag: isNew ? 'new' : !on ? 'shut' : undefined } : { on: false, locked: true };
     return { on, locked, tag: on && !ok ? 'need' : isNew ? 'new' : undefined };
   }
 
@@ -892,7 +892,7 @@ export class PageAccessScreen extends LitElement {
       if (page) {
         const decide = (open: boolean) => this.setDraft({ access: withPages(d.access, [page], open), decided: new Set([...d.decided, page]) });
         out.push({
-          id: 'new', tone: 'info', icon: 'info', text: pt(d.access.mode === 'only' ? 'newPage' : 'newPageOpen', { name: this.label(page) }),
+          id: 'new', tone: 'info', icon: 'info', text: pt(chosen(d.access, page) ? 'newPageOpen' : 'newPage', { name: this.label(page) }),
           actions: html`${act(pt('newOpen'), () => decide(true))}${act(pt('newShut'), () => decide(false), 'ghost')}`,
         });
       }

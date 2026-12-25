@@ -28,7 +28,7 @@ const WHO: readonly { id: keyof WhoMay; name: string; hint: string }[] = [
 export class ShiftAreaSettingsCards extends LitElement {
   @state() private data: ShiftAreaSettings | null = null;
   @state() private draft: ShiftAreaSettings | null = null;
-  @state() private pane: 'team' | 'alerts' = 'team';
+  @state() private pane: 'team' | 'events' | 'alerts' = 'team';
   @state() private message = '';
   @state() private failed = false;
   @state() private busy = false;
@@ -40,7 +40,8 @@ export class ShiftAreaSettingsCards extends LitElement {
     @media (max-width: 74.9375em) {
       .panes { display: block; }
       .cards { grid-template-columns: minmax(0, 1fr); }
-      .cards[data-pane='team'] [data-card='alerts'], .cards[data-pane='alerts'] [data-card='team'] { display: none; }
+      .cards[data-pane='team'] [data-card='alerts'], .cards[data-pane='events'] [data-card='alerts'], .cards[data-pane='alerts'] [data-card='team'], .cards[data-pane='team'] [data-of='events'], .cards[data-pane='events'] [data-of='team'] { display: none; }
+      .cards[data-pane='events'] h2 { border-block-start: 0; }
     }
     h2 { margin: 0; padding-block: var(--sw-s-2); font-size: var(--sw-fs-base); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); border-block-start: thin solid var(--sw-border); }
     .may { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem 4.5rem; align-items: center; }
@@ -109,16 +110,16 @@ export class ShiftAreaSettingsCards extends LitElement {
     const toggle = (id: string, label: string, on: boolean, set: (v: boolean) => void) => html`<sw-toggle .checked=${on} label=${label} labelHidden data-setting=${id} @change=${(e: Event) => set(toggled(e))}></sw-toggle>`;
     const n = d.short_rest_next_14_days;
     const same = d.rest.hours === this.data?.rest.hours && d.rest.warn === this.data.rest.warn;
-    return html`<div class="panes"><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים ואירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
-        @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'team' | 'alerts'; }}></sw-segmented></div>
+    return html`<div class="panes"><sw-segmented block label=${tr('צוותים, אירועים והתראות')} value=${this.pane} data-area-panes .options=${[{ value: 'team', label: tr('צוותים') }, { value: 'events', label: tr('אירועים') }, { value: 'alerts', label: tr('מנוחה והתראות') }]}
+        @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as 'team' | 'events' | 'alerts'; }}></sw-segmented></div>
       <div class="cards" data-pane=${this.pane} data-shift-area-settings>
       <section class="card" data-card="team">
-        <div class="srow"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
-        <div class="srow"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>
-        <h2>${tr('מי רושם וסוגר אירועים')}</h2>
-        <div class="may"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
+        <div class="srow" data-of="team"><div class="tx"><b>${tr('צוותים, לוח ואירועים')}</b><span>${tr('כבוי: נשארים רק הסיכום והמסירה')}</span></div>${toggle('area', tr('צוותים, לוח ואירועים'), d.enabled, (enabled) => this.set({ enabled }))}</div>
+        <div class="srow" data-of="team"><div class="tx"><b>${tr('הודעה לעובד כשהשיבוץ שלו משתנה')}</b></div>${toggle('tell', tr('הודעה לעובד כשהשיבוץ שלו משתנה'), d.tell_changes, (tell_changes) => this.set({ tell_changes }))}</div>
+        <h2 data-of="events">${tr('מי רושם וסוגר אירועים')}</h2>
+        <div class="may" data-of="events"><span class="h"></span><span class="h">${tr('רישום')}</span><span class="h">${tr('סגירה')}</span>
           ${WHO.map((w) => html`<div class="tx"><b>${w.name}</b><span>${w.hint}</span></div>${this.box(d, w, 'record')}${this.box(d, w, 'close')}`)}</div>
-        ${d.end_by ? html`<div class="srow wrap"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
+        ${d.end_by ? html`<div class="srow wrap" data-of="team"><div class="tx"><b>${tr('מי יכול לסיים משמרת')}</b><span>${tr('מנהל הצוות יכול תמיד')}</span></div><sw-segmented size="sm" label=${tr('מי יכול לסיים משמרת')} value=${d.end_by} data-setting="end_by" .options=${[{ value: 'on_shift', label: tr('כל מי שבמשמרת') }, { value: 'manager', label: tr('רק מנהל הצוות') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => this.set({ end_by: e.detail.value as EndBy })}></sw-segmented></div>` : nothing}</section>
       <section class="card" data-card="alerts">
         <div class="srow"><div class="tx"><b>${tr('אזהרה כשאין מספיק מנוחה')}</b><span>${tr('המשבץ רואה אזהרה ויכול לשמור בכל זאת')}</span></div>${toggle('rest', tr('אזהרה כשאין מספיק מנוחה'), d.rest.warn, (warn) => this.set({ rest: { ...d.rest, warn } }))}</div>
@@ -126,9 +127,9 @@ export class ShiftAreaSettingsCards extends LitElement {
           <need-stepper .value=${d.rest.hours} .min=${d.ranges.rest_hours[0]} .max=${d.ranges.rest_hours[1]} label=${tr('שעות מנוחה')} ?disabled=${!d.rest.warn} data-setting="rest_hours" @value=${(e: CustomEvent<number>) => this.set({ rest: { ...d.rest, hours: e.detail } })}></need-stepper></div>
         ${same ? html`<p class="effect">${!d.rest.warn ? tr('הבדיקה כבויה. אפשר לשבץ משמרת אחרי משמרת בלי אזהרה.') : n ? html`<b>${tr('{n} שיבוצים עם אזהרה בשבועיים הקרובים.', { n })}</b>` : tr('בשבועיים הקרובים אין שיבוץ שמקבל אזהרה.')}</p>` : nothing}
         <h2>${tr('התראה לכל המשמרת')}</h2>
-        <div class="srow wrap" data-setting="steps"><div class="tx"><b>${tr('שלבי ההתראה')}</b><span>${tr('אילו התראות, למי, ואחרי כמה דקות')}</span></div><a href="#/system/notifications?section=esc">${tr('הסלמה')}</a></div>
+        <div class="srow" data-setting="steps"><div class="tx"><b>${tr('שלבי ההתראה')}</b><span>${tr('אילו התראות, למי, ואחרי כמה דקות')}</span></div><a href="#/system/notifications?section=esc">${tr('הסלמה')}</a></div>
         <div class="srow wrap"><div class="tx"><b>${tr('מי שמקבל היום ולא במשמרת')}</b><span>${tr('רואה את ההתראה באפליקציה, בלי צלצול')}</span></div></div>
-        <div class="srow wrap" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
+        <div class="srow" data-setting="ring_everyone"><div class="tx"><b>${tr('מצלצלות לכולם, גם למי שלא במשמרת')}: ${d.alerts.ring_everyone.length}</b><span>${tr('מסמנים ליד ההתראה או ליד החוק')}</span></div>
           <a href="#/system/notifications">${tr('התראות')}</a><a href="#/investigate/rules">${tr('חוקים')}</a></div></section></div>
       <div class="bar"><span role="status" ?data-bad=${this.failed}>${this.message || (dirty ? tr('יש שינויים שלא נשמרו') : '')}</span><sw-button variant="primary" ?disabled=${!dirty || this.busy} data-area-save @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>`;
   }

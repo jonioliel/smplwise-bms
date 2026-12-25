@@ -263,7 +263,7 @@ export class ShiftEndSheet extends LitElement {
           <textarea dir="auto" .value=${live(this.notes)} placeholder=${sh('esNotesPh')} aria-invalid=${over ? 'true' : 'false'} data-shift-notes
             @input=${(e: Event) => { this.notes = (e.target as HTMLTextAreaElement).value; }}></textarea>
         </label>
-        ${this.area?.team && !this.short ? html`<p class="when" data-team-reads>${tr('גם הצוות {t} יקרא את ההערות.', { t: this.area.team.name })}</p>` : nothing}
+        ${this.area?.team && !this.short ? html`<p class="when" data-team-reads>${tr('גם צוות {t} יקרא את ההערות.', { t: this.area.team.name })}</p>` : nothing}
         <div class="items" role="group" aria-labelledby="es-items-h" data-shift-items data-rows=${rows.length} data-row-page=${at}>
           <div class="ih">
             <span class="lbl" id="es-items-h">${sh('itemsTitle')}</span>

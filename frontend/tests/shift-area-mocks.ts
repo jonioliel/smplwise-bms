@@ -3,6 +3,7 @@ import { installGeneratorMock } from './generator-mocks';
 import type {
   AlertKind, AlertPerson, AlertStep, AlertSteps, BoardTeam, Candidate, PartHours, PatternIn, Person, PlannedTask, Reach, RunningShift, ShiftAlert, ShiftAreaSettings, ShiftBoard, ShiftEvent, ShiftNow, ShiftPlan, ShiftTeam, Slot, SlotPerson, SlotToFill, Swap, TeamHandover, TeamPerson,
 } from '../src/api/shift-area';
+import { resetNotifyMock } from '../src/api/notifications-mock';
 
 // SHIFT-SCREENS-2820: the wire contract of the shift area (docs/changes/SHIFT-AREA-2820.md) with fake people, for the screens' tests. It
 // keeps what was saved: a slot, a swap, an event, an alert and the settings change here as the contract says, with its 409 answers.
@@ -56,6 +57,11 @@ export interface AreaOpts {
   twoTeams?: boolean;
   /** reads that fail from the first one on */
   fail?: readonly ('now' | 'alerts')[];
+  /** the steps of an alert may not be read, or every save of them fails; the reader sees no team; the summary of a shift is off */
+  stepsShut?: boolean;
+  stepsLost?: boolean;
+  blind?: boolean;
+  noSummary?: boolean;
   /** a handover too long for one page */
   longNotes?: boolean;
   /** the person may not be called by the reader */
@@ -101,7 +107,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     alert: o.alert ? { notification_id: 'n1', title: 'דלת חירום נפתחה', place_name: 'חניון, מפלס 1', severity: 'critical', kind: 'doors', first_at: '2026-12-29T12:02:00Z', link: null, state: held ? 'taken' : 'waiting', teams: [{ id: 't-security', name: 'אבטחה' }],
       people: [alertPerson('u-shay'), alertPerson('u-david', { status: 'read', at: '2026-12-29T12:03:00Z' }), alertPerson('u-ido', { status: 'not_reached', at: null }), ...(o.alert === 'backup' ? [alertPerson('u-lior', { step: 'backup' as const, at: '2026-12-29T12:07:00Z' })] : [])],
       taken_by: o.alert === 'passed' || o.alert === 'mine' ? person('u-shay') : held ? person('u-david') : null, taken_at: held ? '2026-12-29T12:04:00Z' : null, next_step: o.alert === 'waiting' ? { step: 'backup', at: '2026-12-29T12:07:00Z', names: [name('u-lior')] } : null,
-      backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
+      backup_told_at: o.alert === 'backup' ? '2026-12-29T12:07:00Z' : null, done_by: null, done_at: null, can_take: o.alert !== 'taken' && o.alert !== 'mine' && as !== 'admin', open_by: o.alert === 'passed' ? '2026-12-29T12:09:00Z' : null, can_pass: held && (manage || o.alert === 'mine'), can_done: held && (manage || o.alert === 'mine'), pass_to: [person('u-shay'), person('u-lior')] } : null,
     settings: { enabled: true, events: { record: { on_shift: true, manager: true, backup: false, members: false }, close: { on_shift: true, manager: true, backup: false, members: false } }, rest: { warn: true, hours: 11 }, alerts: { severities: 'critical', ring_everyone: o.marked ? ['door.emergency.started'] : [] }, tell_changes: true,
       end_by: 'on_shift', revision: 1, ranges: { rest_hours: [1, 24] }, short_rest_next_14_days: 2,
       alert_choices: [{ key: 'door.emergency.started', name: 'פתיחת חירום', kind: 'doors', severity: 'critical', rule: false, on: !!o.marked }, { key: 'rule:r1', name: 'תנועה בלילה בחניון', kind: 'cameras', severity: null, rule: true, on: false }] },
@@ -173,7 +179,13 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
   await page.emulateMedia({ colorScheme: o.dark ? 'dark' : 'light', reducedMotion: 'reduce' });
   await page.addInitScript((en) => { if (en) localStorage.setItem('sw.ui.lang', 'en'); }, !!o.en);
   const perms = as === 'worker' ? ['video.live'] : ['reports.shift', 'shift.view', 'shift.manage', 'video.live', 'events.read', 'devices.read', ...(as === 'admin' ? ['system.configure', 'rbac.assign', 'rules.manage', 'notify.manage'] : [])];
-  await installGeneratorMock(page, { perms, count: 1, modules: { tickets: !!o.tickets, shift: true } as unknown as { tickets: boolean } });
+  await installGeneratorMock(page, { perms, count: 1, modules: { tickets: !!o.tickets, shift: !o.noSummary } as unknown as { tickets: boolean } });
+  // the page of the notifications: its rows as the static demo has them
+  const demo = resetNotifyMock();
+  await page.route('**/api/v1/notify/**', async (r) => {
+    const p = new URL(r.request().url()).pathname.replace(/^.*\/notify\//, '');
+    return p === 'settings' ? json(r, await demo.settings()) : p === 'policies' ? json(r, { policies: await demo.policies() }) : err(r, 404, 'not_found');
+  });
   await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: [], updated_at: null }));
   await page.route('**/api/v1/shift-handovers/**', async (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/shift-handovers\//, '');
@@ -214,7 +226,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const body = (method === 'GET' || method === 'DELETE' ? {} : (() => { try { return (req.postDataJSON() ?? {}) as Record<string, unknown>; } catch { return {}; } })()) as Record<string, unknown>;
     if (method !== 'GET') st.calls.push({ method, path: p, body });
     if (o.old) return err(route, 404, 'not_found');
-    if (p === 'access') return json(route, { enabled: true, show: true, tabs: ['now', 'board', 'team'], can_create_team: as === 'admin', can_configure: as === 'admin', teams: teams.length, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
+    if (p === 'access') return json(route, { enabled: true, show: true, tabs: ['now', 'board', 'team'], can_create_team: as === 'admin', can_configure: as === 'admin', teams: o.blind ? 0 : teams.length, on_shift: as === 'worker', open_alerts: st.alert && st.alert.state !== 'done' ? 1 : 0, waiting_swaps: st.swaps.filter((s) => s.can_answer && s.state === 'waiting').length, whatsapp_waiting: false });
     if (method === 'GET' && st.fail.has(p)) return err(route, 500, 'internal_error');
     if (p === 'now') return json(route, now());
     if (p === 'board') return json(route, board(u.searchParams.get('from') || '2026-12-27'));
@@ -337,7 +349,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
         return json(route, { handover: site ? { id: 'h3' } : null, team_handover: t ? { ...handed(t)[1], id: 'th2' } : null }, 201);
       }
       return json(route, { slot: t ? { day: today, part: 'morning', part_name: 'בוקר', start: '07:00', end: '15:00', over: !!o.grace } : null, site, team: t ? { id: t.id, name: t.name } : null, teams: o.twoTeams ? teams.slice(0, 2).map((x) => ({ id: x.id, name: x.name })) : [],
-        zone: ZONE, from: '2026-12-29T05:00:00Z', source: site ? 'last_handover' : 'shift', default_hours: 12, previous_id: site ? 'h2' : null, items: site ? ['תאורת הכניסה כבויה'] : [], next_people: ['אורן דקל', 'נועה פרידמן'].slice(0, 2),
+        zone: ZONE, from: '2026-12-29T05:00:00Z', source: site ? 'last_handover' : 'shift', default_hours: 12, previous_id: site ? 'h2' : null, items: site ? ['תאורת הכניסה כבויה'] : [], next_people: ['רותם אדרי', 'עומר שלו'],
         events: st.events.filter((e) => e.state === 'open').map((e) => ({ id: e.id, title: e.title, place_name: e.place?.name ?? null, at: e.at, revision: e.revision, ticket_id: null, from_earlier_shift: e.from_earlier_shift, can_close: !o.grace })) });
     }
     if (p === 'settings') {
@@ -351,6 +363,8 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     }
     if (o.noAlerts) return err(route, 404, 'not_found');
     if (p === 'alerts/steps') {
+      if (o.stepsShut) return err(route, 403, 'forbidden');
+      if (o.stepsLost && method === 'PUT') return err(route, 500, 'internal_error');
       if (method === 'PUT') {
         if (lost()) { stepsRow.revision += 1; return err(route, 412, 'settings_conflict'); }
         if (body.revision !== stepsRow.revision) return err(route, 412, 'settings_conflict');

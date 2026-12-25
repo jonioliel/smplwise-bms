@@ -19,6 +19,8 @@ import { clockIn, failText, isConflict } from './area-text';
 import './need-stepper';
 import './user-pick';
 
+/** The box of a phone holds one short word. */
+const SHORT: Partial<Record<AlertTo, string>> = { managers: tr('מנהלים'), users: tr('אנשים') };
 const TO: readonly { id: AlertTo; name: string }[] = [{ id: 'shift', name: tr('המשמרת') }, { id: 'backup', name: tr('הגיבוי') }, { id: 'managers', name: tr('מנהלי ההתראות') }, { id: 'users', name: tr('משתמשים נבחרים') }];
 type Row = { after: number; to: AlertTo; users: { user_id: string; name: string }[] };
 
@@ -26,13 +28,14 @@ type Row = { after: number; to: AlertTo; users: { user_id: string; name: string 
  * SHIFT-SCREENS-2820: הגדרות › התראות › הסלמה, with teams: three steps, each with its minutes and its people, which alerts go this way, the
  * two rules that do not change, and beside them how an alert of this moment would go out, by name and for each team. What is changed is
  * saved at once, as in the other parts of that page. An alert that belongs to no team goes as before: the card of today is the slot, one
- * press away - and the only one without teams or on a server without the steps.
+ * press away - and the only one without teams or on a server without the steps. Who may not read the steps is told that the teams have their own.
  */
 @customElement('shift-escalation')
 export class ShiftEscalation extends LitElement {
   @state() private data: AlertSteps | null = null;
   @state() private rows: readonly Row[] = [];
   @state() private view: 'teams' | 'rest' = 'teams';
+  private readonly small = window.matchMedia('(max-width: 47.9375em)');
   @state() private team = '';
   /** On a phone one of the two columns is shown. */
   @state() private part: 'steps' | 'now' = 'steps';
@@ -40,10 +43,16 @@ export class ShiftEscalation extends LitElement {
   @state() private choosing: { step: number; users: Row['users'] } | null = null;
   @state() private error = '';
   @state() private message = '';
-  /** no teams here, or a server that does not have the steps */
+  /** a server that does not have the steps */
   @state() private none = false;
+  /** this person may not read the steps of the teams */
+  @state() private barred = false;
   private queue: Promise<void> = Promise.resolve();
   private waiting = 0;
+  /** the last change of the steps, and how many saves were refused: a save that waited behind either is not sent */
+  private lastSteps = 0;
+  private refused = 0;
+  private timer = 0;
   private asked = false;
   private off?: () => void;
 
@@ -89,14 +98,18 @@ export class ShiftEscalation extends LitElement {
     super.connectedCallback();
     this.off = onTabsConfig(() => this.start()); // the shell may learn after this page who has the area
     this.start();
+    this.timer = window.setInterval(() => void this.refresh(), 60_000);
+    document.addEventListener('visibilitychange', this.refresh);
   }
   disconnectedCallback() {
     this.off?.();
+    window.clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.refresh);
     super.disconnectedCallback();
   }
   private start() {
     const a = shiftAccess();
-    if (!a?.enabled || !a.teams || this.asked) { this.requestUpdate(); return; }
+    if (!a?.enabled || this.asked) { this.requestUpdate(); return; }
     this.asked = true;
     void this.load();
   }
@@ -110,18 +123,28 @@ export class ShiftEscalation extends LitElement {
       this.take(await shiftArea.steps());
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) this.none = true;
+      else if (e instanceof ApiError && e.status === 403) this.barred = true;
       else this.error = failText(e);
     }
   }
+  /** Who is called changes with the shift: read again every minute and on return to the page, unless something is being changed. */
+  private refresh = async () => {
+    if (document.visibilityState !== 'visible' || !this.data || this.waiting || this.choosing) return;
+    try {
+      const d = await shiftArea.steps();
+      if (!this.waiting && !this.choosing) this.take(d);
+    } catch { /* what is shown carries its time; the next minute tries again */ }
+  };
   /** Saved in order, one after the other: each save stands on the revision of the one before it. */
   private save(patch: { escalate?: boolean; severities?: AlertSteps['severities']; steps?: true }) {
     this.message = '';
     this.waiting += 1;
+    const turn = patch.steps ? ++this.lastSteps : 0;
+    const refused = this.refused;
     this.queue = this.queue.then(async () => {
       const d = this.data;
-      const last = this.waiting === 1;
       try {
-        if (!d || (patch.steps && !last)) return; // a newer change of the steps carries this one with it
+        if (!d || refused !== this.refused || (patch.steps && turn !== this.lastSteps)) return; // refused with the one before it, or carried by a newer change
         const { steps, ...rest } = patch;
         const next = await shiftArea.saveSteps({ revision: d.revision, ...rest, ...(steps ? { steps: this.rows.map((r) => ({ after: r.after, to: r.to, users: r.users.map((u) => u.user_id) })) } : {}) });
         if (this.waiting === 1) this.take(next);
@@ -129,6 +152,8 @@ export class ShiftEscalation extends LitElement {
         this.message = tr('נשמר');
       } catch (e) {
         const text = isConflict(e) ? tr('מישהו שינה את זה בינתיים. ההגדרות נטענו מחדש, והשינוי שלך לא נשמר.') : failText(e);
+        this.refused += 1;
+        if (d) this.take(d); // nothing that was not saved stays drawn, also when the server cannot be reached
         await this.load();
         this.message = text;
       } finally {
@@ -158,7 +183,7 @@ export class ShiftEscalation extends LitElement {
     return html`<div class="row" data-step=${i}><div class="tx"><strong>${label}</strong>${r.to === 'users' ? html`<span class="note cut" title=${r.users.map((u) => u.name).join(', ')}>${r.users.map((u) => u.name).join(', ')}</span>` : html`<small>${r.to === 'managers' ? tr('מי שנבחר בחלק „שאר ההתראות”') : i ? tr('מההתראה, אם איש לא לקח אחריות') : tr('ברגע שההתראה מגיעה')}</small>`}</div>
       ${i ? html`<need-stepper .value=${r.after} .min=${min} .max=${max} label=${tr('דקות עד שלב {n}', { n: i + 1 })} ?disabled=${off} @value=${(e: CustomEvent<number>) => this.set(i, { after: e.detail })}></need-stepper><span class="note">${tr('דק׳')}</span>` : html`<span class="tag">${tr('מיד')}</span>`}
       ${r.to === 'users' ? html`<sw-button iconOnly size="sm" icon="users" label=${tr('בחירת המשתמשים')} ?disabled=${off} data-users @click=${() => { this.choosing = { step: i, users: r.users }; }}></sw-button>` : nothing}
-      <sw-field><select aria-label=${tr('{s}, אל מי', { s: label })} data-to .value=${r.to} ?disabled=${off} @change=${(e: Event) => { const box = e.target as HTMLSelectElement; const to = box.value as AlertTo; box.value = r.to; this.toWhom(i, to); }}>${TO.map((t) => html`<option value=${t.id} ?selected=${t.id === r.to}>${t.name}</option>`)}</select></sw-field></div>`;
+      <sw-field><select aria-label=${tr('{s}, אל מי', { s: label })} data-to .value=${r.to} ?disabled=${off} @change=${(e: Event) => { const box = e.target as HTMLSelectElement; const to = box.value as AlertTo; box.value = r.to; this.toWhom(i, to); }}>${TO.map((t) => html`<option value=${t.id} ?selected=${t.id === r.to}>${(this.small.matches && SHORT[t.id]) || t.name}</option>`)}</select></sw-field></div>`;
   }
   private names(s: AlertStep): string {
     const names = s.people.map((p) => p.name);
@@ -183,7 +208,7 @@ export class ShiftEscalation extends LitElement {
   }
   private teamsCard(d: AlertSteps) {
     return html`<section class="card" data-shift-steps><header><sw-icon name="bell" size="22"></sw-icon><h2>${tr('הסלמה')}</h2><span class="note" role="status">${this.message}</span>
-        <sw-toggle .checked=${d.escalate} label=${tr('הסלמה')} labelHidden data-escalate @change=${(e: Event) => this.save({ escalate: toggled(e) })}></sw-toggle></header>
+        <sw-toggle controlled .checked=${d.escalate} label=${tr('הסלמה')} labelHidden data-escalate @change=${(e: Event) => this.save({ escalate: toggled(e) })}></sw-toggle></header>
       <sw-segmented class="parts" block label=${tr('הסלמה')} value=${this.part} data-part .options=${[{ value: 'steps', label: tr('השלבים') }, { value: 'now', label: tr('כך זה יוצא עכשיו') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.part = e.detail.value as 'steps' | 'now'; }}></sw-segmented>
       <div class="two" data-shown=${this.part}><div class="steps">
         <div class="row"><div class="tx"><strong>${tr('אילו התראות')}</strong></div><sw-segmented size="sm" label=${tr('אילו התראות')} value=${d.severities} data-severities .options=${[{ value: 'critical', label: tr('רק קריטיות') }, { value: 'alert', label: tr('גם חשובות') }]}
@@ -191,7 +216,7 @@ export class ShiftEscalation extends LitElement {
         ${this.rows.map((r, i) => this.stepRow(d, r, i))}
         <div class="row" data-locked><div class="tx"><strong>${tr('אין למי לשלוח')}</strong><small>${tr('אין אף אחד בשלב, או שאין לו ערוץ שעובד')}</small></div><span class="tag" data-tone="ok"><sw-icon name="lock" size="14"></sw-icon>${tr('ישר לשלב הבא')}</span></div>
         <div class="row" data-locked><div class="tx"><strong>${tr('נעצרת כשלוקחים אחריות')}</strong></div><span class="tag" data-tone="ok"><sw-icon name="lock" size="14"></sw-icon>${tr('תמיד')}</span></div></div>
-      <div class="now" data-now>${this.goesOut(d)}<a href="#/shift/board"><sw-icon name="calendar" size="18"></sw-icon>${tr('לוח המשמרות')}</a></div></div></section>`;
+      <div class="now" data-now>${this.goesOut(d)}${shiftAccess()?.tabs.includes('board') ? html`<a href="#/shift/board"><sw-icon name="calendar" size="18"></sw-icon>${tr('לוח המשמרות')}</a>` : nothing}</div></div></section>`;
   }
   private users() {
     const c = this.choosing;
@@ -207,8 +232,9 @@ export class ShiftEscalation extends LitElement {
 
   render() {
     const a = shiftAccess();
-    if (this.none || !a?.enabled || !a.teams) return html`<slot></slot>`;
     const d = this.data;
+    if (this.none || !a?.enabled || (d && !d.now.length)) return html`<slot></slot>`;
+    if (this.barred) return html`<p class="which note" data-barred>${tr('התראה של צוות עוברת בשלבים משלה, ולא לפי הכרטיס הזה. רואה ומשנה אותם מי שמנהל את ההתראות בכל האתר.')}</p><slot></slot>`;
     const which = html`<div class="which"><sw-segmented block label=${tr('אילו התראות')} value=${this.view} data-which .options=${[{ value: 'teams', label: tr('התראות של צוות') }, { value: 'rest', label: tr('שאר ההתראות') }]}
       @change=${(e: CustomEvent<SegmentedChange>) => { this.view = e.detail.value as 'teams' | 'rest'; }}></sw-segmented></div>`;
     return html`${which}${this.view === 'rest' ? html`<slot></slot>` : d ? this.teamsCard(d)

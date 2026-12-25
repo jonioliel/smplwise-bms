@@ -18,7 +18,8 @@ import { tr } from '../i18n/msg/shift-area';
 import { figureLabel, sh } from '../i18n/shift-handover';
 import { SHIFT_NOW_VIEWS } from '../shell/nav';
 import { areaPartsCss, areaScreenCss } from '../shift/area-css';
-import { refreshShiftAccess } from '../shift/area-store';
+import { refreshShiftAccess, shiftNeedsTeam } from '../shift/area-store';
+import '../shift/team-setup';
 import { clockIn, dm, failText, runningOf, shortNames, todayIn } from '../shift/area-text';
 import { handoverCss, handoverView } from '../shift/handover-view';
 import { plannedRow } from '../shift/planned-row';
@@ -64,6 +65,7 @@ export class ShiftNowScreen extends ControlScreen {
   @state() private history = false;
   @state() private handed: { h: TeamHandover; head: string } | null = null;
   @state() private calling = false;
+  @state() private setup = false;
   /** Which of the open alerts is drawn, by its id: a new one does not push away the one that is read. */
   @state() private alertId = '';
   @state() private steps: PlannedTask | null = null;
@@ -99,8 +101,13 @@ export class ShiftNowScreen extends ControlScreen {
     .fig[data-tone], .fig[data-tone] b { color: var(--sw-warning-text); }
     .fig[data-tone='alarm'], .fig[data-tone='alarm'] b { color: var(--sw-danger-text); }
     .strip sw-button { margin-inline-start: auto; }
-    :host([data-layout='phone']) .strip { flex-direction: column; align-items: stretch; }
-    :host([data-layout='phone']) .strip sw-button { margin: 0; }
+    /* two columns, so the team's handover above keeps the room of its first lines */
+    :host([data-layout='phone']) .strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :host([data-layout='phone']) .strip sw-button { grid-area: 1 / 2; justify-self: end; margin: 0; }
+    :host([data-layout='phone']) [data-team-hand] .fit { flex-shrink: 0; min-block-size: 3.75rem; }
+    /* a small phone has room for two lines whole; a press opens the rest */
+    :host([data-layout='phone']) .left { block-size: 3.75rem; }
+    :host([data-layout='phone']) .left small { display: none; }
     .faces { display: flex; flex: none; }
     .faces sw-avatar + sw-avatar { margin-inline-start: calc(-1 * var(--sw-s-2)); }
     .faces sw-avatar { border-radius: 50%; box-shadow: 0 0 0 0.125rem var(--sw-surface); }
@@ -328,6 +335,11 @@ export class ShiftNowScreen extends ControlScreen {
     const d = this.data;
     const phone = this.layout === 'phone';
     const toast = this.toaster.text ? html`<div class="toast" role="status" aria-live="polite">${this.toaster.text}</div>` : nothing;
+    if (shiftNeedsTeam()) {
+      return html`<sw-page heading=${tr('עכשיו')} data-shift-now><sw-state-panel icon="users" state="empty" heading=${tr('עוד אין צוות')} hint=${tr('בוחרים מי בצוות, מתי עובדים וכמה צריך בכל משמרת. הלוח מתמלא לבד, וההתראות מגיעות למי שבמשמרת.')}
+        actionLabel=${tr('הצוות הראשון')} @action=${() => { this.setup = true; }}></sw-state-panel></sw-page>
+        <shift-team-setup ?phone=${phone} .open=${this.setup} @close=${() => { this.setup = false; }} @saved=${(e: CustomEvent<string>) => { this.setup = false; this.toaster.show(e.detail); void refreshShiftAccess().then(() => this.load(true)); }}></shift-team-setup>${toast}`;
+    }
     if (!d) {
       return html`<sw-page heading=${tr('עכשיו')} data-shift-now>${this.error && !this.denied ? this.alertBox(Intl.DateTimeFormat().resolvedOptions().timeZone) : nothing}${this.denied ? html`<sw-state-panel state="forbidden"></sw-state-panel>` : this.error ? html`<sw-state-panel state="error" heading=${tr('המשמרת לא נטענה')} hint=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(true); }}></sw-state-panel>`
         : html`<div class="body"><div class="sk" role="status" aria-busy="true" aria-label=${tr('עכשיו')}></div>${phone ? nothing : html`<div class="sk"></div>`}</div>`}</sw-page>${toast}`;

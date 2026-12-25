@@ -356,3 +356,16 @@ test('every area is on the screen, whole, in both languages', async ({ page }) =
     expect(cut, lang).toEqual([]);
   }
 });
+
+test('SHIFT-SCREENS-2820: a new page that the upgrade left closed is drawn closed and new, until somebody decides', async ({ page }) => {
+  const mock = await installPageAccessMock(page);
+  const his = mock.docs['user/yossi'];
+  if (!his) throw new Error('no such person');
+  his.access.closed = [...his.access.closed, '#/shift/now'];
+  await gotoApp(page, at('/system/access/pages/user/yossi'));
+  await expect(screen(page).locator('[data-card]')).toBeVisible();
+  await expect(screen(page).locator('[data-note="new"]')).toContainText('חסום עד שתחליטו');
+  const box = await row(page, '#/shift/now', 'shift');
+  await expect(box).toHaveJSProperty('checked', false);
+  await expect(screen(page).locator('[data-page="#/shift/now"]')).toContainText('חדש');
+});

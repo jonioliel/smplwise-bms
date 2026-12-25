@@ -4,7 +4,7 @@
  */
 import { ApiError } from '../api/client';
 import { shiftArea, type ShiftAccess } from '../api/shift-area';
-import { applyShiftAccess } from '../shell/nav';
+import { applyShiftAccess, shiftSummaryOn } from '../shell/nav';
 
 const POLL_MS = 60_000;
 let timer = 0;
@@ -13,6 +13,8 @@ let missing = false; // this server has no shift area
 let current: ShiftAccess | null = null;
 
 export const shiftAccess = (): ShiftAccess | null => current;
+/** No team yet, and this person may set the first one up. With the summary of today switched on, that page stays the first one. */
+export const shiftNeedsTeam = (): boolean => !!current?.show && !current.teams && current.can_create_team && !shiftSummaryOn();
 
 function publish(a: ShiftAccess | null) {
   current = a;

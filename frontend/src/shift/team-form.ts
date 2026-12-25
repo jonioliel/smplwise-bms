@@ -162,7 +162,7 @@ export class ShiftTeamForm extends LitElement {
     return id ? this.draft.names[id]?.name ?? this.all.find((u) => u.user_id === id)?.name ?? id : tr('מקום פנוי');
   }
   /** A person of the system for a role. */
-  private role(id: 'manager' | 'backup', label: string, none: string, disabled = false, hint = '') {
+  private rolePick(id: 'manager' | 'backup', label: string, none: string, disabled = false, hint = '') {
     const value = this.draft[id];
     return html`<shift-user-pick pick=${id} label=${label} none=${none} hint=${hint} ?disabled=${disabled} .value=${value} .name=${value ? this.nameOf(value) : ''} @pick=${(e: CustomEvent<ShiftUser | null>) => {
       const u = e.detail;
@@ -181,7 +181,7 @@ export class ShiftTeamForm extends LitElement {
           @change=${(e: CustomEvent<ChipChoiceChange<AlertKind>>) => this.set({ kinds: e.detail.pressed ? [...d.kinds, e.detail.value] : d.kinds.filter((x) => x !== e.detail.value) })}></sw-chip-choice>
         <p class="note">${tr('מה שאף צוות לא מקבל הולך למנהלי ההתראות, כמו היום.')}</p></div>
       ${places.length > 1 ? html`<sw-field label=${tr('איפה')}><select ?disabled=${lock} data-place @change=${(e: Event) => { const p = places[Number((e.target as HTMLSelectElement).value)]; if (p) this.set({ place: { type: p.type, id: p.id } }); }}>${places.map((p, i) => html`<option value=${i} ?selected=${p.type === d.place.type && p.id === d.place.id}>${p.name ?? tr('כל האתר')}</option>`)}</select></sw-field>` : nothing}
-      ${this.role('manager', tr('מי מנהל'), tr('לבחור'), lock, tr('משבץ, מחליף, ורושם וסוגר אירועים.'))}
+      ${this.rolePick('manager', tr('מי מנהל'), tr('לבחור'), lock, tr('משבץ, מחליף, ורושם וסוגר אירועים.'))}
     </div>`;
   }
 
@@ -221,7 +221,7 @@ export class ShiftTeamForm extends LitElement {
         @change=${(e: CustomEvent<ChipChoiceChange>) => { const n = Number(e.detail.value); const days = e.detail.pressed ? [...d.days, n] : d.days.filter((x) => x !== n); if (days.length) this.set({ days }); }}></sw-chip-choice></div>
       <div class="group"><span class="lbl">${tr('מתחלפים כל')}</span><sw-segmented block label=${tr('מתחלפים כל')} value=${String(d.every)} .options=${[{ value: '1', label: tr('יום') }, { value: '2', label: tr('יומיים') }, { value: '7', label: tr('שבוע') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => this.set({ every: Number(e.detail.value) as TeamDraft['every'] })}></sw-segmented></div>
-      <div class="two">${this.role('backup', tr('גיבוי קבוע'), tr('בלי גיבוי'))}
+      <div class="two">${this.rolePick('backup', tr('גיבוי קבוע'), tr('בלי גיבוי'))}
         <sw-field label=${tr('מתחיל ב')}><input type="date" lang=${dateInputLang()} min=${this.today} .value=${d.start} data-start @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v >= this.today) this.set({ start: v }); else this.requestUpdate(); }}></sw-field></div>
       ${this.teamId ? html`<p class="note">${tr('שינויים חד־פעמיים וחילופים שממתינים, מיום ההתחלה והלאה, יתבטלו.')}</p>` : nothing}
     </div>`;
