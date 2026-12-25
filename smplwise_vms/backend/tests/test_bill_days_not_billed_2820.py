@@ -47,6 +47,13 @@ def group(w, made: str = "2026-09-20", mode: str = "draft", first: str = "2026-1
                      (f"{made}T08:00:00Z", mode, first, aid or w.aid))
 
 
+def no_readings(w) -> None:
+    """The world of water comes with the readings of September."""
+    with w.store.db.connection() as conn:
+        for table in ("readings", "intervals", "daily", "cursor"):
+            conn.execute(f"DELETE FROM {table}")
+
+
 def gaps(w) -> list[tuple]:
     got = w.ok(w.c.get(f"{w.api}/accounts/{w.aid}/status"))["billing_gaps"]
     return [(g["from"], g["to"], g.get("why") or ("cancelled" if g["cancelled"] else "between")) for g in got]
@@ -130,6 +137,7 @@ def test_periods_from_before_the_group_each_with_a_bill_of_its_own(world, clock)
 
 def test_only_from_the_first_day_with_readings(world, clock):  # noqa: F811
     """A new site has no list of years."""
+    no_readings(world)
     group(world, made="2026-12-02", first="2020-01-01")
     clock(12, 5)
     assert (gaps(world), office(world)) == ([], []), "no reading at all"
@@ -152,6 +160,7 @@ def test_only_from_the_day_the_customer_came(world, clock, on):  # noqa: F811
 
 def test_days_before_the_first_reading_of_a_period_that_was_billed(world, clock):  # noqa: F811
     """A group of water begins on the first of the month, and its meter was added on the tenth."""
+    no_readings(world)
     group(world)
     feed(world, 9 * 24 + 1, 33 * 24)
     clock(11, 2)
