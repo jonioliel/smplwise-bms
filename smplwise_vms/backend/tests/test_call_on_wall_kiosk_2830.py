@@ -5,12 +5,17 @@ all of them at first; what the screen's own read answers, to whom and for which 
 from __future__ import annotations
 
 import copy
+import os
+import time
 from typing import Any
 
+import httpx
 import pytest
 from conftest import as_user, bind
 from fake_trusted_bridge import FakeWisKeyFeed, station
 from fastapi.testclient import TestClient
+from test_intercom import CAM_OVERVIEW, JPEG, SNAP, camera_feed, fake_go2rtc, feed  # noqa: F401 - fixtures
+from test_page_access_sweep_2770 import _limit_other
 
 from smplwise.main import create_app
 from smplwise.routers import access_control_stills
@@ -19,7 +24,7 @@ from smplwise.services import notify_settings as nsettings
 
 API = "/api/v1"
 GATE, SIDE = "st-gate", "st-side"
-CALL_FIELDS = {"call_id", "station_name", "elapsed_s", "picture", "act"}
+CALL_FIELDS = {"call_id", "station_name", "elapsed_s", "picture"}
 
 
 @pytest.fixture()
@@ -49,7 +54,7 @@ def _ring(world: dict[str, Any], sid: str = GATE, state: str = "ringing") -> Non
 
 
 def _row(user: str, **kw: Any) -> dict[str, Any]:
-    return {"user_id": f"dev-{user}", "show": True, "stations": [], "picture": False, "sound": False, "actions": False, **kw}
+    return {"user_id": f"dev-{user}", "show": True, "stations": [], "picture": False, "sound": False, **kw}
 
 
 def _set(world: dict[str, Any], *rows: dict[str, Any], user: str | None = None):
@@ -81,7 +86,7 @@ def test_every_screen_is_off_at_first_and_the_settings_list_them(world):
     rows = {s["user_id"]: s for s in r.json()["screens"]}
     assert rows["dev-wall"]["kind"] == "wall" and rows["dev-wall"]["name"] == "לובי" and rows["dev-kiosk"]["kind"] == "kiosk"
     assert "dev-desk" not in rows, "a person is not a screen until somebody adds the account"
-    assert all(s[k] is False for s in rows.values() for k in ("show", "picture", "sound", "actions"))
+    assert all(s[k] is False for s in rows.values() for k in ("show", "picture", "sound"))
     assert "dev-desk" in {p["id"] for p in r.json()["people"]} and {s["id"] for s in r.json()["stations"]} == {GATE, SIDE}
 
 
@@ -91,7 +96,7 @@ def test_a_wall_display_that_was_switched_on_gets_the_place_and_the_time_and_not
     _ring(world)
     body = _screen(world, "wall")
     (call,) = body["calls"]
-    assert set(call) == CALL_FIELDS and call["station_name"] == "שער ראשי" and call["picture"] is False and call["act"] is None
+    assert set(call) == CALL_FIELDS and call["station_name"] == "שער ראשי" and call["picture"] is False
     assert set(body) == {"shown", "sound", "sound_reason", "feed", "server_time_ms", "calls"} and body["sound"] == "silent"
     assert GATE not in str(body), "not even the station's id"
     assert _screen(world, "kiosk")["calls"] == [], "only the account it was switched on for"
@@ -121,43 +126,28 @@ def test_a_last_known_copy_shows_no_call(world, monkeypatch):
     assert _screen(world, "wall")["calls"] == []
 
 
-def test_a_screen_account_never_acts(world):
-    """Actions cannot be switched on for it, and an account that became a screen later loses them at the next read."""
-    for user in ("wall", "kiosk"):
-        assert _set(world, _row(user, actions=True)).status_code == 422, user
-    _put(world, _row("wall"), _row("kiosk"), _row("desk", actions=True))
+def test_a_screen_only_shows_whoever_is_signed_in_on_it(world):
+    """A person's account with the right to answer and to open gets the same four fields; there is no setting that adds a control."""
+    for extra in ("actions", "act"):
+        assert _set(world, _row("desk", **{extra: True})).status_code == 422, extra
+    _put(world, _row("wall"), _row("kiosk"), _row("desk"))
     _ring(world)
-    assert _screen(world, "desk")["calls"][0]["act"] is not None
-    bind(world["c"], world["settings"], "desk", "kiosk", "installation", "*")
-    assert _screen(world, "desk")["calls"][0]["act"] is None
+    assert world["c"].get(f"{API}/intercom/calls/active", headers=as_user("desk")).status_code == 200, "the desk does hold the right"
+    for user in ("wall", "kiosk", "desk"):
+        (call,) = _screen(world, user)["calls"]
+        assert set(call) == CALL_FIELDS and GATE not in str(_screen(world, user)), user
     for user in ("wall", "kiosk"):
         assert world["c"].get(f"{API}/intercom/calls/active", headers=as_user(user)).status_code == 403
 
 
-def test_a_person_at_the_kiosk_acts_by_the_rights_of_the_account_only(world):
-    c, settings = world["c"], world["settings"]
-    bind(c, settings, "gateop", "viewer", "installation", "*")  # the cameras of the kiosk page
-    bind(c, settings, "gateop", "operator", "access_control_station", GATE)
-    bind(c, settings, "vera", "viewer", "installation", "*")
-    _put(world, _row("desk"), _row("gateop", actions=True), _row("vera", actions=True))
+def test_a_row_that_was_stored_with_more_than_that_still_only_shows(world):
+    from smplwise.db import set_setting
+
+    with world["db"].connection() as conn:
+        set_setting(conn, "intercom.call_screens", '{"screens": {"dev-desk": {"show": true, "actions": true, "stations": []}}}')
     _ring(world)
-    _ring(world, SIDE)
-    assert [x["act"] for x in _screen(world, "desk")["calls"]] == [None, None], "to show only is the default"
-    acts = {x["station_name"]: x["act"] for x in _screen(world, "gateop")["calls"]}
-    assert acts["דלת צד"] is None and acts["שער ראשי"]["station_id"] == GATE and acts["שער ראשי"]["can_open_door"] is False
-    assert [x["act"] for x in _screen(world, "vera")["calls"]] == [None, None], "no right to calls"
-
-
-def test_the_call_answered_at_the_kiosk_keeps_its_controls_there(world):
-    _put(world, _row("desk", actions=True), _row("wall"))
-    _ring(world)
-    from test_intercom_calls_2382 import _env
-
-    assert world["c"].post(f"{API}/intercom/stations/{GATE}/call", json=_env(command="answer"), headers=as_user("desk")).status_code == 200
-    _ring(world, GATE, "in_call")
-    (mine,) = _screen(world, "desk")["calls"]
-    assert mine["act"]["answered_by_me"] is True and mine["act"]["state"] == "in_call"
-    assert _screen(world, "wall")["calls"] == []
+    (call,) = _screen(world, "desk")["calls"]
+    assert set(call) == CALL_FIELDS
 
 
 def test_an_account_that_lost_its_access_or_was_denied_gets_nothing(world):
@@ -203,6 +193,55 @@ def test_the_picture_is_served_only_where_it_was_switched_on_and_only_while_it_r
     assert _picture(world, "kiosk", call["call_id"]).status_code == 404
 
 
+def test_the_picture_through_the_real_path(feed, fake_go2rtc, monkeypatch):  # noqa: F811
+    """No stand-in here: the served copy, the account's cameras, the kept file and go2rtc's own request (its transport is the only fake)."""
+    seen, state = fake_go2rtc
+    intercom_calls.BOOK.reset()
+    c, s = camera_feed(feed)
+    earlier, visitor = JPEG[:-2] + b"\x01\xff\xd9", JPEG[:-2] + b"\x02\xff\xd9"
+    state["answer"] = lambda req: httpx.Response(200, content=earlier, headers={"Content-Type": "image/jpeg"})
+    assert c.get(SNAP.format("entry-a")).content == earlier
+    [kept] = (s.data_dir / "snapshots" / "intercom").glob("*.jpg")
+    os.utime(kept, (time.time() - 30, time.time() - 30))  # the visitor before this one, and still young enough for the staff's card
+    yes, no = _limit_other(c, s, "olga", "operator", open_=True), _limit_other(c, s, "noah", "operator", open_=False)
+    ids = {u["name"]: u["id"] for u in c.get(f"{API}/intercom/calls/screens").json()["people"]}
+    rows = [{"user_id": i, "show": True, "stations": [], "picture": True, "sound": False} for n, i in ids.items() if n in ("olga", "noah") or i in ("dev-olga", "dev-noah")]
+    assert len(rows) == 2, ids
+    assert c.put(f"{API}/intercom/calls/screens", json={"screens": rows}).status_code == 200
+    raw = copy.deepcopy(CAM_OVERVIEW)
+    raw["stations"][0]["call_state"] = "ringing"
+    intercom_sync.SYNC._store(raw)
+
+    def screen(who):
+        (call,) = c.get(f"{API}/intercom/calls/screen", headers=who).json()["calls"]
+        return call["picture"], c.get(f"{API}/intercom/calls/screen/{call['call_id']}/picture.jpg", headers=who)
+
+    state["answer"] = lambda req: httpx.Response(500)
+    offered, r = screen(yes)
+    assert offered is True and r.status_code == 404, "no new picture: not the one from before the ring, and no other word about why"
+    before = len(seen)
+    offered, r = screen(no)
+    assert (offered, r.status_code, len(seen)) == (False, 404, before), "the address answers as the list does"
+    state["answer"] = lambda req: httpx.Response(200, content=visitor, headers={"Content-Type": "image/jpeg"})
+    offered, r = screen(yes)
+    assert offered is True and r.status_code == 200 and r.content == visitor and r.headers["cache-control"] == "private, no-store"
+    offered, r = screen(no)
+    assert (offered, r.status_code) == (False, 404), "a kept copy of this ring changes nothing"
+
+    def ends_meanwhile(_req):
+        over = copy.deepcopy(raw)
+        over["stations"][0]["call_state"] = "idle"
+        intercom_sync.SYNC._store(over)
+        return httpx.Response(200, content=visitor, headers={"Content-Type": "image/jpeg"})
+
+    kept.unlink()
+    state["answer"] = ends_meanwhile
+    before = len(seen)
+    offered, r = screen(yes)
+    assert (offered, r.status_code, len(seen)) == (True, 404, before + 1), "the call ended while the camera was asked"
+    intercom_calls.BOOK.reset()
+
+
 def test_the_ring_is_a_choice_of_the_screen_and_the_quiet_hours_hold_it(world, monkeypatch):
     _put(world, _row("wall", sound=True), _row("kiosk"))
     _ring(world)
@@ -231,3 +270,45 @@ def test_an_unreadable_setting_shows_nothing(world):
         with world["db"].connection() as conn:
             set_setting(conn, "intercom.call_screens", raw)
         assert _screen(world, "wall")["shown"] is False, raw
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+@pytest.mark.parametrize("here", ['{"screens": {"dev-wall": {"show": false, "stations": []}}}', '{"screens": {}}', None])
+def test_a_restore_keeps_the_choice_made_here_and_brings_it_only_where_there_is_none(settings, mode, here):
+    from smplwise.db import Database, get_setting, set_setting
+    from smplwise.services import backup
+
+    key = "intercom.call_screens"
+    old = '{"screens": {"dev-wall": {"show": true, "picture": true, "stations": []}}}'
+    db = Database(settings.db_path)
+    db.migrate()
+    db.ensure_migration_objects()
+    with db.connection() as conn:
+        set_setting(conn, key, old)
+        set_setting(conn, "remote.wall_profile", "main")
+        archive = backup.backups_dir(settings) / backup.create(settings, conn, "manual")["name"]
+        conn.execute("DELETE FROM settings WHERE key IN (?, 'remote.wall_profile')", (key,))  # a new computer has neither
+        if here is not None:
+            set_setting(conn, key, here)
+    with db.connection() as conn:
+        backup.restore(settings, conn, archive, mode=mode, scope="project", process_hooks=False)
+    with db.connection(mode="read") as conn:
+        assert get_setting(conn, key) == (old if here is None else here)
+        assert get_setting(conn, "remote.wall_profile") == "main", "the other settings come back as before"
+
+
+def test_a_restore_of_an_archive_without_the_choice_leaves_it(settings):
+    from smplwise.db import Database, get_setting, set_setting
+    from smplwise.services import backup
+
+    db = Database(settings.db_path)
+    db.migrate()
+    db.ensure_migration_objects()
+    here = '{"screens": {"dev-wall": {"show": true, "stations": []}}}'
+    with db.connection() as conn:
+        archive = backup.backups_dir(settings) / backup.create(settings, conn, "manual")["name"]
+        set_setting(conn, "intercom.call_screens", here)
+    with db.connection() as conn:
+        backup.restore(settings, conn, archive, mode="replace", scope="project", process_hooks=False)
+    with db.connection(mode="read") as conn:
+        assert get_setting(conn, "intercom.call_screens") == here
