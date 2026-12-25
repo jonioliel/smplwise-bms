@@ -30,6 +30,7 @@ changed before the commit too.
 | the process died before the commit | the next start puts everything back, writes `backup.restore.undone` to the audit and says so |
 | the process died after the commit | the restore is complete; the next start removes the working folder |
 | a file could not be put back | it is named, its old version stays in `restore_work/`, and every start tries again |
+| a file that the restore added could not be removed | it stays and is not named: no row leads to it |
 | the same, and since then a newer restore, an upload or a deletion changed that file | it stays as it is now; the old version is dropped |
 | a measurement database could not be put back | it is named and its copy stays in `restore_work/`; nothing puts it back later by itself, because it goes on receiving readings |
 | the disk had no room to write down what is left | what is kept is named, and nothing is tried again by itself |
@@ -42,10 +43,12 @@ A refusal before the unpacking (a wrong password, a newer version, no room) is a
 - `POST /backups/{name}/restore` and the restore of an off-box copy: `restore_failed`, 507 for a full disk, else 500. `details`: `reason` (`no_space`, `denied`,
   `failed`), `undone`, `left` (up to 50 paths), `left_count`, `safety` (the name of the safety archive or null).
 - `GET /backups`: `restore_interrupted`, null or `{at, archive, safety, reason, undone, left, left_count, retry}`. `retry`: at least one of the files is tried again at the next start (never a measurement database). `reason` may also be `interrupted`. It is there for
-  a week when everything was put back, otherwise until a restore succeeds. The health page says it in the line of the backups.
+  a week when everything was put back, otherwise until the files are back or a restore in the mode `replace` succeeds. The health page says it in the line of the backups.
 
 ## Known limits
 
+- A measurement database that could not be put back keeps its copy, and the warning, also after a restore in the mode `merge`. No button closes it.
+- A restore in the mode `replace` that succeeds removes that copy, also when its archive carries the daily sums alone.
 - The disk holds the old and the new version of what differs until the commit, and a copy of the measurement databases. The space is asked for before.
 - Readings that arrive between that copy and a fault are lost with the undo. Counters are cumulative, so the next reading carries the amount.
 - On a disk without hard links a file is away for a moment while it is replaced.

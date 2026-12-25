@@ -343,7 +343,7 @@ FULL = OSError(errno.ENOSPC, "No space left on device")
 A, B = "plans/a/old.png", "plans/b/new.png"  # one that was there before the restore, and one that was not
 
 
-def stuck_restore(settings, monkeypatch, name: str, stores: bool = False) -> None:
+def stuck_restore(settings, monkeypatch, name: str) -> None:
     """A restore that fails, and whose files cannot be put back in the first try. It leaves the folder `name`."""
     from smplwise.services import restore_files
 
@@ -359,7 +359,7 @@ def stuck_restore(settings, monkeypatch, name: str, stores: bool = False) -> Non
         with restore_files.swap(settings, conn, "a.zip", "replace") as s:
             put(s, conn, b"the first archive")
             raise RuntimeError("a fault")
-    assert failed.value.outcome["undone"] is False and sorted(failed.value.outcome["left"]) == [A, B] and failed.value.outcome["retry"] is True
+    assert failed.value.outcome["undone"] is False and failed.value.outcome["left"] == [A] and failed.value.outcome["retry"] is True
 
 
 def put(s, conn, data: bytes) -> None:
@@ -377,7 +377,83 @@ def test_a_later_try_puts_back_what_was_left(settings, monkeypatch):
     stuck_restore(settings, monkeypatch, "5" * 16)
     assert stored(settings) == [b"the first archive"] * 2
     create_app(settings)
-    assert stored(settings) == [b"before", None] and not leftovers(settings)
+    assert stored(settings) == [b"before", b"the first archive"], "a file that was added stays: somebody may use it by now"
+    assert not leftovers(settings)
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_the_same_archive_again_makes_its_files_its_own(settings, monkeypatch, mode):
+    """The second restore finds the very same contents in place, and the old version must not come back over them."""
+    from smplwise.services import restore_files
+
+    create_app(settings)
+    stuck_restore(settings, monkeypatch, "5" * 16)
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as z:
+        for rel in (A, B):
+            z.writestr(f"files/{rel}", b"the first archive")
+    real = restore_files._put_back
+
+    def still_full(data, d, rel, remove):
+        if d.name == "5" * 16:
+            raise FULL
+        real(data, d, rel, remove)
+
+    with monkeypatch.context() as m, zipfile.ZipFile(raw) as z, Database(settings.db_path).connection() as conn:
+        m.setattr(restore_files, "_put_back", still_full)
+        with restore_files.swap(settings, conn, "a.zip", mode) as s:
+            differing = s.differing(z, [A, B])
+            assert differing == {A}
+            for rel in differing:
+                with z.open(f"files/{rel}") as src:
+                    s.stage(rel, src)
+            s.apply(conn)
+            s.done(conn)
+    create_app(settings)
+    assert stored(settings) == [b"the first archive"] * 2 and not leftovers(settings)
+
+
+def test_a_logo_uploaded_again_is_not_removed(settings, monkeypatch):
+    """A logo is stored under its contents: when the file is there it is not written again."""
+    from smplwise.services import energy_billing, restore_files
+
+    create_app(settings)
+    with Database(settings.db_path).connection() as conn:
+        logo = energy_billing.store_logo(conn, settings.data_dir, png_bytes())
+    path = settings.data_dir / "energy" / "assets" / f"{logo['sha256']}.png"
+    data = path.read_bytes()
+    path.unlink()
+
+    def full(*_a, **_k):
+        raise FULL
+
+    (settings.data_dir / A).parent.mkdir(parents=True, exist_ok=True)
+    (settings.data_dir / A).write_bytes(b"before")
+    with monkeypatch.context() as m, pytest.raises(restore_files.RestoreFailed), Database(settings.db_path).connection() as conn:
+        m.setattr(restore_files, "_put_back", full)
+        with restore_files.swap(settings, conn, "a.zip", "replace") as s:
+            s.stage(A, io.BytesIO(b"the archive"))
+            s.stage(path.relative_to(settings.data_dir).as_posix(), io.BytesIO(data))
+            s.apply(conn)
+            raise RuntimeError("a fault")
+    with Database(settings.db_path).connection() as conn:
+        energy_billing.store_logo(conn, settings.data_dir, png_bytes())
+    create_app(settings)
+    assert path.read_bytes() == data and (settings.data_dir / A).read_bytes() == b"before"
+
+
+def test_a_start_that_changes_nothing_writes_no_audit_row(settings, monkeypatch):
+    from smplwise.services import restore_files
+
+    create_app(settings)
+    stuck_restore(settings, monkeypatch, "5" * 16)
+
+    def full(*_a, **_k):
+        raise FULL
+
+    monkeypatch.setattr(restore_files, "_put_back", full)
+    assert restore_files.settle(settings) is None and leftovers(settings) == ["5" * 16]
+    assert restore_files.last_outcome(settings)["left"] == [A]
 
 
 @pytest.mark.parametrize("mode", ["replace", "merge"])

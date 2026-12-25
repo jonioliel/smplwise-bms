@@ -158,8 +158,10 @@ class Swap:
 
     def differing(self, z: zipfile.ZipFile, rels: list[str]) -> set[str]:
         """Which of these files are not already here. Asks for their room first (NoSpace): the old ones stay until the restore is
-        committed, and a measurement database is copied and may have to be written whole once more."""
-        out = {rel for rel in rels if not same(self.data / rel, z.getinfo(f"files/{rel}"))}
+        committed, and a measurement database is copied and may have to be written whole once more. A file that an earlier restore still
+        wants to put back is written again even when it is the same: from now on it is this restore's, and the earlier one leaves it alone."""
+        wanted = _wanted(self.data / WORK)
+        out = {rel for rel in rels if rel in wanted or not same(self.data / rel, z.getinfo(f"files/{rel}"))}
         stores = sum(backup_space.size_of(self.data / n) for n in stores_of(set(z.namelist())))
         backup_space.require(self.data, 2 * stores + sum(z.getinfo(f"files/{rel}").file_size for rel in out))
         return out
@@ -282,23 +284,30 @@ def _put_back(data: Path, d: Path, rel: str, remove: bool) -> None:
     old.unlink(missing_ok=True)  # two names of one file: the replace leaves both
 
 
+def _wanted(work: Path) -> set[str]:
+    """The files that restores which did not finish still want to put back."""
+    journals = [_read_json(d / JOURNAL) for d in work.iterdir() if d.is_dir()] if work.is_dir() else []
+    return {f["rel"] for j in journals if j is not None and "left" in j for f in j["left"]["files"]}
+
+
 def _undo(settings: Settings, d: Path, journal: dict[str, Any], unchanged: set[str] | frozenset[str] = frozenset()) -> dict[str, list[Any]]:
-    """Put back everything of `d`. Returns what could not be: {"files": [{"rel", "remove", "was"}], "stores": [name]}. The first try may be cut and begin
-    again. A later one goes over what the journal says is left, and leaves alone a file that is not the one that stood there then (`was`)."""
+    """Put back everything of `d`. Returns what could not be: {"files": [{"rel", "was"}], "stores": [name]}. The first try may be cut and begin
+    again. A later one goes over what the journal says is left, and leaves alone a file that is not the one that stood there then (`was`).
+    A file that the restore added is removed in the first try only: later somebody may use it as it is, and one too many harms nobody."""
     data, before = Path(settings.data_dir), journal.get("left")
     if before is None:
         # without an old one and not in new/: the restore put it there
         todo = [{"rel": f["rel"], "remove": True} for f in journal.get("files", []) if not f["had"] and not os.path.lexists(d / "new" / f["rel"])]
         todo += [{"rel": p.relative_to(d / "old").as_posix(), "remove": False} for p in _files(d / "old")]
     else:
-        todo = before["files"]
+        todo = [{**f, "remove": False} for f in before["files"]]
     files: list[dict[str, Any]] = []
     touched: set[Path] = set()
     for f in todo:
         rel, dest = f["rel"], data / f["rel"]
         if before is not None:
             if f["was"] == "?" or (now := _identity(dest)) == "?":
-                files.append(f)
+                files.append({"rel": rel, "was": f["was"]})
                 continue
             if now != f["was"]:
                 log.warning("restore undo: %s was changed since, and stays as it is now", rel)
@@ -310,7 +319,8 @@ def _undo(settings: Settings, d: Path, journal: dict[str, Any], unchanged: set[s
             touched |= _up(dest.parent, data)
         except OSError as exc:
             log.error("restore undo: %s could not be %s: %s", rel, "removed" if f["remove"] else "put back", exc)
-            files.append({"rel": rel, "remove": f["remove"], "was": _identity(dest)})
+            if not f["remove"]:
+                files.append({"rel": rel, "was": _identity(dest)})
     _sync_dirs({p for p in touched if p.is_dir()})
     return {"files": files, "stores": list(before["stores"]) if before is not None else _undo_stores(settings, d, journal, unchanged)}
 
@@ -341,7 +351,7 @@ def _drop(d: Path) -> None:
 
 def settle(settings: Settings, reason: str = "interrupted") -> dict[str, Any] | None:
     """Finish or undo every restore that has a journal: those that were committed first, then the others from the newest back, so none undoes what came
-    after it. Returns the outcome of the last one that was undone. Never raises."""
+    after it. Returns the outcome of the last one in which something changed now. Never raises."""
     work = Path(settings.data_dir) / WORK
     told, open_, finished = None, [], False
     with _LOCK:
@@ -364,7 +374,9 @@ def settle(settings: Settings, reason: str = "interrupted") -> dict[str, Any] | 
                     _finish(work, d, journal)
                     finished = True
                 elif "left" not in journal or journal["left"]["files"]:
-                    told = _undone(settings, d, journal, reason)
+                    out = _undone(settings, d, journal, reason)
+                    if "left" not in journal or out["left_count"] < len(journal["left"]["files"]) + len(journal["left"]["stores"]):
+                        told = out
             except Exception:  # noqa: BLE001
                 log.exception("a restore that was interrupted could not be settled (%s)", d.name)
         if finished:
