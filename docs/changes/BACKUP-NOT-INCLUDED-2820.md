@@ -45,10 +45,22 @@ backup made now). The generated types are updated.
 
 ## 5. What ran
 
-On the workstation (Windows, Python 3.12): `tests/test_backup_left_out_2820.py`, 10 passed, on the tree of this commit without the documents.
+On the workstation (Windows, Python 3.12), one file at a time.
 
-NOT_RUN: `backup-left-out-2820.spec.ts` (desktop, phone, wide), `offbox-backup-ui.spec.ts`, the types and the lint, and the existing tests this
-touches: `test_backup.py`, `test_backup_honest_2820.py`, `test_backup_size_2820.py`, `test_restore_safe_2820.py`, `test_offbox_own_copies_2820.py`,
-`test_offbox_restore.py`, `test_backend_safety_2435.py`, `test_path_confine_2438.py`, `test_cr022_security_review.py`, `test_tickets_s4_wiring.py`,
-`test_cases.py`, `test_tenants_inquiries_2690.py`, `test_tenants_privacy_2690.py`, the `test_wire_*` consumption tests, and the unit specs of the
-texts (`unit-i18n-en-ratchet-2490`, `unit-i18n-arru-completeness-2550`).
+| File | On | Result |
+|---|---|---|
+| `test_backup_left_out_2820.py` | f289886370 | passed |
+| `test_restore_safe_2820.py` | f289886370 | 31 passed |
+| `test_offbox_restore.py` | f289886370 | passed |
+| `test_backup_honest_2820.py` | f289886370 | passed |
+| `test_backup.py` | f289886370 | passed |
+| `test_offbox_api.py` | f289886370 | one failed: `test_the_drill_restores_the_newest_encrypted_copy`; its first drill passed, the second did not end within 30 s on a loaded computer. Not repeated yet |
+| `test_backup_size_2820.py` | f289886370 | one failed, a mistake of the test (the name of a floor is under `floor`); corrected, not repeated yet |
+| `test_backup_drill.py` | 5bb5a08882 | 13 passed |
+| `test_tenants_privacy_2690.py` | 3460030880 | passed |
+| `test_restore_safety.py`, `test_backend_safety_2435.py`, `test_cases.py`, `test_offbox_own_copies_2820.py`, `test_tenants_inquiries_2690.py`, `test_floor_images.py`, `test_plan_skins.py` | 3460030880 | passed |
+
+NOT_RUN on the present tree: the files whose line above names 3460030880, the second run of the two that had a failure, `test_path_confine_2438.py`,
+`test_cr022_security_review.py`, `test_tickets_s4_wiring.py`, the `test_wire_*` files, the types, the lint, the build, the unit specs of the texts and
+the screens (`backup-left-out-2820`, `offbox-backup-ui`, `offbox-own-copies-2820`, `backup-size-2820`, `backup-restore-stopped-2820`,
+`backup-upload-parts-2820`).
