@@ -198,11 +198,8 @@ interface RatioBody {
   note?: string;
 }
 
-interface MeterPlaceBody {
-  floor_id: string | null;
-  unit_id: string | null;
-  main: boolean;
-}
+/** What was changed of the two: the place (a unit and its floor, together) and the "main meter" mark. */
+type MeterPlaceBody = ({ floor_id: string | null; unit_id: string | null } | { floor_id?: never; unit_id?: never }) & { main?: boolean };
 
 /** The adapter surface: what the screens call. */
 interface MeterAdapter {
@@ -498,8 +495,8 @@ const demoNow: MeterAdapter = {
   setPlace: async (id, body) => {
     const m = find(id);
     const { demoPlace } = await import('../electricity/connect-mock');
-    const place = demoPlace(body);
-    Object.assign(m, { main: body.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
+    const place = body.floor_id === undefined ? m.place : demoPlace(body);
+    Object.assign(m, { main: body.main ?? m.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
     return { ...m };
   },
   setLimit: (id, kw) => {

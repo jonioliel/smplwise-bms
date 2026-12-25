@@ -24,6 +24,7 @@ import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
 import { billSum, difference, markPaidNotice, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
+import { measuredFrom } from '../../water/measured-from';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billChipW, billsTable } from './page-accounts';
@@ -384,6 +385,7 @@ export class WaterBillsPage extends LitElement {
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${billCustomerNotes(b)}
       ${staffNotes(b.notes ?? b.snapshot.notes ?? [])}
+      ${measuredFrom(b, this.access.manage)}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
     </div>`;
