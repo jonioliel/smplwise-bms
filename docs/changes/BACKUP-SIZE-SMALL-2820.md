@@ -21,6 +21,9 @@ copy before an upgrade.
 - **A copy without the files** (the server half writes one before an upgrade when there is no room for a full copy): the row and the restore
   dialog say that it goes back on this computer only, and the note says that the copy was made, not that it was not.
 - **The total**: above the list, how much all the backups take and what is free on the disk.
+- **A restore that stopped in the middle** (RESTORE-SAFE-2820 on the server): the dialog gives the server's words and the name of the safety
+  backup, for a copy off the machine too. The page then says that everything was put back, or how many files were not and which. A server
+  without the field: nothing is said.
 - A server that does not name the limit: the page works as before.
 
 ## 3. Left as it is
@@ -30,5 +33,5 @@ copy before an upgrade.
 
 ## 4. What ran
 
-NOT_RUN yet: `unit-backup-size-2820.spec.ts`, `backup-size-2820.spec.ts` (desktop, phone), the types and the lint, the existing specs of the
+NOT_RUN yet: `unit-backup-size-2820.spec.ts`, `backup-size-2820.spec.ts` and `backup-restore-stopped-2820.spec.ts` (desktop, phone), the types and the lint, the existing specs of the
 page (`offbox-backup-ui`, `unit-lows-frontend-2550-settings`, `evidence-diagnostics-defects`).

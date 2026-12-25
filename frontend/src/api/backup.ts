@@ -38,6 +38,18 @@ export interface FailedCopy {
   free_bytes: number | null;
 }
 
+/** RESTORE-SAFE-2820: a restore that did not reach its end. `undone`: everything is as it was before it; else `left` (at most 50 paths) names what is not. */
+export interface StoppedRestore {
+  at: string;
+  archive: string;
+  /** The safety copy made before it, still in the list. */
+  safety: string | null;
+  reason: string;
+  undone: boolean;
+  left: string[];
+  left_count: number;
+}
+
 interface RestoreResult {
   name: string;
   mode: 'replace' | 'merge';
@@ -106,9 +118,10 @@ export const TABLE_LABEL: Record<string, string> = {
   groups: tr('קבוצות'),
 };
 
-/** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820): absent from an older server - the screen then says nothing about them. */
+/** `max_upload_bytes`, `failed` (BACKUP-SIZE-2820), `restore_interrupted` (RESTORE-SAFE-2820): absent from an older server - the screen then says nothing about them. */
 export const listBackups = () =>
-  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null }>('backups');
+  get<{ backups: BackupEntry[]; policy: Record<string, number>; bytes: number; schema_version: number; max_upload_bytes?: number | null; free_bytes?: number | null; failed?: FailedCopy | null;
+    restore_interrupted?: StoppedRestore | null }>('backups');
 export const createBackup = (body: { note?: string; include_audit?: boolean; include_events?: boolean; backup_password?: string } = {}) => post<BackupEntry>('backups', body);
 export const deleteBackup = (name: string) => del(`backups/${encodeURIComponent(name)}`);
 export const restoreBackup = (name: string, body: { mode: 'replace' | 'merge'; scope: 'project' | 'project+access'; confirm: string; backup_password?: string; skip_sensitive?: boolean;

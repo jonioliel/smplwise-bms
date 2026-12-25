@@ -53,6 +53,7 @@ export const en = {
   accessLabel: 'Include users and permissions',
   accessHint: 'Your own permissions are always kept. The default is set in the backup settings.',
   safetyDone: 'Safety backup: {safety}',
+  safetyKept: 'The safety backup was kept: {safety}',
   err_safety_password_weak: 'The safety backup password needs at least {n} characters.',
   err_safety_password_too_long: 'The safety backup password is too long.',
 };

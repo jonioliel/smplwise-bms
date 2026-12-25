@@ -26,7 +26,7 @@ import '../components/sw-kpi';
 import { TILE_LAYOUT_LABEL, TILE_LAYOUTS, resolveTileLayout, setInstallationTileLayout, setTileLayoutOverride, tileLayoutOverride, type TileLayoutSetting } from '../api/tile-layout';
 import { LONG_LISTS, LONG_LISTS_DEFAULT, type LongLists } from '../api/screen-display';
 import { isLongLists, setLongListsMode } from '../api/long-lists';
-import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type MeterBackupSetting } from '../api/backup';
+import { getMeterBackup, listBackups, type BackupEntry, type FailedCopy, type StoppedRestore, type MeterBackupSetting } from '../api/backup';
 import { STATUS_LABEL, healthReport, healthSummary, type HealthReport, type HealthSummary } from '../api/health';
 import { applyWiskeyUi, applyWiskeyHidden, applySnapshotHidden } from '../shell/nav';
 import { setInstallWiskeyView } from '../wiskey/wiskey-prefs';
@@ -225,6 +225,8 @@ export class SystemDiagnostics extends LitElement {
   @state() backupMax: number | null = null;
   @state() backupTotal: { all: number; free: number | null } | null = null;
   @state() backupFailed: FailedCopy | null = null;
+  /** RESTORE-SAFE-2820: the restore that stopped in the middle, as long as the server tells of it */
+  @state() restoreStopped: StoppedRestore | null = null;
   @state() uploadTooBig: { name: string; bytes: number; max: number } | null = null;
   @state() sizeHelp: string | null = null;
   @state() backupBusy = false;
@@ -437,6 +439,13 @@ export class SystemDiagnostics extends LitElement {
     .msg.note .muted {
       display: block;
       color: inherit;
+    }
+    .msg.note summary {
+      cursor: pointer;
+    }
+    .msg.note .path {
+      overflow-wrap: anywhere;
+      text-align: start;
     }
     .lnk {
       border: 0;
@@ -1280,6 +1289,7 @@ export class SystemDiagnostics extends LitElement {
       this.backupMax = r.max_upload_bytes ?? null;
       this.backupTotal = { all: r.bytes, free: r.free_bytes ?? null };
       this.backupFailed = r.failed ?? null;
+      this.restoreStopped = r.restore_interrupted ?? null;
     } catch (err) {
       this.setLoadFailed('backup', describeError(err));
       this.backups = [];
