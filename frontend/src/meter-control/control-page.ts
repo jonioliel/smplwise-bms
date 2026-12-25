@@ -201,8 +201,8 @@ export class ElecControlPage extends LitElement {
     const { params, layout } = this;
     const { lines } = controlStore;
     const { manage } = this.access;
-    // the whole tree is for facility managers: the server says so and keeps its numbers from everyone else, whatever the address asks for
-    if (view === 'diagram') return data.wholeTree ? html`<mc-whole layout=${layout} .data=${data} .lines=${lines} .params=${params}></mc-whole>`
+    // the server says who may see the whole tree and keeps its numbers from everyone else, whatever the address asks for
+    if (view === 'diagram') return data.wholeTree ? html`<mc-whole layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-whole>`
       : html`<mc-diagram layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-diagram>`;
     if (view === 'compare') return html`<mc-compare layout=${layout} .data=${data} .params=${params}></mc-compare>`;
     if (view === 'alerts') return html`<mc-alerts layout=${layout} .data=${data} .params=${params} ?canManage=${manage}></mc-alerts>`;

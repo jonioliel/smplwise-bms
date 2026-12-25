@@ -1746,7 +1746,7 @@ export interface MeterBelow {
 /**
  * `reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
  * counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer.
- * `whole_tree` = the diagram of all the meters at once may be shown (`energy.manage` of the installation); without it no meter says its `below`.
+ * `whole_tree` = the diagram of all the meters at once may be shown (the page of meter control is open to this person); without it no meter says its `below`.
  */
 export interface MeterControl {
   now: string;

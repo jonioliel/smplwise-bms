@@ -3,8 +3,8 @@
 Row `METERS-DIAGRAM-ALL-2830`, version 2.83. Branch `pilot/METERS-DIAGRAM-ALL-2830` on `pilot/TRIAL-2810`. No migration. The owner approved the mockup on 2026-12-24
 (`pilot/MOCKUP-DIAGRAM-ALL-2810`, never merged).
 
-Meter control > Line diagram has a switch: **whole tree** or **one board** (the view that was there). The whole tree is for facility managers only
-(the owner, 2026-12-24); an operator has one board, as before, and residents never see any of it.
+Meter control > Line diagram has a switch: **whole tree** or **one board** (the view that was there). Whoever sees the energy of the
+installation has both, an operator too (the owner, 2026-12-25, instead of facility managers only). Residents never see any of it.
 
 ## What there is
 
@@ -55,13 +55,16 @@ A virtual meter is a sum and feeds nothing: it is not in the tree, and the modul
 
 | Who | What |
 | --- | --- |
-| Whoever holds `energy.manage` for the installation: of the built-in roles the two administrators alone, and a role a site made for itself with this permission | The whole tree and one board |
-| Operator (`energy.view`) | The page as it was: one board, the difference, the alerts. `below` is null in every answer to this person, and `tree=whole` in the address or on the device does nothing |
-| Every other role, and an operator of one building | 403, as before |
+| Whoever holds `energy.view` for the installation: of the built-in roles the operator and the two administrators, and a role a site made for itself with this permission | The whole tree and one board |
+| The same person, when the page of meter control (`#/infra/electricity/control`) is closed to them or to their role by the page permissions | That page is not there. The other pages that read `GET /energy/control` keep their answer with `whole_tree: false` and `below: null` |
+| Every other role (residents' committee, tenants, customers, security, viewer), and an operator of one building | 403, as before |
+| Placing the meters (the setting "which meter feeds which") | `energy.manage`, as before. Whoever does not hold it has no button for it in the tree |
 
-The server decides (`whole_tree`), and the screen follows its answer. A test asks as every role of the catalogue. What the operator still gets is what the other views of the page need: who feeds whom (also from `GET /energy/meter-tree`), the load
-of every meter and the difference of a board. That difference now reaches through a board that is silent, for everybody. So the permission is about the view and its sums; the structure of
-the tree is not hidden from an operator, and nothing may rely on it as a secret. The application of the residents is another build, and nothing of this is in it.
+The server decides (`meter_control.sees_whole_tree`), and the screen follows its answer. The limit is the page permission that was there (`services/page_access.py`), of a person or of a role; there is no
+new permission and no new setting. It closes the page of meter control with all its views, not the tree alone. A test asks as every role of the catalogue.
+
+There is no money in the tree and in its answer: loads, energy and differences only. The name of a customer is sent as before, only for `energy.bills` or `energy.manage`; an operator gets `customer: null`. The
+name of an account is in the answer of the page for everyone with `energy.view`, as before this row; the tree does not show it. The name of a meter is what the site wrote.
 
 ## Keyboard and readers
 
@@ -71,13 +74,13 @@ name, load, state, when it was read.
 ## Decisions made here
 
 - The questions of the mockup that were not answered took the recommendation: the whole tree first and the device remembers; by name; a silent board stands for the meters under it; pages.
-- The owner: facility managers only. So whoever sees "not placed yet" may also place.
+- The owner, 2026-12-25: an operator sees everything, and may be limited. "Not placed yet" is shown to everybody who sees the tree; the button that places is for `energy.manage`.
 - `mc-whole` holds `mc-diagram`, so nothing of the old view moved.
 - The invented towers (`meter-control/demo-tower.ts`) are in the development server only.
 
 ## Tests
 
-**After the review** (the tree for facility managers alone, one count for both views, every worked-out sum marked, a paused meter not counted as measured): NOT_RUN yet, every
+**After the review and the owner's decision of 2026-12-25** (the tree for an operator too, the limit by the page, one count for both views, every worked-out sum marked, a paused meter not counted as measured): NOT_RUN yet, every
 suite of the table below. The table is of the version before it, `c3e3e646c`, run on the development PC on 2026-12-25 while it was very busy (the processor at 100 percent).
 
 | What | Result |

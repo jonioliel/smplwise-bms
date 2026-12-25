@@ -16,6 +16,7 @@ import pytest
 from conftest import as_user, bind
 from meter_control_world import API, CONTROL, ENERGY, TREE, World
 from test_meters_easy_connect_2780 import connect, modbus, pick, w  # noqa: F401 - `w` is the fixture
+from test_page_access_2770 import _choose
 
 from smplwise import rbac
 from smplwise.db import Database
@@ -220,8 +221,8 @@ def test_a_deep_tree_is_worked_out_once_for_every_meter():
 ROLES = [r["id"] for r in json.loads((Path(rbac.__file__).parent / "roles.json").read_text(encoding="utf-8"))["roles"]]
 
 
-def test_the_whole_tree_is_for_facility_managers_alone(world):
-    """Every role there is, alone: 403, or the page as it was before the whole tree, or - for the two administrators - the whole tree."""
+def test_whoever_sees_the_energy_of_the_installation_sees_the_whole_tree(world):
+    """Every role there is, alone: 403, or the same tree with the same numbers. The owner, 2026-12-25: an operator sees all of it."""
     tower(world)
     world.put(3, total_power="unavailable")
     full = world.control()
@@ -237,31 +238,53 @@ def test_the_whole_tree_is_for_facility_managers_alone(world):
         assert r.status_code == 200, (role, r.text)
         said = r.json()
         got["tree" if said["whole_tree"] else "page"].add(role)
-        if said["whole_tree"]:
-            assert said["meters"] == full["meters"]
-        else:
-            assert all(m["below"] is None for m in said["meters"]), role
-    assert (got["page"], got["tree"]) == ({"operator"}, {"site_admin", "system_admin"})
+        assert [m["below"] for m in said["meters"]] == [m["below"] for m in full["meters"]], role
+    assert (got["page"], got["tree"]) == (set(), {"operator", "site_admin", "system_admin"})
     assert {"viewer", "tenants_manager", "tenants_committee", "customers_manager", "security_manager"} <= got["no"]
 
 
-def test_the_rest_of_the_page_stays_as_it_was_for_an_operator(world):
+def test_an_operator_gets_the_same_page_without_the_names_of_customers(world):
     tower(world)
     world.put(3, total_power="unavailable")
+    world.customer(4, "חנות 3", "מאפייה לדוגמה")
     bind(world.c, world.settings, "op", "operator", "installation", "*")
     mine, full = world.control("op"), world.control()
-    unnamed = {"below": None, "customer": None}
-    assert mine["meters"] == [{**m, **unnamed} for m in full["meters"]]
-    assert next(m for m in mine["meters"] if m["meter_id"] == world.meter[2])["gap"]["gap_kw"] == 0.0
+    assert "מאפייה לדוגמה" in json.dumps(full, ensure_ascii=False) and "מאפייה לדוגמה" not in json.dumps(mine, ensure_ascii=False)
+    assert mine["meters"] == [{**m, "customer": None} for m in full["meters"]] and mine["customers_visible"] is False
     for part in ("tree", "limits", "summary", "alerts", "reason", "connected"):
         assert mine[part] == full[part], part
 
 
-def test_a_facility_manager_of_one_building_who_operates_the_installation_gets_no_whole_tree(world):
+CONTROL_PAGE, METERS_PAGE, HOME = "#/infra/electricity/control", "#/infra/electricity/meters", "#/home"
+
+
+@pytest.mark.parametrize("how", ["user", "role"])
+def test_the_limit_is_the_page_of_meter_control(world, how):
+    """The pages of a person or of a role (PAGE-ACCESS-2770): the other pages that read this answer keep it, without the whole tree."""
     tower(world)
-    bind(world.c, world.settings, "two", "operator", "installation", "*")
-    bind(world.c, world.settings, "two", "site_admin", "building", world.ids["building"])
-    said = world.control("two")
+    bind(world.c, world.settings, "op", "operator", "installation", "*")
+    sid = "dev-op" if how == "user" else "operator"
+
+    def tree() -> bool:
+        said = world.control("op")
+        assert all(m["below"] is None for m in said["meters"]) is not said["whole_tree"]
+        return said["whole_tree"]
+
+    for choice, sees in (({"mode": "only", "open": [HOME, METERS_PAGE]}, False), ({"mode": "only", "open": [HOME, CONTROL_PAGE]}, True), ({"mode": "except", "closed": [CONTROL_PAGE]}, False),
+                         ({"mode": "except", "closed": [METERS_PAGE]}, True), ({"mode": "perm"}, True)):
+        _choose(world.settings, how, sid, **choice)
+        assert tree() is sees, choice
+    _choose(world.settings, how, sid, mode="only", open=[HOME])
+    r = world.c.get(CONTROL, headers=as_user("op"))
+    assert (r.status_code, r.json()["code"]) == (403, "page_closed")
+
+
+def test_a_second_role_without_the_energy_opens_nothing(world):
+    tower(world)
+    bind(world.c, world.settings, "op", "operator", "installation", "*")
+    bind(world.c, world.settings, "op", "tenants_committee", "building", world.ids["building"])
+    _choose(world.settings, "role", "operator", mode="only", open=[HOME, METERS_PAGE])
+    said = world.control("op")
     assert said["whole_tree"] is False and all(m["below"] is None for m in said["meters"])
 
 
