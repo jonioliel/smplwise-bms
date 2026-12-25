@@ -59,4 +59,8 @@ After `0ede73d671` came what the reviews found: the false jump that this draft t
 | --- | --- | --- |
 | The false jump on `0ede73d671`, electricity | the workstation | failed as expected: 102.00 instead of 6.00 (the numbers of the test were changed afterwards) |
 | The false jump, electricity, and "both, and one had more" with `correction_id`, before the last edit of `bill_unbilled.py` | the workstation | 2 passed |
-| Everything else: the false jump in water, the correction that fails, the near files with the two tests that were extended, the types, ruff, the units and the screens | | NOT_RUN |
+| All the tests of this row, 19, on `d44e10b14c` | the test server | 19 passed |
+| The 103 near files on `d44e10b14c` | the test server | 2882 passed, 3 skipped. In a first run, while other jobs filled the disk, the parts 0 and 1 stopped with "database or disk is full" and `test_a_resident_gets_his_bill_in_both_languages_and_nobody_elses` failed; the three parts were run again from the start |
+| ruff, the wire types, both type checks, eslint of the changed files | the test server | no errors |
+| The unit tests of the texts and the languages | the test server | 124 passed |
+| turnover-hour-rest-2810, bill-same-days-2800, bill-jump-midnight-2810, water-climb-warn-2810 | the test server | 234 passed |
