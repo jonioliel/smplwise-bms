@@ -89,10 +89,12 @@ export class ShiftTaskSteps extends LitElement {
   }
 
   private async markDone() {
+    const due = this.task.due_day;
+    if (!due) return; // a task that is offered to be done always has its day
     this.busy = true;
     this.error = '';
     try {
-      await this.ask(() => shiftTasks.done(this.task.id, this.task.due_day));
+      await this.ask(() => shiftTasks.done(this.task.id, due));
       this.finished();
     } catch (e) {
       this.error = describeError(e);

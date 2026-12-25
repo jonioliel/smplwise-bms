@@ -47,6 +47,8 @@ export class ShiftTeamForm extends LitElement {
   @state() private impact: AlertImpact | null = null;
   @state() private unknown = false;
   @state() private error = '';
+  /** The page of each list of names. */
+  @state() private at: Record<string, number> = {};
   @state() private page = 1;
   @state() private shown = -1;
   private q = '';
@@ -61,6 +63,7 @@ export class ShiftTeamForm extends LitElement {
     :host([phone]), :host([data-one]) { grid-template-columns: minmax(0, 1fr); }
     .part { display: grid; gap: var(--sw-s-3); min-inline-size: 0; align-content: start; }
     :host([phone]) .part { gap: var(--sw-s-2); }
+    @media (max-height: 54em) { .part { gap: var(--sw-s-2); } }
     .lbl { display: flex; align-items: baseline; gap: var(--sw-s-2); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
     .lbl b { color: var(--sw-text); font-weight: var(--sw-fw-semibold); }
     .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); }
@@ -106,7 +109,8 @@ export class ShiftTeamForm extends LitElement {
     .take { max-inline-size: 20rem; }
     .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--sw-s-4); }
     .who section { display: grid; gap: var(--sw-s-2); align-content: start; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
-    .who h3 { margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
+    .who header { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
+    .who h3 { flex: 1; min-inline-size: 0; margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .who ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sw-s-2); }
     .who li { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; font-size: var(--sw-fs-sm); }
   `];
@@ -307,9 +311,13 @@ export class ShiftTeamForm extends LitElement {
   /** By name, before anything is saved: who stops being woken by these alerts, who starts, and who may not see them. */
   private alerts() {
     const i = this.impact;
-    const show = this.phone ? 4 : 8;
-    const list = (id: string, title: string, people: readonly ImpactPerson[], none: string) => html`<section data-impact=${id}><h3>${title}${people.length ? ` (${people.length})` : ''}</h3>
-      ${people.length ? html`<ul>${people.slice(0, show).map((p) => html`<li><sw-avatar name=${p.name} size="28" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span><small class="cut" title=${kindNames(p.kinds)}>${kindNames(p.kinds)}</small></span></li>`)}</ul>${people.length > show ? html`<p class="note">${tr('ועוד {n}', { n: people.length - show })}</p>` : nothing}` : html`<p class="note">${none}</p>`}</section>`;
+    const show = this.phone ? 2 : window.matchMedia('(max-height: 54em)').matches ? 5 : 8;
+    const list = (id: string, title: string, people: readonly ImpactPerson[], none: string) => {
+      const pages = Math.max(1, Math.ceil(people.length / show));
+      const at = Math.min(this.at[id] ?? 1, pages);
+      return html`<section data-impact=${id}><header><h3>${title}${people.length ? ` (${people.length})` : ''}</h3>${pages > 1 ? html`<sw-pager .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = { ...this.at, [id]: e.detail.page }; }}></sw-pager>` : nothing}</header>
+      ${people.length ? html`<ul>${people.slice((at - 1) * show, at * show).map((p) => html`<li><sw-avatar name=${p.name} size="28" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span><small class="cut" title=${kindNames(p.kinds)}>${kindNames(p.kinds)}</small></span></li>`)}</ul>` : html`<p class="note">${none}</p>`}</section>`;
+    };
     if (!this.draft.kinds.length) return html`<div class="part" data-part="alerts"><p class="note">${tr('הצוות לא מקבל התראות, ולכן שום דבר לא משתנה למי שמקבל אותן היום.')}</p></div>`;
     if (this.unknown) return html`<div class="part" data-part="alerts"><p class="note">${tr('השרת הזה עוד לא מעביר התראות למי שבמשמרת. ההתראות מגיעות כמו היום.')}</p></div>`;
     const d = this.draft;

@@ -229,6 +229,8 @@ test.describe('in the maintenance', () => {
       await page.locator(`${M} [data-maint-new="round"]`).click();
       const form = page.locator(`${M} maint-task-form`);
       await form.locator('[data-maint-field="title"]').fill('סיור חניון');
+      await form.locator('#f-anchor_date').fill('2027-01-15');
+      await form.locator('[data-maint-item="0"] input[type="text"], [data-maint-item="0"] input:not([type])').first().fill('שער החניון סגור');
       const owner = form.locator('[data-maint-field="owner"]');
       await expect(owner.locator('option')).toHaveText(['ללא אחראי', 'אבטחה, מי שבמשמרת', 'דני כהן']); // the team of another building is not offered
       await owner.selectOption('t:t-security');

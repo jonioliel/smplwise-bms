@@ -70,7 +70,8 @@ export class ShiftNowScreen extends ControlScreen {
    * the drawing itself settles them. `known`: those that were drawn, or stood there when the page opened. */
   private alertId = '';
   private readonly known = new Set<string>();
-  private readonly reads = { now: 0, alerts: 0, hand: 0, sum: 0 };
+  private readonly reads = { now: 0, alerts: 0, hand: 0 };
+  private summing = false;
   @state() private steps: PlannedTask | null = null;
   @state() private busy = false;
   private readonly toaster = new ToastController(this, { ms: 3200 });
@@ -191,18 +192,18 @@ export class ShiftNowScreen extends ControlScreen {
   }
   private async loadHandover(summary: boolean) {
     const n = ++this.reads.hand;
-    const s = summary ? ++this.reads.sum : 0;
+    const figures = summary && !this.summing; // one that is slower than the refresh is waited for, never asked for again meanwhile
+    if (figures) this.summing = true;
     try {
       const cur = await shiftCurrent();
       if (n === this.reads.hand) this.cur = cur; // else a later read answered already
-      if (summary) {
-        const figures = await shiftSummary({ from: cur.draft.from });
-        if (s === this.reads.sum) this.summary = figures;
-      }
+      if (figures) this.summary = await shiftSummary({ from: cur.draft.from });
       if (n === this.reads.hand) this.handFailed = false;
     } catch {
       if (n !== this.reads.hand) return;
       this.handFailed = true; // the shift itself is drawn without the figures
+    } finally {
+      if (figures) this.summing = false;
     }
   }
   private async act(run: () => Promise<unknown>, text: string) {
@@ -298,7 +299,7 @@ export class ShiftNowScreen extends ControlScreen {
     const today = todayIn(d.zone, Date.parse(d.at));
     return html`<section class="card grow" data-planned><h2>${tr('מתוכנן למשמרת')}<small></small>${p.can_add && this.layout !== 'phone' ? html`<sw-button size="sm" variant="ghost" icon="plus" data-add-task @click=${() => { window.location.hash = MAINTENANCE_HREF; }}>${tr('משימה')}</sw-button>` : nothing}</h2>
       ${p.items.length ? this.fitList('planned', p.items, (t) => plannedRow(t, d.zone, today, this.showSteps)) : html`<p class="note">${tr('אין משימות שמתוכננות למשמרת הזו.')}</p>`}
-      ${this.noReminder(p.items)}${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} בתחזוקה', { n: p.more })}</p>` : nothing}</section>`;
+      ${this.noReminder(p.items)}${p.more ? html`<p class="note">${p.items.some((t) => t.link) ? html`<a href=${MAINTENANCE_HREF}>${tr('ועוד {n} בתחזוקה', { n: p.more })}</a>` : tr('ועוד {n} משימות', { n: p.more })}</p>` : nothing}</section>`;
   }
   private handCard() {
     const h = this.cur?.access === 'site' ? this.cur.latest : null;

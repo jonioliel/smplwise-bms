@@ -99,12 +99,12 @@ export class ShiftEscalation extends LitElement {
     this.off = onTabsConfig(() => this.start()); // the shell may learn after this page who has the area
     this.start();
     this.timer = window.setInterval(() => void this.refresh(), 60_000);
-    document.addEventListener('visibilitychange', this.refresh);
+    document.addEventListener('visibilitychange', this.seen);
   }
   disconnectedCallback() {
     this.off?.();
     window.clearInterval(this.timer);
-    document.removeEventListener('visibilitychange', this.refresh);
+    document.removeEventListener('visibilitychange', this.seen);
     super.disconnectedCallback();
   }
   private start() {
@@ -128,6 +128,7 @@ export class ShiftEscalation extends LitElement {
     }
   }
   /** Who is called changes with the shift: read again every minute and on return to the page, unless something is being changed. */
+  private seen = () => void this.refresh();
   private refresh = async () => {
     if (document.visibilityState !== 'visible' || !this.data || this.waiting || this.choosing) return;
     try {

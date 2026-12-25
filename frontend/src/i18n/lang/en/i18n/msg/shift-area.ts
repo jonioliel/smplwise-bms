@@ -494,6 +494,7 @@ export const en = {
   'משימה': 'Task',
   'אין משימות שמתוכננות למשמרת הזו.': 'Nothing is planned for this shift.',
   'ועוד {n} בתחזוקה': '{n} more in the maintenance',
+  'ועוד {n} משימות': '{n} more tasks',
   'אין כרגע משהו שמחכה לך.': 'Nothing is waiting for you now.',
   'ריק: לפי ההגדרה של כל האתר': 'Empty: as set for the whole site',
   'לפי האתר': 'As the site',

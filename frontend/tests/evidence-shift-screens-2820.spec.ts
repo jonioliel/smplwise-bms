@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { url } from './generator-mocks';
@@ -50,6 +50,12 @@ async function noScroll(page: Page) {
 const now = (p: Page) => p.locator('sw-app shift-now');
 const board = (p: Page) => p.locator('sw-app shift-board');
 const team = (p: Page) => p.locator('sw-app shift-team');
+/** Turns the pages of a list until the row is there. */
+async function turnTo(list: Locator, row: Locator) {
+  await expect(list.first()).toBeVisible();
+  for (let i = 0; i < 6 && !(await row.count()); i++) await list.locator('sw-pager').getByRole('button').last().click();
+  await expect(row).toBeVisible();
+}
 const LOOKS: (AreaOpts & { name: string })[] = [{ name: 'he-light' }, { name: 'he-dark', dark: true }, { name: 'en-light', en: true }, { name: 'en-dark', en: true, dark: true }];
 
 test.describe('now', () => {
@@ -242,6 +248,7 @@ test.describe('now', () => {
   });
   test('an update that failed is said, with the time of what is shown, and nothing claims that nothing waits', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'worker' });
+    await expect(now(page).locator('[data-new-event]')).toBeVisible();
     await expect(now(page).locator('[data-stale]')).toHaveCount(0);
     st.fail.add('now');
     await now(page).locator('[data-new-event]').click(); // closing the dialog reads the shift again
@@ -259,10 +266,7 @@ test.describe('now', () => {
   test('alerts that could not be read are said from the first time on, never "nothing waits for you"', async ({ page }) => {
     const st = await open(page, '/shift/now', { as: 'worker', alert: 'waiting', fail: ['alerts'] });
     await expect(now(page).locator('[data-stale]')).toContainText('לא הצלחנו לבדוק אם יש התראות');
-    if (phone()) {
-      await expect(now(page).locator('[data-todo]')).toContainText('לא הצלחנו לבדוק מה מחכה לך');
-      await expect(now(page).locator('[data-todo]')).not.toContainText('אין כרגע משהו');
-    }
+    if (phone()) await expect(now(page).locator('[data-todo]')).not.toContainText('אין כרגע משהו'); // what is known stays there
     await noScroll(page);
     await shot(page, 'now-alerts-unread');
     st.fail.clear();
@@ -310,6 +314,24 @@ test.describe('now', () => {
     await settle(page);
     await expect(now(page).locator('[data-summary]')).toBeVisible();
     await expect(now(page).locator('[data-hand]')).toContainText('מסירה חדשה');
+  });
+  test('a summary that is slower than the refresh is asked for once, and is drawn', async ({ page }) => {
+    test.skip(phone(), 'one read for every size');
+    let asked = 0;
+    let go = () => {};
+    const gate = new Promise<void>((done) => { go = done; });
+    const st = await installShiftArea(page, {});
+    await page.route('**/api/v1/reports/shift**', async (r) => { asked++; await gate; await r.fallback(); });
+    await page.goto(url('/shift/now', 'classic', 'light'));
+    await expect.poll(() => asked).toBe(1);
+    const reads = page.waitForResponse('**/api/v1/shift-handovers/current');
+    await now(page).locator('[data-events] [data-close]').first().click(); // reads the shift again
+    await reads;
+    await expect.poll(() => st.calls.length).toBeGreaterThan(0);
+    await settle(page);
+    expect(asked).toBe(1);
+    go();
+    await expect(now(page).locator('[data-summary]')).toBeVisible();
   });
   test('who took the alert has nobody to call about it', async ({ page }) => {
     await open(page, '/shift/now', { as: 'worker', alert: 'waiting' });
@@ -408,6 +430,7 @@ test.describe('now', () => {
   test('the next shift reads every handover of its team, without the right to the summary', async ({ page }) => {
     await open(page, phone() ? '/shift/now?view=summary' : '/shift/now', { as: 'worker', longNotes: true });
     const card = now(page).locator('[data-team-hand]');
+    await expect(card.locator('[data-handover]').first()).toBeVisible();
     const seen = new Set<string>();
     for (let i = 0; i < 3; i++) { // a colleague who ended the same shift without a word hides nothing
       for (const id of await card.locator('[data-handover]').evaluateAll((l) => l.map((x) => x.getAttribute('data-handover') ?? ''))) seen.add(id);
@@ -459,13 +482,14 @@ test.describe('now', () => {
     await shot(page, 'now-planned');
     await now(page).locator('[data-end]').click();
     const sheet = now(page).locator('shift-end-sheet');
-    await expect(sheet).toContainText('סיור חניון');
+    await turnTo(sheet, sheet.locator('li', { hasText: 'סיור חניון' }));
     await expect(sheet).not.toContainText('סיור בוקר');
     await noScroll(page);
     await sheet.locator('[data-shift-submit]').click();
     await expect.poll(() => st.calls.at(-1)?.body).toMatchObject({ items: ['תאורת הכניסה כבויה', 'סיור חניון'] });
-    await task.locator('[data-start]').click();
-    await expect(page).toHaveURL(/#\/tickets\/maintenance.*task=m2/);
+    await page.evaluate(() => { window.addEventListener('hashchange', (e) => { document.body.dataset.went ??= e.newURL; }); });
+    await task.locator('[data-start]').click(); // this reader has no maintenance area here, so the shell goes on from there
+    await expect(page.locator('body')).toHaveAttribute('data-went', /#\/tickets\/maintenance.*task=m2/);
   });
   test('without the maintenance there is no card', async ({ page }) => {
     await open(page, '/shift/now');
@@ -521,7 +545,9 @@ test.describe('board', () => {
     await board(page).locator('[data-missing] sw-button').first().click();
     const dlg = board(page).locator('shift-slot-dialog');
     await expect(dlg.locator('[data-count]')).toHaveText('2 מתוך 3');
+    await turnTo(dlg, dlg.locator('[data-user="u-tamar"]'));
     await expect(dlg.locator('[data-user="u-tamar"]')).toBeDisabled();
+    if (!(await dlg.locator('[data-user="u-yael"]').count())) await dlg.locator('sw-pager').getByRole('button').first().click();
     await dlg.locator('[data-user="u-yael"]').click();
     await expect(dlg.locator('[data-count]')).toHaveText('3 מתוך 3');
     await noScroll(page);
@@ -611,7 +637,7 @@ test.describe('board', () => {
     await open(page, '/shift/board', { teams: 0 });
     await shot(page, 'board-empty');
     await board(page).getByRole('button', { name: 'הצוות הראשון' }).click();
-    await expect(board(page).locator('shift-team-setup sw-dialog')).toBeVisible();
+    await expect(board(page).locator('shift-team-setup [data-name]')).toBeVisible();
   });
 });
 
@@ -637,7 +663,7 @@ test.describe('team', () => {
     await team(page).locator('[data-new-team]').click();
     const dlg = team(page).locator('shift-team-setup');
     const next = () => dlg.locator('[data-next]').click();
-    await expect(dlg.locator('[data-next]')).toBeDisabled();
+    await expect(dlg.locator('[data-next]')).toHaveAttribute('disabled', '');
     await dlg.locator('[data-name]').fill('קבלה');
     await dlg.locator('[data-kind="doors"]').click();
     await dlg.locator('[data-pick="manager"]').selectOption('u-lior');
@@ -665,7 +691,7 @@ test.describe('team', () => {
     expect(st.calls.at(-1)).toMatchObject({ path: 'teams', body: { name: 'קבלה', kinds: ['doors'], manager_user_id: 'u-lior', pattern: { from_day: '2026-12-30', rotate_days: 2, order: ['u-shay', 'u-david', 'u-rotem', 'u-omer', 'u-noa', 'u-yael'] } } });
   });
   test('people were told is written only when they were', async ({ page }) => {
-    await open(page, '/shift/team?team=t-security', { as: 'manager' });
+    await open(page, '/shift/team?team=t-security&part=about', { as: 'manager' });
     await expect(team(page).locator('[data-name]')).toBeVisible();
     await team(page).locator('[data-name]').fill('אבטחה וקבלה');
     await team(page).locator('[data-save]').click();
@@ -674,6 +700,7 @@ test.describe('team', () => {
   test('days off of who is on the shift now: it is kept until its end unless it is marked', async ({ page }) => {
     const st = await open(page, '/shift/team?team=t-security', { as: 'manager', quiet: true, at: '2026-12-28T23:00:00Z' });
     const running = await page.evaluate(async () => (await (await fetch('/api/v1/shift/now')).json()).teams[0].slot.people[0].user_id as string);
+    await turnTo(team(page), team(page).locator(`[data-person="${running}"]`));
     await team(page).locator(`[data-person="${running}"] .open`).click();
     await team(page).locator('[data-absence]').click();
     const dlg = team(page).locator('shift-person-dialog');
@@ -699,9 +726,9 @@ test.describe('team', () => {
     await dlg.locator('[data-name]').fill('קבלה');
     if (!phone()) await dlg.locator('[data-user="u-david"]').click();
     await expect(dlg).toContainText('צריך לבחור מי מנהל את הצוות');
-    await expect(dlg.locator('[data-next]')).toBeDisabled();
+    await expect(dlg.locator('[data-next]')).toHaveAttribute('disabled', '');
     await dlg.locator('[data-pick="manager"]').selectOption('u-lior');
-    await expect(dlg.locator('[data-next]')).toBeEnabled();
+    await expect(dlg.locator('[data-next]')).not.toHaveAttribute('disabled');
   });
   test('with more users than one page holds, the manager and the replacement are found by name', async ({ page }) => {
     const st = await open(page, '/shift/team?team=t-security', { many: true });
@@ -728,7 +755,7 @@ test.describe('team', () => {
   });
   test('the hours of a team are changed, and a save by somebody else keeps what was typed', async ({ page }) => {
     const st = await open(page, '/shift/team?team=t-security&part=hours', { race: true });
-    await expect(team(page).locator('[data-save]')).toBeDisabled();
+    await expect(team(page).locator('[data-save]')).toHaveAttribute('disabled', '');
     await team(page).locator('[data-need="night"]').getByRole('button', { name: /יותר/ }).click();
     await noScroll(page);
     await shot(page, 'team-hours');
@@ -924,7 +951,7 @@ test.describe('an alert that goes on waking everybody', () => {
     await expect(box).toHaveJSProperty('checked', false);
     await box.click();
     await expect(box).toHaveJSProperty('checked', true); // the first save met somebody else's
-    expect(st.calls.filter((c) => c.path === 'settings').map((c) => c.body.revision)).toEqual([1, 2]);
+    await expect.poll(() => st.calls.filter((c) => c.path === 'settings').map((c) => c.body.revision)).toEqual([1, 2]);
     expect(st.calls.at(-1)?.body).toMatchObject({ revision: 2, alerts: { ring_everyone: ['rule:r1'] } });
     await shot(page, 'ring-rule');
   });
@@ -1078,7 +1105,7 @@ test.describe('the steps of an alert', () => {
     const st = await open(page, at);
     await card(page).locator('[data-step="2"] [data-to]').selectOption('users');
     const pick = page.locator('sw-app shift-escalation sw-dialog');
-    await expect(pick.locator('[data-users-save]')).toBeDisabled();
+    await expect(pick.locator('[data-users-save]')).toHaveAttribute('disabled', '');
     await pick.locator('[data-pick="step-user"]').selectOption('u-noa');
     await pick.locator('[data-pick="step-user"]').selectOption('u-gil');
     await noScroll(page);
@@ -1119,7 +1146,7 @@ test.describe('the steps of an alert', () => {
   test('somebody saved meanwhile: read again, and said', async ({ page }) => {
     await open(page, at, { race: true });
     await card(page).locator('[data-step="1"] need-stepper').getByRole('button').last().click();
-    await expect(card(page).getByRole('status')).toContainText('מישהו שינה את זה בינתיים');
+    await expect(card(page).locator('.note[role="status"]')).toContainText('מישהו שינה את זה בינתיים');
     await expect(card(page).locator('[data-step="1"] output')).toHaveText('5');
   });
   test('the switch goes back to what the server holds when the save fails, and it is said', async ({ page }) => {

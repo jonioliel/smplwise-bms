@@ -106,6 +106,11 @@ export class ShiftEndSheet extends LitElement {
     }
   `;
 
+  /** A short window that also says which team reads the notes holds one row less. */
+  private get perPage() {
+    return this.area?.team && !this.short && window.matchMedia('(max-width: 47.9375em), (max-height: 60em)').matches ? FORM_ROWS - 1 : FORM_ROWS;
+  }
+
   protected willUpdate(changed: PropertyValues<this>) {
     // a new draft (the sheet opened, or a handover was written meanwhile): its open items are carried; what was typed is kept
     if ((changed.has('current') || changed.has('open')) && this.open && this.current && this.current.draft.previous_id !== this.drawnFrom) {
@@ -178,7 +183,7 @@ export class ShiftEndSheet extends LitElement {
     }
     if (!this.added.includes(s) && !this.carried.includes(s)) {
       this.added = [...this.added, s];
-      this.rowPage = pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, FORM_ROWS); // the new row in sight
+      this.rowPage = pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, this.perPage); // the new row in sight
     }
     this.newItem = '';
     this.error = '';
@@ -186,7 +191,7 @@ export class ShiftEndSheet extends LitElement {
 
   private removeAdded(item: string) {
     this.added = this.added.filter((x) => x !== item);
-    this.rowPage = Math.min(this.rowPage, pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, FORM_ROWS));
+    this.rowPage = Math.min(this.rowPage, pageCount((this.area?.events.length ?? 0) + this.carried.length + this.added.length, this.perPage));
   }
 
   private items(): string[] {
@@ -240,9 +245,9 @@ export class ShiftEndSheet extends LitElement {
     const tooMany = items.length > ITEMS_MAX;
     const events = inOrder(this.area?.events ?? []).map((e) => ({ id: EVENT + e.id, t: [e.title, e.place_name].filter(Boolean).join(', '), carried: e.can_close !== false, fixed: e.can_close === false, from: e.from_earlier_shift ? tr('אירוע מהמשמרת הקודמת') : tr('אירוע {t}', { t: clockIn(cur.zone, e.at) }) }));
     const rows = [...events, ...this.carried.map((t) => ({ id: t, t, carried: true, fixed: false, from: tr('פריט מהמסירה הקודמת') })), ...this.added.map((t) => ({ id: t, t, carried: false, fixed: false, from: this.tasks.some((x) => cleanItem(x).slice(0, ITEM_MAX) === t) ? tr('משימה מתוכננת') : tr('נוסף עכשיו') }))];
-    const pages = pageCount(rows.length, FORM_ROWS);
+    const pages = pageCount(rows.length, this.perPage);
     const at = Math.min(this.rowPage, pages);
-    const shown = rows.slice((at - 1) * FORM_ROWS, at * FORM_ROWS);
+    const shown = rows.slice((at - 1) * this.perPage, at * this.perPage);
     const clamped = startClamped(this.start, cur);
     return html`<sw-sheet open solid heading=${sh('endShift')} @close=${() => this.close()} data-shift-end-sheet>
       <form @submit=${(e: Event) => void this.send(e)} novalidate>

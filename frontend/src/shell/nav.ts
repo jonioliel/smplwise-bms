@@ -1860,7 +1860,7 @@ export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[
   // FIX2200: the הכרזות tab follows the announcements switch in the static demo too (OFF there, like the notice board)
   // CALENDARS-UI-2310 / CAL-SWITCH-REACH-2321: "חיבורי יומן" follows the module in the static demo too (off there); "יומנים" (the switch) stays
   // TENANTS-CORE-2690: the Tenant Relations settings read the backend only - never in the static demo
-  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF && t.href !== TENANTS_SETTINGS_HREF);
+  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF && !NO_DEMO_HREFS.has(t.href ?? ''));
   // CALENDARS-UI-2310: the home tab "יומנים" only while the module is on and placed in the home menu (home_tab / both) - the demo too
   if (!api && items === DEVICES_TABS) {
     const calTab = CALENDARS_ON && CALENDARS_PLACEMENT !== 'rail';
