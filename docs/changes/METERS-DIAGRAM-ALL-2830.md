@@ -19,12 +19,13 @@ The address: `view=diagram&tree=whole|one&page=N&open=<board>`. Without `tree` t
 
 ## Nothing scrolls: what happens when there is too much
 
-The sizes come from the box, so 1440x900 and 1366x768 are the same code (`whole-forest.ts`):
+The sizes come from the box, so 1440x900 and 1366x768 are the same code (`whole-forest.ts`). A browser window on a 768 screen is lower than 768: there the same tower may take two pages.
 
-1. The largest meters with which everything is one page (five sizes on a computer, six on a tablet).
+1. The largest meters with which everything is one page (eight sizes on a computer, the last three with lower boards, for a low screen; six on a tablet).
 2. Too many: pages, cut between the floors. The way up to the transformer stands on every page, and the head says "Floor 4 board to Floor 7 board". A board with more meters than a page goes on to the next one, and says so.
 3. Too many levels: the lowest boards become one tile each, with their load and the number of meters under them; a press opens that board alone. Nothing is hidden without a number.
 4. Too many meters nobody placed: "and 40 more" opens the list over the tree, with a pager.
+5. No height for boards above meters (under 300 px of tree: a phone on its side, a very low window): the list of the phone, on every width. There the open board stands alone with its meters.
 
 ## The numbers
 

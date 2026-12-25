@@ -98,6 +98,8 @@ export interface Layout {
   low: ReadonlySet<number>;
 }
 export const GAP = 4;
+/** Under this height there is no room for boards above meters: the boards stand one under the other, as on a phone. */
+export const LOW = 300;
 /** Between two boards that stand beside each other, and the frame of a board on each of its sides. */
 export const SIDE = 10;
 

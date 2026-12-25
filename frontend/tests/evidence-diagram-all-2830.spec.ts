@@ -44,7 +44,7 @@ const SHOTS: readonly Shot[] = [
 ];
 for (const s of SHOTS) {
   for (const low of [false, true]) {
-    test(`${s.name}${low ? ' 1366x768' : ''}`, async ({ page }, info) => {
+    test(`${s.name}${s.q ?? ''}${low ? ' 1366x768' : ''}`, async ({ page }, info) => {
       const size = (low ? 'low' : info.project.name) as Size;
       test.skip((low && info.project.name !== 'desktop') || (!!s.only && !s.only.includes(size)), 'another size shows it');
       if (low) await page.setViewportSize({ width: 1366, height: 768 });
