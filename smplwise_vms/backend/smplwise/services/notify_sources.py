@@ -208,6 +208,7 @@ _SINCE: dict[str, float] = {}  # dedupe key -> first time seen active (epoch s):
 _since_lock = threading.Lock()
 
 
+STATUS_HOLD_S = 120  # `cameras.status` waits like the alert, and never longer than this (the alert's own hold may be a day)
 JUDGED_FOR_S = 3 * TICK_S  # a check that stopped judging holds no status
 _JUDGED: dict[str, float] = {}  # camera id -> when the last check judged it by a fresh reading (replaced whole by every check)
 
@@ -479,9 +480,10 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
     policy's `after_s` is held by a timer, so a flapping channel makes no row. CR-026: when the recorder health monitor has a fresh
     reading of the channel (connected or not), that reading decides - camera disconnect / reconnect is noticed within a minute.
 
-    MAP-LIVE-STATE-2820: one state for a camera everywhere. The moment the condition has held (the alert is due, whether or not its policy
-    is switched on) `cameras.status` becomes `offline`, and the reading that ends the alert makes it `online`; every screen reads that
-    column. Nothing more is asked of any device, and the stored `offline` starts no second alert: it is the same key."""
+    MAP-LIVE-STATE-2820: one state for a camera everywhere. When the condition has held for `after_s`, at most STATUS_HOLD_S, whether or
+    not the policy is switched on, `cameras.status` becomes `offline`, and the reading that ends the condition makes it `online`; every
+    screen reads that column. The alert keeps its whole `after_s` on a timer of its own, so a state stored earlier does not shorten it.
+    Nothing more is asked of any device, and the stored `offline` starts no second alert: it is the same key."""
     from . import recorder_health
 
     ts = now.timestamp()
@@ -533,9 +535,11 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings 
         elif r["status"] != "online" and r["recorder_id"] in unread:
             active.add(key)  # ... and neither does a restart, before the recorder was read
         # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
-        if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
-            due[key] = sig
-            if r["status"] != "offline":
+        due_now, down = held(key, offline, hold, ts), held(f"camera.status:{r['id']}", offline, min(hold, STATUS_HOLD_S), ts)
+        if rebooting.camera(r["id"]) is None:
+            if due_now:
+                due[key] = sig
+            if down and r["status"] != "offline":
                 _store_status(conn, r["id"], "offline", now)
     _judge(judged)
     return {"camera.offline": reconcile(conn, "camera.offline", due, active, now)}

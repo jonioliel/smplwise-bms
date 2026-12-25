@@ -35,14 +35,15 @@ The plan in the band of the portrait wall (`sw-wall-plan`) already read its floo
 Decided by the coordinator on 2026-12-25 (separate commit). `cameras.status` was written by the discovery only, every 10 minutes, while the alert "camera unavailable" also reads the recorder's health
 once a minute: the alert came and the map, the list and the home screen stayed green, also after a reload.
 
-- `notify_sources.cameras_tick` now writes the column too. The moment its condition has held for the policy's `after_s` (the moment the alert is due) the camera becomes `offline`; the reading that ends
-  the alert makes it `online`. Same condition, same hold; also when the policy of the alert is switched off.
+- `notify_sources.cameras_tick` now writes the column too. When its condition has held for the policy's `after_s`, but for 120 seconds at most, the camera becomes `offline`; the reading that ends the
+  condition makes it `online`. Also when the policy of the alert is switched off. The alert itself keeps its whole `after_s` (it can be a day), on a timer of its own.
 - While that check judges a camera by a fresh reading of its recorder, a discovery does not move it between online and offline (`settled_status`): it is one more look without the hold, and would blink
   against the alert. Without a fresh reading, for a disabled camera, or when the check stopped for 90 seconds, the discovery decides as before.
 - Nothing more is asked of any device. No migration, no setting.
 
 **How long it takes.** The hold is 120 seconds by default, so a camera that fell is shown as offline 2 to 3.5 minutes after the fall (a reading up to 60 s, the hold, a check up to 30 s), and an open map
-hears it up to 5 seconds later. The return has no hold: up to 1.5 minutes. A shorter hold is a change of the alert's policy in the settings, and changes both together.
+hears it up to 5 seconds later. The return has no hold: up to 1.5 minutes. A shorter hold in the settings of the alert shortens the state too; a longer one delays the alert only, and the map
+then shows the camera as offline before the alert comes.
 
 **Who reads the column.** The map, the camera list, the live wall, the camera cards of the home screen, readiness, the emergency readiness (a marked emergency camera), the setup wizard, the site handover
 and the technical support file: all say the new state sooner, with no code of their own. The alert reads it as well: a stored `offline` is the same key, so there is no second alert, and it ends only by a
