@@ -97,6 +97,7 @@ GOLDEN = [
     ("services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed", False),
     ("services.shift_delivery:janitor", ("db",), "shift delivery janitor failed", False),  # SHIFT-AUTO-2670
     ("services.shifts.jobs:janitor", ("db", "settings"), "shift area janitor failed", False),  # SHIFT-ROSTER-2820
+    ("services.shifts.unmanned:janitor", ("db",), "shift tasks janitor failed", False),  # SHIFT-TASK-NOBODY-2820
     ("services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", True),  # RECORDING-CERT-2650
     ("services.elevators_runtime:janitor", ("db",), "elevators janitor failed", False),
     ("services.temperature_runtime:janitor", ("db",), "temperature janitor failed", False),

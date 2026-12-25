@@ -108,6 +108,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'shift.safety_waiting': ('Safety: {name}, {count} alerts', '{count} open alerts that nobody took. Place: {place}. The list is on the shift screen.', 'Ended'),
     'shift.event_waiting': ('{name}, and a live event was opened', '{what}. The alert opened a live event: {event}. Nobody took them. The list is on the shift screen.', 'Ended'),
     'shift.people_missing': ('People are missing in a team after a restore', 'Team {team}: {count} without an account on this system. The names are on the team screen, where you choose who replaces them.', 'Ended'),
+    'shift.task_nobody': ('Nobody is on shift at the hour of a maintenance task', '{name}, {when}. Team {team}. You can assign somebody on the shift board.', 'Ended'),
     'shift.whatsapp_asked': ('Connect WhatsApp', 'The team {team} asks to send you alerts on WhatsApp. You can agree in Settings > Notifications.', 'Ended'),
     'security.new_signin': ('New sign-in to your account', 'Sign-in from a new device. If this was not you, sign out that session.', 'Ended'),
     'notify.whatsapp_number': ('Your WhatsApp number changed', 'WhatsApp notifications are paused until you confirm the number in Settings › Notifications. If you did not request this change, contact the system administrator.', 'Ended'),

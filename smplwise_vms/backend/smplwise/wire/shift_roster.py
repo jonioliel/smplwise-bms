@@ -568,6 +568,11 @@ class ShiftSettingsRanges(ExactModel):
     step_minutes: list[int]
 
 
+class ShiftTaskRules(ExactModel):
+    """SHIFT-TASK-NOBODY-2820. `tell_nobody`: the team manager hears that nobody will be on shift at the hour of a maintenance task of the team."""
+    tell_nobody: bool
+
+
 class ShiftSettings(ExactModel):
     enabled: bool
     events: ShiftEventRules
@@ -575,6 +580,7 @@ class ShiftSettings(ExactModel):
     rest: ShiftRest
     alerts: ShiftAlertRules
     tell_changes: bool
+    tasks: ShiftTaskRules
     revision: int
     ranges: ShiftSettingsRanges
     short_rest_next_14_days: int

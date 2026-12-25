@@ -565,7 +565,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
  "end_by": "on_shift",
  "rest": {"warn": true, "hours": 11}, "alerts": {"escalate": true, "severities": "critical", "ring_everyone": [],
-   "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]}, "tell_changes": true, "revision": 1,
+   "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]}, "tell_changes": true, "tasks": {"tell_nobody": true}, "revision": 1,
  "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120]}, "short_rest_next_14_days": 0,
  "alert_choices": [{"key": "door.relock_unconfirmed", "name": "חלון פתיחה: חזרה למצב רגיל לא אושרה", "kind": "doors", "severity": "critical", "rule": false, "on": false},
                    {"key": "rule:r1", "name": "תנועה בלילה בחניון", "kind": "cameras", "severity": null, "rule": true, "on": false}]}
@@ -581,8 +581,25 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | `alerts.severities` | `critical` | `critical` = only critical alerts go through the shift; `alert` = alert and critical |
 | `alerts.ring_everyone` | `[]` | single alerts, by key, that go on waking everybody they wake today, beside the shift: a notification source, or `rule:<id>` for one alert rule |
 | `tell_changes` | true | tells people that they were added to or taken out of a slot |
+| `tasks.tell_nobody` | true | tells the team manager that nobody will be on shift at the hour of a maintenance task of the team (section 9.1) |
 
 `short_rest_next_14_days` is read only. `PUT` takes a partial body with `revision`. The end of shift, the length of a shift in the summary and the history keep their page and their routes (`/shift-handovers/settings`, `/shift-handovers/delivery`).
+
+### 9.1 Nobody on shift for a maintenance task (SHIFT-TASK-NOBODY-2820)
+
+Owner, 2026-12-25: the team manager is told, also without a right to the maintenance, only about the tasks of the own team, and it can be switched off.
+`services/shifts/unmanned.py`, once a minute; source `shift.task_nobody`, severity alert, to the manager of the team only.
+
+- When: from a day before the hour of the task, and up to an hour after it (somebody fell ill just then). A task without an hour: today or tomorrow, when
+  nobody of the team works on that day at all. A task that was late before anybody was told says nothing, so an upgrade does not speak of old tasks.
+- Once for a task, its hour and the manager. It ends by itself when somebody is put there, when the task is done, begun, paused, moved, deleted or given
+  to somebody else, when the manager is replaced (the new one is told), and when the team, the area, the maintenance or the setting is off. While the task is
+  late and still nobody is there it stays open. When the place is empty again it is told again.
+- What it says: the name of the task, the day and the hour, the team. It leads to the board on that week (`#/shift/board?from=`), never to the maintenance,
+  and gives no right there. A manager the maintenance was denied to on purpose is not told, as on the page of the shift.
+- It does not depend on `maintenance.reminders_enabled`: it speaks of the shift, not of the task being due. A manager who may see the maintenance and has the
+  reminders on hears both, each once.
+- Not in 2.82: a reminder of the task to the people of the shift who have no right to the maintenance (2.83, a second key under `tasks`).
 
 ## 10. Errors
 

@@ -19,6 +19,7 @@ DEFAULTS: dict[str, Any] = {
     "alerts": {"escalate": True, "severities": "critical", "ring_everyone": [],
                "steps": [{"after": 0, "to": "shift", "users": []}, {"after": 5, "to": "backup", "users": []}, {"after": 10, "to": "managers", "users": []}]},
     "tell_changes": True,
+    "tasks": {"tell_nobody": True},
 }
 RANGES = {"rest_hours": [1, 24], "take_minutes": [1, 60], "step_minutes": [1, 120]}
 CHOICES = {"alerts.severities": ("critical", "alert"), "end_by": ("on_shift", "manager")}
