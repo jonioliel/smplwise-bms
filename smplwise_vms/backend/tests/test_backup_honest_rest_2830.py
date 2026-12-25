@@ -91,8 +91,8 @@ def test_what_is_lost_after_the_new_start_is_missed_again(settings, monkeypatch)
 def test_the_good_off_box_copy_stays_for_a_while_too():
     policy = ob.RetentionPolicy(2, 0, 0, 0)
     names = [ob.object_name(f"auto-daily-202611{d:02d}-030000.zip", ("energy",) if 3 <= d < 9 else ()) for d in range(1, 16)]
-    assert policy.plan(names, ["2026-11-09T03:00:00Z"])["keep"] == [names[1], *names[-2:]], "the last whole one from before"
-    assert policy.plan(names, ["2026-11-12T03:00:00Z", "2026-11-09T03:00:00Z"])["keep"] == [names[1], names[10], *names[-2:]], "from before each of them"
+    assert policy.plan(names, hold_before=["2026-11-09T03:00:00Z"])["keep"] == [names[1], *names[-2:]], "the last whole one from before"
+    assert policy.plan(names, hold_before=["2026-11-12T03:00:00Z", "2026-11-09T03:00:00Z"])["keep"] == [names[1], names[10], *names[-2:]], "from before each of them"
     assert policy.plan(names)["keep"] == names[-2:]
 
 
@@ -160,6 +160,7 @@ def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypa
     made = client.post(API, json={"start_here": True})
     assert made.status_code == 201 and made.json()["missing_parts"] == []
     assert alarm(db, settings) is None and summary_label(client) == ""
+    assert client.get(f"{API}/{made.json()['name']}").json()["manifest"]["measured_from"] == [made.json()["created_at"]]
     with db.connection(mode="read") as conn:
         rows = conn.execute("SELECT resource_id, details_json FROM audit_log WHERE action = 'backup.measurements.start_here'").fetchall()
     assert [(r[0], json.loads(r[1])) for r in rows] == [

@@ -229,7 +229,7 @@ class BackupBackupManifest(ExactModel):
     missing_files: list[Any]
     missing_files_count: Num = None  # since 2.83
     without_files: bool = None
-    measured_from: str = None
+    measured_from: list[str] = None
     energy: BackupBackupManifestEnergy
     water: BackupBackupManifestEnergy
     sensitive: BackupBackupManifestSensitive
