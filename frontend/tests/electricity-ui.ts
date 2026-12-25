@@ -16,6 +16,9 @@ export interface Ctl {
   resident_bills?: boolean;
   empty?: boolean;
   fail?: string;
+  /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; the account whose status does not load */
+  not_made?: number;
+  status_fail?: string;
   pdf_failed?: boolean;
   pdf_error?: string;
   create_error?: string;

@@ -22,7 +22,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
@@ -678,6 +678,7 @@ class AutoHooks:
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
     hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
+    bills_failed: Callable[[Any], None] | None = None  # BILL-FAIL-SHOWN-2820: told of the failed bills at the end of every pass; finds by itself what was not told; never raises
 
 
 AUTO_RETRY_CAP = dt.timedelta(hours=24)  # LOWS-BACKEND-2550 (D-08): the longest wait between two attempts of a failing (account, period)
@@ -777,6 +778,19 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
     return out
 
 
+def _not_stored(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: per.Period, now: dt.datetime, hooks: AutoHooks, out: AutoOutcome) -> None:
+    """BILL-FAIL-SHOWN-2820: something unexpected took the draft with everything that was written of it. That is kept as a failure, in a write of its own, so
+    that the bill is among those that were not made. The next pass tries at once; a failure after that waits like any other (D-08)."""
+    prev = _run_row(kind, conn, acc["id"], p)
+    if _settled(prev, now):
+        return
+    again = prev is not None and prev["status"] == "failed"
+    record_run(kind, conn, acc["id"], p, "failed", None, "internal", now, failure_retry(hooks.retry, int(prev["attempts"] or 0) + 1) if again else dt.timedelta(0))
+    if not again or prev["error_code"] != "internal":
+        _auto_failed(kind, conn, acc["id"], p, "internal")
+    out.failed += 1
+
+
 def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: per.Period, comp: Any, error: str | None, now: dt.datetime,
                 hooks: AutoHooks, out: AutoOutcome) -> None:
     """The write half of one (account, period) of a pass, inside its transaction."""
@@ -800,7 +814,8 @@ def _auto_store(kind: BillKind, conn: sqlite3.Connection, acc: sqlite3.Row, p: p
     try:
         bid = hooks.insert_draft(conn, cur, p, comp, actor=None, origin="auto", request_id=None, client_request_id=None)
     except ApiError as e:
-        record_run(kind, conn, acc["id"], p, "skipped" if e.code in ("draft_exists", "period_overlap") else "failed", None, e.code, now, hooks.retry)
+        there = e.code in ("draft_exists", "period_overlap")
+        record_run(kind, conn, acc["id"], p, "skipped" if there else "failed", None, e.code, now, hooks.retry)
         out.skipped += 1
         return
     status, waits = _auto_issue(kind, conn, cur, p, hooks.get_bill(conn, bid), comp, now, hooks) if cur["auto_mode"] == "issue" else ("created", None)
@@ -815,8 +830,9 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
     runs before the write lock, on a read connection; an account changed meanwhile is left for the next pass. Something unexpected in one bill
-    is the end of that bill only: a draft that a person issues. When even the draft could not be stored nothing of it is left, and the pass
-    fails after the other bills, so that it is known and the next one tries again."""
+    is the end of that bill only: a draft that a person issues. When even the draft could not be stored nothing of it is left but that it failed
+    (`_not_stored`), and the pass fails after the other bills, so that it is known and the next one tries again. However the pass ends, the bills
+    that failed are told."""
     out = AutoOutcome()
     with db.connection(mode="read", label=f"{kind.name}.auto.scan") as rconn:
         if hooks.enabled is not None and not hooks.enabled(rconn):
@@ -824,6 +840,16 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         delay = dt.timedelta(hours=int(hooks.read_settings(rconn)["auto"]["delay_hours"]))
         accounts = rconn.execute(f"SELECT * FROM {kind.accounts_table} WHERE deleted_at IS NULL AND status = 'active' AND auto_mode != 'off' ORDER BY created_at").fetchall()
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
+    try:
+        _auto_pass(kind, db, now, hooks, work, out)
+    finally:
+        if hooks.bills_failed is not None:
+            hooks.bills_failed(db)
+    return out
+
+
+def _auto_pass(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks, work: list[tuple[sqlite3.Row, list[per.Period]]], out: AutoOutcome) -> None:
+    """The bills of `auto_generate`, one after the other, each in a transaction of its own."""
     before_issue.settle(kind, db, hooks.provider, hooks.log)
     broken: Exception | None = None
     for acc, periods in work:
@@ -848,9 +874,15 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
             except Exception as e:  # noqa: BLE001 - BILL-SAME-DAYS-REST-2810: one bill never stops the others
                 hooks.log.warning(f"automatic {kind.log_word}bill could not be stored", exc_info=True)
                 broken = broken or e
+                try:
+                    with db.connection(label=f"{kind.name}.auto.failed") as conn:
+                        _not_stored(kind, conn, acc, p, now, hooks, out)
+                except sqlite3.OperationalError:
+                    raise
+                except Exception:  # noqa: BLE001 - the group itself may be gone by now
+                    hooks.log.warning(f"the failure of an automatic {kind.log_word}bill could not be kept", exc_info=True)
     if broken is not None:
         raise broken
-    return out
 
 
 # ====================================================================== retention (the SHARED keys)

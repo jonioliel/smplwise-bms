@@ -372,6 +372,8 @@ export interface AccountRow {
   kwh: number | null;
   amount?: string;
   stale: boolean;
+  /** BILL-FAIL-SHOWN-2820: how the group stands did not load: nothing is known of it, and it is not called well. */
+  failed?: boolean;
 }
 interface StatusRow {
   meter_id: string;
@@ -444,6 +446,9 @@ export interface DemoControl {
   empty?: boolean;
   /** make one list fail: accounts | bills | customers | settings */
   fail?: string;
+  /** BILL-FAIL-SHOWN-2820: in how many accounts the automatic bill was not made; and the account whose status does not load */
+  not_made?: number;
+  status_fail?: string;
   /** every issued bill's PDF failed last time (pdf.state = failed) until "create the PDF again" succeeds */
   pdf_failed?: boolean;
   /** every PDF request fails with this code (pdf_render_failed | pdf_timeout | pdf_page_limit | pdf_too_large | pdf_unavailable; the last also makes
@@ -512,6 +517,8 @@ export interface ElecBackend {
   /** UTIL-FOLLOWUPS-2580 (review CU2-28 b): delete a rate no numbered bill used (`used` false); 409 `tariff_in_use` otherwise */
   deleteVat(id: string): Promise<VatRates>;
   listBills(q?: BillsQuery): Promise<BillList>;
+  /** BILL-FAIL-SHOWN-2820: the groups of meters whose automatic bill was not made, and why. */
+  billsNotMade(): Promise<Wire.BillsNotMade>;
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
@@ -703,7 +710,7 @@ const rest: ElecBackend = {
           if (st.amount_so_far !== undefined) row.amount = st.amount_so_far;
           return row;
         } catch {
-          return { account, kwh: null, stale: false };
+          return { account, kwh: null, stale: false, failed: true };
         }
       }),
     );
@@ -794,6 +801,7 @@ const rest: ElecBackend = {
     await api(`${E}vat-rates/${encodeURIComponent(id)}`, { method: 'DELETE' });
     return get<VatRates>(`${E}vat-rates`);
   },
+  billsNotMade: () => get<Wire.BillsNotMade>(`${E}bills/not-made`),
   listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),
   getBill: (id) => get<Bill>(`${E}bills/${id}`),
   billEvents: async (id) => (await get<{ items: BillEventWire[] }>(`${E}bills/${id}/events`)).items.map((e) => ({ at: e.at, text: eventText(e), action: e.action })),

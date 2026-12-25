@@ -841,7 +841,7 @@ export const mockBackend: ElecBackend = {
       const w = statusWire(a);
       const row: AccountRow = { account: wireAccount(a), kwh: w.kwh_so_far === null ? null : Number(w.kwh_so_far), stale: w.meters.some((m) => !m.reporting) };
       if (w.amount_so_far !== undefined) row.amount = w.amount_so_far;
-      return row;
+      return demoControl().status_fail === a.id ? { account: row.account, kwh: null, stale: false, failed: true } : row;
     });
   },
   async getAccount(id) {
@@ -1085,6 +1085,16 @@ export const mockBackend: ElecBackend = {
     if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחשבון שהונפק ואינו ניתן למחיקה.');
     vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
+  },
+  async billsNotMade() {
+    await tick();
+    guardMoney();
+    failIf('not_made');
+    const why = ['tariff_missing', 'formula_negative', 'internal'];
+    return { items: accounts.slice(0, demoControl().not_made ?? 0).map((a, i) => ({
+      account_id: a.id, account_name: a.name, customer_name: i === 1 ? null : custOf(a.customer_id).name, period: { from: '2026-08-01', to: '2026-08-31' }, periods: i === 0 ? 2 : 1,
+      reason: why[i % why.length], attempts: 2 + i, next_try_at: `${MOCK_TODAY}T15:00:00Z`,
+    })) };
   },
   async listBills(q: BillsQuery = {}): Promise<BillList> {
     await tick();

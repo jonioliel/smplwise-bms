@@ -618,6 +618,24 @@ class EnergyBillsPage(WireModel):
     revision: str
 
 
+class BillNotMade(WireModel):
+    """BILL-FAIL-SHOWN-2820: a group of meters whose automatic bill was not made (electricity and water)."""
+    account_id: str
+    account_name: str
+    customer_name: str | None
+    period: EnergyPeriod
+    """The oldest days that are missing; `periods`: how many such."""
+    periods: int
+    reason: str
+    """The error code of the last try."""
+    attempts: int
+    next_try_at: str | None
+
+
+class BillsNotMade(WireModel):
+    items: list[BillNotMade]
+
+
 class EnergyAutoRunCounts(WireModel):
     created: int
     issued: int

@@ -19,6 +19,7 @@ import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../
 import { waterCss } from '../../water/styles';
 import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodChange, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
 import { fmtDate } from '../../electricity/format';
+import { LOADING, loadFailed, loadView, readLoad, type Load } from '../../components/load-state';
 import { waitsText } from '../../electricity/before-issue';
 import { wt } from '../../water/i18n';
 import { INFRA_WATER_ACCOUNT_PARTS } from '../../shell/nav';
@@ -46,7 +47,7 @@ function accountColumns(money: boolean, st: Record<string, AccountStatus | null>
     { key: 'customer', label: wt('colCustomer'), render: (r) => r.customer?.name ?? '-' },
     { key: 'formula', label: wt('colFormula'), kind: ['muted', 'truncate'], hideBelow: 'tablet', render: (r) => r.formula.sentence_he, cellTitle: (r) => r.formula.sentence_he },
     { key: 'period', label: wt('colPeriod'), render: (r) => periodLabel(r.period_months, r.period_anchor_day) },
-    { key: 'm3', label: wt('colPeriodUsage'), kind: 'num', render: (r) => fmtM3(st[r.id]?.m3_so_far ?? null) },
+    { key: 'm3', label: wt('colPeriodUsage'), kind: 'num', render: (r) => (st[r.id] === null ? html`<span class="mut" data-not-loaded>${wt('notLoaded')}</span>` : fmtM3(st[r.id]?.m3_so_far ?? null)) },
   ];
   if (money)
     cols.push(
@@ -112,8 +113,8 @@ export class WaterAccountsPage extends LitElement {
   private formSeq = 0;
   @state() private accSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private status: AccountStatus | null = null;
-  @state() private history: HistoryPeriod[] | null = null;
-  @state() private bills: BillSummary[] | null = null;
+  @state() private history: Load<HistoryPeriod[]> | null = null;
+  @state() private bills: Load<BillSummary[]> | null = null;
   @state() private error = '';
   @state() private busy = false;
   // the form
@@ -152,8 +153,8 @@ export class WaterAccountsPage extends LitElement {
     else {
       if (a !== prevId || !this.acc) void this.loadAccount(a);
       if (b === 'edit') void this.openForm(a);
-      if (b === 'history' && !this.history) void this.loadHistory(a);
-      if (b === 'bills' && !this.bills && this.access.bills) void this.loadBills(a);
+      if (b === 'history' && (!this.history || this.history.at === 'failed')) void this.loadHistory(a);
+      if (b === 'bills' && (!this.bills || this.bills.at === 'failed') && this.access.bills) void this.loadBills(a);
     }
   }
 
@@ -191,19 +192,13 @@ export class WaterAccountsPage extends LitElement {
   }
 
   private async loadHistory(id: string) {
-    try {
-      this.history = (await waterBilling.accountHistory(id)).periods;
-    } catch {
-      this.history = [];
-    }
+    const got = await readLoad(async () => (await waterBilling.accountHistory(id)).periods);
+    if (this.segments[0] === id) this.history = got; // another account was opened meanwhile
   }
 
   private async loadBills(id: string) {
-    try {
-      this.bills = (await waterBilling.accountBills(id)).items;
-    } catch {
-      this.bills = [];
-    }
+    const got = await readLoad(async () => (await waterBilling.accountBills(id)).items);
+    if (this.segments[0] === id) this.bills = got;
   }
 
   // ---------------------------------------------------------------- the form
@@ -416,8 +411,9 @@ export class WaterAccountsPage extends LitElement {
       : html`<sw-table class="t card flush desk-only" data-acc-table no-focus-rows .columns=${accountColumns(money, st, last) as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-account-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-acc-rows>${rows.map((r) => html`<a class="li" href=${`#${BASE}/${r.id}`} data-account-row=${r.id}>
-          <div class="grow"><div class="t1">${r.name}</div><div class="t2">${r.customer?.name ?? ''} · <span class="num">${fmtM3(st[r.id]?.m3_so_far ?? null)}</span> ${wt('m3')}${money && st[r.id]?.amount_so_far ? html` · <span class="num">${fmtIls(st[r.id]?.amount_so_far)}</span>${estMark(st[r.id]?.amount_estimate)}` : nothing}</div></div>${chip(accountChip(r))}</a>`)}</div>`;
-    return html`<div class="page" data-water="accounts" data-state="ready">${head}${tiles}${body}</div>`;
+          <div class="grow"><div class="t1">${r.name}</div><div class="t2">${r.customer?.name ?? ''} · ${st[r.id] === null ? wt('notLoaded') : html`<span class="num">${fmtM3(st[r.id]?.m3_so_far ?? null)}</span> ${wt('m3')}`}${money && st[r.id]?.amount_so_far ? html` · <span class="num">${fmtIls(st[r.id]?.amount_so_far)}</span>${estMark(st[r.id]?.amount_estimate)}` : nothing}</div></div>${chip(accountChip(r))}</a>`)}</div>`;
+    const lost = this.rows.filter((r) => st[r.id] === null).length;
+    return html`<div class="page" data-water="accounts" data-state="ready">${head}${lost ? loadFailed({ retry: () => this.loadList(), heading: lost === 1 ? wt('statusLost1') : wt('statusLost', { n: lost }) }) : nothing}${tiles}${body}</div>`;
   }
 
   // ---------------------------------------------------------------- one account
@@ -448,13 +444,18 @@ export class WaterAccountsPage extends LitElement {
     // DATA-RULES-2-2550, BILL-DRAFT-CLEANUP-2800: days on no bill - a warning on the account, never inside a bill
     const gaps = (settled: boolean) => (s ? html`<bill-gaps .gaps=${s.billing_gaps ?? []} .givenUp=${s.days_given_up ?? []} .actions=${money ? this.gapActions : null} ?settles=${this.access.settles} ?settled=${settled}
       @changed=${(e: CustomEvent<Wire.EnergyMissingDays>) => (this.status = { ...s, ...e.detail })}></bill-gaps>` : nothing);
-    return html`${tiles}${(s?.stale ?? []).map((x) => html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span><div>${wt('staleNote', { name: x.name })}</div></div>`)}${gaps(false)}<div class="cols side"><div class="col"><div class="mut">${a.formula.sentence_he}</div>${meters}${gaps(true)}</div>${side}</div>`;
+    const lost = s ? nothing : loadFailed({ retry: () => this.loadAccount(a.id), heading: wt('loadStatusError') });
+    return html`${lost}${tiles}${(s?.stale ?? []).map((x) => html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span><div>${wt('staleNote', { name: x.name })}</div></div>`)}${gaps(false)}<div class="cols side"><div class="col"><div class="mut">${a.formula.sentence_he}</div>${meters}${gaps(true)}</div>${side}</div>`;
   }
 
   private renderHistory() {
-    const h = this.history;
-    if (!h) return skeletonCard(4);
-    if (!h.length) return html`<sw-state-panel icon="history" state="empty" compact heading=${wt('noHistory')}></sw-state-panel>`;
+    return loadView(this.history ?? LOADING, {
+      retry: () => this.loadHistory(this.acc!.id), heading: wt('loadHistoryError'), loading: () => skeletonCard(4),
+      empty: () => html`<sw-state-panel icon="history" state="empty" compact heading=${wt('noHistory')}></sw-state-panel>`, ready: (h) => this.historyTable(h),
+    });
+  }
+
+  private historyTable(h: HistoryPeriod[]) {
     const lbl = { measured: wt('hMeasured'), partial: wt('hPartial'), missing: wt('hMissing'), open: wt('hOpen') };
     const rows = h.map((p, i) => {
       const prev = h[i + 1]?.m3;
@@ -478,10 +479,10 @@ export class WaterAccountsPage extends LitElement {
 
   private renderBills() {
     if (!this.access.bills) return html`<sw-state-panel state="forbidden" compact></sw-state-panel>`;
-    const b = this.bills;
-    if (!b) return skeletonCard(4);
-    if (!b.length) return html`<sw-state-panel icon="list" state="empty" compact heading=${wt('noBills')}></sw-state-panel>`;
-    return billsTable(b, false);
+    return loadView(this.bills ?? LOADING, {
+      retry: () => this.loadBills(this.acc!.id), heading: wt('loadBillsError'), loading: () => skeletonCard(4),
+      empty: () => html`<sw-state-panel icon="list" state="empty" compact heading=${wt('noBills')}></sw-state-panel>`, ready: (b) => billsTable(b, false),
+    });
   }
 
   private async createDraft(a: Account) {

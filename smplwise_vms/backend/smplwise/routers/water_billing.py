@@ -39,6 +39,7 @@ from ..services import energy_billing_store as estore
 from ..services import water_billing as wb
 from ..services import water_billing_store as store
 from ..services import water_settings as ws
+from ..services import bills_not_made as not_made
 from ..services.customer_span import Span
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
@@ -461,6 +462,12 @@ def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connectio
     rows, total, counts, sums = store.bills_page(wb.KIND, conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset,
                                                  only=Span(conn, principal).accounts("water", BILLS))
     return {"items": [wb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "sums": sums}
+
+
+@router.get(f"{API}/bills/not-made", **wire(EW.BillsNotMade))
+def bills_not_made(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """As the one of the electricity (routers/energy_billing.bills_not_made)."""
+    return {"items": not_made.of(wb.KIND, conn, Span(conn, principal).accounts("water", BILLS))}
 
 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:

@@ -40,6 +40,7 @@ from ..services import energy_periods as per
 from ..services import energy_pricing as px
 from ..services import energy_tou as tou
 from ..services import safe_paths
+from ..services import bills_not_made as not_made
 from ..services.customer_span import Span
 from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
@@ -941,6 +942,12 @@ def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connectio
     mine = Span(conn, principal).accounts("energy", BILLS)
     rows, total, counts = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine)
     return {"items": [eb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "revision": enotify.state(conn, mine)["revision"]}
+
+
+@router.get("/energy/bills/not-made", **wire(W.BillsNotMade))
+def bills_not_made(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The groups of meters whose automatic bill was not made, and why. Declared before /energy/bills/{bid}."""
+    return {"items": not_made.of(eb.KIND, conn, Span(conn, principal).accounts("energy", BILLS))}
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:

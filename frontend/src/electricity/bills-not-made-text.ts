@@ -1,0 +1,17 @@
+// BILL-FAIL-SHOWN-2820: the words of the automatic bills that were not made (no element here: a node test reads it).
+import { ERROR_TEXT } from '../api/electricity-billing';
+import type { BillNotMade } from '../api/generated/wire-consumption';
+import { fmtDate, fmtRange } from './elec-format';
+import { fmtDateTime } from './format';
+import { tr } from '../i18n/msg/electricity';
+
+/** The reasons a person can do something about; any other code is a fault, and its name says nothing to whoever reads it. */
+const SAID = ['tariff_missing', 'vat_missing', 'formula_invalid', 'formula_negative', 'tariff_kind_mixed', 'tariff_definition_invalid', 'tou_needs_interval_data', 'period_invalid'];
+export const whyNotMade = (code: string): string => (SAID.includes(code) ? ERROR_TEXT[code] : code === 'needs_interval_data' ? ERROR_TEXT.tou_needs_interval_data : tr('הייתה תקלה בהפקה.'));
+
+export const notMadeHead = (n: number): string => (n === 1 ? tr('בקבוצת מונים אחת החשבון לא הופק') : tr('ב־{n} קבוצות מונים החשבון לא הופק', { n }));
+export const notMadeDays = (x: Pick<BillNotMade, 'period' | 'periods'>): string => {
+  const days = x.period.from === x.period.to ? fmtDate(x.period.from) : fmtRange(x.period.from, x.period.to);
+  return x.periods < 2 ? days : x.periods === 2 ? tr('{days} ועוד תקופה אחת', { days }) : tr('{days} ועוד {n} תקופות', { days, n: x.periods - 1 });
+};
+export const nextTry = (x: Pick<BillNotMade, 'next_try_at'>): string => (x.next_try_at ? tr('ניסיון הבא: {at}', { at: fmtDateTime(x.next_try_at) }) : '');
