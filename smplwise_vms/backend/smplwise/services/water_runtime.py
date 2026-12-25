@@ -449,6 +449,9 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         else:
             hits = [(b, rate_lph(buckets.get(b))) for b in range(scan_from, due, BUCKET_S)]
             hits = [(b, r) for b, r in hits if r is not None and r > thr]
+            if ev is None and hits:  # METER-GAP-CAUGHT-UP-2820: the use of days that a sensor brings at once is no flow
+                flow = meter_gaps.without_the_step(store, m["id"], scan_from, {b: buckets[b] for b, _r in hits}, due)
+                hits = [(b, r) for b, ml in flow.items() if (r := rate_lph(ml)) is not None and r > thr]
             if ev is None and hits:
                 b, r = max(hits, key=lambda x: x[1])
                 ev = _open(conn, m["id"], "burst", "alarm", now, {"rate_lph": round(r, 1), "threshold_lph": thr, "bucket": _iso(b)})

@@ -16,7 +16,7 @@ then one of three:
 
 | When | What it says | The proposal |
 | --- | --- | --- |
-| No more than 1.5 times what the meter ordinarily uses in so many days | "This completes those days: the amount fits their ordinary consumption, up to 24.78 kWh." | None. The key says "Take off anyway" and opens the same window with an empty amount |
+| No more than 1.5 times what the meter ordinarily uses in so many days | "This completes those days: the amount is close to their ordinary consumption, up to 24.78 kWh." | None. The key says "Take off anyway" and opens the same window with an empty amount |
 | More | "In that time it ordinarily measures up to 24.78 kWh." | As before this row |
 | Fewer than three days are known before it | "There are not enough earlier days to compare with." | As before this row |
 
@@ -46,8 +46,8 @@ last bill of the customer who left, in the turnover window; this row of the firs
 ## 4. What is asked of the owner
 
 May a bill with such a completion be issued without waiting, with the explanation in it? Until he answers it waits. The condition is in one place, `CATCH_UP_WAITS` in `services/bill_readings.py`: a setting
-is read there. When it is off, a line that fits moves to the steps that are only told, and holds nothing. A line that
-does not fit, and one with days of somebody else, wait in any case. Tests pin that.
+is read there. When it is off, a line that fits moves to the steps that are only told, and holds nothing: neither by itself, nor by making a small jump beside it look like a part of something large. A line that
+does not fit, and one with days of somebody else, wait in any case. Tests pin both values.
 
 ## 5. Known limits
 
@@ -60,21 +60,23 @@ does not fit, and one with days of somebody else, wait in any case. Tests pin th
 
 | File | What |
 | --- | --- |
-| `tests/test_meter_catch_up_hold_2820.py` | electricity and water: a completion, taking it off all the same, a home whose use is not even with 25, 30, 100, 290 and 720 kWh, a meter without a history, a jump after less than a day, both on one day, an account that begins in the middle, the one condition |
+| `tests/test_meter_catch_up_hold_2820.py` | electricity and water: a completion, taking it off all the same, a home whose use is not even with 25, 30, 100, 290 and 720 kWh, a meter without a history, a jump after less than a day, both on one day, an account that begins in the middle, the one condition with both its values, also beside a small and a large jump |
 | `tests/bill-catch-up-hold-2820.spec.ts` | the dialog and the window, every project, Hebrew and English, a completion and a number that does not fit, beside other bills, and water without the key |
 
 ## 7. What ran
 
-State of 2026-12-25, 04:30, at `b5bd21499b`. **No test of this row has a result yet.** The runs wait in the ordinary line of the test server.
+State of 2026-12-25, 09:00. The runs on the test server wait for the release of 2.81. `pilot/METER-CATCH-UP-HOLD-2820-ON-TRIAL` is this branch with the tree of 2.82, for its merge.
 
-| Check | Result |
-| --- | --- |
-| The rule alone, on invented rows of a home (PC, a script that is not kept) | 25 and 30 kWh fit, 100, 290 and 720 do not; the ordinary use of the three days is 24.78 |
-| `test_meter_catch_up_hold_2820`, on the new code and on the code before it | NOT_RUN |
-| The bills with jumps, removals, doubts and midnights, and `test_meter_pace_2800` | NOT_RUN |
-| `bill-catch-up-hold-2820`, `bill-jump-remove-2800`, `bill-same-days-2800`, the unit tests of the texts | NOT_RUN |
-| Types of the product and of the tests, ESLint, `gen_wire_types.py --check` | NOT_RUN; the generated file was written by the script |
-| Pictures | NOT_RUN |
+| Check | At | Result |
+| --- | --- | --- |
+| `test_meter_catch_up_hold_2820` (PC, 25.12 04:42) | `b5bd21499b` | cut off at ten minutes. 11 of the first 31 failed: the invented home had no two weeks before the stop. The tests were corrected, not the product |
+| The same: the home, and the meter without a history (PC, 25.12 06:12) | `42b5cefd94` | 11 passed |
+| The same: the one condition with both values, the two jumps of a day, whoever came in the middle (PC, 25.12 08:25) | `42b5cefd94` | 14 passed |
+| The other 14 tests of the file, and the new tests on the code before each change | | NOT_RUN |
+| The bills with jumps, removals, neighbours, chains, doubts and midnights, and `test_meter_pace_2800` | | NOT_RUN |
+| `bill-catch-up-hold-2820`, `bill-jump-remove-2800`, `bill-same-days-2800`, the unit tests of the texts | | NOT_RUN |
+| Types of the product and of the tests, ESLint, `gen_wire_types.py --check` | | NOT_RUN; the generated file was written by the script |
+| Pictures | | NOT_RUN |
 
 ## 8. Release notes
 
