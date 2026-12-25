@@ -262,3 +262,28 @@ test('home calendar: when nothing of it is read, no part looks fresh, and yester
   await expect(home.locator('.door-list .arow')).toHaveCount(2);
   await expect(home.locator('[data-load-failed]')).toHaveCount(0);
 });
+
+test('home calendar: events alone that did not load leave the rooms that came', async ({ page }) => {
+  await mockP2(page);
+  const events = await failing(page, /\/api\/v1\/calendar\/occurrences$/);
+  await openRooms(page);
+  const home = page.locator('sw-home');
+  await expect(home.locator('.door-list .arow')).toHaveCount(2);
+  await expect(home.locator('.door-list [data-load-failed]')).toHaveCount(0);
+  await home.locator('[data-act="p2CalTab"][data-v="day"]').click();
+  await expect(home.locator('.hs-head [data-load-failed]')).toHaveText('לא הצלחנו לטעון את היומן');
+  await expect(home.getByText('אין אירועים ביום הזה')).toHaveCount(0);
+  events.up();
+  await home.locator('.hs-head [data-act="p2CalAgain"]').click();
+  await expect(home.locator('[data-load-failed]')).toHaveCount(0);
+});
+
+test('home calendar: a refusal of the calendars is told in its own words on the day too, without a button', async ({ page }) => {
+  await mockP2(page);
+  await failing(page, /\/api\/v1\/calendar\/calendars$/, 403);
+  await page.goto('/#/home/calendar');
+  const home = page.locator('sw-home');
+  await expect(home.getByText('אין הרשאה.')).toBeVisible({ timeout: 45_000 });
+  await expect(home.locator('[data-act="p2CalAgain"]')).toHaveCount(0);
+  await expect(home.getByText('אין אירועים ביום הזה')).toHaveCount(0);
+});

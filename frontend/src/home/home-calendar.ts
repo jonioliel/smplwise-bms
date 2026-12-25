@@ -27,8 +27,9 @@ const st: {
   cals: Calendar[]; occ: Occurrence[]; rooms: RoomDay[]; mine: Occurrence[]; pending: PendingRequest[];
   /** LOAD-FAILED-REST-A-2830: why the last read of the rooms / of "my bookings" failed (null: it came); `roomsOf` is the day the rooms are of. */
   roomsErr: unknown; mineErr: unknown; roomsOf: string;
-  day: string | null; tab: 'day' | 'book'; at: number; loading: boolean; again: boolean; error: string; draft: Draft; busy: boolean; bf: HomeListFilter;
-} = { cals: [], occ: [], rooms: [], mine: [], pending: [], roomsErr: null, mineErr: null, roomsOf: '', day: null, tab: 'day', at: 0, loading: false, again: false, error: '', draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '', rid: '' }, busy: false, bf: new HomeListFilter() };
+  /** `error`: the last read of the events failed; `no`: it was a refusal. */
+  day: string | null; tab: 'day' | 'book'; at: number; loading: boolean; again: boolean; error: string; no: boolean; draft: Draft; busy: boolean; bf: HomeListFilter;
+} = { cals: [], occ: [], rooms: [], mine: [], pending: [], roomsErr: null, mineErr: null, roomsOf: '', day: null, tab: 'day', at: 0, loading: false, again: false, error: '', no: false, draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '', rid: '' }, busy: false, bf: new HomeListFilter() };
 
 const family = () => st.cals.filter((c) => c.type !== 'room' && c.type !== 'maintenance' && !c.archived);
 const bookable = (c: Calendar) => !!c.my_role && ['book', 'edit', 'manage'].includes(c.my_role);
@@ -48,6 +49,15 @@ function mineFailed(err: unknown) {
   st.mineErr = err ?? new Error();
   if (refused(err)) { st.mine = []; st.pending = []; }
 }
+
+function dayFailed(err: unknown) {
+  st.error = errText(err);
+  st.no = refused(err);
+  if (st.no) st.occ = [];
+}
+/** What the day says after a failed read: a refusal in its own words, and then no button (it cannot help). */
+const dayWords = () => (st.no ? st.error : tr('לא הצלחנו לטעון את היומן'));
+const dayAgain = () => (st.error && !st.no ? again() : nothing);
 
 /** "Did not load - try again" of one half of the rooms tab; a refusal has its own words and no button. */
 const unread = (err: unknown, what: string) => (refused(err) ? html`<p class="muted pb-none" role="status" data-load-failed>${errText(err)}</p>`
@@ -70,11 +80,17 @@ function load(h: HomeHost, force = false) {
       st.cals = (await listCalendars()).calendars;
       const fam = family().map((c) => c.id);
       const [o, r, m] = await Promise.all([
-        fam.length ? occurrences(iso(from), iso(to), fam) : Promise.resolve({ occurrences: [] as Occurrence[] }),
+        fam.length ? occurrences(iso(from), iso(to), fam).catch(failed) : Promise.resolve({ occurrences: [] as Occurrence[] }),
         has('booking') && roomCals().length ? roomsDay(ymd(now)).catch(failed) : Promise.resolve({ rooms: [] as RoomDay[] }),
         has('booking') && roomCals().length ? myCalendar(iso(now), iso(new Date(now.getTime() + 30 * 86_400_000))).catch(failed) : Promise.resolve({ occurrences: [] as Occurrence[], pending: [] }),
       ]);
-      st.occ = o.occurrences.filter((x) => x.state !== 'cancelled').sort((a, b) => a.start.localeCompare(b.start));
+      if ('err' in o) dayFailed(o.err); // the events alone: the rooms and the bookings that came are shown
+      else {
+        st.error = '';
+        st.no = false;
+        st.occ = o.occurrences.filter((x) => x.state !== 'cancelled').sort((a, b) => a.start.localeCompare(b.start));
+        st.at = Date.now();
+      }
       if ('err' in r) roomsFailed(r.err, ymd(now));
       else {
         st.roomsErr = null;
@@ -89,10 +105,9 @@ function load(h: HomeHost, force = false) {
         st.mine = m.occurrences.filter((x) => roomIds.has(x.calendar_id) && x.state !== 'cancelled');
         st.pending = m.pending.filter((x) => roomIds.has(x.calendar_id) && !st.mine.some((y) => y.event_id === x.event_id));
       }
-      st.error = '';
-      st.at = Date.now();
     } catch (e) {
-      st.error = errText(e);
+      dayFailed(e);
+      if (st.no) st.cals = [];
       roomsFailed(e, ymd(now)); // nothing was read: neither half of the rooms tab may look fresh
       mineFailed(e);
     } finally {
@@ -132,7 +147,7 @@ registerMoreTile({
   line: (h) => {
     const now = h.now.getTime();
     const e = st.occ.find((x) => Date.parse(x.start) > now);
-    if (!e) return st.error ? { text: tr('לא הצלחנו לטעון את היומן'), chip: html`${tr('לא נטען')}` } : { text: tr('אין אירועים קרובים') };
+    if (!e) return st.error ? { text: dayWords(), chip: html`${tr('לא נטען')}` } : { text: tr('אין אירועים קרובים') };
     const title = e.title ?? tr('אירוע');
     // HOME-V3-AUDITFIX-2437 (audit item 4): a long title does not fit the wall chip - the chip says only the hour, the title keeps it all
     const chip = title.length > 14 ? html`${tr('הבא ב-')}<span class="num">${timeOf(e.start)}</span>` : undefined;
@@ -156,7 +171,7 @@ registerScreen((h: HomeHost) => ({
     if (arg === 'book' || arg === 'day') st.tab = arg as 'day' | 'book';
     if (!tabs.some((t) => t[0] === st.tab)) st.tab = 'day';
     const sg = tabs.length > 1 ? h.seg('p2CalTab', tabs, st.tab, tr('תצוגה')) : nothing;
-    if (st.error && !st.at) return html`${h.head(tr('יומן'), '')}${h.empty('x', tr('לא הצלחנו לטעון את היומן'), st.error)}`;
+    if (st.error && !st.cals.length) return html`${h.headT(tr('יומן'), '', nothing, dayAgain())}${h.empty('x', tr('לא הצלחנו לטעון את היומן'), st.error)}`;
     if (st.tab === 'book') return book(h, sg);
     const days = stripDays(h);
     const today = ymd(h.now);
@@ -167,14 +182,14 @@ registerScreen((h: HomeHost) => ({
     const pg = paged(list, h.phone ? 4 : 6, h.pg('cal'));
     const canNew = family().some(bookable); // HOME-V3-FOLLOWUP-B-2431: a wall panel too (its own route below)
     const d0 = days.find((d) => d[2] === day)!;
-    return html`${h.headT(day === today ? tr('היום ביומן') : tr('יום {v1}, {v2} בחודש', { v1: d0[0], v2: d0[1] }), st.error ? html`<span role="status" data-load-failed>${tr('לא הצלחנו לטעון את היומן')}</span>` : list.length ? plural(list.length, tr('אירוע אחד'), tr('אירועים')) : tr('יום פנוי'), html`${sg}${wkSeg}`,
-      html`${st.error ? again() : nothing}${h.pager('cal', pg.pages)}${canNew ? html`<button class="hbtn strong" data-act="p2CalNew">${hi('plus')}<span class="bt">${tr('אירוע חדש')}</span></button>` : nothing}`)}
+    return html`${h.headT(day === today ? tr('היום ביומן') : tr('יום {v1}, {v2} בחודש', { v1: d0[0], v2: d0[1] }), st.error ? html`<span role="status" data-load-failed>${dayWords()}</span>` : list.length ? plural(list.length, tr('אירוע אחד'), tr('אירועים')) : tr('יום פנוי'), html`${sg}${wkSeg}`,
+      html`${dayAgain()}${h.pager('cal', pg.pages)}${canNew ? html`<button class="hbtn strong" data-act="p2CalNew">${hi('plus')}<span class="bt">${tr('אירוע חדש')}</span></button>` : nothing}`)}
       <div class="week" role="group" aria-label="${tr('ימי השבוע')}">${days.map(([l, n, s]) => {
         const k = st.occ.filter((o) => dayOf(o) === s).length;
         return html`<button class="wd" data-act="p2CalDay" data-v=${s} aria-pressed=${String(s === day)} data-today=${s === today ? '1' : nothing} data-past=${s < today ? '1' : nothing} aria-label=${tr('יום {l}, {n}, {k} אירועים', { l, n, k })}><span class="wdl">${l}</span><b class="num">${n}</b><span class="wk">${k ? html`<i></i>${k > 1 ? html`<i></i>` : nothing}${k > 2 ? html`<i></i>` : nothing}` : nothing}</span></button>`;
       })}</div>
       <div class="card-grid calg">${pg.items.length ? pg.items.map((e) => html`<div class="tile cev"><span class="ct"><b class="num">${e.all_day ? tr('כל היום') : timeOf(e.start)}</b>${e.all_day ? nothing : html`<span class="muted num">${timeOf(e.end)}</span>`}</span><span class="at"><b class="clamp2">${e.title ?? tr('תפוס')}</b><span class="muted clamp1">${[e.organizer?.name, calName(e.calendar_id)].filter(Boolean).join(' · ')}</span></span></div>`)
-        : h.empty(st.error ? 'x' : 'cal', st.loading ? tr('טוענים…') : st.error ? tr('לא הצלחנו לטעון את היומן') : tr('אין אירועים ביום הזה'), canNew ? tr('אפשר להוסיף אירוע בכפתור "אירוע חדש".') : '')}</div>`;
+        : h.empty(st.error ? 'x' : 'cal', st.loading ? tr('טוענים…') : st.error ? dayWords() : tr('אין אירועים ביום הזה'), canNew ? tr('אפשר להוסיף אירוע בכפתור "אירוע חדש".') : '')}</div>`;
   },
   ovl(o: ExtOvl) {
     if (o.kind === 'bookDel') return bookDelSheet(h, o);

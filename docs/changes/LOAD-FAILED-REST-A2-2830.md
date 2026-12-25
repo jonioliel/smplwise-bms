@@ -21,3 +21,10 @@ Base: `a6e0619741` (LOAD-FAILED-2820). Screens only: no route, no table, no perm
 ## Tests
 
 `unit-load-failed-rest-a2-2830.spec.ts`: a page spec over a mocked wire, written before the change (the first commit of the branch).
+
+On the PC, over real builds, at `1f9e8d5708`:
+
+- the base (`a6e0619741`): 8 of the spec's first 10 tests fail, as they should; the other two guard what was right before;
+- the branch: 13 of 13. `home-v3-p2` 17 of 17. `tsc` over the changed files and what they import, `eslint` on them and `unit-i18n-home`: clean.
+
+NOT_RUN: everything after `1f9e8d5708` - the events that fail alone, the refusal on the day, and their two tests.
