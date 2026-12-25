@@ -47,6 +47,9 @@ resident: before, a read of the first unit of the building was enough for it.
 | The other tests that open a unit by its address (`customer-amounts-2790`, `customer-card-on-2780`, `customer-card-off-2780`, `customer-figures-2800`, `customer-role-2800`, `customers-2790`, `unit-strip-restless-2810`, `evidence-tenants-residents-2690`) | NOT_RUN |
 | Types, ESLint | NOT_RUN |
 
+Reviewed by reading (aa2d, 26.12, `f56e6dd02c`): yes, once the checks are green. Two rare cases have no test: a link that arrives while a building picked by hand is still read, and the open floor when another
+building was picked in the meantime (the invented data has one building). The test of a card that is still on its way must also be seen to fail on `d450e40642`.
+
 ## 6. Release notes
 
 - HE: קישור מכרטיס לקוח אל יחידה פותח אותה ישר. קודם נפתחה לרגע היחידה הראשונה בבניין, עם כרטיס של דייר אחר. אם היחידה או הדייר שבקישור כבר לא שם, המסך אומר זאת ולא פותח דייר אחר במקומם.
