@@ -28,6 +28,8 @@ const PICTURE_MS = 2_000;
 
 /** RING-DURING-READ-2820: the server holds one talk per user, and lets go of it a moment after it was ended. The next talk waits for that, this long. */
 const TALK_CLOSE_MS = 5_000;
+/** The details of a station end after this: answer and decline are busy while a pressed answer waits for them. */
+const DETAILS_DEADLINE_MS = 8_000;
 const TALK_ASK_MS = 300;
 /** The talks this page asked for and does not know to be over (the server's id; null: none was given). Of the page, not of the element: the staff
  * banner and the home sheet replace each other. */
@@ -479,7 +481,7 @@ export class SwIncomingCall extends LitElement {
     const have = this.media.get(stationId);
     if (have instanceof Promise) return have;
     if (have !== undefined) return Promise.resolve(have);
-    const p = getStationMedia(stationId).then(
+    const p = getStationMedia(stationId, DETAILS_DEADLINE_MS).then(
       (m) => (this.media.set(stationId, m), m),
       () => (this.media.set(stationId, null), null),
     );
