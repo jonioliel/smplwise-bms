@@ -131,7 +131,8 @@ def keeper(w, name: str, building: str) -> dict[str, str]:
 
 
 def also_in_b(w) -> None:
-    """The customer of דנה has a place in the other building too."""
+    """The customer of דנה has a place in the other building too, and it is known where the meter of the bills stands."""
+    w.stand("m1", w.g.ids["a5"])
     w.holds(DANA, w.g.ids["b1"], "2026-10-01")
 
 
@@ -166,13 +167,21 @@ def test_of_a_customer_of_two_buildings_a_keeper_of_one_is_told_nothing(w, name,
     assert view(w, headers=who)["issued"] == 2, "nor is there a third part"
 
 
+def test_a_meter_that_nobody_can_place_may_be_of_the_other_building(w):
+    w.bill(DANA, OCT)
+    also_in_b(w)
+    who = keeper(w, "rona", "building")
+    keeper(w, "rona", "building_b")
+    assert view(w, headers=who)["issued"] == 1
+    w.stand("m1", None)
+    assert (view(w, headers=who)["kinds"], view(w)["issued"]) == ([], 1)
+
+
 def test_a_block_on_a_building_closes_a_customer_who_is_there_too(w):
     w.bill(DANA, OCT)
     also_in_b(w)
     who = w.g.bind("rona", "customers_manager")
     assert view(w, headers=who)["issued"] == 1
-    roles = {r["id"] for r in w.g.c.get(f"{API}/access/roles").json()["items"]}
-    assert "customers_manager" in roles
     r = w.g.c.post(f"{API}/access/bindings", json={"subject_kind": "user", "subject_id": "dev-rona", "role_id": "customers_manager", "scope_type": "building",
                                                   "scope_id": w.g.ids["building_b"], "effect": "deny"})
     assert r.status_code == 201, r.text

@@ -85,8 +85,10 @@ def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> 
 
 
 def cards(conn: Any, card_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """The rows of these cards, a removed one too."""
-    return {r["id"]: dict(r) for r in conn.execute(f"SELECT * FROM tenant_cards WHERE id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()}
+    """The rows of these cards, a removed one too, each with the building of its unit."""
+    return {r["id"]: dict(r) for r in conn.execute(
+        "SELECT c.*, f.building_id FROM tenant_cards c LEFT JOIN tenant_units u ON u.id = c.unit_id LEFT JOIN floors f ON f.id = u.floor_id "
+        f"WHERE c.id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()}
 
 
 def number_before(conn: Any, card_id: str, tail: str) -> str | None:

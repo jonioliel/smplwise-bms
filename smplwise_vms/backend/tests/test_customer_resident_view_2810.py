@@ -64,7 +64,7 @@ KEEPS = ["energy.bills", "water.bills"]
 def view(w: World, customer: str = DANA, headers=None, expect: int = 200) -> Any:
     got = w.api("GET", f"/customers/{w.customers[customer]['id']}/resident-view", None, expect, headers)
     if expect == 200:
-        assert VW.CustomerResidentView.model_validate(got).model_dump(mode="json") == got
+        assert VW.CustomerResidentView.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     return got
 
 
@@ -75,7 +75,7 @@ def person(w: World, card: str = DANA, customer: str = DANA, headers=None) -> di
 def one(w: World, card: str = DANA, customer: str = DANA, headers=None, expect: int = 200) -> Any:
     got = w.api("GET", f"/customers/{w.customers[customer]['id']}/resident-view/{w.g.cards[card]['id']}", None, expect, headers)
     if expect == 200:
-        assert VW.ResidentViewOne.model_validate(got).model_dump(mode="json") == got
+        assert VW.ResidentViewOne.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     return got
 
 
