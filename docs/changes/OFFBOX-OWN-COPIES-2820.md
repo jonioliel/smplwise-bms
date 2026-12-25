@@ -15,10 +15,12 @@ numbers, so each removed copies of the other.
 - The restore drill opens the newest copy of this installation; with none, the newest of all, as before.
 - The list of copies (`GET /backups/offbox/targets/{id}/copies`) adds `owner`: `this`, `other`, `unknown`. The restore dialog writes
   "from another installation" beside such a copy.
-- After an upgrade the older copies stay at the target until a person deletes them. After a computer was replaced, the copies of the
-  previous one stay too.
+- **After the upgrade the older copies stay at the target until a person deletes them there.** Their names do not say which installation
+  sent them, so deleting them automatically could delete the copies of another site. They take space, and the retention does not count them.
+  After a computer was replaced, the copies of the previous one stay too.
 
-A full copy of the whole computer (a cloned disk) has the same id, and so the same mark. This is not detected.
+A full copy of the whole computer (a cloned disk) has the same id, and so the same mark: two such
+computers that send to one folder still remove copies of each other. This is not detected. A folder of its own for every site avoids it.
 
 ## 2. The key of the copies is held outside the computer too
 
