@@ -160,7 +160,7 @@ def after_restore(conn: sqlite3.Connection) -> int:
     for kind in (eb.KIND, wb.KIND):
         gone += conn.execute(f"DELETE FROM bill_payments WHERE kind = ? AND bill_id NOT IN (SELECT id FROM {kind.table} WHERE state != 'draft')", (kind.name,)).rowcount
         for r in conn.execute("SELECT DISTINCT bill_id FROM bill_payments WHERE kind = ? ORDER BY bill_id", (kind.name,)).fetchall():
-            recount(kind, conn, r["bill_id"])
+            _recount(kind, conn, r["bill_id"])
     return gone
 
 
