@@ -137,7 +137,7 @@ def test_the_settings_are_checked_and_an_old_page_does_not_overwrite(w):
 
 
 def test_the_migration_adds_tables_only_and_runs_twice(w):
-    sql = (Path(__file__).resolve().parents[1] / "smplwise/migrations/0271_shift_roster.sql").read_text(encoding="utf-8")
+    sql = next((Path(__file__).resolve().parents[1] / "smplwise/migrations").glob("*_shift_roster.sql")).read_text(encoding="utf-8")  # the number may move when the version is put together
     code = re.sub(r"--.*", "", sql)
     assert set(re.findall(r"^\s*(\w+ \w+)", code, re.M)) >= {"CREATE TABLE"} and not re.search(r"\b(ALTER|DROP|UPDATE|DELETE|INSERT)\b", code)
     with w.db.connection() as conn:

@@ -41,11 +41,20 @@ def missing(conn: sqlite3.Connection, team: dict[str, Any], count: int) -> None:
     tell(conn, "shift.people_missing", team["manager_user_id"], team, [], link="#/shift/team", count=count)
 
 
-def waiting(conn: sqlite3.Connection, user_id: str, count: int) -> str | None:
+def kind_words(source: str, place: str) -> dict[str, Any]:
+    """The name of a kind of alert and its place for a sentence, in both languages."""
+    from ..notify_policy import BY_KEY, I18N_PARAM
+    from ..notify_policy_en import TEMPLATES_EN
+
+    he = BY_KEY[source].label
+    return {"name": he, "place": place or "לא ידוע", I18N_PARAM: {"en": {"name": TEMPLATES_EN[source][0] if source in TEMPLATES_EN else he, "place": place or "not known"}}}
+
+
+def waiting(conn: sqlite3.Connection, user_id: str, source: str, params: dict[str, Any]) -> str | None:
     """One message to somebody who came on duty: so many open alerts wait. It rings like an alert of the shift, also at night; None = it is switched off."""
     from .. import notify
 
-    nid = tell(conn, "shift.alerts_waiting", user_id, {"name": ""}, [], count=count)
+    nid = tell(conn, source, user_id, {"name": ""}, [], **params)
     if nid is not None:
         notify._enqueue(conn, "dispatch", nid, {"mode": "escalate", "step": 1, "users": [user_id], "shift": "waiting"})
     return nid

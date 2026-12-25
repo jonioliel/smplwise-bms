@@ -32,7 +32,8 @@ GOING = ("queued", "sent", "retry")
 FAILURES = 3  # so many ticks in a row (30 seconds) a step may fail before the alert goes on without the team
 WAKING = ("webpush", "app", "whatsapp")  # the channels that wake a person; an e-mail or an announcement goes on as without a team
 SINGLES = 3  # so many critical alerts ring one by one when a shift comes on; the others are one message that says how many
-WAITING = "shift.alerts_waiting"  # that message
+WAITING, SAFETY_WAITING = "shift.alerts_waiting", "shift.safety_waiting"  # that message, and the one about many safety alerts of one kind in one building
+SAFETY = ("elevator.fire_service", "water.leak", "door.emergency.")  # beside the sources of the category `safety`
 GATHER = "gather"  # `shift_alert_people.via` inside one tick: told, and how is decided when all the alerts of the tick were seen
 SEVERITIES = {"critical": ("critical",), "alert": ("alert", "critical")}
 
@@ -188,8 +189,20 @@ def _tell(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], step: 
     return len(awake)
 
 
+def _is_safety(n: dict[str, Any]) -> bool:
+    """Life and limb: smoke, gas, carbon monoxide, a flood, an alarm, an emergency at the doors, an elevator in firefighter service."""
+    return n["severity"] == "critical" and (n["category"] == "safety" or n["source"].startswith(SAFETY))
+
+
+def _place_name(conn: sqlite3.Connection, building: str | None, notes: list[dict[str, Any]]) -> str:
+    row = conn.execute("SELECT name FROM buildings WHERE id = ?", (building,)).fetchone() if building else None
+    return row[0] if row else ", ".join(dict.fromkeys(n["place"] for n in notes if n.get("place")))
+
+
 def _gather(conn: sqlite3.Connection, later: list[Any]) -> None:
-    """Who came on duty, and all that waits for them: the newest critical alerts nobody took ring one by one, up to `SINGLES`; the rest is one message with the count."""
+    """Who came on duty, and all that waits for them. A safety alert nobody took rings by itself, however many there are; only when more than `SINGLES` of one kind wait in
+    one building they are one message, with the kind, the count and the place. Of the other critical alerts nobody took, those that wait longest ring one by one, up to
+    `SINGLES`. The rest is one message with the counts."""
     from . import tell as tl
 
     mine: dict[str, list[Any]] = {}
@@ -197,19 +210,38 @@ def _gather(conn: sqlite3.Connection, later: list[Any]) -> None:
         for u in users:
             mine.setdefault(u, []).append((a, n, held))
     alone: dict[str, tuple[dict[str, Any], bool, list[str]]] = {}
+    together: list[tuple[str, list[Any], str, dict[str, Any]]] = []
     for u, rows in mine.items():
-        one = [x for x in rows if not x[2] and x[1]["severity"] == "critical"][-SINGLES:]
-        rest = [x for x in rows if x not in one]
-        if len(rest) == 1 and len(one) < SINGLES:
-            one, rest = rows, []
-        via = tl.waiting(conn, u, len(rows)) if rest else None
-        if via is None:  # nothing to put together, or the administrator switched the message off
-            one, rest = rows, []
-        for a, _n, _held in rest:
-            conn.execute("UPDATE shift_alert_people SET via = ? WHERE notification_id = ? AND user_id = ?", (via, a["notification_id"], u))
-        for a, _n, held in one:
+        safety: dict[tuple[str, str | None], list[Any]] = {}
+        others, one, rest = 0, [], []
+        for x in rows:
+            _a, n, held = x
+            if not held and _is_safety(n):
+                safety.setdefault((n["source"], building_of(conn, n)), []).append(x)
+            elif not held and n["severity"] == "critical" and others < SINGLES:
+                others += 1
+                one.append(x)
+            else:
+                rest.append(x)
+        first = []
+        for (source, building), group in safety.items():
+            if len(group) > SINGLES:
+                together.append((u, group, SAFETY_WAITING, {"count": len(group), **tl.kind_words(source, _place_name(conn, building, [x[1] for x in group]))}))
+            else:
+                first += group
+        if len(rest) == 1 and others < SINGLES:
+            one, rest = one + rest, []
+        if rest:
+            together.append((u, rest, WAITING, {"count": len(rows), "critical": sum(1 for x in rows if x[1]["severity"] == "critical")}))
+        for a, _n, held in first + one:
             alone.setdefault(a["notification_id"], (a, held, []))[2].append(u)
     _alone(conn, alone.values())
+    for u, rows, source, params in together:
+        via = tl.waiting(conn, u, source, params)
+        if via is None:  # the administrator switched the message off
+            _alone(conn, [(a, held, [u]) for a, _n, held in rows])
+        else:
+            conn.executemany("UPDATE shift_alert_people SET via = ? WHERE notification_id = ? AND user_id = ?", [(via, a["notification_id"], u) for a, _n, _held in rows])
 
 
 def _alone(conn: sqlite3.Connection, rows: Any) -> None:
@@ -231,7 +263,9 @@ def plan_of(st: dict[str, Any], take: int | None) -> dict[str, Any]:
     first, second, third = st["alerts"]["steps"]
     take = take or second["after"]
     third = {**third, "after": min(third["after"], -(-third["after"] * take // second["after"]))}
-    return {"escalate": st["alerts"]["escalate"], "steps": [first, *sorted(({**second, "after": take}, third), key=lambda s: s["after"])]}
+    moved = third["after"] < take
+    return {"escalate": st["alerts"]["escalate"], "steps": [first, third, {**second, "after": take}] if moved else [first, {**second, "after": take}, third],
+            "moved": moved, "repeat": third["to"] == "managers"}
 
 
 def _waits(conn: sqlite3.Connection, nid: str, a: dict[str, Any], step: int | None, now: dt.datetime) -> None:
@@ -278,15 +312,24 @@ def _step(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board:
     count = _tell(conn, a, n, to, users, board, now, again=i > 0 and to == "users")
     if count and to == "backup":
         conn.execute("UPDATE shift_alerts SET backup_told_at = ? WHERE notification_id = ?", (iso_utc(now), n["id"]))
+    if i and to == "managers" and a["plan"]["moved"]:  # they come before the backup, and are reminded as always
+        _repeat(conn, a, now)
     _audit_step(conn, a, to, count + late)
     return count + late
 
 
+def _repeat(conn: sqlite3.Connection, a: dict[str, Any], now: dt.datetime) -> None:
+    """When the third step of the installation is the managers', the existing escalation goes on from here, when it is on and has more steps."""
+    esc = nsettings.load(conn)["escalation"]
+    more = a["plan"]["repeat"] and a["plan"]["escalate"] and esc["enabled"] and esc["steps"] > 1
+    conn.execute("UPDATE notifications SET escalation_step = 1, escalate_at = ? WHERE id = ?", (iso_utc(now + dt.timedelta(minutes=esc["after_min"])) if more else None, a["notification_id"]))
+
+
 def _last(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
-    """The last step. When it is the managers', the existing escalation goes on from here, when it is on and has more steps."""
+    """The last step."""
     from .. import notify
 
-    to, esc = a["plan"]["steps"][2]["to"], nsettings.load(conn)["escalation"]
+    to = a["plan"]["steps"][2]["to"]
     users, here = _step_people(conn, a, n, board, 2), _on_now(board, a) if _duty(a, 2) else []
     lost = [u for u in _lost(conn, a) if u not in here and u not in users]
     late = _tell(conn, a, n, "shift", [u for u in here if u not in users], board, now)
@@ -294,9 +337,8 @@ def _last(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board:
     if count and to == "backup":
         conn.execute("UPDATE shift_alerts SET backup_told_at = ? WHERE notification_id = ?", (iso_utc(now), n["id"]))
     count += late
-    more = to == "managers" and a["plan"]["escalate"] and esc["enabled"] and esc["steps"] > 1
-    again = iso_utc(now + dt.timedelta(minutes=esc["after_min"])) if more else None
-    conn.execute("UPDATE notifications SET escalation_step = 1, escalate_at = ? WHERE id = ?", (again, n["id"]))
+    if not a["plan"]["moved"]:
+        _repeat(conn, a, now)
     notify._event(conn, n["id"], "escalated", iso_utc(now), step=1, count=count)
     _audit_step(conn, a, to, count)
     _waits(conn, n["id"], a, None, now)
@@ -377,10 +419,20 @@ def _steps(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board
     conn.execute("UPDATE notifications SET escalate_at = NULL WHERE id = ?", (nid,))
     if _step(conn, a, n, board, now, 0):
         _waits(conn, nid, a, 1, now)
+    elif a["plan"]["moved"] and _both(conn, a, n, board, now):
+        pass
     elif _step(conn, a, n, board, now, 1) or _as_today(conn, a, n):
         _waits(conn, nid, a, 2, now)
     else:
         _last(conn, a, n, board, now)
+
+
+def _both(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> int:
+    """Nobody of the shift can be reached, and the time of the team is longer than the third step: the backup does not wait for that time, it is called with the managers."""
+    count = _step(conn, a, n, board, now, 1) + _step(conn, a, n, board, now, 2)
+    if count:
+        _waits(conn, n["id"], a, None, now)
+    return count
 
 
 def _rose(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board: Board, now: dt.datetime) -> None:
@@ -388,7 +440,7 @@ def _rose(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], board:
     nid = n["id"]
     if a["done_at"] is None and a["taken_by"] is None:
         if n["state"] == "open":
-            if a["next_step"]:
+            if a["next_step"] and not (a["plan"]["moved"] and a["next_step"] == "3"):  # there the managers heard already, and their reminder goes on
                 conn.execute("UPDATE notifications SET escalate_at = NULL WHERE id = ?", (nid,))
             if users := [u for u, r in _told(conn, a).items() if r["told"]]:
                 _ring(conn, a, users)
@@ -469,7 +521,7 @@ def tick(conn: sqlite3.Connection) -> int:
 
     now, board, done, later = notify.now_utc(), None, 0, []  # type: ignore[var-annotated]
     for r in conn.execute("SELECT a.* FROM shift_alerts a JOIN notifications n ON n.id = a.notification_id WHERE a.done_at IS NULL AND "
-                          "((a.taken_by IS NULL AND n.state = 'open') OR (a.taken_by IS NOT NULL AND n.state = 'acknowledged')) ORDER BY a.began_at").fetchall():
+                          "((a.taken_by IS NULL AND n.state = 'open') OR (a.taken_by IS NOT NULL AND n.state = 'acknowledged')) ORDER BY a.began_at, a.rowid").fetchall():
         a = _row(r)
         conn.execute("SAVEPOINT shift_step")
         kept = len(later)
@@ -577,6 +629,8 @@ def _advance(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.
         if not a["as_today"]:
             _as_today(conn, a, n)
         if a["next_step"]:
+            if a["next_step"] == "2" and a["plan"]["moved"]:
+                _repeat(conn, a, now)
             _waits(conn, nid, a, 2, now)
         came = 0
     else:
@@ -586,6 +640,8 @@ def _advance(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.
     if not due and (reached or a["as_today"]):
         return int(came > 0)
     if a["next_step"] == "2" and board.settings["enabled"]:
+        if a["plan"]["moved"] and not reached and _both(conn, a, n, board, now):
+            return 1
         if _step(conn, a, n, board, now, 1):
             _waits(conn, nid, a, 2, now)
         elif reached:
@@ -638,7 +694,7 @@ def _route(conn: sqlite3.Connection, nid: str, mode: str, item: dict[str, Any]) 
         return Route("step", frozenset(), True) if item.get("shift") == "waiting" else None
     a = _get(conn, nid)
     if a is None:  # the message that speaks of several alerts rings once, by its own dispatch (`tell.waiting`)
-        waiting = conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source = ?", (nid, WAITING)).fetchone()
+        waiting = conn.execute("SELECT 1 FROM notifications WHERE id = ? AND source IN (?,?)", (nid, WAITING, SAFETY_WAITING)).fetchone()
         return Route("inbox", frozenset(), True) if waiting else None
     n = _note(conn, nid)
     told = frozenset(u for u, r in _told(conn, a).items() if r["told"]) | (_awake(conn, a) if item.get("shift") == "rest" else frozenset())
@@ -840,14 +896,15 @@ class Viewer:
         read = {r[0]: r[1] for r in self.conn.execute("SELECT user_id, read_at FROM notification_recipients WHERE notification_id = ?", (nid,)).fetchall()}
         sent: dict[str, str] = {}
         failed: set[str] = set()
-        for r in self.conn.execute("SELECT user_id, status, COALESCE(sent_at, created_at) AS at FROM notification_deliveries WHERE notification_id = ? AND mode = 'escalate' "
-                                   "ORDER BY created_at DESC", (nid,)).fetchall():
+        for r in self.conn.execute("SELECT user_id, status, COALESCE(sent_at, created_at) AS at, created_at FROM notification_deliveries WHERE notification_id = ? AND mode = 'escalate' "
+                                   "UNION ALL SELECT d.user_id, d.status, COALESCE(d.sent_at, d.created_at), d.created_at FROM shift_alert_people p JOIN notification_deliveries d "
+                                   "ON d.notification_id = p.via AND d.user_id = p.user_id WHERE p.notification_id = ? AND d.mode = 'escalate' ORDER BY created_at DESC", (nid, nid)).fetchall():
             if r["status"] in ("queued", "sent", "retry"):
                 sent[r["user_id"]] = r["at"]
             else:
                 failed.add(r["user_id"])
         out = []
-        waits = _pending(self.conn, nid)
+        waits = _on_way(self.conn, a)
         for u, r in {r["user_id"]: r for r in self.conn.execute("SELECT * FROM shift_alert_people WHERE notification_id = ? ORDER BY at, rowid", (nid,)).fetchall()}.items():
             if u == a["taken_by"]:
                 status, at = "taken", a["taken_at"]
@@ -903,8 +960,9 @@ def steps_now(conn: sqlite3.Connection, board: Board, me: str, alerts: dict[str,
             fresh = {p["user_id"] for p in s["people"] if p["reach"] != "none" and (s["to"] == "users" or p["user_id"] not in seen)}
             heard.append(bool(fresh))
             seen |= fresh
-        after = [0, plan["steps"][1]["after"] if heard[0] else 0, plan["steps"][2]["after"] if heard[1] or not heard[0] else plan["steps"][1]["after"]]
-        works = [True, plan["escalate"] or not heard[0], plan["escalate"]]
+        at_once = plan["moved"] and not heard[0]  # `_both`
+        after = [0, 0, 0] if at_once else [0, plan["steps"][1]["after"] if heard[0] else 0, plan["steps"][2]["after"] if heard[1] or not heard[0] else plan["steps"][1]["after"]]
+        works = [True, plan["escalate"] or not heard[0], plan["escalate"] or at_once]
         for s, minutes, ok, on in zip(steps, after, heard, works, strict=True):
             s |= {"after": minutes, "at": iso_utc(board.now + dt.timedelta(minutes=minutes)), "skipped": not ok, "off": not on}
         out.append({"team": {"id": t["id"], "name": t["name"]}, "covers": board.covers(t["id"]), "steps": steps, "everyone": not heard[0] and not heard[1]})

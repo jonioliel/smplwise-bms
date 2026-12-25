@@ -174,11 +174,37 @@ def test_the_managers_come_before_the_backup_of_a_team_with_a_very_long_time(w):
     w.tick(19)
     assert w.told(nid) == {"shay"} and w.alert(nid)["next_step"]["step"] == "managers"
     w.tick(1)
-    assert w.told(nid) == {"shay", "joni"} and w.alert(nid)["backup_told_at"] is None
-    w.tick(9)
+    assert w.told(nid) == {"shay", "joni"} and w.alert(nid)["backup_told_at"] is None and rings(w, nid, "joni") == 1
+    w.tick(5)
+    assert rings(w, nid, "joni") == 2  # the reminder of the installation (two steps, five minutes) is theirs also before the backup
+    w.tick(4)
     assert w.told(nid) == {"shay", "joni"}
     w.tick(1)
     assert w.told(nid) == {"shay", "joni", "tamar"} and w.alert(nid)["backup_told_at"]
+    w.tick(30)
+    assert rings(w, nid, "joni") == 2 and rings(w, nid, "tamar") == 1
+
+
+@pytest.mark.parametrize("how", ["nobody", "failed"])
+def test_with_nobody_on_the_shift_the_backup_of_such_a_team_is_called_with_the_managers(w, how):  # noqa: F811
+    w.subscribe("tamar", "joni", "dana")
+    t = w.crew("shay")
+    put(w, steps=[step(0, "shift"), step(2, "backup"), step(20, "managers")])
+    w.run("UPDATE shift_teams SET take_minutes = 30 WHERE id = ?", t)
+    if how == "failed":
+        w.subscribe("shay")
+    else:
+        now = w.ok("GET", PATH)["now"][0]
+        assert [x[:2] for x in seen(now)] == [("shift", 0), ("managers", 0), ("backup", 0)] and not now["everyone"]
+    nid = w.emit()
+    if how == "failed":
+        w.flush()
+        w.run("UPDATE notification_deliveries SET status = 'failed' WHERE notification_id = ?", nid)
+        w.tick(0.2)
+    w.flush()
+    assert {"tamar", "joni"} <= w.told(nid) and "dana" not in w.told(nid) and w.alert(nid)["next_step"] is None
+    w.tick(5)
+    assert rings(w, nid, "joni") == 2 and rings(w, nid, "tamar") == 1
 
 
 # ---------------------------------------------------------------- "this is how it comes out now"
@@ -263,15 +289,15 @@ def many(w: Alerts, count: int, severity: str | None = None) -> list[str]:  # no
     return out
 
 
-def summaries(w: Alerts, user: str) -> list[tuple[str, int]]:  # noqa: F811
+def summaries(w: Alerts, user: str, source: str = "shift.alerts_waiting") -> list[tuple[str, int]]:  # noqa: F811
     """(the text, how many times it rang) of the messages that speak of several alerts."""
     return [(n["body"], rings(w, n["id"], user)) for n in
-            w.rows("SELECT n.id, n.body FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = 'shift.alerts_waiting' AND r.user_id = ?", w.ids[user])]
+            w.rows("SELECT n.id, n.body FROM notifications n JOIN notification_recipients r ON r.notification_id = n.id WHERE n.source = ? AND r.user_id = ?", source, w.ids[user])]
 
 
-def before_the_change(w: Alerts) -> tuple[str, str]:  # noqa: F811
+def before_the_change(w: Alerts, **kw) -> tuple[str, str]:  # noqa: F811
     w.subscribe("shay", "noa", "tamar", "joni")
-    pair = two_shifts(w, backup="tamar")
+    pair = two_shifts(w, backup="tamar", **kw)
     w.at = dt.datetime(2026, 12, 29, 12, 40, tzinfo=dt.timezone.utc)  # 14:40, the shift changes at 15:00
     return pair
 
@@ -284,7 +310,9 @@ def test_a_shift_that_comes_on_to_thirty_alerts_hears_three_and_one_message(w): 
     was = {u: sum(rings(w, i, u) for i in ids) for u in (first, "tamar", "joni")}
     w.tick(11)  # 15:01
     assert sum(rings(w, i, second) for i in ids) == 3
-    assert [(b.split()[0], r) for b, r in summaries(w, second)] == [("30", 1)]
+    assert [rings(w, i, second) for i in ids[:3]] == [1, 1, 1]  # those that wait longest
+    assert [r for _b, r in summaries(w, second)] == [1] and summaries(w, second)[0][0].startswith("30 התראות פתוחות מהמשמרת הקודמת, 30 מהן קריטיות")
+    assert {next(p["status"] for p in w.alert(i, second)["people"] if p["user_id"] == w.ids[second]) for i in ids} == {"sent"}  # the one message counts for each
     w.tick(1)
     w.tick(30)
     assert sum(rings(w, i, second) for i in ids) == 3 and len(summaries(w, second)) == 1
@@ -293,12 +321,55 @@ def test_a_shift_that_comes_on_to_thirty_alerts_hears_three_and_one_message(w): 
     assert not w.rows("SELECT 1 FROM shift_alert_people WHERE via = 'gather'")
 
 
+def smoke(w: Alerts, floor: str, name: str) -> str:  # noqa: F811
+    nid = w.emit("sensor.smoke", "door", name, origin={"floor_id": floor})
+    w.flush()
+    return nid
+
+
+def test_a_safety_alert_rings_by_itself_beside_the_three(w):  # noqa: F811
+    t = w.tree()
+    _first, second = before_the_change(w, kinds=("doors", "smoke_gas"))
+    old = smoke(w, t["floor2"], "s0")
+    w.tick(1)
+    doors = many(w, 5)
+    more = [smoke(w, t["floor3"], f"s{i}") for i in (1, 2)]
+    w.tick(20)
+    assert [rings(w, i, second) for i in [old, *more]] == [1, 1, 1] and [rings(w, i, second) for i in doors] == [1, 1, 1, 0, 0]
+    assert summaries(w, second)[0][0].startswith("8 התראות פתוחות") and summaries(w, second, "shift.safety_waiting") == []
+
+
+def test_many_safety_alerts_of_one_kind_in_one_building_are_one_message_with_the_place(w):  # noqa: F811
+    t = w.tree()
+    other = w.ok("POST", f"/sites/{t['site']}/buildings", status=201, json={"name": "מבנה ב"})["id"]
+    f = w.ok("POST", f"/buildings/{other}/floors", status=201, json={"name": "קומה 1", "level": 1})["id"]
+    _first, second = before_the_change(w, kinds=("doors", "smoke_gas"))
+    here, there, door_ = [smoke(w, t["floor2"], f"a{i}") for i in range(4)], [smoke(w, f, f"b{i}") for i in range(2)], many(w, 1)
+    w.tick(21)
+    assert [rings(w, i, second) for i in here] == [0] * 4 and [rings(w, i, second) for i in there + door_] == [1] * 3
+    (body, rang), = summaries(w, second, "shift.safety_waiting")
+    assert rang == 1 and body.startswith("4 התראות פתוחות") and "מבנה א" in body and summaries(w, second) == []
+    title = w.rows("SELECT title FROM notifications WHERE source = 'shift.safety_waiting'")[0]["title"]
+    assert title == "בטיחות: עשן, 4 התראות"
+
+
+def test_a_safety_alert_in_somebodys_care_is_in_the_message(w):  # noqa: F811
+    t = w.tree()
+    first, second = before_the_change(w, kinds=("doors", "smoke_gas"))
+    ids = [smoke(w, t["floor2"], f"a{i}") for i in range(2)]
+    for i in ids:
+        w.take(i, first)
+    w.tick(21)
+    assert [rings(w, i, second) for i in ids] == [0, 0] and len(summaries(w, second)) == 1
+
+
 def test_alerts_that_are_not_critical_are_one_message(w):  # noqa: F811
     put(w, severities="alert")
     _first, second = before_the_change(w)
     ids = many(w, 2, "alert")
     w.tick(21)
     assert [rings(w, i, second) for i in ids] == [0, 0] and [r for _b, r in summaries(w, second)] == [1]
+    assert "0 מהן קריטיות" in summaries(w, second)[0][0]
 
 
 def test_alerts_in_the_care_of_the_shift_that_ended_are_one_message_to_the_next(w):  # noqa: F811

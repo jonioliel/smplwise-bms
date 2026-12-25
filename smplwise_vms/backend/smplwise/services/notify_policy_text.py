@@ -84,6 +84,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "shift.team_joined": ("צורפת לצוות", "You were added to a team"),
     "shift.swap_for_you": ("ביקשו החלפה בשבילך", "A swap was asked for you"),
     "shift.alerts_waiting": ("התראות פתוחות בתחילת משמרת", "Open alerts when a shift begins"),
+    "shift.safety_waiting": ("הרבה התראות בטיחות מאותו סוג בתחילת משמרת", "Many safety alerts of one kind when a shift begins"),
     "shift.people_missing": ("אנשי צוות בלי חשבון אחרי שחזור", "Team people without an account after a restore"),
     "shift.whatsapp_asked": ("בקשה לחבר וואטסאפ", "Request to connect WhatsApp"),
     "door.relock_unconfirmed": ("חלון פתיחה: חזרה למצב רגיל לא אושרה", "Door window: return to normal not confirmed"),

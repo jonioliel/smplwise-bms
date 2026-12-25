@@ -82,13 +82,14 @@ def _from_281(settings, tmp_path, monkeypatch, old_page_on: bool) -> World:
     """A database of the version before the area, with a person in every mode, and the application of this version started on it."""
     real, older = dbmod.MIGRATIONS_DIR, tmp_path / "at-281"
     older.mkdir()
+    area = next(int(f.name.split("_", 1)[0]) for f in real.glob("*_shift_roster.sql"))  # the number may move when the version is put together
     for f in real.glob("*.sql"):
-        if int(f.name.split("_", 1)[0]) <= 270:
+        if int(f.name.split("_", 1)[0]) < area:
             shutil.copy(f, older / f.name)
     decided = json.dumps([OLD if h == NEW else h for h in page_routes.catalogue().pages if h not in PARTS - {NEW}])
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", older)
     database = Database(settings.db_path)
-    assert database.migrate()[-1] <= 270
+    assert database.migrate()[-1] < area
     with database.connection() as conn:
         at = now_iso()
         choices = [("user", f"dev-{who}", c) for who, _role, c, _pages in PEOPLE if c] + [("role", "editor", ("except", [], [OLD]))]

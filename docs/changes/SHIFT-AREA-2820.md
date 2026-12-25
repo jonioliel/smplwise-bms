@@ -463,9 +463,16 @@ screen says by name who will stop being woken; an alert marked in `alerts.ring_e
 to receive, so these never reach them.
 
 The people are read when the alert begins. While nobody took it, whoever comes on duty - the next shift, or a replacement in the middle - hears of it within ten seconds, once in a shift, also after the last step.
-Many at once are put together: the newest critical alerts nobody took ring one by one, up to three; the rest - older ones, those that are not critical, and those in the care of somebody whose shift
-ended - is one message, `shift.alerts_waiting`, "30 open alerts from the previous shift", with the link to the shift page. The count is all that wait for this person. It rings like an alert of the shift
-(the app and a confirmed WhatsApp, no quiet hours). A single one that remains rings for itself. When the administrator switches this message off, each alert rings.
+Many at once are put together, person by person:
+
+- A safety alert nobody took always rings by itself: a critical one of the category `safety` (smoke, gas, carbon monoxide, a water leak, an alarm), `water.leak`, `elevator.fire_service`, `door.emergency.*`.
+  Only when more than three of one kind wait in one building they are one message, `shift.safety_waiting`, with the kind, the count and the place.
+- Of the other critical alerts nobody took, the three that wait longest ring one by one.
+- The rest - more critical ones, those that are not critical, those in the care of somebody whose shift ended - is one message, `shift.alerts_waiting`: "30 open alerts from the previous shift, 27 of them
+  critical". The counts are of all that wait for this person. A single one that remains rings for itself.
+
+Both messages ring like an alert of the shift (the app and a confirmed WhatsApp, no quiet hours) and lead to the shift page. They count as told: the person is `sent` in `people` of each alert, and nobody
+further is called because of them. When the administrator switches such a message off, each alert rings.
 
 ### The steps as they are set
 
@@ -492,6 +499,7 @@ The same `to` twice is 422 `steps.to`, except `users`.
 - `escalate` off: only the first people who can be reached are told (`off` on the second step then, and on the third always). An alert is still never left without a recipient.
 - A team with its own `take_minutes` has its second step then. A shorter time brings the third nearer in the same proportion (5 and 10 with a team time of 2: 2 and 4). A longer one never puts the third
   off: it keeps the time of the installation (2 and 20 with a team time of 10: 10 and 20), and comes first when the team's time is longer than that too (30: the third step at 20, the backup at 30).
+  The managers then get their usual reminder from 20 on, and when nobody of the shift can be reached the backup is called at once together with them.
   `now[].steps` are therefore in the order of their time; read `to`, not the place in the list.
 - An alert that began goes on with the steps it began with. Taking it stops them. After the last step the existing escalation repeats only when that step is `managers`.
 - The page stands beside the escalation settings, so the right is theirs: whoever holds `notify.manage` at the installation, without any right of the shift area, may also switch the later
@@ -605,7 +613,7 @@ Audit rows hold ids, days and counts, never a phone number, the reason of an abs
 `shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`, `shift.alert.take_over`, `shift.alert.release`, `shift.restore`. The end of a shift is `shift.end`; the handover of the site keeps `shift.handover.create`.
 
 New notification sources, each to the person it concerns only, in the app and on WhatsApp when the administrator turned WhatsApp on for that source: `shift.assigned`, `shift.changed`,
-`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager), `shift.alerts_waiting` (many open alerts when a shift begins).
+`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager), `shift.alerts_waiting` and `shift.safety_waiting` (many open alerts when a shift begins).
 
 ## 12. For the screens
 
@@ -632,8 +640,8 @@ Corrections since the first commit:
   keep every slot that somebody had already changed by hand as it is, and stop where a later version that was already saved begins. `PUT .../pattern` cannot start today when a shift of today has already begun (422
   `pattern.from_day`): that shift would vanish from the history.
 - 2026-12-25, the backup of the project, decided by the lead: the plan is in the archive (section 11). Until then no shift table was.
-- 2026-12-25, after the review of the steps: the third step never waits longer than the installation set it, whatever the time of a team; a shift that comes on to many open alerts hears up to three
-  critical ones and one message. New column `shift_alert_people.via` in 0272: a database that ran an earlier 0272 has to be made again.
+- 2026-12-25, after the review of the steps: the third step never waits longer than the installation set it, whatever the time of a team; a shift that comes on to many open alerts hears every
+  safety alert, up to three other critical ones and one message. New column `shift_alert_people.via` in 0272: a database that ran an earlier 0272 has to be made again.
 - 2026-12-25, second review: a message about a held alert really leaves on WhatsApp and on a retry; the end of a shift goes on to the backup and the managers when no message left; the note of a swap is not archived.
 - 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
 - 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is
