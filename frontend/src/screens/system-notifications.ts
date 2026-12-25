@@ -107,6 +107,8 @@ export class SystemNotifications extends LitElement {
   @state() private mailBusy: 'save' | 'test' | null = null;
   @state() private mailResult: MailTestResult | null = null;
   @state() private mailError = '';
+  /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
+  @state() private mailStale = false;
   @state() private picker: { target: 'esc' | string; selected: string[] } | null = null;
   @state() private now = Date.now();
   /** CLOCK-293: the screen's clock minus the wall clock (zero live; the demo's fixed mock clock keeps its own base), so the relative times age. */
@@ -1077,13 +1079,14 @@ export class SystemNotifications extends LitElement {
     this.mail = { ...mailShown(form, this.mail), ...(this.mail.password ? {} : { pwEdit: now.pwEdit }) };
   }
   private setMail(m: MailDraft) {
+    this.mailStale = false;
     this.mail = m;
     if (this.mailForm) mailTyped(this.mailForm, m);
   }
   private mailMeanwhile(form: SharedEdit<MailValues, MailPart>) {
     const label: Record<MailPart, string> = { host: tr('שרת'), port: tr('פורט'), security: tr('אבטחה'), user: tr('משתמש'), from: tr('מאת'), recipients: tr('נמענים'), waiting: tr('כתובות שמחכות לאישור'), link_base: tr('כתובת Arx לקישור'), by_person: tr('לפי ההרשאות של המשתמש') };
     const value = (f: MailPart, v: MailValues): string => (f === 'by_person' ? (v.by_person ? tr('כן') : tr('לא')) : f === 'security' ? (v.security === 'none' ? tr('ללא') : v.security.toUpperCase()) : f === 'recipients' || f === 'waiting' ? v[f].join(', ') : String(v[f]));
-    return conflictBox(form, { label: (f) => label[f], value, disabled: this.mailBusy !== null, refused: !!this.mailError, chosen: () => {
+    return conflictBox(form, { label: (f) => label[f], value, disabled: this.mailBusy !== null, refused: this.mailStale, chosen: () => {
       this.mail = mailShown(form, this.mail);
       if (!form.both.length) this.mailError = '';
     } });
@@ -1105,6 +1108,7 @@ export class SystemNotifications extends LitElement {
       return;
     }
     this.mailError = '';
+    this.mailStale = false;
     this.mailBusy = 'save';
     try {
       const saved = await notify().saveEmail(body);
@@ -1125,6 +1129,7 @@ export class SystemNotifications extends LitElement {
         if (s && this.settings) {
           this.settings = { ...this.settings, email: s.email };
           this.followMail(s);
+          this.mailStale = true;
         }
       }
     } finally {

@@ -34,7 +34,7 @@ def expect(sent: str | None, now: str) -> None:
 def merge(stored: Mapping[str, Any], was: Mapping[str, Any], changes: Mapping[str, Any], *, lists: Collection[str] = (), empty_is_all: Collection[str] = ()) -> dict[str, Any]:
     """The changed fields with the value to store. A field that was changed meanwhile to something else is refused (409 `changed_meanwhile`, the fields
     named), except a list of ids: there both people's additions and removals hold. A list whose emptiness means "all" is merged only while nobody
-    emptied or began it."""
+    emptied or began it. A list counts as the same in any order, so one whose order matters (steps, a rota) does not go through here."""
     unknown = [k for k in changes if k not in stored]
     if unknown:
         raise field_error("שדה לא מוכר בהגדרה.", unknown)

@@ -52,6 +52,8 @@ export class NoticeCompose extends LitElement {
     return this.form?.draft ?? null;
   }
   @state() private err = '';
+  /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
+  @state() private stale = false;
   @state() private audCount: number | null = null;
   @state() private audScope = true;
   @state() private busy = false;
@@ -64,6 +66,7 @@ export class NoticeCompose extends LitElement {
     if (changed.has('draft')) {
       this.form = this.draft ? new SharedEdit(NOTICE_PARTS, this.draft) : null;
       this.err = '';
+      this.stale = false;
       this.confirming = false;
       this.confirmResend = false;
       this.audCount = null;
@@ -86,6 +89,7 @@ export class NoticeCompose extends LitElement {
     this.form?.set(p.severity === 'critical' ? { ...p, pinned: true, untilArchived: false } : p);
     this.requestUpdate();
     this.err = '';
+    this.stale = false;
     this.confirming = false;
     this.confirmResend = false;
     if ('aud' in p || 'floors' in p || 'groups' in p || 'roles' in p) this.refreshAudience();
@@ -127,7 +131,10 @@ export class NoticeCompose extends LitElement {
     if (!(e instanceof ApiError) || e.status !== 409 || !form.draft.id) return;
     const r = await getNotice(form.draft.id).catch(() => null);
     if (!r?.notice.audience || this.form !== form) return;
-    form.moved(draftOf(r.notice));
+    const now = draftOf(r.notice);
+    form.moved(now);
+    form.set({ status: now.status, revision: now.revision }); // not fields of the form: they follow what is saved
+    this.stale = e.code === 'changed_meanwhile';
     this.audCount = null;
     this.refreshAudience();
   }
@@ -142,6 +149,7 @@ export class NoticeCompose extends LitElement {
       return;
     }
     this.busy = true;
+    this.stale = false;
     try {
       // NOTICEPUSH-295: only a writer with notices.push sends the tick; a published notice never pushes again, so nothing is sent for it.
       // Publishing sends the value the checkbox shows (the default included); saving a draft remembers only what the author touched.
@@ -178,6 +186,7 @@ export class NoticeCompose extends LitElement {
       return;
     }
     this.busy = true;
+    this.stale = false;
     try {
       await this.saveChanges(form);
       const out = resendOutcome((await resendNotice(d.id, form.draft.revision)).push);
@@ -255,7 +264,7 @@ export class NoticeCompose extends LitElement {
       if (d.aud === 'place') return names(d.floors, this.floors.map((x) => ({ id: x.id, name: `${x.building} · ${x.name}` })));
       return d.aud === 'group' ? [names(d.groups, this.groups), names(d.roles, this.roles)].filter(Boolean).join(', ') : nt(d.aud === 'all' ? 'audAll' : 'audTv');
     };
-    return conflictBox(form, { label: (f) => label[f], value, disabled: this.busy, refused: !!this.err, chosen: () => { this.err = ''; this.confirmResend = false; this.refreshAudience(); this.requestUpdate(); } });
+    return conflictBox(form, { label: (f) => label[f], value, disabled: this.busy, refused: this.stale, chosen: () => { this.err = ''; this.confirmResend = false; this.refreshAudience(); this.requestUpdate(); } });
   }
 
   /** " · מגדל א" after a board that belongs to a building (MULTI-BUILDING-HOME-2500, Q68). */

@@ -33,6 +33,8 @@ export class SystemCallBanner extends LitElement {
   /** SETTINGS-INTERCOM-CARDS-2401: drawn inside a card of layout a - no heading of its own; the summary line is reported instead. */
   @property({ type: Boolean, reflect: true }) bare = false;
   @state() private view: CallBannerSettingsView | null = null;
+  /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
+  @state() private stale = false;
   /** the open form, beside what somebody else may save meanwhile */
   private edit: SharedEdit<CallBannerSettings, Part> | null = null;
   @state() private busy = false;
@@ -109,6 +111,7 @@ export class SystemCallBanner extends LitElement {
 
   private patch(p: Partial<CallBannerSettings>): void {
     if (!this.edit) return;
+    this.stale = false;
     this.edit.set(p);
     this.requestUpdate();
     this.message = '';
@@ -130,6 +133,7 @@ export class SystemCallBanner extends LitElement {
     if (!e || this.busy || !e.ready) return;
     this.busy = true;
     this.error = '';
+    this.stale = false;
     try {
       const v = await changeCallBannerSettings(part(PARTS, e.changed, e.draft), part(PARTS, e.changed, e.base));
       this.view = v;
@@ -150,6 +154,7 @@ export class SystemCallBanner extends LitElement {
       if (this.edit !== e) return;
       this.view = v;
       e.moved(v.settings);
+      this.stale = true;
     } catch (err) {
       this.error = describeError(err);
     }
@@ -161,7 +166,7 @@ export class SystemCallBanner extends LitElement {
     const names = (ids: string[], of: readonly { id: string; name: string }[] = []) => ids.map((id) => of.find((x) => x.id === id)?.name || id).join(', ');
     const text = (f: Part, s: CallBannerSettings): string => (f === 'mode' ? { off: t.off, everyone: t.everyone, roles: t.roles }[s.mode] : f === 'sound' ? (s.sound ? t.soundOn : t.soundOff)
       : f === 'roles' ? names(s.roles, this.view?.roles) : s.stations.length ? names(s.stations, this.view?.stations) : t.stationsAll);
-    return conflictBox(e, { label: (f) => label[f], value: text, disabled: this.busy, refused: !!this.error, chosen: () => {
+    return conflictBox(e, { label: (f) => label[f], value: text, disabled: this.busy, refused: this.stale, chosen: () => {
       if (!e.both.length) this.error = '';
       this.requestUpdate();
     } });

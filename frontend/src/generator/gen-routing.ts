@@ -63,6 +63,8 @@ export class GenRouting extends LitElement {
   /** LOST-EDITS-2820: the open drawer, beside what somebody else may save meanwhile; `sevRev` is the version it stands on (0: nothing was set). */
   private sevForm: SharedEdit<SevValues, keyof SevValues> | null = null;
   private sevRev = 0;
+  /** The server said that somebody saved meanwhile, and nothing was typed or sent since: only then is the person asked to save again. */
+  @state() private sevStale = false;
   @state() private draft: PolicyBodyValue = { ...DEFAULT_POLICY };
   @state() private text = '';
   @state() private users: DirectoryUser[] = [];
@@ -177,6 +179,7 @@ export class GenRouting extends LitElement {
     this.editing = null;
     this.sevEdit = sev;
     this.sevForm = new SharedEdit(SEV_PARTS, this.sevValues(sev));
+    this.sevStale = false;
     this.sevRev = cur?.row_version ?? 0;
     this.fail = '';
   }
@@ -186,12 +189,13 @@ export class GenRouting extends LitElement {
   }
   private sevSet(p: Partial<SevValues>) {
     this.sevForm?.set(p);
+    this.sevStale = false;
     this.requestUpdate();
   }
   private sevMeanwhile(form: SharedEdit<SevValues, keyof SevValues>) {
     const label = { roles: S.recRoles, users: S.recUsers, channels: S.channels, delay: grt('criticalDelay') };
     const name = (f: keyof SevValues, id: string) => (f === 'roles' ? this.data?.roles.find((r) => r.id === id)?.label : f === 'users' ? this.users.find((u) => u.id === id)?.name : chLabel(id)) || id;
-    return conflictBox(form, { label: (f) => label[f], value: (f, v) => (f === 'delay' ? `${v.delay} ${grt('unitMin')}` : v[f].map((id) => name(f, id)).join(', ')), disabled: this.busy, refused: !!this.fail, chosen: () => { this.fail = ''; this.requestUpdate(); } });
+    return conflictBox(form, { label: (f) => label[f], value: (f, v) => (f === 'delay' ? `${v.delay} ${grt('unitMin')}` : v[f].map((id) => name(f, id)).join(', ')), disabled: this.busy, refused: this.sevStale, chosen: () => { this.fail = ''; this.requestUpdate(); } });
   }
   private async saveSeverity() {
     const sev = this.sevEdit;
@@ -199,6 +203,7 @@ export class GenRouting extends LitElement {
     if (!sev || !form || !this.data || form.both.length) return;
     this.busy = true;
     this.fail = '';
+    this.sevStale = false;
     try {
       const { roles, users, channels, delay } = form.draft;
       const minutes = form.changed.includes('delay');
@@ -219,6 +224,7 @@ export class GenRouting extends LitElement {
         await this.load();
         if (this.data !== before && this.sevForm === form) {
           form.moved(this.sevValues(sev));
+          this.sevStale = true;
           this.sevRev = this.data.severity_defaults?.[sev]?.row_version ?? 0;
         }
       } else this.fail = describeError(e);

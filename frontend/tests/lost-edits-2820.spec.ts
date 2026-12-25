@@ -99,11 +99,13 @@ test('the call banner: only what changed is sent, and a field that both changed 
 });
 
 const CAN = { view: true, manage: true, manage_all: true, push: true, delete: true, boards: true, configure: true };
-test('a notice: a corrected text is saved over a narrowed audience, and sending again asks once more', async ({ page }) => {
+/** One notice, and its form open. `elsewhere` is what somebody else saves; `calls` is what this form sent; `fail` answers the next write with a failure. */
+async function openNotice(page: Page, start: Record<string, unknown> = {}) {
   await installGeneratorMock(page, { perms: ['devices.read', 'notices.view', 'notices.manage', 'notices.push'], count: 0, modules: { tickets: false, notices: true } as { tickets: boolean } });
   let rev = 1;
   let n: Record<string, unknown> = { id: 'n1', title: 'הפסקת מים', body: 'מחר', severity: 'info', starts_at: '2026-10-01T05:30:00Z', ends_at: null, pinned: false, state: 'active', dwell_s: null, when_text: null, published_at: '2026-10-01T05:40:00Z', updated_at: '2026-10-01T05:40:00Z',
-    boards: [], read: false, audience: { everyone: true }, status: 'published', created_at: '2026-10-01T05:00:00Z', push_requested: true, pushed_at: '2026-10-01T05:40:00Z', push_generation: 0, reads: 1 };
+    boards: [], read: false, audience: { everyone: true }, status: 'published', created_at: '2026-10-01T05:00:00Z', push_requested: true, pushed_at: '2026-10-01T05:40:00Z', push_generation: 0, reads: 1, ...start };
+  let fail = false;
   const now = () => ({ ...n, revision: `r${rev}` });
   const calls: { what: string; body: Record<string, unknown> }[] = [];
   await page.route('**/api/v1/notices**', async (route) => {
@@ -115,10 +117,11 @@ test('a notice: a corrected text is saved over a narrowed audience, and sending 
     if (p === 'notices/audience/preview') return json(route, { users: (body?.audience as { everyone?: boolean }).everyone ? 118 : 12, in_scope: true });
     if (p === 'notices/audience/options') return json(route, { floors: [{ id: 'f1', name: 'קומה 1', building: 'מבנה א' }], areas: [], groups: [], roles: [] });
     if (p === 'notices/boards') return json(route, { boards: [], full: false, max: 10, remote: false });
-    if (p === 'notices/n1' || p === 'notices/n1/resend') {
+    if (p === 'notices/n1' || p === 'notices/n1/resend' || p === 'notices/n1/publish') {
       if (method === 'GET') return json(route, { notice: now() });
       const { revision, ...rest } = body ?? {};
       calls.push({ what: `${method} ${p}`, body: rest });
+      if (fail) return json(route, { code: 'internal', user_message: 'השמירה נכשלה.', retryable: true, correlation_id: '', details: {} }, 500);
       if (revision !== `r${rev}`) return conflict(route, 'changed_meanwhile');
       if (method === 'PATCH') {
         n = { ...n, ...rest };
@@ -131,10 +134,13 @@ test('a notice: a corrected text is saved over a narrowed audience, and sending 
   await page.goto(url('/devices/notices'));
   const root = page.locator('sw-app devices-notices');
   await root.locator('[data-edit-notice]').first().click();
-  const dlg = root.locator('[data-compose-dialog]');
+  return { dlg: root.locator('[data-compose-dialog]'), calls, saved: () => n, failing: (on: boolean) => { fail = on; }, elsewhere: (change: Record<string, unknown>) => { n = { ...n, ...change }; rev += 1; } };
+}
+
+test('a notice: a corrected text is saved over a narrowed audience, and sending again asks once more', async ({ page }) => {
+  const { dlg, calls, saved, elsewhere } = await openNotice(page);
   await dlg.locator('#nt-title').fill('הפסקת מים ביום ב׳');
-  n = { ...n, audience: { floors: ['f1'] }, body: 'מחר בבוקר' };
-  rev += 1;
+  elsewhere({ audience: { floors: ['f1'] }, body: 'מחר בבוקר' });
   await dlg.locator('[data-save-resend]').click();
   await dlg.locator('[data-save-resend]').click(); // the confirmation
   await expect(byOther(dlg)).toContainText('קומה 1');
@@ -144,8 +150,7 @@ test('a notice: a corrected text is saved over a narrowed audience, and sending 
   await fits(page);
   // both change the text now
   await dlg.locator('#nt-body').fill('מחר בשמונה');
-  n = { ...n, body: 'מחר בתשע' };
-  rev += 1;
+  elsewhere({ body: 'מחר בתשע' });
   await dlg.locator('[data-save-resend]').click();
   await expect(dlg.locator('[data-save-resend]')).toContainText('12');
   await dlg.locator('[data-save-resend]').click();
@@ -156,7 +161,29 @@ test('a notice: a corrected text is saved over a narrowed audience, and sending 
   await dlg.locator('[data-save-resend]').click();
   await expect.poll(() => calls.at(-1)?.what).toBe('POST notices/n1/resend');
   expect(calls.at(-2)?.body).toEqual({ title: 'הפסקת מים ביום ב׳', body: 'מחר בשמונה' });
-  expect(n.audience).toEqual({ floors: ['f1'] });
+  expect(saved().audience).toEqual({ floors: ['f1'] });
+});
+
+test('a notice: a second press after a refusal is saved, also when the draft was published meanwhile', async ({ page }) => {
+  const { dlg, calls, elsewhere } = await openNotice(page, { status: 'draft', state: 'draft', published_at: null, pushed_at: null });
+  await dlg.locator('#nt-title').fill('הפסקת מים ביום ב׳');
+  elsewhere({ status: 'published', state: 'active', published_at: '2026-10-01T05:55:00Z' });
+  await dlg.locator('[data-save-draft]').click();
+  await expect(dlg.locator('[data-save-again]')).toBeVisible();
+  await expect(dlg.locator('[data-save-draft]')).toHaveCount(0); // it is not a draft any more, and nothing here publishes it again
+  await dlg.locator('[data-publish]').click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls.map((c) => c.what)).toEqual(['PATCH notices/n1', 'PATCH notices/n1']);
+  await expect(dlg).toBeHidden();
+});
+
+test('a notice: a save that failed for another reason never asks to press save again', async ({ page }) => {
+  const { dlg, failing } = await openNotice(page);
+  await dlg.locator('#nt-title').fill('הפסקת מים ביום ב׳');
+  failing(true);
+  await dlg.locator('[data-publish]').click();
+  await expect(dlg.getByText('השמירה נכשלה.')).toBeVisible();
+  await expect(dlg.locator('[data-save-again]')).toHaveCount(0);
 });
 
 test('the routing of a generator severity: a second press never drops the role that was added', async ({ page }) => {
