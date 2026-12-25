@@ -12,6 +12,8 @@ export interface PaidBefore {
   difference: string;
   /** sealed by the setting `paid_correction_to_pay`: the bill asks for its whole sum by its day, as any bill, and the difference stays beside it */
   to_pay?: boolean;
+  /** BILL-PAID-AMOUNT-2830: only a part was paid; `total` is what was received, and the rest is to pay by the day of this bill */
+  part?: boolean;
 }
 export type Way = 'refund' | 'add' | 'none';
 
@@ -23,9 +25,9 @@ export function wayOf(difference: unknown): { way: Way; sum: string } | null {
 }
 
 /** What was sealed; null: a bill that corrects no marked bill, or one that was issued before this was written on it. */
-export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (PaidBefore & { way: Way; sum: string; asks: boolean }) | null {
+export function paidBefore(sealed: Partial<PaidBefore> | null | undefined): (PaidBefore & { way: Way; sum: string; asks: boolean; part: boolean }) | null {
   const w = wayOf(sealed?.difference);
-  return w && sealed && typeof sealed.number === 'string' && typeof sealed.total === 'string' ? { number: sealed.number, total: sealed.total, on: sealed.on ?? '', difference: sealed.difference!, ...w, asks: sealed.to_pay === true } : null;
+  return w && sealed && typeof sealed.number === 'string' && typeof sealed.total === 'string' ? { number: sealed.number, total: sealed.total, on: sealed.on ?? '', difference: sealed.difference!, ...w, asks: sealed.to_pay === true, part: sealed.part === true } : null;
 }
 
 /** The server's sentence that only the difference is settled; it stands beside the sum and not among the notes at the foot. */
@@ -33,3 +35,9 @@ export const SETTLES = 'paid_before';
 
 /** Is the sum of this bill to pay by a day? Not where the difference to a marked bill is all that is left. */
 export const asksToPay = (sealed: Partial<PaidBefore> | null | undefined): boolean => paidBefore(sealed)?.asks ?? true;
+
+/** Has it a day to pay by: for its sum, or for what is left after a part was paid? */
+export const hasDay = (sealed: Partial<PaidBefore> | null | undefined): boolean => {
+  const p = paidBefore(sealed);
+  return !p || p.asks || (p.part && p.way === 'add');
+};

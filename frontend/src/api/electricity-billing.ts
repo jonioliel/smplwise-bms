@@ -9,6 +9,7 @@
  * store in ./electricity-billing-mock.ts (the schedules.ts / schedules-mock.ts pattern). The server drops every money key for
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
+import { paymentEventText } from '../electricity/bill-payments-text';
 import type { PaidBefore } from '../electricity/paid-before';
 import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
@@ -274,6 +275,9 @@ export interface Bill extends BillSummary {
   sent: { at: string; how: SentHow; note: string } | null;
   /** `at` is a DATE (`YYYY-MM-DD`) */
   paid: { at: string; reference: string } | null;
+  /** BILL-PAID-AMOUNT-2830; absent from an older server, which marks a bill as paid and takes no sum */
+  payments?: Wire.BillPayments;
+  paid_before_moved?: boolean;
   void: { at: string; reason: string } | null;
   actions: BillAction[];
   /** absent from an older server: treated as "ready" */
@@ -296,6 +300,9 @@ interface PaidBody {
   at?: string;
   reference?: string;
   row_version?: number;
+  /** how much; `client_request_id`: the same press sent again writes nothing */
+  amount?: string;
+  client_request_id?: string;
 }
 type BillEventWire = Wire.EnergyBillEvent;
 export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'counts'> & { items: BillSummary[] };
@@ -528,6 +535,8 @@ export interface ElecBackend {
   issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
+  /** BILL-PAID-AMOUNT-2830: `payment` null is the mark that has no sum */
+  takePaymentBack(id: string, payment: string | null, body: { reason: string; row_version: number }): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
   voidBill(id: string, reason: string): Promise<Bill>;
   /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
@@ -599,6 +608,8 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 /** Hebrew line of the bill log for a server event. */
 export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
+  const money = paymentEventText(e);
+  if (money) return money;
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
     case 'draft':
@@ -810,6 +821,7 @@ const rest: ElecBackend = {
   issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
+  takePaymentBack: (id, payment, body) => post<Bill>(payment === null ? `${E}bills/${id}/paid/cancel` : `${E}bills/${id}/payments/${payment}/cancel`, body),
   giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
   takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
@@ -833,6 +845,8 @@ const rest: ElecBackend = {
 };
 
 /** Today's local date: the fixed demo date in demo mode (specs), the browser's date with a server. */
+/** An id for one press that writes money. */
+export const newId = uid;
 export function elecToday(): string {
   return isApi() ? new Date().toLocaleDateString('sv-SE') : MOCK_TODAY;
 }

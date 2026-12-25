@@ -11,7 +11,7 @@ import '../components/sw-button';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
-import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, pdfName, type Bill, type BillAction, type BillEvent, type BillPdfLang, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
+import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToday, newId, pdfName, type Bill, type BillAction, type BillEvent, type BillPdfLang, type BillSnapshot, type SentHow, type SnapshotMeter } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
@@ -20,8 +20,9 @@ import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksRea
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
-import { asksToPay } from './paid-before';
-import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
+import { asksToPay, hasDay } from './paid-before';
+import { PaymentWindow, movedNotice, payLabel } from './bill-payments';
+import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -31,7 +32,7 @@ import type { TableColumn } from '../components/sw-table';
 
 type Tou = NonNullable<BillSnapshot['tou']>;
 
-type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'paid' | 'delete' | 'opening' | 'also';
+type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'delete' | 'opening' | 'also';
 const HOW: Record<SentHow, string> = { email: tr('דוא״ל'), hand: tr('מסירה ידנית'), other: tr('אחר') };
 
 @customElement('elec-bill-page')
@@ -69,6 +70,18 @@ export class ElecBillPage extends ElecBase {
     },
     error: elecErrorText,
   });
+  /** BILL-PAID-AMOUNT-2830 */
+  private payments = new PaymentWindow(this, {
+    pay: async (body) => this.paid(await elec().markPaid(this.billId, body)),
+    takeBack: async (payment, body) => this.paid(await elec().takePaymentBack(this.billId, payment, body)),
+    error: elecErrorText,
+    today: elecToday,
+    id: newId,
+  });
+  private paid(b: Bill) {
+    this.bill = b;
+    return this.refreshEvents();
+  }
   private loaded = '';
 
   willUpdate(ch: Map<string, unknown>) {
@@ -207,7 +220,7 @@ export class ElecBillPage extends ElecBase {
     switch (a) {
       case 'issue': return html`<sw-button variant="primary" data-act="issue" @click=${() => void this.openIssue()}>${tr('הנפקה')}</sw-button>`;
       case 'sent': return html`<sw-button variant=${b.state === 'issued' ? 'primary' : 'secondary'} data-act="sent" @click=${() => this.open('sent')}>${tr('סימון כנשלח')}</sw-button>`;
-      case 'paid': return html`<sw-button variant=${b.state === 'sent' ? 'primary' : 'secondary'} data-act="paid" @click=${() => this.open('paid')}>${tr('סימון כשולם')}</sw-button>`;
+      case 'paid': return html`<sw-button variant=${b.state === 'sent' ? 'primary' : 'secondary'} data-act="paid" @click=${() => this.payments.pay(b)}>${payLabel(b)}</sw-button>`;
       case 'recalculate': return html`<sw-button data-act="recalculate" ?disabled=${this.busy} @click=${() => void this.act(() => elec().recalcBill(b))}>${tr('חישוב מחדש')}</sw-button>`;
       case 'pdf': return b.state === 'draft'
         ? html`<sw-button data-act="pdf" @click=${() => void this.pdf('view')}>${tr('תצוגת PDF')}</sw-button>`
@@ -235,10 +248,11 @@ export class ElecBillPage extends ElecBase {
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('קבוצת מונים')}</dt><dd><a data-content class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
         <dt>${tr('תקופה')}</dt><dd>${n(fmtDate(b.period.from))} - ${n(fmtDate(b.period.to))}</dd>
-        ${b.issue_date ? html`<dt>${tr('הונפק')}</dt><dd>${n(fmtDate(b.issue_date))}</dd>` : nothing}${b.due_date && asksToPay(s.paid_before) ? html`<dt>${tr('לתשלום עד')}</dt><dd>${n(fmtDate(b.due_date))}</dd>` : nothing}
+        ${b.issue_date ? html`<dt>${tr('הונפק')}</dt><dd>${n(fmtDate(b.issue_date))}</dd>` : nothing}${b.due_date && hasDay(s.paid_before) ? html`<dt>${tr('לתשלום עד')}</dt><dd>${n(fmtDate(b.due_date))}</dd>` : nothing}
         ${paidBeforeRows(s.paid_before)}
         ${b.sent ? html`<dt>${tr('נשלח')}</dt><dd><span class="num" data-sent-at>${fmtDate(b.sent.at, s.period.timezone)}</span> · ${HOW[b.sent.how]}</dd>` : nothing}${b.paid ? html`<dt>${tr('שולם')}</dt><dd><span class="num" data-paid-at>${fmtDate(b.paid.at, s.period.timezone)}</span>${b.paid.reference ? html` · ${n(b.paid.reference)}` : nothing}</dd>` : nothing}
         <dt>${tr('מקור')}</dt><dd>${b.origin === 'auto' ? tr('נוצר אוטומטית') : tr('נוצר ידנית')}</dd></dl></div>
+      ${this.payments.card(b)}
       ${this.openingCard(b)}
       ${this.touCard(s)}
       <div class="card"><div class="hd"><b class="h3">${tr('יומן')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at, s.period.timezone)}</span><span>${e.text}</span></div>`)}</div></div>`;
@@ -254,6 +268,7 @@ export class ElecBillPage extends ElecBase {
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b, 'energy'))}</div>` : nothing}
       ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', e.text)}</div>`)}
       ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.about.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
+      ${movedNotice(b)}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
@@ -402,6 +417,7 @@ export class ElecBillPage extends ElecBase {
         ${cancel(tr('סגירה'))}
       </elec-dialog>
       ${this.jump.dialog({ amount: b.kwh, total: b.total })}
+      ${this.payments.dialogs(b)}
       <elec-dialog heading=${tr('ביטול חשבון {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
         <div>${tr('החשבון יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>${voidNotice(this.about)}
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>
@@ -420,13 +436,6 @@ export class ElecBillPage extends ElecBase {
         .options=${(['email', 'hand', 'other'] as SentHow[]).map((h) => ({ value: h, label: HOW[h], attrs: { 'data-how': h } }))}></sw-segmented></div>
         </div>${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markSent(b.id, { at: this.date, how: this.how, note: '', row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
-      </elec-dialog>
-      <elec-dialog heading=${tr('סימון כשולם')} ?open=${this.dlg === 'paid'} data-dialog="paid" @close=${() => this.close()}>
-        ${markPaidNotice(b.snapshot.paid_before)}<div class="form">
-          <div class="fld"><label for="pd">${tr('תאריך תשלום')}</label><input id="pd" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.date) ? '' : 'err'}" data-date .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value)} /></div>
-          <div class="fld"><label for="pr">${tr('אסמכתה (לא חובה)')}</label><input id="pr" class="ltr" data-reference placeholder=${tr('לא חובה')} .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
-        </div>${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markPaid(b.id, { at: this.date, reference: this.text.trim(), row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
         <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחשבון.', { time: b.snapshot.period.from_time ?? '00:00' })}

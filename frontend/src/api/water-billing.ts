@@ -67,7 +67,7 @@ interface WaterBillSnapshot {
   period?: BillSnapshot['period'];
 }
 
-export type Bill =Omit<Wire.WaterBill, 'snapshot'> & { snapshot: WaterBillSnapshot };
+export type Bill = Omit<Wire.WaterBill, 'snapshot' | 'payments'> & { snapshot: WaterBillSnapshot; payments?: Wire.BillPayments };
 export type BillEvent = Wire.WaterBillEvent;
 export type SharedSettings = Wire.WaterSharedSettings;
 export type SnoozeSettings = Wire.WaterSnooze;
@@ -134,7 +134,9 @@ export const waterBilling = {
   previewJump: (b: Bill, c: JumpChange) => post<Wire.EnergyJumpPreview>(`${W}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
   issue: (b: Bill, seen?: string, reason?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen, reason }),
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
-  markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
+  markPaid: (id: string, body: { at: string; reference: string; row_version: number; amount?: string; client_request_id?: string }) => post<Bill>(`${W}bills/${id}/paid`, body),
+  takePaymentBack: (id: string, payment: string | null, body: { reason: string; row_version: number }) =>
+    post<Bill>(payment === null ? `${W}bills/${id}/paid/cancel` : `${W}bills/${id}/payments/${payment}/cancel`, body),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),
   correct: (b: Pick<Bill, 'id'>) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
   // the alert snooze (section 16)

@@ -1257,6 +1257,7 @@ export const mockBackend: ElecBackend = {
     log(b, reference ? `סומן כשולם, אסמכתה ${reference}` : 'סומן כשולם');
     return full(b);
   },
+  takePaymentBack: () => Promise.reject(err(409, 'bill_state', 'אי אפשר לבטל תשלום בהדגמה.')), // the demo marks bills as paid without a sum
   async correctBill(id) {
     await tick();
     guardMoney();

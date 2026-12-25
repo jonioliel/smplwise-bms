@@ -82,8 +82,11 @@ export function gapOf(difference: string | undefined): { way: 'refund' | 'add' |
   return Number.isNaN(minor) ? null : { way: minor < 0 ? 'refund' : minor > 0 ? 'add' : 'none', sum: difference!.replace('-', '') };
 }
 
+/** BILL-PAID-AMOUNT-2830: what is asked for now: a bill that was paid in part asks for the rest. */
+export const askedOf = (b: BillRow): string => (b.state === 'to_pay' ? b.left ?? b.total : b.total);
+
 /** Nothing was used, or the bill gives money back: there is nothing to pay on it. */
-export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(b.total) <= 0;
+export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(askedOf(b)) <= 0;
 
 /** Still to pay as the resident sees it: whoever said "I paid" waits for an answer and is not asked again. */
 export const isDue = (b: BillRow): boolean => b.state === 'to_pay' && b.report?.state !== 'waiting' && !isNil(b);
