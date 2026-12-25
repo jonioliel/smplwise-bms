@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { gotoApp } from './helpers/app-ready';
+import { newNumber } from './helpers/new-number-data';
 import { FAMILY, MOVED_IN, SETTLED, serveView, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
 import { at } from './page-access-mock';
 
@@ -18,9 +19,9 @@ const shot = async (page: Page, name: string) => {
   await expect(page.locator('[data-perf-probe]'), 'the drawing speed is measured once after the page opens').toHaveCount(0);
   await page.screenshot({ path: path.join(OUT, `${name}-${test.info().project.name}.png`) });
 };
-async function open(page: Page, lang: 'he' | 'en', people: readonly OneOfThem[] = FAMILY, today = false, scheme: 'light' | 'dark' = 'light'): Promise<ViewServer> {
+async function open(page: Page, lang: 'he' | 'en', people: readonly OneOfThem[] = FAMILY, today = false, scheme: 'light' | 'dark' = 'light', over: Parameters<typeof serveView>[2] = {}): Promise<ViewServer> {
   await bills(page, lang);
-  const s = await serveView(page, people);
+  const s = await serveView(page, people, over);
   if (today) s.refuse = { status: 404 };
   await gotoApp(page, at('/infra/electricity/customers/e-c2', scheme));
   const card = page.locator('customer-card-view');
@@ -80,6 +81,23 @@ for (const lang of ['he', 'en'] as const) {
     await toPeople(page);
     await watch(page, 'c2-p7');
     await shot(page, `2-only-the-difference-${lang}`);
+  });
+
+  test(`2830: a number that was changed, with no bill of the days before it, ${lang}`, async ({ page }) => {
+    const changed = newNumber({ card_id: 'c2-p1', changed_at: '2026-11-12T08:00:00Z', number: '77', number_before: '66', bills: { count: 0, first: null, last: null } });
+    await open(page, lang, FAMILY.map((p) => (p.id === 'c2-p1' ? { ...p, view: { ...p.view, new_number: changed } } : p)));
+    await toPeople(page);
+    await expect(page.locator('customer-card-view [data-number-changed]').first()).toBeVisible();
+    await shot(page, `1-people-changed-${lang}`);
+  });
+
+  test(`2830: the residents' app is closed, ${lang}`, async ({ page }) => {
+    await open(page, lang, FAMILY, false, 'light', { app_on: false });
+    await toPeople(page);
+    await expect(page.locator('customer-card-view [data-app-off]')).toBeVisible();
+    await shot(page, `1-people-app-closed-${lang}`);
+    await watch(page, 'c2-p1');
+    await shot(page, `2-app-closed-after-${lang}`);
   });
 }
 

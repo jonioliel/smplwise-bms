@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `pilot/TRIAL-2810` (`7a85fcfc3a`) |
+| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `release/2810-all` (`a6c5aca472`, 2.81.0 as published) |
 | Holds | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810` (server) and `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` (screen); those two do not board by themselves |
 | Status | the design was approved by the owner on 2026-12-24 for 2.83 |
 | Data | no migration, nothing is written |
@@ -59,7 +59,9 @@ app compared with the office's; one person is taken through 17 states; the build
 
 ## Results
 
-On the workstation, 25.12.2026. The full gate and the groups on the server were NOT_RUN.
+The full gate was NOT_RUN: it belongs to the release.
+
+### On the workstation, 25.12.2026, before 2.81 was published
 
 | What | At | Result |
 |---|---|---|
@@ -85,7 +87,21 @@ expected a message that 2.81 takes away on purpose; two waited five seconds on a
 | `customer-card-on-2780.spec.ts`, the one that failed | `38d1477bf5` | 1 passed |
 | `customer-review-2790.spec.ts`, the two tests that failed, both languages, three sizes | `38d1477bf5` | 11 passed, 1 failed |
 
-The one of `customer-review-2790.spec.ts` is open: the question "is it the same customer?" did not come within five seconds. The three cases that
-failed the first time passed now, and another one failed. This branch does not change that window; the cause was not proven.
-`bills-new-number-2800.spec.ts` passed before `38d1477bf5` changed `new-number.ts`, and was NOT_RUN after it.
+The one of `customer-review-2790.spec.ts`: the question "is it the same customer?" did not come within five seconds on the loaded computer. It passed
+on the server, below.
+
+### On the server, at `989e2df51f`
+
+| What | Result |
+|---|---|
+| both files of the view | exit 0 |
+| the server tests around them (bills in the residents' app, roles, page access, wire models, routes, words) | exit 0 |
+| the view and `bills-new-number-2800.spec.ts`, three sizes | 180 passed |
+| every spec of the customer's card, three sizes | 511 passed |
+| red proof: the building limit taken out | 5 tests failed, as they should |
+| types, lint, wire types, design ratchet, build, bundle budget | exit 0 |
+| unused exports | failed: `ViewCan` was exported for nobody. Put right in the merge of 2.81 |
+| unit specs | stopped: `unit-palettes.spec.ts` reads a file that the partial copy on the server did not have |
+
+Between the base of that head and 2.81.0 the server's code differs only in the version number.
 

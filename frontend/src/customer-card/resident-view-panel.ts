@@ -21,7 +21,7 @@ import { customerCss } from './styles';
 import { day, money, placeText } from './words';
 
 /** What the reader may put right from here; each key is there only for whoever may press it. */
-export interface ViewCan {
+interface ViewCan {
   /** Who receives the bills is marked in the window of the people. */
   mark?: boolean;
   entry?: boolean;

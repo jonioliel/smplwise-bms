@@ -62,9 +62,10 @@ async function openResident(page: Page, number: Parameters<typeof serveNumber>[1
   s = await serveNumber(page, number);
   set?.(s);
   await gotoApp(page, at(RESIDENT, scheme));
-  const card = page.locator('tenants-resident-card [data-tenants-card]');
+  // the screen opens the first resident of the unit by itself: a press on his name here would read the card once more, under the test. The card of the
+  // first unit of the building can stand for a moment before the one of the address.
+  const card = page.locator('tenants-resident-card [data-tenants-card="u412-0"]');
   await page.locator('tenants-residents').first().waitFor();
-  // the screen opens the first resident of the unit by itself: a press on his name here would read the card once more, under the test
   await expect(card).toBeVisible({ timeout: 20_000 });
   return s;
 }
