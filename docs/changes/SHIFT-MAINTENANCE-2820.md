@@ -42,7 +42,7 @@ Built on SHIFT-ALERT-2820 and SHIFT-SCREENS-2820.
 The owner decided on 2026-12-24 that a person of the shift without the maintenance's rights sees the tasks of the own team **and does them**. This
 widens rights, so the limits are part of the decision:
 
-1. **Who:** an active user who is in a running slot of the team at that moment (with overlapping hours, of every part that runs; each until the own end). Not the backup, not the manager, not a member at home.
+1. **Who:** an active user who is in a running slot of the team at that moment (with overlapping hours, of every part that runs; each until the own end). Not the backup, not the manager, not a member at home. A person who leaves the team from today stays in a shift that already began until it ends (`_hold` in `services/shifts/changes.py`), and does its tasks until then. Three things stop it at once: taking the person out of the running shift, switching the user off, and an explicit deny.
 2. **What:** a round or a preventive task that is given to that team, that the team may do (a team of a building only there), and that the page of the shift
    offers now: planned until the shift ends, late, or begun. Another task by its number is the same 404 as one that does not exist.
 3. **What goes out:** the name, the kind, the place, the day and hour, the points of the checklist with their marks, whether it is late or began and by whom.
