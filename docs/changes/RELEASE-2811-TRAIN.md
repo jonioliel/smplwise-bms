@@ -11,7 +11,7 @@ The commits were picked one by one from the branches of the rows (`assemble_2811
 | 1 | RING-DURING-READ-2820 | `761be1f277`, `936bc427a2`, `c158e11bb3`, `9aebac439a`, `c60897e206`, `4e6fc917d3`, `c949da9a90`, `ad4781c833`, `bbf1d205a3`, `e23d79d314`, `0241686c82`, `77cccd1c80`, `81d31eab7c` |
 | 2 | TALK-MIC-TRUTH-2811 | `f2483777f3`, `ac47e7e715`, `65c9a953a5`, `b13f5b640b`, `cbe0d790bd`, `a3111b3f93`, `3db773242d`, `d9dca60ea2`, `dfd99348b8` |
 | 3 | WATER-ONE-METER-2811 | `189f65efac`, `837e94038f` |
-| 4 | INTAKE-URGENT-RINGS-2811 | `7c98962754` |
+| 4 | INTAKE-URGENT-RINGS-2811 | `803da06467`, `b71f8895e0`, `3e4a1aa066`, `7c98962754` |
 <!-- end of the rows in the train -->
 
 What each one is:
@@ -47,9 +47,12 @@ What each one is:
 - `dfd99348b8` TALK-MIC-TRUTH-2811: the microphone spec leaves no globals behind
 - `189f65efac` WATER-ONE-METER-2811: an error at one water meter stops the alerts of no other meter
 - `837e94038f` WATER-ONE-METER-2811: what was wrong, what it does now, what ran
+- `803da06467` INTAKE-URGENT-RINGS-2811: an urgent request that waits for approval is sent as critical
+- `b71f8895e0` INTAKE-URGENT-RINGS-2811: only what was sent after the request became urgent counts as a notification of it
+- `3e4a1aa066` INTAKE-URGENT-RINGS-2811: the change document with the results of the tests
 - `7c98962754` INTAKE-URGENT-RINGS-2811: why two groups were started twice
 
-Of the train itself: `803da06467` INTAKE-URGENT-RINGS-2811 - an urgent request that waits for approval is sent as critical, `b71f8895e0` INTAKE-URGENT-RINGS-2811 - only what was sent after the request became urgent counts as a notification of it, `3e4a1aa066` INTAKE-URGENT-RINGS-2811 - the change document with the results of the tests.
+Of the train itself: `efbf00e2e6` docs(release): RELEASE-2811-TRAIN - the train document, the rows and the draft of the changelog, `6bf9c22438` release: 2.81.1 - version bump, and the 2.81.1 CHANGELOG section is no longer a draft, `7ffad41c2b` release: 2.81.1 - rebuilt UI at 6bf9c2243.
 
 ## 2. Where the two rows meet
 
@@ -64,6 +67,12 @@ Of the train itself: `803da06467` INTAKE-URGENT-RINGS-2811 - an urgent request t
 A targeted gate runs what the engine selects for these files and the core. `pre_gate.sh run all` adds the screens of the calls, the home interface and the intercom in three sizes, their server tests, every recorded
 picture and the matrix; `prepare_2811.sh` adds all unit specs, the types and the scans. The server tests of bills, meters, water, tenants, tickets, cameras and backups, and the other screen specs, stand on the gate of 2.81.0.
 
+Known before the gate: `unit-fix-fe3-2571-ui.spec.ts` line 193 on a tablet is a layout fault that is there since 2.79 or earlier, not a flaky test and not of
+these rows; to be fixed in 2.82 (FORM-ERROR-SEEN-2820).
+
+Eight groups of the branch of the ring alone did not run on the test server (its unit run had four falls, from an older copy of
+`unit-strip-restless-2810.spec.ts`; the tree here has the one of `v2.81.0`). They are not a condition: the full gate runs every test on this tree.
+
 ## 4. 2.82
 
 The same commits are on `pilot/RING-DURING-READ-2820`, which is not merged into 2.82: they come with `release/2811-all`. Tried with `git merge-tree` on 25.12: the only conflicts are the generated files and the registry.
@@ -76,4 +85,4 @@ An open line stops the publish (`rel2811.py rows`).
 - [x] both writers called their last head green, and the tree has it (`assemble_2811.sh` says READY)
 - [x] `docs/changes/TALK-MIC-TRUTH-2811.md` is pushed, with its verification filled in
 - [x] the specs of both rows are green together on the built interface (`23e3d7c7e3` on the test server, 2026-12-25 20:21; its `frontend` is the one of this tree)
-- [ ] the count of the languages was run on this tree (new texts in Hebrew and in English)
+- [x] the count of the languages was run on this tree (new texts in Hebrew and in English): 2026-12-25 at `7ffad41c2b` on the test server, the ratchet of the languages and the count forms are clean
