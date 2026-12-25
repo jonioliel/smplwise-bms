@@ -288,6 +288,7 @@ words it was issued with.
 - It is said and nothing more: `totals` are the ones of this bill, no other bill changes and no payment is made.
 - The key is absent on every other bill, and on every bill that was issued before this version. A renderer prints it as before then.
 - Printed right after the sum. The sum is then called the total of the bill and not a sum to pay, and the day to pay by is left out.
-- `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued. The bill is then an ordinary one to pay: the
+- `"to_pay": true` is there only when the setting `paid_correction_to_pay` was on when the bill was issued and `difference` is not zero. The bill is then an ordinary one to pay: the
   sum is the total to pay, with its day and with how to pay (part 8). The line of the marked bill and the difference stay. Any other value, or no key, is
-  the form above.
+  the form above. Such a bill has the note `paid_before` first in `notes`: only the difference is settled, and how much. A renderer prints it beside the
+  sum and not among the other notes.
