@@ -266,21 +266,53 @@ export function tableApi(): TableBackend {
 
 let prefsCache: Promise<BoardPrefs> | null = null;
 
-/** `tickets.board` of the signed-in user (cached for the page's life; a failure reads as the defaults). */
+/** LOAD-FAILED-2820: changes made while the stored preferences were not read. The whole object is stored at once, so writing them alone
+ * would remove the rest; they go with the next save that did read. */
+let waiting: Partial<BoardPrefs> = {};
+
+/** The stored preferences, read once; a failed read is not kept, so the next one asks again. */
+function storedPrefs(): Promise<BoardPrefs> {
+  if (prefsCache) return prefsCache;
+  const read = tableApi().prefs();
+  prefsCache = read;
+  read.catch(() => {
+    if (prefsCache === read) prefsCache = null;
+  });
+  return read;
+}
+
+const withChange = (current: BoardPrefs, change: Partial<BoardPrefs>): BoardPrefs => {
+  const next: BoardPrefs = { ...current, ...change };
+  for (const k of Object.keys(next) as (keyof BoardPrefs)[]) if (next[k] === undefined || next[k] === null) delete next[k];
+  return next;
+};
+
+/** `tickets.board` of the signed-in user (cached for the page's life); not read: the defaults, with what was changed since. */
 export function boardPrefs(): Promise<BoardPrefs> {
-  prefsCache ??= tableApi().prefs().catch(() => ({}));
-  return prefsCache;
+  return storedPrefs().then((p) => withChange(p, waiting), () => withChange({}, waiting));
 }
 
 /** Merge a change into `tickets.board` and store it (fire and forget for the screens: a failed save keeps the screen as it is). */
 export async function saveBoardPrefs(change: Partial<BoardPrefs>): Promise<BoardPrefs> {
-  const current = await boardPrefs();
-  const next: BoardPrefs = { ...current, ...change };
-  for (const k of Object.keys(next) as (keyof BoardPrefs)[]) if (next[k] === undefined || next[k] === null) delete next[k];
-  prefsCache = Promise.resolve(next);
+  waiting = { ...waiting, ...change };
+  let current: BoardPrefs;
+  try {
+    let read: Promise<BoardPrefs>;
+    do {
+      read = storedPrefs();
+      current = await read;
+    } while (prefsCache !== null && read !== prefsCache); // another save went first: its object is the base
+  } catch {
+    return withChange({}, waiting); // not read: nothing is written over what is stored
+  }
+  if (!Object.keys(waiting).length) return current; // that save took this change along
+  const next = withChange(current, waiting);
+  waiting = {};
+  const mine = Promise.resolve(next);
+  prefsCache = mine;
   try {
     const saved = await tableApi().savePrefs(next);
-    prefsCache = Promise.resolve(saved);
+    if (prefsCache === mine) prefsCache = Promise.resolve(saved);
     return saved;
   } catch {
     return next;

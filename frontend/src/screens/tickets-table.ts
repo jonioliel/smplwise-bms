@@ -451,10 +451,17 @@ export class TicketsTable extends LitElement {
   // ---------------------------------------------------------------- layout, views, export
 
   private setLayout(layout: TableLayout, persist = true): void {
-    const sortChanged = sortText(layout.sort) !== sortText(this.layout.sort) || layout.limit !== this.layout.limit;
+    const was = this.layout;
+    const sortChanged = sortText(layout.sort) !== sortText(was.sort) || layout.limit !== was.limit;
     this.layout = layout;
     this.density = layout.density;
-    if (persist) void saveBoardPrefs({ columns: layout.columns, sort: sortText(layout.sort), density: layout.density, limit: layout.limit });
+    // LOAD-FAILED-2820: only what this person changed - after a preferences read that failed the rest of the layout is the defaults, not theirs
+    if (persist) {
+      void saveBoardPrefs({
+        ...(layout.columns.join() !== was.columns.join() ? { columns: layout.columns } : {}), ...(sortText(layout.sort) !== sortText(was.sort) ? { sort: sortText(layout.sort) } : {}),
+        ...(layout.density !== was.density ? { density: layout.density } : {}), ...(layout.limit !== was.limit ? { limit: layout.limit } : {}),
+      });
+    }
     if (sortChanged) this.reloadIfNeeded();
   }
 
