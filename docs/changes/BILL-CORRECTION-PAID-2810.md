@@ -4,7 +4,7 @@
 |---|---|
 | Branch | `pilot/BILL-CORRECTION-PAID-2810`, on the 2.80 train `36b7b0ebc` |
 | Decision | the owner, 24.12 (6a): the corrected bill writes what was paid and the difference. The lead, 24.12: the sum is the one of the bill that was marked as paid, and the words say exactly that |
-| State | partial: written (server, file, office screens, residents' page), not tested. See the end |
+| State | done on the branch: server, file, office screens, residents' page. See "Tests" |
 | Database | no migration (0271 stays reserved) |
 | Data | every name and number in the tests and pictures is invented |
 
@@ -54,7 +54,7 @@ them out as it did, so its words are new there too; the paper of that bill stays
 
 ## Merging into the 2.81 train
 
-Tried on 24.12: with 2.80.0 (`962b3f9180`) one conflict, the import of `bills-logic` in `resident/bills.ts` (the names of both sides). With
+Tried on 24.12: with 2.80.0 (`962b3f9180`; again on the published `647109dc5`, the same) one conflict, the import of `bills-logic` in `resident/bills.ts` (the names of both sides). With
 BILL-NOTE-OK-2810 none. With BILL-PDF-ENGLISH-2810 the lines of the marked bill in both layouts, which then need their English words: see
 "Merging into the 2.81 train" in the document of that row.
 
@@ -74,9 +74,15 @@ marks. With them, limit 1 can be closed too: the lists count what is left.
 
 ## Tests
 
-Ran, at `4d9e916e5`: the wire types and eslint are clean; the type check found a word of the residents' page with a name that was taken, corrected in
-`aa07b6fb9`. The type check did not run again on that commit.
+"Merged" is the three rows together on 2.80.0 (`647109dc5`), on the test server; PC is the development computer.
 
-**NOT_RUN:** every test. `tests/test_bill_correction_paid_2810.py`, `frontend/tests/unit-bill-correction-paid-2810.spec.ts`,
-`frontend/tests/bill-correction-paid-2810.spec.ts`, the existing tests of the bills and of the residents' page (some of them were changed with the words
-and the two new fields), and the pictures of today and after.
+| what | result |
+|---|---|
+| `test_bill_correction_paid_2810.py` on the commit of the tests alone (`a5ca0f26e`), PC | red: stopped after 6 failures of 6 |
+| two tests that were wrong (the bill of another customer, the clock), corrected, PC | green, 3 cases |
+| `bill-correction-paid-2810.spec.ts` on the code of before, desktop, PC | red, 9 of 10 failed (the tenth is a bill with no mark, drawn as before) |
+| the same with the row, three sizes, PC | green, 30 passed |
+| `unit-resident-bills-2800`, `unit-resident-lang-2750`, `unit-bill-correction-paid-2810`, `unit-electricity-billing`, PC | green, 82 passed, after a wrong expectation and one Russian line were corrected |
+| merged at `4cf45e6ff`: the tests of the three rows (server 133, screens 60), ruff, types, eslint | green, none skipped |
+| merged at `4cf45e6ff`: every test of bills, payment details, formulas and the tenants' gate; words, routes, inventory, wire types, audit and backup | green, one skipped (it asks for the image of the add-on) |
+| merged at `6184e63e1`: types, eslint, every unit test, the neighbouring screens, the residents' page | types and eslint clean; units 7667 passed, 36 skipped, 1 failed (the count of Hebrew that is kept on purpose; its new limit is in `469927cbe` of BILL-CORRECTION-PAID-2810, where that file is green, PC); screens 148 passed, 8 skipped; residents 62 passed, 10 skipped |
