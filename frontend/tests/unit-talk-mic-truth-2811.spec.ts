@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { TalkStartReply } from '../src/api/station-media';
 import { MicFailure, openMic } from '../src/wiskey/talk-mic';
 import { TalkSession, type SocketLike, type TalkDeps } from '../src/wiskey/talk-session';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TALK-MIC-TRUTH-2811 (docs/changes/TALK-MIC-TRUTH-2811.md): the microphone is let go when its setup fails after it was opened, and a
 // talk ends on the user's side too when its time is over. Fakes only: no browser, microphone, speaker or socket.
@@ -166,3 +167,5 @@ test.describe('a talk ends on the user\'s side when its time is over', () => {
     r.session.end();
   });
 });
+
+leavesNoGlobals();
