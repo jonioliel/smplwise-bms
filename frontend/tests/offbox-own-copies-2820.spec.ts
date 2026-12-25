@@ -14,7 +14,7 @@ async function shot(page: Page, name: string) {
   if (process.env.SW_SHOTS) await page.screenshot({ path: path.join(process.env.SW_SHOTS, `${name}-${test.info().project.name}.png`) });
 }
 
-async function open(page: Page, tab: 'backup' | 'health', opts: { plan?: Record<string, number>; exported?: boolean; dark?: boolean; en?: boolean } = {}) {
+async function open(page: Page, tab: 'backup' | 'health', opts: { copies?: [name: string, owner: string][]; plan?: Record<string, number>; exported?: boolean; dark?: boolean; en?: boolean } = {}) {
   const run = { id: 1, action: 'push', trigger: 'daily', started_at: '2026-12-20T03:00:00Z', finished_at: '2026-12-20T03:00:09Z', ok: true, error: null, object: MINE, key_id: KEY,
     sealed_bytes: 1048576, verified: true, deleted_count: 0, detail: { plan: { keep: 3, delete: 0, unmanaged: 0, ...opts.plan } } };
   const target = { id: 't1', name: 'NAS', kind: 'gdrive', enabled: false, config: { client_id: 'x', folder_name: 'Copies' }, secrets: { client_secret: true, refresh_token: true },
@@ -34,7 +34,7 @@ async function open(page: Page, tab: 'backup' | 'health', opts: { plan?: Record<
         bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }],
         permissions_installation: PERMS, permissions_any: PERMS, has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' });
     }
-    if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
+    if (p === 'me/prefs') return json(opts.en ? { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'], updated_at: null } : { prefs: {}, stored: [], updated_at: null });
     if (p === 'settings') return json({ settings: { 'ui.design': 'a', 'health.banner_warnings': 'true' }, can_edit: true, search_allowed: true });
     if (p === 'health/summary') return json({ status: 'ok', level: 'ok', items: [], checked_at: '2026-12-20T10:00:00Z', version: 'test', banner_warnings: true });
     if (p === 'health/report') {
@@ -47,7 +47,7 @@ async function open(page: Page, tab: 'backup' | 'health', opts: { plan?: Record<
     if (p === 'backups/offbox') return json({ targets: [target], running: false, transports: { s3: true, sftp: true, local: true, gdrive: true }, key: { active: KEY, keys } });
     if (p === 'backups/offbox/targets/t1/copies') {
       const copy = (name: string, stamp: string, owner: string) => ({ name, bytes: 1048576, stamp, owner });
-      return json({ target_id: 't1', copies: [copy(MINE, '2026-12-20T03:00:00Z', 'this'), copy(THEIRS, '2026-12-19T03:00:00Z', 'other'), copy('manual-20261201-030000.zip.swxb', '2026-12-01T03:00:00Z', 'unknown')] });
+      return json({ target_id: 't1', copies: opts.copies ? opts.copies.map(([name, owner]) => copy(name, '2026-12-20T03:00:00Z', owner)) : [copy(MINE, '2026-12-20T03:00:00Z', 'this'), copy(THEIRS, '2026-12-19T03:00:00Z', 'other'), copy('manual-20261201-030000.zip.swxb', '2026-12-01T03:00:00Z', 'unknown')] });
     }
     if (p === 'backups/drill') return json({ running: false, history: [], schedule: { monthly: false, next_due_at: null, due_now: false }, last: null, last_offbox: null });
     return json({ code: 'not_found', user_message: 'לא נמצא (בדיקה)', retryable: false, correlation_id: '', details: {} }, 404);
@@ -62,6 +62,7 @@ test('the copies that are left for a person are counted, each kind in its own se
   const card = page.locator('[data-offbox-target="t1"]');
   await expect(card.locator('[data-offbox-left="unknown"]')).toContainText('עותק ישן אחד ביעד לא נמחק אוטומטית');
   await expect(card.locator('[data-offbox-left="other"]')).toContainText('12 עותקים ביעד הגיעו מהתקנה אחרת');
+  await expect(card.locator('[data-offbox-left="as-of"]')).toHaveText('המספרים נכונים להעלאה האחרונה.');
   await card.scrollIntoViewIfNeeded();
   await shot(page, 'left-light');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -89,6 +90,14 @@ test('the list of copies names the one of another installation', async ({ page }
   await expect(page.locator(`[data-offbox-copy="${THEIRS}"]`)).toContainText('מהתקנה אחרת');
   await expect(page.locator(`[data-offbox-copy="${MINE}"]`)).not.toContainText('מהתקנה אחרת');
   await shot(page, 'copies-light');
+});
+
+test('a copy of another installation that is the newest is not the one chosen in advance', async ({ page }) => {
+  await open(page, 'backup', { copies: [[THEIRS, 'other'], [MINE, 'this']] });
+  await page.locator('[data-offbox-target="t1"] [data-offbox-restore-open]').click();
+  await expect(page.locator(`[data-offbox-copy="${MINE}"] input`)).toBeChecked();
+  await expect(page.locator(`[data-offbox-copy="${THEIRS}"] input`)).not.toBeChecked();
+  await expect(page.locator(`[data-offbox-copy="${THEIRS}"]`)).toContainText('החדש ביותר');
 });
 
 test('a replaced key that was exported does not stand for the one in use', async ({ page }) => {

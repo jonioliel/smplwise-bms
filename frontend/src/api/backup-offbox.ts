@@ -291,6 +291,15 @@ export function safetyBody(pw: string): { safety_backup_password?: string } {
   return pw ? { safety_backup_password: pw } : {};
 }
 
+/** OFFBOX-OWN-COPIES-2820: the copies the restore dialog offers, five at most: this installation's (and those that do not say) come first, and the last
+ * place is kept for another installation's newest - after a computer was replaced, that is the one to restore. `pick` is chosen in advance, `newest` is the newest at the target. */
+export function restoreChoices(copies: readonly OffboxCopy[]): { shown: OffboxCopy[]; pick: string; newest: string } {
+  const own = copies.filter((c) => c.owner !== 'other');
+  const others = copies.filter((c) => c.owner === 'other');
+  const shown = [...own.slice(0, others.length ? 4 : 5), ...others].slice(0, 5);
+  return { shown, pick: shown[0]?.name ?? '', newest: copies[0]?.name ?? '' };
+}
+
 /** The restore button works only with the typed word and no request in flight. */
 export function restoreReady(typed: string, busy: boolean): boolean {
   return typed === 'RESTORE' && !busy;

@@ -206,7 +206,7 @@ def test_the_history_of_the_measurements_that_could_not_be_read_is_marked_too(cl
 def test_the_number_of_backups_in_the_health_report_leaves_the_tables_alone_out(client, settings, db):
     client.post(API, json={})
     put(settings, "auto-pre-upgrade-20200101-000000.zip", kind="auto-pre-upgrade", without_files=True, created_at=at(days=1))
-    assert said(client).startswith("1 גיבויים")
+    assert said(client).startswith("גיבוי אחד")
 
 
 # ---------------------------------------------------------------- a measurement file that is gone, or was replaced by an empty one

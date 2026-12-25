@@ -25,15 +25,15 @@ class BackupBackupsApiBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
-    sensitive: BackupBackupsApiBackupSensitive
+    sensitive: BackupBackupsApiBackupSensitive | None
 
 
 class BackupBackupsApiFailed(ExactModel):
@@ -246,16 +246,17 @@ class BackupBackup(ExactModel):
     created_at: str
     kind: str
     note: str
-    app_version: str
-    schema_version: Num
+    app_version: str | None
+    schema_version: Num | None
     tables: dict[str, Num]
     files: Num
     valid: bool
     without_files: bool
     missing_parts: list[str]
     not_included: list[str] | None  # BACKUP-NOT-INCLUDED-2820: services/backup_left_out.CODES; null = made before they were written in an archive
-    sensitive: BackupCreateBackupSensitive
-    manifest: BackupBackupManifest
+    sensitive: BackupCreateBackupSensitive | None
+    manifest: BackupBackupManifest | None
+    error: str = None
 
 
 class BackupRestoreBackupDoorAutomations(ExactModel):
@@ -357,7 +358,7 @@ class BackupRestoreBackup(ExactModel):
     door_automations: BackupRestoreBackupDoorAutomations
     energy: BackupRestoreBackupEnergy
     water: BackupRestoreBackupEnergy
-    app_version: str
+    app_version: str | None
     created_at: str
     update_apply_enabled: BackupRestoreBackupUpdateApplyEnabled
     backgrounds_rejected: list[Any]
