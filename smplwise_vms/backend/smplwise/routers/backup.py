@@ -152,6 +152,7 @@ def create_backup(body: CreateIn, request: Request, principal: Principal = Depen
     if body.start_here:
         audit(conn, actor=principal, action="backup.measurements.start_here", decision="allowed", resource_type="backup", resource_id=e["name"], request_id=_rid(request),
               details={"missing_before": last["missing_parts"] if last else [], "missing_parts": e["missing_parts"],
+                       "started": backup_measured.begun(svc.backups_dir(settings_of(request)) / e["name"]),
                        "held": sorted(backup_measured.held(settings_of(request))), "hold_days": backup_measured.hold_days(settings_of(request))})
     return e
 

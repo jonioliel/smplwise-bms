@@ -673,7 +673,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`). BACKUP-SIZE-2820: `with_files=False` writes the tables alone and says so
     in the manifest (`without_files`): a way back on the installation whose files are still there. `start_here`: what the older backups had more of
-    is not missed any more (backup_measured)."""
+    is not missed any more (backup_measured.new_start)."""
     now = dt.datetime.now(dt.timezone.utc)
     created_at = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
     data, payload = sens.split(data)
@@ -689,8 +689,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
     files = 0
     missing: list[str] = []
     # BACKUP-HONEST-2820: the measurements the last archive had
-    was = (backup_measured.Was(starts=(created_at, *backup_measured.starts(settings, own(list_backups(settings))))) if start_here
-           else backup_measured.before(settings, data))
+    was = backup_measured.before(settings, data)
     heavy = _file_bytes(settings, data, energy_history, water_history) if with_files else 0
     reserve = backup_space.RESERVE if with_files else backup_space.RESERVE_TABLES
     backup_space.require(out.parent, heavy, reserve)  # BACKUP-SIZE-2820: before a byte is written, and again when the tables are in
@@ -713,6 +712,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
         water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()), was=was.days.get("water", frozenset()))
+        starts = (created_at, *was.starts) if backup_measured.new_start((energy, water), start_here) else was.starts
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -727,7 +727,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "missing_files": missing[:50],
             "missing_files_count": len(missing),
             **({} if with_files else {"without_files": True}),
-            **({"measured_from": backup_measured.carried(was.starts)} if was.starts else {}),
+            **({"measured_from": backup_measured.carried(starts)} if starts else {}),
             "energy": energy,
             "water": water,
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),

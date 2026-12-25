@@ -53,6 +53,34 @@ def test_from_here_on_the_older_measurements_are_not_missed(settings, monkeypatc
     assert good.is_file() is (since == 0), "after the time to regret it goes by the count, unless no newer one has any measurements"
 
 
+@pytest.mark.parametrize("part", list(STORES))
+def test_a_file_that_cannot_be_read_is_no_new_start(settings, monkeypatch, part):
+    """The older measurements are still what the next backup is compared with, and the good one is not let go. The other kind, which is gone, stays missed."""
+    other = next(p for p in STORES if p != part)
+    meters = {f"{p}_meters": [{"id": "a"}] for p in STORES}
+    for p in STORES:
+        measure(settings, p, ["a"], days(60, "2026-06-01"))
+    good = svc.write_zip(settings, meters, "auto-daily", 1)
+    aged(good, 9000)
+    for p in STORES:
+        lose(settings, p, monkeypatch)
+    (settings.data_dir / STORES[part].FILE_NAME).write_bytes(b"not a database" * 999)
+    time.sleep(1.1)
+    here = svc.write_zip(settings, meters, "manual", 1, start_here=True)
+    said = svc.read_manifest(here)
+    assert svc.entry(here)["missing_parts"] == ["energy", "water"] and not bm.begun(here) and "measured_from" not in said
+    assert said[other]["lost_days"] == 60 and not {"unread"} & (set(said[part]) | set(said[other]))
+    lose(settings, part, monkeypatch)
+    measure(settings, part, ["a"], days(1, "2026-08-01"))  # the file was replaced, and it is counting again
+    for n in range(10):
+        later = svc.write_zip(settings, meters, "auto-daily", 1)
+        aged(later, 5000 - n)
+        svc.prune(settings)
+        assert svc.entry(later)["missing_parts"] == ["energy", "water"] and good.is_file()
+    time.sleep(1.1)
+    assert svc.entry(now := svc.write_zip(settings, meters, "manual", 1, start_here=True))["missing_parts"] == [] and bm.begun(now)
+
+
 def test_what_is_lost_after_the_new_start_is_missed_again(settings, monkeypatch):
     measure(settings, "energy", ["a"], days(60, "2026-06-01"))
     zipped(settings, start_here=True)
@@ -135,7 +163,7 @@ def test_a_manager_says_it_and_it_is_written_down(client, settings, db, monkeypa
     with db.connection(mode="read") as conn:
         rows = conn.execute("SELECT resource_id, details_json FROM audit_log WHERE action = 'backup.measurements.start_here'").fetchall()
     assert [(r[0], json.loads(r[1])) for r in rows] == [
-        (made.json()["name"], {"missing_before": ["energy"], "missing_parts": [], "held": [good["name"]], "hold_days": 30})], "what was given up, and what is kept"
+        (made.json()["name"], {"missing_before": ["energy"], "missing_parts": [], "started": True, "held": [good["name"]], "hold_days": 30})], "what was given up, and what is kept"
 
 
 class Hours:

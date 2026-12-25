@@ -4,11 +4,12 @@ On top of BACKUP-HONEST-2820. No migration. After OFFBOX-OWN-COPIES-2820 and BAC
 
 ## Rules
 
-1. **"It is meant, start from here".** `POST /backups` with `start_here: true` (permission `backup.manage`, like every backup) makes a backup that is
-   compared with nothing. Its manifest has `measured_from` (a list: its own time, and the earlier ones of the last year), and every later backup
-   carries it on, so once there is a later one that backup itself may be deleted. All the backups made here are asked for it, not only the newest. Backups from before that date are not compared any more: the notification closes, and what is lost after it is missed as before. A part
-   that cannot be read stays missing: the action is not for a damaged file. Audit: `backup.create`, and `backup.measurements.start_here` with
-   what the last backup missed (`missing_before`), what the new one misses, the names of the backups that are held and for how many days.
+1. **"It is meant, start from here".** `POST /backups` with `start_here: true` (permission `backup.manage`, like every backup) makes a backup that
+   misses nothing of the older ones. Its manifest has `measured_from` (a list: its own time, and the earlier ones of the last year), and every later backup
+   carries it on, so once there is a later one that backup itself may be deleted. All the backups made here are asked for it, not only the newest. Backups from before that date are not compared any more: the notification closes, and what is lost after it is missed as before. When
+   the file of a part is there and cannot be read, nothing starts: no date is written, for no part, and the older backups go on being compared and held. The
+   action is not for a damaged file; the answer still names what is missing. Audit: `backup.create`, and `backup.measurements.start_here` with
+   what the last backup missed (`missing_before`), what the new one misses, whether a new count started (`started`), the names of the backups that are held and for how many days.
    The newest archive with the measurements from before that date, and from before every earlier one, stays 30 days more, here and at every off-box
    target (`RetentionPolicy.plan(names, hold_before)`). The setting `backup.measurements_hold_days` (7-365) changes that; it goes by the
    permission of the settings, not by `backup.manage`, and a shorter time counts from the next clean-up. After that it goes by the counts, unless no newer one has any measurements.
@@ -34,5 +35,5 @@ The button beside the notification of the missing measurements. Proposed: "זה 
 
 ## Tests
 
-`tests/test_backup_honest_rest_2830.py`. The suite did not run yet. The nine cases that need no application, and the eight of BACKUP-HONEST-2820, were
-driven by hand and held. The cases with the application (the route, the audit, the setting, the health and readiness pages) did not run.
+`tests/test_backup_honest_rest_2830.py`. The suite did not run yet. The eleven cases that need no application, and the eight of BACKUP-HONEST-2820, were
+driven by hand and held; `test_a_file_that_cannot_be_read_is_no_new_start` failed the same way before its fix. The cases with the application (the route, the audit, the setting, the health and readiness pages) did not run.

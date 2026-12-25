@@ -4,7 +4,7 @@ fewer days. So the days of the last archive that had them are looked for in the 
 Compared: the daily totals of the year before the newest of them (the retention keeps a year at least), of the meters that are still registered. An
 installation that never had measurements has nothing to compare, and a meter somebody removed is not missed. When more than half of the days are gone the
 part is marked `error`, like one that could not be read. That ends when the days are back (a restore), when the older archive is deleted by hand, or
-when a manager says that it is meant (BACKUP-HONEST-REST-2830): the backup made then is compared with nothing and starts a new count - `measured_from`
+when a manager says that it is meant (BACKUP-HONEST-REST-2830): the backup made then starts a new count, when every file could be read - `measured_from`
 in its manifest and in every later one. The good archive from before it stays for a while (the setting `backup.measurements_hold_days`).
 
 The hourly history of the other measurements (`measure.db`), when the setting puts it in: the hours of the last HOURS_BACK, counted in the manifest."""
@@ -57,6 +57,24 @@ def starts(settings: Any, mine: list[dict[str, Any]]) -> tuple[str, ...]:
 
     said = [_said(backup.backups_dir(settings) / b["name"]).get("measured_from") for b in mine]
     return tuple(sorted({d for s in said if isinstance(s, list) for v in s if (d := backup._date(v))}, reverse=True))
+
+
+def new_start(parts: Collection[dict[str, Any]], asked: bool) -> bool:
+    """Whether the archive being made starts a new count; what it misses of the last one is then no fault. Not when a file could not be read: nobody knows
+    what is in it, so the older ones go on being compared and held, for every kind. `parts`: what the manifest says of each kind, made final here."""
+    unread = [p.pop("unread", False) for p in parts]
+    if not asked or any(unread):
+        return False
+    for p in parts:
+        for key in ("error", "lost_days", "lost_hours"):
+            p.pop(key, None)
+    return True
+
+
+def begun(path: Path) -> bool:
+    """Whether the archive is itself a "start from here"."""
+    said = _said(path)
+    return bool(said.get("created_at")) and said.get("created_at") in (said.get("measured_from") or ())
 
 
 def _number(settings: Any, key: str, default: int, least: int, most: int) -> int:

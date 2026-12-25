@@ -66,7 +66,7 @@ def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: 
         if backup_space.is_full(exc):
             raise  # BACKUP-SIZE-2820: the disk is full, so there is no archive to save
         log.warning("water part of the backup skipped", exc_info=True)
-        return {"daily": 0, "history": False, "error": True}
+        return {"daily": 0, "history": False, "error": True, "unread": True}
 
 
 def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allowed_meters: set[str], replace: bool) -> dict[str, Any]:
