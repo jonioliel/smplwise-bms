@@ -243,6 +243,40 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
   }
 }
 
+for (const en of [false, true]) {
+  test(`the head of a narrow board: a mark is whole or a sign is in its place, never a part of a number, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
+    await open(page, 'states', '', PC, en);
+    // the heads as they are drawn, each at the width that is asked for; `big`: a board of 118 meters with 1,234 kW
+    const at = (px: number, h: number, big: boolean) => page.locator('mc-whole').evaluate(async (el, o) => {
+      type Meter = { below: { load: number | null } | null };
+      type Head = (b: { m: Meter }, depth: number, px: number, h: number, ...rest: unknown[]) => unknown;
+      const host = el as unknown as { head: Head; requestUpdate: () => void; updateComplete: Promise<unknown>; renderRoot: ShadowRoot };
+      const head = (Object.getPrototypeOf(host) as { head: Head }).head;
+      host.head = (b, depth, _px, _h, up) => head.call(host, o.big && b.m.below ? { ...b, m: { ...b.m, below: { ...b.m.below, load: b.m.below.load === null ? null : 1234, measured: 117, count: 118 } } } : b, depth, o.px, o.h, up, false, false);
+      host.requestUpdate();
+      await host.updateComplete;
+      const heads = [...host.renderRoot.querySelectorAll<HTMLElement>('.block > .hd')];
+      heads.forEach((e) => (e.style.inlineSize = `${o.px}px`));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return heads.map((e) => ({ id: e.closest<HTMLElement>('[data-board]')?.dataset.board ?? '', text: e.innerText.replace(/\s+/g, ' '), marks: e.querySelectorAll('.calc').length, signs: e.querySelectorAll('.calc.sign').length }));
+    }, { px, h, big });
+    for (const h of [60, 48]) {
+      for (const big of [false, true]) {
+        for (const px of [84, 90, 99, 105, 106, 118, 129, 130, 149, 150, 159, 160, 199, 200]) {
+          const where = `${px}x${h}${big ? ', 118 meters' : ''}`;
+          const heads = await at(px, h, big);
+          expect.soft((await cut(page)).filter((x) => /is cut$/.test(x)), where).toEqual([]);
+          for (const id of ['fl1', 'fl2', 'fl3']) {
+            const b = heads.find((x) => x.id === id);
+            if (/\d\.\d|1,234/.test(b?.text ?? '')) expect.soft(b?.marks, `${where}, ${id}: "${b?.text}" is a sum and says so`).toBe(1);
+            else expect.soft(!!b?.signs || (en ? /\d+( of \d+)?( under it| still)? measured/ : /\d+( מ־\d+)? תחתיו/).test(b?.text ?? ''), `${where}, ${id}: "${b?.text}" has no sum, so it says how many are measured`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+}
+
 test('how many to check under a board is the same number in both views', async ({ page }) => {
   await open(page, 'tower');
   const whole = await page.locator('mc-whole [data-board="rent"] > .hd').textContent();

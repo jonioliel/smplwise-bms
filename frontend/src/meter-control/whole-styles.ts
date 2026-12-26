@@ -121,6 +121,22 @@ export const wholeCss = css`
   .hd sw-icon {
     align-self: center;
   }
+  .hd .calc.sign {
+    align-self: center;
+    display: inline-flex;
+    padding: 0;
+    background: none;
+  }
+  .hd .calc.sign:has([name='warning']) {
+    color: var(--sw-warning-text);
+  }
+  .hd[data-slim] .ln.sub {
+    gap: 0.15rem;
+  }
+  .hd[data-slim] .calc {
+    padding: 0;
+    background: none;
+  }
   .nm {
     color: var(--sw-text);
     font-size: var(--sw-fs-md);

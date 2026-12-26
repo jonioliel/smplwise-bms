@@ -25,7 +25,7 @@ import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
 import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, looseGrid, looseRows, takes, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
-import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, partOf, sayFolded, sayLoad, sayMeter, sayPart, saySilent, sumMark, weight } from './whole-leaf';
+import { SLIM, badUnder, besideSum, boardTile, lacking, leaf, leafCss, lookIn, partOf, sayFolded, sayLoad, sayMeter, sayPart, saySilent, sign, sumMark, weight } from './whole-leaf';
 import './whole-phone';
 import { wholeCss } from './whole-styles';
 
@@ -238,7 +238,7 @@ export class McWhole extends LitElement {
     const lacks = silent ? null : partOf(m);
     const three = h > 52;
     const wide = px >= 300;
-    const told = rich || wide || (three && !state); // the line under its name has the room for the words; else the mark of the sum says the number
+    const told = rich || wide || (three && !state && px >= 150); // the line under its name has the room for the words; else the mark of the sum says the number
     const part = takes(m, up);
     const of = part && share(part.kw, part.of);
     const checks = !bad ? nothing : px >= 150 ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : html`<span class="bad" title=${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}><sw-icon name="warning" size="12"></sw-icon> <span class="num">${bad}</span></span>`;
@@ -248,8 +248,9 @@ export class McWhole extends LitElement {
     const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
     const off = silent && !tight ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
     const name = html`<a class="nm cut" dir="auto" href=${meterHref(m.id)} aria-label=${say}>${m.name || '–'}${again ? html` <small class="mut">${dt('again')}</small>` : nothing}</a>`;
+    const beside = t.worked && px < 200 && t.value !== null ? besideSum(showLoad(t.value), px, 17, lacks && !told ? lacks : null) : null;
     const value = t.value === null ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
-      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${t.worked && px < 130 ? nothing : html`<span class="u">kW</span>`}</b>${!t.worked ? nothing : lacks && !told ? sumMark(m, px < 200) : calc(px < 130)}`;
+      : html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${beside && !beside.unit ? nothing : html`<span class="u">kW</span>`}</b>${!t.worked ? nothing : beside ? beside.mark : lacks && !told ? sumMark(m) : calc()}`;
     const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => this.onlyThis(m.id)}><sw-icon name="expand" size="15"></sw-icon></button>`;
     if (rich) {
       return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
@@ -258,14 +259,15 @@ export class McWhole extends LitElement {
     const all = !!m.below && m.below.measured === m.below.count;
     // a narrow board has room for one of the two, the sum: its mark says how many are measured when it is not all of them
     const narrow = px < 160;
-    const sum = !silent || t.value === null || (narrow && !three) ? nothing : html`<span class="num">${showLoad(t.value)}${px < 130 ? nothing : ' kW'}</span>${narrow ? sumMark(m, px < 150) : calc(px < 200)}`;
+    const mark = narrow && t.value !== null ? besideSum(showLoad(t.value), px, 12, partOf(m)) : null;
+    const sum = !silent || t.value === null || (narrow && !three) ? nothing : html`<span class="num">${showLoad(t.value)}${mark && !mark.unit ? nothing : ' kW'}</span>${mark ? mark.mark : calc(px < 200)}`;
     const under = sum !== nothing && (narrow || (px < 230 && all)) ? '' : wide ? quiet.under : px >= 160 && px < 200 ? quiet.tiny : quiet.short;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
-    const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : lacks ? html`<span class="cut" title=${sayPart(lacks)}>${told ? quiet.short : metersText(b.under.length)}</span>` : html`<span>${metersText(b.under.length)}</span>`;
-    const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : html`<span class="cut">${under}</span>${sum}`}`
+    const count = state && !wide ? html`<span class="off">${state}</span>` : g?.missing && px < 460 && wide ? nothing : lacks ? html`<span class="cut" title=${sayPart(lacks)}>${told ? quiet.short : metersText(b.under.length)}</span>` : html`<span class=${px < SLIM ? 'cut' : ''}>${metersText(b.under.length)}</span>`;
+    const second = silent ? html`<span class="off">${px >= 200 ? quiet.since : px >= 118 ? quiet.sinceShort : dt('silent')}</span>${three ? nothing : px < 130 && !all ? sign(quiet.under, true) : html`<span class="cut">${under}</span>${sum}`}`
       : html`${value}${of && px >= (t.worked ? 200 : 120) ? html`<span class="num">${of}</span>` : nothing}${wide && state ? html`<span class="off">${state}</span>` : nothing}${three ? nothing : wide ? html`${count}${checks}${px >= 460 ? gap : nothing}` : state ? count : bad ? html`<sw-icon name="warning" size="13" class="bad"></sw-icon>` : nothing}`;
     const third = silent ? html`${under ? html`<span class="cut">${under}</span>` : nothing}${sum}` : html`${count}${checks}${wide ? gap : nothing}`;
-    return html`<div class="hd" ?data-root=${!depth} data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${px >= 126 ? solo : nothing}</div><div class="ln sub">${second}</div>${three ? html`<div class="ln sub">${third}</div>` : nothing}</div>`;
+    return html`<div class="hd" ?data-root=${!depth} ?data-slim=${px < SLIM} data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${px >= 126 ? solo : nothing}</div><div class="ln sub">${second}</div>${three ? html`<div class="ln sub">${third}</div>` : nothing}</div>`;
   }
 
   /** Nobody said yet what feeds what: the meters are here all the same, under what to do about it. */

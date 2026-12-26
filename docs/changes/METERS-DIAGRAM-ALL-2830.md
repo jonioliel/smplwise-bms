@@ -13,7 +13,7 @@ installation has both, an operator too (the owner, 2026-12-25, instead of facili
 | The tree | A meter that feeds others spans all it feeds. It says its load, the percent of the one above it, the meters under it, how many of them to check, and its difference. The line above a board is as thick as its load |
 | A board that does not report | Marked, with since when. Its number is the sum of the meters under it, and it says how many of them are measured |
 | A sum | Every number that was added up from the meters under a board says "computed", on every board, folded tile and phone row, whatever the reason: the board does not report, does not measure its load, or is paused and not read |
-| A sum with a part missing | When not all the meters under the board are measured, the sum says how many of how many are, whatever the reason that the board has no load of its own: in words where there is room, else as `3/10` in the mark of the sum. On a board, a folded tile and a phone row, and in the sentence for a reader |
+| A sum with a part missing | When not all the meters under the board are measured, the sum says how many of how many are, whatever the reason that the board has no load of its own: in words where there is room, else as `3/10` in the mark of the sum. On a board, a folded tile and a phone row, and in the sentence for a reader A narrow board shows the sum before the words; the mark is whole or a warning sign stands in its place, never a part of it |
 | A difference | In red only past the limits of its alert (percent and kW). When meters are missing from it, it says how many beside it |
 | Not placed yet | The meters nobody placed, outside the tree. With the button that places them |
 | One board | From the switch, or from the button on every board; Back returns the focus to it. An old address with `board=` opens that board |
@@ -30,7 +30,7 @@ The sizes come from the box, so 1440x900 and 1366x768 are the same code (`whole-
 3. Too many levels: the lowest boards become one tile each, with their load and the number of meters under them; a press opens that board alone. Nothing is hidden without a number.
 4. The box of the meters nobody placed takes lower meters, down to the size the tree was measured with, when only so all of them are on the screen. Still too many: "and 40 more" opens the list over the tree, with a pager.
 5. No height for boards above meters (under 300 px of tree: a phone on its side, a very low window): the list of the phone, on every width. There the open board stands alone with its meters, and the last tile of the list says how many are not on the screen.
-   The same on a phone where the way up to a deep board leaves no height for its meters. Which rows stay beside an open board is worked out with no DOM (`whole-rows.ts`): the open list always has its height.
+   The same on a phone where the way up to a deep board leaves no height for its meters; from 300 px up the row of the meters nobody placed stays beside it. Which rows stay beside an open board is worked out with no DOM (`whole-rows.ts`): the open list always has its height.
 
 ## The numbers
 
@@ -87,6 +87,8 @@ name, load, state, when it was read.
   To remember it by the shape of the tree, only the sizes may be kept: the meters in it carry the numbers of the answer.
 - On the page of one building the number of meters under a board is of that building, and "3 of 10 are measured" counts the meters it feeds in other buildings too.
 - The way back from one board to the whole tree begins at the first page.
+- The page of meter control is at least 480 px high, as it was, so in a window or on a phone under about 600 px the page scrolls. It is no higher with the whole tree than with one board.
+- Under 300 px of tree the row of the meters nobody placed steps aside with the others, and is counted.
 
 ## Tests
 
