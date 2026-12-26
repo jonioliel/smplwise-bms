@@ -54,14 +54,15 @@ A panel and a zone's bypass control are shown to holders of `alarm.view` where t
 - The notification of the alarm itself is as it was: everybody with `alarm.view` where the panel stands, and everybody who holds it on the whole
   installation.
 - An alert of a local rule about the panel needs `alarm.view` as well as `events.read`. Every built-in role that reads events has both. It changes for a
-  role made by hand without `alarm.view`, for a person whose alarm pages are closed, and for a person with `alarm.view` in another place only.
+  role made by hand without `alarm.view`, for a person to whom every page that uses the alarm is closed (the home and shift
+  pages among them; closing the alarm pages alone leaves `alarm.view` as it was), and for a person with `alarm.view` in another place only.
 
 ### Release note
 
 - האזעקה מוצגת רק למי שיש לו הרשאה לצפות בה: במפה, במרכז האירועים, בתוכנית הקומה ובהתראות של חוקים. במפה רואים את המצב שלה בלבד. בתפקידים המובנים אף אחד
-  לא מפסיק לקבל התראות. מי שהוגדר לו תפקיד מיוחד בלי הרשאה לאזעקה, או שעמודי האזעקה סגורים לו, לא יקבל התראה של חוק על האזעקה. - The alarm is shown only
+  לא מפסיק לקבל התראות. מי שהוגדר לו תפקיד מיוחד בלי הרשאה לאזעקה לא יקבל התראה של חוק על האזעקה. - The alarm is shown only
   to whoever may see it: on the map, in the events centre, in the plan of the floor and in the alerts of rules. On the map it is its state alone. With the
-  built-in roles nobody stops being told. A person with a role made by hand without the alarm, or whose alarm pages are closed, is not told of a rule's alert
+  built-in roles nobody stops being told. A person with a role made by hand without the alarm is not told of a rule's alert
   about it.
 
 ## 3. A page that stays open
