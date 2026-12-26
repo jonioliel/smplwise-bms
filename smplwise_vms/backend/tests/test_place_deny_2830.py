@@ -12,6 +12,7 @@ from typing import Any
 import media_seed
 import pytest
 from automations_fixture import autos_app, grant, rid  # noqa: F401 - autos_app is a fixture
+from automations_transport import seed_mirror
 from conftest import as_user, bind, seed_tree
 from test_alarm import BOSS, _bypass, _fresh_limits, _panels, alarm_app  # noqa: F401 - fixtures
 from test_alarm import _act as _alarm
@@ -57,6 +58,11 @@ def _do(c, user: str, eid: str, action: str = "light.turn_off"):
     body = {"allowed_action_id": action, "arguments": {}, "expected_state_version": None, "confirmation_grant": "confirmed", "client_request_id": f"pd-{next(_n)}",
             "expires_at": _now_z()}
     return c.post(f"{API}/ha/entities/{eid}/actions", json=body, headers=as_user(user))
+
+
+def _json(r) -> dict:
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
 def _sent(calls: list[dict]) -> list[str]:
@@ -342,6 +348,11 @@ def test_a_media_device_that_stands_nowhere_stays_open(house):
 def items(autos_app, executed):
     """The office light stands on floor 2, the hall light on floor 3, the scenes and the scripts nowhere."""
     app, s, c, fake, _tr = autos_app
+    for eid, name in (("light.hall", "מסדרון"), ("light.kitchen", "מטבח"), ("light.salon", "סלון")):
+        fake.states[eid] = {**fake.states["light.office"], "entity_id": eid, "attributes": {"friendly_name": f"תאורת {name}"}}
+    for eid in ("light.office", "light.hall"):
+        fake.states[eid]["state"] = "on"
+    seed_mirror(app.state.db, fake)
     ids = seed_tree(c)
     _place(c, ids["floor2"], "light.office")
     _place(c, ids["floor3"], "light.hall")
@@ -349,6 +360,12 @@ def items(autos_app, executed):
         bind(c, s, user, "site_admin", "installation", "*")
     _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
     return {"app": app, "s": s, "c": c, "fake": fake, "ids": ids, "sent": executed}
+
+
+def _salon(w) -> None:
+    """The salon light is a group of the kitchen and the office, in the home system itself: a later sync keeps it."""
+    w["fake"].states["light.salon"]["attributes"]["entity_id"] = ["light.kitchen", "light.office"]
+    seed_mirror(w["app"].state.db, w["fake"])
 
 
 def _start(c, eid: str, user: str):
@@ -403,7 +420,7 @@ def test_what_an_item_reaches_through_another_counts(items, through):
         call = _call("light.turn_off", "group.pd_all")
     eid = _script(app, fake, "outer", [_call("light.turn_off", "light.hall"), call])
     if through == "group":
-        _group(app, "light.salon", "light.kitchen", "light.office")
+        _salon(w)
     elif through == "a script in a group":
         state = {"entity_id": "group.pd_all", "state": "on", "attributes": {"entity_id": ["light.kitchen", inner]}}
         assert w["c"].post(f"{API}/ha/dev/states", json={"states": [state]}).status_code == 200
@@ -430,7 +447,7 @@ def test_every_way_to_operate_a_device_keeps_the_rule(items):
     scene = _scene(app, fake, "PD dark", {"light.hall": "off", "light.office": "off"}, "1790000000411")
     script = _script(app, fake, "pd_dark", [_call("light.turn_off", "light.office")])
     auto = _automation(app, fake, "automation.pd_dark", "1790000000412", [_call("light.turn_off", "light.office")], "PD dark")
-    _group(app, "light.salon", "light.kitchen", "light.office")
+    _salon(w)
     light = {"allowed_action_id": "light.turn_off"}
     run = {"client_request_id": None, "confirm": True}
 
@@ -457,8 +474,9 @@ def test_every_way_to_operate_a_device_keeps_the_rule(items):
     for eid in ("light.office", "light.salon", scene, script):
         assert "entity_not_controllable" in {r["code"] for r in _reasons(w, "sees", eid)}, ("a schedule", eid)
         assert "entity_not_controllable" not in {r["code"] for r in _reasons(w, "whole", eid)}, ("a schedule", eid)
-    preview = c.get(f"{API}/devices/actions/preview", params={"scope": "area", "id": "office", "kind": "lights_off"}, headers=as_user("sees"))
-    assert "light.office" not in {t["entity_id"] for t in preview.json().get("targets", [])}, "a bulk action"
+    ask = {"scope": "area", "id": "sch_living", "kind": "lights_off"}
+    offered = {u: {t["entity_id"] for t in _json(c.get(f"{API}/devices/actions/preview", params=ask, headers=as_user(u)))["targets"]} for u in ("whole", "sees")}
+    assert "light.office" in offered["whole"] and "light.office" not in offered["sees"], ("a bulk action", offered)
 
 
 def test_a_new_way_to_send_an_action_has_to_join_the_rule():
