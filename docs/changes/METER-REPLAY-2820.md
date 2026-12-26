@@ -83,6 +83,7 @@ after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two 
 
 - **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly, less what this bill took
   off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is judged by the hundredth of the bill, as every other doubt, and by the whole amount once the counter was back after the end; 2.81 did so only when the first reading after the end was the one that was back. A bill that ended before the first false number has no part.
+  When another bill took off all that was too much, a bill that has a part of the false numbers still says its own part, with nothing to take off: it was taken off the other bill, not this one.
   The bill in which the counter was back is asked with the whole amount, as before, so the two amounts are not to be added up (its own part of it: left for 2.83). The printed bill does not have
   the part of the first one: it is said in the dialog before the bill is issued.
 - **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, and the fall was not more than what it
