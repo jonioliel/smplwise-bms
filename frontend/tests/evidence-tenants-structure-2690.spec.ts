@@ -411,6 +411,193 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     expect(mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ revision: 1, area_centi: 8550 }]);
   });
 
+  /** The unit 4 on the floor's step, and its answers held until each is let go. */
+  async function slowUnit(page: Page, project: string, second = false) {
+    const mock = await install(page);
+    if (second) await page.route('**/api/v1/tenants/summary', (r) => {
+      const v = mock.summary();
+      return json(r, { ...v, buildings: [...v.buildings, { ...v.buildings[0], id: 'b2', name: 'בניין הזית' }] });
+    });
+    const waiting: (() => void)[] = [];
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await new Promise<void>((done) => { waiting.push(done); });
+      return r.fallback();
+    });
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await stepTo(page, project, 'building');
+    await s.locator('[data-structure-picture] [data-unit="u4"]').click();
+    await stepTo(page, project, 'floor');
+    return {
+      s, mock, area: s.locator('input[data-unit-area]'), name: s.locator('input[data-unit-name]'),
+      sent: () => mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body),
+      answer: async () => { await expect.poll(() => waiting.length).toBe(1); waiting.pop()!(); },
+    };
+  }
+
+  test('what is typed in one field of a unit stays while the other is saved, and is saved after it (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.50');
+    await s.locator('[data-area-save]').click();
+    await expect(area).toHaveJSProperty('readOnly', true);
+    await answer();
+    await expect(area).toHaveJSProperty('readOnly', false);
+    await expect(area, 'what was saved is drawn as it is stored').toHaveValue('85.5');
+    await expect(name, 'the new name was not saved yet: it is still there').toHaveValue('4 גן');
+    await area.fill('90');
+    await s.locator('[data-rename]').click();
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(area).toHaveValue('90');
+    await s.locator('[data-area-save]').click();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }, { revision: 3, area_centi: 9000 }]);
+  });
+
+  test('Enter in a field while the other field is saved is not dropped (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await answer();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }]);
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name).toHaveValue('4 גן');
+    await expect(area).toHaveValue('85.5');
+  });
+
+  test('a save that waits is of the unit in which it was asked, and is not sent after a refusal (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, area, name, sent, answer } = await slowUnit(page, info.project.name, true);
+    const pick = (key: string) => s.evaluate((el, k) => (el as unknown as { pickUnit: (key: string) => void }).pickUnit(k), key);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    // the answers are of this building: another one is not opened under them
+    await expect(s.locator('[data-building-chooser]')).toHaveJSProperty('disabled', true);
+    await pick('u5');
+    await expect(name).toHaveValue('5');
+    await answer();
+    await answer();
+    await expect.poll(sent).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, label: '4 גן' }]);
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name, 'the unit that was chosen since stays, with its own name').toHaveValue('5');
+    await expect(s.locator('[data-building-chooser]')).toHaveJSProperty('disabled', false);
+
+    // a refusal of the first: the second is not sent, and is not lost
+    await pick('u4');
+    await expect(name).toHaveValue('4 גן');
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return json(r, { code: 'internal', user_message: 'השמירה נכשלה', retryable: false, correlation_id: 'm', details: {} }, 500);
+    });
+    await name.fill('4 גינה');
+    await area.fill('90');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(s.locator('[data-structure-note]')).toContainText('השמירה נכשלה');
+    await expect(name).toHaveValue('4 גינה');
+    await expect(area).toHaveValue('90');
+    expect(sent()).toHaveLength(2);
+  });
+
+  /** Somebody else gives unit 4 a name while a save of this screen runs: its answer carries that name. */
+  const renamedMeanwhile = (mock: Mock) => { mock.unit('u4')!.u.label = '4ב'; };
+
+  test('a save that waits does not write over what somebody else changed in that field meanwhile (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    renamedMeanwhile(mock);
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name, 'the name of somebody else is shown').toHaveValue('4ב');
+    await expect(area).toHaveValue('85.5');
+    await expect(s.locator('[data-structure-note]')).toContainText('המבנה השתנה בינתיים');
+    expect(sent(), 'the name that waited was not sent').toEqual([{ revision: 1, area_centi: 8550 }]);
+  });
+
+  test('a typed name does not stay over a new name of somebody else, and a waiting save keeps the words about it (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await s.evaluate((el) => { (el as unknown as { setType: (c: { vacant: boolean }) => void }).setType({ vacant: false }); });
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await area.press('Enter');
+    renamedMeanwhile(mock);
+    await answer();
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name).toHaveValue('4ב');
+    await expect(area).toHaveValue('85.5');
+    await expect(s.locator('[data-structure-note]')).toContainText('המבנה השתנה בינתיים');
+    expect(sent()).toEqual([{ revision: 1, vacant: false }, { revision: 2, area_centi: 8550 }]);
+  });
+
+  test('a waiting save that is not sent names its unit when another one is on the screen (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area, name, sent, answer } = await slowUnit(page, info.project.name);
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await s.evaluate((el) => { (el as unknown as { pickUnit: (key: string) => void }).pickUnit('u5'); });
+    await expect(name).toHaveValue('5');
+    renamedMeanwhile(mock);
+    await answer();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name).toHaveValue('5');
+    await expect(s.locator('[data-structure-note]'), 'which unit it was').toContainText(/4ב: .*המבנה השתנה בינתיים/);
+    expect(sent()).toEqual([{ revision: 1, area_centi: 8550 }]);
+  });
+
+  test('a merge that changes the area of a unit does not say that somebody else did (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, mock, area } = await slowUnit(page, info.project.name);
+    await area.fill('85.5');
+    mock.unit('u4')!.u.area = 12000; // what the unit has once the next one is part of it
+    await s.locator('[data-merge]').click();
+    await s.locator('[data-ask-yes]').click();
+    await expect.poll(() => mock.calls.filter((c) => c.path.endsWith('/merge')).length).toBe(1);
+    await expect(area).toHaveValue('120');
+    await expect(s.locator('[data-structure-note]')).not.toContainText('המבנה השתנה בינתיים');
+    await expect(s.locator('[data-structure-note]')).toContainText('5');
+  });
+
+  test('after a refusal both fields are kept with their unit, and the unit that was chosen since stays (STRUCTURE-SAVE-LOST-2820)', async ({ page }, info) => {
+    const { s, area, name } = await slowUnit(page, info.project.name);
+    const pick = (key: string) => s.evaluate((el, k) => (el as unknown as { pickUnit: (key: string) => void }).pickUnit(k), key);
+    let refuse = () => {};
+    const held = new Promise<void>((done) => { refuse = done; });
+    await page.route('**/api/v1/tenants/units/u4', async (r) => {
+      await held;
+      return json(r, { code: 'internal', user_message: 'השמירה נכשלה', retryable: false, correlation_id: 'm', details: {} }, 500);
+    });
+    await name.fill('4 גן');
+    await area.fill('85.5');
+    await area.press('Enter');
+    await expect(name).toHaveJSProperty('readOnly', true);
+    await name.press('Enter');
+    await pick('u5');
+    await expect(name).toHaveValue('5');
+    refuse();
+    await expect(name).toHaveJSProperty('readOnly', false);
+    await expect(name, 'the screen does not jump to another unit').toHaveValue('5');
+    await expect(s.locator('[data-structure-note]'), 'whose save it was').toContainText(/4.*: .*השמירה נכשלה/);
+    await pick('u4');
+    await expect(name).toHaveValue('4 גן');
+    await expect(area).toHaveValue('85.5');
+  });
+
   test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
     const mock = await install(page);
     const s = await openEditor(page);
