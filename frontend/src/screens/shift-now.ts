@@ -82,7 +82,7 @@ export class ShiftNowScreen extends ControlScreen {
 
   static styles = [handoverCss, areaScreenCss, areaPartsCss, css`
     .body { grid-template: minmax(0, 1fr) auto / 22rem minmax(0, 1fr); }
-    :host([data-layout='wide']) .body[data-planned] { grid-template-columns: 20rem minmax(0, 1fr) 20rem; }
+    :host([data-layout='wide']) .body[data-planned] { grid-template-columns: 20rem minmax(20rem, 1fr) minmax(20rem, 24rem); }
     :host([data-layout='mid']) .body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 19rem; gap: var(--sw-s-3); }
     :host([data-layout='phone']) .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
     h2 { align-items: center; min-block-size: 2rem; }
@@ -375,12 +375,13 @@ export class ShiftNowScreen extends ControlScreen {
     const third = !calm && plan !== nothing && hand === nothing ? plan : hand;
     return html`<div class="col">${box}${this.eventsCard(d)}${under}</div><div class="col">${this.onShift(d)}${third}${third === nothing ? this.teamHand(d) : nothing}</div>`;
   }
-  /** A wide screen has room for the third card in the first column; a low one (a laptop) puts it under the events, unless an alert is open there. */
+  /** A wide screen has room for the third card in the first column; any other (up to a full screen of 1080) puts it under the events. An open alert takes that room: the card
+   * then stays in the first column, and only a laptop leaves it out. */
   private wide(d: ShiftNow) {
     const box = this.alertBox(d.zone);
     const hand = this.handCard();
     const team = this.due ? nothing : this.teamHand(d);
-    const low = hand !== nothing && window.matchMedia('(max-height: 53em)').matches;
+    const low = hand !== nothing && window.matchMedia(box === nothing ? '(max-height: 66em)' : '(max-height: 53em)').matches;
     return html`<div class="col">${this.onShift(d)}${hand}${low ? nothing : team}</div><div class="col">${box}${this.eventsCard(d)}${low && box === nothing ? team : nothing}</div>`;
   }
   /** The worker's phone: my shift and who is with me, then what is mine to do. */
