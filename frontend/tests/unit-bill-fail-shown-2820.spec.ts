@@ -21,7 +21,7 @@ test('a reason a person can fix is said; any other code is a fault and is never 
   expect(whyNotMade('tariff_missing')).toContain('אין מחיר בתוקף');
   expect(whyNotMade('formula_negative')).toContain('שלילית');
   expect(whyNotMade('needs_interval_data')).toBe(whyNotMade('tou_needs_interval_data'));
-  for (const code of ['internal', 'validation', 'pdf_timeout', 'something_new', 'constructor']) expect(whyNotMade(code)).toBe('הייתה תקלה בהפקה.');
+  for (const code of ['internal', 'validation', 'pdf_timeout', 'something_new', 'constructor', 'period_overlap']) expect(whyNotMade(code)).toBe('הייתה תקלה בהפקה.');
 });
 
 test('the next try, when there is one', () => {
