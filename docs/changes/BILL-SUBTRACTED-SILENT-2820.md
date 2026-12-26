@@ -106,6 +106,6 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 | The new case of a draft that waits for two things, electricity and water, without the correction in `before_issue.settle` and with it (`6c47ade2be`) | the workstation | 2 failed as expected; 2 passed |
 | The test files of this row, of the catch-up and of the stops as in 2.81.0, on `69a9de1f71` | the test server | 398 passed, 3 failed: mistakes and old expectations of two tests, no fault of the product |
 | `test_meter_replay_2820.py`, `test_meters_dirty_data_2820.py`, `test_meter_replay_alerts_2820.py` on `69a9de1f71` | the test server | 298 passed |
-| The two tests that `82faa1162d` corrects | the test server | NOT_RUN, in the queue |
+| The two tests that `82faa1162d` corrects, with the rest of `test_bill_removed_taker_2810.py`, on `82faa1162d` | the test server | passed |
 | Reading 20 waiting drafts again, against 2.81.0, on `f47f72844c` (before the merge into this branch), by the author of `METER-REPLAY-2820` | the workstation | median of 4 passes: 8.55 s of processor time against 8.1 s; this version asked about all 20 by itself, so 2.81.0 was not computed for any |
 | The near files, ruff, the wire check, the types, eslint, the unit tests and the screens | on the joint tree of 2.82 | NOT_RUN |
