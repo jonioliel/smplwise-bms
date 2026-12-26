@@ -321,7 +321,9 @@ test('06:RACE-4 / 06:RACE-7: the sources - the event page and the case page chec
   expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*this\.error = describeError\(err\);/);
   expect(d).toMatch(/const route = await getEventRoute\(id\);\s*if \(!this\.showing\(id\)\) return;\s*this\.route = route;/);
   expect(d).toMatch(/const corr = await getCorrelation\(id\);\s*if \(this\.showing\(id\)\) this\.corr = corr;/);
-  expect(d).toMatch(/if \(this\.showing\(ev\.id\)\) this\.nearby = r\.events\.filter/);
+  // LOAD-FAILED-2820: the nearby read keeps its failure too, so both ends leave before they write anything
+  expect(d).toMatch(/const r = await listEvents\([^\n]*\);\s*if \(!this\.showing\(ev\.id\)\) return;\s*this\.nearby = r\.events\.filter/);
+  expect(d).toMatch(/catch \(error\) \{\s*if \(!this\.showing\(ev\.id\)\) return;\s*this\.nearby = \[\];\s*this\.nearbyUnread = \{ error \};/);
   expect(d).toMatch(/const b = await loadMap\(floorId\);\s*if \(this\.ev\?\.id !== evId\) return;/);
   expect(d).toMatch(/if \(this\.showing\(ev\.id\)\) this\.playerError = describeError\(err\);/);
   const c = code('screens/investigate-cases.ts');
