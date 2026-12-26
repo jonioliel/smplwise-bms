@@ -60,11 +60,11 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     await expect(save, 'not before it is confirmed').toHaveAttribute('disabled', '');
     expect(await inside(page)).toBe(true);
     await shot(page, info, `early-${lang}-${theme}`);
-    await early.click();
+    await early.getByRole('checkbox').click();
     await expect(save).not.toHaveAttribute('disabled', '');
     await day.fill('2026-09-27');
     await expect(save, 'another day is confirmed again').toHaveAttribute('disabled', '');
-    await early.click();
+    await early.getByRole('checkbox').click();
     await save.click();
     await expect(d).not.toBeVisible();
     expect(sent.map((s) => [s.at, s.before_issue])).toEqual([['2026-10-06', undefined], ['2026-09-27', true]]);
@@ -83,7 +83,7 @@ test('an electricity bill that was sent: the same field and the same question', 
   await day.fill('2026-10-01');
   await expect(d.locator('[data-day-early]')).toContainText('02.10.2026');
   await shot(page, info, 'sent-early-he-light');
-  await d.locator('[data-day-early]').click();
+  await d.locator('[data-day-early]').getByRole('checkbox').click();
   await save.click();
   await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'sent');
   await expect(page.locator('[data-bill-details] [data-sent-at]')).toHaveText('01.10.2026');
