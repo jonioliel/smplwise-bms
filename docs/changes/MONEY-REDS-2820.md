@@ -28,5 +28,7 @@ Three tests issue the last bill of a customer who left: the main meter less the 
 bill is too high by that. The tests now approve it with a reason, and assert that this is the only thing that is asked.
 
 The same story in 2.81.0 (v2.81.0, both sizes of the main meter, 358.42 and 4.17 kWh): nothing waits, and the bill is issued with 200; only the message about the
-unbilled hours is there. So these bills wait in 2.82 and did not in 2.81.0, and none that waited there is let go here. A sum and half of a meter ask nothing in 2.82,
-as before; the tests assert that too. Those two were not changed by this commit.
+unbilled hours is there. So these bills wait in 2.82 and did not in 2.81.0, and none that waited there is let go here.
+
+A sum (1058.58 kWh) and half of a meter (175.04 kWh), run in 2.81.0 in the same way: nothing waits, and both are issued with 200. In 2.82 they ask nothing either,
+and the tests now assert it.
