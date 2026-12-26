@@ -280,7 +280,9 @@ def _read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapp
                      "bill": r["bill"], "decided": None} for r in off]
         settled = {step for r in off for step in r["steps"]}
         stop = quarter(end + QUARTER - dt.timedelta(seconds=1))  # a quarter that is cut is on two bills, with its steps
-        back = later[m["meter_id"]] = [(b, left(kind, b, off, elsewhere(m["meter_id"], b, since))) for b in returns(provider, m["meter_id"], since)]
+        # for 2.81.0 the counter was back at a time where this version found a jump, and that jump is what was taken off: it had nothing to take off there
+        back = later[m["meter_id"]] = [(b, b.over if then and iso(b.at) in settled else left(kind, b, off, elsewhere(m["meter_id"], b, since)))
+                                       for b in returns(provider, m["meter_id"], since)]
         apart[m["meter_id"]] = lambda b, these, mid=m["meter_id"], off=off, since=since: left(kind, b, off, elsewhere(mid, b, since, these))
         mine = steps(m["meter_id"], quarter(since), stop)
         told = doubts_that_matter(mine, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole)
@@ -305,7 +307,7 @@ def _read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapp
                 if olds.get(s.at, 0) is None:
                     put(waits, (m["meter_id"], s.kind, s.at.astimezone(tz).date(), "fell"), meter, s, s.detail_wh)
                     continue
-            if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
+            if (iso(s.at) in settled and (not then or s.kind in ("jump", "uncounted"))) or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
                 continue  # SILENT-METER-QUARTER-2810: this bill stopped before it and has nothing of it, so the next one, which has it, asks. A held reading is in no bill
@@ -323,7 +325,8 @@ def _read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapp
                 put(jumps, day if known else (m["meter_id"], OLD_NUMBERS, day[2]), meter, line, known or None)
                 beyond += share * fast  # also what is after the end of the bill: whatever waited in 2.81 waits
                 if s.kind in ("jump", "overcounted"):
-                    counted += share * fast
+                    # the bill is the one of this version: of a meter that is subtracted, 2.81.0 also took off what it counted too much
+                    counted += share * fast * (2 if then and m["meter_id"] in minus else 1)
                     false += abs(share) * known
                 doubt += abs(share) * known if s.kind in COUNTED_WRONG else 0
                 shown = shown or s.kind in FALSE

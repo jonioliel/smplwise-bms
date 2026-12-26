@@ -2,7 +2,8 @@
 (services/before_issue.py). The invented meters of test_stops_as_2810_2820.py, in the application, each with a bill of October that ends where something goes wrong.
 
 Of each two meters one is in a bill with another meter, whose limit is far too low; the other has such a limit itself. A person approved that limit in the bill of September, with all
-that it asked. What 2.81.0 did with each is in fixtures/auto_2810.json: w, it stayed a draft."""
+that it asked. What 2.81.0 did with each is in fixtures/auto_2810.json: w, it stayed a draft.
+The file was written by `october` of this module, run with the code of the tag v2.81.0: of 70 meters the 17 of which it waited (one is RESTED), and two that it issued."""
 from __future__ import annotations
 
 import datetime as dt
@@ -15,6 +16,7 @@ from bill_ratio_story_2790 import account, draft, issue, tariffs
 from test_bill_removed_and_back_2800 import E, energy_app  # noqa: F401 - a fixture
 from test_bill_same_days_2800 import _backdate
 from test_energy_store import TZ, add_meter
+from test_stops_as_2810_2820 import FROZEN as STOPPED
 from test_stops_as_2810_2820 import case
 
 from smplwise.services import energy_billing as eb
@@ -22,8 +24,10 @@ from smplwise.services import energy_store as st
 
 FROZEN = Path(__file__).parent / "fixtures" / "auto_2810.json"
 BEGIN, OCTOBER, END = (int(dt.datetime(2026, m, 1, tzinfo=TZ).timestamp()) for m in (9, 10, 11))
+STOPS = json.loads(STOPPED.read_text(encoding="utf-8"))
 AT_ONCE = 6  # meters in one application
 RESTED = 4_000
+LOW = 0.5 / 60  # kW, the limit of a meter that counts half a kWh every hour
 
 
 class Rested:
@@ -49,7 +53,9 @@ def invented(seed: int):
     """The meter of the case with the months before it, the minute of its story at which October ends, and whether everything has come by then."""
     c = case(seed)
     r = random.Random(seed * 7)
-    a, b, late = r.choice([x for x in c.bills() if x[1] >= 300])
+    stops = STOPS.get(str(seed), "")  # of the frozen meters a bill that 2.81.0 stopped, when there is one
+    bills = [(x, stops[2 * i:2 * i + 2]) for i, x in enumerate(c.bills()) if x[1] >= 300]
+    a, b, late = r.choice([x for x, said in bills if "w" in said] or [x for x, _said in bills])
     told, base = type(c).true, round(c.load * 24 * 62)
     c.true = lambda m: base + told(c, max(m, -300)) + round(c.load * min(0, m + 300) / 60)  # type: ignore[method-assign]
     return c, b, late
@@ -77,8 +83,8 @@ def october(app, monkeypatch, seeds: list[int]) -> dict[str, str]:  # noqa: F811
         rows = [st.Sample(mid, zero + 60 * m, v, limit) for m in minutes if (v := k.shows(m) if m >= 0 else k.true(m)) is not None]
         other = None
         if not itself:
-            other = meter(db, f"low{seed}", k.load / 100_000 / 60)
-            rows += [st.Sample(other, t, 10_000 + round(k.load / 100 * (t - BEGIN + 7200) / 3600), k.load / 100_000 / 60) for t in range(BEGIN - 7200, END + 10_800, 10_800)]
+            other = meter(db, f"low{seed}", LOW)
+            rows += [st.Sample(other, t, 10_000 + 500 * (t - BEGIN + 7200) // 3600, LOW) for t in range(BEGIN - 7200, END + 10_800, 10_800)]
         for i in range(0, len(rows), 400):
             store.apply(rows[i:i + 400], TZ)
         asked = draft(c, account(c, f"before {seed}", f"[{'m' if itself else 'low'}{seed}]", price), "2026-09-01", "2026-09-30")
@@ -104,10 +110,39 @@ def test_a_limit_that_was_approved_before_is_no_answer_to_old_numbers(energy_app
     assert october(energy_app, monkeypatch, [RESTED]) == {str(RESTED): "w meter_reading"}
 
 
-SEEDS = [int(k) for k in json.loads(FROZEN.read_text(encoding="utf-8"))] if FROZEN.exists() else []
+SEEDS = [int(k) for k in json.loads(FROZEN.read_text(encoding="utf-8"))]
 
 
 @pytest.mark.parametrize("seeds", [SEEDS[i:i + AT_ONCE] for i in range(0, len(SEEDS), AT_ONCE)], ids=lambda s: f"{s[0]}-{s[-1]}")
 def test_an_automatic_bill_that_waited_in_2810_waits(energy_app, monkeypatch, seeds):  # noqa: F811
     before, now = json.loads(FROZEN.read_text(encoding="utf-8")), october(energy_app, monkeypatch, seeds)
     assert {s: now[s] for s in now if before[s] != "issued" and now[s] == "issued"} == {}
+
+
+def test_a_jump_that_was_taken_off_the_bill_before_is_no_answer_to_a_fall(energy_app, monkeypatch):  # noqa: F811
+    """A meter of 10 W, silent for twelve hours before the end of September. Then come numbers that are too high, lower ones that climb, the ones too high again,
+    and at midnight a jump of 215 Wh. For 2.81.0 the counter fell, and was back at its level at that midnight with 0.26 kWh too much: a time at which nobody can take
+    anything off. Here it is a jump, somebody takes it off the bill of September, and it reaches into October."""
+    c, db, settings = energy_app
+    now = dt.datetime.fromtimestamp(END, dt.timezone.utc) + dt.timedelta(hours=10)
+    monkeypatch.setattr(eb, "now_utc", lambda: now)
+    mid = meter(db, "m", 5.0)
+    first = [3002, 3003, 3005, 3007, 3008, 3010, 3012, 3013, 3015, 3017, 3018, 3020, 3022, 3023, 3025, 3027, 3028, 3030, 3032, 3033]
+    then = [4233, 3755, 3796, 3836, 3877, 3917, 3957, 3998, 4038, 4079, 4252, 4253, 4255, 4257, 4258, 4260, 4262, 4263, 4478, 4480, 4482, 4483, 4485, 4487]
+    rows = [(OCTOBER - 45_390 + 60 * i, v) for i, v in enumerate(first)] + [(OCTOBER - 1_050 + 60 * i, v) for i, v in enumerate(then)]
+    rows = [(t, 3002 - round((OCTOBER - 45_390 - t) / 360)) for t in range(BEGIN - 7200, OCTOBER - 45_390, 3600)] + rows
+    rows += [(t, 4487 + round((t - OCTOBER - 330) / 360)) for t in range(OCTOBER + 3600, END + 7200, 3600)]
+    st.store_for(settings).apply([st.Sample(mid, t, v, 5.0) for t, v in rows], TZ)
+    aid = account(c, "m", "[m]", tariffs(c)[0])
+    bill = draft(c, aid, "2026-09-01", "2026-09-30")
+    said = c.get(f"{E}/bills/{bill['id']}/before-issue").json()
+    [line] = [r for r in said["readings"] if r["kind"] == "jump"]
+    r = c.post(f"{E}/bills/{bill['id']}/jumps", json={"row_version": bill["row_version"], "meter_id": mid, "at": line["at"], "amount": line["take_off"], "reason": "checked at the meter"})
+    assert r.status_code == 200, r.text
+    bill = c.get(f"{E}/bills/{bill['id']}").json()
+    issue(c, bill, c.get(f"{E}/bills/{bill['id']}/before-issue").json())
+    with db.connection() as conn:
+        _backdate(conn, "energy_accounts", aid)
+    assert eb.auto_generate(db, now=now).failed == 0
+    [bill] = [b for b in c.get(f"{E}/bills", params={"account_id": aid}).json()["items"] if b["period"]["from"] == "2026-10-01"]
+    assert (bill["state"], bill["waits_for"]) == ("draft", "meter_reading")

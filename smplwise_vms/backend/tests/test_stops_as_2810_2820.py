@@ -272,3 +272,16 @@ def test_the_rules_of_2810_know_the_meter_from_before_and_what_was_counted(tmp_p
     assert len(jumps) == 2
     assert [e.beyond_wh for e in ep.odd_events(then, "m", start, end, 5_000 / 3600) if e.kind == "jump"] == [0, 0]
     assert then.intervals("m", start, end) == store.intervals("m", start, end) != []
+
+
+@pytest.mark.parametrize(("kwh", "waits"), [("101.5", True), ("102.5", False)])
+def test_a_meter_that_is_subtracted_took_off_too_much_in_2810(kwh, waits):
+    """1 kWh too much on a meter that is subtracted. The bill of 2.81.0 was 1 kWh lower for that, so its hundredth was too: it stopped a bill that is 101.5 kWh here."""
+    at = dt.datetime(2026, 10, 9, tzinfo=dt.timezone.utc)
+    none: dict = {"segments": None, "climbs": None, "steps": lambda *_a: [], "returns": lambda *_a: []}
+    then = SimpleNamespace(steps=lambda *_a: [ep.MeterEvent(at, "overcounted", 1_000)], returns=lambda *_a: [ep.Back(at - dt.timedelta(hours=2), at, 1_000)])
+    ends = {"start": {"kind": "measured", "at": "2026-10-01T00:00:00Z"}, "end": {"kind": "measured", "at": "2026-11-01T00:00:00Z"}}
+    r = bill_readings.read(SimpleNamespace(quantity="kwh"), SimpleNamespace(**none, as_2810=lambda mid, *_a: then if mid == "m" else None), {
+        "period": {"start_utc": ends["start"]["at"], "end_utc": ends["end"]["at"], "timezone": TZ.key}, "totals": {"kwh": kwh},
+        "meters": [{"meter_id": "m", "name": "m", "coefficient": "-1", "consumption_kwh": "500", **ends}, {"meter_id": "x", "name": "x", "coefficient": "1", "consumption_kwh": "600", **ends}]})
+    assert [(x["meter"]["id"], x["kind"]) for x in r.odd] == ([("m", bill_readings.OLD_NUMBERS)] if waits else [])
