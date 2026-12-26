@@ -22,6 +22,8 @@ import { spotOf, spotText } from '../../electricity/unit-name';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
 
+const placeText = (m: Meter): string => [spotOf(m).name, m.floor_name].filter(Boolean).join(' · ');
+
 /**
  * תשתיות › מים › מונים (CR-WATER78 section 5.1): `screens/electricity/page-meters.ts` with the water adapter - the head row (search, כרטיסים /
  * טבלה, "+ הוספת מונה" for water.manage; the area select on the phone), the four tiles (היום, מתחילת החודש, מדווחים x מתוך y, דליפה חשודה),
@@ -50,6 +52,10 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   @state() private adding = false;
   @state() private addError = '';
   private candTimer = 0;
+  /** METERS-TABLE-FIT-2820: beside the tree there is no room for a column of the place: it stands under the name. */
+  @state() private compact = false;
+  private compactMq?: MediaQueryList;
+  private readonly onCompact = () => (this.compact = !!this.compactMq?.matches);
 
   static styles = [
     waterCss,
@@ -74,6 +80,19 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       }
     `,
     metersResponsiveCss,
+    css`
+      @media (min-width: 900px) and (max-width: 1279px) {
+        sw-table[data-meters-table] {
+          --sw-table-cell-pad: 9px 8px;
+          --sw-table-fit-min: 6.5rem;
+        }
+      }
+      @media (min-width: 900px) and (max-width: 1023px) {
+        .cols {
+          grid-template-columns: 180px minmax(0, 1fr);
+        }
+      }
+    `,
     bubbleChrome,
   ];
 
@@ -81,7 +100,15 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     super({ viewKey: 'sw.water.meters.view', collapseKey: 'sw.water.meters.collapsed', route: '/infra/water/meters', access: waterAccess, onAccess: onWaterAccess });
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.compactMq = window.matchMedia('(max-width: 1279px)');
+    this.compactMq.addEventListener('change', this.onCompact);
+    this.onCompact();
+  }
+
   disconnectedCallback() {
+    this.compactMq?.removeEventListener('change', this.onCompact);
     window.clearTimeout(this.candTimer);
     super.disconnectedCallback();
   }
@@ -130,9 +157,8 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     // added from this page shows "-" until a reload. `nightFlows` keeps a ten-minute cache per meter, so the poll asks the server at most that often.
     // METERS-LIST-SLOW-2820: the answer takes the place of the one before it. A meter whose read failed is "not loaded", never with the number of another
     // night; without the window (its read failed) nothing was asked, and only "the rule is off" is known.
-    const got = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
+    const got = await nightFlows(meters, this.rules, waterAccess().zone).finally(() => (this.nightBusy = false)); // FIX-FE4-2572 (FE4-03): the installation's night
     this.night = this.rules || this.rulesRead ? got : Object.fromEntries(Object.entries(got).filter(([, v]) => v === 'off'));
-    this.nightBusy = false;
   }
 
   protected areaTree() {
@@ -194,8 +220,12 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
    * hook `data-meter`. */
   private tableColumns(): TableColumn<Meter>[] {
     return [
-      { key: 'name', label: wt('colName'), kind: 'truncate', cellTitle: (m) => m.display_name, render: (m) => html`<b>${m.display_name}</b>` },
-      { key: 'area', label: wt('colArea'), kind: 'truncate', cellTitle: (m) => [spotOf(m).name, m.floor_name].filter(Boolean).join(' · '), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>`}` },
+      ...(this.compact
+        ? [{ key: 'name', label: wt('colName'), kind: 'truncate', cellTitle: (m) => [m.display_name, placeText(m)].filter(Boolean).join(' · '), render: (m) => html`<b class="t1">${m.display_name}</b><span class="t2">${placeText(m) || '-'}</span>` } satisfies TableColumn<Meter>]
+        : [
+            { key: 'name', label: wt('colName'), kind: 'truncate', cellTitle: (m) => m.display_name, render: (m) => html`<b>${m.display_name}</b>` },
+            { key: 'area', label: wt('colArea'), kind: 'truncate', cellTitle: placeText, render: (m) => html`${spotOf(m).name ?? '-'}<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>` },
+          ] satisfies TableColumn<Meter>[]),
       { key: 'value', label: wt('colReading'), kind: 'num', render: (m) => m3OfL(m.value_l) },
       { key: 'today', label: wt('colToday'), kind: 'num', render: (m) => m3OfL(m.today_l) },
       ...(this.narrow ? [] : [{ key: 'month', label: wt('colMonth'), kind: 'num', render: (m) => m3OfL(m.month_l) } satisfies TableColumn<Meter>]),
@@ -205,7 +235,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected renderTable(list: Meter[]) {
-    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table ?fit=${this.narrow} .columns=${this.tableColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
+    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table ?fit=${this.compact} .columns=${this.tableColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(e.detail.row as unknown as Meter)}></sw-table>`;
   }
 

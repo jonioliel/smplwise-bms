@@ -25,6 +25,10 @@ stands in one line, and there the name and the place were not cut at any length,
 * The electricity meters page sets it below 1100 px, where the page already drops its secondary cells.
 * There, the words of the mark break into a second line.
 * The water meters page: the name and the place are cut with an ellipsis and say the whole of it in their title, as the name in the electricity table does. Below 1100 px it sets `fit` too.
+* After the first round of the merged tree (27.12) the table of the water meters was still wider than its card: 246 px at 900, 186 at 960, 122 at 1024, 47 at 1099, 171 at 1100 and 91 at 1180,
+  with usual names too. Two columns were cut and each kept its least width, and from 1100 px `fit` was off. Below 1280 px the place now stands under the name, in the same cell, both cut with an
+  ellipsis and whole in the title; `fit` is on in all of that range, the cells have less space at their sides, and below 1024 px the tree of the places is 180 px wide. The floor, which was left
+  out below 1100 px, is said again.
 
 ### The list of meter control (`#/infra/electricity/control`)
 
@@ -49,13 +53,14 @@ of the merged tree.
 | The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
 | The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
 | The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
+| `water-meters-table-fit-2820.spec.ts` in the round of the merged tree (7689dbf6c6) | 4 of 4 failed: the widths of section 2 |
+| The same after the place moved under the name, and the other tests of that page | NOT_RUN |
 | Types on efc63000f8 | Three faults, all in files of the base (`page-bills.ts`, `team-form.ts`); none in what this row changed |
 | eslint on the changed files of efc63000f8 | PASS |
 | The other tables of the product and the pictures | NOT_RUN |
 
 ## 4. What is left
 
-* Widths of 1100 px and more: the test reads them. If one of them is too wide, the condition of section 2 grows.
 * The place in the electricity table is still not cut. The run with the longest names shows whether it has to be.
 
 ## 5. Release notes

@@ -48,6 +48,8 @@ async function hold(page: Page, url: string | RegExp): Promise<Held> {
   return held;
 }
 
+/** A quantity as the page writes it. */
+const written = (kwh: number) => kwh.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const TREE = '**/api/v1/devices/tree';
 const MONTH = /\/api\/v1\/energy\/consumption\?/;
 const ALERTS = /\/api\/v1\/infra\/water\/events\?/;
@@ -70,7 +72,7 @@ test.describe('electricity', () => {
     await go(page, '/infra/electricity/meters');
     await expect(rows(page, 'elec')).toHaveCount(12);
     const cell = rows(page, 'elec').and(page.locator(`[data-meter="${some.id}"]`)).locator('td').nth(4);
-    await expect(cell).toHaveText(Math.round(some.month_kwh ?? 0).toLocaleString('en-US'));
+    await expect(cell).toHaveText(written(some.month_kwh ?? 0));
   });
 
   test('sixty meters: the month is there, though the server answers about fifty in one question', async ({ page }) => {
@@ -80,7 +82,7 @@ test.describe('electricity', () => {
     await page.route(MONTH, (r) => ((new URL(r.request().url()).searchParams.get('meter_ids') ?? '').split(',').length > 50 ? json(r, { code: 'validation', user_message: 'רשימת המונים אינה תקינה (עד 50).' }, 422) : r.fallback()));
     await go(page, '/infra/electricity/meters');
     await expect(rows(page, 'elec')).toHaveCount(60);
-    await expect(rows(page, 'elec').first().locator('td').nth(4)).toHaveText(Math.round(first.month_kwh).toLocaleString('en-US'));
+    await expect(rows(page, 'elec').first().locator('td').nth(4)).toHaveText(written(first.month_kwh));
   });
 
   test('a floor in the address: its meters, never an empty list', async ({ page }) => {
@@ -124,6 +126,9 @@ test.describe('electricity', () => {
 test.describe('water', () => {
   const tile = (page: Page) => page.locator('[data-water="meters"] [data-t="leaks"]');
   const leak = (page: Page) => rows(page, 'water').and(page.locator('[data-meter="w2"]')).locator('[data-status="leak"]');
+
+  /** The cell of the night flow of w1: the sign of what is on its way, or failed, stands inside it and goes when the number comes. */
+  const nightCell = (page: Page) => rows(page, 'water').and(page.locator('[data-meter="w1"]')).locator('td[data-label="ספיקת לילה"]');
 
   test('the alerts are on their way: the meters stand, nothing says there are none, and the rows stay where they are', async ({ page }) => {
     await installWaterMock(page);
@@ -211,7 +216,8 @@ test.describe('water', () => {
     await rules.let('pass');
     await page.clock.fastForward(61_000);
     await expect.poll(() => rules.calls, 'asked again').toBeGreaterThan(asked);
-    await expect(night).toHaveText(/\d/);
+    await expect(nightCell(page)).toHaveText(/\d/);
+    await expect(night, 'no sign beside a number').toHaveCount(0);
     const after = rules.calls;
     await page.clock.fastForward(61_000);
     await page.clock.fastForward(61_000);
@@ -225,7 +231,8 @@ test.describe('water', () => {
     await series.let('pass');
     await go(page, '/infra/water/meters');
     const night = rows(page, 'water').and(page.locator('[data-meter="w1"]')).locator('[data-night]');
-    await expect(night).toHaveText(/\d/);
+    await expect(nightCell(page)).toHaveText(/\d/);
+    await expect(night, 'no sign beside a number').toHaveCount(0);
     await series.let('fail');
     await page.clock.fastForward(24 * 3_600_000);
     await expect(night).toHaveAttribute('data-night', 'failed');

@@ -338,11 +338,32 @@ test('rest: after a reading that failed, "try again" keeps the row and the place
   await expect(page.locator('[data-number-confirm]')).toBeFocused();
 });
 
-// RETRY-KEEPS-FOCUS-2820: the figures of the customer come while the keyboard is on "try again". His line over the card opens for one drawing to be
-// measured, so for that drawing the card has no room and shows its lines in pages. The row of the button is on another page than the first, and a button
-// that is not drawn loses the keyboard. The low screen of the tablet has it; the card being in pages on the way is checked, so a pass says something.
+/** The panel at a height that is set here: one in which the card is whole, and one in which it is in pages and the row of `again` is not on the first. */
+async function heights(page: Page, again: Locator) {
+  const pager = page.locator('tenants-resident-card [data-card-pager]');
+  const set = (px: number) => page.locator('tenants-residents').first().evaluate((el, h) => { (el as HTMLElement).style.flex = 'none'; (el as HTMLElement).style.blockSize = `${h}px`; }, px);
+  const whole = 960;
+  await set(whole);
+  await atRest(page);
+  await expect(pager, 'whole').toHaveCount(0);
+  let low = 0;
+  for (let h = 700; h >= 300 && !low; h -= 20) {
+    await set(h);
+    await atRest(page);
+    if ((await pager.count()) && !(await again.isVisible())) low = h;
+  }
+  expect(low, 'a height in which the row is not on the first page').toBeGreaterThan(0);
+  await set(whole);
+  await atRest(page);
+  return { set, whole, low, pager };
+}
+
+// RETRY-KEEPS-FOCUS-2820: the figures of the customer come while the keyboard is on "try again", and the card has no room for a moment and shows its lines
+// in pages. The row of the button is on another page than the first, and a button that is not drawn loses the keyboard. The line of the customer itself no
+// longer does it (UNIT-STRIP-ONE-FRAME-2820: it is measured before it is painted), so the height is made low here and high again while the row reads. The
+// card being in pages on the way is checked, so a pass says something.
 test('rest: "try again" keeps the keyboard when the card is in pages for a moment', async ({ page }) => {
-  test.skip(test.info().project.name !== 'tablet', 'the height of the tablet: elsewhere the card keeps its room, or is always in pages');
+  test.skip(test.info().project.name !== 'tablet', 'one size is enough: the height is set by the test');
   let free = () => {};
   const held = new Promise<void>((ok) => { free = ok; });
   const s = await openResident(page, {}, BILLS, 'he', 'light', (it) => {
@@ -352,6 +373,7 @@ test('rest: "try again" keeps the keyboard when the card is in pages for a momen
   const again = page.locator(`${row} button`);
   await expect(page.locator(row)).toContainText('המצב לא נטען');
   expect((await atRest(page)).left).not.toContain('not at rest');
+  const { set, whole, low } = await heights(page, again);
   let go = () => {};
   s.hold = new Promise<void>((ok) => { go = ok; });
   delete s.refuse;
@@ -375,6 +397,9 @@ test('rest: "try again" keeps the keyboard when the card is in pages for a momen
     return { pages, lost };
   })(); });
   free();
+  await set(low);
+  await atRest(page);
+  await set(whole);
   expect(await card.evaluate((el) => (el as HTMLElement & { seen?: Promise<unknown> }).seen)).toEqual({ pages: true, lost: 0 });
   await expect(again, 'while it reads').toBeFocused();
   go();
@@ -385,23 +410,8 @@ test('rest: a card that goes into pages opens the page of the keyboard, and the 
   test.skip(test.info().project.name !== 'tablet', 'one size is enough: the height is set by the test');
   await openResident(page, {}, BILLS, 'he', 'light', (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
   const again = page.locator(`${row} button`);
-  const pager = page.locator('tenants-resident-card [data-card-pager]');
   await expect(page.locator(row)).toContainText('המצב לא נטען');
-  const height = (px: number) => page.locator('tenants-residents').first().evaluate((el, h) => { (el as HTMLElement).style.flex = 'none'; (el as HTMLElement).style.blockSize = `${h}px`; }, px);
-  const whole = 960;
-  await height(whole);
-  await atRest(page);
-  await expect(pager, 'whole').toHaveCount(0);
-  let low = 0;
-  for (let h = 700; h >= 300 && !low; h -= 20) {
-    await height(h);
-    await atRest(page);
-    if ((await pager.count()) && !(await again.isVisible())) low = h;
-  }
-  expect(low, 'a height in which the row is not on the first page').toBeGreaterThan(0);
-
-  await height(whole);
-  await atRest(page);
+  const { set: height, whole, low, pager } = await heights(page, again);
   await again.focus();
   await height(low);
   await atRest(page);
