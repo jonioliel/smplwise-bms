@@ -75,8 +75,13 @@ def pure(medium: str, shows: Shows, minutes: int) -> int:
 
 
 def told(store: EnergyStore, minutes: int) -> list[tuple[str, int | None]]:
-    """What the office is told about before a bill of these minutes is issued."""
-    return [(k, d) for _t, k, d in store.odd_steps("m", T0, T0 + 60 * minutes)]
+    """What the office is told about before a bill of these minutes is issued, without the question about old numbers that were not counted: `waits_as_old`."""
+    return [(k, d) for _t, k, d in store.odd_steps("m", T0, T0 + 60 * minutes) if k != "old_numbers"]
+
+
+def waits_as_old(store: EnergyStore, a: int, b: int) -> bool:
+    """Of the bill of these minutes: does it wait because of numbers that were taken for old ones? 2.81 said that the counter fell, and waited."""
+    return any(k == "old_numbers" and d != 0 for _t, k, d in store.odd_steps("m", T0 + 60 * a, T0 + 60 * b))
 
 
 # ------------------------------------------------------------------ a meter that is read once an hour
@@ -188,7 +193,10 @@ def slowly(load: int, second: int) -> tuple[Shows, int]:
 
 
 def parts(store: EnergyStore, a: int, b: int) -> list[tuple[str, int | None]]:
-    return [(k, d) for _t, k, d in store.odd_steps("m", T0 + 60 * DAY * a, T0 + 60 * DAY * b)]
+    """What a bill of these days says, as bill_readings.read has it: of false numbers that went on after it, only its own part."""
+    found = store.odd_steps("m", T0 + 60 * DAY * a, T0 + 60 * DAY * b)
+    known = {t: d for t, k, d in found if k == "false_part"}
+    return [("overcounted" if k == "false_part" else k, d) for t, k, d in found if k != "old_numbers" and not (k == "overcounted" and (t in known or t >= T0 + 60 * DAY * b))]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -223,11 +231,27 @@ def test_old_readings_that_went_on_after_a_bill_with_a_fall_are_told_on_the_next
 def test_a_bill_that_ends_as_the_counter_falls_has_nothing_of_it(tmp_path, medium):
     """The last reading is of 23:59 and the first false one of 00:00: not one false number is in the days before."""
     shows = replay(medium, 60, 0.5)
-    moved = lambda m: shows(m - (3 * DAY - (CUT + 61)))  # noqa: E731
+    moved = lambda m: shows(m - (3 * DAY - (CUT + 62)))  # noqa: E731
     store = new(tmp_path, medium, "m")
     feed(store, medium, lambda m: None if m < 2 * DAY else moved(m), range(2 * DAY, 4 * DAY))
     falls = min(m for m in range(3 * DAY - 5, 3 * DAY + 5) if moved(m) is not None and moved(m - 1) is not None and moved(m) < moved(m - 1))
     assert falls == 3 * DAY and parts(store, 2, 3) == []
+
+
+def test_a_bill_that_ends_at_night_asks_although_the_day_after_it_used_much(tmp_path):
+    """False numbers from 22:00, 1.5 kWh of them until midnight and 28 after it, and at 10:00 the counter shows the truth: 20 kWh more than at 22:00. Spread evenly
+    that would be 3.3 kWh until midnight, more than was counted: the bill still asks, about no more than it has."""
+    store = new(tmp_path, "electricity", "m")
+    first, last = DAY * 6 - 120, DAY * 6 + 600
+
+    def shows(m: int) -> int:
+        if m < first:
+            return 1_000_000 - (first - m) * 5
+        return 970_000 + (m - first) * 25 // 2 if m < DAY * 6 else 971_500 + (m - DAY * 6) * 47 if m < last else 1_020_000 + (m - last) * 5
+
+    feed(store, "electricity", shows, range(DAY * 7))
+    [part] = [d for k, d in parts(store, 5, 6) if k == "overcounted"]
+    assert 1_000 < part <= 1_600
 
 
 def test_a_fall_within_a_fall_is_told_once(tmp_path):
@@ -244,7 +268,7 @@ def test_a_fall_within_a_fall_is_told_once(tmp_path):
 
     feed(store, "electricity", shows, range(first + DAY * 2))
     told_ = [d for k, d in parts(store, 6, 7) if k == "overcounted"]
-    assert len(told_) <= 1 and sum(told_) <= days_sum(store, 6)
+    assert len(told_) == 1 and 0 < told_[0] <= days_sum(store, 6)
 
 
 def days_sum(store: EnergyStore, day: int) -> int:
@@ -279,6 +303,8 @@ def test_the_old_readings_begin_ten_minutes_late_and_go_on_to_the_live_number(tm
     store = new(tmp_path, medium, "m")
     feed(store, medium, shows, range(1440))
     assert counted(store) == 287 * MEDIA[medium][3] == pure(medium, shows, 1440) and told(store, 1440) == []
+    began = next(m for m in range(620, 660) if (shows(m) or 0) < (shows(m - 1) or 0))
+    assert [waits_as_old(store, a, b) for a, b in ((0, began - 5), (0, began + 1), (0, 1440), (began + 5, 1440), (900, 1440))] == [False, True, True, False, False], "a bill that begins among them is only told"
 
 
 @pytest.mark.parametrize(("first", "asks"), [(111, False), (113, True)])
@@ -532,18 +558,19 @@ def field(w, monkeypatch):  # noqa: F811
     return Replay(w, monkeypatch)
 
 
-def test_the_bill_has_what_the_meter_measured_and_asks_nothing(field):
-    """288 kWh a day. It was 306 in 2.80 and 2.81, and 312 in 2.79."""
+def test_the_bill_has_what_the_meter_measured_and_is_looked_at(field):
+    """288 kWh a day. It was 306 in 2.80 and 2.81, and 312 in 2.79. It waited in 2.81, so it waits; no number is said to be wrong."""
     bill = field.day()
     said = field.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()
-    assert (float(bill["kwh"]), codes(bill), said["readings"], said["reason_required"]) == (288.0, [], [], False)
+    assert (float(bill["kwh"]), codes(bill), said["reason_required"]) == (288.0, [], True)
+    assert [(r["kind"], r["amount"], r["count"]) for r in said["readings"]] == [("old_numbers", None, 1)] and not said["small"]
 
 
 @pytest.mark.parametrize(("last", "told_of"), [(1, 1), (3, 1), (4, 0)])
 def test_a_doubt_is_told_only_when_it_matters_to_the_bill(field, last, told_of):
     """Cut off for an hour, the old readings came within six minutes, and then nothing was used for 40 minutes: the sum is right, and it can as well be a counter
     that fell by 11 kWh and rose fast. By hand 280 kWh in the first day and 288 in the others. A hundredth of a bill of one day is 2.80 kWh, of three days
-    8.56, and of four days 11.44: there 11 kWh are not worth a question."""
+    8.56, and of four days 11.44: there the bill is probably right, and the question says so."""
     account, once = field.account(), replay("electricity", 60, 2)
     shows = lambda m: steps("electricity", 112) if 567 <= m < 600 else steps("electricity", (m - 40) // 5) if m >= 600 else once(m)  # noqa: E731
     store = energy_store.store_for(field.settings)
@@ -554,7 +581,8 @@ def test_a_doubt_is_told_only_when_it_matters_to_the_bill(field, last, told_of):
     assert r.status_code == 201, r.text
     said = field.c.get(f"{ENERGY}/bills/{r.json()['id']}/before-issue").json()
     assert (float(r.json()["kwh"]), codes(r.json())) == (288.0 * last - 8, ["reset_in_doubt"] * told_of)
-    assert [(x["kind"], x["amount"]) for x in said["readings"] + said["small"]] == [("maybe_reset", "11.00")] * told_of
+    assert [(x["kind"], x["amount"]) for x in said["readings"] + said["small"]] == ([("maybe_reset", "11.00")] if told_of else [("old_numbers", None)])
+    assert said["reason_required"], "it waits either way, as in 2.81"
 
 
 @pytest.mark.parametrize(("doubts", "of", "told_of"), [(30, 9, 30), (10, 1, 0), (11, 1, 11)])
@@ -577,18 +605,20 @@ def test_small_doubts_together_are_told_on_the_bill(world, doubts, part, told_of
             at = world.start + (4 + 8 * k) * 3600
             row = conn.execute("SELECT meter_id, value_wh FROM readings WHERE ts = ?", (at - 3600,)).fetchone()
             conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (row["meter_id"], at - 1800, row["value_wh"] - amount, ec.F_GLITCH))
+            conn.execute("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (row["meter_id"], at - 900, row["value_wh"] - amount + 1, ec.F_NOISE | ec.F_OLD))
             conn.execute("UPDATE readings SET flags = flags | ? WHERE ts = ?", (ec.F_SPIKE_DROPPED | ec.F_MAYBE_RESET | ec.F_OLD, at))
     bill = world.draft()
     said = world.said(bill)
     asked = [r for r in said["readings"] + said["small"] if r["kind"] == "maybe_reset"]
     assert sum(Decimal(r["amount"]) for r in asked) == (Decimal(world.text(240)) * Decimal(part) * doubts if told_of else 0)
-    assert ("reset_in_doubt" in codes(bill), said["reason_required"]) == (told_of, told_of)
+    assert ("reset_in_doubt" in codes(bill), said["reason_required"]) == (told_of, True)
+    assert ("old_numbers" in [r["kind"] for r in said["readings"]]) != told_of
 
 
-def test_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_have_automatic_bills(auto):  # noqa: F811
+def test_the_bills_of_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_are_right(auto):  # noqa: F811
     """October, 745 hours. The meters are read each quarter of an hour, meter i uses 4 (i + 1) Wh in each and four times that from 08:00 to 16:00. Every day an hour is
-    missing, another one each day, and then the newest reading comes and the old ones after it, one a minute. Every bill is right to the Wh, is issued
-    by itself and asks nothing."""
+    missing, another one each day, and then the newest reading comes and the old ones after it, one a minute. Every bill is right to the Wh. In 2.81 each
+    had 3.7 percent too much and waited for a person; they still wait, and say nothing of an amount."""
     day, quarters = 86_400, 745 * 4
     ids = [auto.mid, *(add_meter(auto.db, f"m{i}") for i in range(1, 100))]
     accounts = [auto.aid, *(energy_account(auto.c, f"a{i}", f"[m{i}]", auto.tariffs[0]) for i in range(1, 100))]
@@ -609,11 +639,14 @@ def test_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_have_automatic_
         conn.execute("UPDATE energy_accounts SET first_period_start = '2026-10-01'")
         for aid in accounts:
             _backdate(conn, "energy_accounts", aid)
-    assert auto.run() == (100, 100)
+    assert auto.run() == (100, 0)
     for i, aid in enumerate(accounts):
         [bill] = auto.ok(auto.c.get(f"{ENERGY}/bills", params={"account_id": aid}))["items"]
         full = auto.ok(auto.c.get(f"{ENERGY}/bills/{bill['id']}"))
-        assert (full["state"], full["kwh"], codes(full)) == ("issued", f"{Decimal(4 * (i + 1) * used[quarters]) / 1000:.2f}", []), i
+        assert (full["state"], full["waits_for"], full["kwh"], codes(full)) == ("draft", "meter_reading", f"{Decimal(4 * (i + 1) * used[quarters]) / 1000:.2f}", []), i
+        if i in (0, 99):
+            said = auto.ok(auto.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue"))
+            assert {(r["kind"], r["amount"]) for r in said["readings"]} == {("old_numbers", None)}, i
 
 
 def test_a_corrected_ratio_while_the_meter_was_cut_off(w):  # noqa: F811

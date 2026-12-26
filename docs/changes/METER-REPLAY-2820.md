@@ -18,7 +18,7 @@ A meter of 12 kW, cut off from 08:20 to 10:20, one old reading a minute. By hand
 |---|---|---|
 | 2.79 | 312 kWh | A reset and a jump, on the bill |
 | 2.80, 2.81 | 306 kWh | "Up to 18.00 kWh more than it measured were counted", on the bill and in the dialog before it is issued |
-| This row | 288 kWh | Nothing, because nothing is wrong |
+| This row | 288 kWh | That wrong or old numbers came, that they were not counted, and that the bill is probably right |
 
 **In 2.80 and 2.81 an automatic bill waits for a person only when the doubt is more than a hundredth of the bill** (the rule of `METER-LEVEL-MEMORY-2800`). In a bill of a
 month, 18 kWh of 8,640 are below that: such a bill is issued automatically, with the amount written on it.
@@ -51,8 +51,8 @@ Waiting loses nothing. What comes next decides:
 |---|---|---|
 | A number below the old level that is not of such a time, or the end of the wait | A counter that fell | Counted from where it fell to, all that waited too, and told (`level_down`), as before this row. When it fell more than once meanwhile, each part is counted |
 | The old level or above, in line with the numbers that waited, which rose like the meter | A counter that fell and climbed back by itself | The same |
-| The old level or above, after numbers that rose from the start of that time faster than the meter did, and it is where the meter would be by now (at least three quarters of its use in that time were added while they waited) or came in one step; or numbers that rose faster than its limit allows | Sent once more | Counted on from the old level. Nothing is told |
-| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount, on the bill and before it is issued, when all such doubts of the meter in this bill together are more than a hundredth of what it used in it |
+| The old level or above, after numbers that rose from the start of that time faster than the meter did, and it is where the meter would be by now (at least three quarters of its use in that time were added while they waited) or came in one step; or numbers that rose faster than its limit allows | Sent once more | Counted on from the old level. The bill waits where it waited in 2.81, and the question says that it is probably right (below) |
+| The old level or above, and it can be either | Not known | Counted on from the old level, and what is missing if it fell is told with its amount, on the bill and before it is issued, when all such doubts of the meter in this bill together are more than a hundredth of what it used in it; otherwise as of numbers that were sent once more |
 
 A meter that was replaced, a counter that began again, a rebase and a return to an older level all end what was known about the time before them.
 
@@ -82,7 +82,7 @@ off again for an hour and a half, and then one old reading each two minutes: a b
 after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two says that the counter fell, because the fall was believed at once.
 
 - **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly, less what this bill took
-  off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is told and stops nothing. A bill that ended before the first false number has no part.
+  off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is judged by the hundredth of the bill, as every other doubt, and by the whole amount when the counter was back at the first reading after the end, as in 2.81. A bill that ended before the first false number has no part.
   The bill in which the counter was back is asked with the whole amount, as before, so the two amounts are not to be added up (its own part of it: left for 2.83). The printed bill does not have
   the part of the first one: it is said in the dialog before the bill is issued.
 - **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, and the fall was not more than what it
@@ -91,7 +91,36 @@ after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two 
 
 Nothing is counted in another way: only `odd_steps`, which nothing but the bills reads. The alerts of water and the search for leaks do not use it.
 
+## What waited in 2.81 waits
+
+The rule of 2.81.0, when an automatic bill waits for a person, stays as it is. This row only adds to it, and never takes away: money that is missing without a word is worse than a question that was
+asked until now too. The numbers that are taken for old ones are a judgement, and it can be wrong.
+
+- **Lower numbers that were taken for old ones** (`old_numbers`). In 2.81 the bill said that the counter fell, and waited; or, when the counter was back in the
+  same bill, how much was counted twice, and it waited when that was more than a hundredth of the bill. The sum is right now, and the bill waits in the same cases, with
+  another question: "On {day} the meter {meter} showed wrong or old numbers. They were not counted in this bill, and it is probably right. Compare it with the number on
+  the meter before you approve it." So does a bill that ends among them. All the falls of one such time count together, and so does a lower number within a week after it
+  that brings the counter back once more. One question for each meter and day.
+- **A bill that begins among them** was not asked about in 2.81. It is told, and stops nothing.
+- **Rises beside a fall** (`climbed`, which holds an automatic bill by its setting) are looked for as if the old numbers were a fall, as in 2.81. When the rise is of the
+  old numbers themselves nothing of it was counted: the automatic bill still waits, and what is said is the sentence above, without an amount.
+- **False numbers of which nothing is in the bill**, because it ended before them and the counter was back at the first reading after the end: the same question, when the whole amount is more than a
+  hundredth of the bill.
+- **Everything else that is known only after the end of the bill**, a jump or a reading that waits, is judged as any other.
+
+`tests/test_stops_as_2810_2820.py` holds what 2.81.0 said of the bills of invented meters, frozen, and asks that each bill that waited then waits now.
+
+## Each meter for itself
+
+A bill of several meters is judged by a hundredth of all of it, so a small meter with false numbers can be told of and sent. In 2.81 the same bill said that the counter fell, and waited. So a meter
+that showed false numbers, or may have begun again, also waits when what it may have counted wrong is more than a hundredth of its own use and more than 1 kWh or 100 litres, with its jumps.
+A meter that only jumped is judged by the whole bill, as before: most jumps are real.
+
 ## What is still open
+
+- **A false jump that the next reading confirmed** is a jump like any other until the counter falls. When that is after the end of the bill, it is judged by its pace and by the whole bill, as in 2.81.
+  Left for 2.83.
+- **Fewer questions about old numbers.** Most of those bills are right. Which of them need not wait is left for 2.83, after a measurement.
 
 - **Two times without readings, and the second is short.** A day and then two hours, and two days and then forty minutes, can still count 26 and 22.6 kWh twice (a meter of 12 kW), as in 2.81. The bill
   is asked.
@@ -100,7 +129,7 @@ Nothing is counted in another way: only `odd_steps`, which nothing but the bills
   goes on for longer, than the time without readings lasted.
 - **A counter that fell to the start of that time and climbed fast** sends the same numbers as a replay. What tells them apart is where the meter is afterwards: it lost the time in which it
   climbed. When the use changed at that moment, this says the wrong thing. If the meter used less, a replay that is counted right is a doubt, and is told only in a bill in which the doubts matter. If it
-  used much more, a fall can be taken for a replay, and nothing says that something is missing. In the experiment below there are two such falls that 2.81 counts right: 25.2 kWh
+  used much more, a fall can be taken for a replay, and the question says that the bill is probably right. In the experiment below there are two such falls that 2.81 counts right: 25.2 kWh
   (the meter then used eleven times what it used before) and 2.6 kWh.
   A second sign was tried and left out: the pace after the return, over as long a time as the climb. On the same 1,000 meters the silent falls went from 17 to 16, and the bills of replays with a
   question from 132 to 162. Left for 2.83.
@@ -117,7 +146,7 @@ Nothing is counted in another way: only `odd_steps`, which nothing but the bills
   meters first. Left for 2.83.
 - **Old readings from before the time without readings.** When the first one that is sent is lower than the last reading before the cable was out, the rule does not hold, and it is counted as in 2.80.
 - **The sentence of the doubtful case** is the one that exists: "If it began again then, {amount} were not counted". The amount is right; "began again" is not exactly what happened.
-- **The hundredth of the whole bill**, above which an automatic bill waits for a person, is not changed. A doubt of one meter among many can be told and still not stop it.
+- **The hundredth of the whole bill**, above which an automatic bill waits for a person, is not changed. A jump of one meter among many can be told and still not stop it.
 - What was counted twice before the update stays as it was counted. Nothing in the past is changed.
 
 ## An experiment with invented meters

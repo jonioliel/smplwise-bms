@@ -151,11 +151,15 @@ class WaterReadings:
         return sorted(out, key=lambda e: e.at)
 
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), self._limit(meter_id))
+
+    def _limit(self, meter_id: str) -> float:
+        """Of the counter, a second."""
         limit = self.conn.execute("SELECT max_flow_lph FROM water_meters WHERE id = ?", (meter_id,)).fetchone()
-        return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0)
+        return float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0
 
     def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
-        return climbed(self.store, meter_id, int(start.timestamp()), int(end.timestamp()))
+        return climbed(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), limit=self._limit(meter_id))
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, int(since.timestamp()))

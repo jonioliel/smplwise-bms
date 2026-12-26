@@ -1036,7 +1036,7 @@ export interface EnergyNumbering {
  */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
+  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "old_numbers" | "overcounted" | "reset" | "taken_twice" | "uncounted";
   at: string;
   day: string;
   last_day: string;

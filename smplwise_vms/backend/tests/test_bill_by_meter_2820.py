@@ -65,6 +65,28 @@ def test_a_jump_that_was_not_counted_is_only_told_beside_what_waits(w):  # noqa:
     assert ([(r["kind"], r["amount"]) for r in seen["readings"]], [(r["kind"], r["amount"]) for r in seen["small"]]) == ([("overcounted", "4.00")], [("uncounted", "3.00")])
 
 
+@pytest.mark.parametrize(("beyond", "waits"), [(0, False), (5_000, False), (60_000, True)], ids=["an ordinary load", "a little faster", "much faster"])
+def test_a_jump_to_the_first_reading_after_the_bill_is_judged_as_any_jump(w, beyond, waits):  # noqa: F811
+    """The meter is read once an hour, at half past, and 60 kWh came between the last reading of September and the first one of October. Not false numbers: the pace
+    of the meter and the hundredth of the bill decide, as in 2.81."""
+    before, after = utc(2026, 9, 30, 20, 30), utc(2026, 9, 30, 21, 30)
+    a = _one(w, ("m1", before, after, "jump", 60_000, beyond, None, ((before, after, beyond),) if beyond else ()))
+    seen = _days(w, _draft(w, a["id"]))
+    assert (bool(seen["readings"]), bool(seen["small"])) == (waits, not waits)
+
+
+AFTER = (utc(2026, 9, 30, 20, 30), utc(2026, 9, 30, 21, 30))  # the last reading of September, and the first one of October
+
+
+@pytest.mark.parametrize("kind", ["overcounted", "maybe_reset", "uncounted", "jump"])
+@pytest.mark.parametrize(("formula", "waits"), [(f"{LOBBY} * 0.5", True), (f"{MAIN} + {LOBBY} * 0.5", False)], ids=["a small bill", "a large bill"])
+def test_what_is_known_only_after_a_small_bill_is_judged_by_that_bill(w, kind, formula, waits):  # noqa: F811
+    """0.9 kWh, which is worth no question by itself, is more than a hundredth of a bill of 50 kWh, and such a bill waited in 2.81 too."""
+    a = _one(w, ("m2", *AFTER, kind, 1_800, *((1_800, None, ((*AFTER, 1_800),)) if kind == "jump" else ())), formula=formula)
+    seen = _days(w, _draft(w, a["id"]))
+    assert (bool(seen["readings"]), bool(seen["small"])) == (waits, not waits)
+
+
 def test_an_automatic_bill_with_such_a_meter_waits(w):  # noqa: F811
     a = _one(w, false(4_000), formula=BOTH)
     assert _auto(w, a["id"]).issued == 0
@@ -73,13 +95,34 @@ def test_an_automatic_bill_with_such_a_meter_waits(w):  # noqa: F811
     assert _issue(w, held, _days(w, held)["revision"], reason=WHY).json()["state"] == "issued"
 
 
-@pytest.mark.parametrize(("ml", "waits"), [(1_331_000, True), (110_000, True), (100_000, False)])
-def test_water_from_a_hundred_litres(ml, waits):
-    """A meter of 3 m3 among 200."""
+def _water(kind: str, ml: int | None, climb: tuple[str, int] | None = None) -> bill_readings.Readings:
+    """What is said of a bill of December: a meter of 3 m3 that showed this among 200 m3 of another one."""
     start, end = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc), dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc)
     at = lambda t: {"kind": "measured", "at": bill_readings.iso(t)}  # noqa: E731
-    provider = SimpleNamespace(steps=lambda m, _a, _b: [MeterEvent(start + dt.timedelta(days=9), "overcounted", ml)] if m == "small" else [])
+    provider = SimpleNamespace(steps=lambda m, _a, _b: [MeterEvent(start + dt.timedelta(days=9), kind, ml)] if m == "small" else [],
+                               climbs=lambda m, _a, _b: [MeterEvent(start + dt.timedelta(days=9, hours=5), *climb)] if m == "small" and climb else [])
     snapshot = {"period": {"start_utc": bill_readings.iso(start), "end_utc": bill_readings.iso(end), "timezone": "Asia/Jerusalem"}, "totals": {"m3": "203.000"},
                 "meters": [{"meter_id": m, "name": m, "coefficient": "1", "consumption_m3": used, "start": at(start), "end": at(end)} for m, used in (("large", "200.000"), ("small", "3.000"))]}
-    said = bill_readings.read(SimpleNamespace(quantity="m3"), provider, snapshot)
+    return bill_readings.read(SimpleNamespace(quantity="m3"), provider, snapshot)
+
+
+@pytest.mark.parametrize(("ml", "waits"), [(1_331_000, True), (110_000, True), (100_000, False)])
+def test_water_from_a_hundred_litres(ml, waits):
+    said = _water("overcounted", ml)
     assert ([r["meter"]["id"] for r in said.odd], [Decimal(r["amount"]) for r in said.odd or said.small]) == (["small"] * waits, [Decimal(ml) / 1_000_000])
+
+
+@pytest.mark.parametrize(("ml", "waits"), [(None, True), (3_000_000, True), (1_000_000, False), (0, False)],
+                         ids=["the counter fell, in 2.81", "counted twice in 2.81", "a little of it", "the bill begins among them"])
+def test_old_numbers_wait_where_2810_waited_and_never_have_an_amount(ml, waits):
+    """Nothing of them was counted, so no amount is said; what 2.81 counted twice is what the bill is judged by."""
+    said = _water("old_numbers", ml)
+    lines = [(r["kind"], r["amount"]) for r in (said.odd if waits else said.small)]
+    assert (bool(said.odd), bool(said.small), lines) == (waits, not waits, [("old_numbers", None)])
+
+
+@pytest.mark.parametrize(("ml", "waits"), [(30_000_000, True), (1_000_000, False)])
+def test_a_rise_of_old_numbers_holds_an_automatic_bill_and_is_told_with_them(ml, waits):
+    """2.81 said of it that the meter rose beside a fall (WATER-CLIMB-WARN-2810). It was not counted: one line, without an amount."""
+    said = _water("old_numbers", 0, climb=("old_climb", ml))
+    assert (said.odd, [(r["kind"], r["amount"], r["count"]) for r in said.small], said.doubtful) == ([], [("old_numbers", None, 2)], waits)

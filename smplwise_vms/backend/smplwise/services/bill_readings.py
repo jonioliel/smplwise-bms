@@ -12,8 +12,9 @@ beyond that, before the counter was back, is missing here: `taken_twice` (METER-
 Most jumps are real: a load above the limit of the meter. So a jump waits for a person only when it rose faster than the meter ordinarily does
 (services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. The last two
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
-have no pace to judge by, and always wait. So do false numbers that went on after
-the bill, when more than LEAST of what they added is in it.
+have no pace to judge by, and always wait. So do lower numbers that were taken for old ones and not counted, `old_numbers`, where 2.81 said that the counter fell; where
+it said how much was counted twice, that amount is what the bill is judged by (METER-REPLAY-2820). And false numbers that went on after the bill, when more than LEAST of what they added is in it: said is that part, and when it is less
+the whole of it is what the bill is judged by. Whatever waited in 2.81 waits (tests/test_stops_as_2810_2820.py).
 A meter that showed false numbers, or may have begun again, is judged for itself too: when what it may have counted wrong is more than PART of its own use, and
 more than LEAST, it waits however small it is in the bill, its jumps with it (METER-REPLAY-2820). A meter that only jumped is judged by the whole bill alone:
 most jumps are real.
@@ -46,6 +47,7 @@ LEAST = {"kwh": Decimal(1000), "m3": Decimal(100_000)}  # of one meter: up to 1 
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
+OLD_NUMBERS = "old_numbers"  # nothing of them was counted, and the bill is probably right
 FALSE = ("overcounted", "maybe_reset")  # the meter showed numbers that it did not measure: it is judged for itself
 COUNTED_WRONG = ("jump", *FALSE)
 
@@ -235,14 +237,25 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         told = doubts_that_matter(mine, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole)
         doubt = false = Decimal(0)
         shown = False
+        parts = {s.at: s.detail_wh or 0 for s in mine if s.kind == "false_part"}
+        olds = {s.at: s.detail_wh for s in mine if s.kind == OLD_NUMBERS}
+        whole_too = {s.at for s in mine if s.kind == "overcounted"}
+        mine = [replace(s, kind="overcounted") if s.kind == "false_part" else s for s in mine if s.kind != "false_part" or s.at not in whole_too]
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
+            amount: int | None = None  # what is said, when that is not what the bill is judged by
             if s.kind == "overcounted":
-                most = next((n if b.at < stop else min(n, s.detail_wh - int(sum(taken_off(kind, b, off)))) for b, n in back if b.at == s.at), s.detail_wh)
-                s = replace(s, detail_wh=max(0, most))  # of a part, what this bill did not take off itself
-            if s.kind == "maybe_fell":  # METER-REPLAY-2820: the same words as of a restart, and only when it matters
+                if s.at >= stop:  # back after the end: said is what is in this bill, less what it took off itself
+                    amount = max(0, parts.get(s.at, 0) - int(sum(sum(taken_off(kind, b, off)) for b, _n in back if b.at == s.at)))
+                s = replace(s, detail_wh=max(0, next((n for b, n in back if b.at == s.at), s.detail_wh), amount or 0))
+            if s.kind == OLD_NUMBERS and any(x.at == s.at for x in told):
+                continue
+            if s.kind == "maybe_fell":  # METER-REPLAY-2820: the same words as of a restart when it matters, and as of old numbers otherwise
                 if s not in told:
                     continue
                 s = replace(s, kind="maybe_reset")
+                if olds.get(s.at, 0) is None:
+                    put(waits, (m["meter_id"], s.kind, s.at.astimezone(tz).date(), "fell"), meter, s, s.detail_wh)
+                    continue
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
@@ -251,29 +264,31 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
-            if s.at >= stop:  # false numbers that went on after this bill: asked, as a fall is, unless it is next to nothing
-                asked = abs(share) * s.detail_wh > LEAST[kind.quantity]
-                put(waits if asked else small, (*day, "part") if asked else day[:2], meter, s, s.detail_wh)
+            if amount is not None and abs(share) * amount > LEAST[kind.quantity]:
+                put(waits, (*day, "part"), meter, s, amount)  # false numbers that went on after this bill: asked, as a fall is
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
             if fast:
-                put(jumps, day, meter, s, fast)
-                beyond += share * fast
+                known = 0 if s.kind == OLD_NUMBERS else fast if amount is None else amount
+                line = replace(s, kind=OLD_NUMBERS) if not known else s
+                put(jumps, day if known else (m["meter_id"], OLD_NUMBERS, day[2]), meter, line, known or None)
+                beyond += share * fast  # also what is after the end of the bill: whatever waited in 2.81 waits
                 if s.kind in ("jump", "overcounted"):
                     counted += share * fast
-                    false += abs(share) * fast
-                doubt += abs(share) * fast if s.kind in COUNTED_WRONG else 0
+                    false += abs(share) * known
+                doubt += abs(share) * known if s.kind in COUNTED_WRONG else 0
                 shown = shown or s.kind in FALSE
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
-                put(small, day[:2], meter, s, s.detail_wh)
+                put(small, day[:2], meter, s, None if s.kind == OLD_NUMBERS else s.detail_wh)
         own = abs(share * _number(m.get(f"consumption_{kind.quantity}"), "0")) * whole
         if shown and doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
             alone.add(m["meter_id"])
         for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
-            put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
+            old = s.kind == "old_climb"  # nothing of it was counted, and an automatic bill waits all the same, as in 2.81
+            put(small, (m["meter_id"], OLD_NUMBERS if old else s.kind), meter, replace(s, kind=OLD_NUMBERS) if old else s, None if old else s.detail_wh)
             climbed += share * s.detail_wh
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
@@ -287,7 +302,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 small[(meter_id, name)] = line
             else:
                 have.first, have.last = min(have.first, line.first), max(have.last, line.last)
-                have.count, have.amount = have.count + line.count, (have.amount or 0) + (line.amount or 0)
+                have.count = have.count + line.count
+                have.amount = None if have.amount is None and line.amount is None else (have.amount or 0) + (line.amount or 0)
 
     def said(line: _Line) -> dict[str, Any]:
         amount = None if line.amount is None else str((Decimal(line.amount) / whole).quantize(places))
