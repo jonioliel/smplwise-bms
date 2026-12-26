@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { install, newMock } from './nvr-cameras-write-mock';
 import { skinsUnderTest } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-020 S2 phase B: the layout guard (tests/layout-guard.ts) over the cameras screen WITH its write controls - the table / cards
 // with the SVC switch and the pencil, the ONE confirmation, the editor drawer - across widths 320..1440 x light / dark. FAILS on
@@ -94,7 +95,7 @@ test.describe('layout guard: the cameras screen with its write controls', () => 
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('about:blank');
       await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/system/security/cameras`);
-      await page.waitForSelector('sw-app');
+      await appBoots(page);
       await expect(page.locator(`${PAGE} [data-nvr-cameras]`)).toHaveAttribute('data-state', 'ready');
       await expect(page.locator(`${PAGE} sw-toggle[data-svc-toggle]`).first()).toBeAttached();
       await expect.poll(() => st.hits.filter((h) => /^GET nvr\/cameras\/cam-\d$/.test(h)).length).toBeGreaterThanOrEqual(3);

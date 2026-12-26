@@ -8,6 +8,7 @@ import { mediaAdmin, resetMediaAdminDemo } from '../src/api/media-admin';
 import type { AdminDevice, AdminDevicePatch } from '../src/api/media-admin';
 import { PLAYER_KINDS, type PlayerDevice, type PlayerKind } from '../src/api/media-players';
 import { resetPlayersMock, type MockHouse, type PlayersMockStore } from '../src/api/media-players-mock';
+import { appBoots } from './helpers/app-ready';
 
 // CR-016 S2: one harness for the players specs. Static preview + a MOCKED backend (page.route on api/v1, like
 // evidence-media-screens.spec.ts): the routes are answered by the S0 client's own MOCK stores (players: src/api/media-players-mock.ts,
@@ -355,7 +356,7 @@ export async function open(page: Page, hash: string, size: Size = '1440') {
   await page.setViewportSize(openSize(size));
   await page.goto('about:blank');
   await page.goto(`/?design=a#${hash}`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   // PERF-HOME-DEVICES-2342 (2.34.2): the route screens are lazy chunks; the shell sets data-shell-ready once the route's chunk landed
   // (GATE2360-A: the 450 ms below used to start when the screen was already there - now it starts when it is)
   await page.locator('sw-app[data-shell-ready]').waitFor({ state: 'attached', timeout: 20_000 }).catch(() => undefined);

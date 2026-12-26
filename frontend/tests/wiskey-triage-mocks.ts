@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { installAccessMock, NOW, url, WIRE, type AccessMock, type MockOptions } from './access-control-mocks';
+import { appBoots } from './helpers/app-ready';
 
 // WISKEY-CONFLICTS-2400: the conflicts and fleet alerts screen against a MOCKED backend (synthetic data - no WisKey, no station, no Home
 // Assistant). The shell, the session and the status reads are tests/access-control-mocks.ts; this file adds the screen's own endpoints
@@ -187,7 +188,7 @@ export async function openTriage(page: Page, hash = '/wiskey/conflicts', o: { sk
   await page.goto('about:blank');
   const base = url(hash, o.skin ?? 'classic', o.scheme ?? 'light');
   await page.goto(o.look ? base.replace('/?', `/?look=${o.look}&`) : base);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }
 
 export const SCREEN = 'sw-app wiskey-triage';

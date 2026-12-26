@@ -3,6 +3,7 @@ import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { newMock } from './nvr-cameras-write-mock';
 import { batchCameras, installBatch, newBatchMock } from './nvr-batch-mock';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-020 phase D: the layout guard (tests/layout-guard.ts) over "שינוי קידוד לכמה מצלמות" - the checklist with its filters (a list with its own
 // scroll), the target settings form, the preview (tabs + a list of two-line rows) and the ONE confirmation - across widths 320..1440 x light /
@@ -95,7 +96,7 @@ test.describe('layout guard: the bulk encoding change', () => {
         await page.setViewportSize({ width: w, height: height(w) });
         await page.goto('about:blank');
         await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#/system/security/cameras`);
-        await page.waitForSelector('sw-app');
+        await appBoots(page);
         await expect(page.locator(`${PAGE} [data-nvr-cameras]`)).toHaveAttribute('data-state', 'ready');
         await page.evaluate(() => document.fonts.ready);
         await page.locator(`${PAGE} [data-nvr-encoding-open]`).click();

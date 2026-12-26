@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { installMulti } from './multi-nvr-mock';
+import { appBoots } from './helpers/app-ready';
 
 // LISTENER-DEADLINE-2540: the NVR change log's "revert" against a MOCKED backend (tests/multi-nvr-mock.ts: invented recorders; nothing is
 // written anywhere). The notify card can write, and its change list holds one applied change, `ch-7`. POST nvr/changes/ch-7/rollback answers
@@ -59,7 +60,7 @@ export async function installUndo(page: Page, opts: { mode: UndoState['mode']; l
 export async function openSetup(page: Page, q = '') {
   await page.goto('about:blank');
   await page.goto(`/?design=a${q}#/system/setup`);
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
 }
 
 export const NOTIFY = 'sw-app system-setup [data-nvr-notify]';

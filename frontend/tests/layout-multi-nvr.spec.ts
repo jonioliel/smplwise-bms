@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { installMulti } from './multi-nvr-mock';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // CR-024 (multi-NVR): the layout guard (tests/layout-guard.ts) over the screens this change touched, with two recorders - the recorders
 // card (list, an open connection form, the add dialog), the camera settings table with its recorder filter, the wall with its recorder
@@ -67,7 +68,7 @@ test.describe('multi-NVR layout guard', () => {
           await page.setViewportSize({ width: 1440, height: 900 });
           await page.goto('about:blank');
           await page.goto(`/?design=a&skin=${skin}&scheme=${theme}#${s.route}`);
-          await page.waitForSelector('sw-app');
+          await appBoots(page);
           await expect(page.locator(s.ready).first()).toBeAttached({ timeout: 20_000 });
           await page.evaluate((v) => v && document.documentElement.style.setProperty('--sw-touch-desktop', v), s.dial ?? (skin === 'bubble' ? '' : '32px'));
           if (s.prep) await s.prep(page);

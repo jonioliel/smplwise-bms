@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { setLook } from './bubble-chrome-screens';
 import { SKINS_UNDER_TEST as SKIN_IDS, skipIfFrozen } from './helpers/frozen-skins';
+import { appBoots } from './helpers/app-ready';
 
 // Owner 2026-10-04: the schedules screen is designed exactly like the automations and scenes screens (docs/design/schedules-parity.md).
 // The layout guard (tests/layout-guard.ts) over every state of it - the list as cards, table and week, "סינון" open, the drawer,
@@ -89,7 +90,7 @@ async function openCase(page: Page, c: Case, skin: string, theme: string, empty 
   }, empty);
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${theme}&sched_view=cards&page_size=50#${c.hash}`); // POLISH-295: the cards on one page (the product default is rows)
-  await page.waitForSelector('sw-app');
+  await appBoots(page);
   const outer = c.root ?? 'devices-schedules';
   await page.waitForFunction((o) => {
     const el = document.querySelector('sw-app')?.shadowRoot?.querySelector(o);
