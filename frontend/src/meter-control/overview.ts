@@ -434,6 +434,7 @@ export class McOverview extends LitElement {
         align-items: baseline;
         max-inline-size: 100%;
         block-size: 1.25em;
+        row-gap: 0.5em; /* the second line begins under the edge, with no sliver of the unit left in sight */
         overflow: hidden;
         font-size: var(--sw-fs-md);
         font-weight: var(--sw-fw-semibold);
