@@ -33,9 +33,25 @@ On the workstation, 25-26.12, on cf05f52917 (the commits after it change this do
 | `tests/unit-fix-fe3-2571-ui.spec.ts`, with the test of the gate (TURNOVER-SEAL-2790), at the size of the unit runs | 9 passed, 4 skipped (its pictures) |
 | Eleven unit specs of the same forms and of the rules over the source | 102 passed |
 | `vite build` | passed |
-| Types and eslint on this branch | NOT_RUN |
-| TURNOVER-SEAL-2790 on the tablet and the phone | NOT_RUN |
-| The tests of the same forms and dialogs against the built interface, three sizes | NOT_RUN |
+| `tests/unit-fix-fe3-2571-ui.spec.ts` with `playwright.config.ts`, tablet and phone, two workers | 18 passed, 8 skipped (its pictures); TURNOVER-SEAL-2790 passed on both |
+| Pictures of the two water forms after a refusal, three sizes | looked at three of the six: the sentence is whole, over the buttons |
+
+On the test server, 26.12, by the release run, on the assembled tree of 2.81.2, where the commits of this row were copied (d729455d77, and 4fcf8449d0, which differs from it in one line of
+style of the tiles). Desktop, tablet and phone unless it is said otherwise.
+
+| What | Tree | Served from | Result |
+|---|---|---|---|
+| Types of the application, types of the tests, eslint of 59 files | d729455d77 | - | exit 0, each |
+| unit-form-error-seen-2820 (it sets its three sizes) | d729455d77 | the source | 18 passed |
+| unit-fix-fe3-2571-ui | d729455d77 | the source | 27 passed, 12 skipped |
+| water-bill-words-2800, evidence-wkwater-2331, customers-2790, customer-role-2800, meter-replace-start-2800 | d729455d77 | the built interface | 155 passed, 7 skipped |
+| meters-ratio-2790 | 4fcf8449d0 | the built interface | 11 passed, 22 skipped |
+| electricity-readings, electricity-meters, meters-easy-connect-2780 | 4fcf8449d0 | the built interface | 103 passed, 29 skipped |
+| customer-turnover-2780, customer-card-on-2780, customer-card-off-2780 | 4fcf8449d0 | the built interface | 206 passed, 160 skipped |
+| electricity-accounts, electricity-bills, electricity-wizard, electricity-tou, layout-electricity, layout-electricity-meters | 4fcf8449d0 | the development server | 170 passed, 10 skipped |
+
+The first five of the last line open `tests/electricity-harness`, which a build does not have. In the first round of the morning they were run against the built interface and two groups ended on
+time with no result; the lines above are of the round after it.
 
 The eight, and how much of the sentence was in view before and after:
 
