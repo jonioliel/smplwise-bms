@@ -58,3 +58,7 @@ At `e52bd29044` (after it only this note changed), on the PC, 25 and 26.12.2026:
 On the test server: the suites near the change (messages outbox, channel, ticket detail, price requests, notices push, delete): 199 passed.
 
 NOT_RUN: a real message to a real channel; the full gate; the screens of the price-request messages and of the link panel against the new code.
+
+A press without words of its own ("send update", "send the link again") is the same request for 5 minutes only, not for 12 hours: later the person means to
+send once more. Its unit test failed before the change; after it all the tests of `unit-send-once-2820.spec.ts` passed on the PC, 26.12.2026, run by a small
+script and not by the test runner. NOT_RUN on this change: the type checks, the lint, the screens.

@@ -72,6 +72,27 @@ test('other words, or a ticket edited since, are a new message; a refusal ends t
   expect(refused[0]).not.toBe(refused[1]);
 });
 
+/** Two presses of `fn` with a lost answer in between, `minutes` apart: whether the second is the same request. */
+async function sameAfter(minutes: number, fn: () => Promise<unknown>): Promise<boolean> {
+  const real = Date.now;
+  let at = real();
+  Date.now = () => at;
+  try {
+    const [a, b] = ids(await overFakeNetwork(['lost', 200], async () => { await press(fn); at += minutes * 60_000; await press(fn); }));
+    return a === b;
+  } finally {
+    Date.now = real;
+  }
+}
+
+test('a press without words is the same one for a few minutes only: hours later somebody means to send again', async () => {
+  for (const fn of [() => messagesApi().resendLink('t5', 4), () => messagesApi().sendUpdate('t5', 4)]) {
+    expect(await sameAfter(4, fn)).toBe(true);
+    expect(await sameAfter(6, fn)).toBe(false);
+  }
+  expect(await sameAfter(300, () => conversationApi().vendorMessage('t5', 'שלום'))).toBe(true); // the words themselves say it is the same message
+});
+
 test('a lost answer on one ticket is remembered while another ticket is written to', async () => {
   const c = { vendorMessage: (t: string, text: string) => conversationApi().vendorMessage(t, text) }; // asked for at the press: the demo answers outside the fake network
   const sent = await overFakeNetwork(['lost', 200, 200], async () => {
