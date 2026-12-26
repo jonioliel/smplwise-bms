@@ -229,7 +229,7 @@ def refuse(conn: sqlite3.Connection, principal: Principal, permission: str, enti
 def mapped_entities(conn: sqlite3.Connection, principal: Principal, permission: str, denied: frozenset[str] = frozenset()) -> frozenset[str]:
     """Round 14: the entities `principal` reaches with `permission` through the home mapping - those whose area resolves to a building
     where the permission holds at the BUILDING scope (a building, site or installation binding; a floor binding is not enough), unless the
-    floor the area maps to carries an explicit deny. Empty while the multi-building switch is off or the setting is "מיקום במפה"."""
+    floor the area maps to, or one the entity itself stands on (PLACE-DENY-2830), carries an explicit deny. Empty while the multi-building switch is off or the setting is "מיקום במפה"."""
     from . import building_scope
 
     if not building_scope.mapping_reach_on(conn):
@@ -238,7 +238,8 @@ def mapped_entities(conn: sqlite3.Connection, principal: Principal, permission: 
             if authorize(conn, principal, permission, ("building", r[0])).allowed}
     if not held:
         return frozenset()
-    return frozenset(eid for eid, (b, f) in building_scope.entity_targets(conn).items() if b in held and (f is None or f not in denied))
+    stands = {eid for eid, places in placements(conn).items() if denied & _floors_of(places)} if denied else set()
+    return frozenset(eid for eid, (b, f) in building_scope.entity_targets(conn).items() if b in held and (f is None or f not in denied) and eid not in stands)
 
 
 def mapping_decision(conn: sqlite3.Connection, principal: Principal, permission: str, entity_id: str) -> Decision | None:
@@ -252,7 +253,8 @@ def mapping_decision(conn: sqlite3.Connection, principal: Principal, permission:
     if target is None:
         return None
     building_id, floor_id = target
-    if floor_id is not None and authorize(conn, principal, permission, ("floor", floor_id)).reason == "explicit_deny":
+    if any(authorize(conn, principal, permission, ("floor", f)).reason == "explicit_deny"
+           for f in {floor_id, *_floors_of(placements(conn).get(entity_id, []))} - {None}):
         return None
     d = authorize(conn, principal, permission, ("building", building_id))
     return d if d.allowed else None
@@ -317,8 +319,13 @@ def entity_visible(wide: bool, floors: set[str], placed: Placements, entity_id: 
     return wide or any(p["floor_id"] in floors for p in places) or entity_id in getattr(floors, "mapped", ())
 
 
+def _floors_of(places: list[dict[str, Any]]) -> set[str]:
+    """Every floor an entity stands on; of a shared room, every floor of the room."""
+    return {f for p in places for f in (p["floor_id"], *(p.get("share_floors") or ()))}
+
+
 def _in_denied_place(floors: FloorSet, places: list[dict[str, Any]], entity_id: str) -> bool:
-    return entity_id in floors.mapped_out or any(p["floor_id"] in floors.denied or floors.denied & set(p.get("share_floors") or ()) for p in places)
+    return entity_id in floors.mapped_out or bool(floors.denied & _floors_of(places))
 
 
 def barred(floors: set[str], placed: Placements, entity_id: str) -> bool:

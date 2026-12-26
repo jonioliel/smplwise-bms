@@ -13,6 +13,8 @@ the whole installation. The rule is one: `services/ha_scope.visible_floors`.
 | the same | on no map; its area belongs to the denied place through the home mapping, while the mapping counts | not his |
 | the same | anywhere else, or nowhere | as before |
 | holds it on a site, a building or floors, a deny on a place | a group, a scene, a script or an automation that reaches a device in that place | refused whole |
+| the same | such an item, when it is not known what it drives | refused whole |
+| holds it on a site or a building, a deny on a floor of it | stands on that floor on the map, whatever the home mapping says about its area | not his |
 | the same | anything else | as before |
 | holds it on a site, a building or floors, no deny | any | as before |
 

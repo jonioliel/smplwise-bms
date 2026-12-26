@@ -11,10 +11,12 @@ from automations_transport import seed_mirror
 from conftest import as_user, bind, seed_tree
 from test_alarm import BOSS, _bypass, _fresh_limits, alarm_app  # noqa: F401 - fixtures
 from test_alarm import _act as _alarm
-from test_devices import _bulk, _finish, bulk_app, dev_app  # noqa: F401 - fixtures
+from test_building_scope_control_2351 import _site
+from test_building_scope_single_2351 import _multi_on
+from test_devices import bulk_app, dev_app  # noqa: F401 - fixtures
 from test_fix_automation2_2570 import _automation, _call, _scene, _script, _tile, executed  # noqa: F401 - executed is a fixture
 from test_media_commands import m  # noqa: F401 - fixture
-from test_place_deny_2830 import API, _denied_rows, _deny, _do, _place, _salon, guarded, house, items  # noqa: F401 - fixtures
+from test_place_deny_2830 import API, _denied_rows, _deny, _do, _group, _place, _salon, guarded, house, items  # noqa: F401 - fixtures
 
 from smplwise.services import ha_scope
 from smplwise.services.access_grants import principal_of
@@ -121,6 +123,30 @@ def test_a_group_inside_a_group(items):
         want = 202 if way == "other floors alone" else 403
         got = [_tile(w["c"], "light.kitchen", as_user(user), allowed_action_id="light.turn_off").status_code, _tile(w["c"], script, as_user(user)).status_code]
         assert got == [want, want], (way, got)
+
+
+def test_a_device_on_a_map_of_the_floor_whose_area_says_otherwise(bulk_app):
+    """The home mapping puts the garden in the building on no floor, and the lobby on another floor of it; on the map both stand on the denied one."""
+    app, s, c, fake = bulk_app
+    ids = _site(c, app)
+    floor = c.post(f"{API}/buildings/{ids['A']}/floors", json={"name": "קומה 1", "level": 1}).json()["id"]
+    _place(c, floor, "light.garden", "light.lobby")
+    _multi_on(c)
+    for user in ("all", "but"):
+        bind(c, s, user, "operator", "building", ids["A"])
+    _deny(app, "but", "operator", ("floor", floor))
+    assert _do(c, "but", "light.lobby_spot").status_code == 202, "a device of the building that stands on no map"
+    assert [_do(c, "all", e).status_code for e in ("light.garden", "light.lobby")] == [202, 202], "without a deny"
+    sent = len(fake.calls)
+    assert [_do(c, "but", e).status_code for e in ("light.garden", "light.lobby")] == [403, 403]
+    _group(app, "light.lobby_spot", "light.garden")
+    assert _do(c, "but", "light.lobby_spot").status_code == 403, "a group of one of them"
+    assert len(fake.calls) == sent
+    with app.state.db.connection(mode="read") as conn:
+        for eid in ("light.garden", "light.lobby"):
+            assert ha_scope.mapping_decision(conn, principal_of("dev-but"), "devices.control", eid) is None
+            assert ha_scope.mapping_decision(conn, principal_of("dev-all"), "devices.control", eid).allowed
+    assert _do(c, "all", "light.lobby_spot").status_code == 202
 
 
 def test_the_alarm(guarded):
