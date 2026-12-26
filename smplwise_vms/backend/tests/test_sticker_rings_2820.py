@@ -21,9 +21,9 @@ class Wall:
         night.ok(night.c.post(f"{API}/maintenance/stickers", json={"name": "מעלית 2", "place": "קומה 3", "kind": "elevator", "department_id": MAINT}), 201)
         self.code = night.rows("SELECT code FROM report_stickers")[0]["code"]
 
-    def report(self, problem: str, details: str = "", minutes: int = 0) -> str:
+    def report(self, problem: str, details: str = "", minutes: int = 0, in_danger: str | None = None) -> str:
         """The draft the report is in."""
-        rep = rs.Report(problem, "join", details, None, "he", str(uuid.uuid4()))
+        rep = rs.Report(problem, "join", details, None, "he", str(uuid.uuid4()), **({"in_danger": in_danger} if in_danger else {}))
         with self.n.db.connection() as conn:
             rs.submit(conn, links.token_hash(self.code), rep, None, dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes))
         self.n.send()
