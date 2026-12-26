@@ -190,7 +190,7 @@ test('the screen: the layer set and the state facts come from the pure module; t
   const refs: Record<string, string> = {
     buildingFloors: 'this.tree, this.floorId',
     floors: 'this.tree',
-    markers: 'this.bundle, this.layers, this.levelFilter, this.screenState, this.syncConnected',
+    markers: 'this.bundle, this.layers, this.levelFilter, this.screenState, this.liveValues',
     anchorPositions: 'this.bundle',
     circuitStateMap: 'this.bundle',
     entityStateMap: 'this.bundle',

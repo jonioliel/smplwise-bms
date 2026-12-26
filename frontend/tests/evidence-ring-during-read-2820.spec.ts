@@ -9,7 +9,7 @@ import { BANNER, GATE_CALL, installCallsMock, LOBBY_CALL, openApp } from './inco
 //   3. a storm of notices makes one read at a time, few reads, and none after it;
 //   4. an element that left the page during a read (staff screen to home screen) neither reads nor rings when the answer comes, and one that comes
 //      back in the middle of it shows the ring and reads at one pace;
-//   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s;
+//   5. a read that hangs ends after 8 s, and one that failed after a notice is tried again after 4 s, also when an older answer comes meanwhile;
 //   6. who answers and leaves before the station's details came (also when they come back, and when the call itself is gone by then) opens no
 //      microphone and sends no answer (staff: on the home sheet the button waits for the details);
 //   7. a second call is answered only once the server let go of the first talk, and a talk behind the call in front has its line and its end;
@@ -22,6 +22,8 @@ interface Line {
   calls: Record<string, unknown>[];
   hold: boolean;
   fail: boolean;
+  /** the next read alone fails */
+  failNext: boolean;
   reads: number;
   open: number;
   most: number;
@@ -33,16 +35,18 @@ interface Line {
 /** The list of calls and its notices, over the mocks of the screen (the last route answers first). */
 async function line(page: Page): Promise<Line> {
   const sockets: WebSocketRoute[] = [];
-  const l: Line = { calls: [], hold: false, fail: false, reads: 0, open: 0, most: 0, waiting: [], notice: () => sockets.forEach((s) => s.send(JSON.stringify({ type: 'intercom_refresh', payload: {} }))) };
+  const l: Line = { calls: [], hold: false, fail: false, failNext: false, reads: 0, open: 0, most: 0, waiting: [], notice: () => sockets.forEach((s) => s.send(JSON.stringify({ type: 'intercom_refresh', payload: {} }))) };
   await page.routeWebSocket(/\/api\/v1\/intercom\/ws/, (ws) => void sockets.push(ws));
   await page.route('**/api/v1/intercom/calls/active', async (route) => {
     const body = JSON.stringify({ enabled: true, mode: 'everyone', sound: 'ring', sound_reason: null, feed: 'ready', server_time_ms: Date.now(), calls: l.calls });
+    const fail = l.failNext;
+    l.failNext = false;
     l.reads += 1;
     l.open += 1;
     l.most = Math.max(l.most, l.open);
     if (l.hold) await new Promise<void>((go) => l.waiting.push(go));
     l.open -= 1;
-    if (l.fail) await route.abort();
+    if (l.fail || fail) await route.abort();
     else await route.fulfill({ contentType: 'application/json', body }).catch(() => undefined); // the page may have given it up
   });
   return l;
@@ -115,23 +119,46 @@ for (const { who, tag, open } of APPS) {
   });
 
   test(`${who}: a storm of notices is few reads, one at a time, and it ends`, async ({ page }) => {
+    await page.clock.install(); // the time of the page: a loaded machine changes nothing in what is counted here
     const { l } = await open(page);
     await quiet(page, l);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+    const answered = () => expect.poll(() => l.open).toBe(0);
+    const pass = async (ms: number) => {
+      await page.clock.runFor(ms);
+      await answered();
+    };
+    await pass(1_000);
     const before = l.reads;
     l.most = 0;
-    const t0 = Date.now();
     for (let i = 0; i < 60; i++) {
       l.notice();
-      await page.waitForTimeout(50);
+      await pass(50);
     }
-    await page.waitForTimeout(1000);
-    const took = Date.now() - t0; // as long as it really took: a loaded machine is slower
+    await pass(1_000);
     const made = l.reads - before;
-    expect(l.most).toBeLessThanOrEqual(1);
-    expect(made).toBeGreaterThan(0);
-    expect(made).toBeLessThanOrEqual(Math.floor(took / 500) + 2); // two a second
-    await page.waitForTimeout(3000);
+    expect(l.most).toBe(1);
+    expect(made).toBeGreaterThan(1);
+    expect(made).toBeLessThanOrEqual(10); // three seconds, two a second, and the edges
+    await pass(3_000);
     expect(l.reads - before).toBe(made);
+  });
+
+  test(`${who}: a ring does not wait for a read that hangs, and the late answer does not take it off`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // this one hangs; its answer has no call
+    l.hold = false;
+    l.calls = [{ ...GATE_CALL }];
+    l.most = 0;
+    l.notice(); // the ring
+    await expect(call).toBeVisible({ timeout: 8_000 }); // five seconds, and the read
+    expect(l.most).toBe(2);
+    l.waiting.forEach((go) => go());
+    await page.waitForTimeout(1_000);
+    await expect(call).toBeVisible();
   });
 
   test(`${who}: an element that left the page during a read neither reads nor rings`, async ({ page }) => {
@@ -206,6 +233,30 @@ for (const { who, tag, open } of APPS) {
     l.fail = false;
     await expect(call).toBeVisible({ timeout: 7_000 }); // the usual poll is 20 s
   });
+
+  for (const late of [false, true]) {
+    test(`${who}: a read that hangs answers without the ring ${late ? 'before' : 'after'} the read beside it fails: the ring does not wait for the usual poll`, async ({ page }) => {
+      const { l, call } = await open(page);
+      await quiet(page, l);
+      l.hold = true;
+      l.notice();
+      await expect.poll(() => l.waiting.length).toBe(1); // it hangs; its answer has no call
+      l.calls = [{ ...GATE_CALL }];
+      l.hold = late;
+      l.failNext = true;
+      const before = l.reads;
+      l.notice(); // the ring: after five seconds a read goes beside the one that hangs
+      await expect.poll(() => l.reads, { timeout: 8_000 }).toBe(before + 1);
+      await page.waitForTimeout(300);
+      l.hold = false;
+      l.waiting[0](); // the old answer
+      if (late) {
+        await page.waitForTimeout(300);
+        l.waiting[1](); // and now the newer read fails
+      }
+      await expect(call).toBeVisible({ timeout: late ? 7_000 : 3_000 }); // a quick try after 4 s, or at once; the usual poll is 20 s
+    });
+  }
 }
 
 for (const what of ['stays', 'leaves', 'leaves and comes back', 'the call ends']) {
@@ -384,6 +435,29 @@ test.describe('staff: one talk at a time', () => {
     await expect.poll(mics).toEqual(['ended']);
     await page.waitForTimeout(500);
     expect(await mics()).toEqual(['ended']);
+  });
+
+  test('a read that hangs, the next one brings the call, and a later one is without it: the microphone closes', async ({ page }) => {
+    const { l, call, mics } = await talks(page);
+    l.calls = [];
+    l.notice();
+    await expect(call).toHaveCount(0);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // this one hangs; its answer has no call
+    l.hold = false;
+    l.calls = [{ ...GATE_CALL, call_id: 'call-gate-2' }];
+    l.notice(); // the ring
+    await expect(call).toBeVisible({ timeout: 8_000 });
+    await call.locator('[data-call-answer]').click();
+    await expect.poll(mics).toEqual(['live']);
+    l.waiting.forEach((go) => go());
+    await page.waitForTimeout(1_000);
+    expect(await mics()).toEqual(['live']); // the late answer ends nothing
+    l.calls = [];
+    l.notice(); // it ended
+    await expect(call).toHaveCount(0, { timeout: 2_000 });
+    await expect.poll(mics).toEqual(['ended']);
   });
 
   for (const second of ['come', 'never come'] as const) {

@@ -1,6 +1,6 @@
 # CONTRACT-EXAMPLES-2820 - every example of the contract fits its model
 
-Release 2.82, on `pilot/TRIAL-2820`. Tests and one word in an example. No code, no schema, no migration, no setting, no text on a screen.
+Release 2.82, on 2.81.1. Tests and one word in an example. No code, no schema, no migration, no setting, no text on a screen.
 
 ## 1. What was missing
 
@@ -27,7 +27,9 @@ product, so it has the product's name until then.
 
 The seven fit their schemas as they were.
 
-## 4. Open: four schemas are behind the code
+## 4. Four schemas were behind the code
+
+**Closed by `CONTRACT-SCHEMAS-CATCH-UP-2820.md`:** the four now follow the server, and the gaps against the specification are listed there. What follows is the state before it.
 
 The schemas are design documents of September, closed (`additionalProperties: false`), and the server has moved on. An example cannot fit both, and this row does not change models:
 
@@ -45,7 +47,7 @@ the four it does. No change request that allows it was found. The schemas were t
 
 | | `MASTER_SPEC_HE.md` | The server |
 | --- | --- | --- |
-| Live messages | chapter 32: `entity_state_changed`, `event_added`, `camera_health_changed`, `session_state_changed`, `job_progress`, `plan_published` | sends the first two and types of its own. The other four are sent nowhere |
+| Live messages | chapter 32: `entity_state_changed`, `event_added`, `camera_health_changed`, `session_state_changed`, `job_progress`, `plan_published` | sends the first two and types of its own. The other four are sent nowhere (`camera_health_changed` and `plan_published` are sent since `MAP-LIVE-STATE-2820.md`) |
 | Scope of a role | security chapter 5: installation, site, building, floor, camera, entity, case | refuses entity and case (`BindingBody`), and has `access_control_station` besides |
 | Playback session | chapter 24: also `source_start` and `transport` | answers neither |
 | Map anchor | chapter on the data model: normalized place, kind, target, plan version, effective period | has them all, and more. Nothing departs |

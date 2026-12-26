@@ -41,7 +41,7 @@ test.describe('SCR-51 the call banner after a read that failed for another reaso
   test('the banner keeps the last list and its talk, says so, and clears the line on the next good read', () => {
     const s = src('components/sw-incoming-call.ts');
     const refresh = s.slice(s.indexOf('protected async refresh()'), s.indexOf('protected ended(callId: string)'));
-    expect(refresh).toMatch(/const answer = await getActiveCalls\(\);\s*\n\s*if \(!this\.started\) return;[^\n]*\n\s*this\.active = answer;\s*\n\s*this\.fetchedAt = Date\.now\(\);\s*\n\s*this\.unread = false;/); // RING-DURING-READ-2820: not after the element left the page
+    expect(refresh).toMatch(/const answer = await getActiveCalls\(\);\s*\n\s*if \(!this\.started\) return;[^\n]*\n\s*if \(n < this\.answered\) return;[^\n]*\n\s*this\.answered = n;\s*\n[^\n]*\n\s*this\.active = answer;\s*\n\s*this\.fetchedAt = Date\.now\(\);\s*\n\s*this\.unread = false;/); // STREAM-HEARTBEAT-2820: and not when a newer read was answered first
     expect(refresh).toMatch(/const failure = pollFailure\(err\);\s*\n\s*this\.tries = Math\.max\(0, this\.tries - 1\);\s*\n\s*this\.unread = failure === 'unread';/);
     // nothing is sent again and no talk session is closed outside the 403 branch
     const unreadPart = refresh.slice(refresh.indexOf('const failure'), refresh.indexOf("if (failure === 'forbidden')"));

@@ -424,6 +424,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         water_sampler.SAMPLER.start(app.state.db, settings)  # CR-WATER78: the water meters' poll - only while the module is on (read-only)
         module_health.BOOT.started("energy")
+        from .services import map_live
+
+        map_live.WATCH.start(app.state.db)  # MAP-LIVE-STATE-2820: tells the open floor maps of a camera that fell and of a published plan (reads only)
         from .services import generator_runtime
 
         generator_runtime.RUNNER.start(app.state.db, settings)  # CR-031: generator detection, history samples and alerts from the state mirror (read-only)
@@ -681,6 +684,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .services import generator_runtime
 
         _shutdown_step("generator runtime", generator_runtime.RUNNER.shutdown)
+        from .services import map_live
+
+        _shutdown_step("map live", map_live.WATCH.shutdown)
         from .services import elevators_runtime as _elr
 
         _shutdown_step("elevators runtime", _elr.RUNNER.shutdown)

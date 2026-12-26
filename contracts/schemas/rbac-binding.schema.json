@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:smplwise:schema:rbac-binding:1.1",
+  "$id": "urn:smplwise:schema:rbac-binding:1.2",
   "title": "Scoped VMS role binding; server-owned authority",
   "type": "object",
   "additionalProperties": false,
@@ -9,58 +9,43 @@
       "type": "string",
       "minLength": 1
     },
-    "ha_instance_id": {
+    "subject_kind": {
+      "enum": [
+        "user",
+        "group"
+      ]
+    },
+    "subject_id": {
       "type": "string",
       "minLength": 1
     },
-    "subject": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "enum": [
-            "ha_user",
-            "vms_group"
-          ]
-        },
-        "id": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "kind",
-        "id"
-      ]
+    "subject_name": {
+      "type": "string"
     },
     "role_id": {
       "type": "string",
       "minLength": 1
     },
-    "scope": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "enum": [
-            "installation",
-            "site",
-            "building",
-            "floor",
-            "camera",
-            "entity",
-            "case"
-          ]
-        },
-        "id": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "type",
-        "id"
+    "role_name": {
+      "type": "string"
+    },
+    "scope_type": {
+      "enum": [
+        "installation",
+        "site",
+        "building",
+        "floor",
+        "camera",
+        "access_control_station"
       ]
+    },
+    "scope_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "\"*\" for the installation."
+    },
+    "scope_name": {
+      "type": "string"
     },
     "effect": {
       "enum": [
@@ -72,9 +57,11 @@
       "type": "integer",
       "minimum": 1
     },
-    "assigned_by_ha_user_id": {
-      "type": "string",
-      "minLength": 1
+    "assigned_by": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "created_at": {
       "type": "string",
@@ -92,19 +79,36 @@
           "type": "null"
         }
       ]
+    },
+    "via_group": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The name of the group, in the list of one user, when the role comes from a group."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The answer to a new binding only: the permission revision after it."
     }
   },
   "required": [
     "id",
-    "ha_instance_id",
-    "subject",
+    "subject_kind",
+    "subject_id",
+    "subject_name",
     "role_id",
-    "scope",
+    "role_name",
+    "scope_type",
+    "scope_id",
+    "scope_name",
     "effect",
     "permission_revision",
-    "assigned_by_ha_user_id",
+    "assigned_by",
     "created_at",
-    "expires_at"
+    "expires_at",
+    "via_group"
   ],
-  "description": "Stored server record. A schema-valid client payload is never sufficient authorization. Scope/action pairing and delegation constraints must be checked by the server."
+  "description": "What /access/bindings answers (services/rbac_admin._binding_dict, wire/access_groups.AccessGroupBinding). A schema-valid client payload is never sufficient authorization: the server checks scope, action and delegation. Gap against docs/security/HA_IDENTITY_RBAC_HE.md section 5 and MASTER_SPEC_HE.md, open until the owner decides: the specification also has the scopes entity and case, and the server refuses both; access_control_station is a scope of the server that the specification does not list."
 }

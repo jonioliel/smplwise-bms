@@ -341,6 +341,34 @@ async def next_item(q: Any, timeout: float, gate: SocketGate) -> Any:
         return CLOSED if await gate.closed() else item
 
 
+HEARTBEAT_S = 30  # this long without a frame, and one is due (the browser replaces a line that is silent for 75 s and more)
+
+
+class PushLine:
+    """STREAM-HEARTBEAT-2820: one push socket (`/ha/ws`, `/events/ws`, `/intercom/ws`) - what is sent on it, and when a heartbeat is due.
+
+    The heartbeat counts from the last frame SENT. It used to count from the last item in the queue, and an item this person may not see is
+    not sent: on a busy site who sees little heard nothing at all, and his browser took the line for dead and opened another, over and over."""
+
+    def __init__(self, websocket: Any, q: Any, gate: SocketGate) -> None:
+        self.websocket, self.q, self.gate = websocket, q, gate
+        self.sent_at = time.monotonic()
+
+    async def send(self, text: str) -> None:
+        await self.websocket.send_text(text)
+        self.sent_at = time.monotonic()
+
+    async def next(self) -> Any:
+        """The next item, CLOSED once the socket's pages were closed, or None when a heartbeat is due."""
+        import asyncio
+        import queue
+
+        try:
+            return await next_item(self.q, self.sent_at + HEARTBEAT_S - time.monotonic(), self.gate)
+        except (asyncio.TimeoutError, queue.Empty):
+            return None
+
+
 def _reset_for_tests() -> None:
     with _LOCK:
         _AUDITED.clear()

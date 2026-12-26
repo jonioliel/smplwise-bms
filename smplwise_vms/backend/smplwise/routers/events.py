@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
-import queue
 import sqlite3
 from typing import Any
 
@@ -827,19 +826,19 @@ async def events_ws(websocket: WebSocket) -> None:
     except ApiError:
         await websocket.close(code=4403)
         return
-    await websocket.accept()
-    q = events_ingest.subscribe()
+    q = events_ingest.subscribe()  # before accept (STREAM-HEARTBEAT-2820): no event falls between the handshake and the subscription
     seq = 0
     last_scope = asyncio.get_event_loop().time()
     access_gen = revocation.generation(principal.user_id)
     gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the event pages closed = this socket closes
+    line = page_sources.PushLine(websocket, q, gate)
     try:
+        await websocket.accept()
         while True:
-            try:
-                ev = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
-            except (asyncio.TimeoutError, queue.Empty):
+            ev = await line.next()  # FOLLOWUPS-2406: no executor thread held per socket
+            if ev is None:
                 seq += 1
-                await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"ingest": events_ingest.STATE.as_dict()}}))
+                await line.send(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"ingest": events_ingest.STATE.as_dict()}}))
                 continue
             if ev is page_sources.CLOSED:
                 await websocket.close(code=4403)
@@ -852,7 +851,7 @@ async def events_ws(websocket: WebSocket) -> None:
                 continue
             msg_type = ev.get("_type", "event_added")
             seq += 1
-            await websocket.send_text(json.dumps({"version": 1, "type": msg_type, "sequence": seq, "subscription_id": principal.user_id, "occurred_at": ev["occurred_at"], "received_at": now_iso(), "payload": {k: v for k, v in ev.items() if k != "_type"}}, ensure_ascii=False))
+            await line.send(json.dumps({"version": 1, "type": msg_type, "sequence": seq, "subscription_id": principal.user_id, "occurred_at": ev["occurred_at"], "received_at": now_iso(), "payload": {k: v for k, v in ev.items() if k != "_type"}}, ensure_ascii=False))
     except Exception:
         pass
     finally:
