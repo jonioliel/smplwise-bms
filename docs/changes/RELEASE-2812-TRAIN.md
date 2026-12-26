@@ -114,6 +114,8 @@ What `assemble_2812.sh` said on the trial: every row merges on the one before it
 - [x] the lead chose, 2026-12-25: full
 - [x] a green full gate is what the standing approval of the owner is for
 
+The first run (r1, `f54f31217`, 26.12 09:43) was stopped at 10:15. `unit-diagram-all-pages-2830` needs the development server and the gate gave it the build, where each of its tests waits five minutes. In `66791e8922` the header of that spec and of `unit-meters-tile-cut-2812` says what the gate reads, and on a build they are skipped at once (150 of 150). Only these two test files changed. The second run is a full one.
+
 After a red full gate and a fix, `start_gate.sh after` runs what failed, what the fix touches and the core. A targeted gate runs what the engine selects for these files and the core. `prepare_2812.sh` adds all unit specs, the types and the scans.
 
 ## 4. 2.82 and 2.83
