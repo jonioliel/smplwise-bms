@@ -48,6 +48,8 @@ A credit that a correction made (the bill became smaller after it was paid) is m
 1. A credit does not move between electricity and water, and does not leave the installation.
 2. A bill issued before this version takes nothing and gives nothing by itself; what was overpaid on it, when it was written with a sum, comes off the next bill.
 3. The demo without a server shows the setting and counts nothing.
+4. Both rows of a credit are in `bill_payments`, so they are backed up and restored with the payments. A restore that deletes payments counts only money: a credit is not
+   in its number (BILL-RESTORE-COUNT-2830).
 
 ## 6. What ran
 
