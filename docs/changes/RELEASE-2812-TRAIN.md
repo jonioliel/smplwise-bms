@@ -131,3 +131,19 @@ An open line stops the publish (`rel2812.py rows`).
 - [x] the documents of the rows are pushed, with their verification filled in
 - [x] the specs of the rows are green together on this tree, in three sizes: 26.12 on `d729455d77` and, after the one line of style in `overview.ts`, on `4fcf8449d0` (tiles and accessibility 34 passed; bills 170 passed, 10 skipped). Only documents changed since. The account screens ran on the development server, the others on the built interface. The short checks run again on the final tree before the gate
 - [x] the count of the languages was run on this tree (new texts in Hebrew and in English), on `d729455d77`; no text of the interface changed since
+
+## 8. The release gate and the publish (2026-12-26)
+
+* **Run 1, full (`tr2812r1`), stopped with the owner's approval:** at `f54f31217b`, 07:43 to 08:15 UTC, 31 min. The three tests of `unit-diagram-all-pages-2830` that ran were red: they need the development server and were run on the build. The groups that did not finish count as not run.
+* **Run 2, full (`tr2812r2`):** at `effe0b033b`, 08:22 to 12:26 UTC, 243 min: **FAIL, one test.**
+  Server 57,174 passed; screens on the build 36,809; on the development server 1,466; on the fixture server 324; pictures 542 compared by pixels and 72 more. The 42 page tests of the electricity diagram and the 8 of the cut number ran on the development server, and none was skipped.
+  Red: `test_turnover_seal_2790::test_a_draft_over_days_of_an_issued_bill_waits_for_nobody`, twice. The test had a fixed date, and from 09:00 UTC of this day it was less than 30 days away. It fails on the old commit on another computer too, and passes with the fix.
+  Flaky: `test_tenants_structure_2690::test_a_merge_refused_for_a_shared_number_says_which_card_and_unit`. It looked for three digits, which may also be in a random id. It passed alone.
+* **The fix, `aec24108cf`:** `test_turnover_seal_2790`, `test_customer_turnover_2780` (the same date in three more places) and `test_tenants_structure_2690`. No file of the product changed.
+* **Run 3, follow-up (`tr2812r3`):** at `aec24108cf`, 12:44 to 13:00 UTC, 16 min: **PASS**.
+  Server 5,928 passed in 212 files, screens on the build 1,113, on the development server 21, on the fixture server 1, and the static checks. No failure and nothing flaky. The pictures were not run again: no source of the screens changed since run 2.
+  The three files as a whole: 32, 133 and 33 tests, all passed and none skipped.
+* **The time:** the plan at the start of run 2 said about 330 min, over its limit of 300. It ended after 243, and nothing was cut.
+* **What this version changes on the server:** the answer of meter control, the alert of a difference at a board, the reading of the meters together, what is said before a bill is issued, and the reading of a message of danger. No migration, no new package and no change of the bridge.
+* **Not measured:** the electricity diagram was tested on invented towers only. No real site, and no real WhatsApp message.
+* Nothing was installed at a site.
