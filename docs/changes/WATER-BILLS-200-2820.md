@@ -52,7 +52,10 @@ On the workstation, at `2bb5579415`: `test_bills_count_all_2820.py` 20 passed an
 The failure was in the test (its second round met the warning of a bill that was marked as paid); each setting now has a world of its own.
 On the code of this head only the syntax of the 26 screen files was checked (esbuild, no errors).
 
-NOT_RUN at this head: the count file, the screens, the units, the types, ESLint, and everything on the test server.
+On the server code and the tests of this head (26 December, workstation, in four parts because of the limit of 10 minutes):
+`test_bills_count_all_2820.py`, all 29 passed (6, 16, 3 and 4). This is the branch alone, not the joint head of the bills.
+
+NOT_RUN at this head: the screens, the units, the types, ESLint, and everything on the test server.
 
 Merge into the trial tree of 2.82, by hand; no side is taken whole. `page-bills.ts` conflicts in the three summary tiles:
 
