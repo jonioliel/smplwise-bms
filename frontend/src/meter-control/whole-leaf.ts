@@ -40,6 +40,12 @@ export const leafCss = css`
     font-size: var(--sw-fs-sm);
     font-weight: var(--sw-fw-semibold);
   }
+  /* one line: when the letters are larger than the tile counted on, "kW" goes to a second line, which is not shown, and the number stays whole */
+  .lf > b.num {
+    max-inline-size: 100%;
+    max-block-size: 1.2em;
+    overflow: hidden;
+  }
   .lf .u,
   .hd .u {
     font-size: 0.8em;
