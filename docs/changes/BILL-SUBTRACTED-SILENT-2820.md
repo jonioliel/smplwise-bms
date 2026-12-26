@@ -77,7 +77,7 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 ## Merge notes
 
-- `METER-CATCH-UP-HOLD-2820` (`68b688eedd`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`03fb1dd5e5`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
+- `METER-CATCH-UP-HOLD-2820` (`68b688eedd`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`f47f72844c`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
   a completion that is only told counts neither for the bill nor for its own meter; the lines keep the four parts of their key; what is not in the bill at all becomes `old_numbers`; and the two kinds
   of this row wait whatever the amounts are. The bound of `BILL-ASK-ONCE-2820` is taken out (its document says why): do not bring it back from another branch. In `notify_channels.dispatch` the people of the shift come first, and then whoever was rung already is left out.
 - `read` calls `_read` twice: by the rules of this version, and when numbers of a meter were taken for old ones, by those of 2.81.0. `first` and `hold_catch_up` go to both, so an ordinary

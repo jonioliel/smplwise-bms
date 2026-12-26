@@ -95,7 +95,7 @@ test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between whi
 test('METER-REPLAY-2820: old numbers that were not counted are asked about, and the bill is probably right', () => {
   const old = { kind: 'old_numbers', amount: null } as const;
   expect(readingsText([step(old)], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספרים שגויים או ישנים. הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
-  expect(readingsText([step({ ...old, count: 2, last_day: '2026-09-14' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 2 פעמים מספרים שגויים או ישנים (10 עד 14 בספטמבר). הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
+  expect(readingsText([step({ ...old, count: 2, last_day: '2026-09-14' })], 'water').rows).toEqual(['המונה לוח ראשי הראה פעמיים מספרים שגויים או ישנים (10 עד 14 בספטמבר). הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.']);
 });
 
 test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every line, and its limit is as of any meter', () => {

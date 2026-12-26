@@ -200,10 +200,30 @@ meters through the application to the automatic run of October, each in a bill w
 Of the other answers of a person, a jump that was taken off, one meter is in it, and not the invented ones: this is a limit of the measurement. Of
 70 such bills 2.81.0 held 17; these are frozen in the test, and each has to wait. In 26 of the 70 the bill was not drawn but chosen, where one of the meter had stopped 2.81.0 in the other file.
 
-On earlier versions, 26.12: `test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810`, through the application, electricity and water: failed on 9199ce53d4, passed on 0b92738ae9.
-`test_a_jump_that_was_taken_off_the_bill_before_is_no_answer_to_a_fall`: failed on 3ba0891155, the bill of October was issued. On this version everything is NOT_RUN and waits for its turn on
-the PC: these, `tests/test_stops_as_2810_2820.py`, `tests/test_auto_as_2810_2820.py`, the whole of `tests/test_meter_replay_2820.py`, the tests of bills and meters, and the time it takes. The table
-was measured on 0b92738ae9.
+26.12, on the PC, no test skipped. `tests/test_auto_as_2810_2820.py`: 5 passed. `tests/test_stops_as_2810_2820.py`: 61 passed. `tests/test_meter_replay_2820.py`: all passed but one, the
+hundred meters that are cut off for an hour every day. It expected all 100 bills to wait, and the 15 of the smallest meters were issued. The same meters 0 to 21 on v2.81.0: the same 15 were
+issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait: passed at 10:06, by itself (the whole file was not run again). Each of the three holes was red before it was closed: the test through
+the application on 9199ce53d4, the approved limit on 0b92738ae9, the jump that was taken off on 3ba0891155.
+
+17 bills are fewer than the 40 that were wanted: of the 70, only these can show a bill that waited then and goes now.
+
+What it costs, in CPU time, only what one bill asks of one meter for a month, medians on a busy PC: an ordinary meter 31 ms in 2.81.0 and 55 to 70 ms; one that sends old readings every night 0.13 to
+0.16 s and 0.74 to 0.89 s; one that is read each minute, with old numbers once and a jump, 1.0 to 1.1 s and 5.1 to 5.8 s. Measured from end to end: NOT_RUN. Making it shorter is left for 2.83.
+
+The drafts that wait for a reading are read again every five minutes (`before_issue.settle`), and that would have paid for the answer of 2.81.0 each time, for days. A draft whose history says
+that it waits for a reading, and that has a reading which this version asks about by itself, waits whatever 2.81.0 says: there it is not asked. It is asked as before when that question is gone,
+when there is only a jump or a limit, and by whoever computes, opens or issues the bill. Until then the history of the draft may still name a limit that was corrected meanwhile; the list shows the
+reading first, as before. One pass over 50 drafts: NOT_RUN.
+
+NOT_RUN: the other tests of bills and meters. The table was measured on 0b92738ae9.
+
+## Proposed rows for 2.83
+
+- **METER-REPLAY-FASTER-2830:** what 2.81.0 would have said goes through every reading from two weeks before the bill to a week after it. Only the readings from a week before the first old
+  number need that, until the two counters remember the same again. Accepted when the bill of a meter that is read each minute takes at most twice what it took in 2.81.0, and every bill of the
+  frozen files says the same.
+- **METER-REPLAY-NEIGHBOUR-2830:** a jump that was taken off the bill of another account on the same meter still lowers what 2.81.0 is asked about, when for it the counter was back at that
+  moment. Found by reading; no meter was found that shows it.
 
 ## Register rows
 
@@ -225,6 +245,6 @@ was measured on 0b92738ae9.
 ```json
 {"id": "AT-METER-REPLAY-2820-1", "requirement_ids": ["R-METER-REPLAY-2820-1"], "task_ids": ["METER-REPLAY-2820"],
  "title": "Old readings that are sent once more, and counters that really fell, up to the bill", "kind": "integration", "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py tests/test_meter_replay_alerts_2820.py"], "expected": "All tests pass", "status": "NOT_RUN",
+ "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_replay_2820.py tests/test_meter_replay_alerts_2820.py tests/test_stops_as_2810_2820.py tests/test_auto_as_2810_2820.py"], "expected": "All tests pass", "status": "NOT_RUN",
  "notes": "The branch run is in the report of the row.", "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
