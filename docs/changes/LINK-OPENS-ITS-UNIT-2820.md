@@ -24,7 +24,7 @@ What the link names and is not here is said, and nobody opens in its place (revi
 - A card, or a list, of the unit or the building that was open before and is still on its way is not drawn under the new one.
 - "Try again" after a unit that did not load asks for the resident of the link again, not for the first one.
 
-The two texts are on the owner's page of the morning of 26.12.
+The owner approved the two texts as they are (26.12, morning).
 
 ## 3. Other screens that are opened from a link (read in the code, not run)
 
