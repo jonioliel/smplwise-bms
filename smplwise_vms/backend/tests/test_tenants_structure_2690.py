@@ -584,7 +584,7 @@ def test_a_merge_refused_for_a_shared_number_says_which_card_and_unit(w):
     assert r.status_code == 409 and body["code"] == "tenants_move_phone_taken", r.text
     assert body["details"]["name"] == "דנה כהן" and body["details"]["unit"] == "12" and body["details"]["card"]
     assert "דנה כהן" in body["user_message"] and "12" in body["user_message"]
-    assert "050" not in json.dumps(body)  # never the number
+    assert "501234567" not in "".join(c for c in r.text if c.isdigit())  # never the number, in any form (three digits alone may be in a random id)
     doc = ok(call(w, "get", "/tenants/settings"))
     ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"pairing.phones_per_unit": 1}}))
     c = add_unit(w, w["ids"]["floor2"], "13")["unit"]

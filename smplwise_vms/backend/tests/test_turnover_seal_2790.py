@@ -9,7 +9,7 @@ import datetime as dt
 import uuid
 
 import pytest
-from test_customer_turnover_2780 import API, AUGUST, NEW, WATER, codes, w, water  # noqa: F401 - the fixtures
+from test_customer_turnover_2780 import API, AUGUST, NEW, WATER, a_month_later, codes, w, water  # noqa: F401 - the fixtures
 
 ENERGY = f"{API}/energy"
 TO_19 = {"starts_on": "2026-08-20"}
@@ -168,7 +168,7 @@ def test_a_correction_whose_bill_was_cancelled_waits_for_a_person(w):  # noqa: F
     p = w.preview()
     assert p["blockers"] == [] and said(p["missing"]) == [("draft_waits", fix["id"], "2026-08-01", "2026-08-31")]
     w.save(accept=True)
-    eb.retention(w.db, None, now=dt.datetime(2027, 1, 25, 9, tzinfo=dt.timezone.utc))
+    eb.retention(w.db, None, now=a_month_later())
     kept = w.ask("GET", f"{ENERGY}/bills/{fix['id']}")
     assert kept["state"] == "draft" and w.issue(kept)["state"] == "issued"
 
@@ -189,7 +189,7 @@ def test_a_draft_over_days_of_an_issued_bill_waits_for_nobody(w):  # noqa: F811
     w.save()
     for draft in (old, long):
         assert refused_issue(w, draft)["code"] == "period_overlap"
-    eb.retention(w.db, None, now=dt.datetime(2027, 1, 25, 9, tzinfo=dt.timezone.utc))
+    eb.retention(w.db, None, now=a_month_later())
     assert {old["id"], long["id"]} & {b["id"] for b in w.bills(w.old)} == set(), "cleaned away: their days are billed"
 
 
