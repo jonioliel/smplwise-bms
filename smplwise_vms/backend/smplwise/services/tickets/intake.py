@@ -31,6 +31,7 @@ from ...audit import audit
 from ... import sysnote
 from ...db import new_id
 from ...errors import ApiError, field_error
+from ...rbac import audited_refusal
 from .. import default_names, shared_edit
 from . import access, create, intake_rules as rules, model, naming, settings_doc, store
 from .access import Viewer, text
@@ -804,7 +805,8 @@ def _configure_used(conn: sqlite3.Connection, viewer: Viewer, permission: str = 
 def urgent_types(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
     """DANGER-SETTINGS-2820: the kinds of danger with their switches, in the order of the page. `life`: turning it off asks for a confirmation."""
     if not viewer.holds_installation(URGENT_TYPES_PERMISSION):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": URGENT_TYPES_PERMISSION})
+        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."),
+                                                              details={"permission": URGENT_TYPES_PERMISSION}), action=URGENT_TYPES_PERMISSION)
     off = danger_off(conn)
     return {"types": [{"id": k, "on": k not in off, "life": k in rules.LIFE_TYPES} for k in rules.URGENT_TYPES]}
 

@@ -318,8 +318,13 @@ def new_code(case_id: str, link_id: LINK_ID, request: Request, principal: Princi
 def withdraw(case_id: str, link_id: LINK_ID, request: Request, principal: Principal = Depends(current_principal),
              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """EVIDENCE-LINK-2680: end a link for good, from the next request on, and delete its package (cases.share; audited `case.link.withdraw`).
-    Works with the feature off too, and again on an ended link (`changed: false`)."""
-    _may_share(conn, principal, case_id)
+    Works with the feature off too, and again on an ended link (`changed: false`). Who made a link ends it also when the case is no longer
+    shown to him (PERMISSION-CHECKS-2820): the package stays open to its recipient until somebody does."""
+    made = svc.row(conn, link_id)
+    if made is not None and made["case_id"] == case_id and made["created_by"] == principal.user_id:
+        require(conn, principal, svc.PERMISSION, INSTALLATION)
+    else:
+        _may_share(conn, principal, case_id)
     _link(conn, case_id, link_id)
     now = svc.now_utc()
     changed = svc.end(conn, link_id, "manual", now, actor=principal, request_id=_rid(request))
