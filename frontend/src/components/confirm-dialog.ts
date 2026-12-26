@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import './sw-button';
 import './sw-dialog';
 import { cdt } from '../i18n/confirm-dialog';
+import { callKey } from './modal-stack';
 import { enterAnswer, type EnterTarget } from './confirm-dialog-keys';
 
 /**
@@ -85,7 +86,7 @@ export class SwConfirmDialog extends LitElement {
 
   private onKey = (e: KeyboardEvent) => {
     if (!this.open || OPEN[OPEN.length - 1] !== this) return;
-    if (e.key === 'Tab') return; // sw-dialog's focus trap
+    if (e.key === 'Tab' || callKey(e)) return; // sw-dialog's focus trap; CALL-OVER-DRAWER-2820: a key of the call that rings in this dialog
     e.stopPropagation(); // the page behind does not see the key, as under a native box
     if (e.key === 'Escape') {
       e.preventDefault();

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues, type TemplateResul
 import { property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-dialog';
+import { coversCalls } from '../components/call-cover';
 import '../components/sw-block-card';
 import '../components/sw-toggle';
 import '../components/sw-tabs';
@@ -877,6 +878,7 @@ export abstract class AutomationEditorBase extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    coversCalls(this, null);
     window.clearTimeout(this.previewTimer);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     this.loadToken++;
@@ -904,8 +906,12 @@ export abstract class AutomationEditorBase extends LitElement {
     if (!dlg) return;
     if (this.open && !dlg.open) {
       try { dlg.showModal(); } catch { dlg.setAttribute('open', ''); }
+      coversCalls(this, () => [dlg, null]); // CALL-OVER-DRAWER-2820
       dlg.focus({ preventScroll: true }); // focus lands in the sheet, not on its first button (no ring on "back")
-    } else if (!this.open && dlg.open) dlg.close();
+    } else if (!this.open && dlg.open) {
+      coversCalls(this, null);
+      dlg.close();
+    }
   }
 
   protected async init() {
