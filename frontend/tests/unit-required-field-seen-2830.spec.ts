@@ -206,6 +206,44 @@ test.describe('what stays as it was', () => {
     }
   });
 
+  // a message that is not of a field stands beside the key: an action that was refused, a server that did not answer
+  for (const [name, card] of [
+    ['a card with a field and another action', '<input id="other"><button class="btn" id="restart">y</button><button class="btn primary" id="save">x</button>'],
+    ['a card with actions alone', '<button class="btn" id="restart">y</button><button class="btn primary" id="save">x</button>'],
+  ] as const) {
+    for (const message of ['<p class="msg err" role="alert">z</p>', '<p class="msg" role="alert">z</p>', '<span class="ferr" role="alert">z</span>']) {
+      test(`${name}: ${message} is of the whole form, and the focus stays on the key`, async ({ page }) => {
+        await open(page);
+        await page.evaluate(([html, said]) => {
+          document.body.innerHTML = `<div class="card">${html}</div>`;
+          document.getElementById('save')?.addEventListener('click', () => document.querySelector('.card')?.insertAdjacentHTML('beforeend', said));
+        }, [card, message] as const);
+        await page.locator('#save').click();
+        await page.waitForTimeout(700);
+        expect(await focused(page.locator('#save'))).toBe(true);
+      });
+    }
+  }
+
+  for (const [name, card] of [
+    ['a message in the box of a field', '<div class="fld"><input id="field"><!--said--></div>'],
+    ['a message in a label', '<label><input id="field"><!--said--></label>'],
+    ['a field of buttons that is named', '<div class="fld" data-named><button class="btn" id="field">y</button><!--said--></div>'],
+  ] as const) {
+    test(`${name} is of that field`, async ({ page }) => {
+      await open(page);
+      await page.evaluate((html) => {
+        document.body.innerHTML = `<div class="card"><input id="other">${html}<button class="btn primary" id="save">x</button></div>`;
+        document.getElementById('save')?.addEventListener('click', () => {
+          const box = document.getElementById('field')?.parentElement as HTMLElement;
+          box.insertAdjacentHTML('beforeend', `<div class="msg" role="alert" ${'named' in box.dataset ? 'data-field-error="k"' : ''}>z</div>`);
+        });
+      }, card);
+      await page.locator('#save').click();
+      await expect.poll(() => focused(page.locator('#field'))).toBe(true);
+    });
+  }
+
   test('the application loads it once, for every form', () => {
     expect(readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')).toMatch(/^import '\.\/components\/first-fault';/m);
   });
