@@ -82,7 +82,7 @@ function nearest(list: readonly Row[], at: number, stay: ReadonlySet<number>, ro
   return out;
 }
 
-export interface OpenList {
+interface OpenList {
   /** The rows on the screen, the open one among them. */
   here: Row[];
   /** The meters that no row here stands for: the way up has no room (a low screen), and the last tile of the open list says how many. 0 = none. */

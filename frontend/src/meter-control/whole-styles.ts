@@ -115,23 +115,30 @@ export const wholeCss = css`
   .hd .ln.sub {
     font-size: var(--sw-fs-xs);
     color: var(--sw-text-2);
-    gap: var(--sw-s-2);
+    --g: 0.5rem;
+    gap: 3rem var(--g);
+    /* whole or not at all: what has no room goes down to a line that is not shown, so no number is cut (whole-fit.ts says first what gives way) */
+    flex-wrap: wrap;
+    max-block-size: 1.5rem;
     overflow: hidden;
+  }
+  /* so that the first thing in the line can go down too */
+  .hd .ln.sub::before {
+    content: '';
+    margin-inline-end: calc(-1 * var(--g));
+  }
+  .hd .ln.sub > .cut {
+    flex: 1 1 0;
+    max-inline-size: max-content;
+  }
+  .hd .ln.sub > .sum {
+    gap: var(--g);
   }
   .hd sw-icon {
     align-self: center;
   }
-  .hd .calc.sign {
-    align-self: center;
-    display: inline-flex;
-    padding: 0;
-    background: none;
-  }
-  .hd .calc.sign:has([name='warning']) {
-    color: var(--sw-warning-text);
-  }
   .hd[data-slim] .ln.sub {
-    gap: 0.15rem;
+    --g: 0.15rem;
   }
   .hd[data-slim] .calc {
     padding: 0;
