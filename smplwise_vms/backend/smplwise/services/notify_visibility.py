@@ -23,7 +23,7 @@ are the product's existing ones, not new ones:
 | session / security | the account's own user; a code lockout ONLY to system.configure holders (not the locked-out user)  |
 
 A rule alert (`origin.events_scope`) keeps the rule it always had: a camera alert follows the camera scope for events.read, a
-camera-less one needs installation-wide events.read (GET /rules/alerts, T055 M3).
+camera-less one needs installation-wide events.read (GET /rules/alerts, T055 M3), and one about an alarm panel alarm.view as well.
 """
 from __future__ import annotations
 
@@ -172,6 +172,16 @@ class Reach:
             self._cache["incidents"] = set(closed_sources(self.conn, self.principal))
         return self._cache["incidents"]
 
+    def _alarm_hidden(self) -> frozenset[str]:
+        if "alarm_hidden" not in self._cache:
+            self._cache["alarm_hidden"] = ha_scope.alarm_hidden(self.conn, self.principal)
+        return self._cache["alarm_hidden"]
+
+    def _out_of_reach(self) -> frozenset[str]:
+        if "out_of_reach" not in self._cache:
+            self._cache["out_of_reach"] = ha_scope.out_of_reach(self.conn, self.principal, "events.read")
+        return self._cache["out_of_reach"]
+
     def _floors(self, perm: str):
         k = "floors:" + perm
         if k not in self._cache:
@@ -236,7 +246,11 @@ class Reach:
         kind = n.get("subject_kind")
         sid = n.get("subject_id")
         if origin.get("events_scope"):
-            sc, camera = self._events(), origin.get("camera_id")
+            sc, camera, entity = self._events(), origin.get("camera_id"), str(origin.get("entity_id") or "")
+            if entity.split(".", 1)[0] in ha_scope.ALARM_DOMAINS and entity in self._alarm_hidden():
+                return False  # SCOPE-LISTS-2820: a rule's alert about the alarm, as in GET /rules/alerts
+            if entity and entity in self._out_of_reach():
+                return False  # PLACE-DENY-2830: an alert about a device in a denied place
             return sc.allows_row(camera, None) and (bool(camera) or sc.recorders is None or sc.allows_recorder(note_recorder(self.conn, n)))
         if kind == "camera":
             return self._events().allows_row(sid, None)
@@ -261,7 +275,8 @@ class Reach:
         if kind == "schedule":
             if origin.get("owner_user_id") == uid:
                 return True
-            if self._allowed("schedule.view"):
+            wide, floors = self._floors("schedule.view")
+            if wide or (floors.everywhere and not origin.get("entity_ids")):
                 return True
             return any(self._entity("schedule.view", e) for e in (origin.get("entity_ids") or [])[:50])
         if kind == "bulk_job":

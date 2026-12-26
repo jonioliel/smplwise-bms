@@ -42,7 +42,7 @@ from ..services.timeutil import site_zone_name
 from ..wire import evidence_links as W
 from ..wire import wire
 from ._common import rid as _rid
-from .cases import _get, _items, _read_scope, _require_whole_case
+from .cases import _get_seen, _items, _read_scope, _require_whole_case
 
 router = APIRouter()
 CONFIGURE = "system.configure"
@@ -93,7 +93,7 @@ def _link(conn: sqlite3.Connection, case_id: str, link_id: str) -> dict[str, Any
 def _may_share(conn: sqlite3.Connection, principal: Principal, case_id: str) -> None:
     """The case is readable, then `cases.share` at the installation (the audited 403)."""
     _read_scope(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     require(conn, principal, svc.PERMISSION, INSTALLATION)
 
 
@@ -143,7 +143,7 @@ def list_links(case_id: str, principal: Principal = Depends(current_principal_ro
     """EVIDENCE-LINK-2680: is the feature on, may this reader send, what is missing outside, and the links of the file (newest first; only for
     a holder of `cases.share`)."""
     _read_scope(conn, principal)
-    _get(conn, case_id)
+    _get_seen(conn, principal, case_id)
     cfg = svc.load(conn)
     can = authorize(conn, principal, svc.PERMISSION, INSTALLATION).allowed
     now = svc.now_utc()
@@ -262,7 +262,7 @@ def create_link(case_id: str, body: LinkIn, request: Request, principal: Princip
     finally:
         svc.BUILD_LOCK.release()
     try:
-        _get(conn, case_id)  # the file may have been deleted, and the rights or the switch changed, while the package was written
+        _get_seen(conn, principal, case_id)  # the file may have been deleted, and the rights or the switch changed, while the package was written
         require(conn, principal, svc.PERMISSION, INSTALLATION)
         r, code = svc.create(conn, link_id=link_id, case_id=case_id, package=package, camera_ids=cameras, recipient=recipient, title=title,
                              message=message, hours=body.hours, downloads=body.downloads, actor=principal, now=svc.now_utc(), request_id=_rid(request))

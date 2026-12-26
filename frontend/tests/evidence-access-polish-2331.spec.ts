@@ -168,6 +168,31 @@ test.describe('people and access (ACCESS-POLISH-2331)', () => {
     await atViews(page, 'access-user-wizard');
   });
 
+  test('PLACE-DENY-2830: a block on a place says what it applies to, and nothing else does', async ({ page }) => {
+    await bootPeople(page, '/system/access');
+    await page.locator(`${ACCESS} sw-table`).getByText('דנה לוי').first().click();
+    await page.locator(`${ACCESS} [data-assign]`).click();
+    const effect = page.locator(`${ACCESS} [data-wizard-effect]`);
+    const place = page.locator(`${ACCESS} [data-wizard-scope]`);
+    const hint = page.locator(`${ACCESS} [data-deny-place-hint]`);
+    await place.selectOption('floor:f2');
+    await expect(hint).toHaveCount(0);
+    await effect.selectOption('deny');
+    for (const key of ['floor:f2', 'building:b1', 'site:s1']) {
+      await place.selectOption(key);
+      await expect(hint).toHaveText('החסימה חלה על כל מה שנמצא במקום הזה. התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.');
+    }
+    await hint.scrollIntoViewIfNeeded();
+    await settlePage(page, { timeout: 8000 }).catch(() => undefined);
+    await page.screenshot({ path: test.info().outputPath('deny-place-hint.png') });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await place.selectOption('installation:*');
+    await expect(hint).toHaveCount(0);
+    await effect.selectOption('allow');
+    await place.selectOption('floor:f2');
+    await expect(hint).toHaveCount(0);
+  });
+
   test('users: forbidden and empty', async ({ page }) => {
     await bootPeople(page, '/system/access', { forbidden: true });
     await expect(page.locator(`${ACCESS} sw-state-panel`)).toBeVisible({ timeout: 30_000 });

@@ -370,7 +370,7 @@ def list_runs(request: Request, principal: Principal = Depends(_viewer), conn: s
 def review(request: Request, principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """§3.17 - the administrator's review list (installation-wide schedule.manage)."""
     ctx = _ctx(request, conn, principal)
-    if not ctx.access.wide(view.MANAGE):
+    if not ctx.access.whole(view.MANAGE):
         require(conn, principal, view.MANAGE, INSTALLATION)
     rows, _ = view.visible_rows(ctx)
     return _out(conn, principal, {"items": view.review_items(ctx, rows)})

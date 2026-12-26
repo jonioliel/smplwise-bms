@@ -222,7 +222,9 @@ def control_withheld(c: dict[str, Any], visible: Any) -> bool:
     """STILLCAM-SKIN, the stills rule (services/plan_bakes.pixels_withheld) for control images: a control of an older recipe
     is never current, so - fail closed, like a stale older still - it is withheld from every reader whose camera scope can
     withhold something. A reader from whom nothing can be withheld (visible None) still sees it listed."""
-    return visible is not None and not recipe_omits_camera_bodies(c.get("recipe"))
+    from ..plan_anchor_scope import camera_rule
+
+    return camera_rule(visible) is not None and not recipe_omits_camera_bodies(c.get("recipe"))
 
 
 def control_row(r: sqlite3.Row) -> dict[str, Any]:

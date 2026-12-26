@@ -31,8 +31,9 @@ def camera_events_between(conn: sqlite3.Connection, camera_id: str, start: str, 
 
 def list_window_rows(conn: sqlite3.Connection, start: str, end: str, camera_id: str | None, recorder_id: str | None, type: str | None,
                      source: str | None, severity: str | None, q: str | None, place: tuple[set[str], set[str], Any] | None,
-                     unacked: bool, acked: bool, fetch: int) -> Rows:
-    """The rows of the events list window, newest first, at most `fetch` of them (the filters of GET /events)."""
+                     unacked: bool, acked: bool, fetch: int, entities_hidden: frozenset[str] = frozenset()) -> Rows:
+    """The rows of the events list window, newest first, at most `fetch` of them (the filters of GET /events), without the events of
+    `entities_hidden`."""
     sql = "SELECT * FROM events WHERE occurred_at >= ? AND occurred_at < ?"
     args: list[Any] = [start, end]
     if camera_id:
@@ -64,6 +65,9 @@ def list_window_rows(conn: sqlite3.Connection, start: str, end: str, camera_id: 
             parts.append(f"(source = 'ha' AND json_extract(details_json, '$.entity_id') IN ({','.join('?' * len(ents))}))")
             args.extend(sorted(ents))
         sql += " AND (" + " OR ".join(parts) + ")" if parts else " AND 0"
+    if entities_hidden:
+        sql += " AND NOT (source = 'ha' AND COALESCE(json_extract(details_json, '$.entity_id'), '') IN (SELECT value FROM json_each(?)))"
+        args.append(json.dumps(sorted(entities_hidden)))
     if unacked:
         sql += " AND acked_at IS NULL"
     if acked:
@@ -96,6 +100,16 @@ def closed_facet_rows(conn: sqlite3.Connection, since: str, open_recorders: froz
         "SELECT type, source, severity, COUNT(*) AS n FROM events WHERE camera_id IS NULL AND occurred_at >= ? AND recorder_id IN "
         "(SELECT DISTINCT recorder_id FROM events WHERE recorder_id IS NOT NULL AND recorder_id NOT IN (SELECT value FROM json_each(?))) GROUP BY type, source, severity",
         (since, json.dumps(sorted(open_recorders))),
+    ).fetchall()
+
+
+def entity_facet_rows(conn: sqlite3.Connection, since: str, entities: frozenset[str]) -> Rows:
+    """SCOPE-LISTS-2820: (type, source, severity, camera_id, n) of the events of `entities` - what the facets of a reader who is not shown
+    them must not count. Read only for such a reader."""
+    return conn.execute(
+        "SELECT type, source, severity, camera_id, COUNT(*) AS n FROM events WHERE source = 'ha' AND occurred_at >= ? "
+        "AND json_extract(details_json, '$.entity_id') IN (SELECT value FROM json_each(?)) GROUP BY type, source, severity, camera_id",
+        (since, json.dumps(sorted(entities))),
     ).fetchall()
 
 

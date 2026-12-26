@@ -255,7 +255,8 @@ RECHECK_S = 20.0
 
 
 class SocketGate:
-    """The page gate of one open socket: asked again as soon as the person's access generation moves (services/revocation: a saved choice
+    """The gate of one open socket, with the questions its opening was asked (routers/media._principal_for_ws): the required-sensors policy, the
+    home interface, the page choice. Asked again as soon as the person's access generation moves (services/revocation: a saved choice
     moves it) and at least every RECHECK_S. A socket whose loop calls `closed()` ends within its own tick after its pages close; what it
     pushes meanwhile is scoped by the socket itself. A database error leaves the gate as it was and is retried."""
 
@@ -268,6 +269,7 @@ class SocketGate:
         self.path = scope.get("path") or ""
         self.root_path = scope.get("root_path") or ""
         self.params = dict(scope.get("path_params") or {})
+        self.user_agent = (getattr(websocket, "headers", None) or {}).get("user-agent")
         self.generation = revocation.generation(principal.user_id)
         self.checked_at = time.time()
 
@@ -277,6 +279,12 @@ class SocketGate:
             return self.open_on(conn)
 
     def open_on(self, conn: sqlite3.Connection) -> bool:
+        from . import home_interface, presence
+
+        if presence.blocking_gate(conn, self.principal.user_id, self.path, self.user_agent, root_path=self.root_path) is not None:
+            return False
+        if home_interface.refusal(conn, self.principal, self.path, root_path=self.root_path) is not None:
+            return False
         if page_access.limits(conn, self.principal) is None:
             return True
         return route_open(conn, self.principal, self.path, self.root_path) and all(

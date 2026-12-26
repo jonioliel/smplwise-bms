@@ -1259,17 +1259,21 @@ def gate_for(conn: sqlite3.Connection, user_id: str, *, app: bool, st: dict[str,
     return {**base, "missing": missing, "blocked": bool(missing), "reason": "missing_sensors" if missing else None}
 
 
+def blocking_gate(conn: sqlite3.Connection, user_id: str, path: str, user_agent: str | None, *, root_path: str = "") -> dict[str, Any] | None:
+    """The policy's answer that blocks this person on this route now, or None. A question only (nothing is written): a request asks it through
+    `enforce`, a socket that stays open asks it again (services/page_sources.SocketGate)."""
+    if gate_exempt(path, root_path) or get_setting(conn, "presence.required_sensors") is None:  # never written: the common case, one cheap read
+        return None
+    gate = gate_for(conn, user_id, app=is_app_user_agent(user_agent))
+    return gate if gate is not None and gate["blocked"] else None
+
+
 def enforce(conn: sqlite3.Connection, principal: Principal, path: str, user_agent: str | None, request_id: str | None = None, *, root_path: str = "") -> None:
     """The server-side half of the policy, called by auth._principal on every authenticated request: refuse (403
     `presence_required`) a request of a blocked user, except on the paths the app needs to get out of that state (its
     own registration and reports, /me, sign-in - gate_exempt, an exact / prefix match). One audit row per user per GATE_AUDIT_EVERY_S."""
-    if gate_exempt(path, root_path):
-        return
-    app = is_app_user_agent(user_agent)
-    if get_setting(conn, "presence.required_sensors") is None:  # the policy was never written: the common case, one cheap read
-        return
-    gate = gate_for(conn, principal.user_id, app=app)
-    if gate is None or not gate["blocked"]:
+    gate = blocking_gate(conn, principal.user_id, path, user_agent, root_path=root_path)
+    if gate is None:
         return
     now = time.monotonic()
     with _LOCK:
