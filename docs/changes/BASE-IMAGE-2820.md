@@ -73,9 +73,11 @@ What this cannot see: a package's own behaviour on 3.14, timing, and musl. That 
 | `test_python314_ready_2810`, `test_route_cache`, `test_python_constraints_2407`, `test_supervisor_build_check`, on 3.12 | workstation | passed |
 | `test_python314_ready_2810` with the new rules and the pattern of `last_seen`, on 3.12 | workstation | 40 passed. The old pattern took 24:00, so the new case fails without the fix |
 | `last_seen` of 24:00:00 on CPython 3.14.10 itself, the module alone | workstation | accepted before the fix, refused after it |
-| `test_presence_contract_v22` after the fix | workstation | waiting in the queue: NOT_RUN |
+| `test_presence_contract_v22` after the fix, on 3.12, on the row merged with the train of 2.81.1 (5ae1e35908) | workstation | 63 passed |
 | `test_gate_trust_2570` on 3.12 | workstation, Windows | 3 failed: two call `os.killpg`, which Windows has not; the third is not explained. To be read on Linux |
-| `test_base_image_media_2750`, `test_base_image_recorder_auth_2750` | - | NOT_RUN |
+| `test_base_image_media_2750`, `test_base_image_recorder_auth_2750`, on 3.12, on the row merged with 2.81.0 | workstation | 2 passed and 2 skipped by the file itself; 2 passed |
+| the merge with the released 2.81.1 (`release/2811-all`), in memory only | git | no conflict, on the new base; the Python files are the same as in the train above |
+| 1,595 Python files of the row merged with 2.81.0, and the 8 that 2.81.1 changed, compiled with CPython 3.14.10, a warning counts as an error | workstation | no finding |
 | `test_base_image_site_2820` (the limits really fail), on 3.12 | workstation | passed |
 | `base_image_site.py` from end to end | workstation, 3.12 against itself | not proven: filling the invented database was cut by the lane's ten-minute limit on a loaded machine; the other steps NOT_RUN. The part `tools` runs it on the test server |
 | `base_image_arm64.sh` | - | NOT_RUN: compiled and read only |
