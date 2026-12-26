@@ -88,6 +88,7 @@ test('the choice in the settings of electricity: the staff only as it comes', as
   await screen(page, 'settings-prices');
   const card = page.locator('[data-card="silent"]');
   await expect(card.locator('[data-silent-note="office"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.locator('[data-silent-always]'), 'the choice is of a late first reading too').toContainText('הקריאה הראשונה של המונה היא אחרי תחילת התקופה');
   await card.scrollIntoViewIfNeeded();
   await noOverflow(page);
   await shot(page, info, 'settings');

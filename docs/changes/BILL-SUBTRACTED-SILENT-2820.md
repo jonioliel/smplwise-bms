@@ -28,7 +28,8 @@ its last report is not known and is not taken off, so the bill is too high. Main
 5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always. Not when that was its first reading ever (6).
 6. **A meter whose first reading is after the beginning of the bill** (found by a review of `521cbfa941`). The first reading does not say what the meter measured before it, so that is not taken off, and
    it does not matter that the meter reports by now. Such a bill waits for a person as well, with a line of its own (`subtracted_opening`: since when there are readings, and that the bill can be issued
-   if the meter was installed then), and one note of its own in place of "nothing before it was billed", which is true of a meter that is added. Who reads the note is the choice of 3. A
+   if the meter was installed then), and one note of its own in place of "nothing before it was billed", which is true of a meter that is added. Who reads the note is the choice of 3,
+   and the card in the settings says that it is of this case too (the owner approved the note on 2026-12-26 and asked that the settings can change it). A
    meter that was really added during the bill is asked about once: the next bill has a reading before it. Nothing is asked when every meter that is added began then too, because nothing was counted before.
 
 The rule is after the computation, so one price and a price by the hour are the same. A virtual meter is in no bill: an account takes a copy of its formula, and every meter
