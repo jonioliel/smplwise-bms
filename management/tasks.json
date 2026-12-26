@@ -54106,10 +54106,11 @@
       "docs/changes/TALK-MIC-TRUTH-2811.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81.1; developed on pilot/TALK-MIC-TRUTH-2811. Nothing of it is in 2.81.0"
+      "2026-12-25: Registered for 2.81.1; developed on pilot/TALK-MIC-TRUTH-2811. Nothing of it is in 2.81.0",
+      "2026-12-26: Released in 2.81.1 (tag v2.81.1). Full gate at 5ae1e35908 (2026-12-25/26, 225 min): every test passed, one static check failed (an export nobody else uses); fixed by one word, and the targeted gate at fc7d5cc388 passed (23 min). (docs/changes/RELEASE-2811-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "fc7d5cc38",
     "actual_cost_usd": null
   },
   {
@@ -54133,7 +54134,7 @@
     "test_ids": [
       "AT-RELEASE-2811-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -54146,10 +54147,11 @@
       "docs/changes/RELEASE-2811-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81.1; developed on pilot/TRAIN-2811. Nothing of it is in 2.81.0"
+      "2026-12-25: Registered for 2.81.1; developed on pilot/TRAIN-2811. Nothing of it is in 2.81.0",
+      "2026-12-26: Released in 2.81.1 (tag v2.81.1). Full gate at 5ae1e35908 (2026-12-25/26, 225 min): every test passed, one static check failed (an export nobody else uses); fixed by one word, and the targeted gate at fc7d5cc388 passed (23 min). (docs/changes/RELEASE-2811-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "fc7d5cc38",
     "actual_cost_usd": null
   },
   {
@@ -54184,10 +54186,11 @@
       "docs/changes/RING-DURING-READ-2820.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81.1; developed on pilot/RING-DURING-READ-2820. Nothing of it is in 2.81.0"
+      "2026-12-25: Registered for 2.81.1; developed on pilot/RING-DURING-READ-2820. Nothing of it is in 2.81.0",
+      "2026-12-26: Released in 2.81.1 (tag v2.81.1). Full gate at 5ae1e35908 (2026-12-25/26, 225 min): every test passed, one static check failed (an export nobody else uses); fixed by one word, and the targeted gate at fc7d5cc388 passed (23 min). (docs/changes/RELEASE-2811-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "fc7d5cc38",
     "actual_cost_usd": null
   },
   {
@@ -54222,10 +54225,11 @@
       "docs/changes/WATER-ONE-METER-2811.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81.1; developed on pilot/WATER-ONE-METER-2811. Nothing of it is in 2.81.0"
+      "2026-12-25: Registered for 2.81.1; developed on pilot/WATER-ONE-METER-2811. Nothing of it is in 2.81.0",
+      "2026-12-26: Released in 2.81.1 (tag v2.81.1). Full gate at 5ae1e35908 (2026-12-25/26, 225 min): every test passed, one static check failed (an export nobody else uses); fixed by one word, and the targeted gate at fc7d5cc388 passed (23 min). (docs/changes/RELEASE-2811-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "fc7d5cc38",
     "actual_cost_usd": null
   },
   {
@@ -54260,10 +54264,11 @@
       "docs/changes/INTAKE-URGENT-RINGS-2811.md"
     ],
     "evidence": [
-      "2026-12-25: Registered for 2.81.1; developed on pilot/INTAKE-URGENT-RINGS-2811. Nothing of it is in 2.81.0"
+      "2026-12-25: Registered for 2.81.1; developed on pilot/INTAKE-URGENT-RINGS-2811. Nothing of it is in 2.81.0",
+      "2026-12-26: Released in 2.81.1 (tag v2.81.1). Full gate at 5ae1e35908 (2026-12-25/26, 225 min): every test passed, one static check failed (an export nobody else uses); fixed by one word, and the targeted gate at fc7d5cc388 passed (23 min). (docs/changes/RELEASE-2811-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "fc7d5cc38",
     "actual_cost_usd": null
   }
 ]

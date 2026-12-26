@@ -86,3 +86,16 @@ An open line stops the publish (`rel2811.py rows`).
 - [x] `docs/changes/TALK-MIC-TRUTH-2811.md` is pushed, with its verification filled in
 - [x] the specs of both rows are green together on the built interface (`23e3d7c7e3` on the test server, 2026-12-25 20:21; its `frontend` is the one of this tree)
 - [x] the count of the languages was run on this tree (new texts in Hebrew and in English): 2026-12-25 at `7ffad41c2b` on the test server, the ratchet of the languages and the count forms are clean
+
+## 8. The release gate and the publish (2026-12-26)
+
+* **Run 1, full (`tr2811r1`):** at `5ae1e35908`, 25 December 20:13 to 23:59 UTC, 225 min: **FAIL**, without a test that failed.
+  requirements 1 pass; backend 57055 pass, 39 skipped; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 3 pass, 1 fail; release_check 1 pass; preview 36674 pass, 12382 skipped; dev 1407 pass, 275 skipped; fixture 324 pass, 173 skipped; visual 72 pass; pixel 542 pass, 89 skipped; addon_build 1 pass.
+  No test was flaky, and no group was cut off at the time limit.
+  The one failure is `unused-exports.mjs --enforce`: `NOTICE_GAP_MS` in `frontend/src/components/incoming-call-logic.ts` was exported and used only in its own file (RING-DURING-READ-2820, `761be1f277`). Nothing that a user sees depends on it.
+* **The fix:** `d340284f6d` takes the word `export` away. The interface was built again in `fc7d5cc388`.
+* **Run 2, targeted, after run 1 (`tr2811r2`):** at `fc7d5cc388`, 26 December 00:15 to 00:39 UTC, 23 min: **PASS**. It stands on run 1 (its coverage anchor): 2 commits and one product source file changed since. It ran 221 of 1585 server test files and 195 of 1820 browser specs: the core, and what the changed file touches. The rest stands on run 1.
+  requirements 1 pass; backend 6087 pass, 12 skipped; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 4223 pass, 1730 skipped; dev 21 pass, 4 skipped; fixture 1 pass; visual 72 pass; pixel 81 pass, 9 skipped; addon_build 1 pass. No test failed and none was flaky.
+* **Why it was not seen before the gate:** the short checks of the train (`train_2811.sh`) did not run the check of the unused exports. It takes 3 seconds and belongs to them from 2.81.2 on.
+* The known layout fault of `unit-fix-fe3-2571-ui.spec.ts` line 193 on a tablet did not show in run 1. It is still open, for 2.82 or for 2.81.2 with FORM-ERROR-SEEN-2820.
+* Tested on invented data only. Nothing was installed at a site.

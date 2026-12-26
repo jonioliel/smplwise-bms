@@ -36694,12 +36694,14 @@
       "cd frontend && npx playwright test tests/evidence-talk-mic-truth-2811.spec.ts && npx playwright test -c playwright.unit.config.ts tests/unit-talk-mic-truth-2811.spec.ts tests/unit-wkf01f02-295.spec.ts tests/unit-wiskey-station-media.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-25 for 2.81.1."
+    "status": "PASS",
+    "commit": "fc7d5cc38",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2811-TRAIN.md section 8; tag v2.81.1"
+    ],
+    "executed_at": "2026-12-26",
+    "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
   },
   {
     "id": "AT-RELEASE-2811-TRAIN-1",
@@ -36718,12 +36720,14 @@
       "bash scripts/gate/release_gate2.sh pilot/TRAIN-2811, in the scope that section 3 of the train document names"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-25 for 2.81.1."
+    "status": "PASS",
+    "commit": "fc7d5cc38",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2811-TRAIN.md section 8; tag v2.81.1"
+    ],
+    "executed_at": "2026-12-26",
+    "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
   },
   {
     "id": "AT-RING-DURING-READ-2820-1",
@@ -36743,12 +36747,14 @@
       "cd frontend && npx playwright test tests/evidence-ring-during-read-2820.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-25 for 2.81.1."
+    "status": "PASS",
+    "commit": "fc7d5cc38",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2811-TRAIN.md section 8; tag v2.81.1"
+    ],
+    "executed_at": "2026-12-26",
+    "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
   },
   {
     "id": "AT-WATER-ONE-METER-2811-1",
@@ -36767,12 +36773,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_water_one_meter_2811.py smplwise_vms/backend/tests/test_water_alerts_s2.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-25 for 2.81.1."
+    "status": "PASS",
+    "commit": "fc7d5cc38",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2811-TRAIN.md section 8; tag v2.81.1"
+    ],
+    "executed_at": "2026-12-26",
+    "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
   },
   {
     "id": "AT-INTAKE-URGENT-RINGS-2811-1",
@@ -36791,11 +36799,13 @@
       "python -m pytest smplwise_vms/backend/tests/test_intake_urgent_rings_2811.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null,
-    "notes": "Registered 2026-12-25 for 2.81.1."
+    "status": "PASS",
+    "commit": "fc7d5cc38",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2811-TRAIN.md section 8; tag v2.81.1"
+    ],
+    "executed_at": "2026-12-26",
+    "notes": "Registered 2026-12-25 for 2.81.1. | 2026-12-26: PASS recorded from the release gate at fc7d5cc38."
   }
 ]
