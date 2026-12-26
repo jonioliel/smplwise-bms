@@ -84,18 +84,17 @@ def test_the_late_water_bills_are_counted_by_the_server(w):
     assert page(w, WATER)["late"] == page(w, WATER, limit=1)["late"] == page(w, WATER, state="paid")["late"] == 250
 
 
-def test_a_corrected_bill_without_a_day_to_pay_by_is_never_late(w):
+@pytest.mark.parametrize(("on", "late"), [(False, 0), (True, 1)], ids=["the difference", "a bill to pay"])
+def test_a_corrected_bill_without_a_day_to_pay_by_is_never_late(w, on, late):
     """Also by the setting: a correction that was issued as a bill to pay has its day, and is late after it."""
-    for on, late in ((False, 0), (True, 1)):
-        revision = w.api("GET", "/energy/billing-settings")["revision"]
-        w.api("PUT", "/energy/billing-settings", {"base_revision": revision, "paid_correction_to_pay": on})
-        bill = w.water_bill(DANA, OCT)
-        w.sql("UPDATE water_bills SET total = '900.00' WHERE id = ?", bill["id"])
-        w.paid(bill, WATER)
-        new = w.correct(bill, WATER)
-        w.sql("UPDATE water_bills SET due_date = ? WHERE id = ?", PAST, new["id"])
-        assert page(w, WATER)["late"] == late, on
-        w.sql("UPDATE water_bills SET state = 'void' WHERE account_id = ?", new["account_id"])
+    revision = w.api("GET", "/energy/billing-settings")["revision"]
+    w.api("PUT", "/energy/billing-settings", {"base_revision": revision, "paid_correction_to_pay": on})
+    bill = w.water_bill(DANA, OCT)
+    w.sql("UPDATE water_bills SET total = '900.00' WHERE id = ?", bill["id"])
+    w.paid(bill, WATER)
+    new = w.correct(bill, WATER)
+    w.sql("UPDATE water_bills SET due_date = ? WHERE id = ?", PAST, new["id"])
+    assert page(w, WATER)["late"] == late
 
 
 def test_the_months_of_the_electricity_bills_are_of_all_of_them(w):
