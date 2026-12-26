@@ -64,3 +64,8 @@ After `0ede73d671` came what the reviews found: the false jump that this draft t
 | ruff, the wire types, both type checks, eslint of the changed files | the test server | no errors |
 | The unit tests of the texts and the languages | the test server | 124 passed |
 | turnover-hour-rest-2810, bill-same-days-2800, bill-jump-midnight-2810, water-climb-warn-2810 | the test server | 234 passed |
+| The row in the tree of 2.81.2 (`d729455d77`, where its commits were picked as `a75fafa41d` to `f57effa388`), run and reported by the agent of that train: the changed server test files, all the test files of bills in two parts, of meters and of water | the test server | none failed |
+| The same tree: the types of the application and of the tests, eslint of 59 files, ruff, the generated types | the test server | no errors |
+| The same tree: all the unit tests | the test server | 7,792 passed |
+| The same tree: the changed browser tests | the test server | 45 passed |
+| `4fcf8449d0`, one style commit of the tiles later: customer-turnover-2780, customer-card-off-2780, customer-card-on-2780 | the test server | 206 passed, 160 skipped |
