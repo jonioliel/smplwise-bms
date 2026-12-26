@@ -225,6 +225,9 @@ export class TenantsResidentCard extends LitElement {
     const pager = card.querySelector<HTMLElement>('.lpager');
     const first = lines[0];
     if (!pager || !first) return;
+    // UNIT-STRIP-ONE-FRAME-2820: the keys of the pager are drawn just after the card, and until then it is lower than it will be
+    const keys = pager.querySelector<LitElement>('sw-pager');
+    if (keys && keys.hasUpdated === false) return void keys.updateComplete.then(() => this.split && this.fit());
     const end = card.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0);
     const room = end - first.getBoundingClientRect().top - pager.offsetHeight;
     const pages: HTMLElement[][] = [[]];

@@ -133,11 +133,17 @@ test.describe('water', () => {
   test('the alerts are on their way: the meters stand, nothing says there are none, and the rows stay where they are', async ({ page }) => {
     await installWaterMock(page);
     const alerts = await hold(page, ALERTS);
+    const series = await hold(page, /\/api\/v1\/infra\/water\/meters\/[^/]+\/series\?/);
     await go(page, '/infra/water/meters');
     await expect(rows(page, 'water')).toHaveCount(6);
     await expect(tile(page)).toHaveText('…');
     await expect(rows(page, 'water').locator('[data-alerts="loading"]')).toHaveCount(6);
+    await expect(nightCell(page)).toHaveText('…');
+    await page.evaluate(() => document.fonts.ready); // the letters of the page itself: they come once, and not with the alerts
     const before = await ids(page, 'water');
+    await series.let('pass');
+    await expect(nightCell(page)).toHaveText(/\d/);
+    expect(await ids(page, 'water'), 'the night flows move no row').toEqual(before);
     await alerts.let('pass');
     await expect(tile(page)).toHaveText('1');
     await expect(leak(page)).toBeVisible();
