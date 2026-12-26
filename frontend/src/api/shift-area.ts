@@ -7,7 +7,7 @@ import { apiBlob, del, get, path, post, put, query, upload } from './client';
 import type { ShiftAlertTake } from './generated/wire-shift-alert';
 import type { ShiftEndEvent, ShiftEndSlot, ShiftEndTeam } from './generated/wire-shift-events';
 import type { ShiftHandoverDetail } from './generated/wire-shift-handover';
-import type { ShiftAbsence, ShiftNextSlot, ShiftRunning, ShiftSlotRef } from './generated/wire-shift-roster';
+import type { ShiftAbsence, ShiftNextSlot, ShiftRunning, ShiftSlotRef, ShiftTaskRules } from './generated/wire-shift-roster';
 import type { ShiftTaskDone, ShiftTaskRun as TaskRun } from './generated/wire-shift-tasks';
 
 type ShiftTabId = 'now' | 'board' | 'team';
@@ -127,7 +127,7 @@ export interface ShiftAreaSettings {
   enabled: boolean; events: { record: WhoMay; close: WhoMay }; rest: { warn: boolean; hours: number };
   /** the steps themselves are read and changed through `steps` / `saveSteps` */
   /** `tell_nobody`: the manager of a team is told when nobody is on shift at the hour of a task of the maintenance */
-  tasks?: { tell_nobody: boolean };
+  tasks?: ShiftTaskRules;
   alerts: { severities: 'alert' | 'critical'; ring_everyone: string[] }; tell_changes: boolean; revision: number;
   /** who may end a shift: everybody on it, or its team's manager */
   end_by?: EndBy;

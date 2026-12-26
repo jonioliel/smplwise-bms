@@ -988,6 +988,10 @@ class AlertRules(_In):
     ring_everyone: list[Annotated[str, StringConstraints(max_length=128)]] | None = Field(None, max_length=ss.RING_MAX)
 
 
+class TaskRules(_In):
+    tell_nobody: StrictBool | None = None
+
+
 class SettingsIn(_In):
     revision: StrictInt
     enabled: StrictBool | None = None
@@ -996,6 +1000,7 @@ class SettingsIn(_In):
     rest: RestRules | None = None
     alerts: AlertRules | None = None
     tell_changes: StrictBool | None = None
+    tasks: TaskRules | None = None
 
 
 def _settings(conn: sqlite3.Connection) -> dict[str, Any]:
