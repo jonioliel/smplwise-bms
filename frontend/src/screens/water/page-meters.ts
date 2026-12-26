@@ -89,8 +89,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       sw-table[data-meters-table]:not([fit]) {
         --sw-table-trunc: clamp(calc(var(--sw-s-10) * 3.75), calc(50vw - var(--sw-s-10) * 12.7), calc(var(--sw-s-10) * 6.5));
       }
-      /* 900 to 1023 px */
-      @media (min-width: 56.25em) and (max-width: 63.9375em) {
+      @media (min-width: 900px) and (max-width: 63.9375em) {
         .cols {
           grid-template-columns: calc(var(--sw-s-10) * 4.5) minmax(0, 1fr);
         }
@@ -105,7 +104,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
 
   connectedCallback() {
     super.connectedCallback();
-    this.compactMq = window.matchMedia('(max-width: 85.3125em)'); // 1365 px
+    this.compactMq = window.matchMedia('(max-width: 1365px)');
     this.compactMq.addEventListener('change', this.onCompact);
     this.onCompact();
   }

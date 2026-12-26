@@ -58,7 +58,7 @@ of the merged tree.
 | `water-meters-table-fit-2820.spec.ts` in the round of the merged tree (7689dbf6c6) | 4 of 4 failed: the widths of section 2 |
 | The same after the place moved under the name below 1280 px (9c087311fb, PC, 27.12) | usual names passed in Hebrew and English at every width; the longest names fit up to 1180 px and were too wide from 1280 px |
 | The same after the last point of section 2, and the other tests of that page | NOT_RUN |
-| `scripts/design_ratchet.py` with the widths written in the spacing tokens (PC, 27.12) | PASS: 25491 fixed px, the baseline is 25506 |
+| `scripts/design_ratchet.py` with the widths written in the spacing tokens (PC, 27.12) | PASS: 25493 fixed px, the baseline is 25506 |
 | Types on efc63000f8 | Three faults, all in files of the base (`page-bills.ts`, `team-form.ts`); none in what this row changed |
 | eslint on the changed files of efc63000f8 | PASS |
 | The other tables of the product and the pictures | NOT_RUN |
