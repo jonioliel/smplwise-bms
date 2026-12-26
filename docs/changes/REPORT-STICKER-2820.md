@@ -188,6 +188,7 @@ Optional. The page says what it is for: one message.
   be written to, also at night; the settings page says so.
 - While a message waits for the send hours the number waits in memory only, so a restart in the night drops the message.
 - The full number is erased when the draft is decided or expires.
+- Erasing a resident also erases his number, with its last digits, from every report that carries it. The words of the report stay.
 
 | Data | Kept |
 |---|---|
