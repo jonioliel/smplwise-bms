@@ -318,7 +318,7 @@ def test_the_summary_warns_before_the_disk_is_full(w, monkeypatch, free, status)
     assert [i["status"] for i in items] == ([status] if status else [])
 
 
-# ---------------------------------------------------------------- a reminder is sent; becoming critical is never put aside
+# ---------------------------------------------------------------- a reminder is sent; becoming critical ends an acknowledge, never a snooze
 
 def _snooze(w: World, nid: str, user: str) -> None:
     r = w.c.post(f"{API}/notifications/{nid}/snooze", json={"minutes": 60}, headers=as_user(user))
@@ -348,7 +348,7 @@ def test_a_reminder_is_sent_and_an_ordinary_repeat_is_not(w, fake_push):  # noqa
     assert _sent(fake_push, w, "joni") == first + 1, "somebody handles it"
 
 
-def test_becoming_critical_ends_a_snooze_and_an_acknowledge(w, clock, fake_push):  # noqa: F811
+def test_becoming_critical_ends_an_acknowledge_and_leaves_the_snooze(w, clock, fake_push):  # noqa: F811
     w.subscribe("ops2", "joni")
     e = w.entity("binary_sensor.k_leak", "moisture", floor=w.ids["floor2"])
     kw = {"dedupe_key": "water:1", "params": {"name": "מונה"}}
@@ -356,12 +356,13 @@ def test_becoming_critical_ends_a_snooze_and_an_acknowledge(w, clock, fake_push)
     w.flush()
     _snooze(w, nid, "ops2")
     assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("joni")).status_code == 200
-    before = _sent(fake_push, w, "ops2")
+    before = {u: _sent(fake_push, w, u) for u in ("ops2", "joni")}
     assert w.emit("sensor.leak", "entity", e, severity="critical", **kw).action == "renotified"
     n = _row(w, nid)
     assert (n["state"], n["severity"], n["acked_by"]) == ("open", "critical", None) and n["escalate_at"]
     w.flush()
-    assert _sent(fake_push, w, "ops2") == before + 1
+    assert _sent(fake_push, w, "ops2") == before["ops2"], "CR-018, 8.2: no push again to who snoozed it"
+    assert _sent(fake_push, w, "joni") == before["joni"] + 1, "everybody else is told of the danger"
     clock.advance(minutes=6)
     assert _escalate(w) == 1
 

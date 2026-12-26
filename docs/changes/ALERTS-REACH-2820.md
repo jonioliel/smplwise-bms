@@ -41,18 +41,20 @@ dropped off was nothing at all. Two new sources, category `safety`, severity `al
   source of the health pass.
 - Limit: the error is `alert`, so quiet hours hold it back like every `alert`.
 
-## 4. A reminder is sent, and a danger is not put aside
+## 4. A reminder is sent, and a danger is open again
 
 One change in `notify._fold`:
 
 - `Signal.remind`: an open notification that nobody took is sent once more. A repeat without it is only counted, as before. Used by "the door may be open" (CR-039, 4.4: every
   `doors.windows.reraise_min` minutes) and by the end of a snooze of a water alert (CR-WATER78, section 16). Both were documented and only counted.
-- A notification that becomes critical ends every snooze of it. When it was acknowledged it is open again, with its escalation from the beginning. One that a person of a shift holds stays
+- A notification that becomes critical when it was acknowledged is open again, with its escalation from the beginning. One that a person of a shift holds stays
   with that person: SHIFT-ALERT-2820 tells the holder and the shift.
 - The steps of the escalation begin again with the danger.
 - When the shift area was switched off, or its last team closed, after somebody took the warning, the critical notification goes to everybody, as without a team. So it does when the rule
   of the shift fails.
-- A rise from `info` to `alert` changes neither.
+- A snooze stays, as before (CR-018, 8.2: no push again on a fold): who snoozed the warning gets no push when it becomes critical, everybody else does. The steps of the escalation
+  do not look at a snooze, and an open critical one counts among the open critical notifications of that person also while it is snoozed.
+- A rise from `info` to `alert` changes nothing of these.
 - A snooze of a water alert that ends in the quiet hours of the water, or while the meter is muted, is told when they end.
 
 ## 5. Decisions of the owner, 25.12
