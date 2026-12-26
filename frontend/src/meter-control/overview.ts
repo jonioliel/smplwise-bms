@@ -7,6 +7,7 @@ import '../components/sw-table';
 import '../components/sw-pager';
 import '../components/sw-state-panel';
 import '../components/sw-icon';
+import { fitRows, type FitCap } from '../components/fit-rows';
 import type { SegmentedChange } from '../components/sw-segmented';
 import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
@@ -61,7 +62,10 @@ export class McOverview extends LitElement {
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
   @property({ type: Boolean }) canManage = false;
   @state() private page = 1;
-  @state() private rowH = 37;
+  /** The rows of a page of the table, by what is on the screen, and the count that holds while the box is no higher (components/fit-rows.ts). */
+  @state() private rowsFit = 0;
+  private rowsCap?: FitCap;
+  private cutBy = '';
   @state() private headH = 37;
   /** What gave way in a table that is wider than its card, one step at a time: 1 the words of an alert (its mark says them), 2 the line of the
    * day and the hour of the reading, 3 the hour beside the state of a late meter. The language and the numbers decide it, so it is measured. */
@@ -662,6 +666,14 @@ export class McOverview extends LitElement {
     }
     // another width, page or language starts from everything again
     const what = `${this.box.w} ${document.documentElement.lang} ${this.params}`;
+    const list = new URLSearchParams(this.params);
+    list.delete('page'); // every page of one list is cut by one count, or a row would be on none of them
+    const cutBy = `${this.box.w} ${document.documentElement.lang} ${list}`;
+    if (cutBy !== this.cutBy) {
+      this.cutBy = cutBy;
+      this.rowsCap = undefined;
+      this.rowsFit = 0;
+    }
     if (what !== this.gave) {
       this.gave = what;
       this.give = 0;
@@ -910,7 +922,7 @@ export class McOverview extends LitElement {
     return pageLines(this.groups(list), this.per()).length;
   }
   private per(): number {
-    return Math.max(4, Math.floor((this.box.h - this.headH - 2) / this.rowH));
+    return Math.max(4, this.rowsFit || Math.floor((this.box.h - this.headH - 2) / 37));
   }
   private grid(n: number) {
     return tileGrid(n, this.box.w, this.box.h, this.layout === 'mid' ? 74 : this.virtual.length ? 78 : 82, 45, 62);
@@ -990,13 +1002,22 @@ export class McOverview extends LitElement {
     const root = this.renderRoot.querySelector('sw-table')?.shadowRoot;
     if (!root) return;
     void (this.renderRoot.querySelector('sw-table') as LitElement).updateComplete.then(() => {
-      const rows = [...root.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect().height);
-      const head = root.querySelector('thead')?.getBoundingClientRect().height ?? 0;
-      const h = Math.max(...rows);
-      if (h > 10 && Math.abs(h - this.rowH) > 0.6) this.rowH = h;
-      if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
       const wide = root.querySelector('table')?.offsetWidth ?? 0;
-      if (this.give < 6 && wide > root.host.clientWidth + 1) this.give += 1;
+      if (this.give < 6 && wide > root.host.clientWidth + 1) {
+        this.give += 1;
+        return; // the width first: a row that gave way can have another height
+      }
+      const rows = [...root.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect());
+      const head = root.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const first = root.querySelector('tbody tr:not(.group)')?.getBoundingClientRect().height ?? 0;
+      if (first > 10 && this.box.h) {
+        const room = this.box.h - head - 2;
+        const end = (rows[0]?.top ?? 0) + room + 1;
+        const fit = fitRows({ height: room, gap: 0, first, drawn: rows.length, whole: rows.filter((r) => r.bottom <= end).length }, this.rowsCap);
+        this.rowsCap = fit.cap;
+        this.rowsFit = fit.per;
+      }
+      if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
     });
   }
 
