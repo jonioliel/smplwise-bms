@@ -134,6 +134,23 @@ for (const { who, tag, open } of APPS) {
     expect(l.reads - before).toBe(made);
   });
 
+  test(`${who}: a ring does not wait for a read that hangs, and the late answer does not take it off`, async ({ page }) => {
+    const { l, call } = await open(page);
+    await quiet(page, l);
+    l.hold = true;
+    l.notice();
+    await expect.poll(() => l.waiting.length).toBe(1); // this one hangs; its answer has no call
+    l.hold = false;
+    l.calls = [{ ...GATE_CALL }];
+    l.most = 0;
+    l.notice(); // the ring
+    await expect(call).toBeVisible({ timeout: 8_000 }); // five seconds, and the read
+    expect(l.most).toBe(2);
+    l.waiting.forEach((go) => go());
+    await page.waitForTimeout(1_000);
+    await expect(call).toBeVisible();
+  });
+
   test(`${who}: an element that left the page during a read neither reads nor rings`, async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { chimes: number };

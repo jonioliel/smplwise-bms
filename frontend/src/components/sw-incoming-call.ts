@@ -16,7 +16,7 @@ import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { endOutgoing, outgoingTalk, startPageTalk, talksClosed, watchOutgoing } from '../wiskey/page-talks';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, noticeWait, offeredDoors, pollDelay, pollFailure, RETRY_READS, retryWait, shouldRing, STUCK_READ_MS, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
@@ -105,6 +105,10 @@ export class SwIncomingCall extends LitElement {
   /** RING-DURING-READ-2820: something changed while the list was on its way - its answer may be older than that, so it is read once more. */
   protected missed = false;
   protected askedAt = Number.NEGATIVE_INFINITY; // performance.now()
+  /** STREAM-HEARTBEAT-2820: the reads by number - the last one asked, the newest one answered - and how many are open (two at most). */
+  protected asked = 0;
+  protected answered = 0;
+  protected open = 0;
   /** The reads a notice is still worth while they fail (a long outage goes back to the usual pace). */
   protected tries = 0;
 
@@ -385,33 +389,41 @@ export class SwIncomingCall extends LitElement {
   }
 
   /** Something changed at the stations (the notice says no more than that): the list is read now, or in a moment when notices come close
-   * together. While a read is on its way the notice is kept: one more read follows it, however many notices came. */
+   * together. While a read is on its way the notice is kept: one more read follows it, however many notices came - or goes beside it, when
+   * that read is open for STUCK_READ_MS (a line that hangs would hold the ring back until its deadline). */
   protected notice(): void {
     this.missed = true;
     this.tries = RETRY_READS;
-    if (!this.loading) this.schedule();
+    this.schedule();
   }
 
   protected schedule(): void {
     window.clearTimeout(this.pollTimer);
+    if (this.loading && (!this.missed || this.open > 1)) return; // the end of a read comes here again
     const a = this.active;
-    const wait = this.missed ? noticeWait(performance.now() - this.askedAt) : retryWait(this.unread ? this.tries : 0, pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
+    const since = performance.now() - this.askedAt;
+    const usual = retryWait(this.unread ? this.tries : 0, pollDelay(!!a?.enabled, this.socketUp, !!a?.calls.length));
+    const wait = this.loading ? Math.max(0, STUCK_READ_MS - since) : this.missed ? noticeWait(since) : usual;
     if (wait) this.pollTimer = window.setTimeout(() => void this.refresh(), wait);
     else void this.refresh();
   }
 
   protected async refresh(): Promise<void> {
-    if (this.loading) {
-      this.missed = true;
+    if (this.loading && (this.open > 1 || performance.now() - this.askedAt < STUCK_READ_MS)) {
+      this.notice();
       return;
     }
+    const n = ++this.asked;
+    this.open += 1;
     this.loading = true;
     this.missed = false;
     this.askedAt = performance.now();
     try {
-      const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
       const answer = await getActiveCalls();
       if (!this.started) return; // it left the page meanwhile: a list set now would still draw - and ring - in the element nobody sees
+      if (n < this.answered) return; // a newer read was answered first
+      this.answered = n;
+      const prev = new Set((this.active?.calls ?? []).map((c) => c.call_id));
       this.active = answer;
       this.fetchedAt = Date.now();
       this.unread = false;
@@ -423,6 +435,7 @@ export class SwIncomingCall extends LitElement {
       for (const c of this.active.calls) void this.mediaOf(c.station_id);
       if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
+      if (n < this.answered) return;
       const failure = pollFailure(err);
       this.tries = Math.max(0, this.tries - 1);
       this.unread = failure === 'unread'; // the last list stays, its buttons live (owner: LOWS-FRONTEND-2550 Q2 a); the banner says so
@@ -433,7 +446,8 @@ export class SwIncomingCall extends LitElement {
         this.active = null;
       }
     } finally {
-      this.loading = false;
+      this.open -= 1;
+      if (n === this.asked) this.loading = false;
       if (this.started) {
         // not when it left the page meanwhile (disconnectedCallback): no timer and no tone of an element nobody sees
         this.schedule();
