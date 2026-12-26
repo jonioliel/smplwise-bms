@@ -204,7 +204,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere). `first`: whether this
     is the first bill of the account (bill_removed.first). `hold_catch_up`: a jump that is the use of days in which the number did not move holds the bill as any
-    other; otherwise it is only told (bill_catch_up.choice)."""
+    other; otherwise it is only told, unless a jump stands beside it that is small by itself and not with it (bill_catch_up.choice)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
@@ -214,12 +214,13 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     waits: dict[tuple[Any, ...], _Line] = {}
     jumps: dict[tuple[str, str, dt.date, bool], _Line] = {}
     small: dict[tuple[Any, ...], _Line] = {}
+    completions: dict[tuple[str, str, dt.date, bool], _Line] = {}  # real use, that holds no bill alone
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
     apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
-    beyond = counted = climbed = Decimal(0)
+    completed = beyond = counted = climbed = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
         if key in into:
@@ -266,9 +267,11 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if fast:
                 had = first() if s.stood is not None and s.stood.start < since else None
                 just_told = not hold_catch_up and s.stood is not None and s.stood.fits and had is None
-                line = put(small if just_told else jumps, (*day, s.stood is not None), meter, s, fast)
+                line = put(completions if just_told else jumps, (*day, s.stood is not None), meter, s, fast)
                 line.before = None if had is None else (since, had)
-                if not just_told:  # one that is only told is real use: it does not make another, small one hold the bill
+                if just_told:
+                    completed += share * fast
+                else:
                     beyond += share * fast
                     counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
@@ -281,6 +284,10 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             climbed += share * s.detail_wh
     billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
     rest = max(Decimal(0), billed - counted)
+    ordinary_use = max(Decimal(0), rest - completed)
+    if jumps and beyond <= PART * rest and beyond + completed > PART * ordinary_use:  # a small jump beside a completion: judged together, and a person looks, as in 2.81
+        jumps, completions, beyond, rest = {**jumps, **completions}, {}, beyond + completed, ordinary_use
+    small.update(completions)
     if beyond > PART * rest:
         waits.update(jumps)
     else:

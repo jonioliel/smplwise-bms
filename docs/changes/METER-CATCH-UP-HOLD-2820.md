@@ -54,8 +54,10 @@ two choices, one pair for electricity and one for water (`services/bill_catch_up
 | Whether it waits | it is issued as any other bill | it stays a draft, and a bill that a person made asks for a reason | `catch_up.hold` of the billing settings | `water.auto_bill_hold_catch_up` |
 | Who reads the note | it is on the customer's bill | the staff only | `catch_up.tell` | `water.bill_tell_catch_up` |
 
-- **Two cases wait whatever is chosen**, and the card says so: an amount that does not fit the ordinary usage, and a completion with days from before the customer came.
+- **Three cases wait whatever is chosen, two of them here and the third in the next point**, and the card says so: an amount that does not fit the ordinary usage, and a completion with days from before the customer came.
   As with every jump, an amount that does not fit and is not more than one percent of the rest of the bill is only told, and holds nothing.
+- **A small jump beside a completion** is the third case, as in 2.81 (decided 2026-12-26): a jump that is less than one percent by itself, and more than that together with the completion, holds the bill, and both
+  lines ask. The choice of the owner is of a completion alone, and another jump is a reason to look. Until then this branch let such a bill go out.
 - **The note** says nothing of what happened to the readings. Hebrew: "הצריכה של המונה {name} מ-{start} עד {end}, {amount} קוט״ש, נרשמה יחד ביום האחרון. כל הכמות נספרה פעם אחת." English: "The usage of meter
   {name} from {start} to {end}, {amount} kWh, was recorded together on the last day. The whole amount was counted once." It stands where the bill said "The usage includes a jump of ...". When some of the days are
   from before the customer came, the words of the jump stay, because his bill does not name the days of another one; the choice of who reads it is the same.
@@ -70,6 +72,8 @@ two choices, one pair for electricity and one for water (`services/bill_catch_up
 
 ## 5. Known limits
 
+- **A wrong number that is as large as the ordinary use of these days goes out as a completion.** Its readings are those of a completion, so nothing can tell them apart (section 3). The note on the bill names the meter,
+  the days and the amount, and the office sees it too. Whoever wants a person to look at each of these chooses that they wait.
 - A real use of more than 1.5 times that of ordinary days (a cold week) is told as a number that does not fit, with the proposal. The person sees both numbers.
 - The part of the customer before is divided evenly. Nobody knows what was used on which of these days, and it is on no bill of his.
 - A completion below the limit of the meter is not a jump, so its bill never waited and has no note. The chart of the meter says it.
@@ -101,6 +105,7 @@ State of 2026-12-25, 09:00. The runs on the test server wait for the release of 
 | Types of the product and of the tests, ESLint, `gen_wire_types.py --check` | | NOT_RUN; the generated file was written by the script |
 | The two choices: `test_meter_catch_up_setting_2820`, `bill-catch-up-setting-2820`, and both red on the code before | | NOT_RUN; the syntax of the changed files of the screens was checked with esbuild |
 | Pictures | | NOT_RUN |
+| The third case of section 4, a small jump beside a completion (2026-12-26) | | NOT_RUN |
 
 ## 8. Release notes
 

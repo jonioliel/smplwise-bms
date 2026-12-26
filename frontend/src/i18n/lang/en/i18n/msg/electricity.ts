@@ -1037,7 +1037,7 @@ export const en = {
   'להשאיר טיוטה לבדיקה': 'Keep a draft to check',
   'חשבון עם השלמה של מונה': 'A bill in which a meter caught up',
   'כשהמספר במונה לא השתנה כמה ימים ואז התעדכן בבת אחת': 'When the number of a meter did not change for some days and then was updated at once',
-  'כמות שלא מתאימה לצריכה הרגילה, או השלמה של ימים שלפני כניסת הלקוח, מחכות לעובד בכל מקרה.': 'An amount that does not fit the ordinary usage, or one with days from before the customer moved in, waits for a person in any case.',
+  'כמות שלא מתאימה לצריכה הרגילה, השלמה של ימים שלפני כניסת הלקוח, והשלמה שיש לצידה קפיצה נוספת, מחכות לעובד בכל מקרה.': 'An amount that does not fit the ordinary usage, a completion of days before the customer came, and a completion with another jump beside it, wait for a person in any case.',
   'הערה על ההשלמה': 'The note about it',
   'מופיעה בחשבון של הלקוח': "On the customer's bill",
   'רק לצוות': 'For the staff only',
