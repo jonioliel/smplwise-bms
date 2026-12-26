@@ -46,3 +46,9 @@ A deny on a place that was deleted takes nothing. A deny takes only what its rol
 ## Verification
 
 NOT_RUN yet. Tests: `tests/test_place_deny_2830.py`.
+
+### Release note
+
+- כללי החסימה לפי קומה, מבנה ואתר אחידים בכל המסכים ובהפעלת התקנים, אזעקה ומסכים. החסימה חלה על התקנים שמוצבים במפה או משויכים למבנה.
+- The rules of a deny by floor, building and site are the same on every screen and when devices, the alarm and screens are operated. A deny holds for
+  devices that are placed on the map or belong to a building.
