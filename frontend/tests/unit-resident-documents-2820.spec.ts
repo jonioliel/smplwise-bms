@@ -20,10 +20,10 @@ type Answer = { ok: true; value: unknown } | { ok: false; failure: { status: num
 const ok = (value: unknown): Answer => ({ ok: true, value });
 const no = (status: number, why = 'not_found'): Answer => ({ ok: false, failure: { status, code: why, retryAfter: 0, attemptsLeft: null, limit: null, offline: status === 0 } });
 const picture = () => ok(new Blob(['x'], { type: 'image/jpeg' }));
-const doc = (id: string, over: Partial<ResidentDocument> = {}): ResidentDocument => ({ id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
+const doc = (id: string, over: Partial<ResidentDocument> = {}): ResidentDocument => ({ unseen: over.state === 'new', id, title: 'תקנון הבית', kind: 'rules', building: 'מגדל האלה', version: 1, published_at: '2026-12-20T09:00:00Z', pages: 3, what_changed: '', ask_read: false, state: 'opened', read_at: null, waiting: false, reminded_at: null, ...over });
 const ASKED = doc('d1', { version: 3, ask_read: true, state: 'new', waiting: true, what_changed: 'שעות המנוחה' });
 const listOf = (...documents: ResidentDocument[]) => ok({ enabled: true, waiting: documents.filter((d) => d.waiting).length, documents });
-const gateOf = (d: ResidentDocument = ASKED): Record<string, Answer> => ({ documents: listOf(d, doc('d2', { title: 'פרוטוקול', kind: 'minutes' })), [`documents/${d.id}`]: ok({ document: { ...d, state: 'opened' } }),
+const gateOf = (d: ResidentDocument = ASKED): Record<string, Answer> => ({ documents: listOf(d, doc('d2', { title: 'פרוטוקול', kind: 'minutes' })), [`documents/${d.id}`]: ok({ document: { ...d, state: 'opened', unseen: false } }),
   ...Object.fromEntries([1, 2, 3].map((n) => [`documents/${d.id}/versions/${d.version}/pages/${n}`, picture()])),
   [`POST documents/${d.id}/read`]: ok({ ok: true, id: d.id, version: d.version, read_at: '2026-12-24T12:05:00Z' }) });
 
@@ -161,17 +161,80 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.gate['documents/d1'] = no(404);
     await w.press('[data-action="doc-next"]');
     expect(w.all('[data-gone]')).toHaveLength(1);
+    expect(w.words()).toContain('ייתכן שהוסר, או שהוא כבר לא מיועד לכם.'); // the page does not know which
     expect(w.open.size).toBe(0);
     await w.press('[data-action="doc-back"]');
     expect(w.all('[data-doc]')).toHaveLength(1);
     w.end();
   });
 
+  test('the list that comes after the document was opened: what is confirmed is the version on the screen, and two versions never mix', async () => {
+    const { take } = await import('../src/resident/documents');
+    const NEXT = { ...ASKED, version: 4, what_changed: 'הבריכה' };
+    for (const press of ['doc-read', 'doc-next']) {
+      const w = await world(gateOf());
+      await w.press('[data-action="doc-open"]');
+      take(`${w.ctx.generation}:d1`, [NEXT]);
+      w.draw();
+      w.gate['POST documents/d1/read'] = no(409, 'document_changed');
+      w.gate['documents/d1'] = ok({ document: NEXT });
+      for (const n of [1, 2]) w.gate[`documents/d1/versions/4/pages/${n}`] = picture();
+      await w.press(`[data-action="${press}"]`);
+      expect(w.sent.map((x) => x['version']), press).toEqual(press === 'doc-read' ? [3] : []);
+      expect(w.all('[data-note="changed"]'), press).toHaveLength(1);
+      expect(w.all('[data-read]'), press).toHaveLength(0);
+      expect(w.asked.at(-1), press).toBe('documents/d1/versions/4/pages/1'); // the new one from its first page
+      w.gate['POST documents/d1/read'] = ok({ ok: true, id: 'd1', version: 4, read_at: '2026-12-24T12:05:00Z' });
+      await w.press('[data-action="doc-read"]');
+      expect(w.sent.at(-1)!['version'], press).toBe(4);
+      expect(w.all('[data-read]'), press).toHaveLength(1);
+      w.end();
+    }
+  });
+
+  test('a new version that asks for nothing is marked new, also for whoever confirmed an earlier one, until it is opened', async () => {
+    const read = doc('d1', { version: 2, ask_read: true, state: 'read', read_at: '2026-12-21T09:00:00Z', unseen: true });
+    const w = await world({ ...gateOf(read), 'documents/d1': ok({ document: { ...read, unseen: false } }) });
+    expect(w.all('[data-card="to-read"]')).toHaveLength(0); // nobody asks for anything
+    await w.press('[data-action="docs-all"]');
+    expect(w.all('[data-doc="d1"]')[0]!.textContent).toContain('חדש');
+    await w.press('[data-doc="d1"]');
+    expect(w.all('[data-read]')).toHaveLength(1);
+    expect(w.all('[data-action="doc-read"]')).toHaveLength(0);
+    await w.press('[data-action="doc-back"]');
+    expect(w.all('[data-doc="d1"]')[0]!.textContent).not.toContain('חדש');
+    w.end();
+  });
+
+  test('a heavy page on a slow phone is waited for as long as an upload may take; any other answer is not', async () => {
+    const { GateClient } = await import('../src/resident/api');
+    const waits: number[] = [];
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((run: () => void, ms?: number) => { waits.push(ms ?? 0); return real(run, ms); }) as typeof setTimeout;
+    try {
+      const paths: string[] = [];
+      const fetch = (async (url: string) => {
+        paths.push(url);
+        return url.includes('/pages/') ? new Response('x', { status: 200, headers: { 'content-type': 'image/jpeg' } })
+          : new Response(JSON.stringify(url.endsWith('/session') ? { session: 's'.repeat(43), expires_in: 600, device_id: 'd1' } : {}), { status: 200 });
+      }) as unknown as typeof globalThis.fetch;
+      const api = new GateClient({ prefix: 'r', fetch, link: () => null });
+      await api.get('documents/d1');
+      expect(Math.max(...waits)).toBe(13_000);
+      waits.length = 0;
+      expect((await api.image('documents/d1/versions/1/pages/1')).ok).toBe(true);
+      expect(waits.at(-1)).toBe(30_000);
+      expect(paths.at(-1)).toContain('/pages/1');
+    } finally {
+      globalThis.setTimeout = real;
+    }
+  });
+
   test('the office stopped asking for a confirmation meanwhile: the screen says so, and nothing is said to be read', async () => {
     const w = await world(gateOf());
     await w.press('[data-action="doc-open"]');
     w.gate['POST documents/d1/read'] = no(409, 'not_asked');
-    w.gate['documents/d1'] = ok({ document: { ...ASKED, ask_read: false, waiting: false, state: 'opened' } });
+    w.gate['documents/d1'] = ok({ document: { ...ASKED, ask_read: false, waiting: false, state: 'opened', unseen: false } });
     await w.press('[data-action="doc-read"]');
     expect(w.all('[data-note="not-asked"]')).toHaveLength(1);
     expect(w.words()).toContain('כבר לא מבקשים אישור');

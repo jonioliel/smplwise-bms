@@ -25,6 +25,8 @@ export interface ResidentDocument {
   state: 'new' | 'opened' | 'read';
   read_at: string | null;
   waiting: boolean;
+  /** the version of today was not opened yet, also when an earlier one was confirmed */
+  unseen: boolean;
   reminded_at: string | null;
 }
 export interface ResidentDocuments { enabled: boolean; waiting: number; documents: ResidentDocument[] }
@@ -57,7 +59,7 @@ const DOC_WORDS = {
   newer: { he: 'המסמך עודכן בזמן שקראתם. זו הגרסה החדשה.', en: 'The document was updated while you were reading. This is the new version.' },
   notAsked: { he: 'כבר לא מבקשים אישור למסמך הזה.', en: 'A confirmation is no longer asked for this document.' },
   gone: { he: 'המסמך הזה כבר לא זמין', en: 'This document is no longer available' },
-  goneBody: { he: 'הנהלת הבניין הסירה אותו.', en: 'The building management removed it.' },
+  goneBody: { he: 'ייתכן שהוסר, או שהוא כבר לא מיועד לכם.', en: 'It was removed, or it is no longer meant for you.' },
   preparing: { he: 'העמודים עוד לא מוכנים. נסו שוב בעוד כמה דקות.', en: 'The pages are not ready yet. Try again in a few minutes.' },
   unreadable: { he: 'אי אפשר להציג את המסמך הזה. פנו להנהלת הבניין.', en: 'This document cannot be shown. Contact the building management.' },
   noPage: { he: 'העמוד לא נטען.', en: 'The page did not load.' },
@@ -113,9 +115,10 @@ const closed = () => ({
   /** '' home, 'all' the list, else a document's id */
   at: '',
   page: 1,
-  /** the picture on the screen, and the page it is of */
+  /** the picture on the screen, and the page and the version it is of: only what was seen is confirmed */
   src: '',
   drawn: 0,
+  seen: 0,
   trouble: null as Trouble,
   /** the document itself did not answer */
   failed: false,
@@ -201,6 +204,8 @@ function read(ctx: SectionCtx): void {
 }
 
 function picture(ctx: SectionCtx, d: ResidentDocument): void {
+  // the list came after the document was opened and holds a newer version: read from its first page, never mixed with the old one
+  if (s.seen && s.seen !== d.version) return renew(ctx, d.id, s.seen);
   const mine = s;
   const page = s.page;
   s.trouble = null;
@@ -210,9 +215,10 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
       if (s.src) URL.revokeObjectURL(s.src);
       s.src = URL.createObjectURL(r.value);
       s.drawn = page;
+      s.seen = d.version;
     } else if (!r.ok && r.failure.status === 404) {
       // the version was replaced or the document was removed: the document itself tells which
-      if (s.was !== d.version) return renew(ctx, d);
+      if (s.was !== d.version) return renew(ctx, d.id, d.version);
       s.trouble = 'failed';
     } else s.trouble = r.ok ? 'failed' : r.failure.code === 'document_preparing' ? 'preparing' : r.failure.code === 'document_unreadable' ? 'unreadable' : 'failed';
     ctx.rerender();
@@ -220,11 +226,11 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
 }
 
 /** The version on the screen was refused: the document is read again from its first page, and the screen says so when it is a new one. */
-function renew(ctx: SectionCtx, was: ResidentDocument, notAsked = false): void {
+function renew(ctx: SectionCtx, id: string, was: number, notAsked = false): void {
   close();
   s.notAsked = notAsked;
-  s.at = was.id;
-  s.was = was.version;
+  s.at = id;
+  s.was = was;
   read(ctx);
   ctx.rerender();
 }
@@ -239,18 +245,19 @@ function turn(ctx: SectionCtx, d: ResidentDocument, by: number): void {
 function confirmRead(ctx: SectionCtx, d: ResidentDocument): void {
   if (s.sending) return;
   const mine = s;
-  const key = `${d.id}-${d.version}`;
+  const version = s.seen;
+  const key = `${d.id}-${version}`;
   const id = ids.get(key) ?? globalThis.crypto.randomUUID();
   ids.set(key, id);
   s.sending = true;
   s.refusal = '';
-  void ctx.api.send<{ version: number; read_at: string }>('POST', `documents/${d.id}/read`, { client_request_id: id, version: d.version }).then((r) => {
+  void ctx.api.send<{ version: number; read_at: string }>('POST', `documents/${d.id}/read`, { client_request_id: id, version }).then((r) => {
     if (!live(ctx)) return;
     mine.sending = false;
     if (r.ok) docs = docs.map((x) => (x.id === d.id && x.version === r.value.version ? { ...x, state: 'read' as const, read_at: r.value.read_at, waiting: false, reminded_at: null } : x));
     else if (s === mine) {
       if (r.failure.status === 404) return lost(ctx, d.id);
-      if (r.failure.status === 409) return renew(ctx, d, r.failure.code === 'not_asked');
+      if (r.failure.status === 409) return renew(ctx, d.id, version, r.failure.code === 'not_asked');
       const why = writeRefusal(r.failure);
       s.refusal = text(ctx.lang, why.key, why.vars);
     }
@@ -301,8 +308,8 @@ function about(ctx: SectionCtx, d: ResidentDocument): string {
 }
 
 function list(ctx: SectionCtx): (Node | null)[] {
-  const tag = (d: ResidentDocument): HTMLElement | null => (d.waiting ? h('span', { class: 'tag warn' }, say(ctx, 'open')) : d.ask_read && d.state === 'read' ? h('span', { class: 'tag ok' }, say(ctx, 'read'))
-    : d.state === 'new' ? h('span', { class: 'tag' }, say(ctx, 'fresh')) : null);
+  const tag = (d: ResidentDocument): HTMLElement | null => (d.waiting ? h('span', { class: 'tag warn' }, say(ctx, 'open')) : d.unseen ? h('span', { class: 'tag' }, say(ctx, 'fresh'))
+    : d.ask_read && d.state === 'read' ? h('span', { class: 'tag ok' }, say(ctx, 'read')) : null);
   return [h('h2', { class: 'section-title', attrs: { tabindex: -1, 'data-docs-head': '' } }, say(ctx, 'all')),
     ...docs.slice(0, shown).map((d) => h('button', { class: 'doc-row', attrs: { type: 'button', 'data-doc': d.id, 'data-key': d.id }, on: { click: () => show(ctx, d.id) } }, icon(FILE),
       h('span', { class: 'grow' }, h('b', null, h('bdi', null, d.title)), h('small', null, about(ctx, d))), tag(d))),
