@@ -186,6 +186,34 @@ def test_whether_the_customer_reads_it_is_a_choice(pair, tell):
     assert done[pair.q] == pair.text(200)
 
 
+def test_the_choice_holds_when_the_bill_has_more_notes_than_it_keeps(energy_app):  # noqa: F811
+    """A main meter less 45 tenants, and the box that reads all of them went down on the 5th. A bill keeps 40 notes, and which meters are not told to the customer is read from
+    them: the file said of the last five that they did not report, and since when, and the page of the office had nothing about them."""
+    from test_bill_removed_and_back_2800 import Energy
+
+    w = Energy(energy_app)
+    names = [f"tenant{i:02d}" for i in range(45)]
+    ids = [add_meter(w.db, name) for name in names]
+    w.aid = energy_account(w.c, "less all of them", "[feeder]" + "".join(f" - [{name}]" for name in names), w.tariff)
+    feed(w, w.at + 1, 264)
+    for mid in ids:
+        w.store.apply([st.Sample(mid, w.start + h * 3600, 500_000_000 + (h + 25) * 10, w.limit) for h in range(-24, 101)], TZ)
+    bill = w.draft()
+    silent_ones = [n for n in bill["notes"] if n["code"] == "meter_not_reporting"]
+    assert ({n["meter_id"] for n in silent_ones}, all(n.get("staff_only") for n in silent_ones)) == (set(ids), True), "the office reads it of every one"
+    for lang, words in (("he", ("לא דיווח", "לא מדווח", "הדיווח האחרון", "05.10.2026")), ("en", ("report", "05.10.2026"))):
+        paper = printed(bill["snapshot"], lang)
+        assert [word for word in words if word in paper] == [] and names[-1] in paper
+
+
+def test_the_notes_for_the_office_take_no_place_of_the_others():
+    office = [{"code": code, "meter_id": f"m{i}", "staff_only": True} for i in range(45) for code in ("meter_not_reporting", OPENING)]
+    others = [{"code": "period_split", "n": i} for i in range(50)]
+    assert eb.kept_notes([*office, *others], 40) == [*office, *others[:40]]
+    told_to_all = [{"code": "meter_not_reporting", "meter_id": f"m{i}"} for i in range(45)]
+    assert eb.kept_notes(told_to_all, 40) == told_to_all[:40], "as it was"
+
+
 def test_a_silent_meter_that_is_added_is_told_to_the_customer_as_it_was(pair):
     feed(pair, pair.at + 1, 200, (pair.at + 1, 264))
     assert NEXT in printed(pair.draft()["snapshot"])

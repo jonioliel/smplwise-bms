@@ -69,6 +69,10 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
   for more than a day while that of the main meter did.
 - A meter that was taken off the wall and stays in the formula is asked about in every bill. The way out is to correct the formula.
 - A bill that was issued before this version stays as it is.
+- **A long time of silence that is allowed.** A meter can have a time of its own after which it counts as silent, up to 14 days (`OWN_STALE_RANGE`). One of 7 days that last reported 6 days before the end of the bill counts
+  as reporting: no note, no waiting, and an automatic bill goes out. By hand: 0.4 of 144 hours, 57.6 kWh, about 40.78 with VAT at 0.60. The next bill gives it back; after a final bill nobody does.
+  Proposed for 2.83: in a final bill a meter that is taken off is measured by the general time.
+- With "the staff only" the next bill still tells the customer "includes ... from an earlier period that was reported late" (`carried_in`), so he can learn there that a meter was late.
 
 ## Merge notes
 

@@ -1254,11 +1254,12 @@ def subtracted_note(mid: str, name: str, coef: Decimal, said: list[dict[str, Any
 
 
 def kept_notes(notes: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
-    """The first `most` notes of a bill. What was taken off it is always said, and the last of the others make place for it."""
+    """The first `most` notes of a bill. What was taken off it is always said, and the last of the others make place for it. What the office alone is told of a meter that is taken
+    off is kept beside them, two of a meter at most: bill_catch_up.silent_hidden reads from it what the customer is not to read (BILL-SUBTRACTED-SILENT-2820)."""
     room = most - sum(n["code"] == "jump_removed" for n in notes)
     out = []
     for n in notes:
-        if n["code"] != "jump_removed":
+        if n["code"] != "jump_removed" and not (n.get("staff_only") and n["code"] in ("meter_not_reporting", "subtracted_opening")):
             room -= 1
             if room < 0:
                 continue
