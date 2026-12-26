@@ -269,6 +269,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         mine = [replace(s, kind="overcounted") if s.kind == "false_part" else s for s in mine if s.kind != "false_part" or s.at not in whole_too]
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             amount: int | None = None  # what is said, when that is not what the bill is judged by
+            twice = 0  # what 2.81 counted twice there, all the falls together, and judged the bill by
             if s.kind == "overcounted":
                 if s.at >= stop:  # back after the end: said is what is in this bill, less what it took off itself
                     amount = max(0, parts.get(s.at, 0) - int(sum(sum(taken_off(kind, b, off)) for b, _n in back if b.at == s.at)))
@@ -282,6 +283,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 if olds.get(s.at, 0) is None:
                     put(waits, (m["meter_id"], s.kind, s.at.astimezone(tz).date(), "fell"), meter, s, s.detail_wh)
                     continue
+                twice = olds.get(s.at) or 0
             if iso(s.at) in settled or (s.kind == "overcounted" and not s.detail_wh):
                 continue
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
@@ -302,7 +304,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 line = put(small if just_told else jumps, key, meter, s if known else replace(s, kind=OLD_NUMBERS), known or None)
                 line.before = None if had is None else (since, had)
                 if not just_told:  # one that is only told is real use: it does not make another, small one hold the bill
-                    beyond += share * fast  # also what is after the end of the bill: whatever waited in 2.81 waits
+                    beyond += share * max(fast, twice)  # also what is after the end of the bill: whatever waited in 2.81 waits
                     if s.kind in ("jump", "overcounted"):
                         counted += share * fast
                         false += abs(share) * known

@@ -100,7 +100,10 @@ asked until now too. The numbers that are taken for old ones are a judgement, an
   same bill, how much was counted twice, and it waited when that was more than a hundredth of the bill. The sum is right now, and the bill waits in the same cases, with
   another question: "On {day} the meter {meter} showed wrong or old numbers. They were not counted in this bill, and it is probably right. Compare it with the number on
   the meter before you approve it." So does a bill that ends among them. All the falls of one such time count together, and so does a lower number within a week after it
-  that brings the counter back once more. One question for each meter and day.
+  that brings the counter back once more. They are one line for each meter and day; a second one when there is a doubt about the same day too.
+- **Numbers that fall once more while they wait.** The counter is then believed to have fallen, as in 2.81. When a later number brings it back at its level, that fall is told no more; and a bill that
+  begins between the two falls was not told of the first. 2.81.0 had believed the first fall at once, and small later ones were noise for it, so it could still say that the counter fell where this
+  version said nothing. Now the readings of that time are gone through once more as 2.81.0 would have, without the memory of times without readings, and what it said is said (`energy_store._then_said`).
 - **A bill that begins among them** was not asked about in 2.81. It is told, and stops nothing.
 - **Rises beside a fall** (`climbed`, which holds an automatic bill by its setting) are looked for as if the old numbers were a fall, as in 2.81. When the rise is of the
   old numbers themselves nothing of it was counted: the automatic bill still waits, and what is said is the sentence above, without an amount.
@@ -108,7 +111,8 @@ asked until now too. The numbers that are taken for old ones are a judgement, an
   hundredth of the bill.
 - **Everything else that is known only after the end of the bill**, a jump or a reading that waits, is judged as any other.
 
-`tests/test_stops_as_2810_2820.py` holds what 2.81.0 said of the bills of invented meters, frozen, and asks that each bill that waited then waits now.
+`tests/test_stops_as_2810_2820.py` holds what 2.81.0 said of the bills of invented meters, frozen, and asks that each bill that waited then waits now: 30 meters with one or two things that go wrong,
+of 99 that were measured, and 8 that were silent and then sent lower numbers that fell more than once, of 241. The 8 are among those of which this version had lost a bill before `_then_said`.
 
 ## Each meter for itself
 

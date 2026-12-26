@@ -9,6 +9,7 @@ import datetime as dt
 import uuid
 from collections.abc import Callable
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from bill_ratio_story_2790 import account as energy_account
@@ -461,6 +462,38 @@ def test_a_counter_that_falls_again_while_it_waits_loses_nothing(tmp_path, mediu
     feed(store, medium, shows, range(1440))
     assert counted(store) == (127 + 11 + 147) * MEDIA[medium][3] == pure(medium, shows, 1440)
     assert [k for k, _d in told(store, 1440)] == ["level_down"]
+
+
+@pytest.mark.parametrize(("medium", "bill"), [("electricity", 140), ("water", 50)])
+def test_a_counter_that_fell_twice_among_old_readings_waits_as_in_2810(tmp_path, medium, bill):
+    """After three hours without readings it is 0.9 kWh (90 litres) lower, climbs, and falls by 0.6 kWh (60 litres) more: each of them is small, and nothing is
+    missing at the end. 2.81.0 said of electricity that the counter fell, and of water that 61 litres were counted twice, more than a hundredth of 5 m3."""
+    from smplwise.services import bill_readings, energy_provider
+
+    profile, unit, limit = MEDIA[medium][0], 1_000 if medium == "electricity" else 100_000, 5.0 if medium == "electricity" else 500.0
+    low = [0.9 - 0.62 * k / 8 for k in range(9)] + [0.88 - 0.3 * k / 4 for k in range(4)]
+    true = lambda m: round((m / 60 - 11 + (0 if medium == "electricity" else 1_000)) * unit)  # noqa: E731
+    shows = lambda m: true(1200) - round(low[m - 1201] * unit) if 1200 < m <= 1200 + len(low) else max(0, true(m))  # noqa: E731
+    store = EnergyStore(tmp_path / "e.db", profile)
+    store.apply([Sample("m", T0 + 60 * m, shows(m), limit) for m in range(600, 1500) if not 1020 < m < 1200], TZ)
+    begin, end = (dt.datetime.fromtimestamp(T0 + 60 * m, dt.timezone.utc) for m in (600, 1440))
+    quantity, whole = ("kwh", 1_000) if medium == "electricity" else ("m3", 1_000_000)
+
+    class Provider:
+        segments = None
+
+        def steps(self, mid: str, a: dt.datetime, b: dt.datetime) -> list:
+            return energy_provider.odd_events(store, "m", int(a.timestamp()), int(b.timestamp()), limit / 3.6) if mid == "m" else []
+
+        def returns(self, mid: str, since: dt.datetime) -> list:
+            return energy_provider.backs(store, "m", int(since.timestamp())) if mid == "m" else []
+
+    ends = {"start": {"kind": "measured", "at": begin.isoformat()}, "end": {"kind": "measured", "at": end.isoformat()}}
+    used = {"m": Decimal(14 * unit) / whole, "x": Decimal((bill - 14) * unit) / whole}
+    r = bill_readings.read(SimpleNamespace(quantity=quantity), Provider(), {
+        "period": {"start_utc": begin.isoformat(), "end_utc": end.isoformat(), "timezone": TZ.key}, "totals": {quantity: str(sum(used.values()))},
+        "meters": [{"meter_id": i, "name": i, "coefficient": "1", f"consumption_{quantity}": str(q), **ends} for i, q in used.items()]})
+    assert [x["kind"] for x in r.odd].count("old_numbers") == 1 and r.odd[0]["amount"] is None
 
 
 @pytest.mark.parametrize("medium", MEDIA)
