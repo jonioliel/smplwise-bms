@@ -48,10 +48,14 @@ def sub_reports(w) -> None:
         w.store.apply([st.Sample(w.sub, w.start + h * 3600, w.sub_base + h * w.sub_hour, w.limit)], TZ)
 
 
-def opening(w) -> None:
+def typed(w):
     """What the sub meter showed when the period began."""
     value, unit = (w.sub_base / 1000, "kWh") if w.q == "kwh" else (w.sub_base / 1_000_000, "m3")
-    r = w.ok(w.c.post(f"{w.api}/meters/{w.sub}/manual-readings", json={"read_at": iso(w.start), "value": str(value), "unit": unit}))
+    return w.c.post(f"{w.api}/meters/{w.sub}/manual-readings", json={"read_at": iso(w.start), "value": str(value), "unit": unit})
+
+
+def opening(w) -> None:
+    r = w.ok(typed(w))
     assert (r.get("reading") or r)["effect"] == "allocation"
 
 
@@ -74,6 +78,20 @@ def test_issued_too_high_cancelled_and_issued_again(w):
     opening(w)
     assert w.issue(w.draft())[w.q] == w.text(144)
     assert w.draft(SECOND)[w.q] == w.text(144), "and the bill after it"
+
+
+def test_while_the_bill_is_issued_the_reading_is_not_counted_and_a_correction_changes_nothing(w):
+    """The days are billed. Electricity keeps the reading for comparison, and water refuses one of before the meter was added."""
+    w.until(264)
+    first = w.issue(w.draft())
+    w.until(LAST)
+    sub_reports(w)
+    r = typed(w)
+    if w.q == "kwh":
+        assert w.ok(r)["reading"]["effect"] == "record"
+    else:
+        assert r.status_code == 422 and r.json()["details"]["fields"] == ["read_at"], r.text
+    assert w.issue(w.correct(first))[w.q] == w.text(240)
 
 
 def test_the_numbers_by_hand(w):
