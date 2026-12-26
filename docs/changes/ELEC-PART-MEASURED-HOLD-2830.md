@@ -28,7 +28,7 @@ a note at its foot said so, and nobody in the office was told.
 
 ## 4. Known limits
 
-- A meter whose source says nothing while nothing is used (an empty flat) looks like one that stopped, as it does in the note of the bill until now. It makes a draft every month, until the setting is changed.
+- A meter whose source says nothing while nothing is used (an empty flat) looks like one that stopped, as it does in the note of the bill until now. It makes a draft every month, until the setting is changed. The owner, 2026-12-26 evening (question 23): a mark "empty apartment" is planned first and shown to him; no code of it is here.
 - A draft that was held before the choice was changed goes on waiting for a person.
 - A bill that already went out this way is not found by this row.
 
