@@ -53,7 +53,8 @@ State of 2026-12-26.
 | `unit-money-together-2820`, `unit-water-billing`, `unit-response-models-followup-2450`, `unit-home-v3-p3-logic` and the unit tests near them (test server) | `21e77b292a` | 152 passed |
 | The same on the old screens | `21e77b292a` | 2 failed, as they should |
 | The walk, writing down what it found: the new screens, then the old ones (test server) | `21e77b292a` | 36 passed, 4 failed: the water in English, a fault of the test, mended after it. 793 lines against 815; the 22 that are gone are the faults of the row |
-| The walk as a test that fails, on the last head | | NOT_RUN |
+| The walk as a test that fails (workstation): meter control in all four sizes and both languages, the water in English, and the accounts, the bills, the customers and the turnover on a phone and on a tablet held upright | `a933816fa7` | 24 passed of its 40 tests; the other 16 NOT_RUN on this head |
+| The same on the old screens, where it has to fail | | NOT_RUN |
 | The existing tests of the screens that were touched (bills, accounts, wizard, water, home) | | NOT_RUN |
 | The baseline images | | NOT_RUN: with the train |
 
