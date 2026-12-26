@@ -38,10 +38,20 @@ export interface SidewaysArea {
  * NO-SIDE-SCROLL-PROOF-2830: in the shell the document never gets wider, whatever a screen does: `<main>` scrolls (shell/sw-app.ts, `overflow: auto`), so
  * content that is too wide widens `<main>`. The home interface and the wall are fixed frames that cut what is too wide. This measures the document and
  * whichever of these the page has, and the boxes between `<main>` and the screen that scroll or cut by themselves. A page with no shell (the residents'
- * app, the public report page) has the document alone. A shell with nothing to measure is an error and not a pass.
+ * app, the public report page) has the document alone. The shell stands before its screen does: the measure waits for the screen for up to five seconds,
+ * and a shell with nothing to measure is an error and not a pass.
  * Not seen here: an area inside the screen that scrolls by itself, such as a table or a dialog (`innerSideways`).
  */
-export const sidewaysAreas = (page: Page): Promise<SidewaysArea[]> =>
+export async function sidewaysAreas(page: Page): Promise<SidewaysArea[]> {
+  for (const end = Date.now() + 5000; ; await page.waitForTimeout(100)) {
+    const all = await measure(page);
+    if (all) return all;
+    if (Date.now() > end) throw new Error('no-sideways-scroll: the shell is there, and none of the areas that hold a screen');
+  }
+}
+
+/** null: the shell is there and its screen is not, yet. */
+const measure = (page: Page): Promise<SidewaysArea[] | null> =>
   page.evaluate(() => {
     const out: SidewaysArea[] = [];
     const add = (area: string, el: Element | null | undefined): void => {
@@ -59,8 +69,7 @@ export const sidewaysAreas = (page: Page): Promise<SidewaysArea[]> =>
     add('home frame', home?.querySelector('.hs'));
     add('home main', home?.querySelector('#main'));
     add('wall', root?.querySelector('sw-wall'));
-    if (out.length === 1) throw new Error('no-sideways-scroll: the shell is there, and none of the areas that hold a screen');
-    return out;
+    return out.length > 1 ? out : null;
   });
 
 /** SW_SIDEWAYS=<folder>: what is too wide is written there with a picture, and only the document is judged, as before. For making a list, not for a gate. */
