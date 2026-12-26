@@ -23,7 +23,7 @@ def _may_approve(conn: sqlite3.Connection, viewer: access.Viewer, draft_id: str 
     """The rule of the queue itself (intake.may_handle, in_scope) and of the approval (tickets.create in the department)."""
     if not draft_id or not access.module_on(conn):
         return False
-    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    r = intake.draft_row(conn, draft_id)
     if r is None or not intake.may_handle(viewer) or not intake.in_scope(conn, viewer, r):
         return False
     dept = intake.draft_department(conn, r)
@@ -44,8 +44,7 @@ def told(conn: sqlite3.Connection, draft_id: str | None) -> set[str]:
     first = notify_policy.get_policy(conn, intake.NOTIFY_NEW)
     if first is None or not any(first["channels"].get(c) for c in RINGING):
         return set()
-    return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
-                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (f"ticket-intake:{draft_id}",))}
+    return intake.told_of(conn, f"ticket-intake:{draft_id}")
 
 
 def anyone_to_tell(conn: sqlite3.Connection, draft_id: str) -> bool:
@@ -59,7 +58,7 @@ def anyone_to_tell(conn: sqlite3.Connection, draft_id: str) -> bool:
 def recipient_users(conn: sqlite3.Connection, n: dict[str, Any]) -> list[str]:
     """notify.recipients_for (rule `intake_managers`): the managers of the request's department who may approve it."""
     draft_id = str(n.get("subject_id") or "")
-    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    r = intake.draft_row(conn, draft_id)
     dept = intake.draft_department(conn, r) if r is not None else None
     if not dept:
         return []

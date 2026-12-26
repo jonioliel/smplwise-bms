@@ -94,7 +94,10 @@
   "test_cookie_host_prefix_public_2740.py": "package walk (rglob over smplwise/): every module that writes a Set-Cookie builds it with a reviewed builder or relays one, only from the listed places, and every product cookie name is in smplwise/cookie_names.py (COOKIE-HOST-PREFIX-PUBLIC-2740; listed by RELEASE-2740-TRAIN)",
   "test_tenants_wiskey_contract_2740.py": "package walk (rglob over smplwise/ and services/tenants/): no Tenant Relations module imports WisKey or the grant engine, and no runtime module names the door-grants contract (TENANTS-WISKEY-GRANTS-CONTRACT-2740; listed by RELEASE-2740-TRAIN)",
   "test_stepup_no_mfa_warning_2750.py": "package walk (rglob over smplwise/): every permission a module passes to step_up.guard itself is counted by the step-up health warning (services/step_up_coverage.DIRECT_ASKED), so a new guarded route anywhere fails it (TENANTS-STEPUP-NO-MFA-WARNING-2750; listed by RELEASE-2750-TRAIN)",
-  "test_virtual_meters_2810.py": "package walk (rglob over services/): no module of the sums, of the bills or of the counts names a virtual meter (VIRTUAL-METER-2810)"
+  "test_virtual_meters_2810.py": "package walk (rglob over services/): no module of the sums, of the bills or of the counts names a virtual meter (VIRTUAL-METER-2810)",
+  "test_contract_schemas_2820.py": "reads the types of the live messages out of the code that sends them, against contracts/schemas (CONTRACT-SCHEMAS-CATCH-UP-2820)",
+  "test_place_deny_2830.py": "package walk (rglob over smplwise/): every place that sends something to a device is counted, so a new one has to join the rule of the places (PLACE-DENY-2830)",
+  "test_role_name_2820.py": "package walk: the system_admin role has one name in every source (ROLE-NAME-2820)"
  },
  "not_scanners": {
   "test_gate2_select.py": "names 'ls-files' inside a unit-test string; a gate-2 core file anyway",

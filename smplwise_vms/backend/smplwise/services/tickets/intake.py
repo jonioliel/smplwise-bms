@@ -559,9 +559,19 @@ def list_drafts(conn: sqlite3.Connection, viewer: Viewer, *, state: str = "open"
     return {"drafts": [draft_view(conn, r, viewer=viewer) for r in rows], "total": total, "enabled": is_on(conn)}
 
 
+def draft_row(conn: sqlite3.Connection, draft_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+
+
+def told_of(conn: sqlite3.Connection, dedupe_key: str) -> set[str]:
+    """The recipients of the notification with this key, unless it is resolved."""
+    return {r[0] for r in conn.execute("SELECT r.user_id FROM notification_recipients r JOIN notifications n ON n.id = r.notification_id "
+                                       "WHERE n.dedupe_key = ? AND n.state != 'resolved'", (dedupe_key,))}
+
+
 def _draft(conn: sqlite3.Connection, draft_id: str, viewer: Viewer | None = None) -> sqlite3.Row:
     """A draft by id; with a viewer, a draft outside his scope is the SAME 404 as an unknown id (SEC217, finding 4.1)."""
-    r = conn.execute("SELECT * FROM ticket_intake_drafts WHERE id = ?", (draft_id,)).fetchone()
+    r = draft_row(conn, draft_id)
     if r is None or (viewer is not None and not in_scope(conn, viewer, r)):
         raise ApiError(404, "draft_not_found", text(conn, "הפנייה לא נמצאה."))
     return r

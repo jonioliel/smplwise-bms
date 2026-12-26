@@ -27,6 +27,7 @@ from ..services.shifts import ends
 from ..services.shifts import events as ev
 from ..services.shifts import people as pp
 from ..services.shifts import planned, rotation
+from ..services.shifts import roster_store as rs
 from ..services.shifts import settings as ss
 from ..services.shifts import tell as tl
 from ..services.shifts.board import PART_KEYS, Board, Slot, day_of, part_name
@@ -96,12 +97,10 @@ class _guard:
         self.conn = conn
 
     def __enter__(self) -> None:
-        self.conn.execute("SAVEPOINT shift_save")
+        rs.save_begin(self.conn)
 
     def __exit__(self, _t: Any, e: BaseException | None, _tb: Any) -> None:
-        if isinstance(e, (ch.Refused, ch.Bad)) or (isinstance(e, ApiError) and e.status in (409, 422)):
-            self.conn.execute("ROLLBACK TO shift_save")
-        self.conn.execute("RELEASE shift_save")
+        rs.save_end(self.conn, undo=isinstance(e, (ch.Refused, ch.Bad)) or (isinstance(e, ApiError) and e.status in (409, 422)))
         if isinstance(e, ch.Refused):
             raise conflict(e.code) from None
         if isinstance(e, ch.Bad):
@@ -127,8 +126,7 @@ def _pattern(ctx: Ctx, v: dict[str, Any] | None) -> dict[str, Any] | None:
 def _place_name(conn: sqlite3.Connection, team: dict[str, Any]) -> str | None:
     if team["scope_type"] != "building":
         return None
-    r = conn.execute("SELECT name FROM buildings WHERE id = ?", (team["scope_id"],)).fetchone()
-    return r[0] if r else None
+    return rs.building_name(conn, team["scope_id"])
 
 
 def _team(ctx: Ctx, team: dict[str, Any]) -> dict[str, Any]:
@@ -253,7 +251,7 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
             mine = {"team_id": t["id"], "role": role, **{k: h[k] for k in ("part_name", "start", "end", "from", "to")}, "remaining_min": int((slot.b - b.now).total_seconds() // 60),
                     "next_people": [b.person(u, ctx.me)["name"] for u in nxt.people if u in b.active] if nxt else []}  # type: ignore[index]
     ids = [t["id"] for t in teams]
-    count = conn.execute(f"SELECT COUNT(*) FROM shift_events WHERE state = 'open' AND team_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
+    count = rs.open_events(conn, ids)
     return {"zone": site_zone_name(conn), "at": iso_utc(b.now), "teams": out, "mine": mine, "can_end": site or any(t["can_end"] for t in out),
             "events": {"open": count, "can_record": any(seen.may(t, "record") for t in teams), "items": [seen.view(r) for r in ev.current(conn, ids)]},
             "planned": planned.view(conn, principal, b, ctx.rights, planned.window(b, own, running))}
@@ -263,21 +261,17 @@ def _asked_of_me(ctx: Ctx, team_ids: list[str]) -> list[dict[str, Any]]:
     """The requests that wait for this person's answer, however far ahead. One plan over their days, whatever their number: the shell asks often."""
     if not team_ids:
         return []
-    rows = ctx.conn.execute(f"SELECT * FROM shift_swaps WHERE state = 'waiting' AND to_user_id = ? AND day >= ? AND team_id IN ({','.join('?' * len(team_ids))}) ORDER BY day, created_at, id LIMIT 50",
-                            (ctx.me, (ctx.board.today - dt.timedelta(days=1)).isoformat(), *team_ids)).fetchall()
+    rows = rs.swaps_asked_of(ctx.conn, ctx.me, ctx.board.today - dt.timedelta(days=1), team_ids)
     if not rows:
         return []
     plan = Board(ctx.conn, day_of(rows[0]["day"]), day_of(rows[-1]["day"]))
-    return [dict(r) for r in rows if ch.swap_state(dict(r), plan) == "waiting"]
+    return [r for r in rows if ch.swap_state(r, plan) == "waiting"]
 
 
 def _swap_rows(ctx: Ctx, team_ids: list[str], days: tuple[str, str]) -> list[dict[str, Any]]:
     if not team_ids:
         return []
-    where, args = f"team_id IN ({','.join('?' * len(team_ids))})", list(team_ids)
-    where += " AND day BETWEEN ? AND ?"
-    args += days
-    return [dict(r) for r in ctx.conn.execute(f"SELECT * FROM shift_swaps WHERE {where} ORDER BY created_at DESC, id LIMIT 200", args).fetchall()]
+    return rs.swaps_between(ctx.conn, team_ids, days)
 
 
 @router.get("/shift/board", **wire(W.ShiftBoard))
@@ -457,7 +451,7 @@ def _checked_place(ctx: Ctx, place: PlaceIn) -> tuple[str, str]:
             raise bad("place")
         target = INSTALLATION
     else:
-        if ctx.conn.execute("SELECT 1 FROM buildings WHERE id = ? AND deleted_at IS NULL", (place.id,)).fetchone() is None:
+        if not rs.building_there(ctx.conn, place.id):
             raise bad("place")
         target = ("building", place.id)
     require(ctx.conn, ctx.principal, MANAGE, target)
@@ -486,8 +480,7 @@ def create_team(request: Request, body: TeamIn, principal: Principal = Depends(c
     pattern = _checked_pattern(b, body.pattern)
     _free_name(b, name)
     tid, stamp = new_id(), iso_utc(b.now)
-    conn.execute("INSERT INTO shift_teams(id, name, scope_type, scope_id, kinds_json, manager_user_id, backup_user_id, take_minutes, created_at, created_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                 (tid, name, kind, sid, json.dumps(body.kinds), body.manager_user_id, body.backup_user_id, body.take_minutes, stamp, ctx.me, stamp))
+    rs.add_team(conn, tid, name=name, scope=(kind, sid), kinds=body.kinds, manager=body.manager_user_id, backup=body.backup_user_id, take_minutes=body.take_minutes, stamp=stamp, by=ctx.me)
     who = [u for u in pattern["order"] if u]
     ch.join(conn, b, tid, who)
     ch.put_version(conn, tid, pattern["from_day"], {**pattern, "anchor_day": pattern["from_day"]}, ctx.me, b)
@@ -540,7 +533,7 @@ def update_team(team_id: str, request: Request, body: TeamChange, principal: Pri
     with _guard(conn):
         ch.touch(conn, found, body.revision, b)
     if sets:
-        conn.execute(f"UPDATE shift_teams SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), team_id))
+        rs.set_team(conn, team_id, sets)
     was = {k: found[k] for k in ("manager_user_id", "backup_user_id", "take_minutes") if k in sets and sets[k] != found[k]}
     ctx.done(request, "shift.team.update", "shift_team", team_id, changed=sorted(given), before=was, after={k: sets[k] for k in was})
     after = ctx.again()
@@ -554,9 +547,7 @@ def close_team(team_id: str, request: Request, revision: int = Query(...), princ
     found = ctx.rights.administered(team_id)
     with _guard(conn):
         ch.touch(conn, found, revision, ctx.board)
-    stamp = iso_utc(ctx.board.now)
-    conn.execute("UPDATE shift_teams SET closed_at = ? WHERE id = ?", (stamp, team_id))
-    conn.execute("UPDATE shift_swaps SET state = 'cancelled', answered_at = ? WHERE team_id = ? AND state = 'waiting'", (stamp, team_id))
+    rs.close_team(conn, team_id, iso_utc(ctx.board.now))
     ctx.done(request, "shift.team.close", "shift_team", team_id)
     return {"ok": True}
 
@@ -810,7 +801,7 @@ def absence(request: Request, response: Response, body: AbsenceIn, principal: Pr
 @router.delete("/shift/absences/{absence_id}", **wire(W.ShiftDone))
 def cancel_absence(absence_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: the person is back: the shifts that have not begun are theirs again, and who came instead leaves them."""
-    r = conn.execute("SELECT * FROM shift_absences WHERE id = ? AND cancelled_at IS NULL", (absence_id,)).fetchone()
+    r = rs.absence(conn, absence_id)
     if r is None:
         Ctx(conn, principal)
         raise not_found()
@@ -837,18 +828,19 @@ class SwapIn(_In):
 
 
 def _swap_ctx(conn: sqlite3.Connection, principal: Principal, swap_id: str) -> tuple[Ctx, dict[str, Any], dict[str, Any]]:
-    r = conn.execute("SELECT * FROM shift_swaps WHERE id = ?", (swap_id,)).fetchone()
+    r = rs.swap(conn, swap_id)
     if r is None:
         Ctx(conn, principal)
         raise not_found()
     d = day_of(r["day"])
     ctx = Ctx(conn, principal, d, d)
-    return ctx, dict(r), ctx.rights.team(r["team_id"])
+    return ctx, r, ctx.rights.team(r["team_id"])
 
 
 def _swap_answer(ctx: Ctx, swap_id: str) -> dict[str, Any]:
     after = ctx.again()
-    out = _swap(after, dict(after.conn.execute("SELECT * FROM shift_swaps WHERE id = ?", (swap_id,)).fetchone()))
+    row = rs.swap(after.conn, swap_id)
+    out = _swap(after, row) if row else None
     if out is None:
         raise not_found()
     return out
@@ -902,7 +894,7 @@ def cancel_swap(swap_id: str, request: Request, principal: Principal = Depends(c
     ctx, row, found = _swap_ctx(conn, principal, swap_id)
     if row["from_user_id"] != ctx.me and not ctx.rights.manages(found):
         ctx.rights.refuse(found)
-    if conn.execute("UPDATE shift_swaps SET state = 'cancelled', answered_at = ? WHERE id = ? AND state = 'waiting'", (iso_utc(ctx.board.now), swap_id)).rowcount != 1:
+    if not rs.cancel_swap(conn, swap_id, iso_utc(ctx.board.now)):
         raise conflict("shift_swap_closed")
     ctx.done(request, "shift.swap.cancel", "shift_swap", swap_id, team_id=row["team_id"])
     return {"ok": True}

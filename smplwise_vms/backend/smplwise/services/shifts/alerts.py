@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...rbac import camera_floors
+from ...test_reset import register_reset
 from .. import building_scope, ha_scope
 from .. import notify_settings as nsettings
 from ..notify_visibility import Reach, principal_of
@@ -1124,3 +1125,6 @@ def _could_see(conn: sqlite3.Connection, user_id: str, src: Any) -> bool:
     p = principal_of(conn, user_id)
     need = _NEEDS.get(src.subject)
     return p is not None and (need is None or need in permissions_anywhere(conn, p))
+
+
+register_reset(__name__, ("_failed",), _failed.clear)

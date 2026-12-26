@@ -13,6 +13,7 @@ from typing import Any
 
 from ...audit import audit
 from ...db import new_id
+from ...test_reset import register_reset
 from ..janitors import Every
 from . import audience, delivery, documents, gate_devices
 from . import gate_document_store as store
@@ -96,3 +97,6 @@ def janitor(db: Any) -> None:
     """main.janitor_tick (services/janitors.py): every ten minutes."""
     if EVERY.due():
         tell(db)
+
+
+register_reset(__name__, ("EVERY",), EVERY.reset)
