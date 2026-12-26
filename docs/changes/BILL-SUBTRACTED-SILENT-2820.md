@@ -76,7 +76,10 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 ## Merge notes
 
-- After `METER-CATCH-UP-HOLD-2820`. `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
+- `METER-CATCH-UP-HOLD-2820` (`8e7d2cda0b`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`a468c96e53`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
+  a completion that is only told counts neither for the bill nor for its own meter; the lines keep the four parts of their key; what is not in the bill at all becomes `old_numbers`; and the two kinds
+  of this row wait whatever the amounts are. In `notify_channels.dispatch` the people of the shift come first, and then whoever was rung already is left out.
+- `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
   `frontend/src/api/generated/wire-consumption.ts`.
 - `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. `BILL-DAYS-NOT-BILLED-2820` changes the same file, `bills-not-made-text.ts`: keep
   `formula_negative_gap` in `SAID`.
@@ -92,5 +95,5 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 | A first reading after the beginning of the bill, on `521cbfa941`, electricity and water | the workstation, by the reviewer who found it | wrong as reported: the draft stopped waiting and was issued without a reason at 240 hours instead of 144; an automatic bill was issued by itself; an opening reading after the issue was only a record, and the correction stayed at 240 |
 | Ten tests that `6b38b686b4` corrected or that this change touches (never reported, the reason, reports again, the band, the automatic run, the residents' application) | the workstation, while the last texts were edited | 10 passed |
 | The new cases of 6, on `b7263a0157` | the workstation | 10 passed; 2 failed after the check itself, by a mistake of the test (the answer of the list has no snapshot), which is corrected |
-| What an opening reading does, a late first reading and silence before the end, deleted readings | the test server | NOT_RUN, in the queue |
-| The three test files, the 414 near files, the types, eslint, the unit tests and the screens on `521cbfa941` | the test server | NOT_RUN, in the queue |
+| A late first reading: all twelve cases, on `b7263a0157` and the corrected ones on `2fd37ede22` | the workstation | 12 passed |
+| Everything on the branch after the merge of the three rows: the three test files, the near files, ruff, the wire check, the types, eslint, the unit tests and the screens | the workstation and the test server | NOT_RUN, in the queue |
