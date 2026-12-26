@@ -804,7 +804,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
             notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
-            if coef >= 0 and (known_to is None or bill_part_measured.stopped(provider.usual_silence(mid, known_to), (w_end - known_to).total_seconds())):
+            if coef >= 0 and bill_part_measured.left_off(provider, mid, known_to, w_end):
                 meters_out[-1]["stopped"] = True  # WATER-PART-MEASURED-HOLD-2830; one that is taken off waits for a reason of its own (`meter_silent`)
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")

@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "part_measured", "previous_bill", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -496,6 +496,12 @@ class EnergyCatchUpSettings(WireModel):
     tell: bool
 
 
+class EnergyPartMeasuredSettings(WireModel):
+    """ELEC-PART-MEASURED-HOLD-2830, electricity bills (water has its own): an automatic bill stays a draft when a meter was measured for only a part of the period or
+    did not report (false: it is issued)."""
+    hold: bool
+
+
 class EnergySilentSettings(WireModel):
     """BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
     when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case."""
@@ -550,6 +556,7 @@ class EnergyBillingSettings(WireModel):
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
     catch_up: EnergyCatchUpSettings
+    part_measured: EnergyPartMeasuredSettings
     silent: EnergySilentSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay

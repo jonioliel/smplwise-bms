@@ -40,7 +40,7 @@ export function silentCard(medium: Medium, o: { tell: boolean; edit: boolean; bu
     ${o.edit ? nothing : html`<div class="mut" style="margin-block-start:var(--sw-s-2)" data-silent-who>${medium === 'energy' ? tr('שינוי ההגדרה זמין למי שמנהל את תעריפי החשמל.') : tr('שינוי ההגדרה זמין למי שמנהל את תעריפי המים.')}</div>`}</div>`;
 }
 
-/** `part`: WATER-PART-MEASURED-HOLD-2830, the water alone: the same choice for a bill with a meter that was measured for a part of the period. */
+/** `part`: WATER-PART-MEASURED-HOLD-2830, ELEC-PART-MEASURED-HOLD-2830 (absent from a server without it): the same choice for a bill with a meter that was measured for a part of the period. */
 export function climbCard(medium: Medium, o: { hold: boolean; edit: boolean; busy: boolean; save: (hold: boolean) => void; part?: { hold: boolean; save: (hold: boolean) => void } }): TemplateResult {
   const when = tr('כשמונה עלה בבת אחת וגם ירד, והעלייה היא יותר מעשירית מהחשבון');
   const whenPart = tr('כשמונה נמדד רק בחלק מהתקופה');

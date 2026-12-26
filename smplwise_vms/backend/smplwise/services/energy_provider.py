@@ -411,6 +411,9 @@ class EnergyProvider:
         ts = max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None)
         return _dt(ts)
 
+    def usual_silence(self, meter_id: str, until: dt.datetime) -> int | None:
+        return self.store.usual_silence(meter_id, _ts(until))
+
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
         c = self.store.cursor_info([meter_id]).get(meter_id)

@@ -227,6 +227,11 @@ class CatchUpIn(_Body):
         return self
 
 
+class PartMeasuredIn(_Body):
+    """ELEC-PART-MEASURED-HOLD-2830: an automatic bill with a meter that was measured for only a part of the period, or did not report, stays a draft."""
+    hold: StrictBool
+
+
 class SilentIn(_Body):
     """BILL-SUBTRACTED-SILENT-2820: the customer reads that a meter which his bill subtracts did not report."""
     tell: StrictBool
@@ -251,6 +256,7 @@ class SettingsPut(_Body):
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
     catch_up: CatchUpIn | None = None
+    part_measured: PartMeasuredIn | None = None
     silent: SilentIn | None = None
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None

@@ -343,6 +343,7 @@ export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
   catch_up?: Partial<BillingSettings['catch_up']>;
+  part_measured?: BillingSettings['part_measured'];
   silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;

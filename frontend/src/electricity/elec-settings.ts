@@ -268,7 +268,7 @@ export class ElecSettingsPrices extends ElecBase {
   }
 
   /** ELEC-CLIMB-WARN-2810, METER-CATCH-UP-HOLD-2820: saved at once, like the choice above them. */
-  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } } | { silent: { tell: boolean } }) {
+  private async saveChoice(part: { auto: { hold_climb: boolean } } | { catch_up: { hold: boolean } | { tell: boolean } } | { part_measured: { hold: boolean } } | { silent: { tell: boolean } }) {
     if (!this.settings || !energyAccess().manage || this.busy) return;
     this.busy = true;
     try {
@@ -311,7 +311,8 @@ export class ElecSettingsPrices extends ElecBase {
             ${past.map((v) => html`<div class="ver" style="margin-block-start:var(--sw-s-2)" data-vat-past=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(v.until))}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}</div>
           <div class="card" data-card="mode"><div class="hd"><b class="h3">${tr('ברירת מחדל להזנת מחיר')}</b></div><div class="list" role="radiogroup" aria-label=${tr('ברירת מחדל להזנת מחיר')}>
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
-          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => (hold === this.settings?.auto.hold_climb ? undefined : void this.saveChoice({ auto: { hold_climb: hold } })) }) : nothing}
+          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => (hold === this.settings?.auto.hold_climb ? undefined : void this.saveChoice({ auto: { hold_climb: hold } })),
+            part: this.settings.part_measured ? { hold: this.settings.part_measured.hold, save: (hold) => (hold === this.settings?.part_measured?.hold ? undefined : void this.saveChoice({ part_measured: { hold } })) } : undefined }) : nothing}
           ${this.settings?.catch_up ? catchUpCard('energy', { ...this.settings.catch_up, edit, busy: this.busy, save: (c) => void this.saveChoice({ catch_up: c }) }) : nothing}
           ${this.settings?.silent ? silentCard('energy', { tell: this.settings.silent.tell, edit, busy: this.busy, save: (tell) => void this.saveChoice({ silent: { tell } }) }) : nothing}
         </div>

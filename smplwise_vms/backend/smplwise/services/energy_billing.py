@@ -36,6 +36,7 @@ from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
 from . import bill_catch_up
+from . import bill_part_measured
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_removed
@@ -130,6 +131,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
     "catch_up": {"hold": False, "tell": True},  # METER-CATCH-UP-HOLD-2820, the electricity bills alone (water: water_settings; services/bill_catch_up.py)
+    "part_measured": {"hold": True},  # ELEC-PART-MEASURED-HOLD-2830, the electricity bills alone (water: water_settings.HOLD_PART)
     "silent": {"tell": False},  # BILL-SUBTRACTED-SILENT-2820, the electricity bills alone as well
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
@@ -176,6 +178,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["catch_up"] = {"hold": out["catch_up"]["hold"] is True, "tell": out["catch_up"]["tell"] is not False}
+    out["part_measured"] = {"hold": out["part_measured"]["hold"] is not False}
     out["silent"] = {"tell": out["silent"]["tell"] is True}
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
@@ -225,6 +228,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "catch_up" in patch:
         cur["catch_up"].update(patch["catch_up"])
         changed.append("catch_up")
+    if "part_measured" in patch:
+        cur["part_measured"].update(patch["part_measured"])
+        changed.append("part_measured")
     if "silent" in patch:
         cur["silent"].update(patch["silent"])
         changed.append("silent")
@@ -1403,6 +1409,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
             notes.append(not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
+            if coef >= 0 and bill_part_measured.left_off(provider, mid, known_to, w_end):
+                entry["stopped"] = True  # ELEC-PART-MEASURED-HOLD-2830; one that is taken off waits for a reason of its own (`meter_silent`)
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
@@ -1985,6 +1993,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         retry=AUTO_RETRY,
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
         hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
+        hold_part=lambda c, snapshot: bool(bill_part_measured.meters(snapshot)) and read_settings(c)["part_measured"]["hold"],
     ))
 
 
