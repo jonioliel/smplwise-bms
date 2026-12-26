@@ -5,6 +5,7 @@ One clock, `world.at`: the states carry it as their reading time, and `step` mov
 from __future__ import annotations
 
 import datetime as dt
+import zlib
 from typing import Any
 
 from conftest import as_user
@@ -94,13 +95,18 @@ class World:
         assert r.status_code == 200, r.text
         return r.json()
 
+    @staticmethod
+    def customer_id(name: str) -> str:
+        """As in the product, an id does not say the name: an answer that hides the name is searched for it."""
+        return f"c-{zlib.crc32(name.encode()):08x}"
+
     def customer(self, n: int, account: str, customer: str) -> None:
         """An account of a customer whose formula holds the meter."""
         with self.db.connection() as conn:
-            conn.execute("INSERT OR IGNORE INTO energy_customers(id, customer_number, name, created_at, updated_at) VALUES (?,?,?,'x','x')", (f"c-{customer}", f"{len(customer):04d}{n}", customer))
+            conn.execute("INSERT OR IGNORE INTO energy_customers(id, customer_number, name, created_at, updated_at) VALUES (?,?,?,'x','x')", (self.customer_id(customer), f"{len(customer):04d}{n}", customer))
             conn.execute("INSERT OR IGNORE INTO energy_tariffs(id, name, created_at, updated_at) VALUES ('t1', 'T', 'x', 'x')")
             conn.execute("""INSERT OR IGNORE INTO energy_accounts(id, name, customer_id, formula_json, tariff_id, period_months, period_anchor_day, first_period_start, timezone,
-                            created_at, updated_at) VALUES (?, ?, ?, '{}', 't1', 1, 1, '2026-12-01', 'Asia/Jerusalem', 'x', 'x')""", (f"a-{account}", account, f"c-{customer}"))
+                            created_at, updated_at) VALUES (?, ?, ?, '{}', 't1', 1, 1, '2026-12-01', 'Asia/Jerusalem', 'x', 'x')""", (f"a-{account}", account, self.customer_id(customer)))
             conn.execute("INSERT INTO energy_account_meters(account_id, meter_id) VALUES (?, ?)", (f"a-{account}", self.meter[n]))
 
 
