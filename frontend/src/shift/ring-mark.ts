@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
@@ -69,7 +69,13 @@ export class ShiftRingMark extends LitElement {
     this.off = onTabsConfig(() => { if (!this.choice) void this.load(); }); // the shell may learn later than this row who has the area
     void this.load();
   }
-  protected willUpdate() {
+  protected willUpdate(changed: PropertyValues<this>) {
+    if (this.hasUpdated && changed.has('key')) { // the list gave this row to another alert: nothing of the one before stays
+      this.choice = null;
+      this.error = '';
+      this.want = null;
+      void this.load();
+    }
     this.hidden = !this.choice; // an empty mark is still an item of its row, and a gap stood around it
   }
   disconnectedCallback() {
@@ -91,17 +97,18 @@ export class ShiftRingMark extends LitElement {
     this.renderRoot.querySelector<HTMLElement>('sw-checkbox')?.focus();
   }
   private press() {
+    const { key } = this;
     const on = !this.choice?.on;
     this.want = on;
     this.error = '';
     line = line.then(async () => {
       try {
-        await write(this.key, on);
+        await write(key, on);
       } catch (e) {
         read = null; // the save may have failed after a read that is old by now
-        this.error = failText(e);
+        if (this.key === key) this.error = failText(e);
       }
-      this.want = null;
+      if (this.key === key) this.want = null;
       await Promise.all([...rows].map((r) => r.load()));
     });
   }

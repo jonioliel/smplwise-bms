@@ -1186,6 +1186,52 @@ test.describe('an alert that goes on waking everybody', () => {
       }
     });
   }
+  /** Two rules, and only the first goes on waking everybody. The answer of the list is `now.rules`. */
+  const two = async (page: Page) => {
+    const st = await installShiftArea(page);
+    st.settings.alert_choices.push({ ...st.settings.alert_choices[1], key: 'rule:r2', name: 'דלת המחסן' });
+    st.settings.alerts.ring_everyone = ['rule:r1'];
+    for (const c of st.settings.alert_choices) c.on = c.key === 'rule:r1';
+    const now = { rules: [rule, { ...rule, id: 'r2', name: 'דלת המחסן' }] };
+    await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: now.rules, types: ['motion'], sources: [], days: [] })));
+    await page.route('**/api/v1/rules/alerts**', (r) => r.fulfill(reply({ alerts: [], unacked: 0 })));
+    await page.goto(url('/investigate/rules', 'classic', 'light'));
+    const row = (id: string) => page.locator(`sw-app investigate-rules [data-rule-row][data-rule-id="${id}"]`);
+    const box = (id: string) => row(id).locator('shift-ring-mark sw-checkbox');
+    await expect(box('r1')).toHaveJSProperty('checked', true);
+    await expect(box('r2')).toHaveJSProperty('checked', false);
+    return { st, now, row, box };
+  };
+  test('a marked rule that is deleted does not leave its mark on the next one, and what a row says stays with it', async ({ page }) => {
+    const { now, row, box } = await two(page);
+    await page.route('**/api/v1/shift/settings', (r) => (r.request().method() === 'PUT' ? r.abort() : r.fallback()));
+    await box('r2').click();
+    await expect(row('r2').getByRole('alert')).toBeVisible();
+    await page.route('**/api/v1/rules/r1', (r) => { now.rules = now.rules.filter((x) => x.id !== 'r1'); return r.fulfill({ status: 204, body: '' }); });
+    await row('r1').locator('[data-rule-delete]').click();
+    await page.locator('sw-app investigate-rules [data-rule-delete-confirm]').click();
+    await expect(row('r1')).toHaveCount(0);
+    await settle(page);
+    await expect(box('r2')).toHaveJSProperty('checked', false);
+    await expect(row('r2').getByRole('alert')).toBeVisible();
+    await shot(page, 'ring-deleted');
+  });
+  test('when the order of the rules changes, every mark stays with its rule', async ({ page }) => {
+    const { now, row, box } = await two(page);
+    await page.route('**/api/v1/rules/r1', (r) => { now.rules = [now.rules[1], now.rules[0]]; return r.fulfill(reply(rule)); });
+    await row('r1').locator('[data-rule-toggle]').click();
+    await expect.poll(() => page.locator('sw-app investigate-rules [data-rule-row]').evaluateAll((all) => all.map((el) => el.getAttribute('data-rule-id')))).toEqual(['r2', 'r1']);
+    await settle(page);
+    await expect(box('r1')).toHaveJSProperty('checked', true);
+    await expect(box('r2')).toHaveJSProperty('checked', false);
+  });
+  test('a mark that is given another alert shows the state of that one', async ({ page }) => {
+    const { row } = await two(page);
+    const mark = row('r1').locator('shift-ring-mark');
+    await mark.evaluate((el) => { (el as HTMLElement & { key: string }).key = 'rule:r2'; });
+    await expect(mark.locator('sw-checkbox')).toHaveJSProperty('checked', false);
+    await expect(mark).toBeVisible();
+  });
   test('without a team there is no mark', async ({ page }) => {
     await installShiftArea(page, { teams: 0 });
     await page.route('**/api/v1/rules', (r) => r.fulfill(reply({ rules: [rule], types: ['motion'], sources: [], days: [] })));

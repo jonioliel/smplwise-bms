@@ -179,6 +179,9 @@ The second full run (9d39610f08) and its pictures found rows that were cut witho
   together until the page was opened again. It now goes back to what the server last said, the error stays until it is closed or the mark
   is pressed again, and the next press reads again. When the answer to a save that was stored is lost and the read after it fails as
   well, the mark shows the state from before the save until the next read.
+- After a rule was deleted, or when the order of the rules changed, the mark of one rule was drawn beside another. The list keeps every row with
+  its rule (`screens/investigate-rules.ts`), and a mark that is given another alert starts again.
+- Known limit: a rule that was just made has no mark until the page is opened again.
 - "Notification managers" was cut in the steps of an alert: the field is 12rem wide.
 
 Two failures were the test and not the page. After a conflict the save button is off until the team was read again; with that read held back for two

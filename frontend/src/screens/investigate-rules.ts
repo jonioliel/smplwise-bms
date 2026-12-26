@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { countHtml } from '../i18n/count-html';
 import '../components/sw-page';
 import '../components/sw-dialog';
@@ -279,7 +280,7 @@ export class InvestigateRules extends LitElement {
           ? this.loading && !this.rules.length
             ? html`<sw-state-panel state="loading"></sw-state-panel>`
             : this.rules.length
-              ? html`<sw-card class="rulecard list"><div class="list">${this.rules.map((r) => html`<div class="rule" data-rule-row data-rule-id=${r.id} style="--bg:var(--sw-accent-soft);--fg:var(--sw-accent-text)">
+              ? html`<sw-card class="rulecard list"><div class="list">${repeat(this.rules, (r) => r.id, (r) => html`<div class="rule" data-rule-row data-rule-id=${r.id} style="--bg:var(--sw-accent-soft);--fg:var(--sw-accent-text)">
                     <div class="ic"><sw-icon name=${r.owner === 'ha' ? 'home' : 'bell'} size=${16}></sw-icon></div>
                     <div class="txt"><b>${r.name}</b><small>${this.summary(r)}</small><small>${tr('התראות: {open} פתוחות מתוך {total}', { open: r.alerts.open, total: r.alerts.total })} · ${tr('שונה על ידי {user}', { user: r.updated_by_username ?? r.created_by_username ?? '—' })} ${this.fmt(r.updated_at)}</small><shift-ring-mark key=${`rule:${r.id}`} name=${r.name}></shift-ring-mark></div>
                     <span class="last">${tr('הופעל:')} ${r.last_fired_at ? this.fmt(r.last_fired_at) : '—'}</span>
