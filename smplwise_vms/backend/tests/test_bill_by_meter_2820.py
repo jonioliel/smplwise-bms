@@ -1,5 +1,6 @@
-"""METER-REPLAY-2820 (docs/changes/METER-REPLAY-2820.md, "Each meter for itself"): a bill of several meters waits for a person when one of them may have counted more than a
-hundredth of its own use wrong. Until now only the whole bill was looked at, and a small meter among large ones was told of and sent.
+"""METER-REPLAY-2820 (docs/changes/METER-REPLAY-2820.md, "Each meter for itself"): a bill of several meters waits for a person when one of them showed false numbers and may
+have counted more than a hundredth of its own use wrong. In 2.81 such a bill says that the counter fell, and waits; here it knows how much was counted twice, and a small meter
+among large ones must not be sent because of that. A meter that only jumped is judged by the whole bill, as before: most jumps are real.
 
 The bill of September: 776.20 kWh of the main panel and 100 of the lobby. A hundredth of all of it is 8.76 kWh, and of the lobby alone 1. Invented meters only."""
 from __future__ import annotations
@@ -27,7 +28,7 @@ def false(wh: int, kind: str = "overcounted", meter: str = "m2") -> tuple:
 
 @pytest.mark.parametrize(("step", "formula", "waits"), [
     (false(4_000), BOTH, True),                    # 4 of 100 kWh, and less than a hundredth of the bill
-    (_jump(4_000, 4_000, meter="m2"), BOTH, True),
+    (_jump(4_000, 4_000, meter="m2"), BOTH, False),
     (_jump(4_000, 0, meter="m2"), BOTH, False),    # a load that is ordinary for this meter
     (false(1_100), BOTH, True),
     (false(1_000), BOTH, False),                   # one kWh is worth no question
@@ -49,6 +50,13 @@ def test_only_the_meter_in_question_is_asked_about(w):  # noqa: F811
     a = _one(w, false(4_000), false(2_000, meter="m1"), formula=BOTH)
     seen = _days(w, _draft(w, a["id"]))
     assert ([(r["meter"]["id"], r["amount"]) for r in seen["readings"]], [(r["meter"]["id"], r["amount"]) for r in seen["small"]]) == ([("m2", "4.00")], [("m1", "2.00")])
+
+
+def test_a_jump_beside_false_numbers_waits_with_them(w):  # noqa: F811
+    """0.6 and 0.9 kWh: neither is enough alone."""
+    a = _one(w, false(600), _jump(900, 900, meter="m2"), formula=BOTH)
+    seen = _days(w, _draft(w, a["id"]))
+    assert (sorted((r["kind"], r["amount"]) for r in seen["readings"]), seen["small"]) == ([("jump", "0.90"), ("overcounted", "0.60")], [])
 
 
 def test_a_jump_that_was_not_counted_is_only_told_beside_what_waits(w):  # noqa: F811

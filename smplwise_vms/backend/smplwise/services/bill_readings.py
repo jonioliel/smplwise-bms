@@ -14,8 +14,9 @@ Most jumps are real: a load above the limit of the meter. So a jump waits for a 
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
 have no pace to judge by, and always wait. So do false numbers that went on after
 the bill, when more than LEAST of what they added is in it.
-Each meter is judged for itself too: when what it may have counted wrong is more than PART of its own use, and more than LEAST, it waits however small it is in
-the bill (METER-REPLAY-2820). A jump that was not counted, or that still waits, is judged by the whole bill alone.
+A meter that showed false numbers, or may have begun again, is judged for itself too: when what it may have counted wrong is more than PART of its own use, and
+more than LEAST, it waits however small it is in the bill, its jumps with it (METER-REPLAY-2820). A meter that only jumped is judged by the whole bill alone:
+most jumps are real.
 
 A rise below the limit of the meter is no such step. When the counter also fell shortly before or after the bill it is told all the same, `climbed`, and stops
 nothing: it may be real (WATER-CLIMB-WARN-2810, services/meter_climb.py).
@@ -45,7 +46,8 @@ LEAST = {"kwh": Decimal(1000), "m3": Decimal(100_000)}  # of one meter: up to 1 
 DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
-COUNTED_WRONG = ("jump", "overcounted", "maybe_reset")  # what a meter is judged by for itself
+FALSE = ("overcounted", "maybe_reset")  # the meter showed numbers that it did not measure: it is judged for itself
+COUNTED_WRONG = ("jump", *FALSE)
 
 
 @dataclass(frozen=True)
@@ -206,7 +208,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     apart: dict[str, Callable[[Any, Sequence[str]], int]] = {}  # by meter: the same without what other bills took off these steps
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     beyond = counted = climbed = Decimal(0)
-    alone: set[str] = set()  # the meters that may have counted more than a hundredth of their own use wrong, however small they are in the bill
+    alone: set[str] = set()  # the meters with false numbers that may have counted more than a hundredth of their own use wrong, however small they are in the bill
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
         if key in into:
@@ -232,6 +234,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         mine = steps(m["meter_id"], quarter(since), stop)
         told = doubts_that_matter(mine, _number(m.get(f"consumption_{kind.quantity}"), "0") * whole)
         doubt = false = Decimal(0)
+        shown = False
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
                 most = next((n if b.at < stop else min(n, s.detail_wh - int(sum(taken_off(kind, b, off)))) for b, n in back if b.at == s.at), s.detail_wh)
@@ -260,13 +263,14 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                     counted += share * fast
                     false += abs(share) * fast
                 doubt += abs(share) * fast if s.kind in COUNTED_WRONG else 0
+                shown = shown or s.kind in FALSE
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)
             else:
                 put(small, day[:2], meter, s, s.detail_wh)
         own = abs(share * _number(m.get(f"consumption_{kind.quantity}"), "0")) * whole
-        if doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
+        if shown and doubt > max(LEAST[kind.quantity], PART * max(Decimal(0), own - false)):
             alone.add(m["meter_id"])
         for s in climbs(m["meter_id"], since, min(end, at_of(m["end"]["at"]))) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
