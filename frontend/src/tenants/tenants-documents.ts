@@ -22,7 +22,7 @@ import { tm } from '../i18n/tenants-messages';
 import { unitName } from '../i18n/unit-name';
 import { parseRoute } from '../router';
 import { DocumentsFit, PHONE_BELOW } from './documents-fit';
-import { audienceText, changeRefusal, codeOf, day, donePct, doneText, isGone, joined, kindName, missingCount, notReachedText, num, pctText } from './documents-logic';
+import { audienceText, changeRefusal, codeOf, countedText, day, donePct, doneText, isGone, joined, kindName, missingCount, notReachedText, num, pctText } from './documents-logic';
 import { tenantsKind } from './shell';
 import './tenants-document-form';
 import './tenants-document-viewer';
@@ -35,6 +35,8 @@ const VERSIONS_SHOWN = 3;
 const UNDO_MS = 9000;
 /** Said before a deletion: backups made earlier still hold the file. */
 const inBackups = (): string => tr('בגיבויים שנעשו לפני המחיקה הקובץ נשאר, עד שהם נמחקים.');
+/** The message about a document is a thing of its own: hiding or deleting the document leaves it, with the document's name in it. */
+const messageStays = (): string => tr('אם נשלחה עליו הודעה, היא נשארת עד שמושכים אותה ב"הודעות לדיירים".');
 type Filter = DocumentKind | 'every';
 const ICON: Record<DocumentKind, IconName> = { rules: 'rule', minutes: 'users', guide: 'info' };
 
@@ -69,7 +71,8 @@ export class TenantsDocuments extends LitElement {
   @state() private remind: DocumentRemindPreview | null = null;
   @state() private remindError = '';
   @state() private busy = '';
-  private draft: DocumentDraft | null = null;
+  /** what was filled in and not sent yet: of a new document ('') and of the next version of each document */
+  private drafts = new Map<string, DocumentDraft>();
   private undo: (() => void) | null = null;
   /** the building being moved to, until its page came: nothing of the one before it can be used meanwhile */
   @state() private wanted = '';
@@ -128,7 +131,14 @@ export class TenantsDocuments extends LitElement {
     .person span { flex: 1 1 50%; }
     .person small { flex: 0 1 auto; }
     .vers { display: grid; flex: none; }
-    .ver { display: grid; grid-template-columns: auto minmax(0, 1fr) auto var(--sw-ctl-h-sm); gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; font-size: var(--sw-fs-sm); }
+    .ver { display: grid; grid-template-columns: minmax(0, 1fr) var(--sw-ctl-h-sm); gap: var(--sw-s-2); align-items: center; font-size: var(--sw-fs-sm); }
+    .vo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; padding: 0; border: 0; border-radius: var(--sw-r-sm); background: transparent; color: var(--sw-text); font: inherit; text-align: start; }
+    .vo sw-icon { color: var(--sw-text-2); }
+    button.vo { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    button.vo:active { background: var(--sw-surface-2); }
+    button.vo:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(var(--sw-focus-w) * -1); }
+    @media (hover: hover) and (pointer: fine) { button.vo:hover { background: var(--sw-surface-2); } }
+    @media (pointer: coarse) { button.vo { min-block-size: var(--sw-touch); } }
     .ver b { font-variant-numeric: tabular-nums; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); flex: none; }
     .pg { display: flex; justify-content: center; flex: none; }
@@ -159,7 +169,7 @@ export class TenantsDocuments extends LitElement {
     try {
       const c = await documentsCompose(buildingId);
       if (mine !== this.composeSeq) return;
-      if (c.building_id !== this.compose?.building_id) this.draft = null; // a file belongs to the building it was uploaded for
+      if (c.building_id !== this.compose?.building_id) this.drafts.clear(); // a file belongs to the building it was uploaded for
       this.compose = c;
       this.wanted = '';
       this.off = false;
@@ -229,6 +239,7 @@ export class TenantsDocuments extends LitElement {
       this.missing = null;
       this.missingPage = 1;
       this.versionPage = 1;
+      this.fit.relax();
     }
     try {
       const d = await documentDetail(id);
@@ -248,6 +259,26 @@ export class TenantsDocuments extends LitElement {
     void this.readMissing(d.document, 0);
   }
 
+  /** A form's document changed under it: the form gets it as it is now; one that was deleted closes the form. */
+  private async changedMeanwhile(e: CustomEvent<() => void>) {
+    await this.open(this.chosen, true);
+    await this.updateComplete;
+    e.detail();
+    const d = this.detail?.document;
+    if (d?.state !== 'deleted' || this.bin) return;
+    this.dialog = '';
+    this.leave(d.id);
+    this.say(tr('המסמך נמחק בינתיים. הוא נמצא ב"נמחקו".'));
+  }
+
+  /** A floor or an apartment that was chosen is gone: the form gets the building as it is now. */
+  private async places() {
+    try {
+      const c = await documentsCompose(this.compose?.building_id ?? undefined);
+      if (c.building_id === this.compose?.building_id) this.compose = c;
+    } catch { /* the form has said what to do; the next press asks again */ }
+  }
+
   private async readMissing(doc: TenantDocument, offset: number) {
     this.missingError = '';
     if (doc.receipts !== 'names' || doc.state === 'deleted' || !missingCount(doc)) {
@@ -258,7 +289,9 @@ export class TenantsDocuments extends LitElement {
     try {
       const r = await documentMissing(doc.id, offset, CHUNK);
       if (mine !== this.detailSeq) return;
-      this.missing = offset && this.missing ? { ...r, people: joined(this.missing.people, r.people, (p) => p.card_id) } : r;
+      const had = offset && this.missing ? this.missing.people : [];
+      const people = joined(had, r.people, (p) => p.card_id);
+      this.missing = { ...r, people, total: offset && people.length === had.length ? people.length : r.total }; // nothing new came: this is all there is
     } catch (err) {
       if (mine === this.detailSeq) this.missingError = describeError(err);
     }
@@ -278,7 +311,7 @@ export class TenantsDocuments extends LitElement {
   // ---------------------------------------------------------------- changing
 
   private say(text: string, undo: (() => void) | null = null) {
-    this.toaster.show(text, { ms: undo ? UNDO_MS : undefined });
+    this.toaster.show(text, { ms: undo ? UNDO_MS : text.length > 60 ? 6000 : undefined });
     this.undo = undo;
   }
 
@@ -304,7 +337,7 @@ export class TenantsDocuments extends LitElement {
   }
 
   private async removeDoc(doc: TenantDocument) {
-    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: `${tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title })}\n${inBackups()}`, confirmLabel: tr('מחיקה'), danger: true });
+    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: `${tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title })}\n${messageStays()}\n${inBackups()}`, confirmLabel: tr('מחיקה'), danger: true });
     if (!yes) return;
     await this.change('delete', () => deleteDocument(doc.id, doc.revision), (d) => {
       this.leave(d.document.id);
@@ -315,7 +348,7 @@ export class TenantsDocuments extends LitElement {
   /** An earlier version alone (a file that should not have been there): asked twice; it can be brought back until the server's day. */
   private async removeVersion(doc: TenantDocument, v: TenantDocumentVersion) {
     const n = v.n;
-    const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.'), confirmLabel: tr('המשך'), danger: true })
+    const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: `${v.file_name ? `${tr('הקובץ: {name}', { name: v.file_name })}\n` : ''}${tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.')}`, confirmLabel: tr('המשך'), danger: true })
       && await confirmDialog({ heading: tr('בטוח למחוק את גרסה {n}?', { n }), body: `${tr('אפשר להחזיר אותה מרשימת הגרסאות, עד שהיא נמחקת לתמיד.')}\n${inBackups()}`, confirmLabel: tr('מחיקת גרסה {n}', { n }), danger: true, focusCancel: true });
     if (!sure) return;
     await this.change('version', () => deleteVersion(doc.id, n, doc.revision), (d) => this.say(tr('גרסה {n} נמחקה.', { n }), () => void this.versionBack(d.document, n)));
@@ -377,8 +410,8 @@ export class TenantsDocuments extends LitElement {
     this.detailSeq += 1;
     this.chosen = detail.document.id;
     this.take(detail);
+    if (mode !== 'edit') this.drafts.delete(mode === 'new' ? '' : detail.document.id);
     if (mode === 'new') {
-      this.draft = null;
       this.bin = false;
       if (this.filter !== detail.document.kind) this.filter = 'every';
     }
@@ -393,6 +426,11 @@ export class TenantsDocuments extends LitElement {
     if (this.phone) void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('[data-back]')?.focus());
   }
 
+  private view(v: TenantDocumentVersion) {
+    this.viewing = v;
+    this.dialog = 'view';
+  }
+
   private back(id: string) {
     this.detailSeq += 1;
     this.chosen = '';
@@ -403,7 +441,7 @@ export class TenantsDocuments extends LitElement {
   private chooser() {
     const c = this.compose!;
     if (c.buildings.length < 2) return nothing;
-    const go = (id: string) => { this.chosen = ''; this.detail = null; this.docs = null; this.listSeq += 1; this.detailSeq += 1; this.wanted = id; void this.load(id); };
+    const go = (id: string) => { this.toaster.clear(); this.chosen = ''; this.detail = null; this.docs = null; this.listSeq += 1; this.detailSeq += 1; this.wanted = id; void this.load(id); };
     const at = this.wanted || (c.building_id ?? '');
     if (!this.phone && c.buildings.length <= SEGMENTED_MAX) {
       return html`<sw-segmented size="sm" label=${tm('building')} value=${at} data-building-chooser .options=${c.buildings.map((b) => ({ value: b.id, label: b.name }))} @change=${(e: CustomEvent<SegmentedChange>) => go(String(e.detail.value))}></sw-segmented>`;
@@ -457,9 +495,10 @@ export class TenantsDocuments extends LitElement {
     if (doc.done === null) return html`<p class="note" data-receipts=${doc.receipts}>${doc.receipts === 'small' ? tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, לא מראים כמה קראו. כך לא נחשף מי קרא.') : tr('אישורי הקריאה כבויים בהגדרות, ולכן לא רואים כאן מי קרא.')}</p><span class="sp"></span>`;
     const left = missingCount(doc) ?? 0;
     const read = doc.counted === 'read';
+    const lost = doc.audience_gone ? html`<p class="note" data-audience-gone>${tr('{n} מהמקומות שנבחרו למסמך כבר לא קיימים בבניין. אפשר לשנות מי רואה בעריכת הפרטים.', { n: doc.audience_gone })}</p>` : nothing;
     const hero = html`<div class="hero" data-done=${doc.done}><b>${num(doc.done)}</b><span class="muted">${read ? tr('מתוך {all} קראו', { all: num(doc.people) }) : tr('מתוך {all} פתחו', { all: num(doc.people) })}</span></div>
-      <span class="meter" role="img" aria-label=${doneText(doc)}><i style=${`inline-size:${donePct(doc) ?? 0}%`}></i></span>`;
-    if (!doc.people) return html`<p class="note">${tr('עוד אין מי שיקרא')}</p><span class="sp"></span>`;
+      <span class="meter" role="img" aria-label=${doneText(doc)}><i style=${`inline-size:${donePct(doc) ?? 0}%`}></i></span>${countedText(doc) ? html`<small data-counted-from>${countedText(doc)}</small>` : nothing}${lost}`;
+    if (!doc.people) return html`${lost}<p class="note">${tr('עוד אין מי שיקרא')}</p><span class="sp"></span>`;
     if (!left) return html`${hero}<p class="note" data-all-read>${read ? tr('כולם קראו.') : tr('כולם פתחו.')}</p><span class="sp"></span>`;
     const bell = d.may_remind ? html`<sw-button size="sm" icon="bell" data-remind ?disabled=${!!this.busy} @click=${() => void this.askRemind(doc)}>${tr('תזכורת ל־{k}', { k: num(left) })}</sw-button>` : nothing;
     const title = html`<h3>${read ? tr('עוד לא קראו') : tr('עוד לא פתחו')}${bell}</h3>`;
@@ -479,17 +518,21 @@ export class TenantsDocuments extends LitElement {
   }
 
   private versions(d: TenantDocumentDetail): TemplateResult {
-    const pages = Math.ceil(d.versions.length / VERSIONS_SHOWN);
-    const at = Math.min(this.versionPage, pages);
     const doc = d.document;
+    const shown = this.fit.tight('missing') ? 1 : VERSIONS_SHOWN; // the people who did not read need the room first
+    const pages = Math.ceil(d.versions.length / shown);
+    const at = Math.min(this.versionPage, pages);
     const may = doc.may_change && doc.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
+    const mayOpen = this.compose?.author !== 'committee' || doc.author === 'committee'; // of a document of the management the committee sees what the residents see
     const act = (v: TenantDocumentVersion) => (!may || (!v.deleted_at && !this.compose?.may_delete_version) || v.n === doc.version ? nothing
       : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(doc, v.n)}></sw-button>`
         : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(doc, v)}></sw-button>`);
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
-      <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
+      <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * shown, at * shown).map((v) => {
         const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
-        return html`<div class="ver" role="listitem" data-version=${v.n}><b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small>${act(v)}</div>`;
+        const line = html`<b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span>${v.deleted_at ? nothing : html`<small>${day(v.published_at)}</small>`}`;
+        return html`<div class="ver" role="listitem" data-version=${v.n}>${v.deleted_at || !mayOpen ? html`<div class="vo">${line}</div>`
+          : html`<button type="button" class="vo" data-version-open aria-label=${tr('פתיחת גרסה {n}, {what}', { n: v.n, what: what || day(v.published_at) })} @click=${() => this.view(v)}>${line}<sw-icon name="eye" size="16"></sw-icon></button>`}${act(v)}</div>`;
       })}</div>`;
   }
 
@@ -506,16 +549,16 @@ export class TenantsDocuments extends LitElement {
     const now = d.versions.find((v) => v.n === doc.version) ?? d.versions[0];
     const audience = audienceText(doc, tenantsKind());
     const deleted = doc.state === 'deleted';
-    const open = now ? html`<sw-button icon="eye" data-open @click=${() => { this.viewing = now; this.dialog = 'view'; }}>${tr('פתיחה')}</sw-button>` : nothing;
+    const open = now ? html`<sw-button icon="eye" data-open @click=${() => this.view(now)}>${tr('פתיחה')}</sw-button>` : nothing;
     const acts = deleted ? html`${doc.may_change ? html`<sw-button variant="primary" icon="refresh" data-restore ?disabled=${busy} @click=${() => void this.putBack(doc, false)}>${tr('ביטול המחיקה')}</sw-button>` : nothing}${open}`
       : html`${doc.may_change ? html`<sw-button variant="primary" icon="upload" data-new-version ?disabled=${busy} @click=${() => { this.dialog = 'version'; }}>${tr('גרסה חדשה')}</sw-button>` : nothing}${open}
         ${!doc.may_change ? nothing : doc.state === 'hidden' ? html`<sw-button icon="eye" data-show ?disabled=${busy} @click=${() => void this.change('show', () => showDocument(doc.id, doc.revision), () => this.say(tr('הדיירים רואים את המסמך.')))}>${tr('הצגה')}</sw-button>`
-          : html`<sw-button icon="eyeOff" data-hide ?disabled=${busy} @click=${() => void this.change('hide', () => hideDocument(doc.id, doc.revision), () => this.say(tr('הדיירים כבר לא רואים את המסמך.')))}>${tr('הסתרה')}</sw-button>`}`;
+          : html`<sw-button icon="eyeOff" data-hide ?disabled=${busy} @click=${() => void this.change('hide', () => hideDocument(doc.id, doc.revision), () => this.say(`${tr('הדיירים כבר לא רואים את המסמך.')} ${messageStays()}`))}>${tr('הסתרה')}</sw-button>`}`;
     return box(html`<div class="head"><div class="tx"><h2 dir="auto" title=${doc.title}>${doc.title}</h2><div class="meta"><small>${day(doc.published_at)}, ${tr('{n} עמודים', { n: doc.pages })}</small><span class="tag" title=${audience}>${audience}</span>
         ${doc.state === 'hidden' ? html`<span class="tag hid">${tr('מוסתר מהדיירים')}</span>` : nothing}${doc.ask_read && !deleted ? html`<span class="tag ask">${tr('מבקשים אישור קריאה')}</span>` : nothing}</div></div>
         ${doc.may_change && !deleted ? html`<sw-button iconOnly size="sm" variant="ghost" icon="edit" label=${tr('עריכת פרטי המסמך')} data-edit ?disabled=${busy} @click=${() => { this.dialog = 'edit'; }}></sw-button>
           <sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת המסמך')} data-delete ?disabled=${busy} @click=${() => void this.removeDoc(doc)}></sw-button>` : nothing}</div>
-      ${now?.state === 'waiting' ? html`<p class="note" data-waiting>${tr('השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.')}</p>` : now?.state === 'failed' ? html`<p class="err" role="alert" data-failed>${tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.')}</p>` : nothing}
+      ${now?.state === 'waiting' ? html`<p class="note" data-waiting>${tr('השרת מכין את העמודים מחדש אחרי שחזור. בינתיים אי אפשר לפתוח את המסמך.')}</p>` : now?.state === 'failed' ? html`<p class="err" role="alert" data-failed>${tr('אי אפשר להציג את הקובץ של הגרסה הזאת. אפשר לפרסם גרסה חדשה.')}</p>` : nothing}
       ${this.readers(d)}${this.versions(d)}${doc.may_change || now ? html`<div class="acts">${acts}</div>` : nothing}`);
   }
 
@@ -523,7 +566,7 @@ export class TenantsDocuments extends LitElement {
     const r = this.remind;
     const missed = r ? r.not_reached.reduce((a, g) => a + g.n, 0) : 0;
     const reached = r ? Math.max(0, r.missing - missed) : 0;
-    return html`<sw-dialog open heading=${tr('תזכורת למי שעוד לא קרא')} subheading=${doc.title} .locked=${this.busy === 'remind'} data-remind-dialog @close=${() => { this.dialog = ''; }}>
+    return html`<sw-dialog open heading=${doc.counted === 'read' ? tr('תזכורת למי שעוד לא קרא') : tr('תזכורת למי שעוד לא פתח')} subheading=${doc.title} .locked=${this.busy === 'remind'} data-remind-dialog @close=${() => { this.dialog = ''; }}>
       ${this.remindError ? html`<p class="err" role="alert">${this.remindError}</p>` : !r ? html`<sw-state-panel compact state="loading"></sw-state-panel>`
         : html`<p class="note" data-remind-line>${reached ? tr('באפליקציה: {app}. בוואטסאפ: {wa}.', { app: num(r.in_app), wa: num(r.by_whatsapp) }) : tr('כרגע התזכורת לא תגיע לאף אחד.')}</p>
           ${missed ? html`<p class="note">${tr('לא יקבלו: {why}', { why: notReachedText(r.not_reached) })}</p>` : nothing}
@@ -537,8 +580,9 @@ export class TenantsDocuments extends LitElement {
     const doc = this.detail?.document;
     const close = () => { this.dialog = ''; };
     if (this.dialog === 'new' || ((this.dialog === 'version' || this.dialog === 'edit') && doc)) {
-      return html`<tenants-document-form .mode=${this.dialog} .compose=${c} .doc=${doc ?? null} .draft=${this.draft} kind=${tenantsKind()} ?phone=${this.phone} @draft=${(e: CustomEvent<DocumentDraft>) => { this.draft = e.detail; }}
-        @close=${close} @saved=${(e: CustomEvent<DocumentSaved>) => this.saved(e)} @moved=${() => void this.open(this.chosen, true)}></tenants-document-form>`;
+      const draftOf = this.dialog === 'new' ? '' : doc?.id ?? '';
+      return html`<tenants-document-form .mode=${this.dialog} .compose=${c} .doc=${doc ?? null} .draft=${this.drafts.get(draftOf) ?? null} kind=${tenantsKind()} ?phone=${this.phone} @draft=${(e: CustomEvent<DocumentDraft>) => { this.drafts.set(draftOf, e.detail); }}
+        @close=${close} @saved=${(e: CustomEvent<DocumentSaved>) => this.saved(e)} @moved=${(e: CustomEvent<() => void>) => void this.changedMeanwhile(e)} @places=${() => void this.places()}></tenants-document-form>`;
     }
     if (this.dialog === 'view' && doc && this.viewing) return html`<tenants-document-viewer .doc=${doc} .version=${this.viewing} @close=${close} @moved=${() => void this.open(doc.id, true)}></tenants-document-viewer>`;
     return this.dialog === 'remind' && doc ? this.remindDialog(doc) : nothing;

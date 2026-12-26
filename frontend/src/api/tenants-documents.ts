@@ -6,13 +6,12 @@
 import { api, apiBlob, get, patch, path, post, query } from './client';
 import { dispositionName, saveBlob } from './download';
 import type {
-  TenantDocument as WireDocument, TenantDocumentCompose as DocumentCompose, TenantDocumentDetail, TenantDocumentFile as DocumentFile, TenantDocumentFileAdded, TenantDocumentList,
+  TenantDocument, TenantDocumentCompose as DocumentCompose, TenantDocumentDetail, TenantDocumentFile as DocumentFile, TenantDocumentFileAdded, TenantDocumentList,
   TenantDocumentMissing, TenantDocumentMissingPerson as DocumentMissingPerson, TenantDocumentPreview as DocumentPreview, TenantDocumentRemindPreview as DocumentRemindPreview,
   TenantDocumentVersion, TenantMessageComposeFloor as DocumentComposeFloor,
 } from './generated/wire-tenants-documents';
 
-export type { DocumentCompose, DocumentComposeFloor, DocumentFile, DocumentMissingPerson, DocumentPreview, DocumentRemindPreview, TenantDocumentDetail, TenantDocumentMissing, TenantDocumentVersion };
-export type TenantDocument = WireDocument;
+export type { TenantDocument, DocumentCompose, DocumentComposeFloor, DocumentFile, DocumentMissingPerson, DocumentPreview, DocumentRemindPreview, TenantDocumentDetail, TenantDocumentMissing, TenantDocumentVersion };
 export type DocumentKind = TenantDocument['kind'];
 /** Who sees a document. `roles` narrows further; the screen offers none and keeps those a document has. */
 export type DocumentAudience = Omit<TenantDocument['audience'], 'roles'> & { roles?: string[] };
@@ -20,7 +19,7 @@ export type DocumentAudience = Omit<TenantDocument['audience'], 'roles'> & { rol
 export type DocumentPreviewInput = { building_id: string; title: string; audience: DocumentAudience; notify: boolean } | { document_id: string; notify: boolean };
 interface DocumentPublishInput { building_id: string; file_id: string; title: string; kind: DocumentKind; audience: DocumentAudience; ask_read: boolean; notify: boolean; token: string }
 interface DocumentVersionInput { revision: number; file_id: string; what_changed: string; ask_again: boolean; notify: boolean; token: string }
-interface DocumentPatch { revision: number; title?: string; kind?: DocumentKind; audience?: DocumentAudience; ask_read?: boolean }
+interface DocumentPatch { revision: number; title?: string; kind?: DocumentKind; audience?: DocumentAudience; ask_read?: boolean; whole_building?: true }
 
 export const documentsCompose = (buildingId?: string) => get<DocumentCompose>(`tenants/documents/compose${query({ building_id: buildingId })}`);
 export const documentsList = (q: { building_id: string; kind?: DocumentKind; state?: TenantDocument['state']; offset: number; limit: number }) => get<TenantDocumentList>(`tenants/documents${query(q)}`);

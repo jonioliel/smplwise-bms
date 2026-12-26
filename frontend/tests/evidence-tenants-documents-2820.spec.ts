@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { url } from './generator-mocks';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { settle } from './helpers/settle';
-import { DEFAULT_ROWS, installDocuments, people, row, type DocsMockOptions } from './tenant-documents-mocks';
+import { DEFAULT_ROWS, installDocuments, people, row, type DocsMock, type DocsMockOptions, type Row } from './tenant-documents-mocks';
 
 // DOCUMENTS-OFFICE-2820: the documents screen of Tenant Relations on the REAL build against a mocked server of the contract
 // (tests/tenant-documents-mocks.ts; invented names). The list and who did not read, the reminder, a new document with its refusals, a new
@@ -20,6 +20,9 @@ const S = 'sw-app tenants-documents';
 async function start(page: Page, o: DocsMockOptions = {}, scheme: 'light' | 'dark' = 'light') {
   const m = await installDocuments(page, o);
   await page.goto(url('/tenants/documents', 'classic', scheme));
+  // the first page of a browser on a busy machine takes longer than an assertion waits: the screen's own first answer is waited for here
+  await expect(page.locator(S)).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(`${S} sw-state-panel[state="loading"]`)).toHaveCount(0, { timeout: 30_000 });
   return { m, s: page.locator(S) };
 }
 async function open(s: Locator, id: string) {
@@ -88,7 +91,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(f.locator('[data-save]')).toHaveAttribute('disabled', '');
     m.refuse.set('POST tenants/documents/files', { status: 422, code: 'pdf_refused' });
     await f.locator('input[type="file"]').setInputFiles(PDF);
-    await expect(f.locator('[data-file-why]')).toContainText('נעול בסיסמה');
+    await expect(f.locator('[data-file-why]')).toContainText('נעול או מכיל תוכן פעיל');
     await shot(page, 'new-refused');
     await f.locator('input[type="file"]').setInputFiles({ name: 'letter.docx', mimeType: 'application/msword', buffer: Buffer.from('x') });
     await expect(f.locator('[data-file-why]')).toContainText('רק PDF או תמונה');
@@ -174,7 +177,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('deleting, the undo that puts it back as it was, and the deleted list', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
-    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
+    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('שמושכים אותה'); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
     await ask();
     await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
     await shot(page, 'deleted-toast');
@@ -192,6 +195,179 @@ test.describe('Tenant Relations - documents for residents', () => {
     expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.state).toBe('hidden');
   });
 
+  // what another manager saved meanwhile
+  const other = (m: DocsMock, id: string, part: Partial<Row['doc']>) => { const x = m.rows.find((y) => y.doc.id === id)!; x.doc = { ...x.doc, ...part, revision: x.doc.revision + 1 }; };
+  const OWNERS = { audience: { rule: 'owners', floors: [], units: [], roles: [] }, people: 18, done: 9, read: 9 };
+  const patches = (m: DocsMock) => m.calls.filter((c) => c.method === 'PATCH').map((c) => c.body!);
+
+  test('two managers: a corrected name never brings back an audience that the other one narrowed', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הבית');
+    other(m, 'd1', OWNERS);
+    await f.locator('[data-save]').click();
+    await expect(f.locator('[data-changed-by-other]')).toContainText('בעלים');
+    await expect(f.locator('[data-rule="owners"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(f.locator('input[data-title]')).toHaveValue('תקנון הבית');
+    await shot(page, 'edit-changed-by-other');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toEqual({ revision: 4, title: 'תקנון הבית' }); // only what this person changed
+    expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.audience.rule).toBe('owners');
+  });
+
+  test('two managers changed who sees it: nothing is saved until one of the two is chosen', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('[data-rule="tenants"]').click();
+    await expect(f.locator('[data-audience-change]')).toContainText('34');
+    other(m, 'd1', OWNERS);
+    await f.locator('[data-save]').click();
+    await expect(f.locator('[data-conflict="audience"]')).toBeVisible();
+    await expect(f.locator('[data-rule="owners"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(f.locator('[data-save]')).toHaveAttribute('disabled', '');
+    await expect(f.locator('[data-form-error]')).toHaveCount(0); // said once, in the box that asks
+    await fits(page, 'conflict');
+    await shot(page, 'edit-conflict');
+    await axe(page, 'conflict');
+    await f.locator('[data-conflict="audience"] [data-take="mine"]').click();
+    await expect(f.locator('[data-audience-change]')).toContainText('18');
+    await expect(f.locator('[data-audience-change]')).toContainText('34');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toEqual({ revision: 4, audience: { rule: 'tenants', floors: [], units: [], roles: [] } });
+  });
+
+  test('a wider audience is said before it is saved', async ({ page }) => {
+    const { m, s } = await start(page, { rows: [row('d1', { ...OWNERS })] });
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-audience-change]')).toHaveCount(0);
+    await f.locator('[data-rule="all"]').click();
+    const said = f.locator('[data-audience-change="wider"]');
+    await expect(said).toContainText('בעלים');
+    await expect(said).toContainText('18');
+    await expect(said).toContainText('כל הדיירים');
+    await expect(said).toContainText('52');
+    await shot(page, 'edit-wider');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m)).toHaveLength(1);
+  });
+
+  test('a floor that is gone from the building: kept and said, and the whole building only after a question', async ({ page }) => {
+    const gone = { audience: { rule: 'all', floors: ['gone1'], units: [], roles: [] }, audience_gone: 1, people: 0, done: 0, read: 0, opened: 0 };
+    const { m, s } = await start(page, { rows: [row('d1', gone)] });
+    await open(s, 'd1');
+    await expect(s.locator('[data-doc-detail]')).not.toContainText('כל הדיירים');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הגג');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m)).toEqual([{ revision: 1, title: 'תקנון הגג' }]);
+    await s.locator('[data-edit]').click();
+    await shot(page, 'edit-floor-gone');
+    await f.locator('[data-gone-clear]').click();
+    await expect(f.locator('[data-audience-change="wider"]')).toContainText('52');
+    await f.locator('[data-save]').click();
+    await expect(page.getByRole('button', { name: 'לפתוח לכל הבניין', exact: true })).toBeVisible(); // until the question opens, the last dialog is the form, whose own Cancel is locked
+    await page.locator('sw-dialog[open]').last().getByRole('button', { name: 'ביטול', exact: true }).click();
+    expect(m.rows[0]!.doc.audience.floors).toEqual(['gone1']); // refused by the server, and not agreed to here
+    expect(patches(m).some((b) => 'whole_building' in b)).toBe(false);
+    await f.locator('[data-save]').click();
+    await page.getByRole('button', { name: 'לפתוח לכל הבניין', exact: true }).click();
+    await expect(f).toHaveCount(0);
+    expect(patches(m).at(-1)).toMatchObject({ whole_building: true, audience: { rule: 'all', floors: [], units: [] } });
+  });
+
+  test('a document deleted by somebody else while its form is open: the form closes and says so', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    await s.locator('[data-edit]').click();
+    const f = s.locator('tenants-document-form');
+    await f.locator('input[data-title]').fill('תקנון הבית');
+    other(m, 'd1', { state: 'deleted', deleted_at: '2026-12-24T08:00:00Z', purge_at: '2027-01-23T08:00:00Z' });
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    await expect(s.locator('[data-toast]')).toContainText('נמחק בינתיים');
+    await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
+  });
+
+  test('a new version: a dialog closed by mistake keeps the file and what changed; a busy server is waited for', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd2'); // asks for no confirmation
+    await s.locator('[data-new-version]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-counts-anew]')).toContainText('מתחילה מחדש');
+    m.refuse.set('POST tenants/documents/files', { status: 429, code: 'busy' });
+    await f.locator('input[type="file"]').setInputFiles(PDF);
+    await expect(f.locator('[data-file="sending"]')).toContainText('קובץ אחר');
+    await expect(f.locator('[data-file="ready"]')).toBeVisible({ timeout: 15_000 }); // by itself
+    await f.locator('[data-what-changed]').fill('נוספו הערות');
+    await page.keyboard.press('Escape');
+    await expect(f).toHaveCount(0);
+    await s.locator('[data-new-version]').click();
+    await expect(f.locator('[data-file="ready"]')).toBeVisible();
+    await expect(f.locator('[data-what-changed]')).toHaveValue('נוספו הערות');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    await expect(s.locator('[data-done="0"]')).toBeVisible();
+    await expect(s.locator('[data-counted-from]')).toContainText('גרסה 2');
+    expect(m.calls.find((c) => c.method === 'POST' && c.path === 'tenants/documents/d2/versions')!.body).toMatchObject({ ask_again: false });
+    await s.locator('[data-new-version]').click(); // published: nothing of it is offered again
+    await expect(f.locator('[data-file="none"]')).toBeVisible();
+  });
+
+  test('confirmations of an earlier version say which version they are of', async ({ page }) => {
+    const { s } = await start(page, { rows: [row('d1', { version: 3, counted_from: 2, opened: 4 })] });
+    await open(s, 'd1');
+    await expect(s.locator('[data-counted-from]')).toContainText('גרסה 2');
+    await fits(page, 'counted from');
+    await shot(page, 'counted-from');
+  });
+
+  test('an earlier version is opened and downloaded beside the current one; one that was deleted is not', async ({ page }) => {
+    const rows = DEFAULT_ROWS();
+    rows[0] = row('d1', { version: 3, revision: 3 }, { versions: [{}, {}, { deleted_at: '2026-12-23T08:00:00Z', purge_at: '2027-01-22T08:00:00Z' }] });
+    const { m, s } = await start(page, { rows });
+    await open(s, 'd1');
+    await expect(s.locator('[data-version-open]')).toHaveCount(2);
+    await expect(s.locator('[data-version="1"] [data-version-open]')).toHaveCount(0);
+    await fits(page, 'versions');
+    await s.locator('[data-version="2"] [data-version-open]').click();
+    const v = s.locator('tenants-document-viewer');
+    await expect(v.locator('img[data-page="1"]')).toBeVisible();
+    await expect(v).toContainText('גרסה 2');
+    expect(m.calls.some((c) => c.path === 'tenants/documents/d1/versions/2/pages/1')).toBe(true);
+    await shot(page, 'version-earlier');
+    const file = page.waitForEvent('download');
+    await v.locator('[data-download]').click();
+    await file;
+    expect(m.calls.some((c) => /^tenants\/documents\/d1\/versions\/2(\/file|\/download|\/original)?$/.test(c.path))).toBe(true);
+  });
+
+  test('a new version of a hidden document: nobody is told, and the form says so', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd4');
+    await s.locator('[data-new-version]').click();
+    const f = s.locator('tenants-document-form');
+    await expect(f.locator('[data-unseen]')).toContainText('מוסתר');
+    await expect(f.locator('[data-toggle="notify"], [data-sees]')).toHaveCount(0);
+    await f.locator('input[type="file"]').setInputFiles(PDF);
+    await f.locator('[data-what-changed]').fill('שעות חדשות');
+    await expect(f.locator('[data-save]')).not.toHaveAttribute('disabled', '');
+    await shot(page, 'version-hidden');
+    await f.locator('[data-save]').click();
+    await expect(f).toHaveCount(0);
+    expect(m.calls.find((c) => c.method === 'POST' && c.path === 'tenants/documents/d4/versions')!.body).toMatchObject({ notify: false });
+  });
+
   test('one earlier version: asked twice, deleted, brought back; the committee has no such button', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
@@ -199,6 +375,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(d.locator('[data-version-delete]')).toHaveCount(1); // never the version the residents see
     await d.locator('[data-version="1"] [data-version-delete]').click();
     const yes = page.getByRole('button', { name: 'המשך', exact: true });
+    await expect(page.locator('sw-dialog[open]').last()).toContainText('rules.pdf');
     await yes.click();
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false);
     await expect(page.locator('sw-dialog[open]').last()).toContainText('בגיבויים שנעשו לפני המחיקה');
@@ -207,6 +384,8 @@ test.describe('Tenant Relations - documents for residents', () => {
     await expect(s.locator('[data-toast]')).toContainText('גרסה 1 נמחקה');
     expect(m.calls.find((c) => c.method === 'DELETE')!.path).toBe('tenants/documents/d1/versions/1?revision=3&confirm=1');
     await expect(d.locator('[data-version="1"]')).toContainText('אפשר להחזיר עד');
+    // until when it can come back is never cut, on a phone too
+    expect(await d.locator('[data-version="1"] .cut').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     await fits(page, 'version deleted');
     await shot(page, 'version-deleted');
     await d.locator('[data-version-back]').click();
@@ -285,7 +464,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('worst case: long names, 120 documents in parts, 900 people, dark', async ({ page }) => {
     const long = 'תקנון מפורט מאוד לשימוש בשטחים המשותפים, בחניון התת־קרקעי ובגינה המשותפת כולל נספחים והבהרות';
     const missing = people(120).map((p, i) => (i ? p : { ...p, name: 'Maximiliana-Konstantinopolska Featherstonehaugh-Cholmondeley the Third' }));
-    const rows = [row('d1', { title: long, people: 1900, done: 1780, floor_names: ['0', '1', '2', '3', '4', '5', '6', '7', '8'], audience: { rule: 'owners', floors: ['f0'], units: [], roles: [] }, version: 7 }, { missing }),
+    const rows = [row('d1', { title: long, people: 1900, done: 1780, floor_names: ['0', '1', '2', '3', '4', '5', '6', '7', '8'], audience: { rule: 'owners', floors: ['f0'], units: [], roles: [] }, version: 7, audience_gone: 2 }, { missing }),
       row('d2', { title: 'Supercalifragilisticexpialidocious_document_without_any_space_2026_final_v2_signed' }), ...Array.from({ length: 118 }, (_, i) => row(`x${i}`, { title: `מסמך ${i + 3}` }))];
     const { m, s } = await start(page, { rows }, 'dark');
     await expect(s.locator('button.doc').first()).toBeVisible();
