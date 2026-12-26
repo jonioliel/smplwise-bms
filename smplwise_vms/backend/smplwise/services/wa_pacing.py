@@ -221,7 +221,7 @@ def class_of(*, use_key: str | None = None, purpose: str | None = None, urgent: 
 
 class Ledger(Protocol):
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]: ...
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]: ...
 
 
 ForeignUse = Callable[[dt.datetime], list[dt.datetime]]  # WisKey sends (Arx's own record) after `since`
