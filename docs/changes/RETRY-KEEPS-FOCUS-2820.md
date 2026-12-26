@@ -41,11 +41,15 @@ Both in `frontend/tests/bills-new-number-2800.spec.ts`, in the tablet size:
 | The test of the gate, on the same code, twice | failed once, in the same way: the button had no keyboard while it read |
 | The three tests with the fix, tablet, three times (PC, 25.12 21:10) | 9 passed |
 | All of `bills-new-number-2800`, three sizes, over the built app (PC, 25.12 22:45) | 103 passed, 10 skipped, 1 failed: line 125 "no number was replaced", phone |
-| Line 125, phone, in turns over the released 2.81.0 and over this branch, six times each (PC, 26.12 00:32) | failed 2 of 6 on each: an old weakness, not of this row. Its fix is in LINK-OPENS-ITS-UNIT-2820 |
+| Line 125, phone, in turns over the released 2.81.0 and over this branch, six times each (PC, 26.12 00:32) | failed 2 of 6 on each: an old weakness, not of this row |
+| Line 125 with its fix (the test only, `42e3630df3`: it waits for the application and for the card of the address after a reload, as when it opens, and counts the reads of its own resident), the same build, the usual 5 seconds (PC, 26.12 02:46) | phone six times: 6 passed. Once in every size: 3 passed |
 | The other tests of the card and of the customer's strip (`evidence-tenants-residents-2690`, `-pair-resume-2730`, `-multi-unit-2700`, `evidence-gate-join-code-edges`, `unit-strip-restless-2810`), three sizes, built app | 130 passed, 10 skipped, 13 failed, each on a first wait of 5 seconds on a PC short of memory |
 | Those 13 again, the same build, 30 seconds for a wait (a scratch config; the tests as they are) (PC, 26.12 01:42) | 13 passed |
-| Types of the app and of the tests, ESLint | no findings |
+| Types of the app and of the tests, ESLint | no findings on `821387d5a4`; NOT_RUN again after the change of the one test |
 | The whole unit suite | NOT_RUN: stopped for the memory of the PC |
+
+What is left: the screen still opens the first unit of the building before the one of the address, so on a very busy computer line 125 can wait more than its 20 seconds for the card (seen once in 12 runs, before the
+fix of the test). The screen is changed in LINK-OPENS-ITS-UNIT-2820 (2.82).
 
 ## 5. Release notes
 
