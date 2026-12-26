@@ -49,7 +49,7 @@ The calculation of bills (`energy_billing.py`, `water_billing.py`, `bill_ledger.
 
 | What | State |
 | --- | --- |
-| `tests/test_water_opening_reading_2830.py` (4) | NOT_RUN, neither red on the old code nor green on the new |
+| `tests/test_water_opening_reading_2830.py` (4) | passed at `8b51d515ce` of `WATER-METER-MID-MONTH-2820`, as its document says; NOT_RUN on the head of this branch, and not red on the old code |
 | `tests/test_meter_opening_reading_2830.py` (8) | NOT_RUN, neither red on the old code nor green on the new |
 | `frontend/tests/meter-opening-reading-2830.spec.ts` (10) | NOT_RUN |
 | `tests/test_customer_role_2800.py`, `frontend/tests/unit-fix-fe4-2572-ui.spec.ts` (one check each adapted) | NOT_RUN |

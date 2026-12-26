@@ -40,6 +40,6 @@ The calculation of bills is not changed, and there is no migration.
 | `frontend/tests/water-opening-reading-2830.spec.ts`: each reason in the draft and in the card of the meter, and none of them when the bill did change | NOT_RUN |
 | `frontend/tests/meter-opening-reading-2830.spec.ts`: each reason in an electricity draft (needs the Vite dev server) | NOT_RUN |
 | `frontend/tests/bill-correction-paid-2810.spec.ts`: the setting on its page (needs the Vite dev server) | NOT_RUN |
-| `frontend/tests/water-meter-mid-month-2820.spec.ts`, adapted to the card | NOT_RUN |
+| `frontend/tests/water-meter-mid-month-2820.spec.ts`, adapted to the card | NOT_RUN as adapted; the original passed at `8b51d515ce` |
 | Types, eslint, text checks | NOT_RUN |
 | Existing tests of water readings and bills | NOT_RUN |
