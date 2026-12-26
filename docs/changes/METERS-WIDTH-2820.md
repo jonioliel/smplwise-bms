@@ -43,7 +43,7 @@ The review found that this first walk was too narrow: the long names did not rea
 large number was not seen, a number broken in the middle was not measured, and a table that hides its last columns did not fail. All four are mended in the test. It now fails for everything that is wider
 than its box, except what `KNOWN` in the test names with its size and why, and it asks that a long name is on the screen.
 
-A tip that is not shown now (the values of the months on the invented customer card) is not measured as part of its box. A page that such a tip makes wider is still found.
+A tip that is not shown now (the values of the months on the invented customer card) is not measured as part of a box that neither scrolls nor cuts. A box that scrolls or cuts, and a page that such a tip makes wider, are still found.
 
 Known, not solved here, and in that list by name:
 

@@ -86,17 +86,22 @@ const inside = (page: Page): Promise<Misfit[]> =>
     const add = (what: string, where: string, by: number, text: string) => {
       if (!out.some((o) => o.what === what && o.where === where && o.text === text)) out.push({ what, where, by: Math.round(by), text });
     };
-    // a tip that is not shown now takes no room: it lies over the screen, so taking it away for the measure moves nothing. A page that it makes wider is still found (`page`)
+    const shows = (e: Element) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const within = (r: Element | ShadowRoot): HTMLElement[] => [...(r instanceof Element && r.shadowRoot ? within(r.shadowRoot) : []), ...[...r.querySelectorAll<HTMLElement>('*')].flatMap((c) => [c, ...(c.shadowRoot ? within(c.shadowRoot) : [])])];
+    // A tip that is not shown now (`visibility: hidden`, over the screen) is not a part of a box whose content may stand out of it; taking it away for the measure moves nothing.
+    // A box that scrolls or cuts is measured with it: such a tip can be scrolled to, or is cut when it is shown. So is a page that it makes wider (`page`).
     const over = (e: Element): number => {
       const by = e.scrollWidth - e.clientWidth;
-      if (by <= 1) return by;
-      const away = [...e.querySelectorAll<HTMLElement>('*')].filter((c) => /absolute|fixed/.test(getComputedStyle(c).position) && getComputedStyle(c).visibility === 'hidden').map((c) => [c, c.style.display] as const);
+      if (by <= 1 || getComputedStyle(e).overflowX !== 'visible') return by;
+      const away = within(e).filter((c) => {
+        const s = getComputedStyle(c);
+        return /absolute|fixed/.test(s.position) && s.visibility === 'hidden' && !within(c).some((d) => getComputedStyle(d).visibility === 'visible');
+      }).map((c) => [c, c.style.display] as const);
       for (const [c] of away) c.style.display = 'none';
       const left = e.scrollWidth - e.clientWidth;
       for (const [c, was] of away) c.style.display = was;
       return left;
     };
-    const shows = (e: Element) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const roots: [ParentNode, string][] = [[document, 'page']];
     for (let at = roots.pop(); at; at = roots.pop()) {
       const [root, host] = at;
