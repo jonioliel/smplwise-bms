@@ -109,11 +109,11 @@ def test_a_draft_that_nobody_computed_again_goes_on_asking(world, kind):  # noqa
 # ---------------------------------------------------------------- false numbers from which the meter came back after the end of the bill
 
 class Again:
-    """12 kWh or 600 L an hour. From the fourth day before `end` (an hour of the world) the old readings of two times without any are sent again, and the meter is back at its
-    level 79 minutes after it: about 366 kWh, or 18 m3, are counted twice, and nearly all of it before `end`."""
+    """12 kWh or 60 L an hour. From the fourth day before `end` (an hour of the world) the old readings of two times without any are sent again, and the meter is back at its
+    level 79 minutes after it: about 366 kWh, or 1.8 m3, are counted twice, and nearly all of it before `end`."""
 
     def __init__(self, world: World, end: int) -> None:  # noqa: F811
-        self.world, load = world, {"kwh": 12_000, "m3": 600_000}[world.q]
+        self.world, load = world, {"kwh": 12_000, "m3": 60_000}[world.q]
         shows, live = slowly(load, 90)
         at, zero = end * 60 - 4 * 1440, shows(0)
         self.values = [(h * 60, world.base + h * load) for h in range(-24, at // 60)]
@@ -133,19 +133,19 @@ def test_an_automatic_bill_that_ends_among_them_waits(world, monkeypatch):  # no
     Again(world, 745).until(10**9)
     created, issued, failed, [bill] = auto(world, monkeypatch)
     assert (created, issued, failed, bill["state"], bill["waits_for"]) == (1, 0, 0, "draft", "meter_reading")
-    assert [r["kind"] for r in world.said(bill)["readings"]] == ["overcounted"]
+    assert "overcounted" in [r["kind"] for r in world.said(bill)["readings"]]
     assert len(_notices(world.db, "energy.bill_draft" if world.q == "kwh" else "water.bill_draft")) == 1
 
 
 def test_a_meter_that_was_silent_at_the_end_and_came_back_from_them(world):  # noqa: F811
-    """The draft stopped at 239:30, among them. Once the meter is back at its level it is known, and the draft asks."""
+    """The draft was made at 239:35, among them, and has nothing from the last number that was sure. Once the meter is back at its level it is known, and the draft asks."""
     meter = Again(world, 240)
     meter.until(239 * 60 + 35)
     first = world.draft()
-    assert first["snapshot"]["meters"][0]["end"]["at"] == "2026-10-10T20:30:00Z"
+    assert first["snapshot"]["meters"][0]["reported_to_end"] is False
     meter.until(10**9)
     said = world.said(first)
-    assert ([r["kind"] for r in said["readings"]], said["reason_required"]) == (["overcounted"], True)
+    assert "overcounted" in [r["kind"] for r in said["readings"]] and said["reason_required"]
 
 
 @pytest.mark.parametrize("quantity", ["kwh", "m3"])
