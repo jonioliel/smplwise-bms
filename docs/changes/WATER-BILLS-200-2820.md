@@ -48,4 +48,11 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 
 ## 6. What ran
 
-NOT_RUN yet: everything on the test server (it waits for the gate of 2.81), and the types on the workstation.
+On the workstation, at `2bb5579415`: `test_bills_count_all_2820.py` 20 passed and 1 failed, and the rest was cut at the limit of 10 minutes.
+The failure was in the test (its second round met the warning of a bill that was marked as paid); each setting now has a world of its own.
+At this head only the syntax of the 26 screen files was checked (esbuild, no errors).
+
+NOT_RUN at this head: the count file, the screens, the units, the types, ESLint, and everything on the test server.
+
+Merge into the trial tree of 2.82: `page-bills.ts` conflicts in the three summary tiles with METERS-WIDTH-2820. Take this side; it has the
+same escape of the space before the shekel sign.
