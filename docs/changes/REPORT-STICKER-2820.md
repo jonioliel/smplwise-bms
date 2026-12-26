@@ -118,8 +118,8 @@ A 429 of `report` means that nothing was kept.
   it is only counted, without its words. An ordinary report is refused by these caps only when the sticker has no open draft.
 - **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. Both are **urgent**, the first report
   too and also without words, as long as their kind is on in the list of urgent requests (Settings, DANGER-SETTINGS-2820): "stopped between floors"
-  goes by "a trapped person", "sparks" by "electric shock and sparks", and "dangerous" by a switch of its own (`U-marked`). A serious problem whose
-  kind is off is `high` and does not ring again; the limits below treat it as before. When its reserve, or its
+  goes by "a trapped person", "sparks or a burnt smell" by "electric shock and sparks" and by "fire and smoke" (urgent while one of the two is on), and "dangerous" by a switch of its own (`U-marked`). A serious problem whose
+  kinds are all off is `high` and does not ring again; the limits below treat it as before. When its reserve, or its
   network's part of new drafts, is used up, it joins the open draft of the same problem, or else any open draft of the sticker; with none open it opens one whatever the caps say.
   Past the attempts, phone and network limits the text is read first, and a danger is kept, without its photo (`photo_saved: false`). Past the
   joined reports of a day it is counted and rings again after the usual quarter of an hour, and only then keeps its words. A danger is
