@@ -194,7 +194,7 @@ def test_the_choice_holds_when_the_bill_has_more_notes_than_it_keeps(energy_app)
     w = Energy(energy_app)
     names = [f"tenant{i:02d}" for i in range(45)]
     ids = [add_meter(w.db, name) for name in names]
-    w.aid = energy_account(w.c, "less all of them", "[feeder]" + "".join(f" - [{name}]" for name in names), w.tariff)
+    w.aid = energy_account(w.c, "less all of them", "[feeder]" + "".join(" - (" + " + ".join(f"[{name}]" for name in names[i:i + 9]) + ")" for i in range(0, 45, 9)), w.tariff)
     feed(w, w.at + 1, 264)
     for mid in ids:
         w.store.apply([st.Sample(mid, w.start + h * 3600, 500_000_000 + (h + 25) * 10, w.limit) for h in range(-24, 101)], TZ)
@@ -402,7 +402,8 @@ def test_two_meters_whose_numbers_stood_still_since_before_the_bill(energy_app):
     w.off_id, w.off_hour, w.off_base = add_meter(w.db, "tenant"), 4_000, 500_000_000
     w.aid = less(w, w.mid, w.off_id, "less the tenant")
     for mid, base, hour in ((w.mid, w.base, w.hour), (w.off_id, w.off_base, w.off_hour)):
-        w.store.apply([st.Sample(mid, w.start + h * 3600, base + (-10 if -10 <= h < 61 else h) * hour, w.limit) for h in range(-24, 265)], TZ)
+        shown = [(h, -10 if -10 <= h < 61 else h) for h in (q / 4 for q in range(-96, 1057))]
+        w.store.apply([st.Sample(mid, w.start + round(h * 3600), base + round(n * hour), w.limit) for h, n in shown], TZ)
     said = w.said(w.draft())
     assert {r["meter"]["id"] for part in ("readings", "small") for r in said[part] if r.get("stood")} == {w.mid, w.off_id}
 
