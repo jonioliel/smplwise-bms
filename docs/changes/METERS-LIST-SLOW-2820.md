@@ -81,7 +81,9 @@ On a tablet the marks beside the chips make the water table a little wider while
 | The new file in the round of the merged tree (7689dbf6c6), desktop and tablet | five cases failed on both sizes, explained below |
 | The file with 7ba64b58e7, in the night's tree 57f6a9dee4 | 23 passed, 12 skipped, 1 failed: on the tablet the rows under w4 moved up by 4 or 5 px when the alerts came |
 | The file with 9c087311fb, PC, desktop and tablet | 23 passed, 1 failed: the same row on the tablet |
-| The file after w4 was mended | NOT_RUN |
+| The file with 9da90abe57, in 44a7f844cb on the test server | 20 passed, 4 failed: two cases of the test, below, on a desktop and on a tablet |
+| Where every row stands in every drawing, the same build, four runs | the table comes in with a move of 6 px, about 250 ms long; after it no row moved, neither with the night flows nor with the alerts |
+| The file after the test was mended | NOT_RUN |
 
 The five, by reading the code:
 
@@ -90,6 +92,11 @@ The five, by reading the code:
   sign stands beside a number. In the page, `…` no longer stays when a round of the night flows ends with a fault.
 * The rows moved by a pixel when the alerts came (one case). The cause is not proven. On the old build, five seconds after the page opened, no row moved by any part of a pixel when the alerts came
   (desktop, 41.5 px each), so it is likely to be the letters of the page, which arrive once. The test waits for them now. The sign `…` has a line height of its own as well.
+
+That explanation was wrong, or not the whole of it: the rows were measured while the table was still coming in with its move of 6 px. The test waits for the end of the move and then compares exactly.
+
+The other case of 44a7f844cb: the first press of "try again" is to fail. The test let the server answer well before that press had asked, so it succeeded, and the line went before the second press. The
+page is right to take the line away then. The test waits until the first press has asked.
 
 The tablet, by reading: w4 has the longest state, "not reporting since", and there the sign `…` went to a line under the chip. The row was higher until the alerts came: a move that the user sees. The
 sign now stays on the line of its chip. The test also asks that no row moves when the night flows come.

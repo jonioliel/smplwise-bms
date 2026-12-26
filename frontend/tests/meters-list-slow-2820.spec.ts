@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { fixtureMeters } from '../src/electricity/fixtures';
 import { installElectricityMock, PERMS, type MockOptions } from './electricity-mocks';
+import { settle } from './helpers/settle';
 import { installWaterMock } from './wkwater-mocks';
 
 // METERS-LIST-SLOW-2820: the list of the meters is drawn when the meters came. Before, the electricity list stood in its loading state until the tree
@@ -140,6 +141,7 @@ test.describe('water', () => {
     await expect(rows(page, 'water').locator('[data-alerts="loading"]')).toHaveCount(6);
     await expect(nightCell(page)).toHaveText('…');
     await page.evaluate(() => document.fonts.ready); // the letters of the page itself: they come once, and not with the alerts
+    await settle(page); // the table comes in with a move of 6 px, a quarter of a second long
     const before = await ids(page, 'water');
     await series.let('pass');
     await expect(nightCell(page)).toHaveText(/\d/);
@@ -201,7 +203,9 @@ test.describe('water', () => {
     await expect(page.locator('[data-alerts-failed]')).toHaveCount(0);
     const note = page.locator('[data-alerts-stale]');
     await expect(note).toContainText('ההתראות לא התעדכנו');
+    const pressed = alerts.calls;
     await note.locator('sw-button').click();
+    await expect.poll(() => alerts.calls, 'the press asks').toBe(pressed + 1); // answered with a failure; asked later, it would pass, and the line would go before the next press
     await expect(note, 'the press alone changes nothing: the read failed again').toBeVisible();
     await alerts.let('pass');
     await note.locator('sw-button').click();
