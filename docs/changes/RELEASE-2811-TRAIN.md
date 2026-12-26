@@ -52,7 +52,7 @@ What each one is:
 - `3e4a1aa066` INTAKE-URGENT-RINGS-2811: the change document with the results of the tests
 - `7c98962754` INTAKE-URGENT-RINGS-2811: why two groups were started twice
 
-Of the train itself: `efbf00e2e6` docs(release): RELEASE-2811-TRAIN - the train document, the rows and the draft of the changelog, `6bf9c22438` release: 2.81.1 - version bump, and the 2.81.1 CHANGELOG section is no longer a draft, `7ffad41c2b` release: 2.81.1 - rebuilt UI at 6bf9c2243.
+Of the train itself: `efbf00e2e6` docs(release): RELEASE-2811-TRAIN - the train document, the rows and the draft of the changelog, `6bf9c22438` release: 2.81.1 - version bump, and the 2.81.1 CHANGELOG section is no longer a draft, `7ffad41c2b` release: 2.81.1 - rebuilt UI at 6bf9c2243, `d340284f6d` fix(video): RING-DURING-READ-2820 - the shortest time between two reads is not exported (after the first gate run), `fc7d5cc388` release: 2.81.1 - rebuilt UI at d340284f6.
 
 ## 2. Where the two rows meet
 
