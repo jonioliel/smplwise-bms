@@ -25,7 +25,7 @@ its last report is not known and is not taken off, so the bill is too high. Main
    neither the note, nor the general sentence that the file prints when a note is missing, nor when the meter last reported (`bill_catch_up.silent_hidden`).
    The answers of the residents' application never had notes. There is one file of a bill, so there is no file of the office. The choice of the moment of the issue is sealed.
 4. **No amount changes, and nothing is guessed.** How much is missing is not known, and it is not said.
-5. A draft stops waiting by itself once the meter has reported past the end of the bill; the issue computes the amount again, as always. Not when that was its first reading ever (6).
+5. A draft stops waiting by itself, or for this, once the meter has reported past the end of the bill; the issue computes the amount again, as always. Not when that was its first reading ever (6).
 6. **A meter whose first reading is after the beginning of the bill** (found by a review of `521cbfa941`). The first reading does not say what the meter measured before it, so that is not taken off, and
    it does not matter that the meter reports by now. Such a bill waits for a person as well, with a line of its own (`subtracted_opening`: since when there are readings, and that the bill can be issued
    if the meter was installed then), and one note of its own in place of "nothing before it was billed", which is true of a meter that is added. Who reads the note is the choice of 3,

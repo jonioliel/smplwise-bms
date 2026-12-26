@@ -248,7 +248,8 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
     """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
     settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway.
     A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled. METER-REPLAY-2820: a draft that
-    waits for a reading, and has one that this version asks about by itself, is not computed as in 2.81.0 as well: it would wait all the same."""
+    waits for a reading, and has one that this version asks about by itself, is not computed as in 2.81.0 as well: it would wait all the same.
+    Not when a meter that is taken off reports by now, or stopped: the draft then says something else."""
     with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
         waiting_now = [r["id"] for r in rconn.execute(
             f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
@@ -265,7 +266,8 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
                 readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken,
                                               first=bill_removed.first(kind, rconn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])),
                                               hold_catch_up=bill_catch_up.choice(kind, rconn).hold,
-                                              enough=lambda r, kept=kept: kept and any(x["kind"] not in (LOW_LIMIT, "jump") for x in r.odd))
+                                              enough=lambda r, kept=kept, why=said["why"]: kept and set(_why(r)) - {METER_LIMIT} == set(why) & {METER_SILENT, METER_READING}
+                                              and any(x["kind"] not in (LOW_LIMIT, "jump", SILENT, OPENING) for x in r.odd))
                 if readings is None or readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:

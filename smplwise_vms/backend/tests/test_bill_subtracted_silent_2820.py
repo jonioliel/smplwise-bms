@@ -272,6 +272,18 @@ def test_a_draft_does_not_wait_any_more_once_the_meter_reports_again(pair):
     assert (done["state"], done[pair.q], told(done)) == ("issued", pair.text(144), []), "and it has what the meter says now"
 
 
+def test_a_draft_that_waits_for_two_things_says_what_is_left(pair):
+    """The number of the main meter fell in the middle of the bill as well. When the drafts are read again the other meter reports, and only the fall is left to ask about."""
+    feed(pair, pair.at + 1, 120, (pair.at + 1, 100))
+    pair.base -= pair.base // 2
+    feed(pair, 121, 264)
+    bill = pair.draft()
+    assert (bill["waits_for"], sorted(r["kind"] for r in pair.said(bill)["readings"])) == (WAITS, ["level_down", KIND])
+    feed(pair, 265, 266, (264, 266))
+    settle(pair)
+    assert (pair.now(bill)["waits_for"], [r["kind"] for r in pair.said(bill)["readings"]]) == ("meter_reading", ["level_down"])
+
+
 def test_a_meter_that_came_back_and_stopped_again_before_the_end_goes_on_waiting(pair):
     silent(pair)
     bill = pair.draft()
