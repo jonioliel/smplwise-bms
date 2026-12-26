@@ -21,7 +21,7 @@ While the events socket was away its events were not told, and both event lists 
 - An event told while a list is on its way is put on the list that arrives (security events), or the list is read once more (sensor events).
 
 - A read of the ringing calls that hangs (`sw-incoming-call`): when a notice waits for a read that is open for 5 seconds, a new read goes beside it, two at most. The older answer is dropped when it
-  comes after the newer one. The read of the calls ends after 8 seconds (RING-DURING-READ-2820); every other read keeps 60.
+  comes after the newer one. When the newer one failed, the older answer is shown and the list is read again at once, and an older answer never ends the quick tries of a notice. The read of the calls ends after 8 seconds (RING-DURING-READ-2820); every other read keeps 60.
 
 Not changed: an event stored between the first answer of the list and the first opening of the socket (a moment, when the screen opens) still waits for the next reading. The notification centre does not read
 again when `/me/ws` is back; it waits for its poll. No migration, no setting.
@@ -35,8 +35,8 @@ together. The reads of the list are of this row; the talks of the page, the line
 
 - `tests/test_stream_heartbeat_2820.py`: a busy socket through the time of four heartbeats, scaled down; `SW_STREAM_REAL=1` runs the real two minutes.
 - `tests/evidence-ring-during-read-2820.spec.ts`: the storm of notices runs on the clock of the page, at most 10 reads in three seconds whatever the machine does; a read hangs, the one beside it brings a call,
-  the late answer ends nothing, and a later read without the call closes the microphone.
+  the late answer ends nothing, and a later read without the call closes the microphone; the older answer comes before or after the newer read failed, and the ring does not wait for the usual poll.
 - `tests/evidence-events-reconnect-2820.spec.ts`, `tests/unit-sockets-2439.spec.ts`.
 
-NOT_RUN on the joined head so far: every browser test, the full unit pack, types, eslint, the build and the ratchets. In plain node, on the code of the calls before 2.81.1 was merged: the rate of the reads, the talks and the stuck read
-passed for the staff card and the home sheet.
+NOT_RUN on the joined head so far: every browser test, the full unit pack, types, eslint, the build and the ratchets. In plain node, on
+this head, for the staff card and the home sheet: the talks, the stuck read and the order of the two reads passed (the last one failed before the fix, 4 checks of 4).

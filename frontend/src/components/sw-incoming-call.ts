@@ -427,7 +427,8 @@ export class SwIncomingCall extends LitElement {
       this.active = answer;
       this.fetchedAt = Date.now();
       this.unread = false;
-      if (!this.missed) this.tries = 0;
+      if (n < this.asked) this.missed ||= !this.loading; // the newer read failed, and this answer may be older than its notice: one more read. The quick tries stay
+      else if (!this.missed) this.tries = 0;
       const now = new Set(this.active.calls.map((c) => c.call_id));
       for (const id of prev) if (!now.has(id)) this.ended(id);
       const live = new Set(this.active.calls.map((c) => c.station_id));
