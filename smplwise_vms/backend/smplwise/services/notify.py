@@ -58,7 +58,7 @@ SEVERITY_RANK = policies.SEVERITY_RANK
 TOKEN_TTL_S = 3600  # an action button lives as long as the push (TTL_S in services/push.py)
 SNOOZE_MINUTES = 60
 SENT_STALE_S = 3600  # an outbox dispatch older than this is not worth waking a phone for (TTL semantics)
-TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "resolved", "delivery_failed")
+TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "reopened", "resolved", "delivery_failed")
 ACTIONS = ("ack", "snooze")  # the ONLY actions a notification token can authorise; there is no door action (CR section 9)
 
 

@@ -206,6 +206,8 @@ def test_a_rise_that_nobody_holds_any_more_begins_again(w, why):  # noqa: F811
         pytest.skip("a source that never ends opens a new alert instead")
     assert door(w, "critical") == nid
     assert w.alert(nid, "noa")["state"] == "waiting" and rings(w, nid, "noa") == 2
+    marks = [r["by_user_id"] for r in w.rows("SELECT by_user_id FROM notification_events WHERE notification_id = ? AND kind = 'reopened'", nid)]
+    assert marks == [w.ids["shay"]], "the timeline says who had taken the warning"
 
 
 # ---------------------------------------------------------------- 3: who may stop the steps
