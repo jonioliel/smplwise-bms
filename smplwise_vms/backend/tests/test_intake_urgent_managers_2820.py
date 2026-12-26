@@ -99,8 +99,8 @@ def test_whoever_may_not_approve_is_not_told(night, told, what):  # noqa: F811
     else:
         with night.db.connection() as conn:
             conn.execute("UPDATE ticket_departments SET active = 0 WHERE id = ?", (MAINT,))
-    did = night.message(FIRE)
-    assert told(did) is None and night.waiting(did)["severity"] in ("critical", "info")
+    did = night.message("יש פצוע" if what == "no department" else FIRE)  # words of a danger that name no category, so no department either
+    assert told(did) is None and night.waiting(did)["severity"] == "critical"
 
 
 def test_who_sees_it_is_who_may_approve_it_now(night, told):  # noqa: F811
