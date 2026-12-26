@@ -78,6 +78,16 @@ On a tablet the marks beside the chips make the water table a little wider while
 |---|---|
 | All of it: the new tests on the old code and on the new, the tests nearby, the server's sums, types and eslint | NOT_RUN: nothing runs until 2.81 is published |
 | Python syntax of the two changed files | PASS (compiled only) |
+| The new file in the round of the merged tree (7689dbf6c6), desktop and tablet | five cases failed on both sizes, explained below |
+| The file after what is said below | NOT_RUN |
+
+The five, by reading the code:
+
+* The month of a meter (two cases): the test expected a whole number, and the page writes two digits after the point, as it did before this row. The test expects what the page writes.
+* The night flow (two cases): the test looked for the number inside the sign `data-night`, and the page takes that sign away when the number comes. The test now reads the cell, and also demands that no
+  sign stands beside a number. In the page, `…` no longer stays when a round of the night flows ends with a fault.
+* The rows moved by a pixel when the alerts came (one case). The cause is not proven. The sign `…` can come from another font and make its line higher by a part of a pixel, so it has a line height of
+  its own now. The test is as it was.
 
 Planned, in the new file: 10 cases on a desktop and on a tablet. On the old code 9 of them are to fail; "a round that fails later keeps the alerts" passes on both and guards.
 

@@ -32,6 +32,9 @@ Both in `frontend/tests/bills-new-number-2800.spec.ts`, in the tablet size:
 | `"try again" keeps the keyboard when the card is in pages for a moment` | the figures of the customer are held until the button has the keyboard, and are then let go. Every drawing is looked at. The test also demands that the card was in pages on the way, so it cannot pass without the thing it is about |
 | `a card that goes into pages opens the page of the keyboard, and the page of before when it is whole again` | the height is set by the test: whole, low with the keyboard on the row, whole, and low without it |
 
+UNIT-STRIP-ONE-FRAME-2820 measures the line of the customer before it is painted, so the line itself no longer sends the card into pages. The first test now makes the panel low, and high again, while the
+row reads. It still demands both: that the card was in pages, and that the keyboard was not lost in any drawing.
+
 ## 4. What ran
 
 | Check | Result |
@@ -46,6 +49,8 @@ Both in `frontend/tests/bills-new-number-2800.spec.ts`, in the tablet size:
 | The other tests of the card and of the customer's strip (`evidence-tenants-residents-2690`, `-pair-resume-2730`, `-multi-unit-2700`, `evidence-gate-join-code-edges`, `unit-strip-restless-2810`), three sizes, built app | 130 passed, 10 skipped, 13 failed, each on a first wait of 5 seconds on a PC short of memory |
 | Those 13 again, the same build, 30 seconds for a wait (a scratch config; the tests as they are) (PC, 26.12 01:42) | 13 passed |
 | Types of the app and of the tests, ESLint | no findings on `821387d5a4`; NOT_RUN again after the change of the one test |
+| The first test in the round of the merged tree (7689dbf6c6), tablet | failed: the card was not in pages on the way; the keyboard was not lost |
+| The same after the change of the test | NOT_RUN |
 | The whole unit suite | NOT_RUN: stopped for the memory of the PC |
 
 What is left: the screen still opens the first unit of the building before the one of the address, so on a very busy computer line 125 can wait more than its 20 seconds for the card (seen once in 12 runs, before the

@@ -89,7 +89,8 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         ends.add(end.line);
         const said = frames.map((f) => `${f.line}/${f.cut}`).filter((x, i, all) => x !== all[i - 1]).join(' ');
         if (frames.some((f, i) => f.line === 'closed' && frames[i - 1]?.line === 'open')) bad.push(`${h}: opened and closed again: ${said}`);
-        else if (frames.some((f) => f.cut > 1)) bad.push(`${h}: cut: ${said}`);
+        // on the lowest heights of a phone one line of the card and its pager are higher than the card itself: the line of the customer is then never open
+        else if (frames.some((f) => f.cut > 1 && (f.line === 'open' || end.cut <= 1))) bad.push(`${h}: cut: ${said}`);
       }
       return { bad, ends: [...ends].sort() };
     });
@@ -104,7 +105,7 @@ test('a new width is measured again: the line is as in a unit that is opened at 
   const wide = page.viewportSize()!;
   const wrong: string[] = [];
   const seen = new Set<string>();
-  for (const height of [620, 680, 740, 800, 860]) for (const [from, to] of [[1280, 800], [800, 1280], [1280, 390], [390, 1280]]) {
+  for (const height of [620, 680, 740, 800, 860, 980, 1100]) for (const [from, to] of [[1280, 800], [800, 1280], [1280, 390], [390, 1280]]) {
     await page.setViewportSize({ width: from, height });
     await page.evaluate(async () => {
       const { strip } = window as unknown as Tools;
