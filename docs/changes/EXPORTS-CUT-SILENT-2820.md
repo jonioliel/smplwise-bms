@@ -52,4 +52,6 @@ None of the four has a limit any more, so there is nothing to say in the window 
 
 ## 5. What ran
 
-NOT_RUN yet.
+On the workstation, at `a7f24a7776` (26 December): `test_exports_whole_2820.py`, 22 passed.
+
+NOT_RUN: the units, the types, ESLint, the neighbours, and everything on the test server.
