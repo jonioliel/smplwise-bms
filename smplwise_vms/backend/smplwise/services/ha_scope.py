@@ -345,6 +345,21 @@ def out_of_reach(conn: sqlite3.Connection, principal: Principal, permission: str
     return floors.mapped_out | {e for e in placed if not entity_visible(False, floors, placed, e)}
 
 
+def map_hidden(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
+    """What a plan does not show this person, now or in the past, whichever floor it is read on: the alarm's own rows, and what stands in a
+    denied place. One rule for the map, its editor, the time scrub, the structure and a request that was opened on the map."""
+    return alarm_hidden(conn, principal) | out_of_reach(conn, principal, "entity.state.read")
+
+
+def map_item_hidden(conn: sqlite3.Connection, principal: Principal, resource_type: str, resource_id: str | None) -> bool:
+    """`map_hidden` for one item of a plan; a camera follows its own scope."""
+    if resource_type != "ha_entity" or not resource_id:
+        return False
+    if str(resource_id).split(".", 1)[0] in ALARM_DOMAINS and resource_id in alarm_hidden(conn, principal):
+        return True
+    return resource_id in out_of_reach(conn, principal, "entity.state.read")
+
+
 def events_hidden(conn: sqlite3.Connection, principal: Principal, permission: str = "events.read") -> frozenset[str]:
     """The entities whose stored events and alerts this person is not shown: the alarm's own rows, and what stands in a denied place."""
     return alarm_hidden(conn, principal) | out_of_reach(conn, principal, permission)

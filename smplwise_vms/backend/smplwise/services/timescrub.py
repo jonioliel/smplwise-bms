@@ -138,10 +138,11 @@ def layer_permissions(conn: sqlite3.Connection, principal: Principal, floor_id: 
 
 
 def _shown(conn: sqlite3.Connection, principal: Principal, per_layer: dict[str, list[str]]) -> dict[str, list[str]]:
-    """SCOPE-LISTS-2820: the alarm's own rows (a zone's bypass control is a switch of another layer) need alarm.view, as on the live map."""
+    """SCOPE-LISTS-2820: the alarm's own rows (a zone's bypass control is a switch of another layer) need alarm.view, as on the live map, and
+    what stands in a denied place is not shown on any floor (PLACE-DENY-2830)."""
     from . import ha_scope
 
-    hidden = ha_scope.alarm_hidden(conn, principal)
+    hidden = ha_scope.map_hidden(conn, principal)
     return {layer: [e for e in ids if e not in hidden] for layer, ids in per_layer.items()} if hidden else per_layer
 
 

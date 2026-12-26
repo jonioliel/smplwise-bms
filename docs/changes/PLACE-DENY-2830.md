@@ -41,6 +41,10 @@ The same rule for every permission, no longer for the operating ones alone.
 
 - Lists, the page of a device, its activity, the map's push socket and the search leave out what stands in the denied place. The search does not
   name a denied floor.
+- One rule for what a plan shows (`ha_scope.map_hidden`): the map now and in the past, its marks, the time scrub, the structure, the preview of a
+  version, the exported plan and a request that was opened on the map. A device that also stands in the denied place is on no other map; a body
+  stays drawn, without the link. Its mark is not moved or removed. A circuit of the structure stays, without its state and its control.
+- The map offers no control of a device that the server would refuse.
 - Stored events, their surroundings and the alerts of rules about such a device are not shown and not sent (`ha_scope.events_hidden`). A
   notification of a schedule follows the devices it names.
 - An automation, a script, a scene or a schedule that names such a device is not listed; one that names no device stays. A deleted one is

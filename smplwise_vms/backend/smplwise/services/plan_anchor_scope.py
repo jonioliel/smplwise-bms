@@ -71,8 +71,8 @@ class AnchorRule:
     """What one reader may see: rule(resource_type, resource_id). `camera_scoped`: their camera scope can withhold something - what the prepared
     pictures and their masks ask (services/plan_bakes.py)."""
 
-    def __init__(self, scope: Any, camera_only: bool, alarm_hidden: frozenset[str]) -> None:
-        self.scope, self.camera_only, self.alarm_hidden = scope, camera_only, alarm_hidden
+    def __init__(self, scope: Any, camera_only: bool, map_hidden: frozenset[str]) -> None:
+        self.scope, self.camera_only, self.map_hidden = scope, camera_only, map_hidden
         self.camera_scoped = camera_only or not scope.everything
 
     def __call__(self, resource_type: str, resource_id: Any) -> bool:
@@ -82,7 +82,7 @@ class AnchorRule:
 
     def link_only(self, resource_type: str, resource_id: Any) -> bool:
         """Whether the link alone is withheld and the body stays where it stands (an alarm's own row)."""
-        return resource_type != "camera" and not self.camera_only and isinstance(resource_id, str) and resource_id in self.alarm_hidden
+        return resource_type != "camera" and not self.camera_only and isinstance(resource_id, str) and resource_id in self.map_hidden
 
 
 def camera_rule(visible: Visible | None) -> Visible | None:
@@ -98,7 +98,7 @@ def _link_only(ref: dict[str, Any], visible: Visible) -> bool:
 def visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -> Visible | None:
     """Which anchor references this reader of `floor_id` may see; None = every one (nothing to redact). A camera: the
     reader's camera scope for map.read (an explicit deny wins); an entity: not for a camera-only reader, and an alarm's own
-    row only with alarm.view (SCOPE-LISTS-2820)."""
+    row only with alarm.view (SCOPE-LISTS-2820), and nothing that stands in a denied place (PLACE-DENY-2830)."""
     from . import ha_scope
     from .access import camera_scope, floor_reach
 
@@ -106,10 +106,10 @@ def visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -> Visib
         return None
     scope = camera_scope(conn, principal, "map.read")
     camera_only = floor_reach(conn, principal, floor_id) != "floor"
-    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
-    if scope.everything and not camera_only and not alarm_hidden:
+    map_hidden = frozenset() if camera_only else ha_scope.map_hidden(conn, principal)
+    if scope.everything and not camera_only and not map_hidden:
         return None
-    return AnchorRule(scope, camera_only, alarm_hidden)
+    return AnchorRule(scope, camera_only, map_hidden)
 
 
 def _hidden(ref: Any, visible: Visible) -> bool:

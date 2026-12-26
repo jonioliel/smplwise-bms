@@ -413,9 +413,9 @@ def diff_version(version_id: str, against: str | None = None, principal: Princip
         raise ApiError(422, "validation", "הגרסאות שייכות לקומות שונות.")
     diff = version_diff(conn, v, base)
     closed = camera_scope(conn, principal, "map.read").denied
-    alarm_hidden = ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820: as on the map
-    if closed or alarm_hidden:  # PAGE-ACCESS-2770-SWEEP: the counts stay whole (publishing moves every item), a camera denied or closed to the reader is not named
-        diff["anchors"]["items"] = [i for i in diff["anchors"]["items"] if i["resource_id"] not in (closed if i["resource_type"] == "camera" else alarm_hidden)]
+    map_hidden = ha_scope.map_hidden(conn, principal)  # SCOPE-LISTS-2820: as on the map
+    if closed or map_hidden:  # PAGE-ACCESS-2770-SWEEP: the counts stay whole (publishing moves every item), a camera denied or closed to the reader is not named
+        diff["anchors"]["items"] = [i for i in diff["anchors"]["items"] if i["resource_id"] not in (closed if i["resource_type"] == "camera" else map_hidden)]
     return diff
 
 

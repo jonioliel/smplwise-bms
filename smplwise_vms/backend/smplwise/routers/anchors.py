@@ -174,9 +174,10 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
 
     # SCOPE-LISTS-2820: the alarm's own rows need alarm.view on the map too, for whoever places devices as well: nothing of them is in the
     # answer. With alarm.view it is the state alone - `actions` of an alarm-managed row is always empty (below)
-    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
-    if alarm_hidden:
-        anchors = [a for a in anchors if not (a["resource_type"] == "ha_entity" and a["resource_id"] in alarm_hidden)]
+    # PLACE-DENY-2830: nor what stands in a denied place as well, or belongs to one
+    map_hidden = frozenset() if camera_only else ha_scope.map_hidden(conn, principal)
+    if map_hidden:
+        anchors = [a for a in anchors if not (a["resource_type"] == "ha_entity" and a["resource_id"] in map_hidden)]
 
     geometry_row = None
     if version is not None:
@@ -240,7 +241,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
     from ..services import ha_bridge, ha_history, ha_sync
 
     # CR-009: the members of a shared room anchored on another floor are read like the floor's own
-    entity_ids = sorted({a["resource_id"] for a in [*anchors, *(m[0] for m in mirrored)] if a["resource_type"] == "ha_entity"} - alarm_hidden)
+    entity_ids = sorted({a["resource_id"] for a in [*anchors, *(m[0] for m in mirrored)] if a["resource_type"] == "ha_entity"} - map_hidden)
     from ..services import alarm as alarm_svc
 
     # CR-010 review B1 / re-review L-c: what the alarm owns is read-only here - computed ONCE per request (a shared
@@ -250,6 +251,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
     ha_hist = None
     if entity_ids:
         can_control = authorize(conn, principal, "ha.entity.control", ("floor", floor_id)).allowed
+        refused = ha_scope.out_of_reach(conn, principal, "ha.entity.control") if can_control else frozenset()  # PLACE-DENY-2830: no control that the server refuses
         states_at = ha_history.state_at(conn, entity_ids, at_iso) if at_iso else {}
         if at_iso and str(setting_value(conn, "history.ha_secondary")) == "true":
             # S2: the Home Assistant recorder fills what the local history does not know (marked as a secondary source)
@@ -273,7 +275,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
             if hide_past_presence and timescrub.layer_of(r["domain"], r["device_class"], r["entity_id"], None) == "presence":
                 states_at[r["entity_id"]] = {"state": None, "changed_at": None, "known": False, "reason": "לא מורשה", "source": "vms"}
             e["alarm_managed"] = e["entity_id"] in managed
-            e["actions"] = ha_bridge.actions_for(e["domain"]) if (can_control and not at_iso and not e["alarm_managed"]) else []
+            e["actions"] = ha_bridge.actions_for(e["domain"]) if (can_control and not at_iso and not e["alarm_managed"] and e["entity_id"] not in refused) else []
             if at_iso:
                 # historical bundle: the live state is not the answer; state_at is (known only when the history covers t)
                 e["state_at"] = states_at.get(e["entity_id"], {"state": None, "changed_at": None, "known": False, "reason": "אין היסטוריה"})
@@ -301,8 +303,8 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
             e = rows.get(eid)
             control = bool(not at_iso and e is not None and not e["removed_at"] and not e["disabled"] and _entity_allowed(conn, principal, eid, "ha.entity.control"))
             if control:
-                control = eid not in managed  # CR-010 review B1
-            readable = eid not in alarm_hidden and ((not is_draft_geometry) or control or _entity_allowed(conn, principal, eid, "entity.state.read"))
+                control = eid not in managed and eid not in map_hidden  # CR-010 review B1; PLACE-DENY-2830
+            readable = eid not in map_hidden and ((not is_draft_geometry) or control or _entity_allowed(conn, principal, eid, "entity.state.read"))
             past = hist.get(eid, {})
             state = (past.get("state") if at_iso else (e["state"] if e else None)) if readable else None
             known = (bool(past.get("known")) if at_iso else e is not None) if readable else False
@@ -480,16 +482,16 @@ def list_anchors(floor_id: str, principal: Principal = Depends(current_principal
     gone = removed_recorder_cameras(conn)  # CR-024: a removed recorder's cameras are not on the current map
     from ..services import ha_scope
 
-    alarm_hidden = ha_scope.alarm_hidden(conn, principal)  # SCOPE-LISTS-2820: as on the map
-    return {"anchors": [anchor_row(r) for r in rows if (r["resource_id"] not in alarm_hidden if r["resource_type"] != "camera"
+    map_hidden = ha_scope.map_hidden(conn, principal)  # SCOPE-LISTS-2820: as on the map
+    return {"anchors": [anchor_row(r) for r in rows if (r["resource_id"] not in map_hidden if r["resource_type"] != "camera"
                                                         else scope.allows(r["resource_id"]) and r["resource_id"] not in gone)]}
 
 
 def _not_shown(conn: sqlite3.Connection, principal: Principal, resource_type: str, resource_id: str) -> bool:
-    """SCOPE-LISTS-2820: an alarm's own row this person is not shown - placing, moving or removing it answers as for an item that is not there."""
+    """SCOPE-LISTS-2820, PLACE-DENY-2830: a device this person is not shown on the map - placing, moving or removing it answers as for an item that is not there."""
     from ..services import ha_scope
 
-    return resource_type == "ha_entity" and resource_id.split(".", 1)[0] in ha_scope.ALARM_DOMAINS and resource_id in ha_scope.alarm_hidden(conn, principal)
+    return ha_scope.map_item_hidden(conn, principal, resource_type, resource_id)
 
 
 def _shared_error(exc: Exception) -> ApiError:

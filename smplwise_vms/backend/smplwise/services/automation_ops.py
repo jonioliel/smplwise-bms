@@ -1002,7 +1002,7 @@ def restore_trash(w: W, trash_id: str, client_request_id: str, confirm: bool = F
 def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
     with w.audited("automation.purge", None, trash_id):
         w.feature_on()
-        if not w.ctx.access.wide(scope.MANAGE):
+        if not w.ctx.access.whole(scope.MANAGE):
             require(w.conn, w.principal, scope.MANAGE, INSTALLATION)
         t = w.conn.execute("SELECT * FROM automation_trash WHERE id = ? AND restored_at IS NULL AND expires_at > ?", (trash_id, store.stamp())).fetchone()
         if t is None:

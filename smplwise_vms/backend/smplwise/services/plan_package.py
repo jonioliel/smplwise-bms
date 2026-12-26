@@ -115,7 +115,7 @@ def anchor_visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -
     """Security review 2.2.0 M2: which of the floor's live anchors this caller may see - the rules of the anchors list and
     the floor bundle (T055 / CR-024): a camera denied by the caller's camera scope (map.read) is not shown, the cameras of
     a removed recorder are not on the current map, and a camera-only reader (no binding on the floor) sees no entities. The alarm's own
-    rows need alarm.view (SCOPE-LISTS-2820)."""
+    rows need alarm.view (SCOPE-LISTS-2820); what stands in a denied place is not shown (PLACE-DENY-2830)."""
     from ..routers.anchors import removed_recorder_cameras
     from . import ha_scope
     from .access import camera_scope, floor_reach
@@ -123,12 +123,12 @@ def anchor_visibility(conn: sqlite3.Connection, principal: Any, floor_id: str) -
     scope = camera_scope(conn, principal, "map.read")
     gone = removed_recorder_cameras(conn)
     camera_only = floor_reach(conn, principal, floor_id) != "floor"
-    alarm_hidden = frozenset() if camera_only else ha_scope.alarm_hidden(conn, principal)
+    map_hidden = frozenset() if camera_only else ha_scope.map_hidden(conn, principal)
 
     def visible(resource_type: str, resource_id: str) -> bool:
         if resource_type == "camera":
             return scope.allows(resource_id) and resource_id not in gone
-        return not camera_only and resource_id not in alarm_hidden
+        return not camera_only and resource_id not in map_hidden
 
     return visible
 

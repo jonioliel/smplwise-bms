@@ -58,15 +58,15 @@ def _can_edit(seen: Seen) -> bool:
     return (seen.manager or "creator" in seen.reasons) and seen.row["status"] not in model.FINAL
 
 
-def _alarm_row(conn: sqlite3.Connection, principal: Principal, etype: str, resource_id: str | None) -> bool:
-    """SCOPE-LISTS-2820: one of the alarm's own rows, which this person is not shown (ha_scope.alarm_hidden)."""
-    return etype == "ha_entity" and bool(resource_id) and str(resource_id).split(".", 1)[0] in ha_scope.ALARM_DOMAINS and resource_id in ha_scope.alarm_hidden(conn, principal)
+def _hidden_item(conn: sqlite3.Connection, principal: Principal, etype: str, resource_id: str | None) -> bool:
+    """SCOPE-LISTS-2820, PLACE-DENY-2830: a device this person is not shown on the map."""
+    return ha_scope.map_item_hidden(conn, principal, etype, resource_id)
 
 
 def _sees_element(conn: sqlite3.Connection, principal: Principal, floor_id: str, etype: str, resource_id: str | None, camera_id: str | None) -> bool:
     """map.read reach of the floor: the whole floor, or (camera-scoped reach) this very camera. PAGE-ACCESS-2770-SWEEP: a camera of an
     open floor follows the reader's camera scope, and so does an object that stands on it (`camera_id`)."""
-    if _alarm_row(conn, principal, etype, resource_id):
+    if _hidden_item(conn, principal, etype, resource_id):
         return False
     reach = floor_reach(conn, principal, floor_id)
     if reach == "floor":
@@ -82,7 +82,7 @@ def _answer(conn: sqlite3.Connection, viewer: Viewer, seen: Seen) -> dict[str, A
     el = map_element.live(conn, row)
     camera = row["resource_id"] if row["element_type"] == "camera" else None
     sees = _sees_element(conn, viewer.principal, row["floor_id"], row["element_type"], row["resource_id"], camera or (el.camera_id if el else None))
-    named = not _alarm_row(conn, viewer.principal, row["element_type"], row["resource_id"]) if camera is None else (Sources(conn, viewer.principal).camera_named(camera) and camera not in camera_scope(conn, viewer.principal, "map.read").denied)
+    named = not _hidden_item(conn, viewer.principal, row["element_type"], row["resource_id"]) if camera is None else (Sources(conn, viewer.principal).camera_named(camera) and camera not in camera_scope(conn, viewer.principal, "map.read").denied)
     out: dict[str, Any] = {
         "kind": row["element_kind"], "type": row["element_type"], "name": row["name_snapshot"] if named else map_element.generic_name(row["element_type"]),
         "floor_name": row["floor_snapshot"],

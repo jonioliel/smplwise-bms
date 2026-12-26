@@ -616,6 +616,76 @@ def test_the_search_does_not_name_a_denied_floor(house):
     assert w["ids"]["floor3"] in floors("but2", "floor3")
 
 
+def _on_the_plan(w, user: str, floor: str) -> dict[str, set[str]]:
+    """What each answer about one floor names to this person: the map, its past, its marks and the time scrub."""
+    now = dt.datetime.now(dt.timezone.utc)
+    at, before = now.strftime("%Y-%m-%dT%H:%M:%SZ"), (now - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    asks = {"the map": ("map", {}), "the past map": ("map", {"at": at}), "the marks": ("anchors", {}), "the scrub": ("history/snapshot", {"at": at}),
+            "a scrubbed range": ("history/range", {"from": before, "to": at})}
+    return {name: _ids(_get(w["c"], user, f"floors/{floor}/{path}", **params).text) for name, (path, params) in asks.items()}
+
+
+@pytest.fixture()
+def plans(house):
+    """The time scrub is on. part holds everything, and a role that sees devices and holds no map is denied to him on floor 2."""
+    w, c = house, house["c"]
+    assert c.patch(f"{API}/settings", json={"history.timescrub": "true"}).status_code == 200
+    bind(c, w["s"], "part", "site_admin", "installation", "*")
+    _deny(w["app"], "part", _role(c, "צפייה בהתקנים", "devices.read", "entity.state.read"), ("floor", w["ids"]["floor2"]))
+    return w
+
+
+def test_the_map_of_a_denied_place_that_is_still_open_shows_no_device_of_it(plans):
+    w = plans
+    whole, part = (_on_the_plan(w, user, w["ids"]["floor2"]) for user in ("whole", "part"))
+    assert all(ids == THERE for ids in whole.values()), whole
+    assert not any(part.values()), part
+    assert _on_the_plan(w, "part", w["ids"]["floor3"]) == _on_the_plan(w, "whole", w["ids"]["floor3"]), "another floor is as it was"
+
+
+def test_a_device_that_stands_in_a_denied_place_too_is_on_no_other_map(plans):
+    from test_plan_geometry_binding import OBJ
+
+    w, c, floor = plans, plans["c"], plans["ids"]["floor3"]
+    _place(c, floor, "light.lobby")
+    whole = _on_the_plan(w, "whole", floor)
+    assert all(ids == {"light.lobby", "light.lobby_spot"} for ids in whole.values()), whole
+    for user in ("but2", "part"):
+        seen = _on_the_plan(w, user, floor)
+        assert all(ids == {"light.lobby_spot"} for ids in seen.values()), (user, seen)
+    # moving and removing its mark answer as for a mark that is not there, and it is not offered again
+    mark = next(a for a in _get(c, "whole", f"floors/{floor}/anchors").json()["anchors"] if a["resource_id"] == "light.lobby")
+    h = as_user("but2")
+    assert c.patch(f"{API}/map-anchors/{mark['id']}", json={"revision": mark["revision"], "x": 0.6}, headers=h).status_code == 404
+    assert c.delete(f"{API}/map-anchors/{mark['id']}", headers=h).status_code == 404
+    assert c.post(f"{API}/floors/{floor}/anchors", json={"resource_type": "ha_entity", "resource_id": "light.lobby", "x": 0.3, "y": 0.3}, headers=h).status_code == 422
+    # a circuit of the published structure and a body that is bound to it
+    vid = _get(c, "whole", f"floors/{floor}/map").json()["plan"]["id"]
+    g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true").json()
+    lamp = OBJ("o-lamp", item="light.ceiling", z_m=2.5, size={"w_m": 0.4, "d_m": 0.4, "h_m": 0.1}, anchor_ref={"resource_type": "ha_entity", "resource_id": "light.lobby"})
+    circuit = {"id": "k1", "name": "אולם", "switch_entity_id": "light.lobby", "member_ids": ["o-lamp"], "color_token": "circuit-1", "power_w": 0}
+    r = c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], objects=[lamp], circuits=[circuit]), "base_revision": g["geometry"]["revision"]})
+    assert r.status_code == 200, r.text
+    r = c.post(f"{API}/plan-versions/{vid}/geometry/publish")
+    assert r.status_code == 200, r.text
+    for user, shown in (("whole", True), ("but2", False), ("part", False)):
+        k = _get(c, user, f"floors/{floor}/map").json()["circuit_states"]["k1"]
+        assert (k["state"] is not None, k["known"], k["can_control"], bool(k["actions"])) == (shown,) * 4, user
+        (body,) = _get(c, user, f"plan-versions/{vid}/geometry").json()["doc"]["objects"]
+        assert (body["anchor_ref"] is not None) is shown and body["position"] == lamp["position"], user
+
+
+def test_the_map_offers_no_control_that_is_refused(plans):
+    """The operating alone is denied on floor 2: he sees the device on the map of floor 3 as well, without its controls."""
+    w, c, floor = plans, plans["c"], plans["ids"]["floor3"]
+    _place(c, floor, "light.lobby")
+    bind(c, w["s"], "sees", "site_admin", "installation", "*")
+    _deny(w["app"], "sees", _role(c, "הפעלה בלבד", "map.read", sensitive=("ha.entity.control",)), ("floor", w["ids"]["floor2"]))
+    acts = {user: {a["resource_id"]: bool(a["entity"]["actions"]) for a in _get(c, user, f"floors/{floor}/map").json()["anchors"] if a["resource_type"] == "ha_entity"}
+            for user in ("whole", "sees")}
+    assert acts == {"whole": {"light.lobby": True, "light.lobby_spot": True}, "sees": {"light.lobby": False, "light.lobby_spot": True}}
+
+
 def test_the_push_socket_sends_nothing_of_the_denied_place(house):
     c = house["c"]
 

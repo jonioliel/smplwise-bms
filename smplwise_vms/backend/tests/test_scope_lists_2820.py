@@ -640,7 +640,7 @@ def test_a_map_element_of_the_alarm_is_not_attached_by_whoever_is_not_shown_it(a
         for user, shown in (("dev", False), ("watch", True)):
             p = principal_of(f"dev-{user}")
             assert tickets_map._sees_element(conn, p, w["floor"], "ha_entity", PANEL, None) is shown
-            assert tickets_map._alarm_row(conn, p, "ha_entity", PANEL) is not shown, "the name on the request is the general word then"
+            assert tickets_map._hidden_item(conn, p, "ha_entity", PANEL) is not shown, "the name on the request is the general word then"
             assert tickets_map._sees_element(conn, p, w["floor"], "ha_entity", "light.lobby", None) is True
 
 

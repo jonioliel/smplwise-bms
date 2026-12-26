@@ -254,7 +254,7 @@ def _owner_can(conn: sqlite3.Connection, user_id: str, kind: str, facts: dict[st
 def review(ctx: scope.Ctx) -> dict[str, Any]:
     """Installation-wide manage only: sensitive items changed outside Arx, storms, invalid items, missing devices, owners who lost their rights, masked values,
     writes made through the delegation switch, an authoring block."""
-    if not ctx.access.wide(scope.MANAGE):
+    if not ctx.access.whole(scope.MANAGE):
         require(ctx.conn, ctx.principal, scope.MANAGE, INSTALLATION)
     env = view.Env(ctx)
     items: list[dict[str, Any]] = []
