@@ -58,3 +58,11 @@ At `e52bd29044` (after it only this note changed), on the PC, 25 and 26.12.2026:
 On the test server: the suites near the change (messages outbox, channel, ticket detail, price requests, notices push, delete): 199 passed.
 
 NOT_RUN: a real message to a real channel; the full gate; the screens of the price-request messages and of the link panel against the new code.
+
+"Send again" of a notice (`SEND-ONCE-AGAIN-2820`, over LOST-EDITS-2820). Before the code (`65da6f701e`): its 2 server tests and its browser unit test failed.
+After it, on the PC, 26.12.2026:
+
+- `test_send_once_2820`, `test_lost_edits_2820`, `test_board_mgmt_2381`, `test_i18n_errors_en_2520`: passed; 20 of 20 browser unit tests; types and lint clean;
+- the screens of the notices and of the shared edits: 38 passed, 1 failed (`evidence-board-mgmt-2381`, the page of a board, on the desktop: the page was still
+  empty after 5 seconds). In the run before it another test of the same file failed the same way and this one passed. A run with one worker is NOT_RUN yet,
+  so it is not proven that the load of the machine is the reason.
