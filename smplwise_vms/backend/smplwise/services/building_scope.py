@@ -99,6 +99,18 @@ def mapping_reach_on(conn: sqlite3.Connection) -> bool:
     return bool(row) and row[0] == "on" and reach_mode(conn) == "map_and_mapping"
 
 
+# AREA-RULE-2830 (owner decision 26.12): a device that is marked on the map of a floor a person may use, while its area belongs to a floor or a
+# building that is denied to him. "map" (the default) = the mark decides and the device is his; "area" = the area decides and it is not. A device
+# that is marked nowhere always follows its area. Counts only while the mapping counts for reach (`mapping_reach_on`).
+AREA_RULE_KEY = "security.area_rule"
+AREA_RULES: tuple[str, ...] = ("map", "area")
+
+
+def area_rule(conn: sqlite3.Connection) -> str:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (AREA_RULE_KEY,)).fetchone()
+    return row[0] if row and row[0] in AREA_RULES else AREA_RULES[0]
+
+
 def _light(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], list[sqlite3.Row]]:
     """The registry's areas plus any area an entity names that the mirror has not got yet, and the entity -> area rows: the light rows
     a permission check resolves from (it never loads the whole catalogue)."""

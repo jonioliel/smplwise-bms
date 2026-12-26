@@ -133,6 +133,7 @@ def read_mapping(site_id: str, principal: Principal = Depends(current_principal_
         "can_toggle": _can_toggle(conn, principal),
         # round 14 (owner 02.11): "הרשאת בניין לפי" - read by every mapping reader, changed only with rbac.roles.manage everywhere
         "building_reach": building_scope.reach_mode(conn),
+        "area_rule": building_scope.area_rule(conn),  # AREA-RULE-2830: changed by whoever may change `building_reach`
         "can_set_reach": authorize(conn, principal, "rbac.roles.manage", INSTALLATION).allowed,
         # MULTI-BUILDING-SAFETY-2500 (owner 22.11, Q63): the check before turning the switch on - required, or skipped by this setting
         "review_mode": mbc.review_mode(conn),
@@ -319,6 +320,23 @@ def put_building_reach(body: ReachIn, request: Request, principal: Principal = D
           details={"mode": body.mode, "was": was, "multi_building": multi_building_on(conn)})
     if reach_before or building_scope.mapping_reach_on(conn):
         building_scope.mapping_changed(conn)  # the reach of building bindings moved: open sockets re-scope now
+    return {"mode": body.mode}
+
+
+class AreaRuleIn(BaseModel):
+    mode: Literal["map", "area"]
+
+
+@router.put("/home/area-rule", **wire(W.HomeMappingAreaRule))
+def put_area_rule(body: AreaRuleIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """AREA-RULE-2830: what decides about a device that is marked on an allowed floor while its area belongs to a denied place."""
+    require(conn, principal, "rbac.roles.manage", INSTALLATION)  # who reaches which device, as `put_building_reach`
+    was = building_scope.area_rule(conn)
+    set_setting(conn, building_scope.AREA_RULE_KEY, body.mode)
+    audit(conn, actor=principal, action="security.area_rule", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
+          details={"mode": body.mode, "was": was, "multi_building": multi_building_on(conn)})
+    if building_scope.mapping_reach_on(conn):
+        building_scope.mapping_changed(conn)
     return {"mode": body.mode}
 
 
