@@ -8,10 +8,12 @@ import { noSideScroll, open, screen, shot, words } from './helpers/backup-world'
 const SAFETY = 'auto-pre-restore-20261225-060000.zip';
 const stopped = (over: object = {}) => ({ at: '2026-12-25T06:00:00Z', archive: 'manual-20261220-101500.zip', safety: SAFETY, reason: 'no_space', undone: true, left: [], left_count: 0, retry: false, ...over });
 
-test('nothing is said when no restore stopped, and with a server that does not know the field', async ({ page }) => {
-  await open(page);
-  await expect(screen(page).locator('[data-restore-stopped]')).toHaveCount(0);
-});
+for (const [what, list] of [['no restore stopped', { restore_interrupted: null }], ['the server does not know the field', {}]] as const) {
+  test(`nothing is said when ${what}`, async ({ page }) => {
+    await open(page, { list });
+    await expect(screen(page).locator('[data-restore-stopped]')).toHaveCount(0);
+  });
+}
 
 test('a refused restore: the words of the server and the safety copy in the dialog, then the note on the page - once', async ({ page }) => {
   const w = await open(page, { restore: [507, 'restore_failed', { reason: 'no_space', undone: true, left: [], left_count: 0, retry: false, safety: SAFETY }] });

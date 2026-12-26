@@ -13,6 +13,9 @@ const refuse = (route: Route, status: number, code: string, details: unknown) =>
 export const backup = (name: string, bytes: number, kind = 'auto-daily') => ({ name, bytes, created_at: '2026-12-24T03:00:00Z', kind, note: '', app_version: '2.82.0', valid: true, tables: { sites: 1, floors: 4 }, files: 12, without_files: false,
   sensitive: { state: 'omitted', counts: { password_hashes: 0, settings: 0 } } });
 
+/** What the list has unless a test brings its own. */
+export const ROWS = [backup('auto-daily-20261224-030000.zip', 312.4 * MB), backup('manual-20261220-101500.zip', 48 * MB, 'manual')];
+
 export interface World {
   max: number | null;
   failed: unknown;
@@ -42,7 +45,8 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     if (w.more && (await w.more(route, p, method))) return undefined;
     if (p === 'me') {
       return json(route, { user: { id: 'u-admin', username: 'admin', display_name: 'מנהל', source: 'ingress' }, channel: 'local', remote: null, active: true,
-        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'system', scope_id: null, expires_at: null, expired: false }], permissions: PERMS, scopes: { all: true } });
+        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }], permissions_installation: PERMS, permissions_any: PERMS,
+        has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full' });
     }
     if (p === 'me/prefs') return json(route, { prefs: w.lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: w.lang === 'en' ? ['ui.lang'] : [], updated_at: null });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'backup.password_min': 12 }, can_edit: true });
@@ -51,7 +55,7 @@ export async function open(page: Page, over: Partial<World> = {}): Promise<World
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
     if (p === 'backups' && method === 'GET') {
-      return json(route, { backups: w.rows ?? [backup('auto-daily-20261224-030000.zip', 312.4 * MB), backup('manual-20261220-101500.zip', 48 * MB, 'manual')], policy: { 'auto-daily': 7, 'auto-pre-upgrade': 5 },
+      return json(route, { backups: w.rows ?? ROWS, policy: { 'auto-daily': 7, 'auto-pre-upgrade': 5 },
         bytes: 360 * MB, schema_version: 200, free_bytes: 900 * MB, failed: w.failed, ...(w.max === null ? {} : { max_upload_bytes: w.max }), ...w.list });
     }
     if (p === 'backups') return w.create ? refuse(route, ...w.create) : json(route, backup('manual-20261225-060000.zip', 50 * MB, 'manual'), 201);
@@ -75,6 +79,8 @@ export async function shot(page: Page, name: string) {
   fs.mkdirSync(out, { recursive: true });
   await page.screenshot({ path: path.join(out, `${name}-${test.info().project.name}.png`) });
 }
+/** Neither the document nor the part of the shell that scrolls (its <main>): what is too wide there does not make the document wider. */
 export async function noSideScroll(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const over = await page.evaluate(() => [document.documentElement, document.querySelector('sw-app')?.shadowRoot?.querySelector('main')].map((e) => (e ? e.scrollWidth - e.clientWidth : null)));
+  expect(over, 'the document, the main part of the shell').toEqual([0, 0]);
 }

@@ -188,8 +188,11 @@ test('connection test answers in words; the drill starts', async ({ page }) => {
   const card = await open(page);
   await card.locator('[data-offbox-target="t2"] [data-offbox-test]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText('פרטי הכניסה נדחו');
+  // the answer is on the screen before the list is read again, and until then the button takes no click (sw-button: a custom element, so the click itself does not wait)
+  await expect(card.locator('[data-offbox-target="t1"] [data-offbox-test]')).not.toHaveAttribute('disabled');
   await card.locator('[data-offbox-target="t1"] [data-offbox-test]').click();
   await expect(card.locator('[data-offbox-msg]')).toContainText('החיבור תקין');
+  await expect(card.locator('[data-drill-run-target="t1"]')).not.toHaveAttribute('disabled');
   await card.locator('[data-drill-run-target="t1"]').click();
   await expect.poll(() => mock.calls.some((c) => c.path === 'backups/drill' && (c.body as { target_id?: string })?.target_id === 't1')).toBe(true);
 });
