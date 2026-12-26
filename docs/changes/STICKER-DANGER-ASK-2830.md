@@ -1,0 +1,50 @@
+# STICKER-DANGER-ASK-2830 - a serious sticker report without words rings at night only after "is a person in danger now?" was answered yes
+
+Owner decision of 2026-12-26, for 2.83. Server half; the page, the settings and the queue are on `pilot/STICKER-DANGER-SCREENS-2830`.
+Base: `pilot/REPORT-STICKER-2820` (743ce3d6f0). Stickers stay off by default, as in [REPORT-STICKER-2820.md](REPORT-STICKER-2820.md).
+
+## What changed
+
+A serious problem ("stopped between floors", "sparks", "dangerous") that was picked without a word of danger used to ring in the quiet hours by itself.
+Now the page asks "is a person in danger now?", and the answer decides.
+
+| The report | Alert | In the queue |
+|---|---|---|
+| Yes | critical, rings in the quiet hours where an urgent request is critical | urgent, marked as a danger |
+| Not answered | ordinary, held in the quiet hours | urgent, "the question was not answered" |
+| No | ordinary, held in the quiet hours | high |
+| Words of danger in the details, whatever was answered | critical, as before | urgent, marked as a danger |
+
+- A yes that joins an open draft marks it as a danger and rings by an alert of its own, also when the draft was told of quietly. The next yes about
+  the same problem of the same draft rings after a quarter of an hour, as before.
+- A kind that is off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
+- A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
+- The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.
+
+## The setting
+
+`intake.sticker_night_ring`, in the settings of the requests module, by `system.configure`. A change is in the audit log with its value.
+
+| Value | Question | A serious problem without words |
+|---|---|---|
+| `ask` (default) | asked | rings after a yes |
+| `always` | not asked | always rings |
+| `never` | not asked | never rings |
+
+## Contract
+
+- `GET /t/api/sticker`: `ask_danger`, the problems of this sticker to ask about; empty when nothing is asked.
+- `POST /t/api/sticker/report`: `in_danger`, `yes` or `no`, left out when it was not answered. Any other value is 422.
+- The queue: `sticker.in_danger` in the list and in the open request, and `reports[].in_danger`: `yes`, `no`, `unanswered`, or null when nobody asked. Of
+  several reports yes is the strongest, then `unanswered`, then `no`. The open request also has `danger_answers` (`{yes, no, unanswered}`), because a report without words, a
+  number or a photo is not listed. A yes is not counted in `danger_more`. A report past the daily cap that keeps no row is in neither.
+- Migration 0286: the column `in_danger` of `report_sticker_reports`. The number is provisional until the train of 2.83.
+
+## Limits
+
+- The answer stays with the draft. The request that an approval opens does not name it; its priority does.
+- Approving a draft that is urgent opens an urgent request, which rings as every urgent request does.
+
+## Verification
+
+NOT_RUN on this head.

@@ -46,7 +46,7 @@ NET_STICKER_DANGERS: Limits = ((86400.0, 60),)
 NET_DRAFT_TEXTS: Limits = ((86400.0, 10),)
 NET_BYTES = 12 * 1024 * 1024  # the bodies of one client network at once: never the whole upload memory of the listener
 SCAN_NOTE: Limits = ((60.0, 1),)  # "last scanned" is written at most once a minute
-_TEXT = {"problem": 32, "mode": 16, "details": rs.DETAILS_MAX * 4 + 64, "phone": 64, "lang": 8, "client_request_id": 64, "website": 512}
+_TEXT = {"problem": 32, "mode": 16, "details": rs.DETAILS_MAX * 4 + 64, "phone": 64, "lang": 8, "client_request_id": 64, "website": 512, "in_danger": 16}
 _REQUIRED = frozenset({"problem", "client_request_id"})
 FIELDS = {"file": FieldRule(file=True, max_bytes=image_intake.MAX_BYTES, required=False),
           **{k: FieldRule(file=False, max_bytes=n, required=k in _REQUIRED) for k, n in _TEXT.items()}}
@@ -66,6 +66,7 @@ class ReportIn(BaseModel):
     lang: Literal["he", "en", "ar", "ru"] = "he"
     client_request_id: str = Field(max_length=64)
     website: str = ""
+    in_danger: Literal["yes", "no"] | None = None  # STICKER-DANGER-ASK-2830: left out when the question was not answered
 
 
 class NetBytes:
@@ -215,7 +216,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None) -> A
                 except ContactInvalid:
                     raise _bad("phone", "format") from None
                 rep = rs.Report(problem=body.problem, mode=body.mode, details=body.details, phone=phone, lang=body.lang,
-                                client_request_id=parse_client_request_id(body.client_request_id))
+                                client_request_id=parse_client_request_id(body.client_request_id), in_danger=body.in_danger)
                 if body.website:
                     return JSONResponse({"state": "received"})  # the field no person sees
                 serious = await run_in_threadpool(read, rs.is_serious, s, rep)

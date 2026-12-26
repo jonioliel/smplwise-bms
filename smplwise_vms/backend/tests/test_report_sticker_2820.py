@@ -211,7 +211,7 @@ def test_the_card_says_exactly_this(s4):
     turn(s4, sticker_emergency_phone="*1234")
     report(c, code, details="המעלית נתקעה", phone=PHONE)
     body = card(c, code).json()
-    assert set(body) == {"organization", "logo", "theme", "name", "place", "kind", "problems", "emergency_phone"}
+    assert set(body) == {"organization", "logo", "theme", "name", "place", "kind", "problems", "emergency_phone", "ask_danger"}
     assert body["organization"] == "מגדלי הדר" and body["name"] == "מעלית 2" and body["place"] == "בניין א׳, קומה 3"
     assert body["problems"] == ["no_come", "between", "door", "noise", "light", "other"] and body["emergency_phone"] == "*1234"
     text = json.dumps(body, ensure_ascii=False)
@@ -676,7 +676,7 @@ def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
     fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
     fill(s4, code, rs.DANGER_OPEN, "other", details="יש אדם לכוד", mode="separate")
     n, before = len(drafts(s4)), len(alerts(s4))
-    assert report(c, code, "between", ua="b").status_code == 200
+    assert report(c, code, "between", ua="b", in_danger="yes").status_code == 200
     assert report(c, code, "other", details="אדם לכוד בפנים", ua="c").status_code == 200
     assert len(drafts(s4)) == n and len(alerts(s4)) == before + 2, "another problem rings at once"
     d = next(one(s4, x["id"]).json() for x in drafts(s4) if x["report_count"] == 3)

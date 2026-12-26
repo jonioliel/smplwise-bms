@@ -613,6 +613,9 @@ SCHEMA: dict[tuple[str, ...], tuple[Any, Callable[[Any], Any]]] = {
     # who gets the one message after an approval: the first 3 numbers of a draft in the send hours | every number left, at any hour (the owner,
     # 24.12). The numbers were typed by strangers and never verified; the cap of a day stays in both
     ("intake", "sticker_reply_to"): ("first3", _choice("first3", "all")),
+    # STICKER-DANGER-ASK-2830: when a serious problem without words of danger rings in the quiet hours: after a yes to "is a person in danger now?" |
+    # every one, without a question | none, without a question. Words of danger ring in all three
+    ("intake", "sticker_night_ring"): ("ask", _choice("ask", "always", "never")),
 }
 
 STAT_NUMBERS: tuple[str, ...] = ("response", "arrival", "repeat", "quote", "returned", "volume")
