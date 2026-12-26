@@ -54308,10 +54308,11 @@
       "docs/changes/FLOOR-FIT-PHONE-2810.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/FLOOR-FIT-PHONE-2810. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/FLOOR-FIT-PHONE-2810. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54349,10 +54350,11 @@
       "docs/changes/SEARCH-FILTER-COUNT-2810.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/SEARCH-FILTER-COUNT-2810. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/SEARCH-FILTER-COUNT-2810. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54393,10 +54395,11 @@
       "docs/changes/FORM-ERROR-SEEN-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/FORM-ERROR-SEEN-2820. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/FORM-ERROR-SEEN-2820. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54420,7 +54423,7 @@
     "test_ids": [
       "AT-RELEASE-2812-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -54433,10 +54436,11 @@
       "docs/changes/RELEASE-2812-TRAIN.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/TRAIN-2812. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/TRAIN-2812. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54471,10 +54475,11 @@
       "docs/changes/METERS-DIAGRAM-ALL-2830.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/METERS-DIAGRAM-ALL-2830. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/METERS-DIAGRAM-ALL-2830. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54509,10 +54514,11 @@
       "docs/changes/UNBILLED-CHANGE-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/UNBILLED-CHANGE-2820. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/UNBILLED-CHANGE-2820. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54547,10 +54553,11 @@
       "docs/changes/RETRY-KEEPS-FOCUS-2820.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/RETRY-KEEPS-FOCUS-2820. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/RETRY-KEEPS-FOCUS-2820. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54585,10 +54592,11 @@
       "docs/changes/DANGER-NEGATION-2812.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/DANGER-NEGATION-2812. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/DANGER-NEGATION-2812. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54623,10 +54631,11 @@
       "docs/changes/INTAKE-CAP-URGENT-2812.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/INTAKE-CAP-URGENT-2812. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/INTAKE-CAP-URGENT-2812. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   },
   {
@@ -54661,10 +54670,11 @@
       "docs/changes/METERS-TILE-CUT-2812.md"
     ],
     "evidence": [
-      "2026-12-26: Registered for 2.81.2; developed on pilot/METERS-TILE-CUT-2812. Nothing of it is in 2.81.1"
+      "2026-12-26: Registered for 2.81.2; developed on pilot/METERS-TILE-CUT-2812. Nothing of it is in 2.81.1",
+      "2026-12-26: Released in 2.81.2 (tag v2.81.2). Closed by two runs of the gate (2026-12-26): the full run at `effe0b033b` with one red server test, and the follow-up run at `aec24108cf`, which changes three test files only: PASS. (docs/changes/RELEASE-2812-TRAIN.md section 8)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aec24108c",
     "actual_cost_usd": null
   }
 ]

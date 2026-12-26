@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-26T06:44:47.375202+00:00
+Generated: 2026-12-26T16:58:21.067491+00:00
 
 Tasks: 1296 | Requirements: 1412 | Tests: 1429 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 31
 - BLOCKED: 27
-- DONE: 564
+- DONE: 565
 - IN_PROGRESS: 3
-- REVIEW: 671
+- REVIEW: 670
 
 ## Release scope counts
 - BETA: 20
@@ -1344,7 +1344,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FLOOR-FIT-PHONE-2810](tasks/FLOOR-FIT-PHONE-2810.md) | V2 | REVIEW | Two tests that failed on a busy machine without a fault in the product: the states of the floor step on a phone, and the generation fence | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750, FLAKY-TENANTS-2790 |
 | [SEARCH-FILTER-COUNT-2810](tasks/SEARCH-FILTER-COUNT-2810.md) | V2 | REVIEW | The badge of the filters key on the residents screen counts the filters, not the search text | TENANTS-RESIDENTS-2690 |
 | [FORM-ERROR-SEEN-2820](tasks/FORM-ERROR-SEEN-2820.md) | V2 | REVIEW | What the server answers to Save is on the screen | TURNOVER-SEAL-2790 |
-| [RELEASE-2812-TRAIN](tasks/RELEASE-2812-TRAIN.md) | V2 | REVIEW | Release 2.81.2: the train, its gate and its publish | RELEASE-2811-TRAIN |
+| [RELEASE-2812-TRAIN](tasks/RELEASE-2812-TRAIN.md) | V2 | DONE | Release 2.81.2: the train, its gate and its publish | RELEASE-2811-TRAIN |
 | [METERS-DIAGRAM-ALL-2830](tasks/METERS-DIAGRAM-ALL-2830.md) | V2 | REVIEW | The electrical diagram with every meter at once | — |
 | [UNBILLED-CHANGE-2820](tasks/UNBILLED-CHANGE-2820.md) | V2 | REVIEW | What a correction really does to the bill that has hours missing | — |
 | [RETRY-KEEPS-FOCUS-2820](tasks/RETRY-KEEPS-FOCUS-2820.md) | V2 | REVIEW | The keyboard stays on "try again" when a resident's card goes into pages for a moment | — |
