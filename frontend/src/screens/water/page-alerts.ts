@@ -18,6 +18,7 @@ import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../w
 import { alertsPagesCss, waterCss } from '../../water/styles';
 import { durationWords, eventChip, eventKindLabel, eventValue } from '../../water/ui';
 import { snoozedToast } from '../../water/billing-format';
+import { longNumber } from '../../electricity/tile-number';
 import { wt, wtLang } from '../../water/i18n';
 import { appendPage, foldRefresh } from '../../water/alert-pages';
 import { spotOf } from '../../electricity/unit-name';
@@ -305,7 +306,7 @@ export class WaterAlertsPage extends LitElement {
       <div class="tile"><div class="k">${wt('tOpen')}</div><div class="v ${s?.open ? 'alarm' : ''}"><span class="num" data-t-open>${s?.open ?? 0}</span></div></div>
       <div class="tile"><div class="k">${wt('tClosedWeek')}</div><div class="v"><span class="num" data-t-closed>${closedWeek}</span></div></div>
       <div class="tile"><div class="k">${wt('tSnoozed')}</div><div class="v"><span class="num" data-t-snz>${s?.snoozed ?? 0}</span></div></div>
-      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v"><span class="num nw" data-t-rule>${night ? `${night.night_from}-${night.night_to}` : '-'}</span>${r ? html`<span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span>` : nothing}</div></div>
+      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v" data-long=${longNumber(night ? `${night.night_from}-${night.night_to}` : '')}><span class="num nw" data-t-rule>${night ? `${night.night_from}-${night.night_to}` : '-'}</span>${r ? html`<span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span>` : nothing}</div></div>
     </div>`;
     const body = !rows.length
       ? html`<sw-state-panel icon="check" state="empty" heading=${wt('emptyAlerts')} data-no-alerts></sw-state-panel>`

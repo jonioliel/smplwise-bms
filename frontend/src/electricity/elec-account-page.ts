@@ -199,12 +199,12 @@ export class ElecAccountPage extends ElecBase {
       ${s.notes.map((t) => alertBox('warn', t.text ?? t.text_he))}
       ${this.gaps(s, perms, false)}
       <div class="tiles" data-elec-tiles>
-        <div class="tile"><div class="k">${tr('צריכה בתקופה')}</div><div class="v">${n(f2or(s.kwh))}<span class="u">${tr('קוט״ש')}</span></div></div>
+        <div class="tile"><div class="k">${tr('צריכה בתקופה')}</div><div class="v" data-long=${longNumber(f2or(s.kwh))}>${n(f2or(s.kwh))}<span class="u">${tr('קוט״ש')}</span></div></div>
         ${dayTile}
-        <div class="tile"><div class="k">${tr('צפי לסוף התקופה')}</div><div class="v">${n(f0or(s.forecast_kwh))}<span class="u">${tr('קוט״ש')}</span></div></div>
+        <div class="tile"><div class="k">${tr('צפי לסוף התקופה')}</div><div class="v" data-long=${longNumber(f0or(s.forecast_kwh))}>${n(f0or(s.forecast_kwh))}<span class="u">${tr('קוט״ש')}</span></div></div>
         ${s.amount_so_far !== undefined
-          ? html`<div class="tile" data-tile="amount"><div class="k">${tr('סכום עד כה')}</div><div class="v">${n(s.amount_so_far)}<span class="u">₪</span></div></div>`
-          : html`<div class="tile"><div class="k">${tr('ממוצע ליום')}</div><div class="v">${n(f2or(s.avg_per_day))}<span class="u">${tr('קוט״ש')}</span></div></div>`}
+          ? html`<div class="tile" data-tile="amount"><div class="k">${tr('סכום עד כה')}</div><div class="v" data-money data-long=${longNumber(s.amount_so_far)}>${n(s.amount_so_far)}<span class="u">₪</span></div></div>`
+          : html`<div class="tile"><div class="k">${tr('ממוצע ליום')}</div><div class="v" data-long=${longNumber(f2or(s.avg_per_day))}>${n(f2or(s.avg_per_day))}<span class="u">${tr('קוט״ש')}</span></div></div>`}
       </div>
       <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('מונים בנוסחה')}</b><span class="sp"></span><span class="mut">${s.account.formula.sentence_he}</span></div>
         ${this.phone

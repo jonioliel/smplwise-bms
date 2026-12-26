@@ -19,6 +19,7 @@ import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, billHead, correctedParts, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
+import { longNumber } from '../../electricity/tile-number';
 import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { climbToldText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
@@ -298,8 +299,8 @@ export class WaterBillsPage extends LitElement {
       </div>
       <div class="tiles" data-tiles>
         <div class="tile"><div class="k">${wt('tBillDrafts')}</div><div class="v"><span class="num" data-bt="draft">${cnt('draft')}</span></div></div>
-        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v"><span class="num" data-bt="open">${fmtIls(this.sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
-        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v"><span class="num" data-bt="paid">${fmtIls(this.sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${correctedParts(this.sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(this.sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
+        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v" data-money data-long=${longNumber(fmtIls(this.sums.open).replace('\u00a0₪', ''))}><span class="num" data-bt="open">${fmtIls(this.sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
+        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v" data-money data-long=${longNumber(fmtIls(this.sums.paid).replace('\u00a0₪', ''))}><span class="num" data-bt="paid">${fmtIls(this.sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${correctedParts(this.sums).length ? html`<div class="below virtual" data-bt="corrected">${correctedParts(this.sums).map((p, i) => html`<span>${i ? html`<i aria-hidden="true">·</i>` : nothing}${p}</span>`)}</div>` : nothing}</div>
         <div class="tile"><div class="k">${wt('tLate')}</div><div class="v ${late ? 'alarm' : ''}"><span class="num" data-bt="late">${late}</span></div></div>
       </div>
       ${list.length ? billsTable(list, false) : html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noBillsFound')}></sw-state-panel>`}

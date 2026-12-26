@@ -260,7 +260,7 @@ export class McOverview extends LitElement {
         grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.95fr) minmax(0, 0.7fr) minmax(0, 1.75fr);
       }
       :host([layout='mid']) .band[data-slim] {
-        grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 1.9fr);
+        grid-template-columns: minmax(0, 1.45fr) minmax(min-content, 0.95fr) minmax(0, 0.8fr) minmax(0, 1.9fr);
       }
       .kinds {
         display: grid;
