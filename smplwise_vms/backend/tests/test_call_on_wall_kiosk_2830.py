@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from test_intercom import CAM_OVERVIEW, JPEG, SNAP, camera_feed, fake_go2rtc, feed  # noqa: F401 - fixtures
 from test_page_access_sweep_2770 import _limit_other
 
+from smplwise.db import Database, now_iso
 from smplwise.main import create_app
 from smplwise.routers import access_control_stills
 from smplwise.services import intercom_calls, intercom_sync
@@ -203,6 +204,8 @@ def test_the_picture_through_the_real_path(feed, fake_go2rtc, monkeypatch):  # n
     assert c.get(SNAP.format("entry-a")).content == earlier
     [kept] = (s.data_dir / "snapshots" / "intercom").glob("*.jpg")
     os.utime(kept, (time.time() - 30, time.time() - 30))  # the visitor before this one, and still young enough for the staff's card
+    with Database(s.db_path).connection() as conn:  # both may watch a recorder, so both may open a screen
+        conn.execute("INSERT INTO recorders(id, name, created_at) VALUES ('nvr-1', 'N', ?)", (now_iso(),))
     yes, no = _limit_other(c, s, "olga", "operator", open_=True), _limit_other(c, s, "noah", "operator", open_=False)
     ids = {u["name"]: u["id"] for u in c.get(f"{API}/intercom/calls/screens").json()["people"]}
     rows = [{"user_id": i, "show": True, "stations": [], "picture": True, "sound": False} for n, i in ids.items() if n in ("olga", "noah") or i in ("dev-olga", "dev-noah")]
