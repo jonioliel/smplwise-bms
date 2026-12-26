@@ -1,8 +1,10 @@
 """PLACE-DENY-2830: a deny on a floor, a building or a site holds for a person whose permission covers the whole installation too: the
-devices that stand there are not his to operate. Everything else he holds, and everybody without such a deny, stay as they were.
+devices that stand there are not his to operate or to see, and no alert about them reaches him. Everything else he
+holds, and everybody without such a deny, stay as they were.
 Fakes only: nothing leaves the process."""
 from __future__ import annotations
 
+import datetime as dt
 import itertools
 import json
 import re
@@ -25,8 +27,9 @@ from test_media_commands import m  # noqa: F401 - fixture
 
 from smplwise.db import now_iso
 from smplwise.rbac import INSTALLATION, ROLES, authorize
-from smplwise.services import ha_scope, ha_sync, media_store, schedule_view
+from smplwise.services import door_automation, ha_scope, ha_sync, media_store, schedule_view
 from smplwise.services.access_grants import principal_of
+from smplwise.services.notify_visibility import Reach
 
 API = "/api/v1"
 _n = itertools.count(1)
@@ -267,19 +270,20 @@ def test_a_group_with_a_device_of_the_denied_place_is_refused_whole(house):
 
 @pytest.fixture()
 def guarded(alarm_app):
-    """One panel stands on floor 2, the other nowhere. whole and but2 are site administrators of the installation, but2 with a deny on
-    floor 2; nobody needs a code."""
+    """One panel stands on floor 2, the other nowhere. All are site administrators of the installation, but2 with a deny of all of it on
+    floor 2, sees with a deny of the operating alone; nobody needs a code."""
     app, s, c, calls, _answer = alarm_app
     ids = seed_tree(c)
     panels = _panels(c)["panels"]
     here = next(p for p in panels if any(z.get("bypass") for z in p["zones"]))
     other = next(p["entity_id"] for p in panels if p["entity_id"] != here["entity_id"] and "arm_away" in p["arm_modes"])
     _place(c, ids["floor2"], here["entity_id"])
-    for user in ("whole", "but2"):
+    for user in ("whole", "but2", "sees"):
         bind(c, s, user, "site_admin", "installation", "*")
         r = c.put(f"{API}/alarm/users/dev-{user}/policy", json={"arm_policy": "no_code", "disarm_policy": "no_code"}, headers=BOSS)
         assert r.status_code == 200, r.text
     _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
+    _deny(app, "sees", _role(c, "הפעלת אזעקה", "alarm.arm", sensitive=("alarm.disarm", "alarm.bypass")), ("floor", ids["floor2"]))
     zone = next(z["entity_id"] for z in here["zones"] if z.get("bypass"))
     return {"app": app, "s": s, "c": c, "calls": calls, "ids": ids, "here": here["entity_id"], "other": other, "zone": zone}
 
@@ -287,18 +291,20 @@ def guarded(alarm_app):
 @pytest.mark.parametrize("action", ["arm_away", "disarm"])
 def test_a_panel_is_armed_and_disarmed_everywhere_but_in_the_denied_place(guarded, action):
     w, c = guarded, guarded["c"]
-    r = _alarm(c, w["here"], action, as_user("but2"), confirmed=True)
+    assert _alarm(c, w["here"], action, as_user("but2"), confirmed=True).status_code == 404, "he does not see it"
+    r = _alarm(c, w["here"], action, as_user("sees"), confirmed=True)
     assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
     assert w["calls"] == [], "nothing was sent"
-    assert _denied_rows(w["app"], "but2")[-1] == ("alarm.disarm" if action == "disarm" else "alarm.arm", "floor", w["ids"]["floor2"], "explicit_deny")
-    for user, panel in (("but2", w["other"]), ("whole", w["here"])):
+    assert _denied_rows(w["app"], "sees")[-1] == ("alarm.disarm" if action == "disarm" else "alarm.arm", "floor", w["ids"]["floor2"], "explicit_deny")
+    for user, panel in (("but2", w["other"]), ("sees", w["other"]), ("whole", w["here"])):
         r = _alarm(c, panel, action, as_user(user), confirmed=True)
         assert r.status_code != 403, (user, r.text)
 
 
 def test_a_zone_is_bypassed_everywhere_but_in_the_denied_place(guarded):
     w, c = guarded, guarded["c"]
-    r = _bypass(c, w["zone"], True, as_user("but2"), confirmed=True)
+    assert _bypass(c, w["zone"], True, as_user("but2"), confirmed=True).status_code == 404
+    r = _bypass(c, w["zone"], True, as_user("sees"), confirmed=True)
     assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
     assert w["calls"] == []
     r = _bypass(c, w["zone"], True, as_user("whole"), confirmed=True)
@@ -327,7 +333,10 @@ def test_a_screen_is_operated_everywhere_but_in_the_denied_place(m):
     for user in ("whole", "but2"):
         bind(c, s, user, "site_admin", "installation", "*")
     _deny(app, "but2", "site_admin", ("floor", ids["floor2"]))
-    assert media_seed.send(c, keys["samsung"], "power_off", as_user("but2")).status_code == 403
+    bind(c, s, "sees", "site_admin", "installation", "*")
+    _deny(app, "sees", _role(c, "הפעלת מסכים", "media.control", "media.power"), ("floor", ids["floor2"]))
+    assert media_seed.send(c, keys["samsung"], "power_off", as_user("but2")).status_code == 404, "he does not see it"
+    assert media_seed.send(c, keys["samsung"], "power_off", as_user("sees")).status_code == 403
     assert calls == []
     assert media_seed.send(c, keys["kitchen"], "power_on", as_user("but2")).status_code == 202
     assert media_seed.send(c, keys["samsung"], "power_off", as_user("whole")).status_code == 202
@@ -340,10 +349,12 @@ def test_a_camera_is_cast_everywhere_but_to_a_screen_in_the_denied_place(cast_wo
     _place(w.c, ids["floor2"], "media_player.tv_living")
     for key in (w.living, w.bedroom):
         w.allow(key)
-    for user in ("whole", "but2"):
+    for user in ("whole", "but2", "sees"):
         bind(w.c, w.settings, user, "operator", "installation", "*")
     _deny(w.app, "but2", "operator", ("floor", ids["floor2"]))
-    r = w.start(w.living, headers=as_user("but2"))
+    _deny(w.app, "sees", _role(w.c, "הקרנה", "media.cast"), ("floor", ids["floor2"]))
+    assert w.start(w.living, headers=as_user("but2")).status_code == 404, "he does not see it"
+    r = w.start(w.living, headers=as_user("sees"))
     assert (r.status_code, r.json()["code"]) == (403, "forbidden"), r.text
     assert w.calls == [], "nothing was sent"
     assert w.start(w.bedroom, camera="cam1", headers=as_user("but2")).status_code == 202
@@ -415,7 +426,11 @@ def test_a_script_with_a_device_of_the_denied_place_is_refused_whole(items):
     other = _script(w["app"], w["fake"], "hall_off", [_call("light.turn_off", "light.hall")])
     _refused_whole(w, mixed)
     assert _start(w["c"], other, "but2").status_code == 202
-    assert _run_script(w["c"], "both_off", as_user("but2")).status_code == 403, "the scripts screen keeps the same rule"
+    assert _run_script(w["c"], "both_off", as_user("but2")).status_code == 404, "the scripts screen does not show it to him"
+    bind(w["c"], w["s"], "sees", "site_admin", "installation", "*")
+    _deny(w["app"], "sees", _role(w["c"], "הפעלה", "devices.control", sensitive=("ha.entity.control",)), ("floor", w["ids"]["floor2"]))
+    r = _run_script(w["c"], "both_off", as_user("sees"))
+    assert (r.status_code, r.json()["code"]) == (403, "entity_not_controllable"), r.text
 
 
 @pytest.mark.parametrize("through", ["scene", "script", "automation", "group", "a script in a group"])
@@ -490,6 +505,8 @@ def test_every_way_to_operate_a_device_keeps_the_rule(items):
     for eid in ("light.office", "light.salon", scene, script):
         assert "entity_not_controllable" in {r["code"] for r in _reasons(w, "sees", eid)}, ("a schedule", eid)
         assert "entity_not_controllable" not in {r["code"] for r in _reasons(w, "whole", eid)}, ("a schedule", eid)
+    for eid in (scene, script):
+        assert len(_reasons(w, "sees", eid)) == 1 and not re.search("תאורת|Office light", json.dumps(_reasons(w, "sees", eid), ensure_ascii=False)), "it names no device"
     # the scene and the script that "whole" was allowed to run turned the light off in the home system: a bulk action asks for a light that is on
     w["fake"].states["light.office"]["state"] = "on"
     seed_mirror(app.state.db, w["fake"])
@@ -556,6 +573,151 @@ def test_an_everyday_operator_is_refused_only_what_the_deny_takes(items):
     assert _start(c, office, "dan2").status_code == 403
 
 
+# ---------------------------------------------------------------- what he sees
+
+HOUSE = {"light.lobby", "lock.front", "light.lobby_spot", "light.garden"}
+THERE = {"light.lobby", "lock.front"}
+
+
+def _get(c, user: str, path: str, status: int = 200, **params):
+    r = c.get(f"{API}/{path}", params=params, headers=as_user(user))
+    assert r.status_code == status, (user, path, r.status_code, r.text[:300])
+    return r
+
+
+def _ids(text: str) -> set[str]:
+    return set(re.findall(r'"((?:light|lock)\.[a-z0-9_]+)"', text)) & HOUSE
+
+
+def test_the_lists_the_page_of_a_device_and_the_search(house):
+    w, c = house, house["c"]
+    for path, params in (("ha/entities", {"limit": 500}), ("devices/areas/lobby", {}), ("search", {"q": "light."}), ("search", {"q": "lock."})):
+        whole, seen = _ids(_get(c, "whole", path, **params).text), _ids(_get(c, "but2", path, **params).text)
+        assert whole & THERE, (path, params, "the check is of a list that shows them")
+        assert seen == whole - THERE, (path, params)
+    assert _get(c, "but2", "ha/entities/light.lobby", 403).json()["details"]["target_type"] == "installation"
+    assert _denied_rows(w["app"], "but2")[-1] == ("entity.state.read", "floor", w["ids"]["floor2"], "explicit_deny")
+    for eid in ("light.lobby_spot", "light.garden"):
+        _get(c, "but2", f"ha/entities/{eid}")
+    _get(c, "whole", "ha/entities/light.lobby")
+    _get(c, "but2", "devices/light.lobby/activity", 404)
+    _get(c, "whole", "devices/light.lobby/activity")
+
+
+def test_the_search_does_not_name_a_denied_floor(house):
+    w, c = house, house["c"]
+    with w["app"].state.db.connection(mode="read") as conn:
+        names = {k: conn.execute("SELECT name FROM floors WHERE id = ?", (w["ids"][k],)).fetchone()[0] for k in ("floor2", "floor3")}
+
+    def floors(user: str, k: str) -> set[str]:
+        return {r["id"] for r in _get(c, user, "search", q=names[k]).json()["results"] if r["kind"] == "floor"}
+
+    assert w["ids"]["floor2"] in floors("whole", "floor2") and w["ids"]["floor2"] not in floors("but2", "floor2")
+    assert w["ids"]["floor3"] in floors("but2", "floor3")
+
+
+def test_the_push_socket_sends_nothing_of_the_denied_place(house):
+    c = house["c"]
+
+    def pushed(user: str) -> set[str]:
+        out: list[str] = []
+        with c.websocket_connect(f"{API}/ha/ws", headers=as_user(user)) as ws:
+            for eid in ("light.lobby", "light.lobby_spot", "light.garden"):
+                for state in ("on", "off"):
+                    assert c.post(f"{API}/ha/dev/states", json={"states": [{"entity_id": eid, "state": state}]}).status_code == 200
+            while out.count("light.garden") < 2:
+                msg = json.loads(ws.receive_text())
+                if msg["type"] == "entity_state_changed":
+                    out.append(msg["payload"]["entity"]["entity_id"])
+        return set(out)
+
+    assert pushed("whole") == {"light.lobby", "light.lobby_spot", "light.garden"}
+    assert pushed("but2") == {"light.lobby_spot", "light.garden"}
+
+
+# ---------------------------------------------------------------- events and alerts
+
+@pytest.fixture()
+def told(house):
+    """One event and one alert of a rule about each light."""
+    w, c = house, house["c"]
+    now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=60)
+    r = c.post(f"{API}/rules", json={"name": "כל האירועים", "trigger": {"types": ["other"]}, "scope": {}, "window": {}, "cooldown_s": 0, "actions": []})
+    assert r.status_code == 201, r.text
+    with w["app"].state.db.connection() as conn:
+        for n, eid in enumerate(("light.lobby", "light.lobby_spot", "light.garden")):
+            at = (now + dt.timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            conn.execute("INSERT INTO events(id, source, raw_type, type, camera_id, channel, occurred_at, received_at, state, count, severity, confidence, details_json, "
+                         "dedup_key, created_at) VALUES (?,'ha','x','other',NULL,1,?,?,'none',1,'info','measured',?,?,?)",
+                         (f"e-{eid}", at, at, json.dumps({"entity_id": eid, "name": eid, "from": "off", "to": "on"}), f"t:{eid}", at))
+            conn.execute("INSERT INTO rule_alerts(id, rule_id, event_id, camera_id, entity_id, fired_at, occurred_at, reasons_json, message) "
+                         "VALUES (?,?,?,NULL,?,?,?,'[]','x')", (f"a-{eid}", r.json()["id"], f"e-{eid}", eid, at, at))
+    return w
+
+
+def test_the_events_of_the_denied_place_are_not_shown(told):
+    w, c = told, told["c"]
+    for user, shown in (("whole", {"light.lobby", "light.lobby_spot", "light.garden"}), ("but2", {"light.lobby_spot", "light.garden"})):
+        assert {e["id"] for e in _get(c, user, "events").json()["events"]} == {f"e-{e}" for e in shown}, user
+        around = _get(c, user, "events/e-light.lobby_spot/correlation").text
+        assert ("light.lobby" in _ids(around)) is ("light.lobby" in shown), user
+    _get(c, "but2", "events/e-light.lobby/correlation", 404)
+    _get(c, "but2", "events/e-light.garden/correlation")
+
+
+def test_the_alerts_of_the_denied_place_do_not_reach_him(told):
+    w, c = told, told["c"]
+    for user, shown in (("whole", {"light.lobby", "light.lobby_spot", "light.garden"}), ("but2", {"light.lobby_spot", "light.garden"})):
+        got = _get(c, user, "rules/alerts").json()
+        assert {a["entity_id"] for a in got["alerts"]} == shown and got["unacked"] == len(shown), user
+        with w["app"].state.db.connection(mode="read") as conn:
+            reach = Reach(conn, principal_of(f"dev-{user}"))
+            for eid in ("light.lobby", "light.lobby_spot", "light.garden"):
+                rule = {"subject_kind": "entity", "subject_id": eid, "category": "general", "origin": {"events_scope": True, "alert_id": f"a-{eid}", "entity_id": eid}}
+                assert reach.can_see(rule) is (eid in shown), (user, eid, "a rule's alert")
+                assert reach.can_see({"subject_kind": "entity", "subject_id": eid, "category": "general", "origin": {}}) is (eid in shown), (user, eid, "the device's own")
+                plan = {"subject_kind": "schedule", "subject_id": "s1", "category": "general", "origin": {"entity_ids": [eid]}}
+                assert reach.can_see(plan) is (eid in shown), (user, eid, "a schedule's")
+            assert reach.can_see({"subject_kind": "schedule", "subject_id": "s1", "category": "general", "origin": {}}), "a schedule that names no device"
+    assert c.post(f"{API}/rules/alerts/a-light.lobby/ack", headers=as_user("but2")).status_code == 404
+    assert c.post(f"{API}/rules/alerts/a-light.garden/ack", headers=as_user("but2")).status_code == 200
+    assert c.post(f"{API}/rules/alerts/a-light.lobby/ack", headers=as_user("whole")).status_code == 200
+
+
+# ---------------------------------------------------------------- the lists of automations and schedules
+
+def test_the_automations_of_the_denied_place_are_not_listed(items):
+    w, c = items, items["c"]
+    _automation(w["app"], w["fake"], "automation.pd_office", "1790000000407", [_call("light.turn_off", "light.office")], "PD office")
+    _automation(w["app"], w["fake"], "automation.pd_hall", "1790000000408", [_call("light.turn_off", "light.hall")], "PD hall")
+    _script(w["app"], w["fake"], "pd_wait", [{"delay": {"seconds": 1}}], alias="PD wait")
+
+    def named(user: str) -> dict[str, dict]:
+        return {i["name"]: i for i in _get(c, user, "automations", limit=500).json()["items"]}
+
+    whole, seen = named("whole"), named("but2")
+    assert {"PD office", "PD hall", "PD wait"} <= set(whole)
+    assert "PD office" not in seen and {"PD hall", "PD wait"} <= set(seen), "an item that names no device stays"
+    with w["app"].state.db.connection(mode="read") as conn:
+        configs = dict(conn.execute("SELECT entity_id, config_json FROM ha_config_items").fetchall())
+        for name in set(whole) - set(seen):
+            assert "light.office" in (configs.get(whole[name]["entity_id"]) or ""), (name, "nothing else is lost")
+        reach = {i: [door_automation.manage_reach(conn, principal_of(f"dev-{u}"), i) for u in ("whole", "but2")] for i in ("1790000000407", "1790000000408")}
+    assert reach == {"1790000000407": ["installation", None], "1790000000408": ["installation", "installation"]}
+
+
+def test_a_schedule_follows_the_place_of_its_devices(items, monkeypatch):
+    w = items
+    monkeypatch.setattr(schedule_view, "item_entities", lambda core: core["ids"])
+    with w["app"].state.db.connection(mode="read") as conn:
+        for user, office in (("whole", True), ("but2", False)):
+            ctx = schedule_view.Ctx(conn, principal_of(f"dev-{user}"))
+            got = [schedule_view.is_visible(ctx, {"ids": ids}) for ids in (["light.office"], ["light.hall"], ["light.hall", "light.office"], [])]
+            assert got == [office, True, office, True], user
+            trashed = [ctx.access.holds_trashed("schedule.manage", json.dumps([{"entity_id": e}])) for e in ("light.office", "light.hall")]
+            assert trashed == [office, True], user
+
+
 # ---------------------------------------------------------------- nobody else loses anything
 
 def test_the_deny_of_a_deleted_floor_takes_nothing(house):
@@ -589,6 +751,10 @@ def test_without_a_deny_every_holder_keeps_everything(house):
                 wide, floors = ha_scope.visible_floors(conn, one, permission)
                 assert not wide and not floors.everywhere and set(floors) <= {w["ids"]["floor2"]}, (role, permission)
     assert checked > 50
+    with w["app"].state.db.connection(mode="read") as conn:
+        for user in ("whole", "all0", "one0"):
+            for permission in ("events.read", "entity.state.read", "devices.read"):
+                assert ha_scope.out_of_reach(conn, principal_of(f"dev-{user}"), permission) == frozenset(), (user, permission)
 
 
 def test_a_person_of_one_floor_is_refused_as_before(house):

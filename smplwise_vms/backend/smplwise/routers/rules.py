@@ -16,7 +16,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import rules as svc
 from ..services import rules_store as store
 from ..services.access import require_camera
-from ..services.ha_scope import alarm_hidden, event_scope
+from ..services.ha_scope import entity_events_hidden, event_scope
 from ..services.page_sources import Sources
 from ..wire import wire
 from ..wire.rules import AlarmRule, AlarmRuleList, RuleAlertList, RuleAlertRow, RuleDryRun
@@ -192,7 +192,7 @@ def list_alerts(principal: Principal = Depends(current_principal_ro), conn: sqli
 def ack_alert(alert_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "events.ack", INSTALLATION)
     a = store.alert(conn, alert_id)
-    if not a or (a["entity_id"] and a["entity_id"] in alarm_hidden(conn, principal)):  # SCOPE-LISTS-2820: as in the list
+    if not a or entity_events_hidden(conn, principal, a["entity_id"]):  # SCOPE-LISTS-2820: as in the list
         raise not_found("ההתראה לא נמצאה.")
     if a["camera_id"]:
         require_camera(conn, principal, a["camera_id"], "events.ack")  # T055: a camera deny holds past the installation grant

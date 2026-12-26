@@ -35,6 +35,20 @@ A deny on a place that was deleted takes nothing. A deny takes only what its rol
 - Turning an automation off asks the permission to manage it, as before, and nothing of what it drives.
 - `test_a_new_way_to_send_an_action_has_to_join_the_rule` lists the places that send to a device; a new one fails it.
 
+## Part 2: seeing and alerts
+
+The same rule for every permission, no longer for the operating ones alone.
+
+- Lists, the page of a device, its activity, the map's push socket and the search leave out what stands in the denied place. The search does not
+  name a denied floor.
+- Stored events, their surroundings and the alerts of rules about such a device are not shown and not sent (`ha_scope.events_hidden`). A
+  notification of a schedule follows the devices it names.
+- An automation, a script, a scene or a schedule that names such a device is not listed; one that names no device stays. A deleted one is
+  removed for good only by whoever holds all its devices.
+- What asks for the whole installation because the devices are not known stays with a holder of all of it.
+- An action on a device he does not see answers as for a device that does not exist, where the route already did so (the alarm, screens,
+  casting).
+
 ## What stays as it was
 
 - A device that stands on no map and belongs to no place through the home mapping stays open. The access screen has to say so; its wording is

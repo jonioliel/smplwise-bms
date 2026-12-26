@@ -85,6 +85,17 @@ class Access:
     def wide(self, perm: str) -> bool:
         return bool(self.reach.get(perm, (False, set()))[0])
 
+    def whole(self, perm: str) -> bool:
+        """PLACE-DENY-2830: held on the installation, with or without a denied place: what an item that names no device asks. `wide` stays
+        the question of an item whose devices are not known."""
+        wide, floors = self.reach.get(perm, (False, set()))
+        return bool(wide or getattr(floors, "everywhere", False))
+
+    def holds_trashed(self, perm: str, entities_json: str | None) -> bool:
+        """PLACE-DENY-2830: held on the installation, and no device of the deleted item stands in a denied place."""
+        ids = [e["entity_id"] for e in json.loads(entities_json or "[]") if isinstance(e, dict)]
+        return self.whole(perm) and all(self.allowed(perm, e) for e in ids)
+
     def anywhere(self, perm: str) -> bool:
         wide, floors = self.reach.get(perm, (False, set()))
         return bool(wide or floors)
@@ -338,7 +349,7 @@ class Ctx:
         areas are never a scope), `areas` is always empty (kept for clients that read it)."""
         a = self.access
         perms = (MANAGE, SCENE_MANAGE, SCRIPT_RUN, SCRIPT_MANAGE)
-        wide = any(a.wide(p) for p in perms)
+        wide = any(a.whole(p) for p in perms)
         ids: set[str] = set()
         for p in perms:
             ids |= set(a.reach.get(p, (False, set()))[1])
@@ -1138,7 +1149,7 @@ def visible(ctx: Ctx, kind: str, facts: dict[str, Any], *, source: str = "ui", e
     perms = VIEW_PERMS[kind]
     a = ctx.access
     if kind == "scene" and source == "integration":
-        return bool(entity_id) and (any(a.wide(p) for p in perms) or a.control(entity_id))
+        return bool(entity_id) and (any(a.whole(p) and a.allowed(p, entity_id) for p in perms) or a.control(entity_id))
     ents = facts["targets"]
     if ents:
         if all(entity_ok(ctx, perms, e) for e in ents):
@@ -1147,7 +1158,7 @@ def visible(ctx: Ctx, kind: str, facts: dict[str, Any], *, source: str = "ui", e
     trig = facts["trigger_entities"]
     if trig:
         return all(entity_ok(ctx, perms, e) for e in trig)
-    return any(a.wide(p) for p in perms)
+    return any(a.whole(p) for p in perms)
 
 
 # ---------------------------------------------------------------- rights
@@ -1317,7 +1328,7 @@ def change_reasons(ctx: Ctx, kind: str, old: dict[str, Any] | None, new: dict[st
     perm = MANAGE_OF[kind]
     out: list[dict[str, Any]] = []
     ents = list(dict.fromkeys((old["targets"] if old else []) + (new["targets"] if new else [])))
-    if not ents and not a.wide(perm):
+    if not ents and not a.whole(perm):
         out.append(reason("no_permission"))
     for e in ents:
         if not a.allowed(perm, e):
@@ -1348,8 +1359,8 @@ def ref_reasons(ctx: Ctx, facts: dict[str, Any]) -> list[dict[str, Any]]:
                 targets = facts_of(ctx, "automation", rd, entity_id=ref["entity_id"], depth=EFFECT_DEPTH)["targets"]
             except (ValueError, TypeError):
                 targets = None
-        if targets is None or not targets:
-            if not a.wide(MANAGE):
+        if not targets:
+            if not (a.wide(MANAGE) if targets is None else a.whole(MANAGE)):
                 out.append(reason("no_permission", ref["entity_id"]))
         elif any(not a.allowed(MANAGE, e) for e in targets):
             out.append(reason("no_permission", ref["entity_id"]))
@@ -1386,7 +1397,7 @@ def _run_reasons(ctx: Ctx, kind: str, facts: dict[str, Any], *, entity_id: str |
     perm = MANAGE if kind == "automation" else SCRIPT_RUN
     perms = (perm,) if kind == "automation" else (SCRIPT_RUN, SCRIPT_MANAGE)
     ents = facts["targets"]
-    if not ents and not any(a.wide(p) for p in perms):
+    if not ents and not any(a.whole(p) for p in perms):
         out.append(reason("no_permission"))
     for e in ents:
         if not a.any_allowed(perms, e):

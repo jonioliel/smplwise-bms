@@ -585,7 +585,7 @@ def rights_of(w: W, kind: str, j: Judgement, *, code_view_needed: bool) -> list[
 def _code_scope_ok(w: W, j: Judgement) -> bool:
     a = w.ctx.access
     ents = list(dict.fromkeys((j.old_facts["targets"] if j.old_facts else []) + j.facts["targets"]))
-    return a.wide(scope.CODE_VIEW) or (bool(ents) and all(a.allowed(scope.CODE_VIEW, e) for e in ents))
+    return all(a.allowed(scope.CODE_VIEW, e) for e in ents) if ents else a.whole(scope.CODE_VIEW)
 
 
 def lock_removal_needs_wide(w: W, j: Judgement) -> ApiError | None:
@@ -1007,6 +1007,8 @@ def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
         t = w.conn.execute("SELECT * FROM automation_trash WHERE id = ? AND restored_at IS NULL AND expires_at > ?", (trash_id, store.stamp())).fetchone()
         if t is None:
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
+        if not w.ctx.access.holds_trashed(scope.MANAGE, t["entities_json"]):  # PLACE-DENY-2830
+            raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
         if confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.conn.execute("DELETE FROM automation_trash WHERE id = ?", (trash_id,))
@@ -1476,7 +1478,7 @@ def put_meta(w: W, kind: str, item_id: str, pinned: bool | None, favourite: bool
         w.feature_on()
         view.get_item(w.ctx, kind, item_id)
         if hidden is not None:
-            ok = w.ctx.access.wide(scope.MANAGE_OF[kind]) or authorize(w.conn, w.principal, "system.configure", INSTALLATION).allowed
+            ok = w.ctx.access.whole(scope.MANAGE_OF[kind]) or authorize(w.conn, w.principal, "system.configure", INSTALLATION).allowed
             if kind != "scene" or not ok:
                 raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
             w.conn.execute("INSERT OR IGNORE INTO automation_meta(kind, item_id, created_via, first_seen_at, last_seen_at) VALUES (?, ?, 'external', ?, ?)", (kind, item_id, store.stamp(), store.stamp()))

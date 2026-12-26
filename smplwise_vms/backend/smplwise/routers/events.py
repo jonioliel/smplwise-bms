@@ -25,7 +25,7 @@ from ..mode import is_ha_only
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import correlation, events_cache, events_derive, events_ingest, events_store as store, page_sources, revocation, spotlights, thumbnails
 from ..services.access import RowScope, camera_allowed, event_entity, require_camera
-from ..services.ha_scope import alarm_hidden, event_hidden, event_scope
+from ..services.ha_scope import event_hidden, event_scope, events_hidden, out_of_reach
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from .media import _principal_for_ws
 from ..services.settings_store import setting_value
@@ -53,7 +53,7 @@ def _visible(row: dict[str, Any], wide: bool, sc: RowScope) -> bool:
 
 def _require_row(conn: sqlite3.Connection, principal: Principal, ev: Any, permission: str) -> None:
     """One event by its id: the camera's own decision, or - without a camera - the installation grant and the recorder that sent it. An event
-    of the alarm that is not shown to them answers as one that does not exist (SCOPE-LISTS-2820)."""
+    about an entity that is not shown to them answers as one that does not exist (SCOPE-LISTS-2820, PLACE-DENY-2830)."""
     if isinstance(ev, dict) and event_hidden(conn, principal, ev):
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     if ev["camera_id"]:
@@ -678,7 +678,7 @@ def camera_events(camera_id: str, principal: Principal = Depends(current_princip
 
     # the day's markers are the same for every caller allowed to see this camera (checked above, on every request)
     day = _cached(conn, ("events.timeline", camera_id, date), ("events", "structure"), compute)
-    hidden = alarm_hidden(conn, principal) if any(event_entity(ev) for ev in day["events"]) else frozenset()
+    hidden = events_hidden(conn, principal) if any(event_entity(ev) for ev in day["events"]) else frozenset()
     return {**day, "events": [ev for ev in day["events"] if event_entity(ev) not in hidden]} if hidden else day
 
 
@@ -786,7 +786,7 @@ def event_correlation(event_id: str, principal: Principal = Depends(current_prin
     wide, ids = _scope(conn, principal)
     can_entities = authorize(conn, principal, "entity.state.read", INSTALLATION).allowed
     out = correlation.correlate(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids), include_entities=can_entities,
-                                hidden_entities=alarm_hidden(conn, principal))
+                                hidden_entities=events_hidden(conn, principal) | (out_of_reach(conn, principal, "entity.state.read") if can_entities else frozenset()))
     _with_names(conn, [ev])
     out["event"] = {k: ev.get(k) for k in ("id", "type", "source", "camera_id", "camera_name", "occurred_at", "received_at", "confidence", "details")}
     return localize_for(conn, principal, out)  # I18N-SYSNOTES-2631: the notes in the reader's language

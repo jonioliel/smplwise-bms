@@ -156,8 +156,9 @@ def list_entities(
 @router.get("/ha/entities/{entity_id}", **wire(W.HaEntity))
 def get_entity(entity_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     if not _entity_allowed(conn, principal, entity_id, "entity.state.read"):
-        require(conn, principal, "entity.state.read", INSTALLATION)
-        require(conn, principal, ha_scope.ALARM_VIEW, INSTALLATION)  # the states are read everywhere: it is one of the alarm's own rows
+        ha_scope.refuse(conn, principal, "entity.state.read", entity_id)
+        # the states are read there: it is one of the alarm's own rows
+        ha_scope.refuse(conn, principal, ha_scope.ALARM_VIEW, entity_id, ha_scope.own_placements(conn))
     e = _entity(conn, entity_id)
     e["placements"] = _placements(conn).get(entity_id, [])
     e["can_control"] = _entity_allowed(conn, principal, entity_id, "ha.entity.control")

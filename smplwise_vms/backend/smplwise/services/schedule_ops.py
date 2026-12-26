@@ -1316,11 +1316,13 @@ def purge(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
     w.require_manage()
     with w.audited("schedule.purge", trash_id):
         w.feature_on()
-        if not w.ctx.access.wide(view.MANAGE):
+        if not w.ctx.access.whole(view.MANAGE):
             raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
         t = w.conn.execute("SELECT * FROM schedule_trash WHERE id = ? AND restored_at IS NULL AND expires_at > ?", (trash_id, store.stamp())).fetchone()
         if t is None:
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
+        if not w.ctx.access.holds_trashed(view.MANAGE, t["entities_json"]):  # PLACE-DENY-2830
+            raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
         if confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.conn.execute("DELETE FROM schedule_trash WHERE id = ?", (trash_id,))

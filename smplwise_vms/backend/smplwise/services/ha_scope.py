@@ -1,5 +1,6 @@
 """Who may see which Home Assistant entity (chapters 14/15, CR-007): one rule for the catalogue, the push socket, the
-map bundle and the devices area. An installation-wide holder of the permission sees everything; a holder bound to
+map bundle and the devices area. An installation-wide holder of the permission sees everything but what stands in a place a
+deny takes away from him (PLACE-DENY-2830); a holder bound to
 floors sees only entities placed on those floors - anchored on their map or wired to a circuit of their published
 structure (T085). HA areas and floors are the owner's naming, not a scope - with ONE exception (owner decision 02.11, round 14, answer B):
 on a multi-building site, under the installation setting "הרשאת בניין לפי" = "מפה + מיפוי אזורים" (the default), a holder bound to a
@@ -100,8 +101,7 @@ class FloorSet(set):
         return self.everywhere or set.__len__(self) > 0 or bool(self.mapped)
 
 
-# PLACE-DENY-2830: the permissions that operate a device; for these a deny on a floor, a building or a site also narrows a holder of the
-# whole installation (`visible_floors`)
+# PLACE-DENY-2830: the permissions that operate a device; for these a group is judged by its members too (`_groups_out`)
 OPERATE = frozenset({"ha.entity.control", "devices.control", "devices.control_bulk", "door.unlock", "alarm.arm", "alarm.disarm", "alarm.bypass",
                      "media.control", "media.power", "media.public", "media.bulk", "media.group", "media.queue", "media.cast"})
 _PLACES = ("floor", "building", "site")
@@ -113,7 +113,7 @@ def visible_floors(conn: sqlite3.Connection, principal: Principal, permission: s
     FloorSet is `everywhere` but there."""
     who = Evaluator(conn, principal)
     everywhere = who.authorize(permission, INSTALLATION).allowed
-    if everywhere and not (permission in OPERATE and _denied_somewhere(who, permission)):
+    if everywhere and not _denied_somewhere(who, permission):
         return True, FloorSet()
     floors = FloorSet()
     denied: set[str] = set()
@@ -336,15 +336,37 @@ def alarm_hidden(conn: sqlite3.Connection, principal: Principal, managed: set[st
     return frozenset(e for e in owned if not entity_visible(False, floors, placed, e))
 
 
+def out_of_reach(conn: sqlite3.Connection, principal: Principal, permission: str) -> frozenset[str]:
+    """PLACE-DENY-2830: the entities a deny on their place keeps from a holder of the whole installation; empty for everybody else."""
+    _wide, floors = visible_floors(conn, principal, permission)
+    if not getattr(floors, "everywhere", False):
+        return frozenset()
+    placed = placements(conn)
+    return floors.mapped_out | {e for e in placed if not entity_visible(False, floors, placed, e)}
+
+
+def events_hidden(conn: sqlite3.Connection, principal: Principal, permission: str = "events.read") -> frozenset[str]:
+    """The entities whose stored events and alerts this person is not shown: the alarm's own rows, and what stands in a denied place."""
+    return alarm_hidden(conn, principal) | out_of_reach(conn, principal, permission)
+
+
 def event_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> RowScope:
-    """access.row_scope for whoever shows stored events: the events of the alarm's own rows follow `alarm_hidden` as well."""
-    return replace(row_scope(conn, principal, permission), entities_hidden=alarm_hidden(conn, principal))
+    """access.row_scope for whoever shows stored events: the events about an entity follow `events_hidden` as well."""
+    return replace(row_scope(conn, principal, permission), entities_hidden=events_hidden(conn, principal, permission))
 
 
 def event_hidden(conn: sqlite3.Connection, principal: Principal, ev: dict[str, Any]) -> bool:
-    """Whether one stored event is of an alarm's own row this person is not shown; an event of anything else asks nothing."""
-    eid = event_entity(ev)
-    return bool(eid) and str(eid).split(".", 1)[0] in ALARM_DOMAINS and eid in alarm_hidden(conn, principal)
+    """Whether one stored event is about an entity this person is not shown; an event about no entity asks nothing."""
+    return entity_events_hidden(conn, principal, event_entity(ev))
+
+
+def entity_events_hidden(conn: sqlite3.Connection, principal: Principal, entity_id: str | None) -> bool:
+    """`events_hidden` for one entity."""
+    if not entity_id:
+        return False
+    if str(entity_id).split(".", 1)[0] in ALARM_DOMAINS and entity_id in alarm_hidden(conn, principal):
+        return True
+    return entity_id in out_of_reach(conn, principal, "events.read")
 
 
 def entity_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str, permission: str) -> bool:

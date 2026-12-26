@@ -15,7 +15,7 @@ from typing import Any
 
 from ..db import unlocked
 from ..errors import ApiError
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..rbac import INSTALLATION, Principal, require
 from ..sysnote import note as sysnote
 from . import automation_draft as drafts
 from . import automation_model as model
@@ -244,9 +244,10 @@ def _owner_can(conn: sqlite3.Connection, user_id: str, kind: str, facts: dict[st
     """Whether the user who last changed an item still holds the manage permission over its targets (the review's "owner lost rights")."""
     p = Principal(user_id=user_id, username="", display_name="", source="dev")
     perm = scope.MANAGE_OF[kind]
-    if authorize(conn, p, perm, INSTALLATION).allowed:
-        return True
     ents = facts["targets"]
+    wide, floors = ha_scope.visible_floors(conn, p, perm)
+    if wide or (floors.everywhere and not ents):
+        return True
     return bool(ents) and all(ha_scope.entity_allowed(conn, p, e, perm) for e in ents)
 
 
