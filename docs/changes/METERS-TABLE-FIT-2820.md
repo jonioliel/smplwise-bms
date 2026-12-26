@@ -26,16 +26,29 @@ stands in one line, and there the name and the place were not cut at any length,
 * There, the words of the mark break into a second line.
 * The water meters page: the name and the place are cut with an ellipsis and say the whole of it in their title, as the name in the electricity table does. Below 1100 px it sets `fit` too.
 
+### The list of meter control (`#/infra/electricity/control`)
+
+The number of rows on a page followed the height of the highest row that was drawn, and which rows are drawn follows that number. One row that is higher than the others could be drawn, taken off
+and drawn again without an end, and as that happens before the browser paints, the browser stopped answering. With the invented building, names of every kind and larger letters no row was higher
+than another by more than half a pixel, so it was seen only when a test made one row higher.
+
+The list now takes the count of `components/fit-rows.ts`, the file of SHIFT-SCREENS-2820 as it is there (dab8acc841): a page that was cut lowers the count, and the lower count holds for every page
+of the list until its box is higher, or the width, the language or the filter is another. The width of the table is settled first, and the rows are measured after it.
+
 ## 3. Runs
 
-**Not ready to merge.** The tests and the change are on the branch, and none of them ran when this was written: the queue of the test server is closed until 2.81 is published. The first run is
-of the tests on the interface before the change, where they are to fail.
+The list of meter control ran on the PC, 26.12, on the development server with the invented building. The two tables of section 1 did not run: their first run is on the test server, or in the round
+of the merged tree.
 
 | What | Result |
 |---|---|
 | `unit-meters-table-fit-2820.spec.ts` before the change: nine widths from 900 to 1440 px, Hebrew and English, usual and longest names | NOT_RUN |
 | The same after the change | NOT_RUN |
 | `water-meters-table-fit-2820.spec.ts`, the same widths on the water page, before the change and after it | NOT_RUN |
+| `unit-meters-rows-tall-2820.spec.ts` before the change, one row made 88 px high: first, middle and last on the second page, three sizes | 8 of 9 fell, the browser did not answer |
+| The same before the change, names of every kind and letters of 100, 125 and 150%, Hebrew and English, three sizes | 20 of 21 passed, no two rows of a page differed by more than half a pixel. The first one timed out while the development server started, and passed after the change |
+| The same after the change: the nine with a higher row, and two of the 21 | 11 of 11 passed |
+| The pages of meter control nearby: unit-meter-control-pages-2780, -tabs-2780, unit-virtual-meters-pages-2810, unit-meters-a11y-extreme-2790 and -2800 (development server) | NOT_RUN |
 | Types and eslint | NOT_RUN |
 | The other tables of the product and the pictures | NOT_RUN |
 
@@ -57,9 +70,9 @@ of the tests on the interface before the change, where they are to fail.
 {"id": "METERS-TABLE-FIT-2820", "title": "The tables of the electricity and water meters are not wider than their cards", "epic": "ENERGY",
  "phase": "V2", "dependencies": [], "chapters": [], "screens": [], "owner_role": "frontend",
  "requires_hardware": false,
- "acceptance": ["At every width from 900 to 1440 px the table is not wider than its card, in Hebrew and English, also with the longest names and the mark of an alert"],
+ "acceptance": ["At every width from 900 to 1440 px the table is not wider than its card, in Hebrew and English, also with the longest names and the mark of an alert", "A row that is higher than the others does not stop the browser in the list of meter control"],
  "requirement_ids": ["R-METERS-TABLE-FIT-2820-1"], "test_ids": ["AT-METERS-TABLE-FIT-2820-1"], "status": "IN_PROGRESS", "blocker": null,
- "priority": "P2", "deliverables": ["frontend/src/components/sw-table.ts", "frontend/src/screens/electricity/page-meters.ts", "frontend/src/screens/water/page-meters.ts", "frontend/src/meter-control/touches.ts", "frontend/src/meter-control/live.ts", "frontend/tests/unit-meters-table-fit-2820.spec.ts", "frontend/tests/water-meters-table-fit-2820.spec.ts", "docs/changes/METERS-TABLE-FIT-2820.md"],
+ "priority": "P2", "deliverables": ["frontend/src/components/sw-table.ts", "frontend/src/components/fit-rows.ts", "frontend/src/meter-control/overview.ts", "frontend/tests/unit-meters-rows-tall-2820.spec.ts", "frontend/src/screens/electricity/page-meters.ts", "frontend/src/screens/water/page-meters.ts", "frontend/src/meter-control/touches.ts", "frontend/src/meter-control/live.ts", "frontend/tests/unit-meters-table-fit-2820.spec.ts", "frontend/tests/water-meters-table-fit-2820.spec.ts", "docs/changes/METERS-TABLE-FIT-2820.md"],
  "evidence": ["docs/changes/METERS-TABLE-FIT-2820.md"], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
@@ -69,7 +82,7 @@ of the tests on the interface before the change, where they are to fail.
 {"id": "AT-METERS-TABLE-FIT-2820-1", "requirement_ids": ["R-METERS-TABLE-FIT-2820-1"], "task_ids": ["METERS-TABLE-FIT-2820"],
  "title": "The tables of the electricity and water meters fit their cards at every width", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["cd frontend && SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meters-table-fit-2820.spec.ts", "npx playwright test --project=desktop tests/water-meters-table-fit-2820.spec.ts"],
+ "procedure": ["cd frontend && SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meters-table-fit-2820.spec.ts tests/unit-meters-rows-tall-2820.spec.ts", "npx playwright test --project=desktop tests/water-meters-table-fit-2820.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-25; the runs of the branch are in section 3 of the change document.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
