@@ -23,6 +23,7 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
 import { go, href, route } from './elec-routes';
+import { longNumber } from './tile-number';
 import { INFRA_ELECTRICITY_ACCOUNT_PARTS } from '../shell/nav';
 import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';

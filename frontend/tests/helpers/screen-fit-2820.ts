@@ -108,7 +108,7 @@ const inside = (page: Page): Promise<Misfit[]> =>
         else if (s.display !== 'inline') add('out', name(e, host), by, words(e));
       }
       const texts = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
-      let last: { rect: DOMRect; node: Node; at: number } | null = null;
+      let last = null as { rect: DOMRect; node: Node; at: number } | null;
       for (let n = texts.nextNode(); n; n = texts.nextNode()) {
         const text = n.textContent ?? '';
         if (!n.parentElement || /STYLE|SCRIPT/.test(n.parentElement.tagName) || !text.trim() || !shows(n.parentElement)) continue;

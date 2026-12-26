@@ -88,11 +88,11 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     this.host.requestUpdate();
     if (this.page === 1) this.rows = this.fits();
     const { rows, filter } = this;
-    const at = (page: number) => this.ask({ ...filter, limit: rows, offset: (page - 1) * rows });
+    const at = (page: number): Promise<R> => this.ask({ ...filter, limit: rows, offset: (page - 1) * rows });
     try {
       const others = filter.q || filter.month || (filter.customer_id && filter.state);
-      const [first, all] = await Promise.all([at(this.page), others ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
-      let shown = first;
+      const [first, all]: [R, R | null] = await Promise.all([at(this.page), others ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
+      let shown: R = first;
       let page = this.page;
       if (turn === this.turn && !shown.items.length && shown.total) shown = await at((page = pageCount(shown.total, rows))); // there are fewer bills than before
       if (turn !== this.turn) return; // another answer is on its way

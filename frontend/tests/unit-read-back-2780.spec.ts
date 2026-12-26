@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Request } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -191,8 +191,8 @@ const again = (page: Page) => row(page).locator('sw-button');
  * read itself (its own time limit is the test's), and what is left for the 5 s is the drawing.
  */
 async function act(page: Page, c: Case, server: Server): Promise<void> {
-  const over = page.waitForEvent(server.reads === 'down' ? 'requestfailed' : 'requestfinished', (r) =>
-    r.method() === 'GET' && server.writes.length > 0 && new URL(r.url()).pathname === `/arx/api/v1/${c.read}`);
+  const readAgain = (r: Request) => r.method() === 'GET' && server.writes.length > 0 && new URL(r.url()).pathname === `/arx/api/v1/${c.read}`;
+  const over = server.reads === 'down' ? page.waitForEvent('requestfailed', readAgain) : page.waitForEvent('requestfinished', readAgain);
   await Promise.all([over, c.press(page)]);
   expect(server.writes).toHaveLength(1);
 }

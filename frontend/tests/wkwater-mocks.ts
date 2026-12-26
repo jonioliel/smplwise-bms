@@ -171,7 +171,8 @@ const ACCOUNTS = [
   { id: 'ac4', name: 'פחת בניין', cust: 'c1', meters: ['w1', 'w2', 'w3', 'w4', 'w5'], sentence: 'מונה ראשי עירוני פחות כל מוני המשנה', m3: '30.55', amt: '487.88', last: null },
 ];
 
-const BILLS = [
+interface MockBill { id: string; acc: string; number: string | null; state: string; m3: string; total: string; due: string | null; period: { from: string; to: string } }
+const BILLS: MockBill[] = [
   { id: 'b1', acc: 'ac1', number: 'W-2026-0031', state: 'issued', m3: '68.20', total: '1284.60', due: '2026-11-15', period: { from: '2026-09-01', to: '2026-09-30' } },
   { id: 'b2', acc: 'ac2', number: 'W-2026-0032', state: 'paid', m3: '29.10', total: '548.21', due: '2026-11-15', period: { from: '2026-09-01', to: '2026-09-30' } },
   { id: 'b3', acc: 'ac3', number: 'W-2026-0033', state: 'sent', m3: '21.90', total: '412.30', due: '2026-10-20', period: { from: '2026-09-01', to: '2026-09-30' } },
@@ -187,7 +188,7 @@ function part<T>(all: T[], o: URLSearchParams, key: (row: T) => string): { items
   return { items: all.slice(from, to), next: to < all.length ? key(all[to - 1]) : null };
 }
 
-function olderBills(n: number): typeof BILLS {
+function olderBills(n: number): MockBill[] {
   return Array.from({ length: n }, (_, i) => {
     const last = new Date(Date.UTC(2026, 7 - i, 0)).toISOString().slice(0, 10), draft = i % 3 === 0;
     return { id: `old${i}`, acc: 'ac3', number: draft ? null : `OLD-${String(i).padStart(4, '0')}`, state: draft ? 'draft' : 'sent', m3: '10.00', total: '100.00', due: draft ? null : last, period: { from: `${last.slice(0, 7)}-01`, to: last } };

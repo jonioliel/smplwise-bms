@@ -261,7 +261,6 @@ export const en = {
   hOpen: 'Open',
   colChange: 'Change',
   colSum: 'Amount',
-  notLoaded: 'Not loaded',
   statusLost1: 'The status of one account did not load',
   statusLost: 'The status of {n} accounts did not load',
   loadStatusError: 'The status of the account did not load',
