@@ -161,15 +161,20 @@ const move = (page: Page, hash: string) => page.evaluate((to) => { window.locati
 test('a card that is still on its way when a link to another unit arrives is not drawn there, not for a moment', async ({ page }) => {
   await open(page);
   const old = await hold(page, `**/api/v1/tenants/cards/${LINKED}-0`), next = await hold(page, `**/api/v1/tenants/cards/${PAIR}-0`);
+  const list = await hold(page, `**/api/v1/tenants/units/${PAIR}/cards`);
   await gotoApp(page, at(link(LINKED)));
   await expect.poll(() => old.asked).toBeGreaterThan(0);
   await move(page, link(PAIR));
-  await expect.poll(() => next.asked).toBeGreaterThan(0);
+  await expect.poll(() => list.asked).toBeGreaterThan(0);
+  // the late card comes before the list of the new unit: later, the card of the new unit is asked for already and the late one is dropped anyway
   const answered = page.waitForResponse((r) => r.url().endsWith(`/tenants/cards/${LINKED}-0`));
   old.go();
   await answered;
-  await page.waitForTimeout(500);
-  await expect(page.locator('tenants-resident-card')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  list.go();
+  await expect.poll(() => next.asked).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await page.locator('tenants-resident-card').count(), 'the list of the new unit is here, its card is not, and nobody else stands there').toBe(0);
   next.go();
   await expect(cardOf(page, `${PAIR}-0`)).toBeVisible();
 });
