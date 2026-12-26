@@ -18,7 +18,7 @@ export function committeeRoleNote(kind: unknown): TemplateResult {
   wordsKind(tenantsKindOf(kind));
   const full = !isApi() || (can('rbac.assign') && can('rbac.roles.manage'));
   const assigns = full || canAnywhere('rbac.assign');
-  return html`<p class="msg" data-role-note style="margin: 0">${tr('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".')}
+  return html`<p class="msg" data-role-note style="margin: 0; white-space: normal">${tr('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".')}
     ${assigns
       ? html`<a href="#/system/access" data-role-note-link style="color: var(--sw-accent); white-space: nowrap" @click=${closeDialog}>${tr('למשתמשים והרשאות')}</a>`
       : nothing}

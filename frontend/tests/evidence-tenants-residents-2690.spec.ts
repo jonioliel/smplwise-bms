@@ -488,6 +488,8 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
       const line = dialog.locator('[data-role-note]');
       await card.locator('[data-remove]').click();
       await expect(line).toContainText('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".');
+      await settle(page);
+      await page.screenshot({ path: test.info().outputPath('role-note-card.png') });
       const ask = line.locator('[data-role-note-ask]');
       if (assigns) {
         if (assigns === 'all') await expect(ask).toHaveCount(0);

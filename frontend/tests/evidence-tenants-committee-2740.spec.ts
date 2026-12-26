@@ -257,6 +257,7 @@ test.describe('Tenant Relations: the committee and permissions tab (operator)', 
       const line = dialog.locator('[data-role-note]');
       await expect(line).toContainText(`אם יש לו גם שם משתמש במערכת, תפקיד ${assigns ? 'הוועד' : 'הנציגות'} נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".`);
       await noScroll(page, 'end dialog');
+      await page.screenshot({ path: test.info().outputPath('role-note-end.png') });
       const ask = line.locator('[data-role-note-ask]');
       if (assigns) {
         if (assigns === 'all') await expect(ask).toHaveCount(0);
