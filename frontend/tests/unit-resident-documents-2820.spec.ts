@@ -6,6 +6,7 @@ import type { ResidentDocumentRow, ResidentDocuments as WireList } from '../src/
 import type { ResidentDocument, ResidentDocuments } from '../src/resident/documents';
 import type { Section, SectionCtx } from '../src/resident/registry';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // DOCUMENTS-APP-2820: the building's documents in the residents' page (docs/changes/DOCUMENTS-APP-2820.md). Node only: home is drawn into a
 // small document (tests/helpers/mini-dom.ts) and the gate answers from memory, by the contract of TENANT-DOCUMENTS-2820. Invented data.
@@ -311,3 +312,5 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     for (const f of ['documents.ts', 'section-documents.ts']) expect(code(f), f).not.toMatch(/\.saved\b|localStorage|sessionStorage|indexedDB|caches\.|\?building|registerSection/);
   });
 });
+
+leavesNoGlobals();

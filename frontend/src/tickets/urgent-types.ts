@@ -33,7 +33,7 @@ export class TicketsUrgentTypes extends LitElement {
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--sw-s-2); }
     .grid2 .row { margin: 0; padding: var(--sw-s-2) var(--sw-s-3); }
     .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); margin-block-start: var(--sw-s-3); }
-    .foot a { margin-inline-start: auto; color: var(--sw-accent-text, var(--sw-accent)); }
+    .foot a { margin-inline-start: auto; color: var(--sw-accent-text); }
   `];
 
   connectedCallback(): void {

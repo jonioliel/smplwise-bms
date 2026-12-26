@@ -137,7 +137,7 @@ export function changeRefusal(err: unknown): string {
   if (isGone(err)) return tr('המסמך כבר לא קיים.');
   switch (codeOf(err)) {
     case 'tenants_document_moved': return tr('המסמך השתנה בינתיים. זה המצב המעודכן, אפשר לנסות שוב.');
-    case 'tenants_audience_gone': return tr('קומה או דירה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.');
+    case 'tenants_audience_gone': return tr('קומה או יחידה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.');
     case 'tenants_document_not_yours': return tr('המסמך פורסם על ידי הנהלת הבניין, ורק היא יכולה לשנות אותו.');
     case 'tenants_preview_changed': return tr('מי שיקבל את המסמך השתנה. זה המצב המעודכן, אפשר לפרסם שוב.');
     case 'document_file_gone': return tr('הקובץ כבר לא זמין. יש להעלות אותו שוב.');

@@ -156,7 +156,7 @@ function method(header: string): string {
 }
 
 test('the screen: load() asks its generation after every await and in the catch; the defaults are guarded by it', () => {
-  const load = method('  private async load() {');
+  const load = method('  private async load(ready?: MapBundle, heard?: Heard) {');
   expect(load).toContain('const stale = this.loads.begin();');
   const lines = load.split('\n');
   const awaits = lines.map((l, i) => ({ l, i })).filter((x) => /\bawait\b/.test(x.l) && !x.l.trim().startsWith('//'));

@@ -75,7 +75,7 @@ test('06:RACE-3: a late failure of an earlier filter does not put an error over 
 test('06:RACE-3 / 06:EVT-2: the list\'s source - the guard, the read on a route change, the timers cleared on leaving', () => {
   const e = code('screens/investigate-events.ts');
   const load = e.slice(e.indexOf('private async load() {'), e.indexOf('private onSearchInput('));
-  expect(load).toMatch(/const current = this\.reads\.begin\(\);\s*this\.loadedFor = \{ cameraId: this\.cameraId, date: this\.date \};/);
+  expect(load).toMatch(/const current = this\.reads\.begin\(\);[^\n]*\s*(?:const told[^\n]*\s*)?this\.loadedFor = \{ cameraId: this\.cameraId, date: this\.date \};/);
   expect(load).toMatch(/const r = await listEvents\(\{[^\n]*\}\);\s*if \(!current\(\)\) return;\s*this\.events = r\.events;/);
   expect(load).toMatch(/catch \(err\) \{\s*if \(!current\(\)\) return;\s*this\.error = describeError\(err\);/);
   expect(e).toMatch(/protected willUpdate\(changed: PropertyValues\) \{\s*if \(!\(changed\.has\('cameraId'\) \|\| changed\.has\('date'\)\) \|\| !this\.loadedFor \|\| !isApi\(\)\) return;\s*if \(this\.loadedFor\.cameraId !== this\.cameraId \|\| this\.loadedFor\.date !== this\.date\) void this\.load\(\);/);

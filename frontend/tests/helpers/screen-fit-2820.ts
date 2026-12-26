@@ -55,11 +55,9 @@ export async function longNames(page: Page): Promise<void> {
 
 /** The same in the invented accounts of the electricity screens, which answer inside the page. */
 export async function longElectricityNames(page: Page): Promise<void> {
-  await page.route(/\/src\/api\/electricity-billing-mock\.ts/, async (route) => {
-    const r = await route.fetch();
-    const body = (await r.text()).replace(/(\bname: ")([^"]*[\u05d0-\u05ea][^"]*)(")/g, `$1$2, ${LONG}$3`);
-    await route.fulfill({ response: r, body });
-  });
+  const source = await (await page.request.get('/src/api/electricity-billing-mock.ts')).text(); // read before the page asks (helpers/one-step-route.ts)
+  const body = source.replace(/(\bname: ")([^"]*[\u05d0-\u05ea][^"]*)(")/g, `$1$2, ${LONG}$3`);
+  await page.route(/\/src\/api\/electricity-billing-mock\.ts/, (route) => route.fulfill({ contentType: 'text/javascript', body }));
 }
 
 export interface Misfit { what: string; where: string; by: number; text: string }

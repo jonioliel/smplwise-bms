@@ -399,7 +399,7 @@ test.describe('sw-chip-choice: the module look kept, the events centre, the gene
     expect(r.match(/<div class="chooser" data-roles>\$\{data\.roles\.map\(\(r\) => chk\(/g) ?? []).toHaveLength(2);
     expect(r.match(/<div class="chooser users" data-users>\$\{users\.map\(\(u\) => chk\(/g) ?? []).toHaveLength(2);
     expect(r.match(/<div class="chooser" data-channels>/g) ?? []).toHaveLength(2);
-    expect(r.match(/<input type="checkbox" \.checked=\$\{on\}/g) ?? []).toHaveLength(2);
+    expect(r.match(/<input type="checkbox" \.checked=\$\{(?:on|live\(on\))\}/g) ?? []).toHaveLength(2);
     // the inbox is always on and cannot be turned off
     expect(r).toContain('<label class="on dis"><input type="checkbox" checked disabled /> ${S.inboxAlways}</label>');
     const st = read('generator/gen-styles.ts');

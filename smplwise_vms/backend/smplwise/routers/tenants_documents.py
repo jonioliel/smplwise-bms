@@ -55,7 +55,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tenants_document_moved": ("המסמך השתנה בינתיים. יש לרענן ולנסות שוב.", "The document changed in the meantime. Refresh and try again."),
     "tenants_document_not_yours": ("המסמך פורסם על ידי הנהלת הבניין, ורק היא יכולה לשנות אותו.",
                                    "The building's management published this document, and only the management can change it."),
-    "tenants_audience_gone": ("קומה או דירה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.",
+    "tenants_audience_gone": ("קומה או יחידה שנבחרו כבר לא קיימות בבניין. יש לבחור שוב מי יראה את המסמך.",
                               "A chosen floor or apartment is no longer in the building. Choose again who will see the document."),
     "tenants_audience_widens": ("הקומה או הדירה שהמסמך היה מיועד להן נמחקו. כדי להציג אותו לכל הבניין יש לאשר זאת במפורש.",
                                 "The floor or apartment this document was for was deleted. Showing it to the whole building has to be confirmed."),

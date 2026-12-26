@@ -439,9 +439,9 @@ const REFUSED: Refused[] = [
     name: 'a group\'s members', tag: 'system-access', reads: ACCESS, read: 'identity/users', write: 'PUT access/groups/g1/members', ready: 'sw-table',
     press: async (page) => {
       await page.locator('system-access').evaluate((el, g) => {
-        const s = el as unknown as { tab: string; members: Set<string>; saveMembers(g: unknown): Promise<void> };
+        const s = el as unknown as { tab: string; toggleMember(g: unknown, id: string, on: boolean): void; saveMembers(g: unknown): Promise<void> };
         s.tab = 'groups';
-        s.members = new Set(['u-dan']);
+        s.toggleMember(g, 'u-dan', true);
         void s.saveMembers(g);
       }, GROUP);
       await page.locator('[data-group-impact-confirm]').click();

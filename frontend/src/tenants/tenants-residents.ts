@@ -747,7 +747,7 @@ export class TenantsResidents extends LitElement {
   }
 
   private missedCard() {
-    return this.missed === 'card' ? html`<sw-state-panel state="empty" compact data-link-missed="card" heading=${tr('הדייר שבקישור כבר לא רשום ביחידה הזאת')}></sw-state-panel>` : '';
+    return this.missed === 'card' ? html`<sw-state-panel icon="users" state="empty" compact data-link-missed="card" heading=${tr('הדייר שבקישור כבר לא רשום ביחידה הזאת')}></sw-state-panel>` : '';
   }
 
   private filtersDialog() {

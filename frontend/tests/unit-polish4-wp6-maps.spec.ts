@@ -89,7 +89,7 @@ test('D13: the detected-room preview colours are skin hues, never green (green i
 
 test('D12 / map status: the side list and pick chips paint camera status with the status tokens', () => {
   const map = src('screens/explore-floor-map.ts');
-  expect(map).toContain("a.camera.status === 'online' ? 'var(--sw-success)' : a.camera.status === 'offline' ? 'var(--sw-danger)'");
+  expect(map).toContain("this.cameraStatus(a) === 'online' ? 'var(--sw-success)' : a.camera.status === 'offline' ? 'var(--sw-danger)'");
   expect(map).toContain("return a.camera.status === 'online' ? 'var(--sw-success)' : 'var(--sw-danger)';");
 });
 
