@@ -271,6 +271,7 @@ INCIDENTAL = {
     ("services.tickets.device_context.readable_entity", "alarm.view"): "the alarm panel as the device of a ticket",
     ("services.ha_scope.alarm_hidden", "alarm.view"): "the alarm's own rows inside a list, a map or an event: without the permission they are left out, everywhere alike",
     ("services.ha_scope.entity_allowed", "entity.state.read"): "a comparison with the permission its caller asks for, not a check of its own: the caller names it",
+    ("services.ha_scope.map_item_hidden", "entity.state.read"): "the mark a ticket stands on: it only leaves out what the caller is not shown; the route keeps its own checks",
     ("routers.ha.get_entity", "alarm.view"): "the page of one of the alarm's own rows; every other device needs the reading of its state alone",
     ("routers.devices.device_activity_feed", "alarm.view"): "the alarm panel among the devices",
     ("routers.ha.ha_ws", "media.read"): "the media frames of the shared state channel",

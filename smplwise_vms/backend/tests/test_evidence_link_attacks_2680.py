@@ -11,7 +11,7 @@ import threading
 
 import pytest
 from conftest import as_user
-from evidence_link_world import API, CAMERA, MP4, PART, PUBLIC, T0, UNIFORM_404, Device, gone, w  # noqa: F401 - w is the fixture
+from evidence_link_world import API, CAMERA, MP4, PART, PUBLIC, T0, UNIFORM_404, Device, add, gone, w  # noqa: F401 - w is the fixture
 
 from smplwise.services import evidence_links as E, evidence_package as pkg
 from smplwise.services.tickets import links, public_evidence as PE
@@ -376,9 +376,12 @@ def test_a_new_code_needs_the_cameras_of_the_package(w):
           "VALUES ('deny-cam', 'user', ?, 'operator', 'camera', ?, 'deny', 1, '2026-01-01T00:00:00Z')", uid, w.cam)
     sam = as_user("sam")
     r = w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam)
-    assert r.status_code == 404, r.text  # SCOPE-LISTS-2820: the only item of the file is out of reach, so the file is not shown
+    assert r.status_code == 404, r.text  # SCOPE-LISTS-2820: every item of the file is out of reach, so the file is not shown
     assert w.rows("SELECT reason FROM audit_log WHERE decision = 'denied' AND actor_user_id = ? AND resource_id = ?", uid, w.case) == [{"reason": "case_out_of_scope"}]
     assert w.rows("SELECT code_state, code_failures FROM evidence_links") == [{"code_state": "active", "code_failures": 0}], "the old code still works"
+    # with one item in reach the file is shown, and the footage of the package is still asked for
+    add(w, w.case, kind="clip", camera_id=w.cam2, from_at="2026-09-14T10:00:00Z", to_at="2026-09-14T10:01:00Z")
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam).status_code == 403
     # removing the item from the case afterwards does not open the way
     assert w.c.delete(f"{API}/cases/{w.case}/items/{w.clip}").status_code in (200, 204)
     assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam).status_code == 403
