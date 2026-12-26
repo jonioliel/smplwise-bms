@@ -128,6 +128,8 @@ def test_a_held_alert_that_becomes_critical_reaches_somebody_when_the_area_does_
     assert door(w, "critical") == nid
     [n] = w.rows("SELECT state, escalate_at FROM notifications WHERE id = ?", nid)
     assert rings(w, nid, "shay") == before + 1
+    marks = [r["by_user_id"] for r in w.rows("SELECT by_user_id FROM notification_events WHERE notification_id = ? AND kind = 'reopened'", nid)]
+    assert marks == ([] if how == "runs" else [w.ids["shay"]])
     if how == "runs":
         assert n["state"] == "acknowledged" and "dana" not in w.told(nid), "it stays with the person who took it"
     else:
@@ -152,6 +154,8 @@ def test_a_rise_whose_rule_fails_goes_to_everybody(w, monkeypatch, taken):  # no
     [n] = w.rows("SELECT state, escalate_at FROM notifications WHERE id = ?", nid)
     assert n["state"] == "open" and n["escalate_at"] and "dana" in w.told(nid)
     assert rings(w, nid, "shay") == before + 1, "who heard of the warning hears of the danger"
+    marks = [r["by_user_id"] for r in w.rows("SELECT by_user_id FROM notification_events WHERE notification_id = ? AND kind = 'reopened'", nid)]
+    assert marks == ([w.ids["shay"]] if taken else []), "the timeline says who had taken it"
 
 
 def test_a_rise_goes_to_everybody_when_the_settings_of_the_area_cannot_be_read(w, monkeypatch):  # noqa: F811
@@ -202,6 +206,8 @@ def test_a_rise_that_nobody_holds_any_more_begins_again(w, why):  # noqa: F811
         pytest.skip("a source that never ends opens a new alert instead")
     assert door(w, "critical") == nid
     assert w.alert(nid, "noa")["state"] == "waiting" and rings(w, nid, "noa") == 2
+    marks = [r["by_user_id"] for r in w.rows("SELECT by_user_id FROM notification_events WHERE notification_id = ? AND kind = 'reopened'", nid)]
+    assert marks == [w.ids["shay"]], "the timeline says who had taken the warning"
 
 
 # ---------------------------------------------------------------- 3: who may stop the steps

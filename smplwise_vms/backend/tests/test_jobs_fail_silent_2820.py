@@ -148,7 +148,7 @@ def test_it_says_what_does_not_happen_and_no_name_of_a_job(app):  # noqa: F811
             JOBS.failed(name, at=local(20, 9, 5))
     he, en = check(settings)["detail"], check(settings, "en")["detail"]
     assert he.count("20.10, 09:05") == len(health_report.TOLD_JOBS) + 1 == en.count("20.10, 09:05")
-    assert "עבודות אחרות ברקע (2)" in he and "other work in the background (2)" in en and "{" not in he + en
+    assert "בעבודה אחרת ברקע (סך הכול 2)" in he and "other work in the background (2)" in en and "{" not in he + en
     assert not [w for w in ("water alerts", "sampler", "tickets", "janitor", "push") if w in he + en]
     got = next(x for x in c.get(f"{HEALTH}/report").json()["checks"] if x["id"] == "background_jobs")
     assert (got["status"], got["level"]) == ("warn", "warning")

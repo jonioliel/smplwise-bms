@@ -161,6 +161,8 @@ export const en = {
   'ההתראה במרכז': 'The notification is in the centre',
   'אושר · {v}': 'Acknowledged · {v}',
   'ההסלמה נעצרה': 'The escalation stopped',
+  'נפתחה שוב כי נעשתה קריטית': 'Opened again because it became critical',
+  'אישר קודם: {v}': 'Acknowledged before: {v}',
   'הסלמה {step} בעוד {mins} דק׳': 'Escalation {step} in {mins} min',
   'הסלמה {step} ממתינה': 'Escalation {step} waiting',
   'השלב האחרון': 'The last step',

@@ -531,6 +531,8 @@ def release(conn: sqlite3.Connection, a: dict[str, Any], n: dict[str, Any], boar
     conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalation_step = 0 WHERE id = ?", (nid,))
     conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
     audit(conn, actor=None, action="shift.alert.release", decision="allowed", resource_type="notification", resource_id=nid, details={"reason": why, "held_by": holder})
+    if why == "severity_rose" and n["state"] == "acknowledged" and n["severity"] == "critical":  # ALERTS-REACH-2820: the words of the event speak of a danger only
+        notify._event(conn, nid, "reopened", iso_utc(now), by=n["acked_by"] or holder)
     notify._frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "open"}}])
     _steps(conn, a, {**n, "state": "open"}, board, now)
 
@@ -805,6 +807,8 @@ def _give_back(conn: sqlite3.Connection, nid: str) -> None:
     if n is not None and n["state"] in ("open", "acknowledged") and n["severity"] == "critical":
         _let_go(conn, nid)
         conn.execute("UPDATE notifications SET state = 'open', acked_at = NULL, acked_by = NULL, escalate_at = COALESCE(escalate_at, ?) WHERE id = ?", (notify._escalate_at(conn, "critical", notify.now_utc(), n["source"]), nid))
+        if n["state"] == "acknowledged":  # ALERTS-REACH-2820: the timeline says who had taken the warning, as in `notify._fold`
+            notify._event(conn, nid, "reopened", iso_utc(notify.now_utc()), by=n["acked_by"])
 
 
 def keeps(conn: sqlite3.Connection, nid: str) -> bool:

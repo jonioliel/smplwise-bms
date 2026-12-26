@@ -58,7 +58,7 @@ SEVERITY_RANK = policies.SEVERITY_RANK
 TOKEN_TTL_S = 3600  # an action button lives as long as the push (TTL_S in services/push.py)
 SNOOZE_MINUTES = 60
 SENT_STALE_S = 3600  # an outbox dispatch older than this is not worth waking a phone for (TTL semantics)
-TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "resolved", "delivery_failed")
+TIMELINE_KINDS = ("created", "folded", "escalated", "acknowledged", "reopened", "resolved", "delivery_failed")
 ACTIONS = ("ack", "snooze")  # the ONLY actions a notification token can authorise; there is no door action (CR section 9)
 
 
@@ -418,7 +418,8 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         params["place"] = s.place
     title, body = policies.render(s.source, params)
     rose = SEVERITY_RANK[severity] > SEVERITY_RANK[row["severity"]]
-    # ALERTS-REACH-2820: who took a warning, or put it aside, did not do so with the danger it became. A shift that holds it is told by its own rule
+    # ALERTS-REACH-2820: who took a warning did not take the danger it became. A shift that holds it is told by its own rule. A snooze stays
+    # as in 2.81.2 (the owner is asked: CR-018, 8.2 speaks of folds, not of a rise to critical); the steps of the escalation do not look at it
     danger = rose and severity == "critical"
     reopened = danger and row["state"] == "acknowledged" and not _shift().keeps(conn, row["id"])
     state = "open" if reopened else row["state"]
@@ -439,10 +440,10 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
         conn.execute("UPDATE notification_events SET at = ?, count = ? WHERE id = ?", (stamp, count, last["id"]))
     else:
         _event(conn, nid, "folded", stamp, count=count)
+    if reopened:  # once: the severity of a row never goes down again. `by` = who had acknowledged the warning
+        _event(conn, nid, "reopened", stamp, by=row["acked_by"])
     if rose:
         conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
-        if danger:
-            conn.execute("UPDATE notification_recipients SET snoozed_until = NULL WHERE notification_id = ?", (nid,))
     if again:
         _enqueue(conn, "dispatch", nid, {"mode": "renotify"})
         _shift().begin(conn, nid)
