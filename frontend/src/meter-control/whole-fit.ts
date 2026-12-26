@@ -12,11 +12,12 @@ export const between = (px: number): number => (px < SLIM ? 2.4 : 8);
 /** The size of the letters: in a line, of a mark, of a load. */
 const LINE = 12;
 const MARK = 11;
-const LOAD = 16;
+export const LOAD = 16;
 export const SIGN = 12;
 const UNIT = 21;
 
-const wide = (c: string): number => (/[\u2066-\u2069]/.test(c) ? 0 : /[.,:'\s]/.test(c) ? 0.28 : /\d/.test(c) ? 0.575 : /[וין]/.test(c) ? 0.31 : /[גזנ]/.test(c) ? 0.42 : c === 'ש' ? 0.8 : /[א-ת]/.test(c) ? 0.62 : /[ijlt]/.test(c) ? 0.36 : c === 'm' ? 0.9 : /[a-z]/.test(c) ? 0.57 : c === 'W' ? 0.9 : c === '/' ? 0.42 : 0.75);
+/** The narrow letters of Hebrew, the wide one, and all of them; then those of English. */
+const wide = (c: string): number => (/[\u2066-\u2069]/.test(c) ? 0 : /[.,:'\s]/.test(c) ? 0.28 : /\d/.test(c) ? 0.575 : /[\u05D5\u05D9\u05DF]/.test(c) ? 0.31 : /[\u05D2\u05D6\u05E0]/.test(c) ? 0.42 : c === '\u05E9' ? 0.8 : /[\u05D0-\u05EA]/.test(c) ? 0.62 : /[ijlt]/.test(c) ? 0.36 : c === 'm' ? 0.9 : /[a-z]/.test(c) ? 0.57 : c === 'W' ? 0.9 : c === '/' ? 0.42 : 0.75);
 /** How wide a text is, in px: the letters are of a fixed size, whatever the root of the page. */
 export const widthOf = (text: string, size = LINE): number => [...text].reduce((a, c) => a + wide(c), 0) * size;
 /** The room of a line in a board that is `px` wide: without its frame and its `sides`, which are in rem. `root`: one rem. */

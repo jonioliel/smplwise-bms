@@ -12,9 +12,8 @@ const he = {
   tree: 'כל המונים, מי מזין את מי',
   // a person who sees the screen hears it from the name of the group; a screen reader reads it before the first board
   keys: 'החצים עוברים בין המונים, ו־Enter פותח את המונה',
-  total: 'מונים',
-  inTree: 'בעץ',
-  looseN: 'עוד לא שויכו',
+  countAll: '{m}: {t} בעץ, {n} עוד לא שויכו',
+  countOne: '{m}: {t} בעץ, אחד עוד לא שויך',
   loose: 'עוד לא שויכו',
   looseWhy: 'לא ידוע איזה מונה מזין אותם, ולכן הם מחוץ לעץ',
   place: 'לשיוך',
@@ -59,3 +58,5 @@ registerCatalogue('i18n/diagram-all', { he, en });
 /** The text in the document language (a missing English falls back to the Hebrew), `{vars}` filled. */
 export const dt = (key: DiagramKey, vars?: Vars | null): string => fill((docLang(['en']) === 'en' ? en[key] : undefined) ?? he[key], vars);
 export const metersText = (n: number): string => (n === 1 ? dt('oneMeter') : dt('meters', { n }));
+/** "118 meters: 89 in the tree, 29 not placed yet". */
+export const countText = (all: number, loose: number): string => (loose ? dt(loose === 1 ? 'countOne' : 'countAll', { m: metersText(all), t: all - loose, n: loose }) : metersText(all));

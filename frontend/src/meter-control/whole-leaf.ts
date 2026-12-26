@@ -107,6 +107,14 @@ export const leafCss = css`
   .calc.sign:has([name='warning']) {
     color: var(--sw-warning-text);
   }
+  /* a sum that has no room after all (whole.ts, 'guard'): the sign alone */
+  .sum > .lost,
+  .sum[data-lost] > :not(.lost) {
+    display: none;
+  }
+  .sum[data-lost] > .lost {
+    display: inline-flex;
+  }
   .lf:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-focus);
     outline-offset: 0.08rem;
@@ -142,7 +150,7 @@ export function boardTile(m: ControlMeter, n: number, px: number, look: Look, sa
   const fits = widthOf(load, TILE_LOAD) <= free;
   const used = said ? said.w : fits ? widthOf(load, TILE_LOAD) : SIGN;
   const many = !partOf(m) && used + gap + 13 + widthOf(String(n)) <= free;
-  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded ?data-slim=${px < TILE_SLIM} title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two">${(said ? said.load : fits) ? html`<b class="num ${value === null ? 'mut' : ''}">${load}</b>` : nothing}${said ? sumMark(m, said) : fits ? nothing : sign(say, false)}${many ? html`<span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span>` : nothing}</span></button>`;
+  return html`<button type="button" class="lf board" tabindex=${tab ? nothing : '-1'} data-s=${look} data-leaf=${m.id} data-folded ?data-slim=${px < TILE_SLIM} title=${say} aria-label=${say} @click=${open}><span class="cut" dir="auto">${m.name || '–'}</span><span class="two"><span class="sum">${(said ? said.load : fits) ? html`<b class="num ${value === null ? 'mut' : ''}">${load}</b>` : nothing}${said ? sumMark(m, said) : fits ? nothing : sign(say, false)}${sign(say, !!partOf(m), true)}</span>${many ? html`<span class="many num"><sw-icon name="route" size="11"></sw-icon>${n}</span>` : nothing}</span></button>`;
 }
 
 export const lookIn = (data: Control, m: ControlMeter): Look => lookOf(m, data.alerts.get(m.id) ?? []);
@@ -150,7 +158,8 @@ export const lookIn = (data: Control, m: ControlMeter): Look => lookOf(m, data.a
 const whose = (m: ControlMeter): string | null => m.customer ?? (m.accounts.length > 1 ? m.whose : null);
 export const sayMeter = (data: Control, m: ControlMeter): string => {
   const v = shown(m, 'power');
-  return [m.name, whose(m), v !== null && m.status === 'reporting' ? `${showLoad(v)} kW` : null, sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)].filter(Boolean).join(', ');
+  // as it is on the screen first: the name and the load, so that who says what is seen finds it
+  return [m.name, v !== null && m.status === 'reporting' ? `${showLoad(v)} kW` : null, sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt), whose(m)].filter(Boolean).join(', ');
 };
 /** What passes through a board, for a reader: a sum says that it is one. */
 export const sayLoad = ({ value, worked }: Through): string => (value === null ? '' : `${showLoad(value)} kW${worked ? ` (${mt('calc')})` : ''}`);
@@ -165,7 +174,7 @@ export function sumOf(m: ControlMeter, told = false): Sum | null {
   return value === null ? null : { load: showLoad(value), part: p ? `${p.measured}/${p.count}` : '', words: [mt('calc'), mt('calcShort')] };
 }
 /** Where there is no room: that some of the meters are not measured, or that there is more to say, with the words for a pointer; a reader has them in the name of the board. */
-export const sign = (say: string, part: boolean): TemplateResult => html`<span class="calc sign" title=${say}><sw-icon name=${part ? 'warning' : 'info'} size="12"></sw-icon></span>`;
+export const sign = (say: string, part: boolean, lost = false): TemplateResult => html`<span class="calc sign ${lost ? 'lost' : ''}" title=${say}><sw-icon name=${part ? 'warning' : 'info'} size="12"></sw-icon></span>`;
 /** The mark of a sum: "computed", and when some of the meters are not measured, how many of them are. */
 export function sumMark(m: ControlMeter, said: Said): TemplateResult {
   const p = partOf(m);

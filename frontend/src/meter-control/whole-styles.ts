@@ -127,9 +127,8 @@ export const wholeCss = css`
     content: '';
     margin-inline-end: calc(-1 * var(--g));
   }
-  .hd .ln.sub > .cut {
-    flex: 1 1 0;
-    max-inline-size: max-content;
+  .hd .ln.sub[data-only] > :not(.sum) {
+    display: none;
   }
   .hd .ln.sub > .sum {
     gap: var(--g);
