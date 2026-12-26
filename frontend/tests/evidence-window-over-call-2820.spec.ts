@@ -148,6 +148,7 @@ for (const what of ['drawer', 'dialog'] as const) {
     await openWindow(page, what, 1);
     for (const state of ['ringing', 'in_call'] as const) {
       await show(page, m, state);
+      await expect.poll(() => card(page).locator('.pic img').evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0); // the picture is on its way at first
       for (const height of [844, 700, 560, 500]) {
         await page.setViewportSize({ width: 390, height });
         await settle(page);
