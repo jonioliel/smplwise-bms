@@ -69,7 +69,7 @@ The code of the product has not changed since `0e87de845f`; after it only tests 
 | `bill-days-not-billed-2820.spec.ts`, `bill-gaps-2800.spec.ts`, `bill-fail-shown-2820.spec.ts`, three sizes | 81 passed at `0e87de845f`; on the screens before, the new ones failed, as expected |
 | Units | 145 passed, 1 failed at `9041e1b441`: the count of kept Hebrew, which fails on the base too |
 | ESLint | 0 at `9041e1b441` |
-| Types | two errors of the base at `9041e1b441`; NOT_RUN on the last head |
+| Types | four errors at `9041e1b441`, in `page-bills.ts` of the water and in `team-form.ts`, which this row does not touch; NOT_RUN on the last head |
 
 ## 7. Merge notes
 
