@@ -211,6 +211,29 @@ test.describe('BILLS-FIT-ROWS-2820: how many bills are on each page', () => {
     expect(await page.locator('[data-bill-pager]').evaluate((e) => Math.round(e.getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(0);
   });
 
+  test('water, 12 bills on one page: no pager comes while a filter is on its way', async ({ page }, info) => {
+    test.skip(info.project.name !== 'tablet', 'it sets its own size');
+    await page.setViewportSize({ width: 1024, height: 880 });
+    await installWaterMock(page, { olderBills: 7 });
+    let free = () => {};
+    const held = new Promise<void>((done) => (free = done));
+    await page.route(/infra\/water\/bills\?.*state=paid/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto(waterUrl('/infra/water/bills'));
+    await expect(rows(page)).toHaveCount(12, { timeout: 25_000 });
+    const asked = page.waitForRequest(/state=paid/);
+    await page.locator('[data-filter="paid"]').click();
+    await asked;
+    await expect(page.locator('.page[aria-busy="true"]')).toHaveCount(1);
+    await settle(page);
+    await expect(rows(page)).toHaveCount(12);
+    await expect(page.locator('[data-bill-pager]')).toHaveCount(0);
+    free();
+    await expect(rows(page)).toHaveCount(1);
+  });
+
   for (const [what, height, bills, pages] of [
     ['water', 880, 11, [11]], ['water', 880, 12, [12]], ['water', 880, 13, [11, 2]], ['water', 880, 24, [11, 11, 2]],
     ['electricity', 790, 12, [12]], ['electricity', 768, 12, [12]], ['electricity', 768, 13, [11, 2]], ['electricity', 768, 24, [11, 11, 2]],

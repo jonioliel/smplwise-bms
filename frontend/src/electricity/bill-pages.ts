@@ -87,9 +87,8 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     if (!again) this.st = 'loading';
     this.busy = true;
     this.host.requestUpdate();
-    if (this.page === 1) this.rows = this.fits();
     const { filter } = this;
-    let { rows } = this;
+    let rows = this.page === 1 ? this.fits() : this.rows; // taken over with the answer: until then the pager is of the rows on the screen
     // one more than a page holds: a last bill that is alone stands where the pager would, and is not a page of its own
     const at = (page: number): Promise<R> => this.ask({ ...filter, limit: page === 1 ? rows + 1 : rows, offset: (page - 1) * rows });
     try {

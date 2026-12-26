@@ -75,7 +75,7 @@ The round of 2.82 found 11 rows of 12 on the tablet: `elec-existing-abilities-27
 |---|---|
 | The test that failed, on the source, desktop, tablet, phone | 3 passed |
 | Before the change, by the round: water at 1366x768, the pager is 47px under the window | failed, desktop. 8 rows; now 6 |
-| The new cases: 11, 12, 13 and 24 bills (tablet), electricity at 1366x768 (desktop) | NOT_RUN |
+| The new cases: 11, 12, 13 and 24 bills and a filter that is on its way (tablet), electricity at 1366x768 (desktop) | NOT_RUN |
 | The rest of `bills-pages-2820.spec.ts`, `electricity-bills.spec.ts`, EB-01 on the built interface and after the change of the height of a row | NOT_RUN |
 | Types and eslint | NOT_RUN |
 
