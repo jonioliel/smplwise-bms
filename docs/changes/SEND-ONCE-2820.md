@@ -44,5 +44,17 @@ question, the reminder (one per hour), the award notice and the work order.
 
 ## Tests
 
-- `smplwise_vms/backend/tests/test_send_once_2820.py`
-- `frontend/tests/unit-send-once-2820.spec.ts`
+`smplwise_vms/backend/tests/test_send_once_2820.py`, `frontend/tests/unit-send-once-2820.spec.ts`.
+
+Before the code (`6f3d524412`): 10 of the 12 server tests failed (the other two say that a caller without an id works as before), and all 8
+browser unit tests failed.
+
+At `e52bd29044` (after it only this note changed), on the PC, 25 and 26.12.2026:
+
+- the server tests of this row: 12 of 12; `test_i18n_errors_en_2520`: passed;
+- the browser unit tests (this row and the ones near it): 29 of 29; the type check of the code and of the tests, and the lint of the changed files: clean;
+- the screens of a ticket's conversation and costs: 29 passed, 16 skipped by the specs themselves (15 on the tablet, 1 on the phone).
+
+On the test server: the suites near the change (messages outbox, channel, ticket detail, price requests, notices push, delete): 199 passed.
+
+NOT_RUN: a real message to a real channel; the full gate; the screens of the price-request messages and of the link panel against the new code.
