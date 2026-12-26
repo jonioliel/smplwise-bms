@@ -67,19 +67,32 @@ test('a load of a tile is whole on one line at every width, in ordinary and in l
     from.parentElement!.append(tile);
     const bad: string[] = [];
     let beside = 0, away = 0;
+    const pen = document.createElement('canvas').getContext('2d')!;
+    // where the letters themselves are: the box of a text is as high as its font, which is more than the line and more than what is drawn
+    const ink = (n: Node) => {
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      const box = r.getBoundingClientRect();
+      const css = getComputedStyle(n instanceof Element ? n : n.parentElement!);
+      pen.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const m = pen.measureText((n.textContent ?? '').trim());
+      const line = box.top + (box.height * m.fontBoundingBoxAscent) / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+      return { left: box.left, right: box.right, top: line - m.actualBoundingBoxAscent, bottom: line + m.actualBoundingBoxDescent };
+    };
+    const px1 = (n: number) => Math.round(n * 10) / 10;
     for (const size of [14, 17]) {
       tile.style.setProperty('--sw-fs-sm', `${size}px`);
       for (const load of ['4.2', '123.4', '12,345']) {
         b.innerHTML = `${load} <span class="u">kW</span>`;
         for (let px = 84; px <= 160; px += 2) {
           tile.style.inlineSize = `${px}px`;
-          const rect = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
-          const box = b.getBoundingClientRect(), all = tile.getBoundingClientRect(), number = rect(b.firstChild!), unit = rect(b.querySelector('.u')!);
+          const box = b.getBoundingClientRect(), all = tile.getBoundingClientRect(), number = ink(b.firstChild!), unit = ink(b.querySelector('.u')!);
           const where = `${load} at ${px}px, letters of ${size}px`;
+          const out = (t: typeof number) => [all.left - t.left, t.right - all.right, box.top - t.top, t.bottom - box.bottom].map(px1); // left, right, top, bottom
           if (box.height > size * 1.5) bad.push(`${where}: two lines`);
-          if (number.left < all.left || number.right > all.right || number.top < box.top - 1 || number.bottom > box.bottom + 1.5) bad.push(`${where}: the number is cut`);
-          if (unit.top >= box.bottom - 1) away += 1;
-          else if (unit.bottom > box.bottom + 1.5 || unit.left < all.left || unit.right > all.right) bad.push(`${where}: a part of the unit is seen`);
+          if (Math.max(...out(number)) > 0.5) bad.push(`${where}: the number is cut, ${out(number)}`);
+          if (unit.top >= box.bottom - 0.5) away += 1;
+          else if (Math.max(...out(unit)) > 0.5) bad.push(`${where}: a part of the unit is seen, ${out(unit)}`);
           else beside += 1;
         }
       }

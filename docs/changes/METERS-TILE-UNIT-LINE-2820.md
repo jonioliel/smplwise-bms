@@ -24,6 +24,12 @@ such a meter shows a dash. The diagram itself was not wrong.
 The test now brings its own answers of the server (twelve invented meters, ten with a load), so it runs on the build, at the three sizes, and skips nothing. A second
 test was added: every load the server answered is on the diagram, on a computer, a tablet and a phone.
 
+The first run on the build (0c81bfb2b1, a PC) passed the second test at the three sizes and failed the first at every width, with one reason: "the number is
+cut". It measured the box of the text, which is as high as the font and is expected to be higher than a line of 1.2, and it had never run before. Now the
+drawn letters are measured, and a failure says by how many pixels, on which side.
+
 | Test | State |
 | --- | --- |
-| `frontend/tests/unit-diagram-tile-line-2820.spec.ts` on the build of the product, three sizes | NOT_RUN |
+| Every load is on the diagram, on the build, three sizes | PASS 3/3 (0c81bfb2b1) |
+| One line at every width, on the build, three sizes, measured by the drawn letters | NOT_RUN |
+| The same without the limit of one line in the CSS (it must fail) | NOT_RUN |
