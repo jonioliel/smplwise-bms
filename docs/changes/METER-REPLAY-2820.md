@@ -202,7 +202,8 @@ Of the other answers of a person, a jump that was taken off, one meter is in it,
 
 26.12, on the PC, no test skipped. `tests/test_auto_as_2810_2820.py`: 5 passed. `tests/test_stops_as_2810_2820.py`: 61 passed. `tests/test_meter_replay_2820.py`: all passed but one, the
 hundred meters that are cut off for an hour every day. It expected all 100 bills to wait, and the 15 of the smallest meters were issued. The same meters 0 to 21 on v2.81.0: the same 15 were
-issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait: passed at 10:06, by itself (the whole file was not run again). Each of the three holes was red before it was closed: the test through
+issued with the same amounts, and the other 7 waited. The expectation was wrong and says now which bills wait: passed at 10:06, by itself (the whole file was not run again). It took eleven minutes, so it
+has only the 22 meters now, which were tried on both versions; in that form NOT_RUN. Each of the three holes was red before it was closed: the test through
 the application on 9199ce53d4, the approved limit on 0b92738ae9, the jump that was taken off on 3ba0891155.
 
 17 bills are fewer than the 40 that were wanted: of the 70, only these can show a bill that waited then and goes now.
@@ -213,7 +214,14 @@ What it costs, in CPU time, only what one bill asks of one meter for a month, me
 The drafts that wait for a reading are read again every five minutes (`before_issue.settle`), and that would have paid for the answer of 2.81.0 each time, for days. A draft whose history says
 that it waits for a reading, and that has a reading which this version asks about by itself, waits whatever 2.81.0 says: there it is not asked. It is asked as before when that question is gone,
 when there is only a jump or a limit, and by whoever computes, opens or issues the bill. Until then the history of the draft may still name a limit that was corrected meanwhile; the list shows the
-reading first, as before. One pass over 50 drafts: NOT_RUN.
+reading first, as before.
+
+One pass over 20 drafts that wait, on f47f72844c and on v2.81.0 in turns, on a busy PC, CPU time, the median of four passes each: 8.55 s and 8.1 s, 1.05 times. Ten meters are read each five minutes
+and send old readings every night, six did it once, four are read each minute. This version asks about all of them by itself, so none was computed as in 2.81.0. A draft that only 2.81.0 stops still is; on
+9199ce53d4, which did not ask 2.81.0 yet, those were 94 of 3,616. What such a draft adds to a pass was not measured.
+
+`test_a_draft_that_waits_for_this_version_is_not_computed_as_2810_again`: red before (three computations in three passes), passed after.
+`test_a_draft_goes_on_waiting_for_2810_when_the_question_of_this_version_is_gone`: it failed before, but the run was cut off before it said why; after the change NOT_RUN to the end on the PC.
 
 NOT_RUN: the other tests of bills and meters. The table was measured on 0b92738ae9.
 
