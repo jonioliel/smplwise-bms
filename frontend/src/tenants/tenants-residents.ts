@@ -25,7 +25,7 @@ import type { TenantResidentRow, TenantsResidentsOverview, TenantsResidentsPage 
 import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
-  extraUnitChoices, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
+  COMMITTEE_ROLES, extraUnitChoices, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
   peopleOf, treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
@@ -33,7 +33,7 @@ import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 import { peopleCount, unitPeople } from './people-count';
 import { tenantsWordFor } from './shell';
-import { committeeRoleNote, isCommitteeRole } from './committee-role-note';
+import { committeeRoleNote } from './committee-role-note';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
 import { unitNames } from '../customer-card/unit-names';
@@ -508,7 +508,7 @@ export class TenantsResidents extends LitElement {
     const body = tr('הכרטיס של {name} יוסר מהיחידה ויופיע ברשימה כדייר לשעבר. הטלפונים שצומדו לכרטיס יתנתקו, ולא יישלחו אליו עוד הודעות.', { name: c.name });
     const ok = await confirmDialog({
       heading: tr('הסרת כרטיס דייר'),
-      body: isCommitteeRole(c.role) ? html`<p class="msg" style="margin: 0 0 var(--sw-s-3)">${body}</p>${committeeRoleNote(this.buildingKind())}` : body,
+      body: COMMITTEE_ROLES.has(c.role) ? html`<p class="msg" style="margin: 0 0 var(--sw-s-3)">${body}</p>${committeeRoleNote(this.buildingKind())}` : body,
       confirmLabel: tr('הסרה'),
       danger: true,
     });

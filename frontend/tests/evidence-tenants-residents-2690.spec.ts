@@ -35,8 +35,8 @@ interface Opts {
   refuse?: string;
   /** RESIDENT-BILLS-2790: the first card of a unit is marked "receives bills"; null: the caller is not told */
   seesBills?: boolean | null;
-  /** COMMITTEE-ROLE-NOTE-2820: the caller may assign roles */
-  assigns?: boolean;
+  /** COMMITTEE-ROLE-NOTE-2820: the caller may assign every role, or some */
+  assigns?: 'all' | 'some';
   /** LOW-SCREEN-CUTS-2810: the first card has every line a card can have at once */
   full?: boolean;
   /** LOW-SCREEN-CUTS-2810: that card is of a resident whose name and note are in Arabic */
@@ -123,7 +123,7 @@ const EVERY_LINE = {
 const ARABIC = { name: 'عبد الرحمن محمد الحسيني أبو الهيجاء', note: 'يرجى الاتصال بعد الساعة السادسة مساءً فقط، وليس يوم الجمعة. مفتاح المخزن عند الجار في الشقة ٤.' };
 
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
-  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : []), ...(o.assigns ? ['rbac.assign'] : [])], count: 0,
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : []), ...(o.assigns ? ['rbac.assign'] : []), ...(o.assigns === 'all' ? ['rbac.roles.manage'] : [])], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [], approves: [], resumes: [] };
   const b = building(o);
@@ -479,8 +479,8 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await noScroll(page);
   });
 
-  for (const assigns of [true, false]) {
-    test(`COMMITTEE-ROLE-NOTE-2820: removing the card of a committee member names the role of the user, ${assigns ? 'with the way to its screen' : 'and whom to ask'}`, async ({ page }) => {
+  for (const assigns of ['all', 'some', undefined] as const) {
+    test(`COMMITTEE-ROLE-NOTE-2820: removing the card of a committee member names the role of the user, ${assigns === 'all' ? 'with the way to its screen' : assigns ? 'with the way and whom to ask' : 'and whom to ask'}`, async ({ page }) => {
       await open(page, { assigns });
       await toUnit(page);
       const card = scr(page).locator('tenants-resident-card');
@@ -488,13 +488,16 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
       const line = dialog.locator('[data-role-note]');
       await card.locator('[data-remove]').click();
       await expect(line).toContainText('אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".');
+      const ask = line.locator('[data-role-note-ask]');
       if (assigns) {
+        if (assigns === 'all') await expect(ask).toHaveCount(0);
+        else await expect(ask).toHaveText('אם אי אפשר להסיר שם, יש לבקש ממנהל המערכת.');
         await line.locator('[data-role-note-link]').click();
         await expect(page).toHaveURL(/#\/system\/access/);
         await expect(dialog, 'the question closes with the page').toHaveCount(0);
         return;
       }
-      await expect(line.locator('[data-role-note-ask]')).toHaveText('יש לבקש ממנהל המערכת.');
+      await expect(ask).toHaveText('יש לבקש ממנהל המערכת.');
       await dialog.locator('[data-confirm-cancel]').click();
       await expect(dialog).toHaveCount(0);
       // the other resident of the unit is not of the committee: the question alone
@@ -507,10 +510,10 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
   }
 
   test('COMMITTEE-ROLE-NOTE-2820: the line is in the language of the interface', async ({ page }) => {
-    await open(page, { assigns: true, lang: 'en' });
+    await open(page, { assigns: 'all', lang: 'en' });
     if (isPhone(page)) await scr(page).locator('sw-segmented.steps button').nth(1).click();
     await scr(page).locator('tenants-resident-card [data-remove]').click();
-    await expect(page.locator('sw-confirm-dialog [data-role-note]')).toHaveText(/^If they also have a user in the system, .+ Users and permissions$/s);
+    await expect(page.locator('sw-confirm-dialog [data-role-note]')).toHaveText(/^If they also have a user in the system, .+ Users and permissions\s*$/s);
   });
 
   test('a full apartment: the editor stops a new number before the server, with the limit in words', async ({ page }) => {

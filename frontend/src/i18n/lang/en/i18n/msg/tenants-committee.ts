@@ -53,6 +53,7 @@ export const en = {
   'אם יש לו גם שם משתמש במערכת, תפקיד הוועד נשאר שם עד שמסירים אותו במסך "משתמשים והרשאות".': 'If they also have a user in the system, the committee role stays there until it is removed on the "Users and permissions" screen.',
   'למשתמשים והרשאות': 'Users and permissions',
   'יש לבקש ממנהל המערכת.': 'Ask the system administrator.',
+  'אם אי אפשר להסיר שם, יש לבקש ממנהל המערכת.': 'If it cannot be removed there, ask the system administrator.',
   'החברות הסתיימה.': 'The membership ended.',
   'לסיים': 'End',
   'נוספה חברות: {name}.': 'Membership added: {name}.',
