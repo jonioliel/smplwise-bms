@@ -90,7 +90,7 @@ import * as t85 from './en/i18n/msg/plan-view-card';
 import * as t86 from './en/i18n/msg/plan-wizard';
 import * as t87 from './en/i18n/msg/screens';
 import * as t88 from './en/i18n/msg/shell';
-import * as t2820s from './en/i18n/msg/stickers';
+import * as t2830s from './en/i18n/msg/stickers';
 import * as t89 from './en/i18n/msg/system-a';
 import * as t90 from './en/i18n/msg/system-b';
 import * as t185 from './en/i18n/msg/customer-card'; // CUSTOMER-CARD-2780 (mockup)
@@ -143,7 +143,7 @@ import * as t132 from './en/i18n/tenants-structure';
 import * as t133 from './en/i18n/transit';
 import * as t134 from './en/i18n/tts-default';
 import * as t135 from './en/i18n/unmapped';
-import * as t186 from './en/i18n/urgent-types';
+import * as t2820u from './en/i18n/urgent-types';
 import * as t136 from './en/i18n/vendor-reports';
 import * as t137 from './en/i18n/viewing-report';
 import * as t138 from './en/i18n/wa-installed';
@@ -281,7 +281,7 @@ export const PACK: LangPack = {
   'i18n/msg/plan-wizard': t86,
   'i18n/msg/screens': t87,
   'i18n/msg/shell': t88,
-  'i18n/msg/stickers': t2820s,
+  'i18n/msg/stickers': t2830s,
   'i18n/msg/system-a': t89,
   'i18n/msg/system-b': t90,
   'i18n/msg/customer-card': t185,
@@ -334,7 +334,7 @@ export const PACK: LangPack = {
   'i18n/transit': t133,
   'i18n/tts-default': t134,
   'i18n/unmapped': t135,
-  'i18n/urgent-types': t186,
+  'i18n/urgent-types': t2820u,
   'i18n/vendor-reports': t136,
   'i18n/viewing-report': t137,
   'i18n/wa-installed': t138,
