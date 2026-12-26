@@ -626,7 +626,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
 def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, SentIn)
     bill = wb.get_bill(conn, bid)
-    at = (body.at or _today(wb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
+    at = bl.mark_day(bill, body.at, _today(wb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
     wb.mark_sent(conn, bid, at, body.how, body.note, principal, _rid(request), body.row_version)
     return _bill(conn, principal, wb.get_bill(conn, bid))
 
@@ -635,7 +635,7 @@ def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuin
 def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, PaidIn)
     bill = wb.get_bill(conn, bid)
-    at = (body.at or _today(wb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
+    at = bl.mark_day(bill, body.at, _today(wb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
     wb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version, body.amount, body.client_request_id)
     return _bill(conn, principal, wb.get_bill(conn, bid))
 

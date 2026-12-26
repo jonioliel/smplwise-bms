@@ -106,6 +106,19 @@ def check_version(row: sqlite3.Row, row_version: int | None) -> None:
         raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
 
 
+def mark_day(row: sqlite3.Row, at: dt.date | None, today: dt.date, before_issue: bool) -> str:
+    """BILL-DATES-CHECK-2830: the day that is written for "sent" and "paid"; none is today, where the account is. A day that has not come yet is refused.
+    One before the bill was issued may be true (somebody paid ahead), so it is written once the worker confirmed it (`before_issue`)."""
+    at = at or today
+    if at > today:
+        raise ApiError(422, "bill_day_future", tpl("התאריך הזה עוד לא הגיע. אפשר לרשום עד היום, {day}.", day=_eb()._fmt_date(today)),
+                       details={"fields": ["at"], "today": today.isoformat()})
+    if row["issue_date"] and at < dt.date.fromisoformat(row["issue_date"]) and not before_issue:
+        raise conflict("bill_day_before_issue", tpl("החשבון הונפק רק ב-{day}. כדי לרשום תאריך מוקדם יותר צריך לאשר אותו.",
+                                                    day=_eb()._fmt_date(dt.date.fromisoformat(row["issue_date"]))), fields=["at"], issue_date=row["issue_date"])
+    return at.isoformat()
+
+
 def mark_sent(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, actor: Any, request_id: str | None,
               row_version: int | None = None) -> None:
     row = get_bill(kind, conn, bid)

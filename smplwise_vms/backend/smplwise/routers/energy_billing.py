@@ -264,6 +264,7 @@ class SentIn(_Body):
     at: dt.date | None = None
     how: Literal["email", "hand", "other"]
     note: str = Field(default="", max_length=300)
+    before_issue: StrictBool = False  # BILL-DATES-CHECK-2830: the worker confirmed a day before the bill was issued
     row_version: int | None = None
 
 
@@ -273,6 +274,7 @@ class PaidIn(_Body):
     amount: str | None = Field(default=None, max_length=24)
     client_request_id: str | None = Field(default=None, min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     reference: str = Field(default="", max_length=100)
+    before_issue: StrictBool = False
     row_version: int | None = None
 
 
@@ -1130,7 +1132,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
 def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, SentIn)
     bill = eb.get_bill(conn, bid)
-    at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
+    at = bl.mark_day(bill, body.at, _today(eb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
     eb.mark_sent(conn, bid, at, body.how, body.note, principal, _rid(request), body.row_version)
     return _bill(conn, principal, eb.get_bill(conn, bid))
 
@@ -1139,7 +1141,7 @@ def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuin
 def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, PaidIn)
     bill = eb.get_bill(conn, bid)
-    at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
+    at = bl.mark_day(bill, body.at, _today(eb.get_account_any(conn, bill["account_id"])["timezone"]), body.before_issue)
     eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version, body.amount, body.client_request_id)
     return _bill(conn, principal, eb.get_bill(conn, bid))
 

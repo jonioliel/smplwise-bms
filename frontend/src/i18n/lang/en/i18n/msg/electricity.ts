@@ -311,6 +311,7 @@ export const en = {
   'אופן משלוח': 'Sent by',
   'שמירה': 'Save',
   'תאריך תשלום': 'Payment date',
+  'התאריך מוקדם מיום ההנפקה, {day}. לרשום אותו בכל זאת': 'The date is before the issue date, {day}. Record it anyway',
   'אסמכתה (לא חובה)': 'Reference (optional)',
   'לא חובה': 'Optional',
   'קריאת פתיחה - {name}': 'Opening reading - {name}',

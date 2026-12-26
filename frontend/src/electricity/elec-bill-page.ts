@@ -17,15 +17,15 @@ import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } f
 import './elec-bill-paper';
 import { JumpWindow } from './bill-jump';
 import { aboutOf, alsoOfIssued, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, voidNotice, waitsText, type About, type BeforeIssue, type Correction } from './before-issue';
-import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
+import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { billCustomerNotes } from './bill-customer-note';
 import { asksToPay, hasDay } from './paid-before';
 import { creditMovedNotice, creditRows } from './bill-credit';
+import { dayBody, dayField, dayOf, dayReady, earlyBox, isDayRefused, type Day } from './bill-day';
 import { PaymentWindow, movedNotice, payLabel } from './bill-payments';
 import { billSum, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
 import { go, href, route } from './elec-routes';
-import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
 import { touName } from './elec-tou';
 import '../components/sw-table';
@@ -49,7 +49,7 @@ export class ElecBillPage extends ElecBase {
   @state() private pdfFail: { code: string; text: string; lang?: BillPdfLang } | null = null;
   @state() private reason = '';
   @state() private reasonTouched = false;
-  @state() private date = '';
+  @state() private day: Day = dayOf('');
   @state() private how: SentHow = 'email';
   @state() private text = '';
   /** BILL-start-reading: the meter whose opening reading is being typed, and the server's answer when it was kept for comparison only */
@@ -142,7 +142,7 @@ export class ElecBillPage extends ElecBase {
     this.reason = '';
     this.reasonTouched = false;
     this.text = '';
-    this.date = elecToday();
+    this.day = dayOf(elecToday());
     this.how = 'email';
   }
   private close() {
@@ -163,6 +163,7 @@ export class ElecBillPage extends ElecBase {
     } catch (e) {
       const found = beforeIssueOf(e, this.told); // something came up since the dialog opened: it is shown, and the person decides
       if (found) this.told = found;
+      else if (isDayRefused(e)) this.day = { ...this.day, refused: elecErrorText(e) };
       else {
         this.error = elecErrorText(e);
         if (elecErrorCode(e) === 'draft_stale') this.bill = await elec().getBill(this.billId).catch(() => this.bill); // the draft that is there now, to look at and issue
@@ -432,11 +433,11 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       <elec-dialog heading=${tr('סימון כנשלח')} ?open=${this.dlg === 'sent'} data-dialog="sent" @close=${() => this.close()}>
         <div class="form">
-          <div class="fld"><label for="sd">${tr('תאריך משלוח')}</label><input id="sd" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.date) ? '' : 'err'}" data-date .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value)} /></div>
+          ${dayField('sd', tr('תאריך משלוח'), this.day, (d) => (this.day = d))}
           <div class="fld"><span class="lbl">${tr('אופן משלוח')}</span><sw-segmented label=${tr('אופן משלוח')} value=${this.how} @change=${(e: CustomEvent<SegmentedChange>) => (this.how = e.detail.value as SentHow)}
         .options=${(['email', 'hand', 'other'] as SentHow[]).map((h) => ({ value: h, label: HOW[h], attrs: { 'data-how': h } }))}></sw-segmented></div>
-        </div>${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markSent(b.id, { at: this.date, how: this.how, note: '', row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
+        </div>${earlyBox(this.day, b.issue_date, (d) => (this.day = d))}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !dayReady(this.day, b.issue_date)} @click=${() => void this.act(() => elec().markSent(b.id, { ...dayBody(this.day, b.issue_date), how: this.how, note: '', row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
         <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחשבון.', { time: b.snapshot.period.from_time ?? '00:00' })}

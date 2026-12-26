@@ -619,6 +619,11 @@ async function tick(): Promise<void> {
 }
 const persona = () => demoControl().persona ?? 'full';
 const moneyAllowed = () => persona() !== 'view';
+/** BILL-DATES-CHECK-2830: as the server does it. */
+const guardDay = (b: StoredBill, at: string, confirmed?: boolean) => {
+  if (at > MOCK_TODAY) throw err(422, 'bill_day_future', `התאריך הזה עוד לא הגיע. אפשר לרשום עד היום, ${fmtDate(MOCK_TODAY)}.`, { fields: ['at'], today: MOCK_TODAY });
+  if (b.issue_date && at < b.issue_date && !confirmed) throw err(409, 'bill_day_before_issue', `החשבון הונפק רק ב-${fmtDate(b.issue_date)}. כדי לרשום תאריך מוקדם יותר צריך לאשר אותו.`, { fields: ['at'], issue_date: b.issue_date });
+};
 const guardMoney = (): void => {
   if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחשבונות.');
 };
@@ -1239,6 +1244,7 @@ export const mockBackend: ElecBackend = {
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
+    guardDay(b, at, body.before_issue);
     b.state = 'sent';
     b.sent = { at, how: body.how, note: body.note ?? '' };
     log(b, `סומן כנשלח ${{ email: 'בדוא״ל', hand: 'במסירה ידנית', other: 'באופן אחר' }[body.how]}`);
@@ -1252,6 +1258,7 @@ export const mockBackend: ElecBackend = {
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
+    guardDay(b, at, body.before_issue);
     const reference = body.reference ?? '';
     b.state = 'paid';
     b.paid = { at, reference };

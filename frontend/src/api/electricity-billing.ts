@@ -298,6 +298,8 @@ interface SentBody {
   how: SentHow;
   note?: string;
   row_version?: number;
+  /** BILL-DATES-CHECK-2830: a day before the bill was issued was confirmed */
+  before_issue?: boolean;
 }
 /** POST /energy/bills/{id}/paid: `at` a date (`YYYY-MM-DD`) */
 interface PaidBody {
@@ -307,6 +309,8 @@ interface PaidBody {
   /** how much; `client_request_id`: the same press sent again writes nothing */
   amount?: string;
   client_request_id?: string;
+  /** BILL-DATES-CHECK-2830: a day before the bill was issued was confirmed */
+  before_issue?: boolean;
 }
 type BillEventWire = Wire.EnergyBillEvent;
 export type BillList = Pick<Wire.EnergyBillsPage, 'total' | 'counts'> & { items: BillSummary[] };
