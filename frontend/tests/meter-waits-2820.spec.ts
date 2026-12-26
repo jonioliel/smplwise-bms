@@ -22,6 +22,7 @@ for (const medium of ['electricity', 'water'] as const) {
         if (lang === 'en') await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await (medium === 'water' ? installWaterMock(page, { waiting }) : installElectricityMock(page, { perms: PERMS.bills, waiting }));
+        if (lang === 'en') await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } })); // otherwise the server's language wins, and the page loads again
         await page.goto(at);
         await page.locator(`${card} [data-meter-card="${id}"]`).waitFor({ state: 'attached' });
         const row = page.locator(`${card} [data-meter-waits]`);

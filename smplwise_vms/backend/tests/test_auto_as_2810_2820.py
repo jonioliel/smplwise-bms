@@ -3,7 +3,8 @@
 
 Of each two meters one is in a bill with another meter, whose limit is far too low; the other has such a limit itself. A person approved that limit in the bill of September, with all
 that it asked. What 2.81.0 did with each is in fixtures/auto_2810.json: w, it stayed a draft.
-The file was written by `october` of this module, run with the code of the tag v2.81.0: of 70 meters the 17 of which it waited (one is RESTED), and two that it issued."""
+The file was written by `october` of this module, run with the code of the tag v2.81.0: of 70 meters it waited for a person
+in 17. They are 16 of the file, and RESTED, which is a test of its own. Two that it issued are in the file too."""
 from __future__ import annotations
 
 import datetime as dt

@@ -675,8 +675,10 @@ def test_old_readings_that_end_where_the_meter_rested_wait_as_in_2810(world):  #
 
 def test_the_bills_of_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_are_right(auto):  # noqa: F811
     """October, 745 hours. The meters are read each quarter of an hour, meter i uses 4 (i + 1) Wh in each and four times that from 08:00 to 16:00. Every day an hour is
-    missing, another one each day, and then the newest reading comes and the old ones after it, one a minute. Every bill is right to the Wh. In 2.81 each
-    had 3.7 percent too much and waited for a person; they still wait, and say nothing of an amount."""
+    missing, another one each day, and then the newest reading comes and the old ones after it, one a minute. Every bill is right to the Wh.
+    The 85 larger meters wait for a person, and say nothing of an amount; 7 of them, meters 15 to 21, were tried on v2.81.0, had 3.6 percent too much and waited. Of the 15
+    smallest, meters 0 to 14, an hour is at most 960 Wh, so no old number is a whole kWh lower than the newest one. The counter always left such a number out without a question
+    (`noise_abs`), and v2.81.0 issued the same 15 bills with the same amounts."""
     day, quarters = 86_400, 745 * 4
     ids = [auto.mid, *(add_meter(auto.db, f"m{i}") for i in range(1, 100))]
     accounts = [auto.aid, *(energy_account(auto.c, f"a{i}", f"[m{i}]", auto.tariffs[0]) for i in range(1, 100))]
@@ -697,12 +699,15 @@ def test_the_bills_of_a_hundred_meters_that_are_cut_off_for_an_hour_every_day_ar
         conn.execute("UPDATE energy_accounts SET first_period_start = '2026-10-01'")
         for aid in accounts:
             _backdate(conn, "energy_accounts", aid)
-    assert auto.run() == (100, 0)
+    right = [4 * (i + 1) * used[quarters] for i in range(100)]
+    issued = [f"{Decimal(wh) / 1000:.2f}" for wh in right[:15]]
+    assert issued == ["23.82", "47.65", "71.47", "95.30", "119.12", "142.94", "166.77", "190.59", "214.42", "238.24", "262.06", "285.89", "309.71", "333.54", "357.36"], "as v2.81.0 issued them"
+    assert auto.run() == (100, 15)
     for i, aid in enumerate(accounts):
         [bill] = auto.ok(auto.c.get(f"{ENERGY}/bills", params={"account_id": aid}))["items"]
         full = auto.ok(auto.c.get(f"{ENERGY}/bills/{bill['id']}"))
-        assert (full["state"], full["waits_for"], full["kwh"], codes(full)) == ("draft", "meter_reading", f"{Decimal(4 * (i + 1) * used[quarters]) / 1000:.2f}", []), i
-        if i in (0, 99):
+        assert (full["state"], full["waits_for"], full["kwh"], codes(full)) == (*(("issued", None) if i < 15 else ("draft", "meter_reading")), f"{Decimal(right[i]) / 1000:.2f}", []), i
+        if i in (15, 99):
             said = auto.ok(auto.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue"))
             assert {(r["kind"], r["amount"]) for r in said["readings"]} == {("old_numbers", None)}, i
 
