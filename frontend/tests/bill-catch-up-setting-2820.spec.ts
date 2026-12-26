@@ -67,7 +67,7 @@ test('electricity in English, and whoever cannot change it', async ({ page }, in
   await english(page);
   const card = await elecCard(page, { persona: 'bills_only' });
   await expect(card).toContainText('A bill in which a meter caught up');
-  await expect(card).toContainText('waits for a person in any case');
+  await expect(card).toContainText('wait for a person in any case');
   await expect(card).not.toContainText(/[א-ת]/);
   await expect(card.locator('[data-catch-up="draft"]')).toBeDisabled();
   await expect(card.locator('[data-catch-up-note="office"]')).toBeDisabled();
