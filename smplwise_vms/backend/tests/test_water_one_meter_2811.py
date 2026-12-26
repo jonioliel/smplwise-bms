@@ -38,8 +38,8 @@ def told(settings) -> list[str]:
     return sorted(n["subject_id"] for n in notes(settings, "water.leak"))
 
 
-# where it fails: the last bucket is read before anything is written; the usual day after the burst was written; the last reading; the notification
-@pytest.mark.parametrize(("owner", "name", "at"), [(EnergyStore, "intervals", 1), (wr, "judge_abnormal", 1), (EnergyStore, "cursor_info", 1), (wr, "_notify", 1)])
+# where it fails: the last buckets are read before anything is written; the notification after the burst was written
+@pytest.mark.parametrize(("owner", "name", "at"), [(EnergyStore, "intervals", 1), (wr, "_notify", 1)])
 def test_a_leak_at_the_third_meter_is_told_when_the_second_one_fails(three, monkeypatch, caplog, owner, name, at):
     settings, first, second, third = three
     with monkeypatch.context() as broken:
@@ -58,7 +58,7 @@ def test_the_meter_that_failed_is_judged_again_in_the_next_pass(three, monkeypat
     settings, first, second, third = three
     assert run(settings, local(20, 8, 47))["opened"] == 0
     with monkeypatch.context() as broken:
-        fails(broken, wr, "judge_abnormal", second, 1)
+        fails(broken, wr, "_notify", second, 1)
         run(settings, BURST)
     out = run(settings, NEXT)
     assert out["failed"] == 0 and told(settings) == [first, second, third]

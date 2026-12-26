@@ -34,12 +34,14 @@ from . import generator_core as core
 from . import notify
 from . import notify_policy
 from . import notify_recipients
+from .background_jobs import JOBS, alone
 from .notify_visibility import principal_of
 from .timeutil import iso_utc, parse_utc, site_zone
 from ..test_reset import register_reset
 from ..error_text import tpl
 
 log = logging.getLogger("smplwise.generator")
+JOB = "generator alerts"  # its name in services/background_jobs.py
 
 FOLD_S = 900
 MUTE_MAX_H = 24 * 7
@@ -457,7 +459,7 @@ def _clear_any(conn: sqlite3.Connection, dev: sqlite3.Row, row: sqlite3.Row, now
 
 
 def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = True) -> dict[str, int]:
-    """One pass over every live generator. Returns {raised, cleared}."""
+    """One pass over every live generator. Returns {raised, cleared}, and `failed` when one could not be judged."""
     now = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
     out = {"raised": 0, "cleared": 0}
     stale_s = core.int_setting(conn, "stale_after_s")
@@ -466,10 +468,12 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = T
     # never resolved); nothing else of a removed generator is judged
     for dev in conn.execute("SELECT d.* FROM generator_devices d WHERE d.status = 'removed' AND EXISTS "
                             "(SELECT 1 FROM generator_alerts a WHERE a.device_id = d.id AND a.cleared_at IS NULL)").fetchall():
-        for row in conn.execute("SELECT * FROM generator_alerts WHERE device_id = ? AND cleared_at IS NULL", (dev["id"],)).fetchall():
-            _clear_any(conn, dev, row, now)
-            out["cleared"] += 1
+        with alone(conn, JOB, dev["id"], out, log):
+            for row in conn.execute("SELECT * FROM generator_alerts WHERE device_id = ? AND cleared_at IS NULL", (dev["id"],)).fetchall():
+                _clear_any(conn, dev, row, now)
+                out["cleared"] += 1
     if not devices:
+        JOBS.only(JOB, [])
         return out
     all_values = core.read_values_bulk(conn)
     policies = {(r["device_id"], r["alert_key"]): r for r in conn.execute("SELECT * FROM generator_alert_policies").fetchall()}
@@ -479,7 +483,9 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = T
     stored_th = core.jget(conn, "generator.thresholds", {})
     battery = core.battery_store(conn)
     battery_changed = False
-    for dev in devices:
+
+    def judge(dev: sqlite3.Row) -> None:
+        nonlocal battery_changed
         values = all_values.get(dev["id"], {})
         roles = set(values)
         avail = core.availability(values, mirror_connected)
@@ -527,6 +533,15 @@ def evaluate(conn: sqlite3.Connection, now_ts: float, mirror_connected: bool = T
             elif row is not None and not row["notification_id"]:
                 _tell_late(conn, dev, t, row, detail, now, pol["template_he"] if pol else None)
         _PREV[dev["id"]] = {r: i["value"] for r, i in values.items() if i["available"]}
+
+    for one in devices:  # JOBS-FAIL-SILENT-2820: a generator that fails stops the alerts of no other
+        told, failed = set(_TOLD_LATE), out.get("failed", 0)
+        with alone(conn, JOB, one["id"], out, log):
+            judge(one)
+        if out.get("failed", 0) > failed:  # a late message that was taken back was not told: it is tried again
+            with _lock:
+                _TOLD_LATE.intersection_update(told)
+    JOBS.only(JOB, [d["id"] for d in devices])
     if battery_changed:
         core.jset(conn, core.BATTERY_KEY, battery)
     return out
