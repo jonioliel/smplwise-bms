@@ -29,10 +29,14 @@ const TOOLS = () => {
       const strip = find('customer-unit-strip');
       const host = find('tenants-resident-card');
       const card = host?.shadowRoot?.querySelector('.rcard');
+      const paged = !!card?.querySelector('[data-card-pager]');
+      const drawn = [...(card?.children ?? [])].flatMap((el) => (paged && el.matches('.devs') ? [...el.children] : [el]))
+        .filter((el) => !el.matches('h3, .lpager, [data-off], .err') && (el.getClientRects().length > 0 || !!el.shadowRoot?.childElementCount));
       return {
         line: !strip?.shadowRoot?.querySelector('[data-customer]') ? 'none' : strip.shadowRoot.querySelector('.who') ? 'open' : 'closed',
         cut: card ? card.scrollHeight - card.clientHeight : 0,
         short: Number(host?.dataset.fit ?? 0), // the card made its lines lower, for want of room
+        alone: paged && drawn.length === 1, // the card is in pages, and the page has one line: it cannot take less
       };
     },
     height: (h: number) => {
@@ -54,7 +58,7 @@ const TOOLS = () => {
   };
   (window as unknown as { strip: typeof tools }).strip = tools;
 };
-type Look = { line: string; cut: number; short: number };
+type Look = { line: string; cut: number; short: number; alone: boolean };
 type Tools = { strip: { painted: () => Promise<void>; look: () => Look; height: (h: number) => void; pick: (unit: string) => Promise<void>; rest: () => Promise<Look> } };
 
 async function open(page: Page, lang: 'he' | 'en', row: boolean) {
@@ -68,11 +72,12 @@ async function open(page: Page, lang: 'he' | 'en', row: boolean) {
 }
 
 for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
-  test(`a unit that is opened is never painted cut, ${lang}, ${row ? 'with' : 'without'} the row of the earlier bills`, async ({ page }) => {
+  test(`a unit that is opened is never painted cut, ${lang}, ${row ? 'with' : 'without'} the row of the earlier bills`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await open(page, lang, row);
-    const got = await page.evaluate(async () => {
+    const got = await page.evaluate(async (phone) => {
       const { strip } = window as unknown as Tools;
+      const low: string[] = [];
       const bad: string[] = [], ends = new Set<string>();
       for (let h = 460; h <= 940; h += 24) {
         strip.height(h);
@@ -89,11 +94,16 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
         ends.add(end.line);
         const said = frames.map((f) => `${f.line}/${f.cut}`).filter((x, i, all) => x !== all[i - 1]).join(' ');
         if (frames.some((f, i) => f.line === 'closed' && frames[i - 1]?.line === 'open')) bad.push(`${h}: opened and closed again: ${said}`);
-        // on the lowest heights of a phone one line of the card and its pager are higher than the card itself: the line of the customer is then never open
-        else if (frames.some((f) => f.cut > 1 && (f.line === 'open' || end.cut <= 1))) bad.push(`${h}: cut: ${said}`);
+        else {
+          // a known limit of the card on a low phone: in pages, with the line of the customer closed, one line and the pager are higher than the card
+          const limit = (f: Look) => phone && f.line === 'closed' && f.alone && end.alone && end.cut > 1;
+          if (frames.some((f) => f.cut > 1 && !limit(f))) bad.push(`${h}: cut: ${frames.map((f) => `${f.line}/${f.cut}${f.alone ? '/alone' : ''}`).filter((x, i, all) => x !== all[i - 1]).join(' ')}`);
+          else if (end.cut > 1) low.push(`${h}: ${end.cut} px`);
+        }
       }
-      return { bad, ends: [...ends].sort() };
-    });
+      return { bad, low, ends: [...ends].sort() };
+    }, info.project.name === 'mobile');
+    if (got.low.length) info.annotations.push({ type: 'one line and the pager are higher than the card', description: got.low.join(', ') });
     expect(got.ends, 'the heights reach both sides').toEqual(['closed', 'open']);
     expect(got.bad).toEqual([]);
   });

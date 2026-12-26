@@ -38,7 +38,8 @@ Four small things of the residents screen (`#/tenants/residents`) that UNIT-STRI
 **Not proven.** Two things in the test changed with item 5:
 
 * On a phone at 460, 484 and 508 px the card was cut, and it was still cut at rest. The explanation, not measured: one line of the card and its pager are higher than the card there, with the line of the
-  customer closed as well. The test no longer counts such a cut, only when it stays at rest and the line is not open. If the measurement does not confirm this, the condition comes back.
+  customer closed as well. The test looks for exactly this and lets nothing else pass: a phone, the line closed, the card in pages with one line on the page, also at rest. It writes the heights and the
+  pixels in its report. If the explanation is wrong the test fails. If it is right, a resident's card on a low phone is cut there: a known limit of the card, older than this row.
 * The test of the widths has two more heights, 980 and 1100 px, so that it reaches both sides. The five of before are still there.
 
 Item 4 ran before, on `f42c046aaf`: the first unit was no longer read, and the test still failed (9 of 9) because the card itself was read twice. The invented server gave the card revision 1 and
