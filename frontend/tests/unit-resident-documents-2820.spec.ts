@@ -168,6 +168,30 @@ test.describe('DOCUMENTS-APP-2820 the building\'s documents on the residents\' p
     w.end();
   });
 
+  test('the list that comes after the document was opened: what is confirmed is the version on the screen, and two versions never mix', async () => {
+    const { take } = await import('../src/resident/documents');
+    const NEXT = { ...ASKED, version: 4, what_changed: 'הבריכה' };
+    for (const press of ['doc-read', 'doc-next']) {
+      const w = await world(gateOf());
+      await w.press('[data-action="doc-open"]');
+      take(`${w.ctx.generation}:d1`, [NEXT]);
+      w.draw();
+      w.gate['POST documents/d1/read'] = no(409, 'document_changed');
+      w.gate['documents/d1'] = ok({ document: NEXT });
+      for (const n of [1, 2]) w.gate[`documents/d1/versions/4/pages/${n}`] = picture();
+      await w.press(`[data-action="${press}"]`);
+      expect(w.sent.map((x) => x['version']), press).toEqual(press === 'doc-read' ? [3] : []);
+      expect(w.all('[data-note="changed"]'), press).toHaveLength(1);
+      expect(w.all('[data-read]'), press).toHaveLength(0);
+      expect(w.asked.at(-1), press).toBe('documents/d1/versions/4/pages/1'); // the new one from its first page
+      w.gate['POST documents/d1/read'] = ok({ ok: true, id: 'd1', version: 4, read_at: '2026-12-24T12:05:00Z' });
+      await w.press('[data-action="doc-read"]');
+      expect(w.sent.at(-1)!['version'], press).toBe(4);
+      expect(w.all('[data-read]'), press).toHaveLength(1);
+      w.end();
+    }
+  });
+
   test('a new version that asks for nothing is marked new, also for whoever confirmed an earlier one, until it is opened', async () => {
     const read = doc('d1', { version: 2, ask_read: true, state: 'read', read_at: '2026-12-21T09:00:00Z', unseen: true });
     const w = await world({ ...gateOf(read), 'documents/d1': ok({ document: { ...read, unseen: false } }) });

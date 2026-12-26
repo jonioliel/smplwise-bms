@@ -115,9 +115,10 @@ const closed = () => ({
   /** '' home, 'all' the list, else a document's id */
   at: '',
   page: 1,
-  /** the picture on the screen, and the page it is of */
+  /** the picture on the screen, and the page and the version it is of: only what was seen is confirmed */
   src: '',
   drawn: 0,
+  seen: 0,
   trouble: null as Trouble,
   /** the document itself did not answer */
   failed: false,
@@ -203,6 +204,8 @@ function read(ctx: SectionCtx): void {
 }
 
 function picture(ctx: SectionCtx, d: ResidentDocument): void {
+  // the list came after the document was opened and holds a newer version: read from its first page, never mixed with the old one
+  if (s.seen && s.seen !== d.version) return renew(ctx, d.id, s.seen);
   const mine = s;
   const page = s.page;
   s.trouble = null;
@@ -212,9 +215,10 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
       if (s.src) URL.revokeObjectURL(s.src);
       s.src = URL.createObjectURL(r.value);
       s.drawn = page;
+      s.seen = d.version;
     } else if (!r.ok && r.failure.status === 404) {
       // the version was replaced or the document was removed: the document itself tells which
-      if (s.was !== d.version) return renew(ctx, d);
+      if (s.was !== d.version) return renew(ctx, d.id, d.version);
       s.trouble = 'failed';
     } else s.trouble = r.ok ? 'failed' : r.failure.code === 'document_preparing' ? 'preparing' : r.failure.code === 'document_unreadable' ? 'unreadable' : 'failed';
     ctx.rerender();
@@ -222,11 +226,11 @@ function picture(ctx: SectionCtx, d: ResidentDocument): void {
 }
 
 /** The version on the screen was refused: the document is read again from its first page, and the screen says so when it is a new one. */
-function renew(ctx: SectionCtx, was: ResidentDocument, notAsked = false): void {
+function renew(ctx: SectionCtx, id: string, was: number, notAsked = false): void {
   close();
   s.notAsked = notAsked;
-  s.at = was.id;
-  s.was = was.version;
+  s.at = id;
+  s.was = was;
   read(ctx);
   ctx.rerender();
 }
@@ -241,18 +245,19 @@ function turn(ctx: SectionCtx, d: ResidentDocument, by: number): void {
 function confirmRead(ctx: SectionCtx, d: ResidentDocument): void {
   if (s.sending) return;
   const mine = s;
-  const key = `${d.id}-${d.version}`;
+  const version = s.seen;
+  const key = `${d.id}-${version}`;
   const id = ids.get(key) ?? globalThis.crypto.randomUUID();
   ids.set(key, id);
   s.sending = true;
   s.refusal = '';
-  void ctx.api.send<{ version: number; read_at: string }>('POST', `documents/${d.id}/read`, { client_request_id: id, version: d.version }).then((r) => {
+  void ctx.api.send<{ version: number; read_at: string }>('POST', `documents/${d.id}/read`, { client_request_id: id, version }).then((r) => {
     if (!live(ctx)) return;
     mine.sending = false;
     if (r.ok) docs = docs.map((x) => (x.id === d.id && x.version === r.value.version ? { ...x, state: 'read' as const, read_at: r.value.read_at, waiting: false, reminded_at: null } : x));
     else if (s === mine) {
       if (r.failure.status === 404) return lost(ctx, d.id);
-      if (r.failure.status === 409) return renew(ctx, d, r.failure.code === 'not_asked');
+      if (r.failure.status === 409) return renew(ctx, d.id, version, r.failure.code === 'not_asked');
       const why = writeRefusal(r.failure);
       s.refusal = text(ctx.lang, why.key, why.vars);
     }

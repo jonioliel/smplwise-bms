@@ -44,7 +44,11 @@
 
 ## Tests
 
-On the PC (Windows), 25 and 26.12.2026, at `0ace926efb` (after it only this note changed):
+The last change (what is confirmed is the version of the page on the screen, also when the list has moved on; two versions never mix): its unit test failed
+before it, and the 13 tests of `unit-resident-documents-2820.spec.ts` passed after it, run by a small script and not by the test runner. The part grew by 40
+bytes gzip. NOT_RUN on it: the screens, the type checks, the lint, the build and the other unit tests.
+
+On the PC (Windows), 25 and 26.12.2026, at `0ace926efb`, before that change:
 
 * The screens (four sizes; Hebrew, English, Arabic, Russian; dark; accessibility rules; touch targets; no sideways scroll): 40 of 40 passed.
 * The unit tests of the residents' app, its languages and this row: 55 passed, 1 failed. The one that failed bundles the app with esbuild and ran out
