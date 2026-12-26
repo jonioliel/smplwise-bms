@@ -1,6 +1,6 @@
 # SHIFT-FOLLOWUPS-2850 - the screens of what the shift area left
 
-Version 2.85. Branch `pilot/SHIFT-REMIND-SCREENS-2850`: the tree of 2.82 (`7689dbf6c6`) with `pilot/SHIFT-FOLLOWUPS-2830` (`41d2e0db76`), whose server rules are in
+Version: the one that carries its server (`SHIFT-FOLLOWUPS-2830`), always together: 2.83 when both are green before its cut, else 2.85. Branch `pilot/SHIFT-REMIND-SCREENS-2850`: the tree of 2.82 (`7689dbf6c6`) with `pilot/SHIFT-FOLLOWUPS-2830` (`41d2e0db76`), whose server rules are in
 `SHIFT-FOLLOWUPS-2830.md`. No migration and no new permission.
 
 | Where | What |
