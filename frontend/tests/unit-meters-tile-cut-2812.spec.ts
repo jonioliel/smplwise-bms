@@ -27,7 +27,7 @@ const numbers = (page: Page, items: string): Promise<{ text: string; cut: boolea
       range.selectNodeContents(n);
       const r = range.getBoundingClientRect();
       let cut = r.width < 1;
-      for (let e = n.parentElement; e; e = e === item ? null : e.parentElement) {
+      for (let e: HTMLElement | null = n.parentElement; e; e = e === item ? null : e.parentElement) {
         if (e !== item && getComputedStyle(e).overflowX === 'visible') continue;
         const box = e.getBoundingClientRect();
         cut ||= r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 2 || r.bottom > box.bottom + 2;
