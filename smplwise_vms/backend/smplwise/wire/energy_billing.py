@@ -116,7 +116,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "meter_silent", "meter_climb", "previous_bill", "payment_marked", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -247,12 +247,13 @@ class EnergyAccountHistory(WireModel):
 class EnergyNote(WireModel):
     """A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
     paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
-    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them."""
+    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them. `staff_only`: it is not on what the customer receives."""
     code: str
     text_he: str
     text: str = None
     meter_id: str = None
     at: str = None
+    staff_only: bool = None
 
 
 class EnergyStatusMeter(WireModel):
@@ -493,6 +494,19 @@ class EnergyAutoSettings(WireModel):
     """ELEC-CLIMB-WARN-2810: an automatic electricity bill whose doubtful climbs are more than a tenth of it stays a draft (false: it is issued)."""
 
 
+class EnergyCatchUpSettings(WireModel):
+    """METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
+    their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it."""
+    hold: bool
+    tell: bool
+
+
+class EnergySilentSettings(WireModel):
+    """BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
+    when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case."""
+    tell: bool
+
+
 class EnergyLogo(WireModel):
     sha256: str
     mime: str
@@ -540,6 +554,8 @@ class EnergyBillingSettings(WireModel):
     business: EnergyBusiness
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
+    catch_up: EnergyCatchUpSettings
+    silent: EnergySilentSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
@@ -712,16 +728,45 @@ class EnergyBilledDays(WireModel):
     """The formulas multiply the meter, so a share cannot be told from a whole."""
 
 
+class EnergyStoodBefore(WireModel):
+    """The part of these days that was before the first bill of the account."""
+    first_day: str
+    last_day: str
+    days: int
+    amount: str
+    """Their part of the jump, divided evenly."""
+    customer: bool
+    """Another customer had the place then."""
+
+
+class EnergyStood(WireModel):
+    """METER-CATCH-UP-HOLD-2820: the days in which the number of a meter was read and did not move, until it moved again with this jump."""
+    first_day: str
+    last_day: str
+    days: int
+    usual: str | None
+    """The most that the meter ordinarily uses in so many days; null: too few days are known to compare with."""
+    fits: bool
+    """The jump is no more than that, so it is the use of these days and nothing is proposed (`take_off` null)."""
+    can_take_off: bool
+    """It can be taken off all the same."""
+    before: EnergyStoodBefore | None
+
+
 class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "old_numbers", "offset", "taken_twice", "final_above_limit", "final_unclear", "climbed", "subtracted_silent", "subtracted_opening"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
     above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
     that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
     was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
-    its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    its level; old_numbers: it showed lower numbers that were probably old ones sent again, or false ones after the end of the bill: none of them is in the bill (`amount` null); offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    subtracted_silent: the formula takes the meter off, and it did not report from `at` to the end of the bill, so the bill may be too high by an amount that
+    is not known (`amount` null); `count` 0: it never reported, and `at` is the start of the bill;
+    subtracted_opening: the formula takes the meter off, and its first reading, at `at`, is after the beginning of the bill: what it measured before that is not known
+    (`amount` null), so the bill may be too high;
     taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here;
     final_above_limit, final_unclear: the meter was replaced, and this part of its final reading was not counted (only told; `amount` null: not known any more); climbed (only in `small`): it rose by `amount` at once, below its
     limit, and also fell shortly before or after the bill, so up to that much may be counted too much. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
@@ -738,6 +783,8 @@ class EnergyOddReading(WireModel):
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
     subtracted: bool
     """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
+    stood: EnergyStood = Field(default=None)  # type: ignore[assignment]
+    """Of a jump only, when the number did not move for a day or more before it."""
 
 
 class EnergyOtherBill(WireModel):

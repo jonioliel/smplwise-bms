@@ -36,6 +36,7 @@ from ..i18n import DEFAULT_LANG
 from ..sysnote import note
 from . import account_span, bill_gaps
 from . import before_issue
+from . import bill_catch_up
 from . import bill_ledger as bl
 from . import bill_readings
 from . import bill_removed
@@ -53,7 +54,7 @@ from . import water_settings as ws
 from .customer_span import among
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
-from .energy_provider import Back, backs, climbed, coverage_of, odd_events
+from .energy_provider import Back, as_2810, backs, climbed, coverage_of, odd_events
 from .natural_name import by_name
 from ..test_reset import register_reset
 
@@ -151,14 +152,21 @@ class WaterReadings:
         return sorted(out, key=lambda e: e.at)
 
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), self._limit(meter_id))
+
+    def _limit(self, meter_id: str) -> float:
+        """Of the counter, a second."""
         limit = self.conn.execute("SELECT max_flow_lph FROM water_meters WHERE id = ?", (meter_id,)).fetchone()
-        return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0)
+        return float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0
 
     def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
-        return climbed(self.store, meter_id, int(start.timestamp()), int(end.timestamp()))
+        return climbed(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), limit=self._limit(meter_id))
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, int(since.timestamp()))
+
+    def as_2810(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> WaterReadings | None:
+        return as_2810(self, meter_id, start, end, self._limit(meter_id))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))
@@ -711,6 +719,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM water_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    tell_silent = bill_catch_up.tells_silent(KIND, conn)
+    catch_up, first = bill_catch_up.choice(KIND, conn), bill_removed.first(KIND, conn, account["id"], period.start)
     customer = bl.details_of(account, customer)
     names_all = eb.meter_names(provider)
     try:
@@ -743,6 +753,10 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
         if px.r3(exact) < 0:
             last = piece.end - dt.timedelta(days=1)
+            found = eb.negative_by_gap(provider, comp, names_all, windows, comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}), eb.part_of(i, comp, windows), [(bounds[i], bounds[i + 1])], tz,
+                                       {"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
+            if found is not None:
+                raise found
             raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
                        + ". יש לתקן את הנוסחה או את המונים.", period={"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
         lines.append(_line(piece, "water", exact, piece.price.price))
@@ -753,6 +767,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     notes: list[dict[str, Any]] = eb.hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
+    opened = eb.opened_late(provider, comp, windows, w_start)
     for mid in fx.listed(comp, names_all):
         w = windows[mid]
         name = names_all.get(mid, mid)
@@ -776,21 +791,24 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         })
         if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
             notes.append(eb.pruned_note(mid, name))
+        elif mid in opened:
+            notes.append(eb.subtracted_opening_note(mid, name, opened[mid], tz, tell_silent))
         elif w.start.kind == "first_reading":
             notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
         notes.extend(eb.false_reading_note(provider, mid, name, w, eb.false_numbers(provider, mid, w)))
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
-            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final))
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final, coef < 0, tell_silent))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))
+        late = []
         if w.carried_in_wh > 0:
-            notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
+            late.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
-        steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
-                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))),
+        steps = [*late, *eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
+                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), bill_catch_up.found(provider, mid, w.jumps, w.start.at, w.end.at, first, catch_up.tell), catch_up.tell),
                  *eb.final_notes(provider, mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
         notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]
         notes.extend(eb.removed_notes(KIND, mid, name, w, tz))
@@ -823,7 +841,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
         **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
     }
-    return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
+    return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken, first=first, hold_catch_up=catch_up.hold), removals)
 
 
 # ====================================================================== status and history for the account page

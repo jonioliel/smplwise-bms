@@ -31,6 +31,24 @@ def feed(w, first: float, last: float, extra: int = 0, every: float = 1, stuck: 
                    for h in (first + i * every for i in range(n + 1))], TZ)
 
 
+def of_a_home(h: float) -> float:
+    """What a home used until the hour `h`, in hours of use: little all day, a boiler from 19:00 to 20:00, and at the weekend a third less. A day is 0.826 (8.26 kWh)."""
+    total = 0.0
+    for day in range(-2, int(h // 24) + 1):
+        a = min(24.0, max(0.0, h - day * 24))
+        total += (0.024 * a + 0.25 * min(1.0, max(0.0, a - 19))) * (2 / 3 if day % 7 in (1, 2) else 1)
+    return total
+
+
+def home(w, use: float | None = None) -> None:
+    """A reading each quarter of an hour of such a home, two weeks and more. Its number stands still from the hour 344 (October 15th, 08:00) to 416 (the 18th), a weekend
+    among them, and then has `use` hours of use more; None: what it used. The meter of the water had another use in September, so the stop is late enough."""
+    w.limit /= 10
+    first, extra = w.at + 1, 0.0 if use is None else use - (of_a_home(416) - of_a_home(344))
+    shown = lambda h: of_a_home(h) if h <= 344 else of_a_home(344) if h < 416 else of_a_home(h) + extra  # noqa: E731
+    w.store.apply([st.Sample(w.mid, w.start + round(h * 3600), w.raw(w.base + round(shown(h) * w.hour)), w.limit) for h in (first + i / 4 for i in range((504 - first) * 4 + 1))], TZ)
+
+
 def series(w, first: str = "2026-10-01", last: str = "2026-10-13", step: str = "1d", gaps: bool = True) -> dict:
     path, key = (f"/api/v1/energy/meters/{w.mid}/series", "step") if isinstance(w, Energy) else (f"/api/v1/infra/water/meters/{w.mid}/series", "bucket")
     zone = "T00:00:00+03:00"
@@ -98,9 +116,10 @@ def test_a_day_that_the_gap_only_touches_is_a_day_like_any_other(world):  # noqa
 
 
 def test_old_numbers_that_were_ignored_do_not_end_the_gap(world):  # noqa: F811
-    """The integration sends again what it had before the gap. What counts afterwards is divided over that time too, so the gap goes on until then."""
+    """The integration sends an old number. It is not counted, and what counts afterwards is divided over that time too, so the gap goes on until then. More of them
+    are a counter that fell, or METER-REPLAY-2820."""
     feed(world, world.at + 1, 100)
-    feed(world, 166, 169, extra=-90)  # October 7th at 22:00, with the numbers of the hours 76 to 79
+    feed(world, 166, 166, extra=-90)  # October 7th at 22:00, with the number of the hour 76
     feed(world, 170, 264)
     got = series(world)
     assert [hours_of(world, x) for x in got["items"][:11]] == [24] * 11
@@ -118,7 +137,16 @@ def test_a_sensor_that_went_on_showing_its_last_number_puts_it_all_on_the_day_it
     got = series(world)
     assert [hours_of(world, x) for x in got["items"][3:9]] == [24, 4, 0, 0, 92, 24] and {x["coverage"] for x in got["items"][:11]} == {"full"}
     assert got["gaps"] == [{"first_day": "2026-10-05", "last_day": "2026-10-08", "added_day": "2026-10-08"}] and marks(got) == {"08": "added"}
-    assert len(series(world, "2026-10-06", "2026-10-07")["gaps"]) == 1, "a day of zeros is told whose it is"
+    for day, to in (("2026-10-05", "2026-10-06"), ("2026-10-06", "2026-10-07"), ("2026-10-07", "2026-10-08")):
+        assert series(world, day, to)["gaps"] == got["gaps"], "a day of zeros is told whose it is, however long before the end it was"
+
+
+@pytest.mark.parametrize("use,told", [(None, True), (3, True), (10, False), (29, False), (72, False)], ids=["what it used", "30", "100", "290", "720"])
+def test_a_home_is_compared_with_its_days_and_not_with_its_boiler(world, use, told):  # noqa: F811
+    """The reviewer's case. At the pace of the boiler all day long 290 kWh would be an ordinary use of three days."""
+    home(world, use)
+    got = series(world, "2026-10-11", "2026-10-21")
+    assert bool(got["gaps"]) is told and marks(got) == ({"18": "added"} if told else {})
 
 
 def test_a_place_that_was_empty_is_not_a_gap(world):  # noqa: F811
@@ -134,7 +162,7 @@ def test_the_gaps_are_looked_for_only_when_they_are_asked_for(world, monkeypatch
     """The chart of a customer or of a year has no use for them. And a meter that was read all the time costs none of its readings."""
     feed(world, world.at + 1, 264, **STUCK)
     monkeypatch.setattr(st.EnergyStore, "silences", lambda *_a: pytest.fail("the readings were read"))
-    assert series(world)["gaps"] == []
+    assert series(world, "2026-10-03", "2026-10-11")["gaps"] == []
     monkeypatch.setattr(mg, "caught_up", lambda *_a: pytest.fail("nobody asked"))
     got = series(world, gaps=False)
     assert "gaps" not in got and marks(got) == {}
@@ -151,13 +179,13 @@ def test_a_bill_with_a_gap_inside_it_is_whole_and_waits_for_nothing(world, extra
     assert world.issue(bill)["state"] == "issued"
 
 
-def test_a_bill_with_a_stuck_sensor_has_the_right_sum_and_waits_for_a_person(world):  # noqa: F811
-    """The rule of the jumps, as it was: 72 hours of use in a quarter of an hour. Whether a completion should wait is a question of its own (part 5 of the change document)."""
+def test_a_bill_with_a_stuck_sensor_has_the_right_sum(world):  # noqa: F811
+    """72 hours of use in a quarter of an hour. Whether such a bill waits is chosen: test_meter_catch_up_setting_2820."""
     feed(world, world.at + 1, 100, **STUCK)
     feed(world, 100.25, 171.75, stuck=100, **STUCK)
     feed(world, 172, 264, **STUCK)
     bill = world.draft()
-    assert (bill[world.q], notes(bill)) == (world.text(240), ["jump_counted"]) and [x[:2] for x in world.asked(bill)] == [("jump", world.text(72))]
+    assert (bill[world.q], notes(bill)) == (world.text(240), ["catch_up"]) and [x[:2] for x in world.asked(bill, "small")] == [("jump", world.text(72))]
 
 
 def test_a_bill_of_a_silent_meter_says_so_and_the_next_one_has_the_rest(world):  # noqa: F811
@@ -212,6 +240,34 @@ def test_water_that_a_stuck_sensor_brought_at_once_is_not_an_unusual_use(alerts_
     store.apply([st.Sample(mid, t, v, 20000.0) for t in range(at(13, 0) + 900, at(17, 12), 900)] + [st.Sample(mid, at(17, 12), v + 6_000_000, 20000.0)], TZ)
     run(settings, at(17, 12, 2))
     assert rows(settings, mid) == []
+
+
+def test_a_wrong_number_after_a_stuck_sensor_is_an_unusual_use(alerts_app):  # noqa: F811
+    """Four days and a half of the office are 10.8 m3 at most. 25 m3 are not what it used, so both alerts come, as before."""
+    c, settings = alerts_app
+    mid = create(c, "sensor.water_a", kind="irrigation")
+    age(settings, mid)
+    store = wm.store_for(settings)
+    v = weeks(store, mid, OFFICE, at(13, 0), at(14, 0, month=9))
+    store.apply([st.Sample(mid, t, v, 100_000.0) for t in range(at(13, 0) + 900, at(17, 12), 900)] + [st.Sample(mid, at(17, 12), v + 25_000_000, 100_000.0)], TZ)
+    run(settings, at(17, 12, 2))
+    assert sorted(r["kind"] for r in rows(settings, mid)) == ["abnormal", "burst"]
+
+
+@pytest.mark.parametrize("every,turns,first", [(60, 60, True), (900, 900, False), (60, 900, False)], ids=["a reading a minute", "a reading a quarter", "read each minute, turns each quarter"])
+def test_a_pipe_that_bursts_after_days_without_use_is_told(alerts_app, every, turns, first):  # noqa: F811
+    """The number stood still because nobody was there, and then 24 m3 an hour run. Only the one step with which it moved again can be what the sensor kept back, so
+    a meter whose number turns each minute alarms at once, and one that turns each quarter of an hour with the next turn, however often it is read."""
+    c, settings = alerts_app
+    mid = create(c, "sensor.water_a", kind="irrigation")
+    age(settings, mid)
+    store = wm.store_for(settings)
+    v, back = weeks(store, mid, OFFICE, at(13, 0), at(14, 0, month=9)), at(17, 11, 45)
+    store.apply([st.Sample(mid, t, v, 20000.0) for t in range(at(13, 0) + 900, back + 1, 900)], TZ)
+    for quarter in (1, 2):
+        store.apply([st.Sample(mid, t, v + (t - back) // turns * turns * 6_000_000 // 900, 20000.0) for t in range(back + (quarter - 1) * 900 + every, back + quarter * 900 + 1, every)], TZ)
+        run(settings, back + quarter * 900 + 120)
+        assert ("burst" in [r["kind"] for r in rows(settings, mid)]) is (first or quarter == 2)
 
 
 def test_what_is_measured_after_the_meter_is_back_counts_by_itself(alerts_app):  # noqa: F811

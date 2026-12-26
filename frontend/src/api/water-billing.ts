@@ -60,7 +60,7 @@ interface WaterBillSnapshot {
   account: { name: string; tariff: { name: string }; formula: { sentence_he: string } };
   lines: BillLine[];
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
-  notes: { code: string; text_he: string }[];
+  notes: { code: string; text_he: string; staff_only?: boolean }[];
   /** where the consumption of each meter begins; `first_reading`: it was added inside the period */
   meters?: { meter_id: string; name: string; start: { at: string; kind: string } }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };

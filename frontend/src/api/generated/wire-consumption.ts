@@ -446,7 +446,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -533,7 +533,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -583,6 +583,8 @@ export interface EnergyBillingSettings {
   business: EnergyBusiness;
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
+  catch_up: EnergyCatchUpSettings;
+  silent: EnergySilentSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
   pay_confirm: "ask" | "ask_and_tell" | "log";
@@ -721,6 +723,15 @@ export interface EnergyCandidate {
 
 export interface EnergyCandidateList {
   items: EnergyCandidate[];
+}
+
+/**
+ * METER-CATCH-UP-HOLD-2820, electricity bills (water has its own two): a bill in which the number of a meter did not move for days and then came with all
+ * their use waits for a person (`hold`); the note about it is on the customer's bill (`tell`), or only the office has it.
+ */
+export interface EnergyCatchUpSettings {
+  hold: boolean;
+  tell: boolean;
 }
 
 export interface EnergyChangedDetail {
@@ -1066,7 +1077,7 @@ export interface EnergyNextNumber {
 /**
  * A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
  * paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
- * (a Hebrew reader: the same text). `meter_id` / `at` when the note has them.
+ * (a Hebrew reader: the same text). `meter_id` / `at` when the note has them. `staff_only`: it is not on what the customer receives.
  */
 export interface EnergyNote {
   code: string;
@@ -1074,6 +1085,7 @@ export interface EnergyNote {
   text?: string;
   meter_id?: string;
   at?: string;
+  staff_only?: boolean;
 }
 
 export interface EnergyNumbering {
@@ -1087,7 +1099,7 @@ export interface EnergyNumbering {
  */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
+  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "old_numbers" | "overcounted" | "reset" | "subtracted_opening" | "subtracted_silent" | "taken_twice" | "uncounted";
   at: string;
   day: string;
   last_day: string;
@@ -1097,6 +1109,7 @@ export interface EnergyOddReading {
   take_off: string | null;
   partly: boolean;
   subtracted: boolean;
+  stood?: EnergyStood;
 }
 
 /** Another issued bill, by its number and its days. */
@@ -1384,6 +1397,14 @@ export interface EnergySettings {
   storage: EnergyStorage;
 }
 
+/**
+ * BILL-SUBTRACTED-SILENT-2820, electricity bills (water has its own): a meter that the bill subtracts did not report, so the bill may be too high. Whether the note, and
+ * when the meter last reported, are on the customer's bill (`tell`), or only the office has them. The bill waits for a person in any case.
+ */
+export interface EnergySilentSettings {
+  tell: boolean;
+}
+
 /** What the installation's state history (the main database) keeps of the electricity meters: a fixed time, and its size when it is full. */
 export interface EnergyStateHistory {
   days: number;
@@ -1398,6 +1419,26 @@ export interface EnergyStatusMeter {
   kwh: string;
   last_report_at: string | null;
   reporting: boolean;
+}
+
+/** METER-CATCH-UP-HOLD-2820: the days in which the number of a meter was read and did not move, until it moved again with this jump. */
+export interface EnergyStood {
+  first_day: string;
+  last_day: string;
+  days: number;
+  usual: string | null;
+  fits: boolean;
+  can_take_off: boolean;
+  before: EnergyStoodBefore | null;
+}
+
+/** The part of these days that was before the first bill of the account. */
+export interface EnergyStoodBefore {
+  first_day: string;
+  last_day: string;
+  days: number;
+  amount: string;
+  customer: boolean;
 }
 
 export interface EnergyStorage {
@@ -2322,7 +2363,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -2389,7 +2430,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "meter_silent" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }

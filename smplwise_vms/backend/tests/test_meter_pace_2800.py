@@ -143,4 +143,5 @@ def test_each_step_of_the_store_finds_its_rise():
     class Store:
         def odd_steps(self, *_a): return [(99, "jump", 5000), (200, "jump", 6000), (300, "held", 7000), (400, "jump", 8000), (500, "reset", 9000)]
         def rises(self, *_a): return {100: mp.Rise(1, 5), 200: mp.Rise(1, 6), None: mp.Rise(1, 7)}
+        def intervals(self, *_a): return []
     assert [s.beyond_wh for s in odd_events(Store(), "m", 0, 1000, 1.0)] == [5, 6, 7, None, None]

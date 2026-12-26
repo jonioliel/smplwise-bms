@@ -20,7 +20,7 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
 import type { JumpChange } from '../electricity/bill-jump';
-import { climbToldText } from '../electricity/before-issue-text';
+import { climbToldText, onlySilent, silentWaits } from '../electricity/before-issue-text';
 import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
@@ -45,6 +45,7 @@ export const ERROR_TEXT: Record<string, string> = {
   revision_conflict: tr('הפריט השתנה בינתיים. רעננו ונסו שוב.'),
   formula_invalid: tr('הנוסחה אינה תקינה.'),
   formula_negative: tr('התוצאה שלילית בתקופה הזו. בדקו את הנוסחה או את המונים.'),
+  formula_negative_gap: tr('התוצאה שלילית, וייתכן שהסיבה היא מונה שלא דיווח חלק מהזמן או דיווח באיחור. הכנת החשבון ביד תגיד איזה מונה ומתי.'),
   tariff_missing: tr('אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.'),
   vat_missing: tr('אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.'),
   period_invalid: tr('התקופה אינה תקינה.'),
@@ -249,7 +250,8 @@ export interface BillSnapshot {
   /** EL5: present on a time-of-use bill only */
   tou?: SnapshotTou;
   totals: { currency: string; kwh: string; amount_ex_vat: string; vat_amount: string; total: string; vat_breakdown: { rate_percent: string; base: string; vat: string }[]; price_mode_note_he: string | null };
-  notes: { code: string; text_he: string }[];
+  /** `staff_only`: the customer does not get it (METER-CATCH-UP-HOLD-2820) */
+  notes: { code: string; text_he: string; staff_only?: boolean; meter_id?: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
@@ -318,7 +320,7 @@ export type PeriodChoice = { kind: 'last' } | { kind: 'range'; from: string; to:
 
 export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
-export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
+export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'catch_up' | 'silent' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
   /** RESIDENT-BILLS-UI-2800: absent from an older server */
   how_to_pay?: HowToPay;
@@ -347,6 +349,8 @@ export type SettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' |
   business?: Partial<BillingSettings['business']>;
   /** each of them alone: `hold_climb` is saved from its own card */
   auto?: Partial<BillingSettings['auto']>;
+  catch_up?: Partial<BillingSettings['catch_up']>;
+  silent?: BillingSettings['silent'];
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
   pay_on_paper?: boolean;
@@ -477,7 +481,7 @@ export interface DemoControl {
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'caughtUp' | 'caughtUpBoth' | 'caughtUpTold' | 'caughtUpHidden' | 'stoodStill' | 'both' | 'unchecked' | 'lowLimit' | 'silent' | 'silentTold' | 'openedLate' | 'small' | 'previous' | 'quiet' | 'midnight' | 'midnightHidden' | 'midnightWorst' | 'climb' | 'climbSent' | 'payment';
   /** WATER-BILLS-200-2820: this many older bills, one for every month before those of the demo */
   history?: number;
 }
@@ -638,12 +642,14 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       const paid = ((d.payments as { number: string }[] | undefined) ?? []).map((x) => x.number).join(', ');
       if (paid && !numbers && !(d.readings as unknown[] | undefined)?.length) return tr('הונפק אחרי אישור על תשלום שכבר סומן ({numbers}), {name}', { ...p, numbers: paid });
       const why = (d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '') + (paid ? tr('. אושר גם תשלום שכבר סומן ({numbers})', { numbers: paid }) : '');
+      if (!numbers && onlySilent(d.readings as { kind?: string }[] | undefined)) return tr('הונפק אחרי אישור שמונה שמוחסר בו לא דיווח, {name}', p) + why;
       if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
       return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p) + why;
     }
     case 'readings_unchecked':
       return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
     case 'reading_waits':
+      if (silentWaits(d.why as string[] | undefined)) return silentWaits(d.why as string[]);
       return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
     case 'jump_removed':
     case 'jump_restored': {

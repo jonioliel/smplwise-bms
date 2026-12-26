@@ -81,10 +81,49 @@ const paceText = (s: Step, medium: Medium): string => {
   return medium === 'energy' ? tr('{n} קילוואט', { n }) : tr('{n} ליטר לשעה', { n });
 };
 
+/** BILL-SUBTRACTED-SILENT-2820: a meter that the formula takes off did not report until the end of the bill. Nobody knows how much is missing, only which way it is wrong. */
+const SILENT = 'subtracted_silent';
+/** And one whose first reading is after the beginning of the bill: what it measured before that is not known. */
+const OPENING = 'subtracted_opening';
+const mayBeHigh = (kind: string | undefined): boolean => kind === SILENT || kind === OPENING;
+const silentText = (s: Step): string =>
+  s.kind === OPENING
+    ? tr('הצריכה של המונה {meter} יורדת מהחשבון הזה, אבל הקריאה הראשונה שלו היא מ־{at}. מה שהוא מדד לפני כן לא ידוע ולא ירד, ולכן ייתכן שהחשבון גבוה מדי. אם המונה הותקן באותו יום, אפשר להנפיק.', { meter: s.meter.name, at: fmtDateTime(s.at) })
+    : s.count
+    ? tr('המונה {meter} מוחסר בחשבון, והוא לא מדווח מאז {at}. מה שהוא מדד אחר כך עוד לא הוחסר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח שוב.', { meter: s.meter.name, at: fmtDateTime(s.at) })
+    : tr('המונה {meter} מוחסר בחשבון, ועוד לא התקבלה ממנו אף קריאה. לא הוחסר ממנו דבר, ולכן ייתכן שהחשבון גבוה מדי. כדאי להנפיק אחרי שהמונה ידווח.', { meter: s.meter.name });
+/** The same in the history of a bill: that it waits, and that it was issued all the same. */
+export const silentWaits = (why: string[] | undefined): string => (why?.includes('meter_silent') ? tr('מונה שמוחסר בחשבון לא דיווח, לאישור') : '');
+export const onlySilent = (readings: { kind?: string }[] | undefined): boolean => !!readings?.length && readings.every((r) => mayBeHigh(r.kind));
+
 /** What was counted too much or too little is said of the meter. The bill of a meter that its formula takes off has it the other way round. */
-const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
+const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' && !mayBeHigh(s.kind) ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
+
+type Stood = NonNullable<Step['stood']>;
+const spanText = (d: Pick<Stood, 'first_day' | 'last_day' | 'days'>): string => {
+  const p = { count: d.days, days: days({ from: d.first_day, to: d.last_day }).text };
+  return d.days > 1 ? tr('{count} ימים ({days})', p) : d.days === 1 ? tr('יממה ({days})', p) : tr('כמה שעות ({days})', p);
+};
+/** METER-CATCH-UP-HOLD-2820: the number of the meter did not move for days, and then moved at once. What it ordinarily uses in them says whether this is their use; and what of it is from before this customer. */
+function stoodText(s: Step, x: Stood, unit: string): string {
+  const p = { ...stepWords(s, unit), usual: x.usual ?? '' };
+  const said = [
+    tr('המספר במונה {meter} לא השתנה {span}, וב־{day} נוספו {n} {unit} בבת אחת.', { ...p, span: spanText(x) }),
+    x.fits
+      ? tr('זו השלמה של הימים האלה: הכמות קרובה לצריכה הרגילה בהם, עד {usual} {unit}. היא נספרה בחשבון.', p)
+      : x.usual === null
+        ? tr('אין מספיק ימים קודמים להשוות אליהם. הכמות נספרה בחשבון.')
+        : tr('בזמן כזה הוא מודד בדרך כלל עד {usual} {unit}. הכמות נספרה בחשבון.', p),
+  ];
+  if (x.before) {
+    const b = { span: spanText(x.before), n: x.before.amount, unit };
+    said.push(x.before.customer ? tr('חלק מהצריכה שייך ללקוח הקודם, מ־{span}: בערך {n} {unit} בחלוקה שווה.', b) : tr('חלק מהצריכה הוא מלפני תחילת החשבון, מ־{span}: בערך {n} {unit} בחלוקה שווה.', b));
+  }
+  return said.join(' ');
+}
 
 function stepText(s: Step, unit: string, medium: Medium): string {
+  if (mayBeHigh(s.kind)) return silentText(s);
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
   if (s.kind === 'final_unclear') return tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.', p);
@@ -94,6 +133,7 @@ function stepText(s: Step, unit: string, medium: Medium): string {
       : tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.', p);
   }
   if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
+  if (s.kind === 'jump' && s.stood) return stoodText(s, s.stood, unit);
   if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
   if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);
   if (s.kind === 'level_down') return s.count > 1
@@ -104,6 +144,9 @@ function stepText(s: Step, unit: string, medium: Medium): string {
   if (s.count > 1 && s.kind === 'overcounted') return tr('המונה {meter} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו ({days}). נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
   if (s.kind === 'maybe_reset') return tr('המונה {meter} הראה ב־{day} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים {n} {unit} ממה שהוא מדד.', p);
   if (s.kind === 'overcounted') return tr('המונה {meter} הראה מספרים שגויים וחזר לרמה שלו ב־{day}. נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
+  if (s.kind === 'old_numbers') return s.count > 1
+    ? tr('המונה {meter} הראה {count} פעמים מספרים שגויים או ישנים ({days}). הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.', p)
+    : tr('המונה {meter} הראה ב־{day} מספרים שגויים או ישנים. הם לא נספרו בחשבון הזה, וכנראה הוא נכון. כדאי להשוות למספר שעל המונה לפני שמאשרים.', p);
   if (s.kind === 'offset') return s.count > 1 ? tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול, ואחרי סוף התקופה חזר לרמה שלו. הקפיצות מקוזזות בחשבון הבא, ולכן אי אפשר להוריד אותן כאן.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}, ואחרי סוף התקופה חזר לרמה שלו. הקפיצה מקוזזת בחשבון הבא, ולכן אי אפשר להוריד אותה כאן.', p);
   if (s.kind === 'taken_twice') return s.count > 1 ? tr('המונה {meter} חזר לרמה שלו {count} פעמים ({days}), וקפיצות שכבר הורדו בחשבון קודם קוזזו שוב. חסרים {n} {unit} ממה שהוא מדד. תיקון של החשבון הקודם מחזיר אותם.', p) : tr('המונה {meter} חזר לרמה שלו ב־{day}, וקפיצה שכבר הורדה בחשבון קודם קוזזה שוב. חסרים {n} {unit} ממה שהוא מדד. תיקון של החשבון הקודם מחזיר אותם.', p);
   if (s.kind === 'climbed') return s.count > 1 ? tr('המונה {meter} עלה בבת אחת {count} פעמים ({days}), {n} {unit} בסך הכול, וסמוך לתקופת החשבון גם ירד. אם העליות שגויות, נספרו בו עד {n} {unit} יותר ממה שהוא מדד. כדאי לבדוק את המונה לפני ההנפקה.', p) : tr('המונה {meter} עלה ב־{day} בבת אחת ב־{n} {unit}, וסמוך לתקופת החשבון גם ירד. אם העלייה שגויה, נספרו בו עד {n} {unit} יותר ממה שהוא מדד. כדאי לבדוק את המונה לפני ההנפקה.', p);
@@ -122,6 +165,7 @@ function smallText(s: Step, unit: string, medium: Medium): string {
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המונה {meter} מודד {pace}, הרבה מעל המגבלה שלו. זה כבר אושר בחשבון קודם.', { ...p, pace: paceText(s, medium) });
   if (s.kind !== 'jump') return stepText(s, unit, medium);
+  if (s.stood) return `${stoodText(s, s.stood, unit)} ${tr('אין צורך באישור.')}`;
   return s.count > 1
     ? tr('המונה {meter} עלה מהר מהמגבלה שלו {count} פעמים, {n} {unit} בסך הכול. הכול נספר בחשבון, ואין צורך באישור.', p)
     : tr('המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.', p);
@@ -225,11 +269,12 @@ export const uncheckedAlsoText = (): string => tr('לא הצלחנו לבדוק 
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */
-export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_climb' | 'previous_bill' | 'payment_marked' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'meter_silent' | 'meter_climb' | 'previous_bill' | 'payment_marked' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }, medium: Medium): string {
   switch (b.waits_for) {
     case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
     case 'payment_marked': return tr('מחכה לאישור: על הימים האלה כבר סומן תשלום');
     case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
+    case 'meter_silent': return tr('מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי');
     case 'auto_failed': return tr('מחכה לאישור: בהפקה האוטומטית הייתה תקלה');
     case 'meter_climb': return medium === 'energy' ? tr('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה') : tr('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
     case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');

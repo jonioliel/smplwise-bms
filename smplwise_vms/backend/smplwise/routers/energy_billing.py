@@ -216,6 +216,23 @@ class AutoIn(_Body):
         return self
 
 
+class CatchUpIn(_Body):
+    """METER-CATCH-UP-HOLD-2820: each of them alone, saved from its own row of the card."""
+    hold: StrictBool | None = None
+    tell: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> CatchUpIn:
+        if self.hold is None and self.tell is None:
+            raise ValueError("nothing to save")
+        return self
+
+
+class SilentIn(_Body):
+    """BILL-SUBTRACTED-SILENT-2820: the customer reads that a meter which his bill subtracts did not report."""
+    tell: StrictBool
+
+
 class HowToPayIn(_Body):
     """The limits of each field are services/how_to_pay.LIMITS: its refusal names the field and says why."""
     text: str | None = None
@@ -234,6 +251,8 @@ class SettingsPut(_Body):
     business: BusinessIn | None = None
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
+    catch_up: CatchUpIn | None = None
+    silent: SilentIn | None = None
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
     pay_on_paper: StrictBool | None = None

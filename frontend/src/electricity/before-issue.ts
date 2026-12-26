@@ -53,6 +53,12 @@ export function voidNotice(about: About): TemplateResult | typeof nothing {
   return list.length ? html`<div data-void-payment>${alertBox('warn', html`${list.map((p) => html`<div>${voidPaymentText(p)}</div>`)}`)}</div>` : nothing;
 }
 
+/** A completion of days without readings has no proposal, and can be taken off all the same (METER-CATCH-UP-HOLD-2820). */
+const canTakeOff = (x: BeforeIssue['readings'][number]): boolean => !!x.take_off || !!x.stood?.can_take_off;
+
+const takeOffKey = (x: BeforeIssue['readings'][number], jump: JumpWindow): TemplateResult =>
+  html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(x)}>${x.take_off ? tr('הורדה מהחשבון') : tr('הורדה בכל זאת')}</sw-button>`;
+
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts); `open`: the correction of the bill before, where its jump is put back. */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow, open: Fix): TemplateResult | typeof nothing {
   if (!found) return nothing;
@@ -61,10 +67,11 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
   const most = kinds > 2 ? 1 : kinds > 1 ? BOTH : undefined;
   const p = paymentsText(payments, most);
   // a key under a reading needs the height of a bill's line
-  const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some((x) => x.take_off) ? 1 : most);
+  const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some(canTakeOff) ? 1 : most);
   // both that a fall can mean take the height of two readings
   const r = readingsText(found.readings, medium, most && found.readings.slice(0, most).some((x) => x.kind === 'level_down') ? 1 : most);
   const s = smallSteps(found.small, medium);
+  const quiet = found.small.filter((x) => x.kind !== 'climbed'); // as the rows of `s`
   const climbed = climbedText(found.small, medium);
   const gone = removedText(found.removed, medium);
   const hours = unbilledText(found.unbilled_hours, medium);
@@ -75,12 +82,12 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jum
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
-    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${found.readings[i].take_off ? html`<sw-button size="sm" data-take-off @click=${() => jump.takeOff(found.readings[i])}>${tr('הורדה מהחשבון')}</sw-button>` : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
+    ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((text, i) => html`<div class="row" data-odd-row><span class="grow">${text}</span>${canTakeOff(found.readings[i]) ? takeOffKey(found.readings[i], jump) : nothing}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
     : nothing}${found.removed.length
     ? html`<div data-removed>${alertBox('ok', html`${gone.rows.map((text, i) => html`<div class="row" data-removed-row><span class="grow">${text}</span>${removedKey(found.removed[i], jump, open)}</div>`)}${gone.more ? html`<div class="mut">${gone.more}</div>` : nothing}`)}</div>`
     : nothing}${climbed.rows.length ? html`<div data-climbed>${alertBox('warn', html`${climbed.rows.map((x) => html`<div>${x}</div>`)}${climbed.more ? html`<div class="mut">${climbed.more}</div>` : nothing}`)}</div>` : nothing}${found.unbilled_hours.length
     ? html`<div data-unbilled-hours>${alertBox('warn', html`${hours.rows.map((text) => html`<div>${text}</div>`)}${hours.more ? html`<div class="mut">${hours.more}</div>` : nothing}${hours.changes.rows.map((text, i) => changeRow(text, hours.changes.drafts[i], open))}${hours.changes.more ? html`<div class="mut">${hours.changes.more}</div>` : nothing}`)}</div>`
-    : nothing}${alsoNotice(found.also, medium)}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x) => html`<div>${x}</div>`)}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
+    : nothing}${alsoNotice(found.also, medium)}${s.rows.length ? html`<div class="mut" data-small-steps>${s.rows.map((x, i) => (quiet[i].stood?.can_take_off ? html`<div class="row" data-odd-row><span class="grow">${x}</span>${takeOffKey(quiet[i], jump)}</div>` : html`<div>${x}</div>`))}${s.more ? html`<div>${s.more}</div>` : nothing}</div>` : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
 /** What a correction does to the other bill, and the key to one that was begun already: another one would be refused. */

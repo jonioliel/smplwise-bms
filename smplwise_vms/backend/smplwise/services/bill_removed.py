@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import account_span, bill_readings
+from . import account_span, bill_catch_up, bill_readings
 from . import energy_calibration as cal
 from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
 from .energy_consumption import iso, quarter
@@ -209,6 +209,19 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
         count = [mine, *(x for known in (True, False) for x in _in_turn([x for x in others if x.known == known]))]
         return Elsewhere([n for x in count for n in x.issued], [n for x in count for n in x.drafts])
     return taken
+
+
+def first(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date) -> Callable[[], bool | None]:
+    """For `bill_readings.read` (METER-CATCH-UP-HOLD-2820): None: the account has a bill before this one, so the days before are his too. Otherwise whether
+    another customer had the place before him."""
+    @cache
+    def said() -> bool | None:
+        from .customer_turnover import in_line
+
+        if conn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND state != 'void' LIMIT 1", (account_id, start.isoformat())).fetchone():
+            return None
+        return bool(in_line(conn, kind.name, account_id)[0])
+    return said
 
 
 @dataclass
@@ -421,7 +434,8 @@ def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, jump: Jum
 
 def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any) -> bill_readings.Readings:
     """What is unusual in a draft as it is now, with whatever other bills took off."""
-    return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]))
+    return bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot, provider), elsewhere(kind, conn, bill["account_id"], bill["id"], bill["replaces_bill_id"]),
+                              first(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])), bill_catch_up.choice(kind, conn).hold)
 
 
 # ---------------------------------------------------------------- the act
@@ -470,7 +484,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     try:
         comp = compute(have)
     except ApiError as e:
-        if e.code != "formula_negative":
+        if e.code not in ("formula_negative", "formula_negative_gap"):
             raise
         raise ApiError(422, "jump_amount", t("bill_removed.below_zero"), details={"fields": ["amount"]}) from None
     return Change(action, {**_said(kind, one, name), "reason": why}, comp)

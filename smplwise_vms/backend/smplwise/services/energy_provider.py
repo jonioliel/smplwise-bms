@@ -11,6 +11,7 @@ totals kept as long as bills (round 3).
 from __future__ import annotations
 
 import calendar
+import copy
 import datetime as dt
 import sqlite3
 import time
@@ -27,7 +28,9 @@ from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
 from . import final_reading
+from . import meter_gaps
 from . import meter_measurements as measurements
+from .energy_billing_provider import Stood
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -72,6 +75,7 @@ class MeterEvent:
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
+    stood: Stood | None = None  # METER-CATCH-UP-HOLD-2820, of a jump: the days before it in which the number did not move
 
 
 @dataclass(frozen=True)
@@ -214,21 +218,36 @@ def backs(store: st.EnergyStore, meter_id: str, since: int, segs: Sequence[cal.S
             for then, at, over in store.returns(meter_id, since)]
 
 
-def climbed(store: st.EnergyStore, meter_id: str, start: int, end: int, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
-    """`climbs` of a provider, electricity and water (WATER-CLIMB-WARN-2810). `segs`: as of `odd_events`."""
-    return [MeterEvent(_dt(ts), "climbed", wh if segs is None else cal.round_int(cal.segment_at(segs, ts).energy(wh)))  # type: ignore[arg-type]
-            for ts, wh in store.climbs(meter_id, start, end)]
+def climbed(store: st.EnergyStore, meter_id: str, start: int, end: int, segs: Sequence[cal.Segment] | None = None, limit: float | None = None) -> list[MeterEvent]:
+    """`climbs` of a provider, electricity and water (WATER-CLIMB-WARN-2810). `segs`, `limit`: as of `odd_events`. Of a rise of old numbers nothing was counted
+    (METER-REPLAY-2820): old_climb."""
+    found = store.climbs(meter_id, start, end, None if limit is None else limit * 3.6)
+    olds = store.old_times(meter_id, start, end) if found else []
+    return [MeterEvent(_dt(ts), "old_climb" if any(a <= ts and (b is None or ts < b) for a, b in olds) else "climbed", wh if segs is None else cal.round_int(cal.segment_at(segs, ts).energy(wh)))  # type: ignore[arg-type]
+            for ts, wh in found]
 
 
-NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
+def as_2810(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime, limit: float) -> Any | None:
+    """`as_2810` of a provider, electricity and water: the same provider over what 2.81.0 made of the readings of this meter; None when that is the same
+    (METER-REPLAY-2820). Only for `steps`, `returns` and `climbs`. `limit`: of the meter, a second."""
+    store = provider.store.as_2810(meter_id, _ts(start), _ts(end), limit * 3.6)
+    if store is None:
+        return None
+    then = copy.copy(provider)
+    then.store = store
+    return then
+
+
+NO_PACE = ("reset", "level_down", "false_part", "old_numbers", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
 
 
 def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
     """`steps` of a provider, electricity and water: every step of the store with how much of it is beyond the ordinary pace of the meter
     (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. `segs`: what the counter stands for, when that is not its own number. The readings are
     read again only when a jump is among the steps."""
-    found = store.odd_steps(meter_id, start, end)
+    found = store.odd_steps(meter_id, start, end, limit * 3.6)
     rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
+    stops = meter_gaps.stops(store, meter_id, start, end) if any(kind == "jump" for _ts, kind, _wh in found) else []
     out = []
     for ts, kind, wh in found:
         # a jump is told a second before the reading that waited, and at its own time when none did
@@ -238,7 +257,12 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
             wh, beyond, over = (None if x is None else cal.round_int(cal.segment_at(segs, ts).energy(x)) for x in (wh, beyond, over))
             parts = tuple(p for part in parts for p in cal.spread(segs, *part))
             beyond = sum(up for _a, _b, up in parts) if parts else beyond
-        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts)))  # type: ignore[arg-type,misc]
+        stop = next((x for x in stops if x.start < ts < x.end), None) if kind == "jump" else None
+        stood = None
+        if stop is not None:
+            usual = stop.usual if stop.usual is None or segs is None else cal.round_int(cal.segment_at(segs, ts).energy(stop.usual))
+            stood = Stood(_dt(stop.start), _dt(stop.moved + st.BUCKET_S), usual, stop.fits)  # type: ignore[arg-type]
+        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts), stood))  # type: ignore[arg-type,misc]
     return out
 
 
@@ -590,15 +614,21 @@ class EnergyProvider:
 
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
+        return odd_events(self.store, meter_id, _ts(start), _ts(end), self._limit(meter_id), self.segments(meter_id))
+
+    def _limit(self, meter_id: str) -> float:
+        """Of the counter, a second."""
         limit = self.conn.execute("SELECT max_kw FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
-        return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
-                          self.segments(meter_id))
+        return self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0
 
     def climbs(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
-        return climbed(self.store, meter_id, _ts(start), _ts(end), self.segments(meter_id))
+        return climbed(self.store, meter_id, _ts(start), _ts(end), self.segments(meter_id), self._limit(meter_id))
 
     def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
         return backs(self.store, meter_id, _ts(since), self.segments(meter_id))
+
+    def as_2810(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> EnergyProvider | None:
+        return as_2810(self, meter_id, start, end, self._limit(meter_id))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))

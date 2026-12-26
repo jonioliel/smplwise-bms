@@ -183,6 +183,7 @@ _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב ב�
                   ' היא מחכה לאישור: על הימים האלה כבר סומן תשלום.': ' It is waiting for approval: a payment was already marked for these days.',
                   ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
                   ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
+                  ' היא מחכה לאישור: מונה שמוחסר בחשבון לא דיווח, וייתכן שהסכום גבוה מדי.': ' It is waiting for approval: a meter that the bill subtracts did not report, so the sum may be too high.',
                   ' היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much electricity may have been counted, because a meter rose at once.',
                   ' היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much water may have been counted, because a meter rose at once.',
                   ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.',

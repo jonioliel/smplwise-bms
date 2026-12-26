@@ -21,8 +21,8 @@ import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, billHead, correctedParts, fmtIls, fmtM3, linesByComponent } from '../../water/billing-format';
 import { longNumber } from '../../electricity/tile-number';
-import { billCustomerNotes } from '../../electricity/bill-customer-note';
-import { climbToldText } from '../../electricity/before-issue-text';
+import { billCustomerNotes, staffNotes } from '../../electricity/bill-customer-note';
+import { climbToldText, silentWaits } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { asksToPay, paidBefore, SETTLES } from '../../electricity/paid-before';
@@ -45,6 +45,7 @@ const billed = (b: Bill) => {
 const today = () => waterToday(); // FIX-FE3-2571 (FE3-12): the installation's date, not the browser's
 const csvCell = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
 const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.from({ length: n }, () => html`<div class="row skrow"><div class="skl" style="inline-size:30%"></div><span class="sp"></span><div class="skl" style="inline-size:14%"></div><div class="skl" style="inline-size:10%"></div></div>`)}</div>`;
+type BillNote = { code: string; text_he: string; text?: string; staff_only?: boolean };
 type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'paid' | 'delete' | 'also';
 type How = 'email' | 'hand' | 'other';
 const HOW_KEY = { email: 'howEmail', hand: 'howHand', other: 'howOther' } as const;
@@ -56,6 +57,7 @@ const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreat
 const eventWords = (e: BillEvent): string => {
   const d = (e.details ?? {}) as { reason?: string; why?: string[]; meter?: string; m3?: string; jump?: string; from_bill?: string; returned?: boolean; day?: string; payments?: { number: string }[] };
   if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
+  if (e.action === 'reading_waits' && silentWaits(d.why)) return silentWaits(d.why);
   if (e.action === 'climb_told') return climbToldText(d, 'water');
   if (e.action === 'void' && d.payments?.length) return wt('evVoidedPaid', { no: d.payments.map((p) => p.number).join(', ') });
   const key = !d.returned ? EVENT_KEY[e.action] : e.action === 'jump_restored' ? 'evJumpReturned' : 'evJumpReturnedPart';
@@ -336,7 +338,7 @@ export class WaterBillsPage extends LitElement {
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
     const vats = [...new Set((s.lines ?? []).map((l) => l.vat_rate_percent))];
     // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language (this paper's labels follow the interface too)
-    const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes ?? [];
+    const notes: BillNote[] = b.notes ?? s.notes ?? [];
     return html`<div class="paper" data-bill-paper>
       <div class="row" style="align-items:flex-start"><div><b class="h3">${s.business?.name ?? ''}</b>${s.business?.registration_no ? html`<div class="mut num">${s.business.registration_no}</div>` : nothing}${s.business?.address ? html`<div class="mut">${s.business.address}</div>` : nothing}</div>
         <span class="sp"></span><div style="text-align:end"><b>${head.title}</b>${head.note ? html`<div class="mut">${head.note}</div>` : nothing}<div><span class="num">${head.number}</span>${head.number && head.state ? ' · ' : ''}${head.state}</div></div></div>
@@ -358,7 +360,7 @@ export class WaterBillsPage extends LitElement {
           <tr class="tot"><td colspan="3">${asks ? wt('pTotal') : billSum}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
         </tfoot></table>
       ${notes.filter((x) => x.code === SETTLES).map((x) => html`<b data-paper-settles>${x.text ?? x.text_he}</b>`)}
-      ${notes.filter((x) => x.code !== SETTLES).map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
+      ${notes.filter((x) => x.code !== SETTLES && !x.staff_only).map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
     </div>`;
   }
 
@@ -403,6 +405,7 @@ export class WaterBillsPage extends LitElement {
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${billCustomerNotes(b)}
       ${measuredFrom(b, this.access.manage)}
+      ${staffNotes(b.notes ?? b.snapshot.notes ?? [])}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
     </div>`;
