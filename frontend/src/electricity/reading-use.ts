@@ -29,8 +29,21 @@ const WHY: Record<string, string> = {
 const withWhy = (said: string, reason: string | null): string => (reason && reason in WHY ? `${said} ${WHY[reason]}` : said);
 /** Asked before the save, and nothing was stored. `explain` of the server's answer: whether the reason is said too (a setting of the bills). */
 export const notKept = (reason: string | null, explain = true): string => withWhy(tr('הקריאה לא נשמרה, והחשבון לא השתנה.'), explain ? reason : null);
+/** OPENING-READING-CORRECTED-2830: typed in a corrected bill, and another bill of the same days was issued: what to do, whatever the setting. */
+export const alsoBilled = (other: { number: string | null }): string => (other.number
+  ? tr('הקריאה לא נשמרה, והחשבון לא השתנה. הזמן הזה נמצא גם בחשבון {number} שהונפק. פתחו גם לו חשבון מתוקן, ואז הקלידו את הקריאה שוב.', { number: other.number })
+  : tr('הקריאה לא נשמרה, והחשבון לא השתנה. הזמן הזה נמצא גם בחשבון אחר שהונפק. צריך לפתוח גם לו חשבון מתוקן, ואז להקליד את הקריאה שוב.'));
+/** What the server says of a reading that was not saved: in its answer to the question, or in its refusal. */
+export function whyNot(said: { reason?: unknown; explain?: unknown; other_bill?: unknown }): string {
+  const other = said.other_bill as { number: string | null } | null | undefined;
+  return other ? alsoBilled(other) : notKept(typeof said.reason === 'string' ? said.reason : null, said.explain !== false);
+}
 /** It was stored, and nothing is counted because of it. */
 export const onlyKept = (reason: string | null, explain = true): string => withWhy(tr('הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.'), explain ? reason : null);
+
+/** Whether the opening reading of a meter is typed in this draft: it began later or has none, or it was typed and the draft corrects an issued bill. */
+export const opensHere = (b: { state: string; replaces_bill_id?: string | null }, kind: string): boolean =>
+  b.state === 'draft' && (kind === 'first_reading' || kind === 'none' || (kind === 'manual' && !!b.replaces_bill_id));
 
 /** `bill`: all of it goes into the bill on the screen. */
 export function readingUse(u: EnergyReadingUse | null | undefined, bill = false): TemplateResult | typeof nothing {

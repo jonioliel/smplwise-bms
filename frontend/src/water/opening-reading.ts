@@ -10,7 +10,7 @@ import { waterBilling, type Bill } from '../api/water-billing';
 import { openingSource } from '../electricity/elec-format';
 import { alertBox, n } from '../electricity/elec-ui';
 import { fmtDate } from '../electricity/format';
-import { keepKey, notKept, onlyKept } from '../electricity/reading-use';
+import { keepKey, onlyKept, whyNot } from '../electricity/reading-use';
 import { tr } from '../i18n/msg/electricity';
 import { fmtM3 } from './billing-format';
 import { wt } from './i18n';
@@ -58,18 +58,18 @@ export class OpeningReading implements ReactiveController {
   }
 
   private async keep(b: Bill, m: Meter, at: string, value: string): Promise<boolean> {
-    const body = { read_at: at, value, unit: 'm3' as const, note: this.note.trim() || undefined };
+    const body = { read_at: at, value, unit: 'm3' as const, note: this.note.trim() || undefined, ...(b.replaces_bill_id ? { corrected_bill: true } : {}) };
     let plan;
     try {
       plan = await water.addManual(m.meter_id, { ...body, dry_run: true });
     } catch (e) {
       const said = e instanceof ApiError ? e.body.details : null; // before the meter was added a reading that counts nothing is refused
       if (typeof said?.reason !== 'string') throw e;
-      this.info = notKept(said.reason, said.explain !== false);
+      this.info = whyNot(said);
       return false;
     }
     if (plan.effect !== 'allocation') {
-      this.info = notKept(plan.reason, plan.explain);
+      this.info = whyNot(plan);
       return false;
     }
     if (asksFirst(plan.use) && this.use?.litres !== plan.use.litres) {
@@ -111,7 +111,7 @@ export class OpeningReading implements ReactiveController {
     return html`<div class="card" data-card="opening"><div class="hd"><b>${tr('קריאת פתיחה')}</b></div>
       <div class="list">${open.map((m) => html`<div class="row" data-opening-meter=${m.meter_id} style="flex-wrap:nowrap"><div class="grow"><div class="b">${m.name}</div>
         <div class="mut">${m.start.reading_m3 ? html`${n(fmtM3(m.start.reading_m3))} ${wt('m3')} · ${openingSource(m.start.kind)}` : openingSource('none')}</div></div>
-        <sw-button size="sm" data-opening-enter @click=${() => this.open(m)}>${tr('הזנה')}</sw-button></div>`)}</div></div>`;
+        <sw-button size="sm" data-opening-enter @click=${() => this.open(m)}>${m.start.kind === 'manual' ? tr('שינוי') : tr('הזנה')}</sw-button></div>`)}</div></div>`;
   }
 
   dialog(b: Bill) {

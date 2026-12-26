@@ -23,8 +23,8 @@ const WHY = {
 const NOT_SAVED = 'הקריאה לא נשמרה, והחשבון לא השתנה.';
 const RECORDED = 'הקריאה נרשמה להשוואה בלבד. הצריכה והחשבונות לא השתנו.';
 
-interface Typed { value: string; read_at: string; unit: string; dry_run?: boolean }
-interface Answer { reason: string; use?: WaterReadingUse | null; /** the save alone */ then?: string; /** refused, as before the meter was added */ refused?: boolean; /** the setting of the bills */ explain?: boolean }
+interface Typed { value: string; read_at: string; unit: string; dry_run?: boolean; corrected_bill?: boolean }
+interface Answer { reason: string; use?: WaterReadingUse | null; /** the save alone */ then?: string; /** refused, as before the meter was added */ refused?: boolean; /** the setting of the bills */ explain?: boolean; other?: { number: string | null } }
 interface Said { asked: Typed[]; saved: Typed[]; recalculated: number }
 
 const card = (page: Page) => page.locator('[data-card="opening"]');
@@ -50,8 +50,9 @@ async function server(page: Page, answer: (typed: string) => Answer, o: WaterMoc
     (body.dry_run ? said.asked : said.saved).push(body);
     const reason = !body.dry_run && a.then ? a.then : a.reason;
     const explain = a.explain ?? true;
-    if (a.refused) return route.fulfill({ status: 422, json: { code: 'validation', user_message: 'לפני הוספת המונה מתקבלת רק קריאת פתיחה.', retryable: false, correlation_id: 'x', details: { fields: ['read_at'], reason, explain } } });
-    return route.fulfill({ json: { effect: reason.endsWith('_gap') ? 'allocation' : 'record', reason, litres: Number(body.value) * 1000, dry_run: !!body.dry_run, explain, ...(body.dry_run ? { use: a.use ?? null } : { id: 'r1' }) } });
+    const other_bill = a.other ?? null;
+    if (a.refused) return route.fulfill({ status: 422, json: { code: 'validation', user_message: 'לפני הוספת המונה מתקבלת רק קריאת פתיחה.', retryable: false, correlation_id: 'x', details: { fields: ['read_at'], reason, explain, other_bill } } });
+    return route.fulfill({ json: { effect: reason.endsWith('_gap') ? 'allocation' : 'record', reason, litres: Number(body.value) * 1000, dry_run: !!body.dry_run, explain, other_bill, ...(body.dry_run ? { use: a.use ?? null } : { id: 'r1' }) } });
   });
   await page.route('**/api/v1/infra/water/bills/b4/recalculate', async (route) => {
     said.recalculated++;
@@ -87,6 +88,7 @@ test('the draft offers the opening reading; an ordinary one is saved for the sta
   await press(page);
   await expect(dialog(page)).toBeHidden();
   expect(said.saved).toMatchObject([{ value: '83', read_at: '2026-09-30T21:00:00Z', unit: 'm3' }]);
+  expect(said.saved[0]).not.toHaveProperty('corrected_bill');
   expect(said.recalculated).toBe(1);
   await expect(page.locator('[data-bill-details]')).toContainText('58');
   await expect(card(page), 'the meter has its opening reading').toHaveCount(0);
@@ -166,15 +168,58 @@ test('the bill could not be computed after the save: the next press computes it,
   expect(said.recalculated).toBe(2);
 });
 
-test('not offered without the management of water, on a correction, on an issued bill, and to a meter with a reading', async ({ page }) => {
-  const none: [WaterMockOptions, string][] = [[{ rights: { can_manage: false } }, 'b4'], [{ bill: { b4: { replaces_bill_id: 'b1' } } }, 'b4'], [{}, 'b1'],
-    [{ billMeters: [{ ...LATE, start: { ...LATE.start, kind: 'reading' } }] }, 'b4']];
+test('not offered without the management of water, on an issued bill, and to a meter with a reading', async ({ page }) => {
+  const none: [WaterMockOptions, string][] = [[{ rights: { can_manage: false } }, 'b4'], [{}, 'b1'],
+    [{ billMeters: [{ ...LATE, start: { ...LATE.start, kind: 'reading' } }] }, 'b4'], [{ billMeters: [{ ...LATE, start: { ...LATE.start, kind: 'manual' } }] }, 'b4']];
   for (const [o, id] of none) {
     await server(page, () => ({ reason: 'head_gap' }), { billMeters: [LATE], ...o });
     await page.goto('about:blank');
     await page.goto(waterUrl(`/infra/water/bills/${id}`));
     await expect(page.locator('[data-water="bill"][data-state="ready"]')).toBeVisible({ timeout: 30_000 });
     await expect(card(page), JSON.stringify(o)).toHaveCount(0);
+  }
+});
+
+// OPENING-READING-CORRECTED-2830
+test.describe('in the draft of a corrected bill', () => {
+  const FIX: WaterMockOptions = { bill: { b4: { replaces_bill_id: 'b1' } } };
+  const TYPED = { ...LATE, start: { at: '2026-09-30T21:00:00Z', kind: 'manual', reading_m3: '91.000' } };
+
+  test('the opening reading is offered, and it is said to the server that a bill is being corrected', async ({ page }) => {
+    const said = await draft(page, () => ({ reason: 'head_gap', use: USE }), FIX);
+    await expect(card(page).locator('[data-opening-enter]')).toContainText('הזנה');
+    await enter(page, '83');
+    await press(page);
+    await expect(dialog(page)).toBeHidden();
+    expect([...said.asked, ...said.saved].map((b) => b.corrected_bill)).toEqual([true, true]);
+    expect(said.recalculated).toBe(1);
+  });
+
+  test('one that was typed is shown, and can be changed', async ({ page }, info) => {
+    const said = await draft(page, () => ({ reason: 'head_gap', use: USE }), { ...FIX, billMeters: [TYPED] });
+    await expect(card(page)).toContainText('91');
+    await expect(card(page).locator('[data-opening-enter]')).toContainText('שינוי');
+    await noOverflow(page);
+    await shot(page, info, 'water-opening-corrected');
+    await enter(page, '83');
+    await press(page);
+    await expect(dialog(page)).toBeHidden();
+    expect(said.saved.map((b) => b.value)).toEqual(['83']);
+  });
+
+  for (const refused of [false, true]) {
+    for (const number of ['2026-0014', null]) {
+      test(`another issued bill has the same days${number ? '' : ', for whoever may not see it'}: what to do is said even when the explanation is off${refused ? ' (before the meter was added)' : ''}`, async ({ page }, info) => {
+        const said = await draft(page, () => ({ reason: 'billed', explain: false, refused, other: { number } }), FIX);
+        await enter(page, '83');
+        await press(page);
+        await expect(dialog(page)).toContainText(number ? `${NOT_SAVED} הזמן הזה נמצא גם בחשבון ${number} שהונפק. פתחו גם לו חשבון מתוקן` : `${NOT_SAVED} הזמן הזה נמצא גם בחשבון אחר שהונפק. צריך לפתוח גם לו חשבון מתוקן`);
+        await expect(dialog(page)).not.toContainText(WHY.billed);
+        expect([said.saved.length, said.recalculated]).toEqual([0, 0]);
+        await noOverflow(page);
+        if (number && !refused) await shot(page, info, 'water-opening-other-bill');
+      });
+    }
   }
 });
 

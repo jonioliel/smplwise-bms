@@ -40,6 +40,7 @@ from ..services import energy_store as st
 from ..services import final_reading
 from ..services import meter_gaps
 from ..services import meter_places as mp
+from ..services import opening_reading
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
 from ..services import water_meters as wm
@@ -727,6 +728,7 @@ class ManualReadingBody(_Body):
     unit: Literal["L", "m3"] = "m3"
     note: str | None = Field(None, max_length=500)
     dry_run: bool = False
+    corrected_bill: bool = False  # as in electricity (routers/energy_meters.ManualReadingBody)
 
 
 class UndoBody(_Body):
@@ -760,7 +762,7 @@ def _explains(conn: sqlite3.Connection) -> bool:
     return bool(eb.read_settings(conn)["explain_unused_reading"])
 
 
-def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callable[[], st.ManualPlan]) -> None:
+def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, look: opening_reading.Look, other: dict[str, Any] | None) -> None:
     """METER-OPENING-READING-2830, electricity's rule: before the meter was added only an opening reading that counts, of up to HEAD_BACKDATE_S earlier."""
     lives = wm.epochs(conn, meter_id)
     began = int(parse_utc(lives[0]["started_at"]).timestamp()) if lives else 0
@@ -768,14 +770,14 @@ def _opening_only(conn: sqlite3.Connection, meter_id: str, ts: int, plan: Callab
         return
     if ts < began - ecal.HEAD_BACKDATE_S:
         raise _err(422, "validation", "אפשר להזין קריאת פתיחה עד 62 יום לפני הוספת המונה.", "An opening reading may be up to 62 days before the meter was added.", fields=["read_at"])
-    why = plan().reason
+    why = look.plan.reason
     if why == "no_counter_data":
         raise _err(422, "validation", "המונה עוד לא דיווח. אפשר להזין קריאת פתיחה אחרי הדיווח הראשון שלו.",
                    "The meter has not reported yet. An opening reading can be entered after its first report.", fields=["read_at"], reason=why, explain=_explains(conn))
     if why != "head_gap":
         raise _err(422, "validation", "לפני הוספת המונה מתקבלת רק קריאת פתיחה: לא גבוהה מהקריאה הראשונה של המונה, לא מעבר למה שהוא יכול למדוד, ולא בתוך חשבון שהונפק.",
                    "Before the meter was added only an opening reading is accepted: not above its first reading, not more than it can measure, and not inside an issued bill.",
-                   fields=["read_at"], reason=why, explain=_explains(conn))
+                   fields=["read_at"], reason=why, explain=_explains(conn), other_bill=other)
 
 
 @router.post(f"{API}/meters/{{meter_id}}/manual-readings", **wire(W.WaterManualReadingResult))
@@ -798,14 +800,12 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
         MANUAL_LIMIT.check(principal.user_id or principal.username or "-")
     # FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard - inside an issued / sent / paid bill's span the reading is recorded only
     # (`record` / `billed`), never allocated, so an issued bill and the next one always add up to the counter
-    billed = wb.billed_until(conn, meter_id)
-
-    def planned(dry_run: bool = True) -> st.ManualPlan:
-        return store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=dry_run)
-
-    _opening_only(conn, meter_id, ts, planned)
-    plan = planned(body.dry_run)
-    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run, "explain": _explains(conn)}
+    look = opening_reading.look(conn, opening_reading.WATER, store, meter_id, epoch["id"], at=str(_iso(ts)), ts=ts, raw_wh=ml, billed_until=wb.billed_until(conn, meter_id),
+                                correct=body.corrected_bill, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, tz=tz)
+    other = look.other(_can(conn, principal, "water.bills"))
+    _opening_only(conn, meter_id, ts, look, other)
+    plan = look.plan if body.dry_run else look.write()
+    out: dict[str, Any] = {"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run, "explain": _explains(conn), "other_bill": other}
     if body.dry_run:
         use = store.manual_use(meter_id, plan, ts=ts, raw_wh=ml, tz=tz)
         out["use"] = None if use is None else {
@@ -815,8 +815,11 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
     rid, now = new_id(), now_iso()
     wstore.insert_manual_reading(conn, reading_id=rid, meter_id=meter_id, epoch_id=epoch["id"], read_at=_iso(ts), value_ml=ml, typed_value=str(body.value),
                                  typed_unit=body.unit, effect=plan.effect, effect_reason=plan.reason, note=body.note, created_by=principal.user_id, created_at=now)
+    replaced = look.gone if plan.effect == "allocation" else []
+    if replaced:
+        opening_reading.mark_gone(conn, opening_reading.WATER, look, now, principal.user_id)
     audit(conn, actor=principal, action="infra.water.reading.manual", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reading_id": rid, "effect": plan.effect, "reason": plan.reason})
+          details={"reading_id": rid, "effect": plan.effect, "reason": plan.reason, **({"replaced": replaced} if replaced else {})})
     out["id"] = rid
     return out
 

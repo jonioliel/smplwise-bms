@@ -937,6 +937,8 @@ export interface EnergyManualReadingSaved {
   reading: EnergyManualReading;
   /** Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings). */
   explain: boolean;
+  /** Typed in a corrected bill: the bill that has to be corrected too, before the reading counts. */
+  other_bill: OtherBill | null;
   log?: EnergyReadingLog;
 }
 
@@ -1878,6 +1880,14 @@ export interface MeterValue {
   last_value: number | null;
 }
 
+/**
+ * OPENING-READING-CORRECTED-2830: an issued bill of the same days that is not being corrected, so the reading does not count. `number`: null for
+ * whoever may not see the bills.
+ */
+export interface OtherBill {
+  number: string | null;
+}
+
 /** The mean power (kW) of each quarter hour, the oldest first; null = nothing was read in it. */
 export interface PowerLine {
   meter_id: string;
@@ -2585,6 +2595,8 @@ export interface WaterManualReadingResult {
   dry_run: boolean;
   /** As in `EnergyManualReadingSaved`. */
   explain: boolean;
+  /** As in `EnergyManualReadingSaved`. */
+  other_bill: OtherBill | null;
   id?: string;
   /** Only in a dry run; null when the reading counts nothing. */
   use?: WaterReadingUse | null;

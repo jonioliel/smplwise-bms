@@ -5,6 +5,7 @@ import { html, nothing } from 'lit';
 import type { Bill } from '../api/water-billing';
 import { alertBox } from '../electricity/elec-ui';
 import { fmtDate } from '../electricity/format';
+import { opensHere } from '../electricity/reading-use';
 import { wt } from './i18n';
 import { zonedDayKey } from './zone-time';
 
@@ -14,9 +15,9 @@ const BACK_DAYS = 62;
 type Meter = NonNullable<Bill['snapshot']['meters']>[number];
 const zoneOf = (b: Bill) => b.snapshot.period?.timezone ?? 'Asia/Jerusalem';
 
-/** Whether the opening reading of this meter is offered. The days of a corrected bill are billed: a reading typed now is not counted. */
+/** Whether the opening reading of this meter is offered. */
 export function mayTypeOpening(b: Bill, m: Meter): boolean {
-  if (b.state !== 'draft' || b.replaces_bill_id || (m.start.kind !== 'first_reading' && m.start.kind !== 'none')) return false;
+  if (!opensHere(b, m.start.kind)) return false;
   const far = m.start.kind === 'first_reading' ? (Date.parse(zonedDayKey(new Date(m.start.at), zoneOf(b))) - Date.parse(b.period.from)) / 86_400_000 : 0;
   return far <= BACK_DAYS;
 }

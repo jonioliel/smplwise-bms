@@ -20,7 +20,7 @@ import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reason
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import type { EnergyReadingUse } from '../api/generated/wire-consumption';
 import { addManualReading, parseReading } from '../api/electricity-readings';
-import { asksFirst, keepKey, notKept, onlyKept, readingUse } from './reading-use';
+import { asksFirst, keepKey, onlyKept, opensHere, readingUse, whyNot } from './reading-use';
 import { billCustomerNotes } from './bill-customer-note';
 import { asksToPay } from './paid-before';
 import { billSum, markPaidNotice, paidBeforeAsked, paidBeforeRows } from './paid-before-rows';
@@ -263,11 +263,11 @@ export class ElecBillPage extends ElecBase {
    *  at the period's first instant and the draft is computed again. */
   private openingCard(b: Bill) {
     const start = b.snapshot.period.start_utc;
-    const open = b.snapshot.meters.filter((m) => m.start.kind === 'first_reading' || m.start.kind === 'none');
-    if (b.state !== 'draft' || !start || !open.length || !energyAccess().manage) return nothing;
+    const open = b.snapshot.meters.filter((m) => opensHere(b, m.start.kind));
+    if (!start || !open.length || !energyAccess().manage) return nothing;
     return html`<div class="card" data-card="opening"><div class="hd"><b class="h3">${tr('קריאת פתיחה')}</b></div>
       <div class="list">${open.map((m) => html`<div class="row" data-opening-meter=${m.meter_id} style="flex-wrap:nowrap"><div class="grow"><div class="b">${m.name}</div><div class="mut">${m.start.reading_kwh === null ? readingText(null) : html`${n(readingText(m.start.reading_kwh))} · ${openingSource(m.start.kind)}`}</div></div>
-        <sw-button size="sm" data-opening-enter @click=${() => this.openOpening(m)}>${tr('הזנה')}</sw-button></div>`)}</div></div>`;
+        <sw-button size="sm" data-opening-enter @click=${() => this.openOpening(m)}>${m.start.kind === 'manual' ? tr('שינוי') : tr('הזנה')}</sw-button></div>`)}</div></div>`;
   }
   private openOpening(m: SnapshotMeter) {
     this.open('opening');
@@ -296,10 +296,16 @@ export class ElecBillPage extends ElecBase {
       // FIX-CU5-2573 (review CU5-01): ask first what the reading would do - only an opening reading that really adds the consumption
       // before the first reading is saved; anything else (above all: the consumption of that time is already measured, its raw readings
       // having been pruned) is said plainly and nothing is saved, so the bill never counts the same consumption twice
-      const body = { read_at: at, value, unit: 'kWh' as const, note: this.reason.trim() || undefined };
-      const plan = await addManualReading(m.meter_id, { ...body, dry_run: true });
+      const body = { read_at: at, value, unit: 'kWh' as const, note: this.reason.trim() || undefined, ...(b.replaces_bill_id ? { corrected_bill: true } : {}) };
+      const plan = await addManualReading(m.meter_id, { ...body, dry_run: true }).catch((e: unknown) => {
+        const said = e instanceof ApiError ? e.body.details : null; // before the meter was added a reading that counts nothing is refused
+        if (typeof said?.reason !== 'string') throw e;
+        this.openingInfo = whyNot(said);
+        return null;
+      });
+      if (!plan) return;
       if (plan.reading.effect !== 'allocation') {
-        this.openingInfo = notKept(plan.reading.effect_reason, plan.explain); // the bill does not change: say why
+        this.openingInfo = whyNot({ ...plan, reason: plan.reading.effect_reason }); // the bill does not change: say why
         return;
       }
       const use = plan.reading.use;

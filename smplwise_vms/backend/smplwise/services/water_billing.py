@@ -765,9 +765,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual = provider.manual_readings(mid, w.start.at, w_end + dt.timedelta(seconds=1))
+        start_kind = w.start.kind
+        if start_kind == "reading" and any(at == w.start.at and effect == "allocation" for at, _v, effect in manual):
+            start_kind = "manual"  # typed for the first moment: a corrected bill may replace it (OPENING-READING-CORRECTED-2830)
         meters_out.append({
             "meter_id": mid, "name": name, "coefficient": fx._dec_str(coef),
-            "start": {"at": _iso(w.start.at), "reading_m3": _reading(w.start.reading_wh), "kind": w.start.kind},
+            "start": {"at": _iso(w.start.at), "reading_m3": _reading(w.start.reading_wh), "kind": start_kind},
             "end": {"at": _iso(w.end.at), "reading_m3": _reading(w.end.reading_wh), "kind": w.end.kind},
             "consumption_m3": s3(cons), "contribution_m3": s3(cons * coef), "carried_in_m3": s3(m3(w.carried_in_wh)),
             "resets": [{"at": _iso(r)} for r in w.resets], "last_report_at": _iso(last_report),

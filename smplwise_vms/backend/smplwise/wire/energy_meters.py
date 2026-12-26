@@ -352,11 +352,18 @@ class EnergyReadingLog(WireModel):
     units: list[str]
 
 
+class OtherBill(WireModel):
+    """OPENING-READING-CORRECTED-2830: an issued bill of the same days that is not being corrected, so the reading does not count. `number`: null for
+    whoever may not see the bills."""
+    number: str | None
+
+
 class EnergyManualReadingSaved(WireModel):
     """POST manual-readings: the reading, and the meter's log unless it was a dry run."""
     dry_run: bool
     reading: EnergyManualReading
     explain: bool = Field(description="Whether the page says why, when nothing is counted because of the reading (`explain_unused_reading` of the billing settings).")
+    other_bill: OtherBill | None = Field(description="Typed in a corrected bill: the bill that has to be corrected too, before the reading counts.")
     log: EnergyReadingLog = None
 
 

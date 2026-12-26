@@ -1112,4 +1112,7 @@ export const en = {
   'הקריאה גבוהה ממה שהמונה יכול למדוד.': 'The reading is higher than the meter can measure.',
   'הזמן הזה כבר נמצא בחשבון שהונפק.': 'That time is already in a bill that was issued.',
   'הצריכה של הזמן הזה כבר נמדדה.': 'The consumption of that time is already measured.',
+  // OPENING-READING-CORRECTED-2830: typed in a corrected bill while another issued bill has the same days
+  'הקריאה לא נשמרה, והחשבון לא השתנה. הזמן הזה נמצא גם בחשבון {number} שהונפק. פתחו גם לו חשבון מתוקן, ואז הקלידו את הקריאה שוב.': 'The reading was not saved, and the bill did not change. That time is also in bill {number}, which was issued. Open a corrected bill for it too, then type the reading again.',
+  'הקריאה לא נשמרה, והחשבון לא השתנה. הזמן הזה נמצא גם בחשבון אחר שהונפק. צריך לפתוח גם לו חשבון מתוקן, ואז להקליד את הקריאה שוב.': 'The reading was not saved, and the bill did not change. That time is also in another bill that was issued. A corrected bill has to be opened for it too, and then the reading typed again.',
 };
