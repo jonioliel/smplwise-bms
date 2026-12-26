@@ -90,7 +90,7 @@ async function sameAfter(minutes: number, fn: () => Promise<unknown>): Promise<b
 }
 
 test('a press without words is the same one for a few minutes only: hours later somebody means to send again', async () => {
-  for (const fn of [() => messagesApi().resendLink('t5', 4), () => messagesApi().sendUpdate('t5', 4)]) {
+  for (const fn of [() => messagesApi().resendLink('t5', 4), () => messagesApi().sendUpdate('t5', 4), () => resendNotice('n5', 'r1')]) {
     expect(await sameAfter(4, fn)).toBe(true);
     expect(await sameAfter(6, fn)).toBe(false);
   }

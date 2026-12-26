@@ -3,7 +3,7 @@
  * The TV page (src/notice-tv/) has its own fetch of the display feed and never imports this file.
  */
 import { api, del, get, patch, post, put } from './client';
-import { sendOnce } from './request-memo';
+import { KEEP_MS, sendOnce } from './request-memo';
 import type { Display, Tv2Defaults, TvDefaults } from '../notice-tv/tv-logic';
 import type { TvFitDefaults } from '../notices/display-fit-model';
 import type { Severity } from './types';
@@ -153,7 +153,7 @@ export const publishNotice = (id: string, push?: boolean, revision?: string) =>
 /** BOARD-MGMT-2381 (owner 03.11, answer 6A): the manual "שלח שוב" of a published notice - never called automatically after an edit. */
 export const resendNotice = (id: string, revision?: string) => {
   const route = `notices/${encodeURIComponent(id)}/resend`;
-  return sendOnce(route, { revision }, (client_request_id) => post<{ notice: Notice; push: NoticePush }>(route, { ...(revision ? { revision } : {}), client_request_id }));
+  return sendOnce(route, { revision }, (client_request_id) => post<{ notice: Notice; push: NoticePush }>(route, { ...(revision ? { revision } : {}), client_request_id }), KEEP_MS);
 };
 export const archiveNotice = (id: string) => post<{ notice: Notice }>(`notices/${encodeURIComponent(id)}/archive`);
 /** NOTICEDEL-295: `confirmLive` is the extra step for a notice that is on air (the server answers 409 `confirm_live_required` without it). */

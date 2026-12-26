@@ -70,3 +70,7 @@ After it, on the PC, 26.12.2026:
 A press without words of its own ("send update", "send the link again") is the same request for 5 minutes only, not for 12 hours: later the person means to
 send once more. Its unit test failed before the change; after it all the tests of `unit-send-once-2820.spec.ts` passed on the PC, 26.12.2026, run by a small
 script and not by the test runner. NOT_RUN on this change: the type checks, the lint, the screens.
+
+From the list of the notices "send again" now carries the revision of the notice in the row: after an edit it is a new send, and a refusal loads the list as it
+is now. It has the same short window. The unit tests of the window passed as above. The screen test for it ("a notice sent again from the list" in
+`lost-edits-2820.spec.ts`) was written and is NOT_RUN, and so are the type checks and the lint on this change.
