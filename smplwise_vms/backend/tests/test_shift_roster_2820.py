@@ -458,6 +458,34 @@ def test_a_manager_cannot_turn_somebodys_messages_to_another_number(w):
     assert w.ok("GET", "/me/notify-whatsapp", "shay")["opted_in"] is False  # the consent stays the person's own
 
 
+def test_another_number_for_a_person_asks_what_the_ticket_settings_ask(w, monkeypatch):
+    from smplwise.services import step_up
+
+    w.numbers()
+    w.team()
+    path, asked = f"/shift/people/{w.ids['shay']}/whatsapp", []
+    monkeypatch.setattr(step_up, "on_grant", lambda conn, principal, permission: asked.append(permission))
+    w.ok("POST", path, "lior", json={"phone": "050-555-0154"})
+    w.refused("POST", path, "lior", 409, "shift_phone_exists", json={"phone": "050-555-0199"})
+    assert "tickets.configure" not in asked
+    w.ok("POST", path, json={"phone": "050-555-0199"})
+    assert "tickets.configure" in asked
+
+
+def test_another_number_is_refused_before_anything_is_written(w):
+    w.numbers()
+    w.team()
+    path = f"/shift/people/{w.ids['shay']}/whatsapp"
+    kept = lambda: w.rows("SELECT phone_e164 FROM ticket_contacts WHERE user_id = ?", w.ids["shay"])  # noqa: E731
+    w.ok("POST", path, "lior", json={"phone": "050-555-0154"})
+    for blank in ("", "  ", "-", "( )"):  # an empty number takes the kept one off
+        w.refused("POST", path, None, 422, json={"phone": blank})
+    w.run("UPDATE ticket_contacts SET active = 0 WHERE user_id = ?", w.ids["shay"])
+    w.refused("POST", path, "lior", 409, "shift_phone_exists", json={"phone": "050-555-0199"})
+    w.refused("POST", path, None, 422, json={"phone": "050-555-0199"})
+    assert kept() == [{"phone_e164": "972505550154"}]
+
+
 def test_the_number_to_call_is_for_the_same_shift_and_the_manager_and_is_written_down(w):
     w.numbers()
     t = w.team(parts=[{**PARTS[0], "need": 2}])

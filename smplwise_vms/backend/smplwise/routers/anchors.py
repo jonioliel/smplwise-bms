@@ -487,11 +487,16 @@ def list_anchors(floor_id: str, principal: Principal = Depends(current_principal
                                                         else scope.allows(r["resource_id"]) and r["resource_id"] not in gone)]}
 
 
-def _not_shown(conn: sqlite3.Connection, principal: Principal, resource_type: str, resource_id: str) -> bool:
-    """SCOPE-LISTS-2820, PLACE-DENY-2830: a device this person is not shown on the map - placing, moving or removing it answers as for an item that is not there."""
+def _not_shown(conn: sqlite3.Connection, principal: Principal, request: Request, action: str, floor_id: str, resource_type: str, resource_id: str) -> bool:
+    """SCOPE-LISTS-2820, PLACE-DENY-2830: a device this person is not shown on the map - placing, moving or removing it answers as for an item that is not there.
+    The action log keeps the refusal (PERMISSION-CHECKS-2820)."""
     from ..services import ha_scope
 
-    return ha_scope.map_item_hidden(conn, principal, resource_type, resource_id)
+    if not ha_scope.map_item_hidden(conn, principal, resource_type, resource_id):
+        return False
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="floor", resource_id=floor_id, reason="entity_not_shown", request_id=_rid(request),
+          details={"resource": f"{resource_type}:{resource_id}"})
+    return True
 
 
 def _shared_error(exc: Exception) -> ApiError:
@@ -513,7 +518,7 @@ def create_anchor(floor_id: str, body: AnchorIn, request: Request, principal: Pr
         require_camera_placement(conn, principal, body.resource_id)
     if body.resource_type == "ha_entity":
         ent = store.live_entity_domain(conn, body.resource_id)
-        if not ent or _not_shown(conn, principal, body.resource_type, body.resource_id):
+        if not ent or _not_shown(conn, principal, request, "anchor.create", floor_id, body.resource_type, body.resource_id):
             raise ApiError(422, "validation", "ההתקן אינו בקטלוג המערכת.")
         from ..services import devices as _dsvc  # CR-014: a schedule is not a placeable device
 
@@ -636,7 +641,7 @@ def update_anchor(anchor_id: str, body: AnchorPatch, request: Request, from_floo
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     a = get_anchor(conn, anchor_id)
     via = _anchor_edit_scope(conn, principal, a, from_floor_id)
-    if _not_shown(conn, principal, a["resource_type"], a["resource_id"]):
+    if _not_shown(conn, principal, request, "anchor.update", a["floor_id"], a["resource_type"], a["resource_id"]):
         raise not_found("העוגן לא נמצא.")
     if a["resource_type"] == "camera":
         require_camera_placement(conn, principal, a["resource_id"])  # T055 B1: moves only a camera the editor reaches
@@ -684,7 +689,7 @@ def delete_anchor(anchor_id: str, request: Request, from_floor_id: str | None = 
                   conn: sqlite3.Connection = Depends(get_conn)) -> None:
     a = get_anchor(conn, anchor_id)
     via = _anchor_edit_scope(conn, principal, a, from_floor_id)
-    if _not_shown(conn, principal, a["resource_type"], a["resource_id"]):
+    if _not_shown(conn, principal, request, "anchor.delete", a["floor_id"], a["resource_type"], a["resource_id"]):
         raise not_found("העוגן לא נמצא.")
     if a["resource_type"] == "camera":
         # T055 B1: taking a camera off a floor can lift a deny that sat on that floor - the same reach as placing it

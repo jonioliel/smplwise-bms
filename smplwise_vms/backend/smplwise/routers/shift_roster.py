@@ -919,6 +919,7 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     """SHIFT-ROSTER-2820: record the number of a worker who has none and ask them to confirm in the app; without `phone`, ask again. A number that exists is not replaced here
     unless the caller manages the directory: whoever runs a team must not turn somebody's messages to another phone."""
     from ..services import notify_whatsapp as wa
+    from ..services import step_up
     from ..services.tickets import staff_links
     from ..services.tickets.access import Viewer, module_on
 
@@ -933,8 +934,13 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     if body.phone is None and not has:
         raise conflict("no_address")
     if body.phone is not None:
-        if has and not authorize(conn, principal, "tickets.configure", INSTALLATION).allowed:
-            raise conflict("shift_phone_exists")
+        kept = staff_links.directory_row(conn, user_id)  # the row that is written; its number counts also while the row is switched off
+        if has or (kept is not None and kept["phone_e164"]):
+            if not authorize(conn, principal, "tickets.configure", INSTALLATION).allowed:
+                raise conflict("shift_phone_exists")
+            step_up.on_grant(conn, principal, "tickets.configure")  # PERMISSION-CHECKS-2820: another number for a person, as in the ticket settings
+        if not any(ch.isdigit() for ch in body.phone) or (kept is not None and not kept["active"]):
+            raise bad("phone")  # nothing is written: such a number would not be used
         try:
             staff_links.set_mobile_checked(conn, Viewer(conn, principal), user_id, {"phone": body.phone}, _rid(request), {"via": "shift"})
         except ApiError as exc:  # the key of the numbers is made when the tickets module is first switched on; before that nothing is missing or broken

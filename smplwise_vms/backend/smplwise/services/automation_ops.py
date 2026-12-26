@@ -999,6 +999,11 @@ def restore_trash(w: W, trash_id: str, client_request_id: str, confirm: bool = F
         return status, body
 
 
+def _out_of_reach() -> ApiError:
+    """The refusal of an item outside the caller's reach; raised inside `w.audited(...)`, which writes its denied row."""
+    return ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
+
+
 def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
     with w.audited("automation.purge", None, trash_id):
         w.feature_on()
@@ -1008,7 +1013,7 @@ def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
         if t is None:
             raise ApiError(404, "trash_not_found", "הפריט אינו בסל המחזור (ייתכן שפג תוקפו).")
         if not w.ctx.access.holds_trashed(scope.MANAGE, t["entities_json"]):  # PLACE-DENY-2830
-            raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
+            raise _out_of_reach()
         if confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.conn.execute("DELETE FROM automation_trash WHERE id = ?", (trash_id,))
@@ -1480,7 +1485,7 @@ def put_meta(w: W, kind: str, item_id: str, pinned: bool | None, favourite: bool
         if hidden is not None:
             ok = w.ctx.access.whole(scope.MANAGE_OF[kind]) or authorize(w.conn, w.principal, "system.configure", INSTALLATION).allowed
             if kind != "scene" or not ok:
-                raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
+                raise _out_of_reach()
             w.conn.execute("INSERT OR IGNORE INTO automation_meta(kind, item_id, created_via, first_seen_at, last_seen_at) VALUES (?, ?, 'external', ?, ?)", (kind, item_id, store.stamp(), store.stamp()))
             w.conn.execute("UPDATE automation_meta SET hidden = ? WHERE kind = ? AND item_id = ?", (1 if hidden else 0, kind, item_id))
         if pinned is not None or favourite is not None:
