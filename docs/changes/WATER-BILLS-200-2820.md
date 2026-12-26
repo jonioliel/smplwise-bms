@@ -19,7 +19,7 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 - **The order of the pages is one**: bills of the same days that were made in the same second had no fixed order, so a bill could be on two pages and another on none. The id decides now.
 - **The search** is text only: `%` and `_` are not wildcards. A bill is also found by the name of the customer that is written on it, as the screens did, and not only by the name he has now.
 - **The screens** ask for one page at a time, with the filter and the search (`electricity/bill-pages.ts`). The tiles and the counts stay of all the bills while something is searched, as they were. On a desktop a page is
-  the rows that the window has room for; on a phone 25; with the long lists set to scroll 200. An older answer never takes the place of a newer one.
+  the rows that the window has room for; on a phone 25; with the long lists set to scroll 200. One bill more than that stands where the pager would, and is not a page of its own (BILLS-FIT-ROWS-2820). An older answer never takes the place of a newer one.
 - **What is in the search box counts** also when a filter is pressed, a page is turned or the file is asked for before the typing stopped. The search was lost then, and the list and the
   file were of everybody.
 - **The file of the water bills** has every bill of the filter, read in parts of 500. **Customers** are read to the last one (`api/every-page.ts`). Both by a place and not by the number of a page: the four lists answer `next`,
@@ -44,7 +44,10 @@ Base: `pilot/BILL-VOID-AFTER-PAID-2820` (`47bba5f6fb`). Water and electricity. N
 ## 5. Limits
 
 1. The two dialogs that read the bills of one account (`elec-account-page.ts`, `elec-bill-create.ts`) still read up to 500 of it.
-2. The rows of a page are computed from the height of the window when the first page is read, not measured. A list of what residents reported, over the bills, can still make the page scroll.
+2. The rows of a page are computed from the height of the window when the first page is read, not measured. On 26.12 a row was measured in the frame of the application (electricity, demo building): 57px at 1440x900 and 1366x768, and
+   69px at 1024x768, where the names take two lines. From a width of 1280 the count takes 57px for a row; under it still 45px, so on a tablet the page scrolls (up to 383px), as it did before the pages. By the
+   same measures, electricity at 1440x900: with 11 rows the pager ends 4px under the window, and 12 bills on one page scroll 43px. A list of what residents reported, over the bills, adds to it.
+   Measured rows, in all the sizes: BILLS-MEASURED-2830.
 
 ## 6. What ran
 
@@ -66,3 +69,17 @@ Merge into the trial tree of 2.82, by hand; no side is taken whole. `page-bills.
 
 After the merge a tile must show one shekel sign, not two. The conflict of `elec-bill-paper.ts` with METERS-WIDTH-2820 comes from the base of
 this branch (BILL-VOID-AFTER-PAID-2820), not from a change made here.
+
+### BILLS-FIT-ROWS-2820, 26.12, on the workstation, over 7689dbf6c6
+
+The round of 2.82 found 11 rows of 12 on the tablet: `elec-existing-abilities-2780.spec.ts`, EB-01. The window gave 11 rows, and the twelfth bill was a second page of one row.
+
+| What | Result |
+|---|---|
+| The test that failed, on the source, desktop, tablet, phone | 3 passed |
+| Before the change, by the round: water at 1366x768, the pager is 47px under the window | failed, desktop. 8 rows; now 6 |
+| The new cases: 11, 12, 13 and 24 bills and a filter that is on its way (tablet), electricity at 1366x768 (desktop) | NOT_RUN |
+| The rest of `bills-pages-2820.spec.ts`, `electricity-bills.spec.ts`, EB-01 on the built interface and after the change of the height of a row | NOT_RUN |
+| Types and eslint | NOT_RUN |
+
+The two electricity tests of `bills-pages-2820.spec.ts` need the development server; the round ran them on the built interface. The head of the file says so now.
