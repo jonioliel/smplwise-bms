@@ -36,8 +36,14 @@ pixels: neither a setting of the product nor the size of a phone, a tablet or a 
 of the product by itself. They need a device or a browser that enlarges the letters of a page, such as a minimum font size in the browser. The Android app sets no text zoom of its own; what it does with the large letters of the device was not tried on
 a real device. The row is a safeguard for that case, not a repair of something an ordinary screen shows. The test measures 13 px (the product), 17 and 20 px.
 
+**The third run (687f3ff2e9) found a fault in the CSS of this row.** In letters of 20 px, "12,345 kW" in tiles of 84 to 92 px kept the unit on the line and showed a part of it.
+The digits were whole. The unit could not go to a second line, because `.num` of the meter pages has `white-space: nowrap`. So the description above, "broke into two
+lines", was wrong too: before this row the unit ran over the edge of the tile. Now the load of a tile may break at the space before its unit. The test holds the number and the unit against
+the line that hides what is outside it, and not against the tile, which is wider: that is how it missed the cut "W" of "123.4 kW", which an enlarged picture shows.
+
 | Test | State |
 | --- | --- |
-| Every load is on the diagram, on the build, three sizes | PASS 3/3 (092b980064) |
-| One line at every width, on the build, three sizes, letters of 13, 17 and 20 px | NOT_RUN |
-| The same without the limit of one line in the CSS (it must fail with "two lines") | NOT_RUN |
+| Every load is on the diagram, on the build, three sizes | PASS 3/3 (687f3ff2e9, before the change of the CSS) |
+| One line at every width, on the build, three sizes, letters of 13, 17 and 20 px | FAIL 3/3 on 687f3ff2e9; after the change NOT_RUN |
+| The same with `nowrap` again, and without the limit of one line: each must fail | NOT_RUN |
+| Types and eslint of the spec | PASS (687f3ff2e9) |

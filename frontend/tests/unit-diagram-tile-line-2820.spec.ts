@@ -88,9 +88,9 @@ test('a load of a tile is whole on one line at every width, in ordinary and in l
         b.innerHTML = `${load} <span class="u">kW</span>`;
         for (let px = 84; px <= 160; px += 2) {
           tile.style.inlineSize = `${px}px`;
-          const box = b.getBoundingClientRect(), all = tile.getBoundingClientRect(), number = ink(b.firstChild!), unit = ink(b.querySelector('.u')!);
+          const box = b.getBoundingClientRect(), number = ink(b.firstChild!), unit = ink(b.querySelector('.u')!);
           const where = `${load} at ${px}px, letters of ${size}px`;
-          const out = (t: typeof number) => [all.left - t.left, t.right - all.right, box.top - t.top, t.bottom - box.bottom].map(px1); // left, right, top, bottom
+          const out = (t: typeof number) => [box.left - t.left, t.right - box.right, box.top - t.top, t.bottom - box.bottom].map(px1); // left, right, top, bottom: what is outside the line is hidden
           if (box.height > size * 1.5) bad.push(`${where}: two lines`);
           if (Math.max(...out(number)) > 0.5) bad.push(`${where}: the number is cut, ${out(number)}`);
           if (unit.top >= box.bottom - 0.5) away += 1;
