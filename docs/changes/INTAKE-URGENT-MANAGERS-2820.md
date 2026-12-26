@@ -28,10 +28,12 @@ The notification has a row of its own in Settings > Notifications, where it can 
 
 ## Verification
 
+On the PC, at `f521b0e2c7` or with the same product code (that commit changes tests only); before the merge into the release.
+
 | Check | Result |
 |---|---|
-| `tests/test_intake_urgent_managers_2820.py` | NOT_RUN |
-| `tests/test_intake_urgent_rings_2811.py` | NOT_RUN |
-| `tests/test_notify_core.py`, `tests/test_notify_recipients.py`, `tests/test_tickets_rfq_notify.py`, `tests/test_i18n_backend_2490b.py`, `tests/test_i18n_backend_2490c.py` | NOT_RUN |
-| `tests/test_bill_ledger_lifecycle_b.py`: its recorded statements hold one more policy row, written by hand | NOT_RUN |
+| `tests/test_intake_urgent_managers_2820.py` | 16 passed |
+| `tests/test_intake_urgent_rings_2811.py` | 14 passed |
+| `tests/test_notify_core.py`, `tests/test_notify_recipients.py`, `tests/test_tickets_rfq_notify.py`, `tests/test_i18n_backend_2490b.py`, `tests/test_i18n_backend_2490c.py` | 27, 36, 11, 13 and 19 passed |
+| `tests/test_bill_ledger_lifecycle_b.py`: its recorded statements hold one more policy row, written by hand | 25 passed |
 | `tsc` (the name of the recipient rule on the settings screen) | NOT_RUN |
