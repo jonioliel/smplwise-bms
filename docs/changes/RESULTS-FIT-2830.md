@@ -48,4 +48,8 @@ busy run and the cause was guessed. A test now types while the building is still
 
 ## Verification
 
-NOT_RUN: everything. The tests were written and wait for a free computer.
+On the computer, 2026-12-26, on `21640cef41`, one worker, a built site and a mocked API: types clean, the design ratchet has no count above its baseline, and of the two specs 129 passed, 20 skipped and 4 failed.
+The four are two tests: one waited for a new read where the rows are here already and nothing is read, and one pressed the next demand before the closed one had left the list. Both were corrected after that run.
+On the code before this change (`dcbd2944f1`) 12 of the tests of this row failed, 6 passed and 12 were skipped. Two of the 12 stopped at the same faults of the tests as above, so they do not count as proof.
+
+NOT_RUN: the two corrected tests, on both codes; the pixel baselines.

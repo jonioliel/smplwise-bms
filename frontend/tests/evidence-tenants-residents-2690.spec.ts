@@ -417,7 +417,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/results-fit-${process.env.SW_STAGE ?? 'after'}-${info.project.name}.png` });
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: size.width, height: size.height - 150 });
-    await expect.poll(() => Number(calls.lists.at(-1)?.get('limit'))).toBeLessThan(per);
+    await expect.poll(() => s.locator('[data-result]').count(), { message: 'a lower window shows fewer' }).toBeLessThan(per); // the rows are here already: nothing is read
     await resultsFit(page, per - 1);
     await page.setViewportSize(size);
     await expect.poll(() => s.locator('[data-result]').count()).toBe(per);

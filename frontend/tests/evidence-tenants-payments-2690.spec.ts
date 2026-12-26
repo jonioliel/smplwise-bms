@@ -350,8 +350,8 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
       await s.locator('[data-close-charge]').click();
       await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
       await expect.poll(() => calls.closes.length).toBe(i + 1);
+      await expect(s.locator(`[data-charge="${id}"]`)).toHaveCount(0); // the rows move up when it leaves: the next press waits for that
     }
-    await expect(s.locator(`[data-charge="${last.at(-1)}"]`)).toHaveCount(0);
     await expect(rows.first()).toBeVisible();
     await expect(s.locator('[data-no-charges]')).toHaveCount(0);
     await expect(s.locator('[data-charges] [data-charge][aria-current="true"]')).toHaveCount(1);
