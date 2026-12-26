@@ -245,6 +245,7 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
 
 for (const en of [false, true]) {
   test(`every width of a board, open and folded: a number, an hour or a mark is whole or is not there, ${en ? 'English' : 'Hebrew'}`, async ({ page }) => {
+    test.setTimeout(840_000); // some five thousand drawings of the tree
     // the boards as they are drawn, at every width that is asked for: read, a sum, a sum with a part missing, silent since today and since another day, short
     // and long numbers. What is wrong comes back in words
     const sweep = (folded: boolean) => page.locator('mc-whole').evaluate(async (el, o) => {
