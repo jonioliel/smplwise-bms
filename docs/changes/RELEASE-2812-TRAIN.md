@@ -124,8 +124,8 @@ The same commits are on the branches of the rows. 2.82 gets them with `release/2
 
 An open line stops the publish (`rel2812.py rows`).
 
-- [ ] 2.81.1 is published, and this branch stands on `v2.81.1`
-- [ ] every writer called the last head green and reviewed, and the tree has it (`assemble_2812.sh` says READY)
-- [ ] the documents of the rows are pushed, with their verification filled in
-- [ ] the specs of the rows are green together on this tree, on the built interface, in three sizes
-- [ ] the count of the languages was run on this tree (new texts in Hebrew and in English)
+- [x] 2.81.1 is published, and this branch stands on `v2.81.1`
+- [x] every writer called the last head green and reviewed, and the tree has it. One line of style of METERS-TILE-CUT-2812 (`5adb297012`) came after its review; it was read at the assembly
+- [x] the documents of the rows are pushed, with their verification filled in
+- [x] the specs of the rows are green together on this tree, in three sizes: 26.12 on `d729455d77` and, after the one line of style in `overview.ts`, on `4fcf8449d0` (tiles and accessibility 34 passed; bills 170 passed, 10 skipped). Only documents changed since. The account screens ran on the development server, the others on the built interface. The short checks run again on the final tree before the gate
+- [x] the count of the languages was run on this tree (new texts in Hebrew and in English), on `d729455d77`; no text of the interface changed since
