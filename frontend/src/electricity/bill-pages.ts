@@ -21,7 +21,8 @@ interface Answer<B> {
   counts: object;
 }
 
-const ROW_PX = 45;
+/** A row as it was measured in a wide window (57), and the lower guess that a narrow one keeps until its rows are measured (BILLS-MEASURED-2830). */
+const rowPx = (): number => (window.innerWidth >= 1280 ? 57 : 45);
 const TYPING_MS = 250;
 
 /**
@@ -87,8 +88,10 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
     this.busy = true;
     this.host.requestUpdate();
     if (this.page === 1) this.rows = this.fits();
-    const { rows, filter } = this;
-    const at = (page: number): Promise<R> => this.ask({ ...filter, limit: rows, offset: (page - 1) * rows });
+    const { filter } = this;
+    let { rows } = this;
+    // one more than a page holds: a last bill that is alone stands where the pager would, and is not a page of its own
+    const at = (page: number): Promise<R> => this.ask({ ...filter, limit: page === 1 ? rows + 1 : rows, offset: (page - 1) * rows });
     try {
       const others = filter.q || filter.month || (filter.customer_id && filter.state);
       const [first, all]: [R, R | null] = await Promise.all([at(this.page), others ? this.ask({ customer_id: filter.customer_id, limit: 1, offset: 0 }) : null]);
@@ -96,7 +99,9 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
       let page = this.page;
       if (turn === this.turn && !shown.items.length && shown.total) shown = await at((page = pageCount(shown.total, rows))); // there are fewer bills than before
       if (turn !== this.turn) return; // another answer is on its way
-      Object.assign(this, { shown, page, whole: all ?? shown, st: 'ready' });
+      if (page === 1 && shown.total === rows + 1) rows += 1;
+      else if (page === 1) shown = { ...shown, items: shown.items.slice(0, rows) };
+      Object.assign(this, { shown, page, rows, whole: all ?? shown, st: 'ready' });
     } catch {
       if (turn !== this.turn) return;
       this.st = 'error';
@@ -130,7 +135,7 @@ export class BillPages<B, S extends string, R extends Answer<B>> implements Reac
   /** On a desktop the rows that the window has room for, so that the page does not scroll. */
   private fits(): number {
     if (!this.lists.paged) return 200;
-    return window.matchMedia(FIT_MQ).matches ? Math.min(100, Math.max(5, Math.floor((window.innerHeight - this.beside) / ROW_PX))) : 25;
+    return window.matchMedia(FIT_MQ).matches ? Math.min(100, Math.max(5, Math.floor((window.innerHeight - this.beside) / rowPx()))) : 25;
   }
 }
 

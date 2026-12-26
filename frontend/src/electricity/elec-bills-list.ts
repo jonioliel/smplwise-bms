@@ -21,7 +21,7 @@ const notMade = () => html`<bills-not-made .read=${() => elec().billsNotMade()} 
 @customElement('elec-bills-list')
 export class ElecBillsList extends ElecBase {
   @property() customer = '';
-  private list = new BillPages<BillSummary, BillState, BillList>(this, (o) => elec().listBills(o), 250);
+  private list = new BillPages<BillSummary, BillState, BillList>(this, (o) => elec().listBills(o), 270);
 
   connectedCallback() {
     super.connectedCallback();

@@ -7,7 +7,8 @@ import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // WATER-BILLS-200-2820: the screens read the first 200 water bills (500 of electricity) and counted them themselves. Every number is of the server, and
 // the list goes on page by page. All is invented: 5 water bills and 230 older ones, of which 77 are drafts and 153 were sent and are late.
-//   SHOTS=<folder> npx playwright test tests/bills-pages-2820.spec.ts
+// Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. In all the sizes: the gate reads them from the next line.
+//   SHOTS=<folder> npx playwright test tests/bills-pages-2820.spec.ts --workers=2 --project=desktop --project=tablet --project=mobile
 const OLDER = 230;
 const rows = (page: Page) => page.locator('[data-bill-row]:visible');
 const at = (page: Page) => page.locator('[data-bill-pager] [data-pager-at]');
@@ -197,4 +198,45 @@ test.describe('electricity', () => {
     await page.locator('[data-bill-pager] [data-pager-next]').click();
     await expect(at(page)).toHaveText(/^2 /);
   });
+});
+
+// In the frame of the application. At these sizes a page of both utilities is 11 rows.
+test.describe('BILLS-FIT-ROWS-2820: how many bills are on each page', () => {
+  test('electricity, 60 bills in a window of 1366x768: the pager is inside the window', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'it sets its own size');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.addInitScript(() => localStorage.setItem('sw.demo.electricity', JSON.stringify({ history: 48 })));
+    await page.goto(waterUrl('/infra/electricity/bills'));
+    await expect(at(page)).toHaveText(/^1 /, { timeout: 25_000 });
+    expect(await page.locator('[data-bill-pager]').evaluate((e) => Math.round(e.getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(0);
+  });
+
+  for (const [what, height, bills, pages] of [
+    ['water', 880, 11, [11]], ['water', 880, 12, [12]], ['water', 880, 13, [11, 2]], ['water', 880, 24, [11, 11, 2]],
+    ['electricity', 790, 12, [12]], ['electricity', 768, 12, [12]], ['electricity', 768, 13, [11, 2]], ['electricity', 768, 24, [11, 11, 2]],
+  ] as const) {
+    test(`${what}, ${bills} bills in a window of ${height}: ${pages.join(', ')}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'tablet', 'it sets its own size');
+      await page.setViewportSize({ width: 1024, height });
+      if (what === 'water') await installWaterMock(page, { olderBills: bills - 5 });
+      else await page.addInitScript((history) => localStorage.setItem('sw.demo.electricity', JSON.stringify({ history })), bills - 12);
+      await page.goto(waterUrl(`/infra/${what}/bills`));
+      const ids = () => rows(page).evaluateAll((all) => all.map((e) => e.getAttribute('data-bill-row') ?? ''));
+      const seen: string[] = [];
+      for (const [i, n] of pages.entries()) {
+        if (i) await page.locator('[data-bill-pager] [data-pager-next]').click();
+        if (pages.length > 1) await expect(at(page)).toHaveText(`${i + 1} / ${pages.length}`, { timeout: 25_000 });
+        await expect(rows(page)).toHaveCount(n, { timeout: 25_000 });
+        await expect(page.locator('.page[aria-busy="false"]')).toHaveCount(1);
+        seen.push(...(await ids()));
+      }
+      expect(new Set(seen).size, 'every bill once, and none is missing').toBe(bills);
+      expect(seen).toHaveLength(bills);
+      await expect(page.locator('[data-filter=""]')).toContainText(String(bills));
+      if (pages.length === 1) return expect(page.locator('[data-bill-pager]')).toHaveCount(0);
+      for (let i = pages.length; i > 1; i--) await page.locator('[data-bill-pager] [data-pager-prev]').click();
+      await expect(at(page)).toHaveText(`1 / ${pages.length}`);
+      await expect.poll(ids, 'the first page is as it was').toEqual(seen.slice(0, pages[0]));
+    });
+  }
 });
