@@ -25,7 +25,7 @@ The owner approved the notice and its words on 2026-12-26, old days included, in
 | Several groups | ב־2 קבוצות מונים יש ימים בלי חשבון, והמערכת לא תפיק להם חשבון לבד. בדף החשבונות אפשר להכין חשבון, או לסמן שאין צורך. | 2 meter groups have days without a bill, and the system will not make one by itself. On the bills page you can prepare a bill, or mark that none is needed. |
 | One group | בקבוצת מונים אחת יש ימים בלי חשבון, ... (the same) | One meter group has days without a bill, ... (the same) |
 
-The approved words are of several groups. The form for one group is the same sentence in the singular.
+The approved words are of several groups. The form for one group, the same sentence in the singular, was approved in the evening of 2026-12-26 (question 22), word for word as it is here.
 
 ## 3. Limits
 
