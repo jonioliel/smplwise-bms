@@ -30,7 +30,8 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(out, `${name}-${test.info().project.name}.png`) });
 }
 const noSideScroll = async (page: Page) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // the main part of the shell scrolls by itself: what is too wide there does not make the document wider
+  expect(await page.evaluate(() => [document.documentElement, document.querySelector('sw-app')?.shadowRoot?.querySelector('main')].map((e) => (e ? e.scrollWidth - e.clientWidth : null)))).toEqual([0, 0]);
 
 // ---- the permission log
 
