@@ -30,9 +30,10 @@ function within(node: Node, root: Node): boolean {
   return n === root;
 }
 
-/** The window the card goes into (null: none covers it): the one opened last - and never one that a modal window made inert. */
+/** The window the card goes into (null: none covers it): the one opened last - never one that a modal window made inert, nor a `<dialog>` that
+ * the browser closed by itself (its host may not have said so). */
 export function callSpot(): Spot | null {
-  const open = WINDOWS.map((w) => w.spot()).filter(([parent]) => parent.isConnected);
+  const open = WINDOWS.map((w) => w.spot()).filter(([parent]) => parent.isConnected && !(parent instanceof HTMLDialogElement && !parent.open));
   const modal = open.filter(([parent]) => parent instanceof HTMLDialogElement).at(-1);
   return (modal ? open.filter(([parent]) => within(parent, modal[0])) : open).at(-1) ?? null;
 }

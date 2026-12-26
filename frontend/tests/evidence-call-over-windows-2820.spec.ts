@@ -95,8 +95,8 @@ for (const what of ['drawer', 'dialog', 'dialog in a drawer'] as const) {
 
     expect(await windowsOpen(page)).toEqual(open);
     await expect(page.locator('#draft')).toHaveValue(`${DRAFT}!`);
-    // the window is whole: its field takes the focus, and Escape closes it as always
-    await page.locator('#draft').click();
+    // the window is whole: the field that was written in has the focus again, and Escape closes the window as always
+    await expect(page.locator('#draft')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await windowsOpen(page)).at(-1)).toBe(false);
   });
@@ -150,6 +150,21 @@ test('a window that opens while it rings takes the call in, and one that leaves 
   await card(page).locator('[data-call-hide]').click({ timeout: 10_000 });
   await expect(card(page)).toHaveCount(0);
   expect(sent).toEqual([]);
+});
+
+test('a drawer that the browser closed by itself does not take the call', async ({ page }) => {
+  const sent = said(page);
+  const m = await installCallsMock(page, { media: { gate: 'talk' }, active: { enabled: true, mode: 'everyone', sound: 'silent', sound_reason: null, calls: [] } });
+  await openApp(page);
+  await expect(page.locator('sw-app wiskey-stations')).toBeVisible({ timeout: 45_000 });
+  await openWindow(page, 'drawer');
+  await page.locator('[data-test-window]').evaluate((w) => w.shadowRoot!.querySelector('dialog')!.close()); // "back" on a phone, with no cancel first
+  await expect.poll(() => windowsOpen(page)).toEqual([false]);
+  m.active.calls = [{ ...GATE_CALL }];
+  m.stations.push();
+  await expect(card(page)).toBeVisible({ timeout: 30_000 });
+  await card(page).locator('[data-call-reject]').click({ timeout: 10_000 });
+  await expect.poll(() => sent).toEqual(['reject']);
 });
 
 test('over a question of the system: Enter and Escape on the call answer the call alone', async ({ page }) => {

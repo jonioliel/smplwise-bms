@@ -20,7 +20,7 @@ import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { IN_WINDOW, callSpot, onCallSpot } from './call-cover';
-import { deepActive } from './modal-stack';
+import { deepActive, focusLost } from './modal-stack';
 import { setTopLayer } from './top-layer';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
@@ -119,6 +119,8 @@ export class SwIncomingCall extends LitElement {
    * interface opens no such window: its sheet is drawn as before. */
   protected moves = true;
   protected box: HTMLElement | null = null;
+  /** What had the focus in that window before the card was pressed. */
+  protected back: HTMLElement | null = null;
 
   static styles: CSSResultGroup = css`
     :host {
@@ -366,18 +368,25 @@ export class SwIncomingCall extends LitElement {
     const root = box.attachShadow({ mode: 'open' });
     // every sheet of an element's own root (the skin, the focus ring, the closed links), not only the styles above
     if (own.adoptedStyleSheets?.length) root.adoptedStyleSheets = [...own.adoptedStyleSheets];
-    else adoptStyles(root, (this.constructor as typeof LitElement).elementStyles);
+    else {
+      adoptStyles(root, (this.constructor as typeof LitElement).elementStyles);
+      this.renderOptions.renderBefore = root.firstChild;
+    }
     // a key pressed on the card is the call's: Escape never closes the window it is in, with its form (Tab stays with that window's ring)
     box.addEventListener('keydown', (e) => {
       if (!box.hasAttribute(IN_WINDOW) || e.key === 'Tab') return;
       e.stopPropagation();
       if (e.key === 'Escape') e.preventDefault();
     });
+    box.addEventListener('pointerdown', () => {
+      if (box.hasAttribute(IN_WINDOW) && !root.activeElement && !focusLost()) this.back = deepActive();
+    });
     own.appendChild(box);
     return root;
   }
 
-  /** The card goes into the window that covers it, and comes back when that window closes. What had the focus in the card keeps it. */
+  /** The card goes into the window that covers it, and comes back when that window closes. When the call leaves an open window, the field that
+   * was written in has the focus again; a window that closes gives it to its own opener. */
   protected place(): void {
     const { box, shadowRoot: own } = this;
     if (!box || !own) return;
@@ -390,7 +399,9 @@ export class SwIncomingCall extends LitElement {
     if (spot) box.setAttribute('popover', 'manual');
     else box.removeAttribute('popover');
     setTopLayer(box, !!spot);
-    held?.focus({ preventScroll: true });
+    if (spot) held?.focus({ preventScroll: true });
+    else if (held || focusLost()) (this.back ?? held)?.focus({ preventScroll: true });
+    if (!spot) this.back = null;
   }
 
   connectedCallback(): void {
