@@ -14,7 +14,7 @@ import '../components/sw-state-panel';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { href } from '../electricity/elec-routes';
 import { STATUS_LABEL } from '../electricity/meter-card';
-import { dt, metersText } from '../i18n/diagram-all';
+import { countText, dt, metersText } from '../i18n/diagram-all';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
 import './diagram';
@@ -23,7 +23,7 @@ import { farGap, fixed, isLate, isLive, isOld, read, showLoad, type ControlMeter
 import { BoxController, ago, calc, go, meterHref, partSilent, readText, rem, sayState, share, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { formOf, keepForm, type Form } from './whole-choice';
-import { SIGN, SLIM, between, loadIn, quietIn, roomIn, sumIn, textIn, widthOf, type Quiet, type Sum } from './whole-fit';
+import { LOAD, SIGN, SLIM, between, loadIn, quietIn, roomIn, sumIn, textIn, widthOf, type Quiet, type Sum } from './whole-fit';
 import { GAP, LONE, LOW, SIDE, fold, forestOf, headHeight, layoutOf, levels, looseGrid, looseRows, takes, through, type Branch, type Forest, type Layout, type Plan, type Size } from './whole-forest';
 import { moveIn } from './whole-keys';
 import { badUnder, boardTile, lacking, leaf, leafCss, lookIn, partOf, sayFolded, sayLoad, sayMeter, sayPart, saySilent, sign, sumMark, sumOf, weight } from './whole-leaf';
@@ -76,7 +76,27 @@ export class McWhole extends LitElement {
     go(this, { board: id, tree: 'one', direct: null, page: null }, true);
   };
 
+  /** A sum with no room after all, for the letters are larger than they were counted (whole-fit.ts), gives its place to a sign: the screen itself is asked, after
+   * every drawing. A number is never there without its mark, and never gone without a sign. */
+  private guard(): void {
+    const sums = [...this.renderRoot.querySelectorAll<HTMLElement>('.sum')];
+    const away = (e: HTMLElement): boolean => {
+      const [r, line, box] = [e, e.parentElement as HTMLElement, e.closest('.hd, .lf') as HTMLElement].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+      return r.top >= line.bottom - 2 || r.left < box.left - 0.5 || r.right > box.right + 0.5;
+    };
+    for (const e of sums) {
+      e.removeAttribute('data-lost');
+      e.parentElement?.removeAttribute('data-only');
+    }
+    const lost = sums.filter(away);
+    for (const e of lost) e.setAttribute('data-lost', '');
+    for (const e of lost.filter(away)) e.parentElement?.setAttribute('data-only', '');
+  }
+  protected firstUpdated(): void {
+    void document.fonts.ready.then(() => this.guard());
+  }
   protected updated(changed: PropertyValues<this>): void {
+    this.guard();
     const before = changed.get('params');
     if (!before || formOf(before) === formOf(this.params)) return;
     this.listed = false;
@@ -123,9 +143,11 @@ export class McWhole extends LitElement {
     const pages = fit ? (fit.lay?.pages.length ?? Math.ceil(f.loose.length / (fit.cols * fit.rows))) : 1;
     const page = Math.min(pages, Math.max(1, Number(this.params.get('page')) || 1));
     const all = data.meters.length;
+    const here = this.names(fit?.lay?.pages[page - 1] ?? []);
+    const count = countText(all, f.loose.length);
     return html`<div class="top">${pick}
-        <span class="count cut" data-count>${all === 1 ? dt('oneMeter') : html`<b class="num">${all}</b> ${dt('total')}`}${f.loose.length ? html`: <b class="num">${all - f.loose.length}</b> ${dt('inTree')}, <b class="num">${f.loose.length}</b> ${dt('looseN')}` : nothing}</span>
-        ${pages > 1 ? html`<span class="push cut" data-page-of style="color:var(--sw-text)">${this.names(fit?.lay?.pages[page - 1] ?? [])}</span><sw-pager label=${dt('tree')} .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}
+        <span class="count cut" data-count title=${count}>${count.split(/(\d+)/).map((x, i) => (i % 2 ? html`<b class="num">${x}</b>` : x))}</span>
+        ${pages > 1 ? html`<span class="push cut" data-page-of title=${here} style="color:var(--sw-text)">${here}</span><sw-pager label=${dt('tree')} .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}
         <span data-tree-source class="src ${pages > 1 ? '' : 'push'}">${pages > 1 && this.layout === 'mid' ? nothing : html`<sw-icon name="info" size="14"></sw-icon><span class="cut">${mt('treeFrom')}</span>`}${change}</span></div>
       <p class="sr" id="keys">${dt('keys')}</p>
       <div class="stage" data-stage @keydown=${this.onKey}>${fit ? this.stage(fit, page) : this.box.h ? list : nothing}</div>`;
@@ -260,26 +282,38 @@ export class McWhole extends LitElement {
     const lacksText = g?.missing ? lacking(g.missing) : '';
     const gapW = g && wide && (three || px >= 460) ? took(`${mt('gap')} ${gapText}`) + took(lacksText) : 0;
     const gap = g ? html`<span class=${far ? 'bad' : ''} title=${mt('gapWhat')}>${mt('gap')} <span class="num">${gapText}</span></span>${!g.missing ? nothing : badW + gapW <= free ? html`<span class="bad" data-lacks title=${partSilent(g.missing)}>${lacksText}</span>` : sign(partSilent(g.missing), true)}` : nothing;
-    const say = (silent ? [`${m.name}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]
-      : [`${m.name}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), lacks ? sayPart(lacks) : '', bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
+    const title = `${m.name || '–'}${again ? ` ${dt('again')}` : ''}`;
+    const say = (silent ? [`${title}: ${quiet.since}`, quiet.under, bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', sayLoad(t)]
+      : [`${title}: ${sayLoad(t) || '–'}`, of && dt('ofUp', { p: of, up: up?.name ?? '' }), metersText(b.under.length), lacks ? sayPart(lacks) : '', bad ? mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad }) : '', g ? `${mt('gap')} ${showLoad(g.gap)} kW` : '', g?.missing ? partSilent(g.missing) : '', sayState(m, data.alerts.get(m.id) ?? []), readText(m, m.powerReadAt)]).filter(Boolean).join(', ');
     const tight = px < 150; // the name of the board comes before the mark; the words under it say the same
     const off = silent && !tight ? html`<sw-icon name="offline" size="15" class="off"></sw-icon>` : nothing;
     const name = html`<a class="nm cut" dir="auto" href=${meterHref(m.id)} aria-label=${say}>${m.name || '–'}${again ? html` <small class="mut">${dt('again')}</small>` : nothing}</a>`;
     const room = free - (bad && !three && !wide && !state ? sp + 13 : 0); // the sign of a meter to check stands beside the load
     const said = t.value === null ? null : t.worked ? sumIn(room, sumOf(m, told) as Sum, sp) : loadIn(room, showLoad(t.value));
     const value = !said ? html`<b class="mut" title=${isLive(m) ? whyNot(read(m, 'power'), 'power') : mt('noLive')}>–</b>`
-      : html`<span class="sum">${said.load ? html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${said.unit ? html`<span class="u">kW</span>` : nothing}</b>` : nothing}${t.worked ? sumMark(m, said) : said.sign ? sign(sayLoad(t), false) : nothing}</span>`;
+      : html`<span class="sum">${said.load ? html`<b class="num" style=${!t.worked && (isOld(m) || isLate(m)) ? 'color:var(--sw-text-3)' : nothing}>${showLoad(t.value)}${said.unit ? html`<span class="u">kW</span>` : nothing}</b>` : nothing}${t.worked ? sumMark(m, said) : said.sign ? sign(sayLoad(t), false) : nothing}${sign(sayLoad(t), !!partOf(m), true)}</span>`;
     const solo = html`<button class="solo" ?data-tight=${tight} type="button" title=${dt('onlyThis')} aria-label="${dt('onlyThis')}: ${m.name}" @click=${() => this.onlyThis(m.id)}><sw-icon name="expand" size="15"></sw-icon></button>`;
+    const since = [px >= 200 ? quiet.since : '', quiet.sinceShort, quiet.sinceDay, dt('silent')].filter(Boolean);
     if (rich) {
-      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${quiet.since}</span><span class="cut">${quiet.under}</span>`
-        : html`${state ? html`<span class="off">${state}</span>` : nothing}${t.worked ? nothing : html`<span>${mt('readAgo', { t: ago(m.powerReadAt) })}</span>`}<span>${lacks ? sayPart(lacks) : dt('underN', { m: metersText(b.under.length) })}</span>${gap}${g ? calc() : nothing}`}${checks}${solo}</div></div>`;
+      // one line: what has no room beside the name, the load and the meters to check is not there, the hour of the reading first
+      let spare = free - Math.min(160, widthOf(title, LOAD)) - (said ? said.w + widthOf(showLoad(t.value), 12) + 15 : 20) - badW - took(state) - (silent ? 23 : 0) - 44;
+      const has = (w: number): boolean => {
+        if (w > spare) return false;
+        spare -= w;
+        return true;
+      };
+      const when = textIn(spare, since) ?? dt('silent');
+      const under = lacks ? sayPart(lacks) : dt('underN', { m: metersText(b.under.length) });
+      const readAt = t.worked ? '' : mt('readAgo', { t: ago(m.powerReadAt) });
+      const [gapHere, underHere, readHere] = [!!g && has(gapW + took(mt('calc')) + 9), has(took(under)), !!readAt && has(took(readAt))];
+      return html`<div class="hd" data-rich data-s=${look} style="block-size:${h}px" title=${say}><div class="ln">${off}${name}${value}${silent ? html`<span class="off">${when}</span><span class="cut">${quiet.under}</span>`
+        : html`${state ? html`<span class="off">${state}</span>` : nothing}${readHere ? html`<span>${readAt}</span>` : nothing}${underHere ? html`<span>${under}</span>` : nothing}${gapHere ? html`${gap}${calc()}` : g?.missing ? sign(partSilent(g.missing), true) : nothing}`}${checks}${solo}</div></div>`;
     }
     const all = !!m.below && m.below.measured === m.below.count;
-    // a board that does not report: since when, how many under it are measured, and their sum
-    const since = [px >= 200 ? quiet.since : '', quiet.sinceShort, quiet.sinceDay, dt('silent')].filter(Boolean);
+    // a board that does not report: how many under it are measured
     const words = all && px < 230 ? [] : wide ? [quiet.under, quiet.short] : px < 200 ? [quiet.tiny] : [quiet.short];
     const line = (q: Quiet, first: boolean): TemplateResult => html`${!first ? nothing : q.since === null ? html`<sw-icon name="offline" size="13" class="off" title=${quiet.since}></sw-icon>` : html`<span class="off">${q.since}</span>`}${q.words ? html`<span>${q.words}</span>` : nothing}${
-      q.sum ? html`<span class="sum">${q.sum.load ? html`<span class="num">${showLoad(t.value)}${q.sum.unit ? ' kW' : ''}</span>` : nothing}${sumMark(m, q.sum)}</span>` : q.sign ? sign(quiet.under, !all) : nothing}`;
+      q.sum ? html`<span class="sum">${q.sum.load ? html`<span class="num">${showLoad(t.value)}${q.sum.unit ? ' kW' : ''}</span>` : nothing}${sumMark(m, q.sum)}${sign([sayLoad(t), quiet.under].join('. '), !all, true)}</span>` : q.sign ? sign(quiet.under, !all) : nothing}`;
     // the room under its name is for what differs from the others: a state, and a meter that is missing from the difference
     const percent = of && px >= (t.worked ? 200 : 120) && (said?.w ?? 8) + took(of) + (wide && !three ? took(state) + badW : 0) <= room ? of : '';
     const left = free - badW - gapW - (three ? 0 : (said?.w ?? 8) + took(percent) + took(state) + sp);

@@ -331,8 +331,9 @@ function kindOf(r) {
   // that may not call tr()
   if (/^api\/[\w-]+-demo\.ts$/.test(r) || r === 'api/messaging-fake.ts') return 'demo';
   // I18N-REST-2520: the other whole demo stores (invented data behind the static demo and the specs; no request is made): the
-  // calendars demo backend, the electricity fixtures, the plan wizard's sample house, the home screen's demo sites
-  if (['calendars/demo.ts', 'electricity/fixtures.ts', 'plan-wizard/wizard-demo.ts', 'customer-card/turnover-demo.ts', 'screens/home-site-demo.ts', 'screens/home-demo.ts'].includes(r)) return 'demo';
+  // calendars demo backend, the electricity fixtures, the plan wizard's sample house, the home screen's demo sites,
+  // the towers of the whole electricity diagram (METERS-DIAGRAM-ALL-2830)
+  if (['calendars/demo.ts', 'electricity/fixtures.ts', 'meter-control/demo-tower.ts', 'plan-wizard/wizard-demo.ts', 'customer-card/turnover-demo.ts', 'screens/home-site-demo.ts', 'screens/home-demo.ts'].includes(r)) return 'demo';
   if (r.startsWith('public-ticket/')) return 'public';
   // TENANTS-PAGE-2690: the residents' page is a public page too (its own bundle, Hebrew and English side by side in resident/text.ts)
   if (r.startsWith('resident/')) return 'public';

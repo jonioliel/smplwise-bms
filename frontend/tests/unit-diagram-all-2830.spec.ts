@@ -272,6 +272,8 @@ test('what a board says has room for it, whatever its width: a sum with its mark
   }
   // the unit goes before the number, the hour before the date
   expect(sumIn(200, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ unit: true, word: 'calc.', part: '17/18' });
-  expect(sumIn(78, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ load: true, unit: false, part: '17/18' });
+  // 32 for the number, 8 between, 39 for the mark in its frame: in 79 px it has room, and in 78 a sign is there
+  expect(sumIn(80, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ load: true, unit: false, part: '17/18' });
+  expect(sumIn(78, { load: '61.1', part: '17/18', words }, 8)).toMatchObject({ load: true, part: '', sign: true });
   expect(textIn(widthOf('Silent since 24.12') + 1, ['Silent since 24.12 21:20', 'Silent since 24.12', 'Silent'])).toBe('Silent since 24.12');
 });

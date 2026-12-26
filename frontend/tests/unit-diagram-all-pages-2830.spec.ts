@@ -178,7 +178,7 @@ for (const [name, size] of [['a computer', PC], ['a low screen', LOW], ['a table
       await open(page, 'states', '', size, en);
       const read = page.locator('[data-board="fl0"]').first();
       await expect.soft(read).toBeVisible();
-      expect.soft(await read.locator('.calc').count(), 'a load that is read is no sum').toBe(0);
+      expect.soft(await read.locator('.calc:not(.lost)').count(), 'a load that is read is no sum').toBe(0);
       expect.soft(await cut(page)).toEqual([]);
       for (const b of ['fl1', 'fl2', 'fl3']) {
         await turnTo(page, 'states', b, size, en);
@@ -248,10 +248,10 @@ for (const en of [false, true]) {
     test.setTimeout(840_000); // some five thousand drawings of the tree
     // the boards as they are drawn, at every width that is asked for: read, a sum, a sum with a part missing, silent since today and since another day, short
     // and long numbers. What is wrong comes back in words
-    const sweep = (folded: boolean) => page.locator('mc-whole').evaluate(async (el, o) => {
+    const sweep = (folded: boolean, large = false) => page.locator('mc-whole').evaluate(async (el, o) => {
       type Meter = { id: string; status: string; powerReadAt: number | null; values: Record<string, { value: number | null }>; below: { load: number | null; worked: boolean; measured: number; count: number } | null };
       type Draw = (...a: unknown[]) => unknown;
-      const host = el as unknown as { head: Draw; tile: Draw; requestUpdate: () => void; updateComplete: Promise<unknown>; renderRoot: ShadowRoot };
+      const host = el as unknown as { head: Draw; tile: Draw; guard: () => void; requestUpdate: () => void; updateComplete: Promise<unknown>; renderRoot: ShadowRoot };
       const real = Object.getPrototypeOf(host) as { head: Draw; tile: Draw };
       const out = new Set<string>();
       const at = { px: 0, h: 0, load: 0, all: true, old: false };
@@ -262,13 +262,16 @@ for (const en of [false, true]) {
       });
       host.head = (b, depth, _px, _h, up) => real.head.call(host, { ...(b as object), m: odd((b as { m: Meter }).m) }, depth, at.px, at.h, up, false, false);
       host.tile = (m, under, _px, tab) => real.tile.call(host, odd(m as Meter), under, at.px, tab);
-      const seen = { boards: 0, numbers: 0, marks: 0, signs: 0 };
+      const seen = { boards: 0, numbers: 0, marks: 0, signs: 0, lost: 0 };
+      // letters a quarter larger than the boards count on: the screen itself has to see it
+      if (o.large) for (const [name, size] of [['2xs', 14], ['xs', 15], ['sm', 17], ['md', 19], ['lg', 20]] as const) host.style.setProperty(`--sw-fs-${name}`, `${size}px`);
       for (at.px = 62; at.px <= 400; at.px += at.px < 270 ? 2 : 10) {
-        for (at.h of o.folded ? [0] : [60, 48]) for (at.load of [4.2, 61.1, 123.4, 1234, 12345]) for (at.all of [true, false]) for (at.old of o.folded ? [false] : [false, true]) {
+        for (at.h of o.folded ? [0] : [60, 48]) for (at.load of o.large ? [123.4] : [4.2, 61.1, 123.4, 1234, 12345]) for (at.all of [true, false]) for (at.old of o.folded ? [false] : [false, true]) {
           host.requestUpdate();
           await host.updateComplete;
           const boards = [...host.renderRoot.querySelectorAll<HTMLElement>(o.folded ? '[data-folded]' : '.block > .hd')];
           for (const e of boards) e.style.inlineSize = `${at.px}px`;
+          host.guard();
           for (const e of boards) {
             const box = e.getBoundingClientRect();
             const where = `${e.dataset.leaf ?? e.closest<HTMLElement>('[data-board]')?.dataset.board} ${at.px}x${at.h}, ${at.load}${at.all ? '' : ', a part'}${at.old ? ', since another day' : ''}`;
@@ -280,7 +283,7 @@ for (const en of [false, true]) {
             seen.boards += 1;
             for (const x of e.querySelectorAll<HTMLElement>('.ln.sub *, .two, .two *')) {
               if (!on(x)) {
-                if (at.px >= 84 && text(x)) out.add(`${where}: "${text(x)}" left the line`);
+                if (at.px >= 84 && text(x) && !o.large) out.add(`${where}: "${text(x)}" left the line`);
                 continue;
               }
               const r = x.getBoundingClientRect();
@@ -288,8 +291,9 @@ for (const en of [false, true]) {
               if (x.matches('.cut') && /\d/.test(text(x)) && x.scrollWidth > x.clientWidth + 1) out.add(`${where}: "${text(x)}" is cut`);
             }
             const marks = [...e.querySelectorAll('.calc')].filter(on);
-            const load = [...e.querySelectorAll('.ln.sub .sum > .num, .two > b.num')].filter(on);
+            const load = [...e.querySelectorAll('.sum > .num')].filter(on);
             seen.marks += marks.length;
+            seen.lost += e.querySelectorAll('[data-lost]').length;
             seen.signs += marks.filter((x) => x.matches('.sign')).length;
             seen.numbers += load.length;
             const reads = !o.folded && !/^fl[123]$/.test(e.closest<HTMLElement>('[data-board]')?.dataset.board ?? ''); // a load that is read, no sum
@@ -302,14 +306,19 @@ for (const en of [false, true]) {
         }
       }
       return { wrong: [...out], seen };
-    }, { folded });
-    for (const [data, folded] of [['states', false], ['deepstates', true]] as const) {
+    }, { folded, large });
+    for (const [data, folded, large] of [['states', false, false], ['deepstates', true, false], ['states', false, true], ['deepstates', true, true]] as const) {
       await open(page, data, '', PC, en);
-      const { wrong, seen } = await sweep(folded);
-      expect.soft(seen.boards, data).toBeGreaterThan(1000);
-      expect.soft(seen.numbers, `${data}: the load is there nearly always`).toBeGreaterThan(seen.boards * 0.8);
-      expect.soft(seen.signs, `${data}: a sign is for the narrowest`).toBeLessThan(seen.marks * 0.4);
-      expect.soft(wrong.slice(0, 60), `${data}: ${wrong.length} places`).toEqual([]);
+      const { wrong, seen } = await sweep(folded, large);
+      const what = `${data}${large ? ', larger letters' : ''}`;
+      expect.soft(seen.boards, what).toBeGreaterThan(large ? 200 : 1000);
+      if (large) expect.soft(seen.lost, `${what}: the net is what is asked about here`).toBeGreaterThan(0);
+      else {
+        expect.soft(seen.numbers, `${what}: the load is there nearly always`).toBeGreaterThan(seen.boards * 0.8);
+        expect.soft(seen.signs, `${what}: a sign is for the narrowest`).toBeLessThan(seen.marks * 0.4);
+        expect.soft(seen.lost, `${what}: what was counted to have room has it`).toBe(0);
+      }
+      expect.soft(wrong.slice(0, 60), `${what}: ${wrong.length} places`).toEqual([]);
     }
   });
 }
