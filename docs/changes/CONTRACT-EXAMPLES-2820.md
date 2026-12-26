@@ -1,6 +1,6 @@
 # CONTRACT-EXAMPLES-2820 - every example of the contract fits its model
 
-Release 2.82, on `pilot/TRIAL-2820`. Tests and one word in an example. No code, no schema, no migration, no setting, no text on a screen.
+Release 2.82, on 2.81.1. Tests and one word in an example. No code, no schema, no migration, no setting, no text on a screen.
 
 ## 1. What was missing
 
