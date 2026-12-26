@@ -7,6 +7,7 @@ import { bootMobilePolish } from './design/mobile-polish'; // POLISH-PHONE-297: 
 bootMobilePolish();
 import './shell/closed-links'; // PAGE-ACCESS-2770: a link to a page that is closed to this person is drawn nowhere
 import './styles/focus-policy'; // mobile audit 2026-09-30: one focus ring for every shadow root (never the browser's amber); must run before any component connects
+import './components/first-fault'; // REQUIRED-FIELD-SEEN-2830: a form that is not saved because of a field goes to that field
 // CR-008: the pre-gate runs first - on the remote channel (`/arx/`) it parks the shell until the Arx sign-in is done.
 import { REMOTE } from './arx/pre-gate';
 import './shell/sw-app';

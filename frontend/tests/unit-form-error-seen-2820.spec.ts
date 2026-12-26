@@ -1,8 +1,5 @@
-import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
-import { build } from 'esbuild';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { SIZES, mount, openForms, place, waterForms, type Sent } from './helpers/form-page';
 
 // FORM-ERROR-SEEN-2820: what the server answers to Save is on the screen, whole and not under the buttons, wherever the form was scrolled to.
 // The release gate of 2.81 met it once, on the tablet: 74% of the sentence of a water account was above the edge of the sheet, for as long as the
@@ -10,103 +7,22 @@ import path from 'node:path';
 // The real components, bundled with esbuild on a mocked page (as unit-fix-fe3-2571-ui.spec.ts), in the product's own font.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-form-error-seen-2820.spec.ts --workers=1
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SRC = path.join(HERE, '../src');
-const ORIGIN = 'http://arx.test';
 const WHY = 'בחשבון הזה יש ימים של הלקוח הנוכחי, ולכן לא מחליפים בו את הלקוח. כשלקוח אחר נכנס למקום, עושים "החלפת לקוח" בכרטיס של הלקוח הנוכחי.';
-const LOADERS = { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' } as const;
-
 test.use({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
 
-let bundled = '';
-async function bundle(): Promise<string> {
-  if (bundled) return bundled;
-  const out = await build({
-    stdin: {
-      contents: [
-        "import '../design/boot';",
-        "import * as S from '../api/session';",
-        "import { refreshWaterVisibility } from '../water/access';",
-        "import { fixtureReadingLog } from '../api/electricity-readings';",
-        "import '../screens/water/page-accounts';",
-        "import '../screens/water/page-customers';",
-        "import '../electricity/meter-card';",
-        "import '../electricity/meter-readings';",
-        "import '../electricity/ratio-dialog';",
-        'Object.assign(window as unknown as Record<string, unknown>, { T: { S, refreshWaterVisibility, fixtureReadingLog } });',
-      ].join('\n'),
-      resolveDir: path.join(SRC, 'shell'), loader: 'ts',
-    },
-    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(SRC, '../tsconfig.json'), loader: LOADERS,
-    define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
-    plugins: [{
-      name: 'without-the-demo-store', // as in unit-fix-fe3-2571-ui.spec.ts: it and electricity-billing.ts wait for each other in one bundle
-      setup(b) {
-        b.onResolve({ filter: /electricity-billing-mock$/ }, () => ({ path: 'demo-store', namespace: 'left-out' }));
-        b.onLoad({ filter: /.*/, namespace: 'left-out' }, () => ({ contents: 'module.exports = {};', loader: 'js' }));
-      },
-    }],
-  });
-  bundled = out.outputFiles[0].text;
-  return bundled;
-}
-
-const PERMS = ['energy.view', 'energy.manage', 'water.view', 'water.manage', 'system.configure'];
-const ME = {
-  user: { id: 'u-admin', username: 'admin', display_name: 'מנהל', source: 'ingress' }, channel: 'local', remote: null, active: true,
-  bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }],
-  permissions_installation: PERMS, permissions_any: PERMS, has_access: true, permission_revision: 1, permissions_fingerprint: 'fp', permissions_changed: false, bootstrap_state: 'done', mode: 'full',
-};
-
-type Sent = { method: string; path: string; body: Record<string, unknown> | null };
 const no = { status: 409, body: { code: 'refused_here', user_message: WHY, retryable: false, correlation_id: 'c', details: {} } };
 
-async function setup(page: Page, handler: (s: Sent) => { status?: number; body: unknown } | undefined): Promise<void> {
-  await page.routeWebSocket(/.*/, () => undefined);
-  await page.route(`${ORIGIN}/**`, async (route: Route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><title>t</title></head><body></body></html>' });
-    const p = url.pathname.replace('/app/api/v1/', '');
-    if (p === 'me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
-    const a = handler({ method: req.method(), path: p, body: req.postData() ? (req.postDataJSON() as Record<string, unknown>) : null });
-    return route.fulfill({ status: a ? (a.status ?? 200) : 404, contentType: 'application/json', body: JSON.stringify(a?.body ?? { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'c', details: {} }) });
-  });
-  await page.goto(`${ORIGIN}/app/`);
-  const fonts = path.join(HERE, '../public');
-  const css = readFileSync(path.join(fonts, 'fonts.css'), 'utf8').replace(/url\('\.\/(fonts\/[^']+)'\)/g, (_, f: string) => `url('data:font/woff2;base64,${readFileSync(path.join(fonts, f)).toString('base64')}')`);
-  await page.addStyleTag({ content: `${css}\nbody { font-family: Heebo, sans-serif; }` });
-  await page.addScriptTag({ content: await bundle(), type: 'module' });
-  await page.waitForFunction(() => 'T' in window);
-  await page.evaluate(async () => {
-    const t = (window as unknown as { T: { S: { loadSession(): Promise<unknown> }; refreshWaterVisibility(): Promise<unknown> } }).T;
-    await t.S.loadSession();
-    await t.refreshWaterVisibility();
-  });
-}
-
-const mount = (page: Page, tag: string, props: Record<string, unknown>) => page.evaluate(([t, p]) => {
-  document.body.append(Object.assign(document.createElement(t as string), p));
-}, [tag, props] as const);
-
-type Place = { shown: number; under: boolean; room: number; tall: number };
-/** How much of the message is inside the part that scrolls it, and whether anything lies over it. */
-const place = (msg: Locator): Promise<Place> => msg.evaluate((el: HTMLElement) => {
-  const up = (n: Node): Element | null => (n instanceof Element && n.assignedSlot) || n.parentElement || ((n.getRootNode() as ShadowRoot).host ?? null);
-  let box: Element | null = up(el);
-  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = up(box);
-  const r = el.getBoundingClientRect();
-  const b = box ? box.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
-  const top = Math.max(r.top, b.top, 0);
-  const bottom = Math.min(r.bottom, b.bottom, innerHeight);
-  const over = (x: number, y: number): boolean => {
-    let hit = document.elementFromPoint(x, y);
-    for (let inner = hit?.shadowRoot?.elementFromPoint(x, y); inner && inner !== hit; inner = hit?.shadowRoot?.elementFromPoint(x, y)) hit = inner;
-    return !(hit && (hit === el || el.contains(hit)));
-  };
-  const under = [0.1, 0.5, 0.9].some((x) => [r.top + 4, (r.top + r.bottom) / 2, r.bottom - 4].some((y) => over(r.left + r.width * x, y)));
-  return { shown: Math.round((Math.max(0, bottom - top) / r.height) * 100) / 100, under, room: box?.clientHeight ?? 0, tall: box?.scrollHeight ?? 0 };
-});
+const open = (page: Page, handler: Parameters<typeof openForms>[2]) => openForms(page, [
+  "import { fixtureReadingLog } from '../api/electricity-readings';",
+  "import '../screens/water/page-accounts';",
+  "import '../screens/water/page-bills';",
+  "import '../screens/water/page-customers';",
+  "import '../electricity/elec-bill-page';",
+  "import '../electricity/meter-card';",
+  "import '../electricity/meter-readings';",
+  "import '../electricity/ratio-dialog';",
+  'Object.assign(window, { fixtureReadingLog });',
+], handler);
 
 /** The form at its top, Save pressed as a person presses it, and then where the answer is. */
 async function pressed(page: Page, name: string, save: Locator, msg: Locator): Promise<void> {
@@ -123,29 +39,6 @@ async function pressed(page: Page, name: string, save: Locator, msg: Locator): P
   expect({ shown: at.shown, under: at.under }).toEqual({ shown: 1, under: false });
   await expect(save).toBeInViewport({ ratio: 1 }); // and the buttons did not go
 }
-
-const WATER = { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 4, time_zone: 'Asia/Jerusalem' };
-const plus = (ids: string[]) => ids.slice(1).reduce<Record<string, unknown>>((a, id) => ({ op: '+', args: [a, { m: id }] }), { m: ids[0] });
-const W_METERS = ['w1', 'w2', 'w3', 'w4'].map((id, i) => ({ id, display_name: `מונה ${i + 1}`, kind: 'sub' }));
-const ACCOUNT = {
-  id: 'B', name: 'חשבון בית', customer: { id: 'c1', customer_number: '1', name: 'לקוח', address: '' }, formula: { ast: plus(W_METERS.map((m) => m.id)), sentence_he: '' }, tariff: { id: 't1', name: 'תעריף' },
-  period_months: 1, period_anchor_day: 1, period_anchor_month: 1, first_period_start: '2026-01-01', timezone: 'Asia/Jerusalem', auto_mode: 'draft', status: 'active', revision: 7, created_at: '', updated_at: '',
-  next_period: null, last_bill: null, stale_meters: [],
-};
-const CUSTOMER = {
-  id: 'c1', revision: 2, customer_number: '1', name: 'לקוח', tax_id: '', address: 'קומה 2', phone: '', email: '', notes: '', account_count: 6, energy_account_count: 0,
-  accounts: Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, name: `חשבון ${i + 1}`, status: 'active' })), bills: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
-};
-const water = (s: Sent) => {
-  if (s.path === 'infra/water/status') return { body: WATER };
-  if (s.method === 'PATCH') return no;
-  if (s.path === 'infra/water/accounts/B') return { body: ACCOUNT };
-  if (s.path === 'infra/water/customers/c1') return { body: CUSTOMER };
-  if (s.path === 'infra/water/customers') return { body: { items: [CUSTOMER], total: 1 } };
-  if (s.path === 'infra/water/tariffs') return { body: { items: [{ id: 't1', name: 'תעריף', versions: [] }], total: 1 } };
-  if (s.path === 'infra/water/meters') return { body: { items: W_METERS, total: 4 } };
-  return undefined;
-};
 
 const METER = {
   id: 'm1', display_name: 'לוח ראשי', source_kind: 'ha_entity', source_ref: 'sensor.main_energy', unit: 'kWh', device_id: null, device_name: null, entity_name: null, area_id: null, area_name: 'לובי',
@@ -180,17 +73,58 @@ const electric = (s: Sent) => {
   return s.method === 'POST' ? no : undefined;
 };
 
+const PERIOD = { from: '2026-10-01', to: '2026-10-31' };
+const WHO = { id: 'c1', customer_number: '1', name: 'לקוח' };
+const ref = (id: string) => ({ id, name: `מונה ${id}` });
+/** What is said before the bill is issued, at its longest: days that were billed already, readings to look at, hours on no bill, a reason to write. */
+const TOLD = {
+  billed: ['a', 'b', 'c'].map((id) => ({ bill_id: id, account_id: id, account_name: `קבוצה ${id}`, customer: { ...WHO, name: `לקוח ${id}` }, number: `2026-00${id}`, meters: [ref('1')], from: '2026-10-05', to: '2026-10-20', multiplied: false })),
+  readings: ['1', '2'].map((id) => ({ meter: ref(id), kind: 'jump', at: '2026-10-09T10:00:00Z', day: '2026-10-09', last_day: '2026-10-09', amount: '4210.00', count: 1, pace: 40, take_off: null, partly: false, subtracted: false })),
+  small: [], removed: [], unbilled_hours: [{ meter: ref('1'), from: '2026-10-01T00:00:00Z', to: '2026-10-01T09:00:00Z', amount: '12.50', bill: null }], unchecked_until: null, revision: 'r1', reason_required: true, also: [],
+};
+const LINE = { from: PERIOD.from, to: PERIOD.to, price_entered: '9.4200', price_mode: 'ex_vat', unit_price_ex_vat: '9.4200', amount_ex_vat: '942.00', vat_rate_percent: '18', vat_amount: '169.56', total: '1111.56' };
+const bill = (unit: 'kwh' | 'm3') => ({
+  id: 'b1', account_id: 'B', account_name: 'חשבון בית', customer: WHO, number: null, revision: 1, state: 'draft', origin: 'manual', period: PERIOD, issue_date: null, due_date: null, [unit]: '100.00', total: '1111.56',
+  replaces_bill_id: null, replaced_by_bill_id: null, row_version: 1, created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', waits_for: null, snapshot_sha256: null, sent: null, paid: null, void: null,
+  actions: ['recalculate', 'issue', 'delete'], pdf: { state: 'ready', error_code: null, failed_at: null, engine: null },
+  snapshot: {
+    schema: unit === 'm3' ? 'water-bill/1' : 'electricity-bill/1', doc: { title_he: 'חשבון', subtitle_he: 'אינו חשבונית מס', is_tax_invoice: false },
+    bill: { id: 'b1', number: null, revision: 1, replaces: null, state: 'draft', issue_date: null, due_date: null, expected_due_date: '2026-11-15', payment_terms: { mode: 'days', days: 15, day_of_month: null } },
+    period: { ...PERIOD, days: 31, timezone: 'Asia/Jerusalem' }, business: { name: 'ניהול הבניין', registration_no: '1', address: '', phone: '', email: '', accent_color: '#1d4ed8', footer_note: '', logo: null },
+    customer: { ...WHO, address: '', phone: '', email: '', tax_id: '' }, account: { id: 'B', name: 'חשבון בית', tariff: { id: 't1', name: 'תעריף', kind: 'fixed' }, formula: { text: '', sentence_he: '' } },
+    meters: [], lines: [unit === 'm3' ? { ...LINE, component: 'water', label_he: 'מים', m3: '100.00' } : { ...LINE, kwh: '100.00' }],
+    totals: { currency: 'ILS', [unit]: '100.00', amount_ex_vat: '942.00', vat_amount: '169.56', total: '1111.56', vat_breakdown: [], by_component_ex_vat: { water: '942.00', sewage: '0.00' } },
+    notes: [], history: { current: null, previous: [], same_period_last_year: null }, meta: { software_version: '', computed_at: '2026-11-01T00:00:00Z' },
+  },
+});
+const bills = (at: string, unit: 'kwh' | 'm3') => (s: Sent) => {
+  if (s.path === `${at}/bills/b1/issue`) return no;
+  if (s.path === `${at}/bills/b1/before-issue`) return { body: TOLD };
+  if (s.path === `${at}/bills/b1/events`) return { body: { items: [] } };
+  if (s.path === `${at}/bills/b1`) return { body: bill(unit) };
+  return waterForms(no)(s);
+};
+/** The issue dialog over its bill, with a reason, as a person comes to its button. */
+async function issue(page: Page, name: string, tag: string): Promise<void> {
+  await page.locator(`${tag} [data-act="issue"]`).click();
+  const dlg = page.locator(`${tag} [data-dialog="issue"]`);
+  await expect(dlg.locator('[data-same-days]')).toBeVisible();
+  await expect(dlg.locator('[data-odd-readings]')).toBeVisible();
+  await dlg.locator('[data-issue-reason]').fill('נבדק מול הלקוח');
+  await pressed(page, name, dlg.locator('[data-confirm]'), dlg.locator('.alert.err'));
+}
+
 const readings = (page: Page, kind: string) => page.evaluate((k) => {
-  const log = (window as unknown as { T: { fixtureReadingLog(id: string, kwh: number): unknown } }).T.fixtureReadingLog('m1', 9010);
+  const log = (window as unknown as { fixtureReadingLog(id: string, kwh: number): unknown }).fixtureReadingLog('m1', 9010);
   document.body.append(Object.assign(document.createElement('elec-reading-dialogs'), { meterId: 'm1', ratio: 40, log, kind: k }));
 }, kind);
 
-for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phone', { width: 390, height: 844 }], ['small phone', { width: 360, height: 640 }]] as const) {
+for (const [name, viewport] of SIZES) {
   test.describe(name, () => {
     test.use({ viewport });
 
     test('a water account', async ({ page }) => {
-      await setup(page, water);
+      await open(page, waterForms(no));
       await mount(page, 'water-accounts-page', { segments: ['B', 'edit'] });
       const form = page.locator('water-accounts-page [data-account-form]');
       await expect(form.locator('[data-term]')).toHaveCount(4);
@@ -198,7 +132,7 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
     });
 
     test('a customer of the water', async ({ page }) => {
-      await setup(page, water);
+      await open(page, waterForms(no));
       await mount(page, 'water-customers-page', { segments: ['c1'] });
       const form = page.locator('water-customers-page [data-customer-card]');
       await expect(form.locator('[data-customer-accounts] a')).toHaveCount(6);
@@ -206,7 +140,7 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
     });
 
     test('a manual reading', async ({ page }) => {
-      await setup(page, electric);
+      await open(page, electric);
       await readings(page, 'reading');
       const dlg = page.locator('elec-reading-dialogs');
       await dlg.locator('[data-reading-value]').fill('225');
@@ -215,7 +149,7 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
     });
 
     test('a calibration', async ({ page }) => {
-      await setup(page, electric);
+      await open(page, electric);
       await readings(page, 'calibrate');
       const dlg = page.locator('elec-reading-dialogs');
       await expect(dlg.locator('[data-cal-preview]')).toBeVisible();
@@ -223,7 +157,7 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
     });
 
     test('a transformer ratio', async ({ page }) => {
-      await setup(page, electric);
+      await open(page, electric);
       await mount(page, 'elec-ratio-dialog', { meter: { ...METER, ratio: 1 } });
       const dlg = page.locator('elec-ratio-dialog');
       await dlg.locator('[data-ratio-value]').fill('200/5');
@@ -232,7 +166,7 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
     });
 
     test('a replacement of a meter', async ({ page }) => {
-      await setup(page, electric);
+      await open(page, electric);
       await mount(page, 'elec-meter-card', { meterId: 'm1', canManage: true });
       const card = page.locator('elec-meter-card');
       await expect(card.locator('[data-meter-card="m1"]')).toBeVisible();
@@ -242,6 +176,18 @@ for (const [name, viewport] of [['tablet', { width: 1024, height: 768 }], ['phon
       await card.locator('[data-replace-save]').click();
       await card.locator('[data-replace-confirm]').click();
       await pressed(page, 'replacement', card.locator('[data-replace-save]'), card.locator('[data-replace-error]'));
+    });
+
+    test('the issue of a bill of the electricity', async ({ page }) => {
+      await open(page, bills('energy', 'kwh'));
+      await mount(page, 'elec-bill-page', { billId: 'b1' });
+      await issue(page, 'issue electricity', 'elec-bill-page');
+    });
+
+    test('the issue of a bill of the water', async ({ page }) => {
+      await open(page, bills('infra/water', 'm3'));
+      await mount(page, 'water-bills-page', { segments: ['b1'] });
+      await issue(page, 'issue water', 'water-bills-page');
     });
   });
 }
