@@ -5,7 +5,7 @@
 import { ApiError } from './client';
 import { commandId } from './request-id';
 
-const KEEP_MS = 5 * 60_000; // inside the server's memory of the answer (services/recent_requests.py: 10 minutes)
+export const KEEP_MS = 5 * 60_000; // inside the server's memory of the answer (services/recent_requests.py: 10 minutes)
 
 const STORED_KEEP_MS = 12 * 3_600_000; // SEND-ONCE-2820: inside the server's stored ids (services/sent_once.py: 24 hours)
 
@@ -33,11 +33,12 @@ export class RequestMemo {
 const lost = new Map<string, RequestMemo>(); // by route: only the sends whose answer never came
 
 /** SEND-ONCE-2820: one press of a send whose id the server stores (services/sent_once.py). When no answer came, the next press of the same
- * content on the same route carries the same id and the server answers with the message that left. Other content is a new message. */
-export async function sendOnce<T>(route: string, content: unknown, send: (requestId: string) => Promise<T>, now: () => number = Date.now): Promise<T> {
+ * content on the same route carries the same id and the server answers with the message that left. Other content is a new message. A press
+ * without words of its own ("send the link again") passes the short `KEEP_MS`: hours later it is meant as another send. */
+export async function sendOnce<T>(route: string, content: unknown, send: (requestId: string) => Promise<T>, keepMs = STORED_KEEP_MS): Promise<T> {
   const sig = JSON.stringify(content);
-  const memo = lost.get(route) ?? new RequestMemo(commandId, STORED_KEEP_MS);
-  const id = memo.idFor(sig, now());
+  const memo = lost.get(route) ?? new RequestMemo(commandId, keepMs);
+  const id = memo.idFor(sig, Date.now());
   try {
     const answer = await send(id);
     lost.delete(route);
@@ -45,7 +46,7 @@ export async function sendOnce<T>(route: string, content: unknown, send: (reques
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) lost.delete(route);
     else {
-      memo.unknown(sig, id, now());
+      memo.unknown(sig, id, Date.now());
       lost.set(route, memo);
     }
     throw err;

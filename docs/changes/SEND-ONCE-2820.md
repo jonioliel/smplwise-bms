@@ -66,3 +66,7 @@ After it, on the PC, 26.12.2026:
 - the screens of the notices and of the shared edits: 38 passed, 1 failed (`evidence-board-mgmt-2381`, the page of a board, on the desktop: the page was still
   empty after 5 seconds). In the run before it another test of the same file failed the same way and this one passed. A run with one worker is NOT_RUN yet,
   so it is not proven that the load of the machine is the reason.
+
+A press without words of its own ("send update", "send the link again") is the same request for 5 minutes only, not for 12 hours: later the person means to
+send once more. Its unit test failed before the change; after it all the tests of `unit-send-once-2820.spec.ts` passed on the PC, 26.12.2026, run by a small
+script and not by the test runner. NOT_RUN on this change: the type checks, the lint, the screens.

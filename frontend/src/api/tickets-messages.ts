@@ -6,7 +6,7 @@
  * Without a server (the demo) a small in-memory store answers, so the screens render.
  */
 import { api, get, patch, post, put } from './client';
-import { sendOnce } from './request-memo';
+import { KEEP_MS, sendOnce } from './request-memo';
 import { isApi } from './session';
 import type { TicketDetail } from './tickets';
 import { tr } from '../i18n/msg/api-notify';
@@ -148,7 +148,7 @@ const enc = encodeURIComponent;
 
 /** SEND-ONCE-2820: one send per press. `revision` is part of what the press stands for: after another edit it is a new send. */
 const press = (route: string, revision: number) =>
-  sendOnce(route, { revision }, (client_request_id) => post<TicketWithMessages>(route, { client_request_id }));
+  sendOnce(route, { revision }, (client_request_id) => post<TicketWithMessages>(route, { client_request_id }), KEEP_MS);
 
 const rest: MessagesBackend = {
   channel: () => get<ChannelView>(`${T}/channel`),
