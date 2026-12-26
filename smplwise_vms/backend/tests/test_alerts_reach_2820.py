@@ -361,7 +361,7 @@ def test_becoming_critical_ends_an_acknowledge_and_leaves_the_snooze(w, clock, f
     n = _row(w, nid)
     assert (n["state"], n["severity"], n["acked_by"]) == ("open", "critical", None) and n["escalate_at"]
     w.flush()
-    assert _sent(fake_push, w, "ops2") == before["ops2"], "CR-018, 8.2: no push again to who snoozed it"
+    assert _sent(fake_push, w, "ops2") == before["ops2"], "as in 2.81.2: no push again to who snoozed it"
     assert _sent(fake_push, w, "joni") == before["joni"] + 1, "everybody else is told of the danger"
     clock.advance(minutes=6)
     assert _escalate(w) == 1

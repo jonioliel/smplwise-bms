@@ -419,7 +419,7 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
     title, body = policies.render(s.source, params)
     rose = SEVERITY_RANK[severity] > SEVERITY_RANK[row["severity"]]
     # ALERTS-REACH-2820: who took a warning did not take the danger it became. A shift that holds it is told by its own rule. A snooze stays
-    # (CR-018, 8.2: no push to that user again on a fold); the steps of the escalation do not look at it
+    # as in 2.81.2 (the owner is asked: CR-018, 8.2 speaks of folds, not of a rise to critical); the steps of the escalation do not look at it
     danger = rose and severity == "critical"
     reopened = danger and row["state"] == "acknowledged" and not _shift().keeps(conn, row["id"])
     state = "open" if reopened else row["state"]
