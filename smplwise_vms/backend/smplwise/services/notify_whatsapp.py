@@ -728,7 +728,7 @@ def _iso_ms(moment: dt.datetime) -> str:
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, waits: bool = False) -> dt.datetime | None:
+def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now: dt.datetime, *, never_dropped: bool = False) -> dt.datetime | None:
     """Review F3: notifications may use only `budget_pct` (critical / escalation: `budget_critical_pct`) of the account's hourly and daily
     budget, counted over THIS use's ledger rows; the rest stays for the tickets module (messages, verification codes). None = within the
     share, else when a slot of the share frees."""
@@ -738,7 +738,7 @@ def budget_wait(db: Any, account_key: str, pacing: ma.Pacing, urgent: bool, now:
         waits: list[dt.datetime] = []
         for limit, span in ((pacing.per_hour, dt.timedelta(hours=1)), (pacing.per_day, dt.timedelta(days=1))):
             cap = limit * pct // 100  # re-review R4: no round-up - a share of 0 slots means notifications always wait
-            if waits:  # WA-DANGER-LIMIT-2820: what is about a critical alert waits as long as it takes, so its share is one at the least
+            if never_dropped:  # WA-DANGER-LIMIT-2820: what is about a critical alert waits as long as it takes, so its share is one at the least
                 cap = max(1, cap)
             if cap <= 0:
                 waits.append(now + span)
@@ -809,7 +809,7 @@ def run_job(worker: Worker, job: Job) -> None:
     job.down_since = None
     rkey = mr.recipient_key(_messaging_key(db), job.digits)
     now = dt.datetime.now(dt.timezone.utc)
-    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, waits=job.group is not None)
+    budget_until = budget_wait(db, account.key, svc.pacing(account.key), job.urgent, now, never_dropped=job.group is not None)
     if budget_until is not None:  # review F3: notifications have used their share of the account's budget - ticket messages keep the rest
         _wait(worker, job, max(0.5, (budget_until - now).total_seconds()), "budget", account.key)
         return

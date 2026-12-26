@@ -67,15 +67,15 @@ def test_two_dangers_at_once_still_keep_the_gap_of_the_number(w):  # noqa: F811
 
 def test_beyond_the_allowance_the_dangers_join_one_message_when_a_place_frees(w):  # noqa: F811
     w.ready()
-    pacing(w, per_recipient_danger_hour=2)
-    sent = [alert(w) for _ in range(2)]
+    pacing(w, per_recipient_danger_hour=4)  # the least the setting takes
+    sent = [alert(w) for _ in range(4)]
     late = [alert(w, place=f"קומה {n}") for n in (3, 4, 5)]
-    assert states(w, *sent, *late) == [SENT] * 2 + [WAITS] * 3
+    assert states(w, *sent, *late) == [SENT] * 4 + [WAITS] * 3
     w.tick()
-    assert states(w, *late) == [WAITS] * 3 and len(w.fake.calls) == 2, "the hour has not passed"
+    assert states(w, *late) == [WAITS] * 3 and len(w.fake.calls) == 4, "the hour has not passed"
     pass_time(w, 3600)
     w.tick()
-    assert states(w, *late) == [SENT] * 3 and len(w.fake.calls) == 3
+    assert states(w, *late) == [SENT] * 3 and len(w.fake.calls) == 5
     assert all(f"קומה {n}" in texts(w)[-1] for n in (3, 4, 5)) and "3 התראות" in texts(w)[-1]
     assert w.worker.pending() == 0 and not w.worker.together
 
@@ -93,22 +93,26 @@ def test_the_hourly_limit_of_the_number_stays_and_a_danger_waits_for_it_however_
 
 def test_what_ended_while_it_waited_is_left_out(w):  # noqa: F811
     w.ready()
-    pacing(w, per_recipient_danger_hour=1)
-    alert(w)
+    pacing(w, per_recipient_danger_hour=4)
+    for _ in range(4):
+        alert(w)
     late = [alert(w, place=f"קומה {n}") for n in (3, 4, 5)]
+    assert states(w, *late) == [WAITS] * 3
     with w.db.connection() as conn:
         conn.execute("UPDATE notifications SET state = 'resolved' WHERE id = ?", (late[0],))  # the one that holds the others
     pass_time(w, 3600)
     w.tick()
-    assert states(w, *late) == [("skipped", "no_reach"), SENT, SENT] and len(w.fake.calls) == 2
+    assert states(w, *late) == [("skipped", "no_reach"), SENT, SENT] and len(w.fake.calls) == 5
     assert "קומה 3" not in texts(w)[-1] and "2 התראות" in texts(w)[-1]
 
 
 def test_one_that_is_left_alone_goes_out_as_itself(w):  # noqa: F811
     w.ready()
-    pacing(w, per_recipient_danger_hour=1)
-    alert(w)
+    pacing(w, per_recipient_danger_hour=4)
+    for _ in range(4):
+        alert(w)
     late = alert(w, place="קומה 3")
+    assert states(w, late) == [WAITS]
     pass_time(w, 3600)
     w.tick()
     assert states(w, late) == [SENT] and "קומה 3" in texts(w)[-1] and "התראות" not in texts(w)[-1]
@@ -128,9 +132,11 @@ def test_each_person_has_an_allowance_of_his_own():
 
 def test_a_joined_message_that_did_not_leave_is_tried_again_whole(w):  # noqa: F811
     w.ready()
-    pacing(w, per_recipient_danger_hour=1)
-    alert(w)
+    pacing(w, per_recipient_danger_hour=4)
+    for _ in range(4):
+        alert(w)
     late = [alert(w) for _ in range(2)]
+    assert states(w, *late) == [WAITS] * 2
     pass_time(w, 3600)
     w.fake.queue("connect")
     w.tick()
