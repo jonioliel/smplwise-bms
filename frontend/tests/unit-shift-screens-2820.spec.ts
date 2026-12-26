@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { BoardTeam, PartHours, ShiftTeam, Slot } from '../src/api/shift-area';
-import { fitRows } from '../src/components/fit-rows';
+import { fitRows, type FitCap } from '../src/components/fit-rows';
 import { heightOf, linesOf, packTeams, partsOf } from '../src/shift/board-fit';
 import { inOrder, instantOf, offText, runningOf, shortNames, todayIn, warningsText } from '../src/shift/area-text';
 import { draftOf, emptyDraft, moved, patternOf, peopleOf } from '../src/shift/team-draft';
@@ -111,15 +111,56 @@ test('events: the open ones first, each part from the newest to the oldest', () 
 
 test('a paged list: the first row is the measure, a cut page takes a row off, and a higher box gives it back', () => {
   const row = { gap: 8, first: 60 };
-  expect(fitRows({ ...row, height: 200, drawn: 3, whole: 3 })).toEqual({ per: 3, cap: undefined });
+  expect(fitRows({ ...row, height: 200, drawn: 3, whole: 3 }).per).toBe(3);
   // more is drawn than was promised: the list was not measured yet, and nothing is concluded from it
-  expect(fitRows({ ...row, height: 130, drawn: 3, whole: 1 })).toEqual({ per: 2, cap: undefined });
+  expect(fitRows({ ...row, height: 130, drawn: 3, whole: 1 }).per).toBe(2);
   const cut = fitRows({ ...row, height: 200, drawn: 3, whole: 2 });
   expect(cut).toEqual({ per: 2, cap: { rows: 2, height: 200 } });
   // the shorter page is whole: the third row does not come back and go again
   expect(fitRows({ ...row, height: 200, drawn: 2, whole: 2 }, cut.cap)).toEqual(cut);
   expect(fitRows({ ...row, height: 160, drawn: 2, whole: 2 }, cut.cap).per).toBe(2);
   // an alert above it was closed
-  expect(fitRows({ ...row, height: 540, drawn: 2, whole: 2 }, cut.cap)).toEqual({ per: 8, cap: undefined });
+  expect(fitRows({ ...row, height: 540, drawn: 2, whole: 2 }, cut.cap).per).toBe(8);
   expect(fitRows({ ...row, height: 20, drawn: 1, whole: 0 }).per).toBe(1);
+});
+
+/** What the screen does with a list on page `page`: draws, measures, and draws again until the count stays. -1: it never stays. */
+function settle(rows: number[], box: number, pager: number, page: number, from = 3, cap?: FitCap) {
+  const gap = 8;
+  let per = from;
+  for (let i = 0; i < 100; i++) {
+    const count = Math.max(1, Math.ceil(rows.length / per));
+    const at = Math.min(page, count);
+    const drawn = rows.slice((at - 1) * per, at * per);
+    const height = box - (count > 1 ? pager : 0);
+    let end = -gap;
+    const whole = drawn.filter((h) => (end += gap + h) <= height + 1).length;
+    const fit = fitRows({ height, gap, first: drawn[0] ?? 0, drawn: drawn.length, whole }, cap);
+    cap = fit.cap;
+    if (fit.per === per) return { per, cap, cut: whole < drawn.length && drawn.length > 1 };
+    per = fit.per;
+  }
+  return { per: -1, cap, cut: false };
+}
+test('rows that differ in height: a short first row and a high one do not call each other back', () => {
+  // two shifts of one worker and a night of many: the second page starts with the night, or with a short one
+  expect(settle([90, 90, 130], 244, 44, 2)).toMatchObject({ per: 1, cut: false });
+});
+test('any list settles, on every page, forward and back, and never cuts a row that is not alone', () => {
+  let seed = 2820; // mulberry32: the same lists in every run
+  const next = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const int = (a: number, b: number) => a + Math.floor(next() * (b - a + 1));
+  const wrong: string[] = [];
+  for (let n = 0; n < 5000; n++) {
+    const rows = Array.from({ length: int(1, 12) }, () => int(56, 140));
+    const box = int(120, 700);
+    let last = settle(rows, box, 44, 1);
+    const turns = [...rows.keys()].map((i) => i + 1);
+    for (const page of [...turns, ...turns.reverse()]) {
+      if (last.per < 1 || last.cut) break;
+      last = settle(rows, box, 44, page, last.per, last.cap);
+    }
+    if (last.per < 1 || last.cut) wrong.push(`${rows.join(',')} in ${box}: ${last.per < 1 ? 'never stays' : 'cut'}`);
+  }
+  expect(wrong).toEqual([]);
 });

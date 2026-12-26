@@ -679,6 +679,44 @@ test.describe('board', () => {
     await noScroll(page);
     await shot(page, 'board-worst');
   });
+  // the count of rows on a page decides which row is measured: a list that followed every measure drew itself for ever, and the page froze
+  const turnAll = async (page: Page, list: Locator) => {
+    const answers = () => Promise.race([
+      page.evaluate(() => new Promise<string>((ok) => { requestAnimationFrame(() => requestAnimationFrame(() => ok('answers'))); })),
+      new Promise<string>((ok) => { setTimeout(() => ok('frozen'), 5000); }),
+    ]);
+    const { width, height } = page.viewportSize()!;
+    let turned = 0;
+    for (let h = height; h >= 400; h -= 12) { // every height: the one where two short rows fit and a high one does not is among them
+      await page.setViewportSize({ width, height: h });
+      expect(await answers(), `${h} high`).toBe('answers');
+      for (const way of ['next', 'prev']) {
+        const turn = list.locator(`[data-pager-${way}]:enabled`);
+        for (let i = 0; i < 8 && (await turn.count()); i++) {
+          await turn.first().evaluate((b: HTMLElement) => { setTimeout(() => b.click()); });
+          expect(await answers(), `${h} high, ${way}`).toBe('answers');
+          turned++;
+        }
+      }
+    }
+    expect(turned).toBeGreaterThan(0);
+  };
+  test('a day with a night of many workers turns its pages both ways at every height', async ({ page }) => {
+    test.skip(!phone(), 'one day at a time only on a phone');
+    const st = await open(page, '/shift/board', { as: 'manager' });
+    for (const [part, people] of Object.entries({ morning: ['u-shay'], evening: ['u-omer'], night: ['u-david', 'u-rotem', 'u-noa', 'u-yael', 'u-oren', 'u-tamar'] })) st.slots.set(`t-security 2026-12-29 ${part}`, { people, need: people.length, rev: 1 });
+    await page.reload();
+    await expect(board(page).locator('[data-day-view]')).toContainText('ועוד 3');
+    await turnAll(page, board(page).locator('[data-day-view]'));
+  });
+  test('swaps with a note and without one turn their pages both ways at every height', async ({ page }) => {
+    const st = await open(page, `/shift/board${wide() ? '' : '?view=changes'}`, { as: 'manager', full: true });
+    const one = st.swaps[0]!;
+    st.swaps = [null, null, 'יש לי אירוע משפחתי', null, 'רופא'].map((note, i) => ({ ...one, id: `sw${i + 1}`, asked_by: one.from_user, note, state: 'waiting' }));
+    await page.reload();
+    await expect(board(page).locator('[data-swap]').first()).toBeVisible();
+    await turnAll(page, board(page).locator('[data-swaps-card]'));
+  });
   test('no team yet: one button opens the setup', async ({ page }) => {
     await open(page, '/shift/board', { teams: 0 });
     await shot(page, 'board-empty');

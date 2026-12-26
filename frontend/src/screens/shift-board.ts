@@ -245,7 +245,7 @@ export class ShiftBoardScreen extends ControlScreen {
     const slots = t.slots.filter((s) => s.day === day);
     return html`<section class="card grow" data-day-view>${this.teamRow(d)}
       <div class="week7" role="group" aria-label=${tr('יום')}>${days.map((x) => html`<button type="button" aria-pressed=${String(x === day)} aria-label=${`${DAYS[weekday(x)] ?? ''} ${dm(x)}`} ?data-short=${t.slots.some((s) => s.day === x && s.missing > 0 && s.state !== 'past')} @click=${() => { this.day = x; }}>${SHORT_DAYS[weekday(x)]}<b>${dm(x)}</b></button>`)}</div>
-      ${slots.length ? this.fitList('day', slots, (s) => {
+      ${slots.length ? this.fitList(`day ${t.team.id} ${day}`, slots, (s) => {
         const miss = s.missing > 0 && s.state !== 'past';
         const seen = s.people.slice(0, s.people.length > 4 ? 3 : 4);
         return html`<button type="button" class="dayshift" data-state=${s.state} ?data-short=${miss} ?disabled=${s.state === 'past'} @click=${() => this.openSlot(s)}><span class="h"><b>${s.part_name}</b>${s.start}–${s.end}<em>${tr('{a} מתוך {b}', { a: s.have, b: s.need })}</em></span>
