@@ -127,6 +127,21 @@ def test_yes_is_stronger_than_a_missing_answer_and_that_is_stronger_than_no(s4):
     assert d["urgency"] == "urgent" and "safety" in d["flags"]
 
 
+@pytest.mark.parametrize("chosen, priority", [(None, "urgent"), ("low", "low")])
+def test_a_yes_that_joins_makes_the_approved_request_urgent_unless_a_handler_chose(s4, chosen, priority):  # noqa: F811
+    code, c = place(s4)
+    report(c, code, "between", in_danger="no", ua="a")
+    d = opened(s4)
+    url, rev = f"{API}/tickets/intake/drafts/{d['id']}", d["revision"]
+    if chosen:
+        assert s4.c.put(url, json={"revision": rev, "values": {"priority_key": chosen}}).status_code == 200
+        rev += 1
+    report(c, code, "between", in_danger="yes", ua="b")
+    r = s4.c.post(f"{url}/approve", json={"revision": rev})
+    assert r.status_code == 200, r.text
+    assert rows(s4, "SELECT p.key FROM tickets t JOIN ticket_priorities p ON p.id = t.priority_id WHERE t.id = ?", r.json()["ticket_id"]) == [{"key": priority}]
+
+
 @pytest.mark.parametrize("mode, problem", [("always", "between"), ("never", "between"), ("ask", "noise")])
 def test_what_was_not_asked_is_not_missing(s4, mode, problem):  # noqa: F811
     code, c = place(s4, sticker_night_ring=mode)

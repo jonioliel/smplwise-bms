@@ -17,6 +17,8 @@ Now the page asks "is a person in danger now?", and the answer decides.
 
 - A yes that joins an open draft marks it as a danger and rings by an alert of its own, also when the draft was told of quietly. The next yes about
   the same problem of the same draft rings after a quarter of an hour, as before.
+- A danger that joins a draft also raises the priority of the request that an approval opens, unless a handler chose one. Before, a draft that was opened
+  as less than urgent kept its first suggestion although the queue showed it as urgent.
 - A kind that is off in the list of urgent requests is not asked about and does not ring. An answer that comes anyway is kept and shown.
 - A yes that comes after the setting was changed, or about a problem that was not asked about, is kept and rings.
 - The limits treat a serious report as before, whatever was answered. A yes about any other problem passes them too.

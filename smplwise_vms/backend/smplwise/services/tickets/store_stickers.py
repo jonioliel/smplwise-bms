@@ -73,7 +73,9 @@ def count_join(conn: sqlite3.Connection, draft_id: str, at: str) -> None:
 
 
 def mark_urgent(conn: sqlite3.Connection, draft_id: str, flags: str) -> None:
-    conn.execute("UPDATE ticket_intake_drafts SET urgency_key = 'urgent', flags = ? WHERE id = ?", (flags, draft_id))
+    """The suggested priority too, so an approval opens an urgent request; a priority that a handler chose himself still wins."""
+    conn.execute("UPDATE ticket_intake_drafts SET urgency_key = 'urgent', flags = ?, suggestion_json = json_set(suggestion_json, '$.urgency', "
+                 "json('{\"value\": \"urgent\", \"confidence\": \"high\", \"evidence\": []}')) WHERE id = ?", (flags, draft_id))
 
 
 def messages_starting(conn: sqlite3.Connection, *prefixes: str) -> int:
