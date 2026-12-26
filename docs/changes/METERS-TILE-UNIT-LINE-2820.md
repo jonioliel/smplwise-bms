@@ -24,12 +24,16 @@ such a meter shows a dash. The diagram itself was not wrong.
 The test now brings its own answers of the server (twelve invented meters, ten with a load), so it runs on the build, at the three sizes, and skips nothing. A second
 test was added: every load the server answered is on the diagram, on a computer, a tablet and a phone.
 
-The first run on the build (0c81bfb2b1, a PC) passed the second test at the three sizes and failed the first at every width, with one reason: "the number is
-cut". It measured the box of the text, which is as high as the font and is expected to be higher than a line of 1.2, and it had never run before. Now the
-drawn letters are measured, and a failure says by how many pixels, on which side.
+The first run on the build (0c81bfb2b1, a PC) failed the test of the line at every width: "the number is cut". It measured the box of the text, which is as high
+as the font (21 px in a line of 16.8), and it had never run before. Enlarged pictures of tiles of 84 and 110 px, taken at the three sizes, show every digit
+whole. Now the drawn letters are measured, and a failure says by how many pixels, on which side.
+
+The second run (092b980064) found no cut number and no second line. It failed on its last line, "there is a width where the unit does not fit": with the letters of the
+product, "12,345 kW" still fits a tile of 84 px in letters of 17 px. So the fault this row repairs shows only in letters larger than that. Without the CSS
+of this row the test did not find two lines either, for the same reason. The test now has letters of 20 px too.
 
 | Test | State |
 | --- | --- |
-| Every load is on the diagram, on the build, three sizes | PASS 3/3 (0c81bfb2b1) |
-| One line at every width, on the build, three sizes, measured by the drawn letters | NOT_RUN |
-| The same without the limit of one line in the CSS (it must fail) | NOT_RUN |
+| Every load is on the diagram, on the build, three sizes | PASS 3/3 (092b980064) |
+| One line at every width, on the build, three sizes, letters of 14, 17 and 20 px | NOT_RUN |
+| The same without the limit of one line in the CSS (it must fail with "two lines") | NOT_RUN |

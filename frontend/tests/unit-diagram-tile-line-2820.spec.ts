@@ -80,7 +80,7 @@ test('a load of a tile is whole on one line at every width, in ordinary and in l
       return { left: box.left, right: box.right, top: line - m.actualBoundingBoxAscent, bottom: line + m.actualBoundingBoxDescent };
     };
     const px1 = (n: number) => Math.round(n * 10) / 10;
-    for (const size of [14, 17]) {
+    for (const size of [14, 17, 20]) { // at 17 px the longest load still has room beside its unit in the narrowest tile; at 20 px it has not
       tile.style.setProperty('--sw-fs-sm', `${size}px`);
       for (const load of ['4.2', '123.4', '12,345']) {
         b.innerHTML = `${load} <span class="u">kW</span>`;
