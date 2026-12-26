@@ -347,7 +347,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | access-control | GET | `/api/v1/intercom/calls` | The call log, newest first. `before` = the previous page's last `rang_at`. Rows of stations the caller may not read are left out. |
 | access-control | GET | `/api/v1/intercom/calls/active` | `{enabled, mode, feed, sound, sound_reason, server_time_ms, calls: [...]}`. `calls` is empty unless the feed is live: a ring |
 | access-control | GET | `/api/v1/intercom/calls/screen` | The calls the screen of this account shows. An account that was not switched on gets `shown: false` and nothing else, not a refusal: |
-| access-control | GET | `/api/v1/intercom/calls/screen/{call_id}/picture.jpg` | Named by the call, so the screen never learns the station. 404 for every reason: not switched on, another station, no longer ringing. |
+| access-control | GET | `/api/v1/intercom/calls/screen/{call_id}/picture.jpg` | Named by the call, so the screen never learns the station. 404 for every reason, a camera that does not |
 | access-control | GET | `/api/v1/intercom/calls/screens` |  |
 | access-control | PUT | `/api/v1/intercom/calls/screens` | `{screens: [{user_id, show, stations (empty = all), picture, sound}]}`, the whole list. Audited with the old and new value. |
 | access-control | GET | `/api/v1/intercom/calls/settings` |  |
