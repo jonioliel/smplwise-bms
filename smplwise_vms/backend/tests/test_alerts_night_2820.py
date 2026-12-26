@@ -135,7 +135,7 @@ def _night(w: World, clock) -> list[str]:  # noqa: F811
     w.set_settings(quiet=NIGHT)
     _at(clock, 2)
     ids = [w.emit("camera.offline", "camera", w.cam, dedupe_key=f"c{i}", params={"name": f"מצלמה {i}"}).id for i in (1, 2)]
-    ids.append(w.emit("backup.failed", "system", "backup", params={"name": "x"}).id)
+    ids.append(w.emit("system.health", "system", "nvr_api", params={"name": "x"}).id)  # for the managers alone
     w.flush()
     return ids
 
@@ -238,6 +238,7 @@ def test_the_next_morning_takes_the_place_of_the_last(w, clock, fake_push):  # n
     _at(clock, 3, 0, day=3)
     w.emit("camera.offline", "camera", w.cam, dedupe_key="c9", params={"name": "מצלמה 9"})
     w.flush()
+    assert _morning(w) == 0, "the passes of the night"
     _at(clock, 7, 2, day=3)
     assert _morning(w) == 1
     assert len(w.rows("notify.morning", "open")) == 1 and w.rows("notify.morning", "open")[0]["body"].startswith("1 "), "only what this night held"
