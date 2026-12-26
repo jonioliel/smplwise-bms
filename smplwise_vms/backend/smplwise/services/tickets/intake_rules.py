@@ -577,7 +577,7 @@ def _core(m: Match) -> Match:
 
 
 def dangers(text: str, toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list[Match]]:
-    """(the phrases of danger that stand, those a negation took back), without the types that are off. A word the installation marked urgent itself is quieted by no calm expression.
+    """(the phrases of danger that stand, without the types that are off; those a negation took back, of every type). A word the installation marked urgent itself is quieted by no calm expression.
     What was a danger before DANGER-WORDS-2820 stays one, whatever the new rules say, but for the words of the `calm_routine` list."""
     found = _every_match(toks, lex)
     # "מלא" is full, not "no": it is no part of an expression of the danger lists ("החדר מלא" is not a plain "לא")
@@ -590,11 +590,11 @@ def dangers(text: str, toks: list[Tok], lex: Lexicon) -> tuple[list[Match], list
     at = _positions(found)
     if "help_alone" in at and not _unknown(toks, lex, set().union(*(at.get(n, ()) for n in ("help_alone", "high", "plain", "calm")))):
         kinds.add("help_alone")  # "תעזרו לי" and nothing that says with what
-    hits = [m for m in found if m.entry.kind in kinds and m.entry.target not in lex.off and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
+    said = [m for m in found if m.entry.kind in kinds and (m.entry.target == CUSTOM or not any(_calms(c, m) for c in calm))]
     other_smoke = [c for c in found if c.entry.target == CIGARETTE and _denied(c, toks, lex)]
-    back = [m for m in hits if _negated(m, toks, lex) and not any(_calms(c, m) for c in other_smoke)]
+    back = [m for m in said if _negated(m, toks, lex) and not any(_calms(c, m) for c in other_smoke)]
     # "לא תקועה, יש אש במעלית": what was taken back takes its own words with it, never a danger that stands between them
-    stand = [m for m in hits if not any(set(m.at) <= set(b.at) for b in back)]
+    stand = [m for m in said if m.entry.target not in lex.off and not any(set(m.at) <= set(b.at) for b in back if b.entry.target not in lex.off)]
     routine = [c for c in calm if c.entry.rule == ROUTINE]
     known = [m for m in known_dangers(text, lex) if m.entry.target == CUSTOM or not any(_calms(c, _core(m)) for c in routine)]
     chosen = _longest(stand)
@@ -683,7 +683,7 @@ def suggest(text: str, lex: Lexicon) -> dict[str, Any]:
     u_conf = "none"
     u_ev: list[Any] = []
     hits, taken_back = dangers(text, toks, lex)
-    if taken_back:
+    if any(m.entry.target not in lex.off for m in taken_back):
         flags.append("safety_negated")
     for m in hits:
         u_ev.append(_ev(text, toks, m))

@@ -7,6 +7,7 @@ from dataclasses import replace
 from functools import lru_cache
 
 import pytest
+from conftest import bind
 from tickets_world import API, MAINT, build
 
 from smplwise.db import Database
@@ -68,6 +69,12 @@ def test_the_doubt_about_people_in_an_elevator_follows_its_type():
     assert urgent("תעזרו לי") and not urgent("תעזרו לי", "U-help")
 
 
+def test_a_negation_of_a_type_that_is_off_still_quiets_its_words():
+    for text, kind in (("אין ריח גז", "U-gas"), ("אין עשן", "U-fire"), ("אין הצפה", "U-flood")):
+        on, off = (rules.suggest(text, replace(shipped(), off=frozenset(k)))["urgency"]["value"] for k in ((), (kind,)))
+        assert on == off == "normal", (text, on, off)
+
+
 # ---------------------------------------------------------------- the setting
 
 @pytest.fixture()
@@ -91,9 +98,13 @@ def test_every_type_is_on_at_first_and_the_life_ones_are_named(w):
 
 
 def test_only_who_manages_the_system_reads_and_changes(w):
-    for user in ("mona", "cara"):
+    bind(w.c, w.settings, "nora", "tickets_configure", "installation", "*")
+    for user in ("mona", "cara", "nora"):
         assert w.c.get(URL, headers=w.h(user)).status_code in (403, 404)
         assert put(w, {"U-flood": False}, {"U-flood": True}, user=user).status_code in (403, 404)
+        assert put(w, {"U-fire": False}, {"U-fire": True}, user=user, confirm_life=True).status_code in (403, 404)
+    assert w.c.get(URL, headers=w.h("nora")).json()["details"]["permission"] == "system.configure"
+    assert all(t["on"] for t in w.c.get(URL, headers=w.h("joni")).json()["types"])
     assert rows(w, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ticket.intake.urgent_types' AND decision = 'allowed'")[0]["n"] == 0
 
 

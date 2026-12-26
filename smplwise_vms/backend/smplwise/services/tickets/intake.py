@@ -679,17 +679,20 @@ def counts(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- the configurer's lexicon rows
 
-def _configure_used(conn: sqlite3.Connection, viewer: Viewer) -> None:
+URGENT_TYPES_PERMISSION = "system.configure"  # DANGER-SETTINGS-2820: the switches hold for the whole installation
+
+
+def _configure_used(conn: sqlite3.Connection, viewer: Viewer, permission: str = access.CONFIGURE) -> None:
     """MFA-STEPUP-GATES-2490: the intake lexicon is a module setting granted by tickets.configure without require()."""
     from .. import step_up
 
-    step_up.on_grant(conn, viewer.principal, access.CONFIGURE)
+    step_up.on_grant(conn, viewer.principal, permission)
 
 
 def urgent_types(conn: sqlite3.Connection, viewer: Viewer) -> dict[str, Any]:
     """DANGER-SETTINGS-2820: the kinds of danger with their switches, in the order of the page. `life`: turning it off asks for a confirmation."""
-    if not viewer.holds_installation(access.CONFIGURE):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": access.CONFIGURE})
+    if not viewer.holds_installation(URGENT_TYPES_PERMISSION):
+        raise ApiError(403, "forbidden", text(conn, "אין הרשאה להגדרת מילון הפניות."), details={"permission": URGENT_TYPES_PERMISSION})
     off = danger_off(conn)
     return {"types": [{"id": k, "on": k not in off, "life": k in rules.LIFE_TYPES} for k in rules.URGENT_TYPES]}
 
@@ -701,7 +704,7 @@ def set_urgent_types(conn: sqlite3.Connection, viewer: Viewer, changes: Mapping[
     life = [k for k in rules.LIFE_TYPES if now[k] and new.get(k) is False]
     if life and not confirmed:
         raise ApiError(409, "confirm_life_types", text(conn, "כיבוי של סוג שמסכן חיים דורש אישור."), details={"types": life})
-    _configure_used(conn, viewer)
+    _configure_used(conn, viewer, URGENT_TYPES_PERMISSION)
     changed = {k: v for k, v in new.items() if v != now[k]}
     if changed:
         settings_doc.apply_patch(conn, {"intake": {"danger_off": [k for k, on in {**now, **changed}.items() if not on]}}, own_form=True)
