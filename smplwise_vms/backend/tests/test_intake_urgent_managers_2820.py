@@ -95,7 +95,7 @@ def test_whoever_may_not_approve_is_not_told(night, told, what):  # noqa: F811
     if what == "member":
         night.ok(night.c.put(f"{API}/tickets/admin/departments/{MAINT}/members/user/dev-mona", json={"role": "member", "notify_new": True}))
     elif what == "no department":
-        night.intake(default_department=None)
+        night.intake(default_department="")
     else:
         with night.db.connection() as conn:
             conn.execute("UPDATE ticket_departments SET active = 0 WHERE id = ?", (MAINT,))
