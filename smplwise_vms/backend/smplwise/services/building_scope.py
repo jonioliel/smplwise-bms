@@ -179,10 +179,14 @@ class RemapGuard:
     pull building B's areas - and with them B's devices - into the reach of A's holders. Usage: create it after the route's own permission
     check and before any write (it opens a savepoint), call `check()` after the writes and before the route's own audit row: a refused
     move rolls the writes back and raises the audited 403 of `require`. While the mapping does not count (switch off / "מיקום במפה") it
-    does nothing at all - the route behaves exactly as before."""
+    does nothing at all - the route behaves exactly as before. PLACE-GUARD-2830: whatever the switch says, `check` also refuses a write that
+    hands the writer what a deny on a place keeps from him (services/place_guard)."""
 
     def __init__(self, conn: sqlite3.Connection, principal: Any, permission: str) -> None:
+        from .place_guard import PlaceGuard
+
         self.conn, self.principal, self.permission = conn, principal, permission
+        self.place = PlaceGuard(conn, principal)  # its savepoint is the outer one
         self.on = mapping_reach_on(conn)
         self.before: dict[str, tuple[str, str | None]] = {}
         if self.on:
@@ -191,6 +195,7 @@ class RemapGuard:
 
     def check(self) -> None:
         if not self.on:
+            self.place.check()
             return
         from ..rbac import INSTALLATION, authorize, require
 
@@ -213,6 +218,7 @@ class RemapGuard:
                 self.conn.execute("RELEASE building_remap")
                 require(self.conn, self.principal, self.permission, INSTALLATION)  # the audited 403 (raises)
         self.conn.execute("RELEASE building_remap")
+        self.place.check()
         if after != self.before:
             mapping_changed(self.conn)
 

@@ -28,7 +28,7 @@ from ..audit import audit
 from ..errors import ApiError, field_error, not_found
 from ..i18n import Lit
 from ..rbac import Principal, require
-from ..services import customer_places, step_up
+from ..services import customer_places, place_guard, step_up
 from ..services import customers as customers_svc
 from ..services.tenants import activity, import_template, importer, store, structure, unit_types
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
@@ -275,7 +275,9 @@ def remove_floor(request: Request, floor_id: str, principal: Principal = Depends
     try:
         structure.check_floor_removable(conn, floor_id)
         _step_up_gate(request, conn, principal)
+        guard = place_guard.PlaceGuard(conn, principal)
         structure.remove_floor(conn, floor_id, _actor(request, principal))
+        guard.check()
     except store.TenantsError as e:
         raise _refusal(e) from e
     return {"ok": True, "id": floor_id, "structure": _editor(conn, v, b)}

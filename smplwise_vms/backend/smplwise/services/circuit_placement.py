@@ -8,7 +8,7 @@ when it exists in the device catalogue and the editor holds placement.edit on a 
 floors whose published circuits it switches), with no explicit deny (placement.edit or map.read) on any of them; a switch
 placed nowhere only by an installation-wide placement.edit holder. Checked at save (only switches the save adds or
 changes), at publish, at a restore from the archive and at a package import; a refusal is an audited 403 naming the circuits.
-AREA-RULE-2830: a switch whose area is denied to the editor and that stands on no floor of his is refused as well (ha_scope.area_kept).
+PLACE-GUARD-2830: a switch that this mark would hand to an editor whom a deny on a place keeps from it is refused as well (place_guard.mark_frees).
 Circuits that were already published stay (no silent removal of what the site runs today).
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlite3
 from typing import Any, Iterable, Mapping
 
 from ..rbac import INSTALLATION, Principal, authorize
-from . import geometry_store
+from . import geometry_store, place_guard
 from . import plan_geometry as pg
 
 TEXT_HE = "מעגל תאורה יכול להפעיל רק מפסק שמוצב בקומה הזו, או מפסק שיש לך הרשאת עריכת מיקום במקום שבו הוא נמצא עכשיו (או בכל המערכת). המעגלים שסומנו לא נשמרו."
@@ -44,19 +44,13 @@ def _anchor_floors(conn: sqlite3.Connection, entity_id: str) -> set[str]:
     return entity_anchor_floors(conn, entity_id)
 
 
-def _area_kept(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
-    from .ha_scope import area_kept
-
-    return area_kept(conn, principal)
-
-
 def published_here(conn: sqlite3.Connection, floor_id: str) -> set[str]:
     """The switches the floor's published structure already places on it."""
     return {eid for eid, floors in geometry_store.circuit_switches(conn).items() if floor_id in floors}
 
 
 def refusal(conn: sqlite3.Connection, principal: Principal, floor_id: str | None, entity_id: str,
-            here: set[str] | None = None, circuits: Mapping[str, list[str]] | None = None, kept: frozenset[str] | None = None) -> str | None:
+            here: set[str] | None = None, circuits: Mapping[str, list[str]] | None = None, reach: Any = None) -> str | None:
     """None = the switch may be placed on `floor_id` by this principal; else the reason (`unknown_entity`,
     `entity_placement_required`). `floor_id` None = a floor with nothing of its own to exempt (the shared-room route)."""
     if floor_id is not None:
@@ -64,7 +58,7 @@ def refusal(conn: sqlite3.Connection, principal: Principal, floor_id: str | None
             return None
         if floor_id in _anchor_floors(conn, entity_id):
             return None
-    if entity_id in (_area_kept(conn, principal) if kept is None else kept):
+    if place_guard.mark_frees(conn, principal, entity_id, floor_id, reach):
         return "entity_placement_required"
     sw_floors = (circuits if circuits is not None else geometry_store.circuit_switches(conn)).get(entity_id) or []
     floors = (_anchor_floors(conn, entity_id) | set(sw_floors)) - ({floor_id} if floor_id else set())
@@ -93,10 +87,10 @@ def refused_circuits(conn: sqlite3.Connection, principal: Principal, floor_id: s
         return []
     here = published_here(conn, floor_id)
     circuits = geometry_store.circuit_switches(conn)
-    area = _area_kept(conn, principal)
+    reach = place_guard.Reach(conn, principal)
     out = []
     for cid, sw in todo:
-        why = refusal(conn, principal, floor_id, sw, here, circuits, area)
+        why = refusal(conn, principal, floor_id, sw, here, circuits, reach)
         if why is not None:
             out.append({"circuit_id": cid, "switch_entity_id": sw, "reason": why})
     return out

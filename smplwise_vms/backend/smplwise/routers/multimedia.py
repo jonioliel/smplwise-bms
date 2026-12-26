@@ -37,6 +37,7 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, req
 from ..services import device_bulk as bulk
 from ..services import ha_bridge, ha_client, ha_sync, ma_direct, media_commands, media_groups, media_layout, media_model as mm, media_profiles as profiles, media_query, media_queue, media_store as store, user_prefs
 from ..services import multimedia_store as rstore
+from ..services import place_guard
 from ..services import service_identity
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from .devices import _envelope
@@ -575,6 +576,7 @@ def _place_device(request: Request, conn: sqlite3.Connection, principal: Princip
     if not secret or not get_setting(conn, "bridge.paired_at"):
         raise ApiError(503, "bridge_not_paired", "שיוך אזור דורש את הגשר מותקן ומצומד.")
     old = rstore.entity_area(conn, entity_id)
+    place_guard.would_free(conn, principal, lambda: rstore.set_entity_area(conn, entity_id, arow["area_id"], arow["name"], arow["floor_id"], None, now_iso()))
     bridge_rid = uuid.uuid4().hex[:12]
     payload = ha_bridge.sign(secret, {"user_id": principal.user_id, "entity_id": entity_id, "area_id": area_id, "request_id": bridge_rid})
     audit(conn, actor=principal, action="media.place", decision="allowed", resource_type="media_device", resource_id=key, request_id=rid,
