@@ -218,6 +218,8 @@ def test_a_draft_goes_on_waiting_for_2810_when_the_question_of_this_version_is_g
     passes(energy_app)
     assert mid in asked, "nothing of this version keeps it any more, so 2.81.0 is asked"
     assert c.get(f"{E}/bills/{bill['id']}").json()["waits_for"] == "meter_reading" and said() == {(mid, "old_numbers")}, said()
-    r = c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": "without-a-person"})
-    assert (r.status_code, r.json()["code"]) == (409, "issue_needs_confirmation"), r.text
+    for attempt, code in (("the-sum-moved", "draft_stale"), ("without-a-person", "issue_needs_confirmation")):  # the new reading is in the bill first, and then it is asked
+        r = c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": c.get(f"{E}/bills/{bill['id']}").json()["row_version"], "client_request_id": attempt})
+        assert (r.status_code, r.json()["code"]) == (409, code), r.text
+    assert c.get(f"{E}/bills/{bill['id']}").json()["state"] == "draft"
     assert "could not be read again" not in caplog.text
