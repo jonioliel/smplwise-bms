@@ -76,9 +76,14 @@ the whole is not. By hand: 38.75 in the peak less 77.5 is -38.75, and the whole 
 
 ## Merge notes
 
-- `METER-CATCH-UP-HOLD-2820` (`8e7d2cda0b`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`a468c96e53`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
+- `METER-CATCH-UP-HOLD-2820` (`68b688eedd`) and `METERS-DIRTY-DATA-2820` with `METER-REPLAY-2820` (`3ba0891155`) are merged into this branch, so the three rows enter together. In `bill_readings.read`:
   a completion that is only told counts neither for the bill nor for its own meter; the lines keep the four parts of their key; what is not in the bill at all becomes `old_numbers`; and the two kinds
   of this row wait whatever the amounts are. The bound of `BILL-ASK-ONCE-2820` is taken out (its document says why): do not bring it back from another branch. In `notify_channels.dispatch` the people of the shift come first, and then whoever was rung already is left out.
+- `read` calls `_read` twice: by the rules of this version, and when numbers of a meter were taken for old ones, by those of 2.81.0. `first` and `hold_catch_up` go to both, so an ordinary
+  completion, which the owner chose to let go alone, goes alone there too. That is the one intended exception to "what waited in 2.81.0 waits". It is only for a jump that the first reading told as a completion, by meter
+  and time: a jump that only the rules of 2.81.0 see waits. What `store.as_2810` gives has the quarter hours of the real store, because `meter_gaps.stops` looks for the days without a move in them.
+  `tests/test_bill_two_readings_2820.py` holds this. The narrow rule was found by reading and is tested with a provider that is made up: no readings of a real store were found that need it.
+  Limit: when 2.81.0 sees the same completion at another moment, the bill waits even if the site chose to let it go. Only in a bill that also has old numbers.
 - `BILL-VOID-AFTER-PAID-2820` adds `payment_marked` to the same lists of `waits_for`: keep both, and regenerate
   `frontend/src/api/generated/wire-consumption.ts`.
 - `BILL-FAIL-SHOWN-2820` (from `5a3e1da13b`) knows `formula_negative_gap` already and takes its words from `ERROR_TEXT` here. `BILL-DAYS-NOT-BILLED-2820` changes the same file, `bills-not-made-text.ts`: keep

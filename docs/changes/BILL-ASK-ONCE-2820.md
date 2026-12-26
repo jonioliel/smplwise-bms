@@ -54,5 +54,4 @@ The first bill has the hours 0 to 240. Readings each hour, at 239:32 and 239:35.
 
 ## 6. Release notes
 
-- **עברית:** אירוע חריג של מונה ברבע השעה שבו חשבון נעצר נשאל פעם אחת, בחשבון שהוא שייך אליו, ולא בשני חשבונות.
-- **English:** Something unusual that a meter did in the quarter hour where a bill stopped is asked once, in the bill it belongs to, and not in two.
+None: it is taken back, and nothing changed for whoever comes from 2.81.
