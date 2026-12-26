@@ -1225,6 +1225,8 @@ class EnergyStore:
         for ts, flags, p, held in self.steps(ext_id, start, last):  # the second before the reading that jumped, whenever it was confirmed
             if not flags & ordinary and (held is not None or ts > start):
                 kind, up = ec.step_event(flags, p, held)
+                if kind == "overcounted" and ts >= end:
+                    continue  # back after the end: `_false_part` says how much of it is in [start, end)
                 out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up and kind == "rebase" else (ts, kind, up) if kind in (*ec.DOUBTS, "level_down") else (ts, "reset", 0))
         if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
             up = cur["held_value_wh"] - cur["last_value_wh"]
@@ -1235,29 +1237,31 @@ class EnergyStore:
     def _false_part(self, mid: int, start: int, end: int, last: int) -> list[tuple[int, str, int]]:
         """METER-REPLAY-2820: the bill that has only a part of false numbers: [(the second before the counter was back, overcounted, how much of what they added is in
         [start, end))]. The steps say it where the counter was back, and nothing in the bill before that. The part is what was counted then beyond what the counter
-        shows for the whole time, spread evenly; when that says nothing, up to all that was counted."""
+        shows for the whole time, spread evenly. A bill that ended before the first false number has none of it."""
         out = []
         with self.db.connection(mode="read", label="energy.false_part") as conn:
             back = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 ORDER BY ts",
                                 (mid, start, last + ec.REMEMBER_S, ec.F_RETURNED)).fetchall()
             undone = [x[:3] for x in self._undone(conn, mid, [tuple(r) for r in back])]
-            found = [x for x in undone if x[1] - 1 >= last]
+            found = [x for x in undone if x[1] - 1 >= end]
             found += [x for x in self._climbed_back(conn, mid, start) if not any(then < x[1] and x[0] < at for then, at, _over in undone)]
-            for then, at, over in found:
-                a = max(start, then)
-                if not over or a >= end:
+            for i, (then, at, over) in enumerate(found):
+                if any(p <= then and at <= q and (j < i or (p, q) != (then, at)) for j, (p, q, _over) in enumerate(found)):
+                    continue  # it is in the amount of the longer one
+                first = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts > ?", (mid, then)).fetchone()[0]
+                if first >= end:
                     continue
-                whole, here = self._counted(conn, mid, then, at), self._counted(conn, mid, a, end)
-                part = round(here - (whole - over) * (end - a) / (at - then))
-                part = min(over, part if part > 0 else round(here))
+                a = max(start, then)
+                part = round(self._counted(conn, mid, a, end) - (self._counted(conn, mid, then, at) - over) * (end - a) / (at - then))
                 if part > 0:
-                    out.append((at - 1, "overcounted", part))
+                    out.append((at - 1, "overcounted", min(over, part)))
         return out
 
     def _climbed_back(self, conn: sqlite3.Connection, mid: int, start: int) -> list[tuple[int, int, int]]:
         """The falls before `start` after which the counter climbed to the level it fell from within a week, more than twice as fast as the meter is, and was not
         there yet at `start`: [(the last reading before the fall, the reading at the level, what was counted between them beyond what the counter shows)]. They are
-        probably old readings that were sent once more. The bill with the fall asks about it (`level_down`); this is for the one after it."""
+        probably old readings that were sent once more: numbers of that week, so a fall by more than the meter counted in it is none. The bill with the fall asks
+        about it (`level_down`); this is for the one after it."""
         out = []
         good = f"meter_id = ? AND (flags & {NOT_ACCEPTED}) = 0"
         falls = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 AND (flags & ?) = 0 ORDER BY ts",
@@ -1272,7 +1276,8 @@ class EnergyStore:
             first = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, p["ts"] - ec.REMEMBER_S)).fetchone()[0]
             if b is None or b["ts"] <= start or first >= p["ts"]:
                 continue
-            if (b["value_wh"] - low_value) * (p["ts"] - first) > 2 * self._counted(conn, mid, first, p["ts"]) * (b["ts"] - low):
+            used = self._counted(conn, mid, first, p["ts"])
+            if p["value_wh"] - low_value <= used and (b["value_wh"] - low_value) * (p["ts"] - first) > 2 * used * (b["ts"] - low):
                 out.append((p["ts"], b["ts"], max(0, round(self._counted(conn, mid, p["ts"], b["ts"])) - (b["value_wh"] - p["value_wh"]))))
         return out
 

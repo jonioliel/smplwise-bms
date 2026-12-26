@@ -12,7 +12,8 @@ beyond that, before the counter was back, is missing here: `taken_twice` (METER-
 Most jumps are real: a load above the limit of the meter. So a jump waits for a person only when it rose faster than the meter ordinarily does
 (services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. The last two
 kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
-have no pace to judge by, and always wait. So do false numbers that went on after the bill.
+have no pace to judge by, and always wait. So do false numbers that went on after
+the bill, when more than LEAST of what they added is in it.
 Each meter is judged for itself too: when what it may have counted wrong is more than PART of its own use, and more than LEAST, it waits however small it is in
 the bill (METER-REPLAY-2820). A jump that was not counted, or that still waits, is judged by the whole bill alone.
 
@@ -232,8 +233,8 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         doubt = false = Decimal(0)
         for s in [*mine, *(MeterEvent(b.at, "taken_twice", -n) for b, n in back if n < 0 and b.at < stop)]:
             if s.kind == "overcounted":
-                most = next((n for b, n in back if b.at == s.at), s.detail_wh)
-                s = replace(s, detail_wh=max(0, most if s.at < stop else min(most, s.detail_wh)))
+                most = next((n if b.at < stop else min(n, s.detail_wh - int(sum(taken_off(kind, b, off)))) for b, n in back if b.at == s.at), s.detail_wh)
+                s = replace(s, detail_wh=max(0, most))  # of a part, what this bill did not take off itself
             if s.kind == "maybe_fell":  # METER-REPLAY-2820: the same words as of a restart, and only when it matters
                 if s not in told:
                     continue
@@ -243,8 +244,12 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if s.kind == "jump" and s.parts and not Jump("", (), s.parts).inside(since, at_of(m["end"]["at"])):
                 continue  # SILENT-METER-QUARTER-2810: this bill stopped before it and has nothing of it, so the next one, which has it, asks. A held reading is in no bill
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
-            if s.kind in ("reset", "level_down") or s.detail_wh is None or s.at >= stop:  # false numbers that went on after this bill: asked, as a fall is
+            if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
+                continue
+            if s.at >= stop:  # false numbers that went on after this bill: asked, as a fall is, unless it is next to nothing
+                asked = abs(share) * s.detail_wh > LEAST[kind.quantity]
+                put(waits if asked else small, (*day, "part") if asked else day[:2], meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
             if fast:

@@ -81,10 +81,12 @@ told where the counter was back at its level, so a bill that ended a short time 
 off again for an hour and a half, and then one old reading each two minutes: a bill of four days that ended 79 minutes before the counter was back had 1,518 kWh in place of 1,152, and only the one
 after it was asked, with 26 kWh too much. In 2.80 and 2.81 the first of the two says that the counter fell, because the fall was believed at once.
 
-- **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly. Such a bill always waits
-  for a person, as one with a fall does. The bill in which the counter was back is asked with the whole amount, as before.
-- **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, the
-  bill that has the fall asked, and the next one said nothing (water, 20 litres an hour: 1.33 m3 too much in a bill of three days with 1.44). It is asked now, and it waits when this is more than a
+- **Every bill that has a part of it asks**, with the amount of its own part: what was counted in the bill beyond what the counter shows for the whole time, spread evenly, less what this bill took
+  off already. Above 1 kWh or 100 litres such a bill waits for a person, as one with a fall does; less than that is told and stops nothing. A bill that ended before the first false number has no part.
+  The bill in which the counter was back is asked with the whole amount, as before, so the two amounts are not to be added up (its own part of it: left for 2.83). The printed bill does not have
+  the part of the first one: it is said in the dialog before the bill is issued.
+- **A bill that begins while a counter that fell is still climbing.** When it reached the number it fell from within a week, more than twice as fast as the meter was in the week before, and the fall was not more than what it
+  counted in that week (old readings are numbers of that week), the bill that has the fall asked, and the next one said nothing (water, 20 litres an hour: 1.33 m3 too much in a bill of three days with 1.44). It is asked now, and it waits when this is more than a
   hundredth of the bill.
 
 Nothing is counted in another way: only `odd_steps`, which nothing but the bills reads. The alerts of water and the search for leaks do not use it.

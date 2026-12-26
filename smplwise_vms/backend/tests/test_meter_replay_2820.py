@@ -220,6 +220,49 @@ def test_old_readings_that_went_on_after_a_bill_with_a_fall_are_told_on_the_next
 
 
 @pytest.mark.parametrize("medium", MEDIA)
+def test_a_bill_that_ends_as_the_counter_falls_has_nothing_of_it(tmp_path, medium):
+    """The last reading is of 23:59 and the first false one of 00:00: not one false number is in the days before."""
+    shows = replay(medium, 60, 0.5)
+    moved = lambda m: shows(m - (3 * DAY - (CUT + 61)))  # noqa: E731
+    store = new(tmp_path, medium, "m")
+    feed(store, medium, lambda m: None if m < 2 * DAY else moved(m), range(2 * DAY, 4 * DAY))
+    falls = min(m for m in range(3 * DAY - 5, 3 * DAY + 5) if moved(m) is not None and moved(m - 1) is not None and moved(m) < moved(m - 1))
+    assert falls == 3 * DAY and parts(store, 2, 3) == []
+
+
+def test_a_fall_within_a_fall_is_told_once(tmp_path):
+    """The counter shows 1,000 at 10:00, then 900 and up to 950, then 920 and up to 1,000 again on the next day, eight times as fast as it is. What was added
+    twice in the next day is what was counted there, and not that and the part of the second fall once more."""
+    store = new(tmp_path, "electricity", "m")
+    base, first = 150_000_000, DAY * 5 + 600
+    line = [(0, 850), (first, 1_000), (first + 5, 900), (first + 500, 950), (first + 505, 920), (first + 1_305, 1_000)]
+
+    def shows(m: int) -> int:
+        a, b = next((p, q) for p, q in zip(line, [*line[1:], (line[-1][0] + 10_000, 1_010)]) if p[0] <= m < q[0])
+        rose = 0 if b[1] < a[1] else (b[1] - a[1]) * 1000 * (m - a[0]) // (b[0] - a[0])
+        return base + a[1] * 1000 + rose
+
+    feed(store, "electricity", shows, range(first + DAY * 2))
+    told_ = [d for k, d in parts(store, 6, 7) if k == "overcounted"]
+    assert len(told_) <= 1 and sum(told_) <= days_sum(store, 6)
+
+
+def days_sum(store: EnergyStore, day: int) -> int:
+    return list(days(store).values())[day]
+
+
+def test_an_empty_flat_that_somebody_moves_into_was_not_sent_twice(tmp_path):
+    """20 litres a day for a week. The counter really falls by 1 m3, and then somebody uses 500 litres a day: it is at its old number two days later, much faster than before,
+    and it never showed those numbers in that week. The bills after it say nothing."""
+    store = new(tmp_path, "water", "m")
+    fell = 7 * DAY + 600
+    shows = lambda m: 900_000_000 + (20_000 * m // DAY if m < fell else 20_000 * fell // DAY - 1_000_000 + 500_000 * (m - fell) // DAY)  # noqa: E731
+    feed(store, "water", shows, range(12 * DAY))
+    assert "level_down" in [k for k, _d in parts(store, 0, 8)]
+    assert parts(store, 8, 9) == parts(store, 8, 12) == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
 def test_a_counter_that_fell_for_good_says_nothing_to_the_next_bill(tmp_path, medium):
     """It is 36 steps lower from 22:00 on and is back at its old number at 01:00, at the pace of the meter: all of that was used."""
     store = new(tmp_path, medium, "m")
