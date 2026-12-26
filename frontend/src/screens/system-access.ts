@@ -878,7 +878,7 @@ export class SystemAccess extends LitElement {
         ? deny
           ? html`<div class="eff">
               <div><div class="sec">${tr('ייחסמו ב־{scope}', { scope: scope?.name ?? tr('ההיקף') })}</div>${this.names(role.permissions).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}</div>
-              <div class="hint" style="align-self:start">${tr('חסימה פועלת רק על ההרשאות שהתפקיד הזה מקנה, ורק בהיקף שנבחר. היא גוברת על כל שיוך "הרשאה" אחר לאותו משתמש באותה הרשאה ובאותו היקף (או היקף שמכיל אותו) — לא על שיוכים בהיקפים לא קשורים.')}</div>
+              <div class="hint" style="align-self:start">${tr('חסימה פועלת רק על ההרשאות שהתפקיד הזה מקנה, ורק בהיקף שנבחר. היא גוברת על כל שיוך "הרשאה" אחר לאותו משתמש באותה הרשאה ובאותו היקף (או היקף שמכיל אותו) — לא על שיוכים בהיקפים לא קשורים.')}${scope && ['site', 'building', 'floor'].includes(scope.type) ? html`<p data-deny-place-hint>${tr('החסימה חלה על כל מה שנמצא במקום הזה. התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.')}</p>` : nothing}</div>
             </div>`
           : onCamera
             ? html`<div class="eff" data-camera-effect>

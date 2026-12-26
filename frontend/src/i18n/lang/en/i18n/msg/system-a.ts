@@ -150,6 +150,7 @@ export const en = {
   'ייחסמו ב־{scope}': 'Blocked in {scope}',
   'ההיקף': 'the scope',
   'חסימה פועלת רק על ההרשאות שהתפקיד הזה מקנה, ורק בהיקף שנבחר. היא גוברת על כל שיוך "הרשאה" אחר לאותו משתמש באותה הרשאה ובאותו היקף (או היקף שמכיל אותו) — לא על שיוכים בהיקפים לא קשורים.': 'A block applies only to the permissions this role grants, and only in the chosen scope. It overrides any other "Allow" assignment of the same user for the same permission in the same scope (or a scope containing it) — not assignments in unrelated scopes.',
+  'החסימה חלה על כל מה שנמצא במקום הזה. התקן שלא רשום במערכת איפה הוא נמצא לא ייחסם.': 'The block applies to everything in this place. A device whose location is not recorded in the system is not blocked.',
   'מותר ב־{scope}': 'Allowed in {scope}',
   'המצלמה': 'the camera',
   'ללא השפעה בהיקף מצלמה': 'No effect in a camera scope',
