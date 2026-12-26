@@ -26,4 +26,12 @@ It takes the place of the wait in 60 places in 48 files: the 33 specs with a lim
 
 ## Runs
 
-NOT_RUN. To run after 2.81 is published: types, eslint and spec lint; `layout-update-screens` and the other changed specs; and `appBoots` against a page whose entry chunk is refused.
+On the workstation, 2026-12-26, on `1cbbea3f4b` (the preview of the built UI, desktop, one worker):
+
+* Types of the tests: exit 0. eslint of the 49 changed files: exit 0.
+* Spec lint of the 33 changed specs: 6 findings (a measurement after a click without a wait for the animation), in 5 of the specs. The base has the same 6, one line higher; this row adds none
+  and does not fix them.
+* A page whose entry chunk is refused: 1 passed. After 60 seconds it said "the application did not start within 60 s: <sw-app> is on the page and empty". The probe is not in the branch.
+* `layout-update-screens`, `layout-material`, `layout-nvr-cameras`, `layout-wiskey-people`, `uxrest-focus`, `evidence-device-cards`: 17 passed, 3 skipped.
+
+NOT_RUN: the other 27 changed specs and the specs that use the 15 helpers; tablet and phone; the dev server, where the hang was seen.
