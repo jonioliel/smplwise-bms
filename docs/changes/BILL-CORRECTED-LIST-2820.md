@@ -76,3 +76,7 @@ The words of the answer to a resident: "החשבון הקודם, על סך 743.4
 
 Changed expectations of this row's own file, by the decision that the difference is always said: by the setting the tile says "after the correction 460.20, to refund 283.20" beside the 460.20 that are to pay
 (743.40 - 283.20 = 460.20), and the head of the card says the refund that was marked.
+
+The trial round of the assembled version (`7689dbf6c6`) ran `evidence-bill-corrected-list-2820.spec.ts` on the preview server. Both kinds of failure were in the test, not in the product:
+the electricity page of the test exists only on the Vite DEV server and the header did not say so, and on a tablet the bills of the card are behind its second tab. The header now asks for that server and
+names the three sizes; the test opens the second tab. No sum and no wording that it expects changed. NOT_RUN since this correction.
