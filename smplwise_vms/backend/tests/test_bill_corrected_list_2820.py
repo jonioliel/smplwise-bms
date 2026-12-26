@@ -203,7 +203,9 @@ def test_the_neighbour_is_told_nothing_of_it(w):
 
 @pytest.mark.parametrize(("before", "now", "difference"), [("743.40", "460.20", "-283.20"), ("460.20", "743.40", "283.20")], ids=["to refund", "to add"])
 def test_whoever_answers_the_report_of_a_resident_is_told_the_difference(w, before, now, difference):
-    """By the setting the correction asks for its whole sum, so the resident may report it. What the bill sealed is what is said: 743.40 - 460.20."""
+    """By the setting the correction asks for its whole sum, so the resident may report it. What the bill sealed is what is said: 743.40 - 460.20.
+    `paid_total`: what was marked already. If both were paid, 743.40 + 460.20 = 1,203.60 came in for this bill, so 743.40 go back and not 283.20: the sum of
+    the difference alone would mislead."""
     w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
     bill = corrected(w, "/energy", before, now)
     w.sql("UPDATE energy_bills SET snapshot_json = json_set(snapshot_json, '$.paid_before.difference', ?) WHERE id = ?", difference, bill["id"])
@@ -212,5 +214,5 @@ def test_whoever_answers_the_report_of_a_resident_is_told_the_difference(w, befo
     w.report(DANA, bill["id"])
     w.sign_in(ELI, PHONE_B)
     w.report(ELI, usual["id"])
-    said = {r["bill_id"]: r["difference"] for r in w.api("GET", "/resident-bills/reports")["items"]}
-    assert said == {bill["id"]: difference, usual["id"]: None}
+    said = {r["bill_id"]: (r["paid_total"], r["difference"]) for r in w.api("GET", "/resident-bills/reports")["items"]}
+    assert said == {bill["id"]: (before, difference), usual["id"]: (None, None)}

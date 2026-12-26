@@ -282,12 +282,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
         mine, args = among("account_id", only)
-        billed = conn.execute("SELECT id, state, total, replaces_bill_id FROM water_bills WHERE customer_id = ? AND (state IN ('issued', 'sent') OR state = 'paid' AND "
-                              f"replaces_bill_id IS NOT NULL){mine}", (row["id"], *args)).fetchall()
+        billed = conn.execute("SELECT b.id, b.state, b.total, b.replaces_bill_id FROM water_bills b WHERE b.customer_id = ? AND (b.state IN ('issued', 'sent') OR "
+                              f"(b.replaces_bill_id IS NOT NULL AND (b.state = 'paid' OR {bl.ended(KIND)}))){mine}", (row["id"], *args)).fetchall()
         fixed = bl.corrections(KIND, conn, billed)
-        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] != "paid"), Decimal("0.00"))))
+        out["open_balance"] = str(px.r2(sum((bl.left_to_pay(r, fixed.get(r["id"])) for r in billed if r["state"] in ("issued", "sent")), Decimal("0.00"))))
         out.update(bl.both_sides(c.difference for c in fixed.values()))
-        out.update(bl.refund_marked(bl.refunds_marked(KIND, conn, billed).values()))
+        out.update(bl.traces(bl.refunds_marked(KIND, conn, billed).values(), bl.paid_voided(KIND, conn, billed).values()))
     return out
 
 

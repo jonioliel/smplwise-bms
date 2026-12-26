@@ -120,7 +120,7 @@ export const waterBilling = {
   listBills: (o: { state?: BillState; q?: string; account_id?: string; customer_id?: string } = {}) =>
     isApi()
       ? get<Wire.WaterBillsPage>(`${W}bills${qs(o)}`)
-      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } }),
+      : Promise.resolve({ items: [] as BillSummary[], total: 0, counts: { draft: 0, issued: 0, sent: 0, paid: 0, void: 0 }, sums: { open: '0.00', paid: '0.00' } as Wire.WaterBillSums }),
   /** BILL-FAIL-SHOWN-2820: as elec().billsNotMade() */
   billsNotMade: () => (isApi() ? get<Wire.BillsNotMade>(`${W}bills/not-made`) : Promise.resolve({ items: [], unbilled: [] })),
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),

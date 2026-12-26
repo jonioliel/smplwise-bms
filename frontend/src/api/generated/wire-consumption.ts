@@ -422,6 +422,8 @@ export interface EnergyBeforeIssue {
   revision: string | null;
   reason_required: boolean;
   also: EnergyAlsoCorrect[];
+  payments?: EnergyMarkedPayment[];
+  also_unchecked?: true;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
@@ -444,7 +446,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -531,7 +533,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -965,6 +967,15 @@ export interface EnergyManualReadingSaved {
   dry_run: boolean;
   reading: EnergyManualReading;
   log?: EnergyReadingLog;
+}
+
+/** BILL-VOID-AFTER-PAID-2820: a bill that was marked as paid. The mark holds no sum, so `total` is the one of the bill; `from` and `to` are its days. */
+export interface EnergyMarkedPayment {
+  number: string;
+  total: string;
+  on: string;
+  from: string;
+  to: string;
 }
 
 /** A meter as the list and the detail answer it; `epochs` and `used_in` only on the detail, `warning` only on create. */
@@ -2306,7 +2317,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
   snapshot: Record<string, unknown>;
@@ -2373,7 +2384,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "payment_marked" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   after_payment?: boolean;
 }
@@ -2381,12 +2392,14 @@ export interface WaterBillSummary {
 /**
  * `paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
  * `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+ * `paid_voided`: marked as paid, and the bill that corrected it was voided, so no bill in force remembers it and `paid` is without it.
  */
 export interface WaterBillSums {
   open: string;
   paid: string;
   corrected?: WaterBillsCorrected;
   refund_marked?: string;
+  paid_voided?: string;
 }
 
 export interface WaterBillVoid {
@@ -2492,6 +2505,7 @@ export interface WaterCustomer {
   to_refund?: string;
   to_add?: string;
   refund_marked?: string;
+  paid_voided?: string;
   accounts?: EnergyAccountRef[];
   bills?: WaterBillSummary[];
   customer?: CustomerDone;

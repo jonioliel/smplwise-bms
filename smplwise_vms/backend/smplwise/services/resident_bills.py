@@ -725,11 +725,11 @@ def waiting(conn: sqlite3.Connection, kinds: Iterable[Kind]) -> list[dict[str, A
         for r in rows:
             if said[r["id"]]["action"] == REPORTED:
                 sealed = json.loads(r["snapshot_json"])
-                customer, difference = sealed["customer"], (sealed.get("paid_before") or {}).get("difference")
+                customer, was = sealed["customer"], sealed.get("paid_before") or {}
                 out.append({"kind": kind.name, "bill_id": r["id"], "number": r["number"], "customer_number": customer["customer_number"],
                             "customer_name": customer["name"], "period": {"start": r["period_start"], "end": _last(r["period_end"])}, "total": r["total"],
                             "due_on": r["due_date"], "means": said[r["id"]]["means"], "reported_at": said[r["id"]]["at"], "row_version": r["row_version"],
-                            "difference": difference if Decimal(difference or 0) else None})
+                            "paid_total": was.get("total"), "difference": was["difference"] if Decimal(was.get("difference") or 0) else None})
     return sorted(out, key=lambda x: (x["reported_at"], x["number"]))
 
 

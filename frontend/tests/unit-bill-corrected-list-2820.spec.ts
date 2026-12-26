@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { owedOf, sidesOf } from '../src/customer-card/model';
 import { customerFrom } from '../src/customer-card/source';
 import { billNote, sidesText } from '../src/customer-card/words';
-import { markPaidText } from '../src/electricity/mark-paid-text';
+import { markPaidText, reportedPaidText } from '../src/electricity/mark-paid-text';
 import { balanceParts, correctedParts } from '../src/water/billing-format';
 
 // BILL-CORRECTED-LIST-2820: the lists say what was paid, the sum after the correction, and what is to refund or to add - each side by itself.
@@ -22,7 +22,7 @@ test('the tile of the water bills', () => {
 test('the customers: what is to add is a part of what is to pay', () => {
   const both = { to_refund: '283.20', to_add: '50.00' };
   expect(balanceParts({})).toEqual([]);
-  expect(plain(balanceParts(both))).toEqual(['להחזר 283.20 ₪', 'מתוכם להשלמה 50.00 ₪']);
+  expect(plain(balanceParts(both))).toEqual(['מתוכם להשלמה 50.00 ₪', 'להחזר 283.20 ₪']);
   expect(plain(sidesText(sidesOf(both)))).toEqual(plain(balanceParts(both)));
   expect([sidesOf({}), sidesText({})]).toEqual([{}, []]);
 });
@@ -55,4 +55,13 @@ test('whoever marks a corrected bill as paid is told the sum first', () => {
   expect(plain([markPaidText('-283.20')])).toEqual(['לפי החשבון יש להחזיר 283.20 ₪. כדאי לסמן אחרי שהכסף הוחזר.']);
   expect(plain([markPaidText('283.20')])).toEqual(['לפי החשבון יש להשלים 283.20 ₪. כדאי לסמן אחרי שההשלמה שולמה.']);
   expect(['0.00', undefined, null].map(markPaidText)).toEqual(['', '', '']);
+});
+
+test('a resident reported that he paid the correction too: what was paid already is said, and no sum to refund is promised', () => {
+  // both paid: 743.40 + 460.20 = 1,203.60 for a bill of 460.20, so 743.40 go back and not the 283.20 of the bill
+  expect(plain([reportedPaidText('743.40', '-283.20')])).toEqual(['החשבון הקודם, על סך 743.40 ₪, כבר סומן כשולם. אם הדייר שילם גם את החשבון הזה, כדאי לבדוק כמה להחזיר.']);
+  // 283.20 were to add; whoever paid the whole 743.40 paid 460.20 too much
+  expect(plain([reportedPaidText('460.20', '283.20')])).toEqual(['החשבון הקודם, על סך 460.20 ₪, כבר סומן כשולם, ולפי החשבון יש להשלים 283.20 ₪. אם הדייר שילם את מלוא הסכום של החשבון הזה, כדאי לבדוק כמה להחזיר.']);
+  expect(plain([reportedPaidText('743.40', null)])[0], 'the same sum: whoever paid both paid twice').toContain('כבר סומן כשולם. אם הדייר שילם גם');
+  expect(reportedPaidText(null, null)).toBe('');
 });
