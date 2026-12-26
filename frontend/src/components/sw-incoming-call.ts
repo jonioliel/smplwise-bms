@@ -119,6 +119,11 @@ export class SwIncomingCall extends LitElement {
    * interface opens no such window: its sheet is drawn as before. */
   protected moves = true;
   protected box: HTMLElement | null = null;
+  /** WINDOW-OVER-CALL-2820: on a phone the card is a sheet at the bottom, where a window's form is: that window stands on the card while it is
+   * there (sw-dialog, sw-drawer read --sw-call-room). The window that has the room now, and what watches the card's height. */
+  protected raised: HTMLElement | null = null;
+  protected height: ResizeObserver | null = null;
+  protected measured: Element | null = null;
   /** What had the focus in that window before the card was pressed. */
   protected back: HTMLElement | null = null;
 
@@ -354,6 +359,20 @@ export class SwIncomingCall extends LitElement {
         max-block-size: 34vh;
       }
     }
+    /* WINDOW-OVER-CALL-2820: a low screen (the on-screen keyboard is open) with a form above the card - the form gets the picture's room */
+    @media (max-width: 600px) and (max-height: 700px) {
+      :host([data-call-in-window]) .pic {
+        max-block-size: 20vh;
+      }
+      :host([data-call-in-window]) .pic img {
+        object-fit: contain;
+      }
+    }
+    @media (max-width: 600px) and (max-height: 560px) {
+      :host([data-call-in-window]) .pic {
+        display: none;
+      }
+    }
     @media (prefers-color-scheme: dark) {
       .sheet {
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
@@ -402,6 +421,27 @@ export class SwIncomingCall extends LitElement {
     if (spot) held?.focus({ preventScroll: true });
     else if (held || focusLost()) (this.back?.isConnected ? this.back : held)?.focus({ preventScroll: true });
     if (!spot) this.back = null;
+    this.lift();
+  }
+
+  /** WINDOW-OVER-CALL-2820: the window the card is in learns how high the card is, on a phone alone; every other window has no such value. */
+  protected lift(): void {
+    if (!this.box) return;
+    const card = this.box.shadowRoot!.querySelector<HTMLElement>('.sheet');
+    if (card !== this.measured) {
+      this.height?.disconnect();
+      this.measured = card;
+      if (card) (this.height ??= new ResizeObserver(() => this.lift())).observe(card);
+    }
+    const inside = this.box.hasAttribute(IN_WINDOW) && window.matchMedia('(max-width: 600px)').matches;
+    const room = inside && card ? `${card.offsetHeight}px` : '';
+    const to = room ? this.box.parentElement : null;
+    if (this.raised !== to) this.raised?.style.removeProperty('--sw-call-room');
+    this.raised = to;
+    if (!to || to.style.getPropertyValue('--sw-call-room') === room) return;
+    to.style.setProperty('--sw-call-room', room);
+    // the field that is being written in stays in sight
+    if (!this.box.shadowRoot!.activeElement && !focusLost()) deepActive()?.scrollIntoView({ block: 'nearest' });
   }
 
   connectedCallback(): void {
@@ -605,6 +645,7 @@ export class SwIncomingCall extends LitElement {
 
   protected updated(): void {
     if (!this.started) return; // an element off the page still updates when something it waited for arrives
+    this.lift();
     this.ringer.set(shouldRing(this.active, this.shown(), this.muted));
     setCallScreenUp(!!this.renderRoot.querySelector('[data-incoming-call]')); // ALARM-PROCEDURE-2660 RM3: the incident jump waits for it
   }

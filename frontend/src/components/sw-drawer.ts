@@ -303,12 +303,13 @@ export class SwDrawer extends LitElement {
     }
     @media (max-width: 767px) {
       dialog.panel {
-        inset-block: auto 0;
+        /* WINDOW-OVER-CALL-2820: while the card of a call is in this sheet, the sheet stands on the card (0 with no card in it) */
+        inset-block: auto var(--sw-call-room, 0px);
         inset-inline: 0;
         inline-size: 100%;
         /* the full screen (Q-DES-8B); TKUI1: a host may still ask for a shorter sheet through the two vars */
         block-size: var(--sw-drawer-sheet-h, 100dvh);
-        max-block-size: var(--sw-drawer-sheet-max-h, 100dvh);
+        max-block-size: min(var(--sw-drawer-sheet-max-h, 100dvh), calc(100dvh - var(--sw-call-room, 0px)));
         border-inline-end: 0;
       }
       dialog.panel header {
