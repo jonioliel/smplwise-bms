@@ -1068,6 +1068,7 @@ test.describe('team', () => {
     await expect(one.locator('.way')).toHaveCount(0);
     await expect(one).not.toContainText('איך ההתראה מגיעה');
     await noScroll(page);
+    await settle(page);
     if (phone()) expect((await one.boundingBox())?.width ?? 0).toBeGreaterThan(330); // the card fills the phone
     await shot(page, 'team-worker');
   });
@@ -1122,6 +1123,7 @@ test.describe('settings', () => {
       const pane = async (n: number) => { if (!wide()) await cards.locator('[data-area-panes]').getByRole('button').nth(n).click(); };
       /** The page itself does not scroll either: the whole card and the save button stand above the bottom bar. */
       const whole = async () => {
+        await settle(page);
         const save = await cards.locator('[data-area-save]').boundingBox();
         const bar = phone() ? await page.evaluate(() => parseFloat(document.querySelector('sw-app')?.style.getPropertyValue('--sw-bottomnav-h') ?? '') || 0) : 0;
         expect((save?.y ?? 1e6) + (save?.height ?? 0), 'the save button stands above the bottom bar').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) - bar);

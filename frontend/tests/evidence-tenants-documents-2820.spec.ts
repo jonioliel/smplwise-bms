@@ -385,6 +385,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     expect(m.calls.find((c) => c.method === 'DELETE')!.path).toBe('tenants/documents/d1/versions/1?revision=3&confirm=1');
     await expect(d.locator('[data-version="1"]')).toContainText('אפשר להחזיר עד');
     // until when it can come back is never cut, on a phone too
+    await settle(page);
     expect(await d.locator('[data-version="1"] .cut').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     await fits(page, 'version deleted');
     await shot(page, 'version-deleted');

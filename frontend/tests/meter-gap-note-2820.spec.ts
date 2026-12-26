@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url } from './electricity-mocks';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
+import { settle } from './helpers/settle';
 
 // METER-GAP-CAUGHT-UP-2820: the consumption chart of a meter says which days are split by time, because the meter was silent and then brought everything
 // it had measured; and of a meter that is still silent, that the sum is not final. Against the mock server: an invented building. SW_SHOTS keeps pictures.
@@ -120,6 +121,7 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['low', 1024, 768],
         mkdirSync(process.env.SW_SHOTS, { recursive: true });
         await page.screenshot({ path: path.join(process.env.SW_SHOTS, `page-${id}-${size}-he.png`) });
       }
+      await settle(page);
       const over = await pane.evaluate((e) => ({ x: e.scrollWidth - e.clientWidth, y: e.scrollHeight - e.clientHeight, page: document.documentElement.scrollWidth - innerWidth }));
       expect(over.x).toBeLessThanOrEqual(1);
       expect(over.y).toBeLessThanOrEqual(1);

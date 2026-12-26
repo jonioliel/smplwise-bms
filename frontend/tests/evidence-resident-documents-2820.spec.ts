@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // DOCUMENTS-APP-2820 evidence: the building's documents from the residents' page's BUILT bundle, under the gate's own headers (its CSP lets no
 // element carry a style), the gate's routes answered from memory by the contract of docs/changes/TENANT-DOCUMENTS-2820.md. The card at
@@ -110,6 +111,7 @@ const tap = (page: Page, sel: string) => page.locator(sel).first().click();
 
 /** Fits the width, every control is a finger wide, the gate's CSP refused nothing, axe finds nothing; then the picture. */
 async function shot(page: Page, info: TestInfo, name: string, full = false): Promise<void> {
+  await settle(page);
   const r = await page.evaluate((width) => {
     const small = Array.from(document.querySelectorAll<HTMLElement>('main button')).map((el) => ({ el, b: el.getBoundingClientRect() })).filter(({ b }) => b.width > 0 && (b.height < 44 || b.width < 44)).map(({ el, b }) => `${el.textContent} ${b.width}x${b.height}`);
     return { side: document.documentElement.scrollWidth - width, small, csp: (window as unknown as { __csp: string[] }).__csp };

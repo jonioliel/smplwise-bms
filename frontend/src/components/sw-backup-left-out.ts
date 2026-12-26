@@ -18,7 +18,7 @@ export class SwBackupLeftOut extends LitElement {
       color: var(--sw-text-2);
     }
     details {
-      padding-block: 6px;
+      padding-block: var(--sw-s-1h);
     }
     summary {
       cursor: pointer;
@@ -30,15 +30,15 @@ export class SwBackupLeftOut extends LitElement {
     .lists {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-      gap: 4px 24px;
-      margin-block-start: 6px;
+      gap: var(--sw-s-1) var(--sw-s-6);
+      margin-block-start: var(--sw-s-1h);
     }
     b {
       font-weight: var(--sw-fw-semibold);
     }
     ul {
-      margin: 2px 0 0;
-      padding-inline-start: 18px;
+      margin: calc(var(--sw-s-1) / 2) 0 0;
+      padding-inline-start: var(--sw-s-4h);
     }
   `;
 

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FLOOR, VERSION, installPerfMock, type PerfBundle } from './perf-3d-mocks';
+import { settle } from './helpers/settle';
 
 // MAP-LIVE-STATE-2820: the open floor map (mocked backend and live socket: perf-3d-mocks.ts).
 //   1. a camera that falls and comes back changes on the map, on what was read at load and on a floor nobody loaded again
@@ -131,6 +132,7 @@ for (const [lang, scheme] of [['he', 'light'], ['en', 'dark']] as const) {
     test.setTimeout(120_000);
     const { site, mock, map } = await open(page, { lang, scheme });
     await map.locator('[data-sidelist-toggle]').click(); // the map itself, without the list over it on a phone
+    await settle(page);
     const fits = async (which: string) => {
       const box = (await map.locator(which).boundingBox())!;
       const stage = (await map.locator('[data-stage]').boundingBox())!;

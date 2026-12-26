@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { BillNotMade } from '../src/api/generated/wire-consumption';
 import { EL, noOverflow, open, screen } from './electricity-ui';
 import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-mocks';
+import { settle } from './helpers/settle';
 
 // BILL-FAIL-SHOWN-2820: the automatic bills that were not made, over the list of the bills, and a read that failed is never said to be an empty list.
 // Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
@@ -109,6 +110,7 @@ test('in English, dark, with the text at twice its size: nothing runs over the c
   await expect(page.locator(box)).toContainText('Next try:');
   await expect(page.locator(`${box} p`)).not.toContainText(/[א-ת]/);
   await shot(page, `not-made-en-${info.project.name}`);
+  await settle(page);
   const out = await page.locator('bills-not-made').evaluate((el) => {
     for (const [name, px] of [['md', 14], ['sm', 13]] as const) (el as HTMLElement).style.setProperty(`--sw-fs-${name}`, `${px * 2}px`);
     const card = el.shadowRoot!.querySelector('details')!;

@@ -97,6 +97,7 @@ test('phone: "more" works by keyboard and Back, marks its area, and carries the 
   await expect(sheet(page)).toBeHidden();
   await expect(page).toHaveURL(/#\/devices\/building/);
   await more(page).click();
+  await settle(page);
   for (const b of await sheet(page).locator('a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await sheet(page).locator('a[data-nav="shift"]').click();
   await expect(page).toHaveURL(/#\/shift\/now$/);

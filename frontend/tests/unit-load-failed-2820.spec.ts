@@ -3,6 +3,7 @@ import { installExternalMock } from './access-external-mocks';
 import { mockHome } from './home-simple-mocks';
 import { installTableMock } from './tickets-table-mocks';
 
+// @unit-page-spec: it opens a page by itself
 // LOAD-FAILED-2820: a read that failed is told as such, with a way to read again; it is never drawn as "nothing here" or "all is well".
 // Mocked wire, invented people. A page spec:
 //   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test -c playwright.unit.config.ts tests/unit-load-failed-2820.spec.ts --workers=1

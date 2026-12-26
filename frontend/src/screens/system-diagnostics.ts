@@ -270,18 +270,18 @@ export class SystemDiagnostics extends LitElement {
   static styles = [settingsStyles, css`
     .steps {
       margin: 0;
-      padding-inline-start: 20px;
+      padding-inline-start: var(--sw-s-5);
       font-size: var(--sw-fs-sm);
       line-height: 1.6;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--sw-s-1);
     }
     /* K88: the plan.surfaces check rows */
     .chk {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-size: var(--sw-fs-sm);
       cursor: pointer;
     }
@@ -317,11 +317,11 @@ export class SystemDiagnostics extends LitElement {
     .hcard {
       border: 1px solid transparent;
       border-radius: var(--sw-r-md);
-      padding: 12px 14px;
+      padding: var(--sw-s-3) var(--sw-s-3h);
       background: var(--sw-surface-2);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .hcard.error {
       background: var(--sw-danger-soft);
@@ -335,7 +335,7 @@ export class SystemDiagnostics extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-weight: var(--sw-fw-semibold);
       font-size: var(--sw-fs-md);
       color: var(--sw-heading, var(--sw-text));
@@ -375,15 +375,15 @@ export class SystemDiagnostics extends LitElement {
     .blist {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin-block-start: 8px;
+      gap: var(--sw-s-1h);
+      margin-block-start: var(--sw-s-2);
     }
     .brow {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 8px 12px;
+      gap: var(--sw-s-2) var(--sw-s-3);
       align-items: center;
-      padding: 10px 12px;
+      padding: 10px var(--sw-s-3);
       border: 0;
       border-radius: var(--sw-r-md);
       background: var(--sw-surface-2);
@@ -394,7 +394,7 @@ export class SystemDiagnostics extends LitElement {
       color: var(--sw-heading, var(--sw-text));
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       flex-wrap: wrap;
     }
     .brow .sub {
@@ -404,7 +404,7 @@ export class SystemDiagnostics extends LitElement {
     }
     .brow .acts {
       display: flex;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       flex-wrap: wrap;
     }
     .brow a {
@@ -418,7 +418,7 @@ export class SystemDiagnostics extends LitElement {
     .sub.big {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       font-size: var(--sw-fs-xs);
       color: var(--sw-warning-text);
     }
@@ -431,8 +431,8 @@ export class SystemDiagnostics extends LitElement {
     .msg.note {
       display: flex;
       align-items: flex-start;
-      padding: 8px 12px;
-      margin-block-start: 6px;
+      padding: var(--sw-s-2) var(--sw-s-3);
+      margin-block-start: var(--sw-s-1h);
       border-radius: var(--sw-r-md);
       font-weight: var(--sw-fw-regular);
     }
@@ -466,10 +466,10 @@ export class SystemDiagnostics extends LitElement {
       outline-offset: 2px;
     }
     .steps {
-      margin: 8px 0;
-      padding-inline-start: 20px;
+      margin: var(--sw-s-2) 0;
+      padding-inline-start: var(--sw-s-5);
       display: grid;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .note-in {
       inline-size: 200px;
@@ -493,11 +493,11 @@ export class SystemDiagnostics extends LitElement {
       box-sizing: border-box;
       border: 1px solid var(--sw-border-strong);
       border-radius: var(--sw-r-sm);
-      padding: 8px 10px;
+      padding: var(--sw-s-2) 10px;
       font: inherit;
       font-family: var(--sw-font-mono);
       direction: ltr;
-      margin-block-start: 8px;
+      margin-block-start: var(--sw-s-2);
       color: var(--sw-text);
       background: var(--sw-surface);
     }
@@ -505,8 +505,8 @@ export class SystemDiagnostics extends LitElement {
     .tile-preview {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 170px));
-      gap: 8px;
-      padding-block: 4px 8px;
+      gap: var(--sw-s-2);
+      padding-block: var(--sw-s-1) var(--sw-s-2);
     }
     .bar {
       block-size: 6px;
@@ -528,15 +528,15 @@ export class SystemDiagnostics extends LitElement {
     .swatches {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: var(--sw-s-3);
       padding: 10px 0;
       border-block-end: 1px solid var(--sw-border);
     }
     .swatch {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 6px;
+      gap: var(--sw-s-1h);
+      padding: var(--sw-s-1h);
       border: 1px solid var(--sw-border-strong);
       border-radius: var(--sw-r-md);
       background: var(--sw-surface);
@@ -556,7 +556,7 @@ export class SystemDiagnostics extends LitElement {
     .swatch .cap {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       padding-inline: 2px;
       font-weight: var(--sw-fw-medium);
     }
@@ -567,11 +567,11 @@ export class SystemDiagnostics extends LitElement {
       inline-size: 176px;
       block-size: 104px;
       border-radius: var(--sw-r-sm);
-      padding: 8px;
+      padding: var(--sw-s-2);
       display: grid;
       grid-template-columns: 44px 1fr 1fr;
       grid-template-rows: 1fr 1fr;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       overflow: hidden;
     }
     .sw-prev i {
@@ -627,7 +627,7 @@ export class SystemDiagnostics extends LitElement {
     .stream {
       display: flex;
       justify-content: space-between;
-      gap: 8px;
+      gap: var(--sw-s-2);
       font-size: var(--sw-fs-xs);
       padding: 5px 0;
       border-block-end: 1px solid var(--sw-border);
