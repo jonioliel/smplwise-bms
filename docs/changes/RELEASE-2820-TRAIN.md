@@ -77,13 +77,13 @@ New migrations: `0270_shift_roster.sql`, `0271_shift_alerts.sql`, `0272_tenant_d
 | 65 | WATER-BILLS-200-2820 | `2be2c80335` | `a29033769e` |
 | 66 | BILL-SUBTRACTED-SILENT-2820 | `69a9de1f71` | `046353962a` |
 | 67 | METER-CATCH-UP-HOLD-2820 | `69a9de1f71` | `046353962a` |
-| 68 | CALL-OVER-DRAWER-2820 | `373363d998` | `a8c29b6ebb` |
-| 69 | WINDOW-OVER-CALL-2820 | `be1993ba2f` | `57f6a9dee4` |
+| 68 | CALL-OVER-DRAWER-2820 | `373363d998`, `62fbcb445b` | `a8c29b6ebb`, `02c14d33c3` |
+| 69 | WINDOW-OVER-CALL-2820 | `be1993ba2f`, `62fbcb445b` | `57f6a9dee4`, `02c14d33c3` |
 | 70 | PERMISSION-CHECKS-2820 | `a0b6d83256` | `34d02347de` |
 | 71 | MONEY-REDS-2820 | `fe8c998c5a` | `3137223cae` |
 | 72 | METERS-ROUND-2820 | `c11cfdce95` | `a3cd166222` |
 | 73 | WA-LEDGER-KEYS-2820 | `74b9097764` | `1a857dc15d` |
-| 74 | SHIFT-FIXES-2820 | `0d06f12ad0` | `7933b718b8` |
+| 74 | SHIFT-FIXES-2820 | `0d06f12ad0`, `990f9d3326` | `7933b718b8`, `5c00fa2dec` |
 <!-- end of the rows in the train -->
 
 What each one is:
