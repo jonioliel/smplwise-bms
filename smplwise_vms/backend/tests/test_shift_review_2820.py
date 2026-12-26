@@ -173,6 +173,20 @@ def test_a_rise_goes_to_everybody_when_the_settings_of_the_area_cannot_be_read(w
     assert rings(w, nid, "shay") == before + 1
 
 
+def test_what_is_let_go_does_not_say_that_the_backup_heard_of_the_danger(w):  # noqa: F811
+    w.set(alerts={"severities": "alert"})
+    w.subscribe("shay", "tamar", "dana")
+    w.crew("shay")
+    nid = door(w, "alert")
+    w.tick(5.1)
+    w.take(nid, "shay")
+    assert w.rows("SELECT backup_told_at FROM shift_alerts WHERE notification_id = ?", nid)[0]["backup_told_at"], "of the warning"
+    w.set(enabled=False)
+    assert door(w, "critical") == nid
+    [a] = w.rows("SELECT taken_by, as_today, backup_told_at FROM shift_alerts WHERE notification_id = ?", nid)
+    assert (a["taken_by"], a["as_today"], a["backup_told_at"]) == (None, 1, None)
+
+
 @pytest.mark.parametrize("why", ["disabled", "done"])
 def test_a_rise_that_nobody_holds_any_more_begins_again(w, why):  # noqa: F811
     w.set(alerts={"severities": "alert"})

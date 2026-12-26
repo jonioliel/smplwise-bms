@@ -582,7 +582,7 @@ def _let_go(conn: sqlite3.Connection, nid: str) -> None:
     stamp = iso_utc(notify.now_utc())
     conn.execute("DELETE FROM shift_alert_people WHERE notification_id = ? AND at >= ?", (nid, stamp))
     conn.execute("UPDATE shift_alerts SET began_at = ?, after_row = (SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries), taken_by = NULL, taken_at = NULL, done_by = NULL, done_at = NULL, "
-                 "as_today = 1, next_step = NULL, next_at = NULL WHERE notification_id = ?", (stamp, nid))
+                 "as_today = 1, backup_told_at = NULL, next_step = NULL, next_at = NULL WHERE notification_id = ?", (stamp, nid))
 
 
 def _give_back(conn: sqlite3.Connection, nid: str) -> None:
