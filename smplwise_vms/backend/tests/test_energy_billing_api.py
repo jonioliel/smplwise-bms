@@ -662,6 +662,7 @@ def test_auto_issue_mode_and_periods_before_the_account_existed(w):
     s = setup_billing(w, auto_mode="issue")
     aid = s["account"]["id"]
     _backdate(w, aid, "2026-10-20T00:00:00Z")  # created during October: September is never auto-generated
+    w.r.read("m1", utc(2026, 10, 31, 22), 2_500_000)  # it reports to the end of October: a bill with a meter that stopped is not issued by itself (ELEC-PART-MEASURED-HOLD-2830)
     out = eb.auto_generate(w.db, now=utc(2026, 11, 1, 6))
     assert (out.created, out.issued) == (1, 1)
     bills = w.c.get(f"{API}/bills", params={"account_id": aid}).json()["items"]

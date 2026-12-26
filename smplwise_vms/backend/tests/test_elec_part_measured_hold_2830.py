@@ -88,13 +88,13 @@ def test_a_tariff_by_the_hours_of_the_day_is_the_same(part):
 
 @pytest.mark.parametrize("main_from,why", [(-24, ["meter_silent"]), (ADDED, ["meter_silent", "part_measured"])], ids=["it alone", "and another one that is added"])
 def test_a_meter_that_is_taken_off_waits_for_the_reason_of_its_own(part, main_from, why):
-    """One meter never has two reasons: the sum may be too high for it, and that is what is said."""
+    """One meter never has two reasons: the sum may be too high for it, and that is what is said. The draft says so when it is made, and the automatic run says all it held it for."""
     main = add_meter(part.db, "main")
     part.aid = energy_account(part.c, "the rest", "3 * [main] - [feeder]", part.tariffs[0])
     part.read(main_from, mid=main)
     part.read(last=STOPPED)
     _created, issued, bill = part.made()
-    assert (issued, bill["state"], bill["waits_for"], part.held(bill)) == (0, "draft", "meter_silent", [why])
+    assert (issued, bill["state"], bill["waits_for"], part.held(bill)) == (0, "draft", "meter_silent", [["meter_silent"], why])
 
 
 def test_a_person_issues_it_and_needs_no_reason(part):
