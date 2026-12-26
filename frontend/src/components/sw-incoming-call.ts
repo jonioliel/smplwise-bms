@@ -370,7 +370,7 @@ export class SwIncomingCall extends LitElement {
       @media (max-height: 560px) {
         /* a door is opened from here, and who stands at it can change after the answer: the picture stays, small, beside the buttons */
         :host([data-call-in-window]) .sheet {
-          grid-template-columns: min(10rem, 45%) minmax(0, 1fr);
+          grid-template-columns: min(calc(var(--sw-s-10) * 4), 45%) minmax(0, 1fr);
         }
         :host([data-call-in-window]) .sheet > * {
           grid-column: 1 / -1;
