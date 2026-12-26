@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers
+from ..services import account_span, bill_gaps, customer_names, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
 from ..services import bill_neighbours, bill_removed, bill_unbilled
@@ -358,9 +358,10 @@ def _money(conn: sqlite3.Connection, principal: Principal, aid: str) -> bool:
 
 def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row], span: Span | None = None) -> list[dict[str, Any]]:
     """The accounts, each with its amounts where this caller may see them."""
-    paid = (span or Span(conn, principal)).accounts("energy", BILLS)
+    span = span or Span(conn, principal)
+    paid = span.accounts("energy", BILLS)
     shown = {a["id"]: a for money in (True, False) for a in eb.account_dicts(conn, provider, [r for r in rows if (paid is None or r["id"] in paid) is money], money)}
-    return rights.by_name(conn, principal, BILLS, [shown[r["id"]] for r in rows])
+    return rights.by_name(conn, principal, BILLS, customer_names.accounts(conn, span, [shown[r["id"]] for r in rows]))
 
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
@@ -392,12 +393,13 @@ def _user_key(principal: Principal) -> str:
 def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                    q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
     span = Span(conn, principal)
-    total, rows = store.customers_page(conn, q, limit, offset, span.read_customers())
+    total, rows = store.customers_page(conn, q, limit, offset, span.read_customers(), named=customer_names.may_search(conn, span))
     return {"items": [_customer(conn, span, r) for r in rows], "total": total}
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
-    return customer_span.as_form(span, eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy")), MANAGE, BILLS, MANAGE)
+    his = eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy"))
+    return customer_span.as_form(span, customer_names.customer(conn, span, his), MANAGE, BILLS, MANAGE)
 
 
 @router.get("/energy/customers/next-number", **wire(W.EnergyNextNumber))
@@ -510,7 +512,7 @@ def account_periods(aid: str, principal: Principal = Depends(_accounts_read), co
         b = store.period_bill(conn, aid, p.start, p.end)
         state = "future" if p.start > today else ("open" if p.end > today else ("billed" if b is not None and b["state"] != "draft" else ("draft" if b is not None else "open")))
         out.append({**p.as_api(), "end_exclusive": p.end.isoformat(), "state": state, "bill": eb.bill_summary(conn, b, money) if b is not None else None})
-    return {"periods": out}
+    return customer_names.periods(conn, Span(conn, principal), {"periods": out})
 
 
 @router.get("/energy/accounts/{aid}/history", **wire(W.EnergyAccountHistory))
@@ -519,7 +521,7 @@ def account_history(aid: str, request: Request, principal: Principal = Depends(_
     """Consumption per billing period, also for periods without a bill (from the readings with the account formula), and the
     chart comparison of the latest ended period (previous periods, same period last year). energy.view; money only with energy.bills."""
     acc = eb.get_account(conn, aid)
-    return eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid))
+    return customer_names.periods(conn, Span(conn, principal), eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid)))
 
 
 @router.get("/energy/accounts/{aid}/status", **wire(W.EnergyAccountStatus))

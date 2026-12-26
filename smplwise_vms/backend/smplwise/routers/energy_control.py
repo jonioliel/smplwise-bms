@@ -6,8 +6,9 @@ Routes: `GET / PUT /energy/meter-tree` (which meter feeds which), `GET /energy/c
 /energy/control/alerts`, `GET /energy/totals` (the sums every screen shows). The limits of the alerts and the times the history is kept are settings (`GET / PATCH /energy/settings`), the
 messages of each kind of alert are notification policies (`/notify/policies/meters.<kind>`).
 
-Permissions: every read needs `energy.view`, the save of the tree `energy.manage`. The name of a customer is in the answer only for
-`energy.bills` or `energy.manage`, and what the diagram of all the meters needs (`below`) only while the page of meter control is open to the person. Nothing here calls the infrastructure: everything is read from the state mirror and from what was stored."""
+Permissions: every read needs `energy.view`, the save of the tree `energy.manage`. While the setting `energy.viewer_names`
+limits them, whoever has neither `energy.bills` nor `energy.manage` gets the number of a customer instead of the name (services/customer_names.py).
+What the diagram of all the meters needs (`below`) is in the answer only while the page of meter control is open to the person. Nothing here calls the infrastructure: everything is read from the state mirror and from what was stored."""
 from __future__ import annotations
 
 import sqlite3

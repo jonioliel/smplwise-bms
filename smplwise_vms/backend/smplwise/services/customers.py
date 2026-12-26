@@ -28,6 +28,7 @@ from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Principal, require
 from . import customer_left_over as left_over
+from . import customer_names
 from . import customer_rights as rights
 from . import energy_billing as eb
 from . import energy_periods as per
@@ -199,6 +200,21 @@ class Reach:
     def reads_billing(self, energy_customer_id: str) -> bool:
         """The same of a billing customer nobody linked yet."""
         return self.bills_view and self.span.sees(None, energy_customer_id, *self.READS)
+
+    @cached_property
+    def _by_number(self) -> bool:
+        return customer_names.limited(self.conn)
+
+    def named(self, c: Mapping[str, Any]) -> dict[str, Any]:
+        """A customer with the name this caller is told: the number stands for it when the setting limits whoever only watches
+        (services/customer_names.py). The residents' side of a building he had a place in knows him by name."""
+        if not self._by_number or customer_names.told(self.span, c["id"], None) or any(self.building(b) for b in self._buildings(c)):
+            return dict(c)
+        return {**dict(c), "name": customer_names.instead(c["customer_number"])}
+
+    def named_billing(self, e: Mapping[str, Any]) -> dict[str, Any]:
+        """The same of a billing customer nobody linked yet."""
+        return dict(e) if not self._by_number or customer_names.told(self.span, None, e["id"]) else {**dict(e), "name": customer_names.instead(e["customer_number"])}
 
     def knows(self, c: Mapping[str, Any]) -> bool:
         """As `reads_bills`, of what is written on his bills."""
@@ -435,7 +451,7 @@ def details(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
-    out = {"id": c["id"], "kind": c["kind"], "name": c["name"], "revision": c["revision"], "billing": None, **details(reach, c)}
+    out = {"id": c["id"], "kind": c["kind"], "name": reach.named(c)["name"], "revision": c["revision"], "billing": None, **details(reach, c)}
     if c["energy_customer_id"] and reach.reads_bills(c):
         out["billing"] = {"id": c["energy_customer_id"], "customer_number": c["customer_number"], "closed": bool(c["billing_closed"])}
     return out
@@ -487,10 +503,10 @@ def asked_after(reach: Reach, card_id: str) -> list[str]:
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
-    rows = [dict(r) for r in sorted(reach.conn.execute(_SQL).fetchall(), key=lambda r: (name_key(r["name"]), r["id"]))]
     want = plain_name(q or "")
-    with reach.every_customer():
-        return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not reach.gone(c)]
+    with reach.every_customer():  # sought and sorted by the name this caller is told: another order, or a find, would tell the other one
+        rows = [reach.named(c) for c in reach.conn.execute(_SQL).fetchall() if reach.sees(c) and not reach.gone(c)]
+        return [_head(reach, c) for c in sorted(rows, key=lambda r: (name_key(r["name"]), r["id"])) if not want or want in plain_name(c["name"])]
 
 
 # ---------------------------------------------------------------- the same customer, before he is saved twice
@@ -508,11 +524,11 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             if not reach.reads_billing(r["id"]):
                 continue
-            out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
+            out.append((None, r["id"], {"name": reach.named_billing(r)["name"], **(billing_details(reach, r))}))
     with reach.every_customer():
         for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
             if reach.sees(r) and not reach.gone(r):
-                out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
+                out.append((r["id"], r["energy_customer_id"], {"name": reach.named(r)["name"], **details(reach, r)}))
     found, mine = [], facts(typed)
     for cid, eid, row in out:
         reasons = shared(mine, row)
@@ -603,7 +619,7 @@ def _held(reach: Reach, h: Mapping[str, Any], own_id: str) -> None:
                 and not (h["floor_id"] and o["unit_id"] and o["customer_id"] == h["customer_id"])), None)
     if row is not None:
         other = dict(reach.conn.execute(f"{_SQL} WHERE c.id = ?", (row["customer_id"],)).fetchone())
-        raise conflict("customer_unit_held", msg("unit_held"), held_by=other["name"] if reach.sees(other) else None)
+        raise conflict("customer_unit_held", msg("unit_held"), held_by=reach.named(other)["name"] if reach.sees(other) else None)
 
 
 def _period(starts_on: str | None, ends_on: str | None) -> None:

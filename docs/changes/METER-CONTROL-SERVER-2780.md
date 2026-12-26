@@ -31,8 +31,8 @@ here.
 - A value nobody read is `null`, never 0. A fresh 0 is 0.
 - `building` narrows as in `GET /energy/meters` (the building filter of a site with several buildings), and then the answer carries
   `building_filter`. On a site with one building the parameter does nothing and the key is absent.
-- The name of a customer is sent only to a person with `energy.bills` or `energy.manage`. Everyone else gets `customer: null` and
-  `customers_visible: false`.
+- The name of a customer is sent to everyone with `energy.view` (from 2.82, `OPERATOR-CUSTOMER-NAMES-2820`). While the setting `energy.viewer_names` limits it, a person
+  without `energy.bills` and `energy.manage` gets the number of the customer in its place, and `customers_visible: false`.
 - From 2.81.2 the numbers of the diagram with all the meters (`below`) are sent to whoever may open the page of meter control. A person whose page is closed
   (page permissions) and who reads this answer from another page gets `below: null` and `whole_tree: false`; the rest of the answer is the same for both.
 - A meter that was removed is in no answer.

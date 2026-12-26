@@ -284,14 +284,15 @@ def test_whoever_sees_the_energy_of_the_installation_sees_the_whole_tree(world):
     assert {"viewer", "tenants_manager", "tenants_committee", "customers_manager", "security_manager"} <= got["no"]
 
 
-def test_an_operator_gets_the_same_page_without_the_names_of_customers(world):
+def test_an_operator_gets_the_same_page(world):
+    """With the names of the customers, unless the site limits it (OPERATOR-CUSTOMER-NAMES-2820)."""
     tower(world)
     world.put(3, total_power="unavailable")
     world.customer(4, "חנות 3", "מאפייה לדוגמה")
     bind(world.c, world.settings, "op", "operator", "installation", "*")
     mine, full = world.control("op"), world.control()
-    assert "מאפייה לדוגמה" in json.dumps(full, ensure_ascii=False) and "מאפייה לדוגמה" not in json.dumps(mine, ensure_ascii=False)
-    assert mine["meters"] == [{**m, "customer": None} for m in full["meters"]] and mine["customers_visible"] is False
+    assert "מאפייה לדוגמה" in json.dumps(mine, ensure_ascii=False)
+    assert mine["meters"] == full["meters"] and mine["customers_visible"] is True
     for part in ("tree", "limits", "summary", "alerts", "reason", "connected"):
         assert mine[part] == full[part], part
 

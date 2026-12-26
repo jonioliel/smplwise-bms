@@ -28,16 +28,16 @@ def rename_tariff(conn: sqlite3.Connection, tid: str, name: str, now: str) -> No
     conn.execute("UPDATE water_tariffs SET name = ?, updated_at = ? WHERE id = ?", (name, now, tid))
 
 
-def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
-    """Live water accounts, filtered by customer, a fragment of the account's or the customer's name and the status, by name."""
+def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None, named: bool = True) -> list[sqlite3.Row]:
+    """Live water accounts, filtered by customer, a fragment of the account's or (`named`) the customer's name and the status, by name."""
     mine, args = among("id", only)
     sql = "SELECT * FROM water_accounts WHERE deleted_at IS NULL" + mine
     if customer_id:
         sql += " AND customer_id = ?"
         args.append(customer_id)
     if q:
-        sql += " AND (name LIKE ? OR customer_id IN (SELECT id FROM energy_customers WHERE name LIKE ?))"
-        args += [f"%{q}%", f"%{q}%"]
+        sql += " AND (name LIKE ? OR customer_id IN (SELECT id FROM energy_customers WHERE name LIKE ?))" if named else " AND name LIKE ?"
+        args += [f"%{q}%"] * (2 if named else 1)
     if status:
         sql += " AND status = ?"
         args.append(status)

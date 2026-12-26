@@ -17,13 +17,13 @@ BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
 # ---------------------------------------------------------------- customers (shared with water)
 
-def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int, only: frozenset[str] | None = None) -> tuple[int, list[sqlite3.Row]]:
-    """(the number of live customers matching `q` by name or number, one page of them by customer number)."""
+def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int, only: frozenset[str] | None = None, named: bool = True) -> tuple[int, list[sqlite3.Row]]:
+    """(the number of live customers matching `q` by name (`named`) or number, one page of them by customer number)."""
     mine, args = among("id", only)
     sql = "SELECT * FROM energy_customers WHERE deleted_at IS NULL" + mine
     if q:
-        sql += " AND (name LIKE ? OR customer_number LIKE ?)"
-        args += [f"%{q}%", f"%{q}%"]
+        sql += " AND (name LIKE ? OR customer_number LIKE ?)" if named else " AND customer_number LIKE ?"
+        args += [f"%{q}%"] * (2 if named else 1)
     total = conn.execute(f"SELECT COUNT(*) FROM ({sql})", args).fetchone()[0]
     rows = conn.execute(sql + " ORDER BY customer_number LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
     return total, rows

@@ -26,7 +26,7 @@ const cut = (page: Page, selector: string) => page.locator(selector).evaluateAll
 const today = async (page: Page) => (await page.locator('[data-today]').innerText()).trim();
 const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
 
-test('the two choices: made in the settings, saved at once, and seen on the pages', async ({ page }) => {
+test('the choices: made in the settings, saved at once, and seen on the pages', async ({ page }) => {
   test.slow();
   await open(page, `${EL}/meters`, '&data=notree');
   await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
@@ -42,9 +42,14 @@ test('the two choices: made in the settings, saved at once, and seen on the page
   await expect(key('unplaced_mains', 'קו, ומתחתיו מונה וירטואלי')).toHaveAttribute('aria-pressed', 'true');
   await key('place_sums', 'של כל הבניין').click();
   await expect(key('place_sums', 'של כל הבניין')).toHaveAttribute('aria-pressed', 'true');
+  // OPERATOR-CUSTOMER-NAMES-2820: the name is shown until somebody limits it
+  await expect(key('viewer_names', 'שם הלקוח')).toHaveAttribute('aria-pressed', 'true');
+  await key('viewer_names', 'רק מספר הלקוח').click();
+  await expect(key('viewer_names', 'רק מספר הלקוח')).toHaveAttribute('aria-pressed', 'true');
+  if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/operator-names-setting-${test.info().project.name}.png` });
   expect(await noSideScroll(page)).toBe(true);
   expect(await cut(page, '[data-elec="meter-sums"] .who > *')).toEqual([]);
-  // on a desktop both choices are seen without scrolling, under a full page of the list
+  // on a desktop all the choices are seen without scrolling, under a full page of the list
   if ((page.viewportSize()?.height ?? 0) >= 900 && (page.viewportSize()?.width ?? 0) >= 1400) {
     await settle(page);
     const box = await card.boundingBox();

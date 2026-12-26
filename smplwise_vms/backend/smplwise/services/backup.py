@@ -1315,6 +1315,7 @@ def _restore(settings: Settings, conn: sqlite3.Connection, path: Path, swap: res
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
+                    sensitive_kept |= {"energy.viewer_names"} - brought  # OPERATOR-CUSTOMER-NAMES-2820: an archive that does not say it keeps today's choice
                     with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
                     with_teams = _shift_backup.KEPT_SETTINGS if "shift_teams" in kept_current else ()  # SHIFT-ROSTER-2820
                     gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
